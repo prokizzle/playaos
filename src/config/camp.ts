@@ -71,12 +71,12 @@ export function getCampFeatures(): CampFeatures {
  * Used when no camp-specific artwork is set (e.g. layout icons, landing hero, summer camp hero).
  */
 export const DEFAULT_CAMP_ASSETS = {
-  /** Camp logo / favicon (512×512). Used in layout, login, apply, meta. */
-  icon: "/icon.webp",
-  /** Same as icon; some pages reference icon-512. */
-  icon512: "/icon-512.webp",
+  /** Camp logo (PNG). Used in layout, login, apply, meta. */
+  icon: "/logo-nav.png",
+  /** Same as icon; some pages reference icon512. */
+  icon512: "/logo-nav.png",
   /** Apple touch icon. */
-  appleIcon: "/apple-icon.webp",
+  appleIcon: "/logo-nav.png",
   /** Landing page hero image (hero-playa block). */
   campPhoto: "/hero-playa.webp",
   /** Default hero when a summer camp event has no hero_image_url. */

@@ -27,8 +27,8 @@ export const metadata: Metadata = {
   description: APP_CONFIG.meta.description,
   metadataBase: new URL(APP_CONFIG.url),
   icons: {
-    icon: [{ url: "/icon.webp", type: "image/webp" }],
-    apple: [{ url: "/apple-icon.webp", type: "image/webp" }],
+    icon: [{ url: "/logo-nav.png", type: "image/png" }],
+    apple: [{ url: "/logo-nav.png", type: "image/png" }],
   },
   openGraph: {
     title: APP_CONFIG.meta.title,
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/icon.webp",
+        url: "/logo-nav.png",
         width: 512,
         height: 512,
         alt: "Camp logo",
@@ -50,7 +50,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: APP_CONFIG.meta.title,
     description: APP_CONFIG.meta.description,
-    images: ["/icon.webp"],
+    images: ["/logo-nav.png"],
   },
   robots: {
     index: true,
