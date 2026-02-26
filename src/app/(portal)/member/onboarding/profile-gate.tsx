@@ -126,7 +126,7 @@ export function ProfileGate({ profile, actions }: ProfileGateProps) {
         <div className="text-center">
           <div className="mb-4 flex justify-center">
             <Image
-              src="/icon.webp"
+              src="/logo-nav.png"
               alt=""
               width={1024}
               height={1095}

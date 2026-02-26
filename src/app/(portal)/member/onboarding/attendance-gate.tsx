@@ -37,7 +37,7 @@ export function AttendanceGate({ memberName, actions }: { memberName: string; ac
       <div className="max-w-md space-y-6 text-center">
         <div className="flex justify-center">
           <Image
-            src="/icon.webp"
+            src="/logo-nav.png"
             alt=""
             width={1024}
             height={1024}

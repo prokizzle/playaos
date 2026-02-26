@@ -51,7 +51,7 @@ export function LandingView({
             )}
             aria-label="Home"
           >
-            <Image src="/logo-nav.webp" alt="" width={40} height={40} className="rounded-lg" aria-hidden />
+            <Image src="/logo-nav.png" alt="" width={40} height={40} className="rounded-lg" aria-hidden />
             <span className="font-bold text-base-content text-lg leading-tight max-sm:sr-only">{title}</span>
           </Link>
           <div className="flex items-center gap-2">
