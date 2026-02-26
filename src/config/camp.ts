@@ -77,8 +77,8 @@ export const DEFAULT_CAMP_ASSETS = {
   icon512: "/icon-512.webp",
   /** Apple touch icon. */
   appleIcon: "/apple-icon.webp",
-  /** Landing page hero image (camp-photo block). */
-  campPhoto: "/camp-photo.webp",
+  /** Landing page hero image (hero-playa block). */
+  campPhoto: "/hero-playa.webp",
   /** Default hero when a summer camp event has no hero_image_url. */
   summerCampHero: "/summer-camp-hero-default.webp",
 } as const;

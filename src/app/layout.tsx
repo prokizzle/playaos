@@ -7,6 +7,7 @@ import { Toaster } from "sonner";
 import { GlobalErrorHandlers } from "@/components/global-error-handlers";
 import { OneSignalInit } from "@/components/onesignal-init";
 import { SegmentInit } from "@/components/segment-init";
+import { VercelToolbarInject } from "@/components/vercel-toolbar";
 import { APP_CONFIG } from "@/config/app-config";
 import { fontVars } from "@/lib/fonts/registry";
 import { PREFERENCE_DEFAULTS } from "@/lib/preferences/preferences-config";
@@ -58,12 +59,11 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
-  const { theme_mode, content_layout, navbar_style, sidebar_variant, sidebar_collapsible, font } =
-    PREFERENCE_DEFAULTS;
+  const { theme_mode, content_layout, navbar_style, sidebar_variant, sidebar_collapsible, font } = PREFERENCE_DEFAULTS;
   return (
     <html
       lang="en"
-      data-theme="light"
+      data-theme="lemonade"
       data-theme-mode="light"
       data-content-layout={content_layout}
       data-navbar-style={navbar_style}
@@ -95,6 +95,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
               <GlobalErrorHandlers />
               <OneSignalInit />
               <SegmentInit />
+              <VercelToolbarInject />
             </ReactQueryProvider>
           </PreferencesStoreProvider>
         </FeatureFlagProvider>

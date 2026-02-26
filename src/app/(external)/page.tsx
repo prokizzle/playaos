@@ -40,7 +40,7 @@ export default async function Home({
   // Show landing page for unauthenticated users (or Sanity draft preview)
   if (!user || isDraft) {
     return (
-      <div data-theme="cyberpunk" className="flex min-h-screen flex-col items-center bg-base-100 px-4 py-8">
+      <div data-theme="lemonade" className="flex min-h-screen flex-col items-center bg-base-100 px-4 py-8">
         {/* Logo */}
         <div className="mb-8">
           <Image src="/icon.webp" alt="Camp logo" width={200} height={200} className="rounded-2xl" />
@@ -103,7 +103,7 @@ function LandingPageFallback() {
       <div className="overflow-hidden rounded-lg">
         <div className="relative h-48 w-full">
           <Image
-            src="/camp-photo.webp"
+            src="/hero-playa.webp"
             alt="Camp at Burning Man"
             fill
             className="object-cover"

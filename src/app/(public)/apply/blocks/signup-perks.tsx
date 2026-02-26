@@ -14,7 +14,7 @@ export function SignupPerks({ blok }: { blok: ApplySignupBlok }) {
     >
       <div className="relative h-40 w-full">
         <Image
-          src="/camp-photo.webp"
+          src="/hero-playa.webp"
           alt="Camp at Burning Man"
           fill
           className="object-cover"

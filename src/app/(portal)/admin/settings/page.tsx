@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { AlertTriangle, Calendar, Clock, Database, Key, Palette, Shield, Users } from "lucide-react";
+import { AlertTriangle, Calendar, Clock, Database, Key, Shield, Users } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/server";
 
@@ -172,13 +172,6 @@ export default async function AdvancedSettingsPage() {
             </Link>
             <Link href="/admin/settings/scheduling" className="rounded-md border p-3 text-sm hover:bg-base-200">
               Interview Scheduling
-            </Link>
-            <Link
-              href="/admin/settings/theme"
-              className="flex items-center gap-2 rounded-md border p-3 text-sm hover:bg-base-200"
-            >
-              <Palette className="h-4 w-4" />
-              Theme
             </Link>
           </div>
         </div>

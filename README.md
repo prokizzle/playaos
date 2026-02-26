@@ -57,9 +57,13 @@ The app uses default images for the camp logo, landing hero, and summer-camp her
 # Ensure AWS CLI has a profile named "bedrock" with Bedrock access
 AWS_PROFILE=bedrock pnpm run generate:placeholders
 # Or with Nova: npx tsx scripts/generate-placeholder-assets.ts --model=nova
+
+# Hero only (pickleball court on playa, Nova via AWS CLI; overwrites hero-playa.webp):
+./scripts/generate-hero-nova-cli.sh
+# Or: AWS_PROFILE=bedrock ./scripts/generate-hero-nova-cli.sh
 ```
 
-This writes `icon.webp`, `icon-512.webp`, `apple-icon.webp`, `camp-photo.webp`, and `summer-camp-hero-default.webp` into `public/`. They are used by default for generic camp content (layout, login, landing, summer camp events without a custom hero).
+This writes `icon.webp`, `icon-512.webp`, `apple-icon.webp`, `hero-playa.webp`, and `summer-camp-hero-default.webp` into `public/`. They are used by default for generic camp content (layout, login, landing, summer camp events without a custom hero). The CLI script generates only the landing hero (pickleball court on the playa, no cacti) using Amazon Nova Canvas.
 
 ## Testing
 
