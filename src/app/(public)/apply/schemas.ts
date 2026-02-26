@@ -1,0 +1,78 @@
+import { z } from "zod";
+
+// Per-step validation schemas
+export const step0Schema = z.object({
+  acknowledged_expectations: z.literal(true, {
+    errorMap: () => ({ message: "Please acknowledge the expectations to continue" }),
+  }),
+});
+
+export const step1Schema = z.object({
+  first_name: z.string().min(1, "First name is required"),
+  last_name: z.string().min(1, "Last name is required"),
+  email: z.string().email("Invalid email address"),
+  phone: z.string().min(10, "Phone number is required"),
+  referral_code: z.string().optional(),
+  socials: z.string().optional(),
+  birthday: z.string().min(1, "Birthday is required"),
+  hometown: z.string().min(1, "Location is required"),
+});
+
+export const step2Schema = z.object({
+  how_heard: z.string().min(1, "Please tell us how you heard about us"),
+  burning_man_before: z.enum(["yes", "no"], { required_error: "Please select an option" }),
+  burning_man_years: z.string().optional(),
+});
+
+export const step3Schema = z.object({
+  shelter_type: z.enum(["joining_rv", "bringing_rv", "shiftpod_tent", "car", "truck", "van", "unsure"], {
+    required_error: "Please select a shelter type",
+  }),
+  shelter_mates: z.string().optional(),
+  ticket_status: z.enum(["looking", "have_ticket", "unsure"], { required_error: "Please select your ticket status" }),
+});
+
+export const step4Schema = z
+  .object({
+    build_available: z.boolean(),
+    build_skills: z.string().optional(),
+    strike_available: z.boolean(),
+    strike_help: z.string().optional(),
+  })
+  .refine((data) => !data.build_available || data.build_skills, {
+    message: "Please tell us about your build skills",
+    path: ["build_skills"],
+  })
+  .refine((data) => !data.strike_available || data.strike_help, {
+    message: "Please tell us how you can help with strike",
+    path: ["strike_help"],
+  });
+
+export const step5Schema = z.object({
+  about_yourself: z.string().min(50, "Please write at least 50 characters about yourself"),
+  agrees_to_principles: z.literal(true, { errorMap: () => ({ message: "You must agree to the 10 Principles" }) }),
+});
+
+// Combined schema for full submission
+export const applicationSchema = step0Schema
+  .merge(step1Schema)
+  .merge(step2Schema)
+  .merge(step3Schema.omit({ shelter_mates: true }))
+  .extend({ shelter_mates: z.string().optional() })
+  .merge(
+    z.object({
+      build_available: z.boolean(),
+      build_skills: z.string().optional(),
+      strike_available: z.boolean(),
+      strike_help: z.string().optional(),
+    }),
+  )
+  .merge(step5Schema);
+
+export type ApplicationFormData = z.infer<typeof applicationSchema>;
+export type Step0Data = z.infer<typeof step0Schema>;
+export type Step1Data = z.infer<typeof step1Schema>;
+export type Step2Data = z.infer<typeof step2Schema>;
+export type Step3Data = z.infer<typeof step3Schema>;
+export type Step4Data = z.infer<typeof step4Schema>;
+export type Step5Data = z.infer<typeof step5Schema>;

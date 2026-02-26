@@ -1,0 +1,259 @@
+"use client";
+
+import { useRef, useState, useTransition } from "react";
+
+import type { InventoryItem } from "./inventory.types";
+
+interface InventoryEditModalProps {
+  item: InventoryItem;
+  categories: readonly string[];
+  categoryLabels: Record<string, string>;
+  locations: readonly string[];
+  locationLabels: Record<string, string>;
+  updateAction: (formData: FormData) => Promise<void>;
+  deleteAction: (formData: FormData) => Promise<void>;
+  /** When true, category is locked and hidden (e.g. kitchen inventory) */
+  lockCategory?: boolean;
+}
+
+export function InventoryEditModal({
+  item,
+  categories,
+  categoryLabels,
+  locations,
+  locationLabels,
+  updateAction,
+  deleteAction,
+  lockCategory = false,
+}: InventoryEditModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [isPending, startUpdateTransition] = useTransition();
+  const [isDeleting, startDeleteTransition] = useTransition();
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  function open() {
+    setShowDeleteConfirm(false);
+    dialogRef.current?.showModal();
+  }
+
+  function close() {
+    dialogRef.current?.close();
+  }
+
+  function handleUpdate(formData: FormData) {
+    startUpdateTransition(async () => {
+      await updateAction(formData);
+      close();
+    });
+  }
+
+  function handleDelete(formData: FormData) {
+    startDeleteTransition(async () => {
+      await deleteAction(formData);
+      close();
+    });
+  }
+
+  return (
+    <>
+      <button type="button" className="btn btn-ghost btn-xs" onClick={open}>
+        Edit
+      </button>
+
+      <dialog ref={dialogRef} className="modal">
+        <div className="modal-box w-11/12 max-w-2xl">
+          <form method="dialog">
+            <button type="submit" className="btn btn-sm btn-circle btn-ghost absolute top-2 right-2">
+              ✕
+            </button>
+          </form>
+
+          <h3 className="font-bold text-lg">Edit Inventory Item</h3>
+
+          <form action={handleUpdate} className="mt-4 space-y-4">
+            <input type="hidden" name="itemId" value={item.id} />
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <fieldset className="fieldset md:col-span-2">
+                <label className="fieldset-legend" htmlFor={`edit-name-${item.id}`}>
+                  Item Name *
+                </label>
+                <input
+                  id={`edit-name-${item.id}`}
+                  type="text"
+                  name="name"
+                  required
+                  defaultValue={item.name ?? ""}
+                  className="input input-bordered w-full"
+                />
+              </fieldset>
+
+              {!lockCategory && (
+                <fieldset className="fieldset">
+                  <label className="fieldset-legend" htmlFor={`edit-category-${item.id}`}>
+                    Category
+                  </label>
+                  <select
+                    id={`edit-category-${item.id}`}
+                    name="category"
+                    defaultValue={item.category}
+                    className="select select-bordered w-full"
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {categoryLabels[cat]}
+                      </option>
+                    ))}
+                  </select>
+                </fieldset>
+              )}
+
+              <fieldset className="fieldset">
+                <label className="fieldset-legend" htmlFor={`edit-location-${item.id}`}>
+                  Location
+                </label>
+                <select
+                  id={`edit-location-${item.id}`}
+                  name="location"
+                  defaultValue={item.location}
+                  className="select select-bordered w-full"
+                >
+                  {locations.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {locationLabels[loc]}
+                    </option>
+                  ))}
+                </select>
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <label className="fieldset-legend" htmlFor={`edit-qty-on-hand-${item.id}`}>
+                  Qty On Hand
+                </label>
+                <input
+                  id={`edit-qty-on-hand-${item.id}`}
+                  type="number"
+                  name="quantityOnHand"
+                  defaultValue={item.quantity_on_hand}
+                  min="0"
+                  className="input input-bordered w-full"
+                />
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <label className="fieldset-legend" htmlFor={`edit-qty-needed-${item.id}`}>
+                  Qty Needed
+                </label>
+                <input
+                  id={`edit-qty-needed-${item.id}`}
+                  type="number"
+                  name="quantityNeeded"
+                  defaultValue={item.quantity_needed ?? 0}
+                  min="0"
+                  className="input input-bordered w-full"
+                />
+              </fieldset>
+
+              <fieldset className="fieldset">
+                <label className="fieldset-legend" htmlFor={`edit-unit-cost-${item.id}`}>
+                  Unit Cost ($)
+                </label>
+                <input
+                  id={`edit-unit-cost-${item.id}`}
+                  type="number"
+                  name="unitCost"
+                  step="0.01"
+                  min="0"
+                  defaultValue={item.unit_cost ?? ""}
+                  placeholder="0.00"
+                  className="input input-bordered w-full"
+                />
+              </fieldset>
+
+              <fieldset className="fieldset md:col-span-2">
+                <label className="fieldset-legend" htmlFor={`edit-purchase-url-${item.id}`}>
+                  Purchase URL
+                </label>
+                <input
+                  id={`edit-purchase-url-${item.id}`}
+                  type="url"
+                  name="purchaseUrl"
+                  defaultValue={item.purchase_url ?? ""}
+                  placeholder="https://..."
+                  className="input input-bordered w-full"
+                />
+              </fieldset>
+            </div>
+
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor={`edit-description-${item.id}`}>
+                Description
+              </label>
+              <input
+                id={`edit-description-${item.id}`}
+                type="text"
+                name="description"
+                defaultValue={item.description ?? ""}
+                placeholder="Brief description..."
+                className="input input-bordered w-full"
+              />
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor={`edit-notes-${item.id}`}>
+                Notes
+              </label>
+              <textarea
+                id={`edit-notes-${item.id}`}
+                name="notes"
+                defaultValue={item.notes ?? ""}
+                placeholder="Additional notes..."
+                className="textarea textarea-bordered w-full"
+                rows={2}
+              />
+            </fieldset>
+
+            <div className="flex items-center justify-between pt-2">
+              <div>
+                {showDeleteConfirm ? (
+                  <div className="flex items-center gap-2">
+                    <span className="text-error text-sm">Delete this item?</span>
+                    <form action={handleDelete} className="inline">
+                      <input type="hidden" name="itemId" value={item.id} />
+                      <button type="submit" className="btn btn-error btn-xs" disabled={isDeleting}>
+                        {isDeleting ? "Deleting..." : "Confirm"}
+                      </button>
+                    </form>
+                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => setShowDeleteConfirm(false)}>
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs text-error"
+                    onClick={() => setShowDeleteConfirm(true)}
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                <button type="button" className="btn btn-ghost" onClick={close}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={isPending}>
+                  {isPending ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+        <form method="dialog" className="modal-backdrop">
+          <button type="submit">close</button>
+        </form>
+      </dialog>
+    </>
+  );
+}

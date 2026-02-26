@@ -1,0 +1,26 @@
+---
+description: "Regenerate Supabase types and Drizzle schema after migrations; apply tsvector and other post-pull fixes."
+globs: ["**/drizzle/**", "**/schema.ts", "**/database.ts", "**/database.types.ts", "supabase/migrations/**"]
+alwaysApply: false
+---
+
+# Supabase Types and Drizzle Schema Regeneration
+
+**When:** After applying any Supabase migration (`supabase db push --local`) or when types/schema are out of date.
+
+## Commands (in order)
+1. **`pnpm db:types`** — regenerates `src/types/database.ts` from local Supabase (port 54321).
+2. **`pnpm db:pull`** — overwrites `src/lib/drizzle/schema/schema.ts` and `relations.ts` (uses `DATABASE_URL` on port 54322).
+
+## After `pnpm db:pull` — required fixes
+
+Drizzle-kit does not handle tsvector or auth schema correctly. Apply these every time:
+
+1. **tsvector columns:** Introspect emits `unknown("search_vector")` and `// TODO: failed to parse database type 'tsvector'`. Replace with `tsvector("search_vector")` and remove the comment. The `tsvector` helper is a `customType` at the top of `src/lib/drizzle/schema/schema.ts`; keep it. Any new `tsvector` column must use this pattern.
+2. **Empty-string defaults:** `.default(')` → `.default('')` (e.g. firstName/lastName in profiles).
+3. **Auth stub:** Keep `pgSchema("auth")` and `usersInAuth` at top of schema.ts. Replace generated `foreignColumns: [users.id]` with `foreignColumns: [usersInAuth.id]`.
+4. **relations.ts:** Remove all `usersInAuth` references and the `usersInAuthRelations` block.
+
+Full steps and verification: `.claude/skills/db-regen/SKILL.md` or invoke the db-regen skill.
+
+Reference: CLAUDE.md § Regenerating Supabase types and Drizzle schema.

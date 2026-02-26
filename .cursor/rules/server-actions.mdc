@@ -1,0 +1,15 @@
+---
+description: "Server actions: withErrorHandling, Result<T>, requireAuth, unwrap. Use when editing or adding server actions."
+globs: ["**/*actions*.ts", "**/actions.ts"]
+alwaysApply: false
+---
+
+# Server Actions
+
+- **Wrap all server actions** with `withErrorHandling()` from `@/lib/errors`.
+- **Return `Result<T>`** — components check `result.success` and handle `result.error`.
+- **Auth:** Use `requireAuth()` instead of manual session lookups; it throws `AuthError` when unauthenticated.
+- **Supabase:** Use `unwrap()` for queries and `unwrapMutation()` for inserts/updates/deletes (from `@/lib/errors/helpers`).
+- **Typed errors:** Throw `AuthError`, `NotFoundError`, `ConflictError`, `ValidationError` from `@/lib/errors` where appropriate.
+
+Reference: CLAUDE.md § Error Handling (Server Actions), ADR-001.

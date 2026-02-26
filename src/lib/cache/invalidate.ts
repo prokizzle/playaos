@@ -1,0 +1,98 @@
+import { revalidatePath } from "next/cache";
+
+export const invalidate = {
+  // Member paths
+  memberProfile: () => revalidatePath("/member/profile"),
+  memberShelter: () => revalidatePath("/member/shelter"),
+  memberShifts: () => revalidatePath("/member/shifts"),
+  memberDocuments: () => revalidatePath("/member/documents"),
+  memberBikes: () => revalidatePath("/member/bikes"),
+  memberPacking: () => revalidatePath("/member/packing"),
+  memberChecklist: () => revalidatePath("/member/checklist"),
+  memberSummerCamp: () => revalidatePath("/member/summer-camp"),
+  memberPayDues: () => revalidatePath("/member/pay-dues"),
+  memberPayRvFees: () => revalidatePath("/member/pay-rv-fees"),
+  memberRideshare: () => revalidatePath("/member/rideshare"),
+
+  // Admin paths
+  adminProfiles: () => {
+    revalidatePath("/admin/profiles");
+    revalidatePath("/admin/members"); // Legacy path during transition
+  },
+  adminApplications: () => revalidatePath("/admin/applications"),
+  adminShelters: () => revalidatePath("/admin/shelters"),
+  adminShifts: () => revalidatePath("/admin/shifts"),
+  adminDocuments: () => revalidatePath("/admin/documents"),
+  adminPayments: () => revalidatePath("/admin/payments"),
+  adminEmail: () => {
+    revalidatePath("/admin/email");
+    revalidatePath("/admin/email/history");
+  },
+  adminChat: () => {
+    revalidatePath("/admin/chat");
+  },
+  adminScholarships: () => {
+    revalidatePath("/admin/scholarships");
+  },
+  adminVendors: () => {
+    revalidatePath("/admin/vendors");
+  },
+  adminCmsAccounts: () => {
+    revalidatePath("/admin/cms-accounts");
+  },
+  adminCheckin: () => revalidatePath("/admin/checkin"),
+  adminCaravans: () => revalidatePath("/admin/caravans"),
+  adminTickets: () => revalidatePath("/admin/tickets"),
+  adminMemberTags: () => revalidatePath("/admin/member-tags"),
+  adminWaffolympics: () => revalidatePath("/admin/waffolympics"),
+  adminKitchen: () => revalidatePath("/admin/kitchen"),
+  adminPackingList: () => {
+    revalidatePath("/admin/packing-list");
+    revalidatePath("/member/packing");
+  },
+  adminSap: () => revalidatePath("/admin/sap"),
+  adminTasks: () => revalidatePath("/admin/tasks"),
+  adminBikes: () => revalidatePath("/admin/bikes"),
+  adminInventory: () => revalidatePath("/admin/inventory"),
+  adminBudget: () => revalidatePath("/admin/budget"),
+  adminMeetings: () => revalidatePath("/admin/meetings"),
+  adminCalendar: () => revalidatePath("/admin/calendar"),
+  adminContactsSync: () => revalidatePath("/admin/contacts"),
+  adminDrive: () => revalidatePath("/admin/drive"),
+  memberMeetings: () => {
+    revalidatePath("/member/meetings");
+    revalidatePath("/member/dashboard");
+  },
+
+  // Storyblok CMS content
+  storyblokContent: () => {
+    revalidatePath("/member/pay-dues");
+    revalidatePath("/apply");
+  },
+  /** Invalidate cached email template content from Storyblok.
+   *  Email content uses unstable_cache with a 5-minute TTL, so changes
+   *  propagate automatically within 5 minutes. This invalidator clears
+   *  the preview routes for immediate admin feedback. */
+  emailContent: () => {
+    revalidatePath("/admin/email/preview");
+  },
+
+  // Settings
+  settingsFees: () => revalidatePath("/admin/settings/fees"),
+  settingsPricing: () => revalidatePath("/admin/settings/pricing"),
+  settingsDiscounts: () => revalidatePath("/admin/settings/discounts"),
+  settingsDates: () => revalidatePath("/admin/settings/dates"),
+  settingsScheduling: () => revalidatePath("/admin/settings/scheduling"),
+  settingsIntegrations: () => {
+    revalidatePath("/admin/settings/integrations");
+    revalidatePath("/admin/settings/scheduling");
+  },
+  settingsYears: () => revalidatePath("/admin/settings/years"),
+  settingsTeams: () => revalidatePath("/admin/settings/teams"),
+  settingsGivebutterWidgets: () => {
+    revalidatePath("/admin/settings/givebutter-widgets");
+    revalidatePath("/member/pay-dues");
+    revalidatePath("/member/pay-rv-fees");
+  },
+  settingsCron: () => revalidatePath("/admin/settings/cron"),
+};

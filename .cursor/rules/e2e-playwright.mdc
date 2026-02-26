@@ -1,0 +1,15 @@
+---
+description: "E2E tests with Playwright. Use when writing or editing E2E tests."
+globs: ["**/e2e/**", "**/*.spec.ts", "playwright.config.ts"]
+alwaysApply: false
+---
+
+# E2E Tests (Playwright)
+
+- Use **selector scoping**: `page.locator("nav")` or `page.getByRole("main")` to avoid duplicate matches.
+- Use `{ exact: true }` when text appears in multiple elements.
+- Use **127.0.0.1** not `localhost` for Mailpit/Inbucket URLs.
+- **Magic link auth** requires `workers: 1` in playwright.config to avoid OTP race conditions.
+- Run: `pnpm test:e2e`, `pnpm test:e2e:public`, `pnpm test:e2e:member`, `pnpm test:e2e:admin`; require `supabase start`.
+
+Reference: CLAUDE.md § E2E Tests.

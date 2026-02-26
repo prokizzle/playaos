@@ -1,0 +1,14 @@
+---
+description: "App structure and file conventions. Use when adding pages or navigating the codebase."
+globs: ["**/app/**/*.tsx", "**/app/**/*.ts"]
+alwaysApply: false
+---
+
+# File Conventions
+
+- **Admin pages:** `src/app/(portal)/admin/*` — require admin role.
+- **Member pages:** `src/app/(portal)/member/*` — require auth.
+- **Public pages:** `src/app/(public)/*` — no auth.
+- **Migrations:** `supabase/migrations/` — sequential (00001_, 00002_, …). Never push DB to remote; use `supabase db push --local`.
+
+Reference: CLAUDE.md § File Conventions.

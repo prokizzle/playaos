@@ -1,0 +1,16 @@
+---
+description: "Component-action pattern: components receive actions as props. Use when building or refactoring UI components that call server logic."
+globs: ["**/components/**/*.tsx", "**/app/**/*.tsx"]
+alwaysApply: false
+---
+
+# Component-Action Pattern
+
+- **Components receive actions as required props**, not via direct imports of server actions.
+- Define action types: `export interface FooActions { doThing: (id: string) => Promise<Result<void>>; }`
+- Parent pages wire actions: `<Component actions={{ doThing: myAction }} />`
+- **Tests** pass mock functions: `actions={{ doThing: vi.fn() }}`
+
+This keeps components testable and avoids importing server-only code in client components.
+
+Reference: CLAUDE.md § Component-Action Pattern.
