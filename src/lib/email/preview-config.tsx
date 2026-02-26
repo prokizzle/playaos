@@ -26,7 +26,7 @@ import { PaymentReminderEmail } from "@/lib/email/templates/payment-reminder";
 import { ShiftAssignmentNotificationEmail } from "@/lib/email/templates/shift-assignment-notification";
 import { ShiftReminderEmail } from "@/lib/email/templates/shift-reminder";
 import { TravelDateNudgeEmail } from "@/lib/email/templates/travel-date-nudge";
-import type { EmailBaseContent } from "@/lib/storyblok/email-content";
+import type { EmailBaseContent } from "@/lib/sanity/email-content";
 
 import type { EmailPreviewId } from "./preview-metadata";
 
@@ -95,7 +95,7 @@ Cheers, The Membership Team`}
         status="approved"
         paymentLink="https://waffles.camp/member/pay-dues"
         whatsappUrl="https://chat.whatsapp.com/abc123"
-        meownualUrl="https://docs.google.com/document/d/meownual"
+        meownualUrl="https://docs.example.com/camp-manual"
         instagramUrl="https://instagram.com/wafflesandhouse"
         baseContent={baseContent}
       />
@@ -366,10 +366,10 @@ See you there!`}
             actionLabel: "Join WhatsApp",
           },
           {
-            title: "Read the Meownual",
+            title: "Read the camp manual",
             description: "Our operations guide has everything you need to know about shifts, events, and camp life.",
-            actionUrl: "https://docs.google.com/document/d/meownual",
-            actionLabel: "Read Meownual",
+            actionUrl: "https://docs.example.com/camp-manual",
+            actionLabel: "Read camp manual",
           },
         ]}
         baseContent={baseContent}

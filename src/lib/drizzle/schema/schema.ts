@@ -15,7 +15,7 @@ export const usersInAuth = authSchema.table("users", {
 export const appRole = pgEnum("app_role", ['applicant', 'member', 'admin', 'super_admin'])
 export const bikeOwnership = pgEnum("bike_ownership", ['camp_owned', 'member_stored'])
 export const budgetCategory = pgEnum("budget_category", ['infrastructure', 'kitchen', 'entertainment', 'sanitation', 'power', 'water', 'supplies', 'transportation', 'contingency', 'other'])
-export const duesType = pgEnum("dues_type", ['base_dues', 'rv_30amp', 'rv_50amp', 'donation', 'other', 'standard_dues', 'supporter_dues', 'patron_dues'])
+export const duesType = pgEnum("dues_type", ['base_dues', 'rv_30amp', 'rv_50amp', 'donation', 'other', 'standard_dues', 'supporter_dues', 'patron_dues', 'tier_dues'])
 export const inventoryCategory = pgEnum("inventory_category", ['infrastructure', 'kitchen', 'power', 'water', 'swag', 'tools', 'safety', 'decor', 'other'])
 export const inventoryCondition = pgEnum("inventory_condition", ['functional', 'needs_repair', 'inaccurate', 'broken'])
 export const inventoryLocation = pgEnum("inventory_location", ['container_b1', 'container_b2', 'container_b3', 'chilly', 'storage_unit', 'personal', 'onsite', 'offsite', 'unknown'])
@@ -192,6 +192,8 @@ export const feeTiers = pgTable("fee_tiers", {
 	amount: numeric({ precision: 10, scale:  2 }).notNull(),
 	year: integer().notNull(),
 	isActive: boolean("is_active").default(true),
+	guideline: text(),
+	description: text(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 }, (table) => [
@@ -697,6 +699,7 @@ export const applications = pgTable("applications", {
 	interviewRedFlags: jsonb("interview_red_flags").default([]),
 	socials: text(),
 	acknowledgedExpectations: boolean("acknowledged_expectations").default(false),
+	customFields: jsonb("custom_fields").default({}),
 }, (table) => [
 	index("idx_applications_assigned_interviewer").using("btree", table.assignedInterviewerId.asc().nullsLast().op("uuid_ops")),
 	index("idx_applications_draft").using("btree", table.userId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'draft'::text)`),
@@ -1679,7 +1682,7 @@ export const menuItems = pgTable("menu_items", {
 	check("menu_items_meal_type_check", sql`meal_type = ANY (ARRAY['breakfast'::text, 'lunch'::text, 'dinner'::text, 'snack'::text])`),
 ]);
 
-export const waffolympicsTeams = pgTable("waffolympics_teams", {
+export const campGamesTeams = pgTable("camp_games_teams", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	year: integer().default(sql`EXTRACT(year FROM now())`).notNull(),
 	name: text().notNull(),
@@ -1689,38 +1692,38 @@ export const waffolympicsTeams = pgTable("waffolympics_teams", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 }, (table) => [
-	index("idx_waffolympics_teams_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
-	unique("waffolympics_teams_year_name_key").on(table.year, table.name),
-	pgPolicy("WaffOlympics teams visible to authenticated", { as: "permissive", for: "select", to: ["authenticated"], using: sql`(is_active = true)` }),
-	pgPolicy("Admins can manage waffolympics teams", { as: "permissive", for: "all", to: ["authenticated"] }),
+	index("idx_camp_games_teams_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+	unique("camp_games_teams_year_name_key").on(table.year, table.name),
+	pgPolicy("Camp games teams visible to authenticated", { as: "permissive", for: "select", to: ["authenticated"], using: sql`(is_active = true)` }),
+	pgPolicy("Admins can manage camp_games teams", { as: "permissive", for: "all", to: ["authenticated"] }),
 ]);
 
-export const waffolympicsTeamMembers = pgTable("waffolympics_team_members", {
+export const campGamesTeamMembers = pgTable("camp_games_team_members", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	teamId: uuid("team_id").notNull(),
 	userId: uuid("user_id").notNull(),
 	role: text().default('participant'),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 }, (table) => [
-	index("idx_waffolympics_team_members_team").using("btree", table.teamId.asc().nullsLast().op("uuid_ops")),
-	index("idx_waffolympics_team_members_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+	index("idx_camp_games_team_members_team").using("btree", table.teamId.asc().nullsLast().op("uuid_ops")),
+	index("idx_camp_games_team_members_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
 			columns: [table.teamId],
-			foreignColumns: [waffolympicsTeams.id],
-			name: "waffolympics_team_members_team_id_fkey"
+			foreignColumns: [campGamesTeams.id],
+			name: "camp_games_team_members_team_id_fkey"
 		}).onDelete("cascade"),
 	foreignKey({
 			columns: [table.userId],
 			foreignColumns: [profiles.id],
-			name: "waffolympics_team_members_user_id_fkey"
+			name: "camp_games_team_members_user_id_fkey"
 		}).onDelete("cascade"),
-	unique("waffolympics_team_members_team_id_user_id_key").on(table.teamId, table.userId),
-	pgPolicy("WaffOlympics team members visible to authenticated", { as: "permissive", for: "select", to: ["authenticated"], using: sql`true` }),
-	pgPolicy("Admins can manage waffolympics team members", { as: "permissive", for: "all", to: ["authenticated"] }),
-	check("waffolympics_team_members_role_check", sql`role = ANY (ARRAY['captain'::text, 'participant'::text])`),
+	unique("camp_games_team_members_team_id_user_id_key").on(table.teamId, table.userId),
+	pgPolicy("Camp games team members visible to authenticated", { as: "permissive", for: "select", to: ["authenticated"], using: sql`true` }),
+	pgPolicy("Admins can manage camp_games team members", { as: "permissive", for: "all", to: ["authenticated"] }),
+	check("camp_games_team_members_role_check", sql`role = ANY (ARRAY['captain'::text, 'participant'::text])`),
 ]);
 
-export const waffolympicsEvents = pgTable("waffolympics_events", {
+export const campGamesEvents = pgTable("camp_games_events", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	year: integer().default(sql`EXTRACT(year FROM now())`).notNull(),
 	name: text().notNull(),
@@ -1733,13 +1736,13 @@ export const waffolympicsEvents = pgTable("waffolympics_events", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 }, (table) => [
-	index("idx_waffolympics_events_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
-	pgPolicy("WaffOlympics events visible to authenticated", { as: "permissive", for: "select", to: ["authenticated"], using: sql`(is_active = true)` }),
-	pgPolicy("Admins can manage waffolympics events", { as: "permissive", for: "all", to: ["authenticated"] }),
-	check("waffolympics_events_scoring_type_check", sql`scoring_type = ANY (ARRAY['points'::text, 'time'::text, 'distance'::text, 'ranked'::text])`),
+	index("idx_camp_games_events_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+	pgPolicy("Camp games events visible to authenticated", { as: "permissive", for: "select", to: ["authenticated"], using: sql`(is_active = true)` }),
+	pgPolicy("Admins can manage camp_games events", { as: "permissive", for: "all", to: ["authenticated"] }),
+	check("camp_games_events_scoring_type_check", sql`scoring_type = ANY (ARRAY['points'::text, 'time'::text, 'distance'::text, 'ranked'::text])`),
 ]);
 
-export const waffolympicsMedals = pgTable("waffolympics_medals", {
+export const campGamesMedals = pgTable("camp_games_medals", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	year: integer().default(sql`EXTRACT(year FROM now())`).notNull(),
 	medalType: text("medal_type").notNull(),
@@ -1748,16 +1751,16 @@ export const waffolympicsMedals = pgTable("waffolympics_medals", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 }, (table) => [
-	index("idx_waffolympics_medals_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
-	unique("waffolympics_medals_year_medal_type_key").on(table.year, table.medalType),
-	pgPolicy("Admins can view waffolympics medals", { as: "permissive", for: "select", to: ["authenticated"], using: sql`(EXISTS ( SELECT 1
+	index("idx_camp_games_medals_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+	unique("camp_games_medals_year_medal_type_key").on(table.year, table.medalType),
+	pgPolicy("Admins can view camp_games medals", { as: "permissive", for: "select", to: ["authenticated"], using: sql`(EXISTS ( SELECT 1
    FROM profiles
   WHERE ((profiles.id = auth.uid()) AND (profiles.role = ANY (ARRAY['admin'::text, 'super_admin'::text])))))` }),
-	pgPolicy("Admins can manage waffolympics medals", { as: "permissive", for: "all", to: ["authenticated"] }),
-	check("waffolympics_medals_medal_type_check", sql`medal_type = ANY (ARRAY['gold'::text, 'silver'::text, 'bronze'::text])`),
+	pgPolicy("Admins can manage camp_games medals", { as: "permissive", for: "all", to: ["authenticated"] }),
+	check("camp_games_medals_medal_type_check", sql`medal_type = ANY (ARRAY['gold'::text, 'silver'::text, 'bronze'::text])`),
 ]);
 
-export const waffolympicsRoles = pgTable("waffolympics_roles", {
+export const campGamesRoles = pgTable("camp_games_roles", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	eventId: uuid("event_id"),
 	roleType: text("role_type").notNull(),
@@ -1765,21 +1768,21 @@ export const waffolympicsRoles = pgTable("waffolympics_roles", {
 	notes: text(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 }, (table) => [
-	index("idx_waffolympics_roles_event").using("btree", table.eventId.asc().nullsLast().op("uuid_ops")),
+	index("idx_camp_games_roles_event").using("btree", table.eventId.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
 			columns: [table.eventId],
-			foreignColumns: [waffolympicsEvents.id],
-			name: "waffolympics_roles_event_id_fkey"
+			foreignColumns: [campGamesEvents.id],
+			name: "camp_games_roles_event_id_fkey"
 		}).onDelete("cascade"),
 	foreignKey({
 			columns: [table.userId],
 			foreignColumns: [profiles.id],
-			name: "waffolympics_roles_user_id_fkey"
+			name: "camp_games_roles_user_id_fkey"
 		}).onDelete("set null"),
-	unique("waffolympics_roles_event_id_role_type_user_id_key").on(table.eventId, table.roleType, table.userId),
-	pgPolicy("WaffOlympics roles visible to authenticated", { as: "permissive", for: "select", to: ["authenticated"], using: sql`true` }),
-	pgPolicy("Admins can manage waffolympics roles", { as: "permissive", for: "all", to: ["authenticated"] }),
-	check("waffolympics_roles_role_type_check", sql`role_type = ANY (ARRAY['referee'::text, 'mc'::text, 'scorekeeper'::text, 'photographer'::text])`),
+	unique("camp_games_roles_event_id_role_type_user_id_key").on(table.eventId, table.roleType, table.userId),
+	pgPolicy("Camp games roles visible to authenticated", { as: "permissive", for: "select", to: ["authenticated"], using: sql`true` }),
+	pgPolicy("Admins can manage camp_games roles", { as: "permissive", for: "all", to: ["authenticated"] }),
+	check("camp_games_roles_role_type_check", sql`role_type = ANY (ARRAY['referee'::text, 'mc'::text, 'scorekeeper'::text, 'photographer'::text])`),
 ]);
 
 export const bikeInventory = pgTable("bike_inventory", {
@@ -2013,14 +2016,21 @@ export const duesPayments = pgTable("dues_payments", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 	givebutterTicketId: text("givebutter_ticket_id"),
 	duesType: duesType("dues_type"),
+	feeTierId: uuid("fee_tier_id"),
 	year: integer().default(sql`EXTRACT(year FROM CURRENT_DATE)`),
 	paidByUserId: uuid("paid_by_user_id"),
 	refunded: boolean().default(false),
 }, (table) => [
 	index("idx_dues_payments_category").using("btree", table.category.asc().nullsLast().op("text_ops")),
+	index("idx_dues_payments_fee_tier").using("btree", table.feeTierId.asc().nullsLast().op("uuid_ops")),
 	index("idx_dues_payments_payment").using("btree", table.paymentId.asc().nullsLast().op("uuid_ops")),
 	index("idx_dues_payments_refunded").using("btree", table.refunded.asc().nullsLast().op("bool_ops")).where(sql`(refunded = true)`),
 	index("idx_dues_payments_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.feeTierId],
+			foreignColumns: [feeTiers.id],
+			name: "dues_payments_fee_tier_id_fkey"
+		}).onDelete("set null"),
 	foreignKey({
 			columns: [table.paidByUserId],
 			foreignColumns: [profiles.id],
@@ -2172,6 +2182,7 @@ END`),
 	directoryNameDisplay: text("directory_name_display").default('name').notNull(),
 	pushNotificationPrefs: jsonb("push_notification_prefs").default({"event_updates":true,"shift_reminders":true,"document_requests":true,"payment_reminders":true,"camp_announcements":true}),
 	burningManBefore: boolean("burning_man_before"),
+	customFields: jsonb("custom_fields").default({}),
 }, (table) => [
 	index("idx_profiles_admin_roles").using("gin", table.adminRoles.asc().nullsLast().op("array_ops")),
 	index("idx_profiles_email").using("btree", table.email.asc().nullsLast().op("text_ops")),

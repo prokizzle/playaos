@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { AlertTriangle, Calendar, Copy, FileText, UtensilsCrossed } from "lucide-react";
 
+import { getCampFeatures } from "@/config/camp";
 import { CampReadinessChecklist } from "@/components/dashboard/camp-readiness-checklist";
 import {
   type CampSettings,
@@ -36,6 +37,8 @@ export default async function DashboardPage() {
   if (!profile) {
     redirect("/login");
   }
+
+  const { offersMeals } = getCampFeatures();
 
   // Run all independent queries in parallel (all depend on user.id/year but not each other)
   const year = new Date().getFullYear();
@@ -177,7 +180,7 @@ export default async function DashboardPage() {
           <p className="text-base-content/60">Here&apos;s your camp status</p>
         </div>
         <Image
-          src="/images/mascots/acid-cat-1.webp"
+          src="/icon.webp"
           alt=""
           width={1800}
           height={1800}
@@ -266,12 +269,14 @@ export default async function DashboardPage() {
       {/* Camp Readiness Checklist - show if not 100% ready */}
       {gateStatuses.overallReadiness < 100 && <CampReadinessChecklist gates={gateStatuses} />}
 
-      {/* Dietary Info */}
-      <DietaryInfoCard
-        restrictions={profile.dietary_restrictions || []}
-        otherAllergies={(profile as Record<string, unknown>).other_allergies as string | null}
-        hasEpipen={profile.has_epipen || false}
-      />
+      {/* Dietary Info (only when camp offers meals) */}
+      {offersMeals && (
+        <DietaryInfoCard
+          restrictions={profile.dietary_restrictions || []}
+          otherAllergies={(profile as Record<string, unknown>).other_allergies as string | null}
+          hasEpipen={profile.has_epipen || false}
+        />
+      )}
 
       {/* Push Notification Opt-In */}
       <OneSignalSubscribe />

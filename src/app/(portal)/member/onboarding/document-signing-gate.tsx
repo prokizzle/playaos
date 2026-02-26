@@ -50,7 +50,7 @@ export function DocumentSigningGate({ documents, actions }: DocumentSigningGateP
         <div className="text-center">
           <div className="mb-4 flex justify-center">
             <Image
-              src="/images/mascots/acid-cat-4.webp"
+              src="/icon.webp"
               alt=""
               width={796}
               height={1329}

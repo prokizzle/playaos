@@ -7,7 +7,7 @@ import { Moon, Palette, Sun } from "lucide-react";
 import { DAISYUI_THEME_OPTIONS, type DaisyUITheme } from "@/lib/preferences/theme";
 
 export default function ThemeSettingsPage() {
-  const [currentTheme, setCurrentTheme] = useState<string>("waffles-light");
+  const [currentTheme, setCurrentTheme] = useState<string>("light");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -16,7 +16,7 @@ export default function ThemeSettingsPage() {
     // Read initial theme
     const stored = localStorage.getItem("theme");
     const fromAttr = document.documentElement.getAttribute("data-theme");
-    setCurrentTheme(stored ?? fromAttr ?? "waffles-light");
+    setCurrentTheme(stored ?? fromAttr ?? "light");
 
     // Listen for theme changes
     const observer = new MutationObserver((mutations) => {

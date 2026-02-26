@@ -70,12 +70,16 @@ export function assertTaskNotCancelled(status: TaskStatus | null): void {
 }
 
 /**
- * Assert valid task status
+ * Assert valid task status. When allowedSlugs is provided (e.g. from task_statuses table), any slug in the list is valid.
  */
-export function assertValidTaskStatus(status: string): asserts status is TaskStatus {
-  if (!TASK_STATUSES.includes(status as TaskStatus)) {
+export function assertValidTaskStatus(
+  status: string,
+  allowedSlugs?: readonly string[],
+): asserts status is TaskStatus {
+  const allowed = allowedSlugs?.length ? allowedSlugs : TASK_STATUSES;
+  if (!allowed.includes(status)) {
     throw new ContractError(
-      `Invalid task status: ${status}. Must be one of: ${TASK_STATUSES.join(", ")}`,
+      `Invalid task status: ${status}. Must be one of: ${allowed.join(", ")}`,
       "precondition",
     );
   }
@@ -232,25 +236,34 @@ export interface TaskDependency {
 }
 
 /**
- * Check if all dependencies are completed
+ * Check if all dependencies are completed.
+ * completedSlug: slug that means "completed" (default "completed", from task_statuses.is_completed when configurable).
  */
-/** Treats null (missing dependency) as not completed. */
-export function areDependenciesMet(dependencies: TaskDependency[]): boolean {
-  return dependencies.every((dep) => dep.status === "completed");
+export function areDependenciesMet(
+  dependencies: TaskDependency[],
+  completedSlug: string = "completed",
+): boolean {
+  return dependencies.every((dep) => dep.status === completedSlug);
 }
 
 /**
- * Get blocking dependencies (not completed)
+ * Get blocking dependencies (not completed).
  */
-export function getBlockingDependencies(dependencies: TaskDependency[]): TaskDependency[] {
-  return dependencies.filter((dep) => dep.status !== "completed");
+export function getBlockingDependencies(
+  dependencies: TaskDependency[],
+  completedSlug: string = "completed",
+): TaskDependency[] {
+  return dependencies.filter((dep) => dep.status !== completedSlug);
 }
 
 /**
- * Assert dependencies are met before starting task
+ * Assert dependencies are met before starting task.
  */
-export function assertDependenciesMet(dependencies: TaskDependency[]): void {
-  const blocking = getBlockingDependencies(dependencies);
+export function assertDependenciesMet(
+  dependencies: TaskDependency[],
+  completedSlug: string = "completed",
+): void {
+  const blocking = getBlockingDependencies(dependencies, completedSlug);
   if (blocking.length > 0) {
     const blockingNames = blocking.map((d) => d.title ?? d.id).join(", ");
     throw new ContractError(`Cannot start task: blocked by incomplete dependencies: ${blockingNames}`, "precondition");
@@ -294,17 +307,17 @@ export function assertNoCircularDependencies(taskId: string, dependencyMap: Map<
 // =============================================================================
 
 /**
- * Assert safety-critical task has dependencies properly configured
- * Safety-critical tasks should not be started until their dependencies are verified
+ * Assert safety-critical task has dependencies properly configured.
  */
 export function assertSafetyCriticalPreconditions(
   task: { is_safety_critical: boolean; status: TaskStatus },
   dependencies: TaskDependency[],
+  completedSlug: string = "completed",
 ): void {
   if (!task.is_safety_critical) return;
-  if (task.status !== "not_started") return; // Already validated when it started
+  if (task.status !== "not_started") return;
 
-  const blocking = getBlockingDependencies(dependencies);
+  const blocking = getBlockingDependencies(dependencies, completedSlug);
   if (blocking.length > 0) {
     throw new ContractError(
       "Safety-critical task cannot start until all dependencies are completed. " +
@@ -373,11 +386,15 @@ export function assertCanReassign(status: TaskStatus): void {
 // =============================================================================
 
 /**
- * Check if task is overdue
+ * Check if task is overdue.
+ * terminalSlugs: status slugs that mean task is done (default completed + cancelled).
  */
-export function isTaskOverdue(task: { due_date: string | null; status: TaskStatus }): boolean {
+export function isTaskOverdue(
+  task: { due_date: string | null; status: TaskStatus },
+  terminalSlugs: readonly string[] = TASK_TERMINAL_STATUSES,
+): boolean {
   if (!task.due_date) return false;
-  if (TASK_TERMINAL_STATUSES.includes(task.status)) return false;
+  if (terminalSlugs.includes(task.status)) return false;
 
   const dueDate = new Date(task.due_date);
   const today = new Date();
@@ -489,26 +506,30 @@ export function assertValidAdminResponsibility(task: AdminResponsibility): void 
 // =============================================================================
 
 /**
- * Check if task can be marked complete
+ * Check if task can be marked complete.
+ * completedSlug and cancelledSlug used when statuses are configurable.
  */
-export function canCompleteTask(task: {
-  status: TaskStatus;
-  is_safety_critical?: boolean;
-  dependencies?: TaskDependency[];
-}): { allowed: boolean; reason?: string } {
-  if (task.status === "cancelled") {
+export function canCompleteTask(
+  task: {
+    status: TaskStatus;
+    is_safety_critical?: boolean;
+    dependencies?: TaskDependency[];
+  },
+  completedSlug: string = "completed",
+  cancelledSlug: string = "cancelled",
+): { allowed: boolean; reason?: string } {
+  if (task.status === cancelledSlug) {
     return { allowed: false, reason: "Cannot complete a cancelled task" };
   }
-  if (task.status === "completed") {
+  if (task.status === completedSlug) {
     return { allowed: false, reason: "Task is already completed" };
   }
   if (task.status === "not_started") {
     return { allowed: false, reason: "Task must be started before completing" };
   }
 
-  // Safety-critical tasks require all dependencies completed
   if (task.is_safety_critical && task.dependencies) {
-    const blocking = getBlockingDependencies(task.dependencies);
+    const blocking = getBlockingDependencies(task.dependencies, completedSlug);
     if (blocking.length > 0) {
       return {
         allowed: false,
@@ -521,14 +542,18 @@ export function canCompleteTask(task: {
 }
 
 /**
- * Assert task can be completed
+ * Assert task can be completed.
  */
-export function assertCanComplete(task: {
-  status: TaskStatus;
-  is_safety_critical?: boolean;
-  dependencies?: TaskDependency[];
-}): void {
-  const check = canCompleteTask(task);
+export function assertCanComplete(
+  task: {
+    status: TaskStatus;
+    is_safety_critical?: boolean;
+    dependencies?: TaskDependency[];
+  },
+  completedSlug: string = "completed",
+  cancelledSlug: string = "cancelled",
+): void {
+  const check = canCompleteTask(task, completedSlug, cancelledSlug);
   if (!check.allowed) {
     throw new ContractError(check.reason ?? "Cannot complete task", "precondition");
   }

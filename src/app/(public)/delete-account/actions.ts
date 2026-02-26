@@ -1,5 +1,6 @@
 "use server";
 
+import { getCampBranding } from "@/config/camp";
 import { enqueueResend, getResend } from "@/lib/email/resend-client";
 import { logError } from "@/lib/errors/logger";
 
@@ -21,11 +22,12 @@ export async function submitDeleteRequest(formData: FormData): Promise<DeleteReq
     return { success: false, error: "Please enter a valid email address." };
   }
 
+  const branding = getCampBranding();
   try {
     await enqueueResend(() =>
       getResend().emails.send({
-        from: "Waffles & House <noreply@updates.wafflecamp.com>",
-        to: "info@wafflecamp.com",
+        from: `${branding.emailFromName} <${branding.emailFrom}>`,
+        to: branding.contactEmail,
         subject: `Data Deletion Request from ${name}`,
         replyTo: email,
         text: [
@@ -38,7 +40,7 @@ export async function submitDeleteRequest(formData: FormData): Promise<DeleteReq
           "",
           `Submitted: ${new Date().toISOString()}`,
           "",
-          "This request was submitted via the data deletion form at wafflecamp.com/delete-account.",
+          "This request was submitted via the camp data deletion form.",
           "Please respond within 30 days per GDPR/CCPA requirements.",
         ].join("\n"),
       }),
@@ -47,6 +49,6 @@ export async function submitDeleteRequest(formData: FormData): Promise<DeleteReq
     return { success: true };
   } catch (error) {
     logError(error, { action: "submitDeleteRequest", extra: { email } });
-    return { success: false, error: "Failed to submit request. Please email info@wafflecamp.com directly." };
+    return { success: false, error: `Failed to submit request. Please email ${branding.contactEmail} directly.` };
   }
 }

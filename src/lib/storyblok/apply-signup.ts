@@ -203,7 +203,7 @@ export const APPLY_SIGNUP_DEFAULTS = {
   },
   perks: {
     items: [
-      { text: "Unlimited waffles + daily dinner service" },
+      { text: "Community meals and shared resources" },
       { text: "Power, water, showers & shade structures" },
       { text: "Dance floor with house music" },
       { text: "~100 person participatory community" },
@@ -242,7 +242,7 @@ export const APPLY_SIGNUP_DEFAULTS = {
     title: "Let's Get Started",
     subtitle: "Enter your email to begin or continue your application",
     button_text: "Continue with Email",
-    opt_in_text: "Send me updates about Waffles & House events and community news",
+    opt_in_text: "Send me updates about camp events and community news",
     footer_text: "We'll send you a secure link to access your application. No password needed.",
     success_title: "Check Your Email",
     success_body: "Click the link in the email to continue your application. The link expires in 1 hour.",

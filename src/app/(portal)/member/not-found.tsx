@@ -10,7 +10,7 @@ export default function MemberNotFound() {
         <div className="space-y-4">
           <div className="flex justify-center">
             <Image
-              src="/images/mascots/acid-cat-6.webp"
+              src="/icon.webp"
               alt=""
               width={1200}
               height={1200}

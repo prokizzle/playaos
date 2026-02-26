@@ -1,10 +1,10 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { CheckCircle } from "lucide-react";
 
 import type { DuesTierInfo } from "@/lib/content";
-import type { PayDuesBlok } from "@/lib/storyblok/pay-dues";
+import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
 
 const DEFAULT_PREFIX = "Your camp dues are paid";
 const DEFAULT_SUFFIX = ". Thank you!";

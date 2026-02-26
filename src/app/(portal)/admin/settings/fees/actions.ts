@@ -9,11 +9,16 @@ export async function updateFeeTier(id: string, formData: FormData): Promise<voi
 
   const displayName = formData.get("display_name") as string;
   const amount = parseFloat(formData.get("amount") as string);
+  const guideline = (formData.get("guideline") as string) || null;
+  const description = (formData.get("description") as string) || null;
 
-  const { error } = await supabase.from("fee_tiers").update({ display_name: displayName, amount }).eq("id", id);
+  const { error } = await supabase
+    .from("fee_tiers")
+    .update({ display_name: displayName, amount, guideline, description })
+    .eq("id", id);
 
   if (error) {
-    logError(error, { action: "fees" }); // Failed to update fee tier:", error.message);
+    logError(error, { action: "fees" });
     return;
   }
 
@@ -23,15 +28,28 @@ export async function updateFeeTier(id: string, formData: FormData): Promise<voi
 export async function createFeeTier(formData: FormData): Promise<void> {
   const supabase = await createClient();
 
-  const name = formData.get("name") as string;
+  const name = (formData.get("name") as string)?.trim().toLowerCase().replace(/\s+/g, "_") ?? "";
   const displayName = formData.get("display_name") as string;
   const amount = parseFloat(formData.get("amount") as string);
+  const guideline = (formData.get("guideline") as string) || null;
+  const description = (formData.get("description") as string) || null;
   const year = new Date().getFullYear();
 
-  const { error } = await supabase.from("fee_tiers").insert({ name, display_name: displayName, amount, year });
+  if (!name || !displayName || Number.isNaN(amount)) {
+    return;
+  }
+
+  const { error } = await supabase.from("fee_tiers").insert({
+    name,
+    display_name: displayName,
+    amount,
+    year,
+    guideline,
+    description,
+  });
 
   if (error) {
-    logError(error, { action: "fees" }); // Failed to create fee tier:", error.message);
+    logError(error, { action: "fees" });
     return;
   }
 

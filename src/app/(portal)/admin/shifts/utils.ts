@@ -14,20 +14,18 @@ interface SignupWithRole {
   member_name: string;
 }
 
-interface ShiftSignupForQuota {
+export interface ShiftSignupForQuota {
   shift_type_name: string;
   status: string;
+  /** When set (from shift_types.quota_category), used for quota; otherwise fallback to name matching. */
+  quota_category?: "waffle" | "dinner" | null;
 }
 
-/**
- * Shift types that count toward waffle quota
- */
-const WAFFLE_SHIFT_TYPES = ["Waffle Service", "Waffles", "Waffle"];
+/** Fallback: shift type names that count as waffle when quota_category is not provided. */
+const WAFFLE_SHIFT_TYPES_FALLBACK = ["Waffle Service", "Waffles", "Waffle"];
 
-/**
- * Shift types that count toward dinner quota (cooking OR serving/cleaning)
- */
-const DINNER_SHIFT_TYPES = ["Dinner Prep", "Dinner Serving", "Dinner Cleanup", "Dinner", "Cooking", "Serving"];
+/** Fallback: shift type names that count as dinner when quota_category is not provided. */
+const DINNER_SHIFT_TYPES_FALLBACK = ["Dinner Prep", "Dinner Serving", "Dinner Cleanup", "Dinner", "Cooking", "Serving"];
 
 /**
  * Validates if a member can be assigned to a shift based on their travel dates.
@@ -68,7 +66,7 @@ export function validateShiftAssignment(
 
 /**
  * Calculates a member's shift quota status.
- * Per NotebookLM: Each member must complete 1 waffle shift + 1 dinner shift.
+ * Shift expectations vary by camp (e.g. 1 kitchen + 1 dinner shift when camp offers meals).
  */
 export function getMemberShiftQuotaStatus(signups: ShiftSignupForQuota[]): {
   waffleComplete: boolean;
@@ -80,13 +78,21 @@ export function getMemberShiftQuotaStatus(signups: ShiftSignupForQuota[]): {
   // Only count confirmed signups (not cancelled)
   const confirmedSignups = signups.filter((s) => s.status !== "cancelled");
 
-  const waffleCount = confirmedSignups.filter((s) =>
-    WAFFLE_SHIFT_TYPES.some((type) => s.shift_type_name.toLowerCase().includes(type.toLowerCase())),
-  ).length;
+  const waffleCount = confirmedSignups.filter((s) => {
+    if (s.quota_category === "waffle") return true;
+    if (s.quota_category != null) return false;
+    return WAFFLE_SHIFT_TYPES_FALLBACK.some((type) =>
+      s.shift_type_name.toLowerCase().includes(type.toLowerCase()),
+    );
+  }).length;
 
-  const dinnerCount = confirmedSignups.filter((s) =>
-    DINNER_SHIFT_TYPES.some((type) => s.shift_type_name.toLowerCase().includes(type.toLowerCase())),
-  ).length;
+  const dinnerCount = confirmedSignups.filter((s) => {
+    if (s.quota_category === "dinner") return true;
+    if (s.quota_category != null) return false;
+    return DINNER_SHIFT_TYPES_FALLBACK.some((type) =>
+      s.shift_type_name.toLowerCase().includes(type.toLowerCase()),
+    );
+  }).length;
 
   const waffleComplete = waffleCount >= 1;
   const dinnerComplete = dinnerCount >= 1;
@@ -176,16 +182,20 @@ function timeToMinutes(time: string): number {
   return hours * 60 + minutes;
 }
 
+/** Default lead role slugs when shift_roles is not available (e.g. client-side). */
+export const DEFAULT_LEAD_ROLE_SLUGS = ["lead", "responsible_adult", "shift_lead"];
+
 /**
  * Checks if a shift has at least one lead/responsible adult assigned.
  * Per NotebookLM: Every shift requires at least one assigned Lead/Responsible Adult.
+ * Pass leadSlugs from getLeadRoleSlugs() when server-side for configurable roles.
  */
 export function checkResponsibleAdultRequirement(
   signups: SignupWithRole[],
+  leadSlugs?: string[],
 ): { hasLead: true; leadName: string } | { hasLead: false; leadName: null } {
-  const leadRoles = ["lead", "responsible_adult", "shift_lead"];
-
-  const lead = signups.find((s) => leadRoles.includes(s.role?.toLowerCase() || ""));
+  const roles = leadSlugs ?? DEFAULT_LEAD_ROLE_SLUGS;
+  const lead = signups.find((s) => roles.includes(s.role?.toLowerCase() || ""));
 
   if (lead) {
     return { hasLead: true, leadName: lead.member_name };
@@ -241,7 +251,7 @@ export interface ImportantDate {
 
 /**
  * Returns event markers for a given date.
- * Per NotebookLM: Show Event Markers (Waffolympics, Fancy Dinner, Build/Burn week)
+ * Show event markers (camp events, Fancy Dinner, Build/Burn week).
  */
 export function getEventMarkers(date: string, events: ImportantDate[]): EventMarker[] {
   const matchingEvents = events.filter((e) => e.date === date);
@@ -259,7 +269,7 @@ export function getEventMarkers(date: string, events: ImportantDate[]): EventMar
       emoji = "";
     } else if (titleLower.includes("fancy dinner") || titleLower.includes("dinner")) {
       emoji = "";
-    } else if (titleLower.includes("waffolympics") || titleLower.includes("olympics")) {
+    } else if (titleLower.includes("camp events") || titleLower.includes("camp games") || titleLower.includes("olympics")) {
       emoji = "";
     } else if (titleLower.includes("burn")) {
       emoji = "";

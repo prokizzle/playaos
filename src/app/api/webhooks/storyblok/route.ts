@@ -4,25 +4,20 @@ import { invalidate } from "@/lib/cache";
 import { logInfo } from "@/lib/errors/logger";
 
 /**
- * Storyblok webhook handler for on-demand revalidation.
- *
- * Configure in Storyblok → Settings → Webhooks:
- *   URL: https://app.wafflecamp.com/api/webhooks/storyblok?secret=<STORYBLOK_WEBHOOK_SECRET>
- *   Events: Story published, Story unpublished, Story deleted
- *
- * Revalidates all pages that consume Storyblok content.
+ * @deprecated Use /api/webhooks/sanity instead. Kept for backwards compatibility during migration.
+ * Revalidates Sanity-backed pages when called (e.g. from old Storyblok webhook URL).
  */
 export async function POST(request: NextRequest) {
   const secret = request.nextUrl.searchParams.get("secret");
-  const expectedSecret = process.env.STORYBLOK_WEBHOOK_SECRET;
+  const expectedSecret = process.env.STORYBLOK_WEBHOOK_SECRET ?? process.env.SANITY_WEBHOOK_SECRET;
 
   if (!expectedSecret || secret !== expectedSecret) {
     return NextResponse.json({ error: "Invalid secret" }, { status: 401 });
   }
 
-  invalidate.storyblokContent();
+  invalidate.sanityContent();
 
-  logInfo("Storyblok webhook: revalidated Storyblok pages", { action: "storyblok.webhook" });
+  logInfo("Legacy webhook: revalidated Sanity pages", { action: "webhook.legacy" });
 
   return NextResponse.json({ revalidated: true });
 }

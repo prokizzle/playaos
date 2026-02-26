@@ -49,7 +49,7 @@ export function MobileNav({
               <div className="min-h-full w-72 bg-base-100 p-0">
                 <div className="flex items-center justify-between border-b p-4">
                   <div>
-                    <h2 className="font-semibold">Waffles & House</h2>
+                    <h2 className="font-semibold">Camp</h2>
                     <div className="flex items-center gap-2 text-base-content/60 text-sm">
                       {profileName}
                       {isSuperAdmin && (
@@ -105,7 +105,7 @@ export function MobileNav({
               </div>
             </div>
           </div>
-          <span className="font-bold">Waffles & House</span>
+          <span className="font-bold">Camp</span>
         </div>
         {isSuperAdmin && (
           <span className="badge badge-secondary text-xs">

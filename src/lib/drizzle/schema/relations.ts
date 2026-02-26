@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm/relations";
-import { pushQueue, pushSettings, userProfiles, campaigns, campaignEmailLogs, feeTiers, pricingWindows, shelterAssignments, shelters, profiles, shiftTypes, shifts, payments, shiftSignups, emailBroadcasts, documents, documentReminders, emailLogs, campHistory, membersBackup, discountCodes, documentSignatures, applications, discountsApplied, feeAssignments, applicationAuditLogs, applicationMessages, sapAssignments, bikeInventory, bikeRentals, bikeTypes, vendors, vendorPayments, budgetItems, inventoryItems, inventoryTransactions, tasks, taskComments, emailBroadcastRecipients, emailFilterPresets, phoneVerifications, chatGroups, chatGroupAccessLogs, rideshareOffers, rideshareRequests, caravans, caravanVehicles, ridesharePassengers, summerCampEvents, summerCampTasks, summerCampTaskSignups, summerCampRsvps, menuItems, menuIngredients, kitchenDailyNotes, waffolympicsTeams, waffolympicsTeamMembers, waffolympicsEvents, waffolympicsRoles, interviewers, interviewerAvailability, availabilityOverrides, deviceTokens, interviewBookings, bookingLinks, duesPayments, chatGroupInvitations, scholarships, packingListCategories, packingListItems, memberPackingItems, memberCustomPackingItems, memberTagAssignments, memberTags, listings, listingImages, listingReplies, listingFlags, campSettings, campYears, vendorQuotes, checkinLog, adminTeams, adminTeamMembers, profileEditLogs, adminGoogleTokens, meetings, meetingDateOptions, meetingRsvps, inventoryAuditLogs, checklistCategories, checklistItems, memberChecklistProgress, memberCustomChecklistItems, memberCampYears } from "./schema";
+import { pushQueue, pushSettings, userProfiles, campaigns, campaignEmailLogs, feeTiers, pricingWindows, shelterAssignments, shelters, profiles, shiftTypes, shifts, payments, shiftSignups, emailBroadcasts, documents, documentReminders, emailLogs, campHistory, membersBackup, discountCodes, documentSignatures, applications, discountsApplied, feeAssignments, applicationAuditLogs, applicationMessages, sapAssignments, bikeInventory, bikeRentals, bikeTypes, vendors, vendorPayments, budgetItems, inventoryItems, inventoryTransactions, tasks, taskComments, emailBroadcastRecipients, emailFilterPresets, phoneVerifications, chatGroups, chatGroupAccessLogs, rideshareOffers, rideshareRequests, caravans, caravanVehicles, ridesharePassengers, summerCampEvents, summerCampTasks, summerCampTaskSignups, summerCampRsvps, menuItems, menuIngredients, kitchenDailyNotes, campGamesTeams, campGamesTeamMembers, campGamesEvents, campGamesRoles, interviewers, interviewerAvailability, availabilityOverrides, deviceTokens, interviewBookings, bookingLinks, duesPayments, chatGroupInvitations, scholarships, packingListCategories, packingListItems, memberPackingItems, memberCustomPackingItems, memberTagAssignments, memberTags, listings, listingImages, listingReplies, listingFlags, campSettings, campYears, vendorQuotes, checkinLog, adminTeams, adminTeamMembers, profileEditLogs, adminGoogleTokens, meetings, meetingDateOptions, meetingRsvps, inventoryAuditLogs, checklistCategories, checklistItems, memberChecklistProgress, memberCustomChecklistItems, memberCampYears } from "./schema";
 
 export const pushQueueRelations = relations(pushQueue, () => ({}));
 
@@ -129,8 +129,8 @@ export const profilesRelations = relations(profiles, ({one, many}) => ({
 	summerCampRsvps: many(summerCampRsvps),
 	kitchenDailyNotes: many(kitchenDailyNotes),
 	menuItems: many(menuItems),
-	waffolympicsTeamMembers: many(waffolympicsTeamMembers),
-	waffolympicsRoles: many(waffolympicsRoles),
+	campGamesTeamMembers: many(campGamesTeamMembers),
+	campGamesRoles: many(campGamesRoles),
 	bikeInventories_currentRenterId: many(bikeInventory, {
 		relationName: "bikeInventory_currentRenterId_profiles_id"
 	}),
@@ -648,34 +648,34 @@ export const kitchenDailyNotesRelations = relations(kitchenDailyNotes, ({one}) =
 	}),
 }));
 
-export const waffolympicsTeamMembersRelations = relations(waffolympicsTeamMembers, ({one}) => ({
-	waffolympicsTeam: one(waffolympicsTeams, {
-		fields: [waffolympicsTeamMembers.teamId],
-		references: [waffolympicsTeams.id]
+export const campGamesTeamMembersRelations = relations(campGamesTeamMembers, ({one}) => ({
+	campGamesTeam: one(campGamesTeams, {
+		fields: [campGamesTeamMembers.teamId],
+		references: [campGamesTeams.id]
 	}),
 	profile: one(profiles, {
-		fields: [waffolympicsTeamMembers.userId],
+		fields: [campGamesTeamMembers.userId],
 		references: [profiles.id]
 	}),
 }));
 
-export const waffolympicsTeamsRelations = relations(waffolympicsTeams, ({many}) => ({
-	waffolympicsTeamMembers: many(waffolympicsTeamMembers),
+export const campGamesTeamsRelations = relations(campGamesTeams, ({many}) => ({
+	campGamesTeamMembers: many(campGamesTeamMembers),
 }));
 
-export const waffolympicsRolesRelations = relations(waffolympicsRoles, ({one}) => ({
-	waffolympicsEvent: one(waffolympicsEvents, {
-		fields: [waffolympicsRoles.eventId],
-		references: [waffolympicsEvents.id]
+export const campGamesRolesRelations = relations(campGamesRoles, ({one}) => ({
+	campGamesEvent: one(campGamesEvents, {
+		fields: [campGamesRoles.eventId],
+		references: [campGamesEvents.id]
 	}),
 	profile: one(profiles, {
-		fields: [waffolympicsRoles.userId],
+		fields: [campGamesRoles.userId],
 		references: [profiles.id]
 	}),
 }));
 
-export const waffolympicsEventsRelations = relations(waffolympicsEvents, ({many}) => ({
-	waffolympicsRoles: many(waffolympicsRoles),
+export const campGamesEventsRelations = relations(campGamesEvents, ({many}) => ({
+	campGamesRoles: many(campGamesRoles),
 }));
 
 export const interviewerAvailabilityRelations = relations(interviewerAvailability, ({one}) => ({
@@ -724,6 +724,10 @@ export const bookingLinksRelations = relations(bookingLinks, ({many}) => ({
 }));
 
 export const duesPaymentsRelations = relations(duesPayments, ({one}) => ({
+	feeTier: one(feeTiers, {
+		fields: [duesPayments.feeTierId],
+		references: [feeTiers.id]
+	}),
 	profile_paidByUserId: one(profiles, {
 		fields: [duesPayments.paidByUserId],
 		references: [profiles.id],

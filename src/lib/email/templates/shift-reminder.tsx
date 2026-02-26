@@ -1,8 +1,8 @@
 import { Section, Text } from "@react-email/components";
 
 import { renderCmsBody } from "@/lib/email/render-cms-body";
-import type { EmailBaseContent, EmailTemplateContent } from "@/lib/storyblok/email-content";
-import { interpolateVariables } from "@/lib/storyblok/email-content";
+import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
+import { interpolateVariables } from "@/lib/sanity/email-content";
 
 import { BaseTemplate, styles } from "./base-template";
 

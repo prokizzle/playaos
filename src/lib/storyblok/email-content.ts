@@ -14,10 +14,20 @@
 
 import { unstable_cache } from "next/cache";
 
+import { getCampBranding } from "@/config/camp";
 import type { EmailPreviewId } from "@/lib/email/preview-metadata";
 import { logError, logWarning } from "@/lib/errors/logger";
 
-import { blokRichText } from "./richtext";
+/** Minimal richtext/string to HTML (no @storyblok/react). Plain string → wrap in <p>; otherwise fallback. */
+function blokRichText(blok: Record<string, unknown>, field: string, fallback: string): string {
+  const val = blok[field];
+  if (typeof val === "string" && val.trim()) {
+    const escape = (s: string) =>
+      s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    return `<p>${escape(val.trim())}</p>`;
+  }
+  return `<p>${String(fallback).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;")}</p>`;
+}
 
 // ---------------------------------------------------------------------------
 // Storyblok block names (must match Storyblok technical names)
@@ -70,7 +80,7 @@ export interface EmailTemplateContent {
   ctaUrl: string;
   /** Closing line, e.g., "See you on the playa! 🌵" */
   signOff: string;
-  /** Attribution name, e.g., "The Waffles & House Team" */
+  /** Attribution name, e.g. "The Camp Team" */
   signOffName: string;
 }
 
@@ -90,15 +100,29 @@ interface StoryblokEmailStory {
 // Defaults (used when Storyblok field is empty or unavailable)
 // ---------------------------------------------------------------------------
 
+export function getEmailBaseDefaults(): EmailBaseContent {
+  const c = getCampBranding();
+  return {
+    logoImage: "",
+    logoText: c.name,
+    footerText: `${c.name} \u2022 Burning Man`,
+    footerUrl: c.siteUrl || c.appUrl,
+    footerUrlText: c.siteUrl ? (() => { try { return new URL(c.siteUrl).hostname; } catch { return ""; } })() : "",
+    noreplyText: `This email was sent from a no-reply address. Please do not reply directly to this message. If you have questions, reach out to ${c.contactEmail}.`,
+    contactEmail: c.contactEmail,
+  };
+}
+
+/** @deprecated Use getEmailBaseDefaults() for config-driven defaults */
 export const EMAIL_BASE_DEFAULTS: EmailBaseContent = {
   logoImage: "",
-  logoText: "🧇 Waffles & House",
-  footerText: "Waffles & House Theme Camp \u2022 Burning Man",
-  footerUrl: "https://wafflecamp.com",
-  footerUrlText: "wafflecamp.com",
+  logoText: "Camp",
+  footerText: "Camp \u2022 Burning Man",
+  footerUrl: "",
+  footerUrlText: "",
   noreplyText:
-    "This email was sent from a no-reply address. Please do not reply directly to this message. If you have questions, reach out to info@wafflecamp.com.",
-  contactEmail: "info@wafflecamp.com",
+    "This email was sent from a no-reply address. Please do not reply directly to this message. If you have questions, reach out to info@example.com.",
+  contactEmail: "info@example.com",
 };
 
 // ---------------------------------------------------------------------------
@@ -130,16 +154,17 @@ function assetUrl(blok: EmailBlok | null | undefined, field: string): string {
 // ---------------------------------------------------------------------------
 
 export function resolveEmailBaseContent(blok: EmailBlok | null | undefined): EmailBaseContent {
-  if (!blok) return { ...EMAIL_BASE_DEFAULTS };
+  const defaults = getEmailBaseDefaults();
+  if (!blok) return { ...defaults };
 
   return {
     logoImage: assetUrl(blok, "logo_image"),
-    logoText: text(blok, "logo_text", EMAIL_BASE_DEFAULTS.logoText),
-    footerText: text(blok, "footer_text", EMAIL_BASE_DEFAULTS.footerText),
-    footerUrl: text(blok, "footer_url", EMAIL_BASE_DEFAULTS.footerUrl),
-    footerUrlText: text(blok, "footer_url_text", EMAIL_BASE_DEFAULTS.footerUrlText),
-    noreplyText: blokRichText(blok, "noreply_text", EMAIL_BASE_DEFAULTS.noreplyText),
-    contactEmail: text(blok, "contact_email", EMAIL_BASE_DEFAULTS.contactEmail),
+    logoText: text(blok, "logo_text", defaults.logoText),
+    footerText: text(blok, "footer_text", defaults.footerText),
+    footerUrl: text(blok, "footer_url", defaults.footerUrl),
+    footerUrlText: text(blok, "footer_url_text", defaults.footerUrlText),
+    noreplyText: blokRichText(blok, "noreply_text", defaults.noreplyText),
+    contactEmail: text(blok, "contact_email", defaults.contactEmail),
   };
 }
 
@@ -287,7 +312,7 @@ function findBlok(story: { content: Record<string, unknown> }, componentName: st
 
 /**
  * Fetch shared email base content (header/footer) from Storyblok.
- * Returns null on error — callers should fall back to EMAIL_BASE_DEFAULTS.
+ * Returns null on error — callers should fall back to getEmailBaseDefaults().
  */
 async function fetchEmailBaseStory(version: "draft" | "published"): Promise<EmailBaseContent | null> {
   const story = await fetchStory<StoryblokEmailStory>(BASE_SLUG, version);
@@ -305,9 +330,9 @@ const getCachedEmailBase = unstable_cache(() => fetchEmailBaseStory("published")
  */
 export async function fetchEmailBaseContent(version: "draft" | "published" = "published"): Promise<EmailBaseContent> {
   if (version === "draft") {
-    return (await fetchEmailBaseStory("draft")) ?? { ...EMAIL_BASE_DEFAULTS };
+    return (await fetchEmailBaseStory("draft")) ?? { ...getEmailBaseDefaults() };
   }
-  return (await getCachedEmailBase()) ?? { ...EMAIL_BASE_DEFAULTS };
+  return (await getCachedEmailBase()) ?? { ...getEmailBaseDefaults() };
 }
 
 /**

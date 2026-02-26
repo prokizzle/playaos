@@ -9,20 +9,20 @@ import { MedalTracker } from "./medal-tracker";
 import { TeamRoster } from "./team-roster";
 
 export const metadata: Metadata = {
-  title: "WaffOlympics | Admin",
-  description: "Plan teams, events, and roles for WaffOlympics",
+  title: "Camp Events | Admin",
+  description: "Plan teams, events, and roles for camp events (e.g. games, workshops)",
 };
 
-export default async function WaffOlympicsPage() {
+export default async function CampEventsPage() {
   const supabase = await createClient();
   const currentYear = new Date().getFullYear();
 
   // Fetch teams with members
   const { data: teamsRaw } = await supabase
-    .from("waffolympics_teams")
+    .from("camp_games_teams")
     .select(`
       *,
-      members:waffolympics_team_members(
+      members:camp_games_team_members(
         id,
         role,
         user:profiles(id, name, email)
@@ -38,20 +38,20 @@ export default async function WaffOlympicsPage() {
 
   // Fetch events
   const { data: events } = await supabase
-    .from("waffolympics_events")
+    .from("camp_games_events")
     .select("*")
     .eq("year", currentYear)
     .eq("is_active", true)
     .order("scheduled_time", { ascending: true });
 
   // Fetch medals inventory
-  const { data: medals } = await supabase.from("waffolympics_medals").select("*").eq("year", currentYear);
+  const { data: medals } = await supabase.from("camp_games_medals").select("*").eq("year", currentYear);
 
   // Fetch roles
-  const { data: rolesRaw } = await supabase.from("waffolympics_roles").select(`
+  const { data: rolesRaw } = await supabase.from("camp_games_roles").select(`
       *,
       user:profiles(id, name),
-      event:waffolympics_events(id, name)
+      event:camp_games_events(id, name)
     `);
   const roles = (rolesRaw ?? []).map((r) => ({
     ...r,
@@ -77,9 +77,9 @@ export default async function WaffOlympicsPage() {
       <div>
         <h1 className="flex items-center gap-2 font-bold text-2xl">
           <Trophy className="h-6 w-6 text-warning" />
-          WaffOlympics {currentYear}
+          Camp Events {currentYear}
         </h1>
-        <p className="mt-1 text-base-content/60">Plan teams, events, and roles</p>
+        <p className="mt-1 text-base-content/60">Plan teams, events, and roles (not all camps have games)</p>
       </div>
 
       {/* Stats Cards */}

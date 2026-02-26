@@ -1,13 +1,13 @@
--- Migration: WaffOlympics Event Management
+-- Migration: Camp Games Event Management
 -- Phase 3: Digitizes scoring and teams for the camp's major interactive event
 
--- Teams for WaffOlympics
-CREATE TABLE IF NOT EXISTS waffolympics_teams (
+-- Teams for camp games
+CREATE TABLE IF NOT EXISTS camp_games_teams (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   year INTEGER NOT NULL DEFAULT EXTRACT(YEAR FROM NOW()),
   name TEXT NOT NULL,
   color TEXT, -- Team color for display (hex or name)
-  mascot TEXT, -- Fun team mascot
+  mascot TEXT, -- Fun team mascot/emoji
   is_active BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW(),
@@ -15,9 +15,9 @@ CREATE TABLE IF NOT EXISTS waffolympics_teams (
 );
 
 -- Team member assignments
-CREATE TABLE IF NOT EXISTS waffolympics_team_members (
+CREATE TABLE IF NOT EXISTS camp_games_team_members (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  team_id UUID NOT NULL REFERENCES waffolympics_teams(id) ON DELETE CASCADE,
+  team_id UUID NOT NULL REFERENCES camp_games_teams(id) ON DELETE CASCADE,
   user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   role TEXT DEFAULT 'participant' CHECK (role IN ('captain', 'participant')),
   created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS waffolympics_team_members (
 );
 
 -- Event types/games
-CREATE TABLE IF NOT EXISTS waffolympics_events (
+CREATE TABLE IF NOT EXISTS camp_games_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   year INTEGER NOT NULL DEFAULT EXTRACT(YEAR FROM NOW()),
   name TEXT NOT NULL,
@@ -40,10 +40,10 @@ CREATE TABLE IF NOT EXISTS waffolympics_events (
 );
 
 -- Event scores
-CREATE TABLE IF NOT EXISTS waffolympics_scores (
+CREATE TABLE IF NOT EXISTS camp_games_scores (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  event_id UUID NOT NULL REFERENCES waffolympics_events(id) ON DELETE CASCADE,
-  team_id UUID NOT NULL REFERENCES waffolympics_teams(id) ON DELETE CASCADE,
+  event_id UUID NOT NULL REFERENCES camp_games_events(id) ON DELETE CASCADE,
+  team_id UUID NOT NULL REFERENCES camp_games_teams(id) ON DELETE CASCADE,
   score DECIMAL(10,2) NOT NULL,
   placement INTEGER, -- 1st, 2nd, 3rd place
   judge_id UUID REFERENCES profiles(id),
@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS waffolympics_scores (
 );
 
 -- Medal inventory tracking
-CREATE TABLE IF NOT EXISTS waffolympics_medals (
+CREATE TABLE IF NOT EXISTS camp_games_medals (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   year INTEGER NOT NULL DEFAULT EXTRACT(YEAR FROM NOW()),
   medal_type TEXT NOT NULL CHECK (medal_type IN ('gold', 'silver', 'bronze')),
@@ -68,9 +68,9 @@ CREATE TABLE IF NOT EXISTS waffolympics_medals (
 );
 
 -- Event roles (Referees, MC, etc.)
-CREATE TABLE IF NOT EXISTS waffolympics_roles (
+CREATE TABLE IF NOT EXISTS camp_games_roles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  event_id UUID REFERENCES waffolympics_events(id) ON DELETE CASCADE,
+  event_id UUID REFERENCES camp_games_events(id) ON DELETE CASCADE,
   role_type TEXT NOT NULL CHECK (role_type IN ('referee', 'mc', 'scorekeeper', 'photographer')),
   user_id UUID REFERENCES profiles(id) ON DELETE SET NULL,
   notes TEXT,
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS waffolympics_roles (
 );
 
 -- View for team standings/leaderboard
-CREATE OR REPLACE VIEW waffolympics_standings AS
+CREATE OR REPLACE VIEW camp_games_standings AS
 SELECT
   t.id as team_id,
   t.name as team_name,
@@ -98,31 +98,31 @@ SELECT
       ELSE 0
     END
   ) as total_points
-FROM waffolympics_teams t
-LEFT JOIN waffolympics_scores s ON t.id = s.team_id
+FROM camp_games_teams t
+LEFT JOIN camp_games_scores s ON t.id = s.team_id
 WHERE t.is_active = true
 GROUP BY t.id, t.name, t.color, t.year
 ORDER BY total_points DESC;
 
 -- RLS Policies
-ALTER TABLE waffolympics_teams ENABLE ROW LEVEL SECURITY;
-ALTER TABLE waffolympics_team_members ENABLE ROW LEVEL SECURITY;
-ALTER TABLE waffolympics_events ENABLE ROW LEVEL SECURITY;
-ALTER TABLE waffolympics_scores ENABLE ROW LEVEL SECURITY;
-ALTER TABLE waffolympics_medals ENABLE ROW LEVEL SECURITY;
-ALTER TABLE waffolympics_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE camp_games_teams ENABLE ROW LEVEL SECURITY;
+ALTER TABLE camp_games_team_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE camp_games_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE camp_games_scores ENABLE ROW LEVEL SECURITY;
+ALTER TABLE camp_games_medals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE camp_games_roles ENABLE ROW LEVEL SECURITY;
 
 -- Teams: visible to all authenticated, editable by admins
-DROP POLICY IF EXISTS "WaffOlympics teams visible to authenticated" ON waffolympics_teams;
-CREATE POLICY "WaffOlympics teams visible to authenticated"
-  ON waffolympics_teams
+DROP POLICY IF EXISTS "Camp games teams visible to authenticated" ON camp_games_teams;
+CREATE POLICY "Camp games teams visible to authenticated"
+  ON camp_games_teams
   FOR SELECT
   TO authenticated
   USING (is_active = true);
 
-DROP POLICY IF EXISTS "Admins can manage waffolympics teams" ON waffolympics_teams;
-CREATE POLICY "Admins can manage waffolympics teams"
-  ON waffolympics_teams
+DROP POLICY IF EXISTS "Admins can manage camp_games teams" ON camp_games_teams;
+CREATE POLICY "Admins can manage camp_games teams"
+  ON camp_games_teams
   FOR ALL
   TO authenticated
   USING (
@@ -134,16 +134,16 @@ CREATE POLICY "Admins can manage waffolympics teams"
   );
 
 -- Team members: visible to all authenticated, editable by admins
-DROP POLICY IF EXISTS "WaffOlympics team members visible to authenticated" ON waffolympics_team_members;
-CREATE POLICY "WaffOlympics team members visible to authenticated"
-  ON waffolympics_team_members
+DROP POLICY IF EXISTS "Camp games team members visible to authenticated" ON camp_games_team_members;
+CREATE POLICY "Camp games team members visible to authenticated"
+  ON camp_games_team_members
   FOR SELECT
   TO authenticated
   USING (true);
 
-DROP POLICY IF EXISTS "Admins can manage waffolympics team members" ON waffolympics_team_members;
-CREATE POLICY "Admins can manage waffolympics team members"
-  ON waffolympics_team_members
+DROP POLICY IF EXISTS "Admins can manage camp_games team members" ON camp_games_team_members;
+CREATE POLICY "Admins can manage camp_games team members"
+  ON camp_games_team_members
   FOR ALL
   TO authenticated
   USING (
@@ -155,16 +155,16 @@ CREATE POLICY "Admins can manage waffolympics team members"
   );
 
 -- Events: visible to all authenticated, editable by admins
-DROP POLICY IF EXISTS "WaffOlympics events visible to authenticated" ON waffolympics_events;
-CREATE POLICY "WaffOlympics events visible to authenticated"
-  ON waffolympics_events
+DROP POLICY IF EXISTS "Camp games events visible to authenticated" ON camp_games_events;
+CREATE POLICY "Camp games events visible to authenticated"
+  ON camp_games_events
   FOR SELECT
   TO authenticated
   USING (is_active = true);
 
-DROP POLICY IF EXISTS "Admins can manage waffolympics events" ON waffolympics_events;
-CREATE POLICY "Admins can manage waffolympics events"
-  ON waffolympics_events
+DROP POLICY IF EXISTS "Admins can manage camp_games events" ON camp_games_events;
+CREATE POLICY "Admins can manage camp_games events"
+  ON camp_games_events
   FOR ALL
   TO authenticated
   USING (
@@ -176,16 +176,16 @@ CREATE POLICY "Admins can manage waffolympics events"
   );
 
 -- Scores: visible to all authenticated, editable by admins and referees
-DROP POLICY IF EXISTS "WaffOlympics scores visible to authenticated" ON waffolympics_scores;
-CREATE POLICY "WaffOlympics scores visible to authenticated"
-  ON waffolympics_scores
+DROP POLICY IF EXISTS "Camp games scores visible to authenticated" ON camp_games_scores;
+CREATE POLICY "Camp games scores visible to authenticated"
+  ON camp_games_scores
   FOR SELECT
   TO authenticated
   USING (true);
 
-DROP POLICY IF EXISTS "Admins can manage waffolympics scores" ON waffolympics_scores;
-CREATE POLICY "Admins can manage waffolympics scores"
-  ON waffolympics_scores
+DROP POLICY IF EXISTS "Admins can manage camp_games scores" ON camp_games_scores;
+CREATE POLICY "Admins can manage camp_games scores"
+  ON camp_games_scores
   FOR ALL
   TO authenticated
   USING (
@@ -197,9 +197,9 @@ CREATE POLICY "Admins can manage waffolympics scores"
   );
 
 -- Medals: admin only
-DROP POLICY IF EXISTS "Admins can view waffolympics medals" ON waffolympics_medals;
-CREATE POLICY "Admins can view waffolympics medals"
-  ON waffolympics_medals
+DROP POLICY IF EXISTS "Admins can view camp_games medals" ON camp_games_medals;
+CREATE POLICY "Admins can view camp_games medals"
+  ON camp_games_medals
   FOR SELECT
   TO authenticated
   USING (
@@ -210,9 +210,9 @@ CREATE POLICY "Admins can view waffolympics medals"
     )
   );
 
-DROP POLICY IF EXISTS "Admins can manage waffolympics medals" ON waffolympics_medals;
-CREATE POLICY "Admins can manage waffolympics medals"
-  ON waffolympics_medals
+DROP POLICY IF EXISTS "Admins can manage camp_games medals" ON camp_games_medals;
+CREATE POLICY "Admins can manage camp_games medals"
+  ON camp_games_medals
   FOR ALL
   TO authenticated
   USING (
@@ -224,16 +224,16 @@ CREATE POLICY "Admins can manage waffolympics medals"
   );
 
 -- Roles: visible to all authenticated, editable by admins
-DROP POLICY IF EXISTS "WaffOlympics roles visible to authenticated" ON waffolympics_roles;
-CREATE POLICY "WaffOlympics roles visible to authenticated"
-  ON waffolympics_roles
+DROP POLICY IF EXISTS "Camp games roles visible to authenticated" ON camp_games_roles;
+CREATE POLICY "Camp games roles visible to authenticated"
+  ON camp_games_roles
   FOR SELECT
   TO authenticated
   USING (true);
 
-DROP POLICY IF EXISTS "Admins can manage waffolympics roles" ON waffolympics_roles;
-CREATE POLICY "Admins can manage waffolympics roles"
-  ON waffolympics_roles
+DROP POLICY IF EXISTS "Admins can manage camp_games roles" ON camp_games_roles;
+CREATE POLICY "Admins can manage camp_games roles"
+  ON camp_games_roles
   FOR ALL
   TO authenticated
   USING (
@@ -245,20 +245,20 @@ CREATE POLICY "Admins can manage waffolympics roles"
   );
 
 -- Indexes
-CREATE INDEX IF NOT EXISTS idx_waffolympics_teams_year ON waffolympics_teams(year);
-CREATE INDEX IF NOT EXISTS idx_waffolympics_team_members_team ON waffolympics_team_members(team_id);
-CREATE INDEX IF NOT EXISTS idx_waffolympics_team_members_user ON waffolympics_team_members(user_id);
-CREATE INDEX IF NOT EXISTS idx_waffolympics_events_year ON waffolympics_events(year);
-CREATE INDEX IF NOT EXISTS idx_waffolympics_scores_event ON waffolympics_scores(event_id);
-CREATE INDEX IF NOT EXISTS idx_waffolympics_scores_team ON waffolympics_scores(team_id);
-CREATE INDEX IF NOT EXISTS idx_waffolympics_medals_year ON waffolympics_medals(year);
-CREATE INDEX IF NOT EXISTS idx_waffolympics_roles_event ON waffolympics_roles(event_id);
+CREATE INDEX IF NOT EXISTS idx_camp_games_teams_year ON camp_games_teams(year);
+CREATE INDEX IF NOT EXISTS idx_camp_games_team_members_team ON camp_games_team_members(team_id);
+CREATE INDEX IF NOT EXISTS idx_camp_games_team_members_user ON camp_games_team_members(user_id);
+CREATE INDEX IF NOT EXISTS idx_camp_games_events_year ON camp_games_events(year);
+CREATE INDEX IF NOT EXISTS idx_camp_games_scores_event ON camp_games_scores(event_id);
+CREATE INDEX IF NOT EXISTS idx_camp_games_scores_team ON camp_games_scores(team_id);
+CREATE INDEX IF NOT EXISTS idx_camp_games_medals_year ON camp_games_medals(year);
+CREATE INDEX IF NOT EXISTS idx_camp_games_roles_event ON camp_games_roles(event_id);
 
 -- Comments
-COMMENT ON TABLE waffolympics_teams IS 'Teams for WaffOlympics competition';
-COMMENT ON TABLE waffolympics_team_members IS 'Team member assignments';
-COMMENT ON TABLE waffolympics_events IS 'WaffOlympics events/games';
-COMMENT ON TABLE waffolympics_scores IS 'Event scores by team';
-COMMENT ON TABLE waffolympics_medals IS 'Medal inventory tracking';
-COMMENT ON TABLE waffolympics_roles IS 'Event roles (referee, MC, etc.)';
-COMMENT ON VIEW waffolympics_standings IS 'Team standings with medal counts and points';
+COMMENT ON TABLE camp_games_teams IS 'Teams for camp games competition';
+COMMENT ON TABLE camp_games_team_members IS 'Team member assignments';
+COMMENT ON TABLE camp_games_events IS 'Camp games events';
+COMMENT ON TABLE camp_games_scores IS 'Event scores by team';
+COMMENT ON TABLE camp_games_medals IS 'Medal inventory tracking';
+COMMENT ON TABLE camp_games_roles IS 'Event roles (referee, MC, etc.)';
+COMMENT ON VIEW camp_games_standings IS 'Team standings with medal counts and points';

@@ -10,9 +10,9 @@
 INSERT INTO inventory_items (name, category, location, quantity_on_hand, quantity_needed, notes, need_to_purchase) VALUES
   ('Flat Top Griddles', 'kitchen', 'chilly', 0, 0, 'Count total. LABEL which is vegan/gluten-free dedicated.', false),
   ('Grills', 'kitchen', 'chilly', 0, 0, 'Count total. LABEL which is vegan/gluten-free dedicated.', false),
-  ('Waffle Irons - Standard', 'kitchen', 'chilly', 0, 0, 'Count each kind separately during audit.', false),
-  ('Waffle Irons - Belgian', 'kitchen', 'chilly', 0, 0, 'Count each kind separately during audit.', false),
-  ('Waffle Irons - Mini', 'kitchen', 'chilly', 0, 0, 'Count each kind separately during audit.', false),
+  ('Griddle irons - standard', 'kitchen', 'chilly', 0, 0, 'Count each kind separately during audit.', false),
+  ('Griddle irons - Belgian', 'kitchen', 'chilly', 0, 0, 'Count each kind separately during audit.', false),
+  ('Griddle irons - mini', 'kitchen', 'chilly', 0, 0, 'Count each kind separately during audit.', false),
   ('Spices (assorted)', 'kitchen', 'chilly', 0, 0, 'Full inventory of all spices needed.', false),
   ('Cleaning Supplies', 'kitchen', 'chilly', 0, 0, 'Full inventory of all cleaning supplies.', false),
   ('Kitchen Utensils & Supplies', 'kitchen', 'chilly', 0, 0, 'Full inventory of all kitchen supplies.', false),

@@ -110,7 +110,7 @@ export function EmailGate() {
             disabled={isLoading}
           />
           <span className="text-base-content/80 text-sm">
-            Send me updates about Waffles & House events and community news
+            Send me updates about camp events and community news
           </span>
         </label>
 

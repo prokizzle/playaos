@@ -1,7 +1,6 @@
 "use client";
 
-import { DUES_TIERS } from "@/lib/content";
-import { getTierLabelsFromBlok, PAY_DUES_BLOCK_NAMES, type PayDuesBlok } from "@/lib/storyblok/pay-dues";
+import { getTierLabelsFromBlok, PAY_DUES_BLOCK_NAMES, type PayDuesBlok } from "@/lib/sanity/pay-dues";
 
 import { usePayDuesTier } from "../pay-dues-tier-store";
 import type { PayDuesBlocksAppData } from "./pay-dues-blocks-data";
@@ -47,7 +46,7 @@ export function PayDuesSections({ sections, appData, step }: PayDuesSectionsProp
   const { selectedTier, onTierChange, isPending } = usePayDuesTier();
   const chooseTierBlok = sections.find((blok) => blok.component === PAY_DUES_BLOCK_NAMES.choose_tier);
   const tierLabels = chooseTierBlok ? getTierLabelsFromBlok(chooseTierBlok) : {};
-  const baseTierInfo = selectedTier ? (DUES_TIERS.find((tier) => tier.id === selectedTier) ?? null) : null;
+  const baseTierInfo = selectedTier ? (appData.tiers.find((tier) => tier.id === selectedTier) ?? null) : null;
   // Override tier name with Storyblok label if available
   const selectedTierInfo =
     baseTierInfo && selectedTier && tierLabels[selectedTier]?.title

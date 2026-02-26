@@ -1,5 +1,6 @@
 import { render } from "@react-email/components";
 
+import { getCampBranding } from "@/config/camp";
 import { logError } from "@/lib/errors/logger";
 
 import { EMAIL_PREVIEW_TEMPLATES } from "./preview-config";
@@ -9,7 +10,7 @@ import { enqueueResend, getResend } from "./resend-client";
 export interface SyncResult {
   /** Resend template ID (UUID) */
   id: string;
-  /** Display name in Resend (e.g., "[Waffles] Application Received") */
+  /** Display name in Resend (e.g., "[Camp] Application Received") */
   name: string;
   /** The preview metadata ID (e.g., "application_received") */
   previewId: string;
@@ -18,7 +19,7 @@ export interface SyncResult {
 
 /**
  * Render each email template to HTML and upsert to Resend's Templates API.
- * Templates are matched by name (prefixed with "[Waffles]") — new ones are
+ * Templates are matched by name (prefixed with camp short name) — new ones are
  * created, existing ones are updated in place.
  */
 export async function syncTemplatesToResend(): Promise<SyncResult[]> {
@@ -38,7 +39,8 @@ export async function syncTemplatesToResend(): Promise<SyncResult[]> {
     const meta = EMAIL_PREVIEW_METADATA.find((m) => m.id === template.id);
     if (!meta) continue;
 
-    const name = `[Waffles] ${meta.name}`;
+    const prefix = getCampBranding().shortName;
+    const name = `[${prefix}] ${meta.name}`;
     const html = await render(template.getElement());
     const existingId = existingByName.get(name);
 

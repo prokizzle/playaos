@@ -4,17 +4,13 @@ import { useState } from "react";
 
 import { Check, CircleDot, Clock, OctagonAlert, User } from "lucide-react";
 
-type Phase = "pre_event" | "build_week" | "burn_week" | "strike";
-type Status = "not_started" | "in_progress" | "completed" | "blocked" | "cancelled";
-type Team = string;
-
 export interface ScheduleTask {
   id: string;
   title: string;
   description: string | null;
-  phase: Phase;
-  status: Status;
-  team: Team;
+  phase: string;
+  status: string;
+  team: string;
   priority: string;
   dueDate: string | null;
   assigneeName: string | null;
@@ -26,15 +22,15 @@ interface TaskScheduleGridProps {
   toggleAction: (formData: FormData) => Promise<void>;
 }
 
-const PHASE_TABS: { value: Phase | "all"; label: string }[] = [
-  { value: "all", label: "All Phases" },
+const DEFAULT_PHASE_TABS = [
+  { value: "all" as const, label: "All Phases" },
   { value: "build_week", label: "Build Week" },
   { value: "burn_week", label: "Burn Week" },
   { value: "strike", label: "Strike" },
   { value: "pre_event", label: "Pre-Event" },
 ];
 
-const STATUS_ICON: Record<Status, React.ReactNode> = {
+const STATUS_ICON: Record<string, React.ReactNode> = {
   not_started: <CircleDot className="h-3.5 w-3.5 text-base-content/40" />,
   in_progress: <Clock className="h-3.5 w-3.5 text-info" />,
   completed: <Check className="h-3.5 w-3.5 text-success" />,
@@ -42,7 +38,7 @@ const STATUS_ICON: Record<Status, React.ReactNode> = {
   cancelled: <CircleDot className="h-3.5 w-3.5 text-base-content/20" />,
 };
 
-const STATUS_BG: Record<Status, string> = {
+const STATUS_BG: Record<string, string> = {
   not_started: "bg-base-200",
   in_progress: "bg-info/10 border-info/30",
   completed: "bg-success/10 border-success/30",
@@ -113,7 +109,7 @@ export function TaskScheduleGrid({ tasks, toggleAction }: TaskScheduleGridProps)
     <div className="space-y-4">
       {/* Phase Tabs */}
       <div role="tablist" className="tabs tabs-bordered">
-        {PHASE_TABS.map((tab) => (
+        {DEFAULT_PHASE_TABS.map((tab) => (
           <button
             key={tab.value}
             type="button"
@@ -144,7 +140,7 @@ export function TaskScheduleGrid({ tasks, toggleAction }: TaskScheduleGridProps)
 
       {dates.length === 0 && undatedTasks.length === 0 ? (
         <div className="py-12 text-center text-base-content/60">
-          No tasks {activePhase !== "all" ? `for ${PHASE_TABS.find((t) => t.value === activePhase)?.label}` : ""}
+          No tasks {activePhase !== "all" ? `for ${DEFAULT_PHASE_TABS.find((t) => t.value === activePhase)?.label}` : ""}
         </div>
       ) : (
         <>
@@ -246,13 +242,13 @@ function TaskCell({
   const isComplete = task.status === "completed";
 
   return (
-    <div className={`rounded border p-1.5 text-xs ${STATUS_BG[task.status]}`}>
+    <div className={`rounded border p-1.5 text-xs ${STATUS_BG[task.status] ?? "bg-base-200"}`}>
       <div className="flex items-start gap-1">
         <form action={toggleAction} className="flex-shrink-0 pt-0.5">
           <input type="hidden" name="taskId" value={task.id} />
           <input type="hidden" name="completed" value={isComplete ? "false" : "true"} />
           <button type="submit" className="cursor-pointer" title={isComplete ? "Mark incomplete" : "Mark complete"}>
-            {STATUS_ICON[task.status]}
+            {STATUS_ICON[task.status] ?? <CircleDot className="h-3.5 w-3.5 text-base-content/40" />}
           </button>
         </form>
         <div className="min-w-0 flex-1">

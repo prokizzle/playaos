@@ -56,6 +56,8 @@ interface ShiftDayPlannerViewProps {
   }>;
   memberTags?: Record<string, { name: string; color: string }[]>;
   currentUserId?: string;
+  /** Configurable roles from shift_roles; for future use in assign modal. */
+  shiftRoles?: { value: string; label: string; group: string; isLead?: boolean }[];
 }
 
 export function ShiftDayPlannerView({
@@ -69,6 +71,7 @@ export function ShiftDayPlannerView({
   fetchAvailableMembers,
   memberTags = {},
   currentUserId,
+  shiftRoles: _shiftRoles,
 }: ShiftDayPlannerViewProps) {
   const [selectedShift, setSelectedShift] = useState<{ id: string; date: string; type: string } | null>(null);
 

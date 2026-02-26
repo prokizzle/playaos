@@ -1,5 +1,5 @@
 -- Add camp infrastructure shift roles to shift_signups.role CHECK constraint.
--- Existing waffle roles: lead, grill_master, batter_maker, fluffer, volunteer
+-- Kitchen/service roles: lead, grill_master, batter_maker, fluffer, volunteer
 -- New camp roles: water, pump_trucks, placement, power_hookup, burn_barrel, compost_recycling
 
 ALTER TABLE shift_signups
@@ -12,4 +12,4 @@ CHECK (role IN (
   'water', 'pump_trucks', 'placement', 'power_hookup', 'burn_barrel', 'compost_recycling'
 ));
 
-COMMENT ON COLUMN shift_signups.role IS 'Role within the shift. Waffle roles: lead, grill_master, batter_maker, fluffer, volunteer. Camp roles: water, pump_trucks, placement, power_hookup, burn_barrel, compost_recycling';
+COMMENT ON COLUMN shift_signups.role IS 'Role within the shift. Kitchen roles: lead, grill_master, batter_maker, fluffer, volunteer. Camp roles: water, pump_trucks, placement, power_hookup, burn_barrel, compost_recycling';

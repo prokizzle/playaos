@@ -1,9 +1,9 @@
 -- Migration: Campaign system tables
 -- Adds user_profiles, campaigns, campaign_email_logs, pgmq campaign queue,
--- and supporting functions for the waffle-campaigns email/push platform.
+-- and supporting functions for the camp campaigns email/push platform.
 --
--- NOTE: The waffle-campaigns app originally defined these via schema.sql.
---       waffles-admin-app is the canonical source of truth for all migrations.
+-- NOTE: The camp campaigns app originally defined these via schema.sql.
+--       This admin app is the canonical source of truth for all migrations.
 --       email_logs is renamed campaign_email_logs to avoid conflict with the
 --       existing email_logs table (transactional email tracking, migration 00014).
 
@@ -238,5 +238,5 @@ INSERT INTO public.segment_templates (name, description, sql_template) VALUES
 ON CONFLICT DO NOTHING;
 
 COMMENT ON TABLE public.user_profiles IS 'Campaign subscription state per user (unsubscribe/bounce). Distinct from public.profiles.';
-COMMENT ON TABLE public.campaigns IS 'Email/push campaigns managed via waffle-campaigns app.';
+COMMENT ON TABLE public.campaigns IS 'Email/push campaigns managed via camp admin app.';
 COMMENT ON TABLE public.campaign_email_logs IS 'Per-recipient send results for campaigns. Named campaign_email_logs to avoid conflict with transactional email_logs table.';

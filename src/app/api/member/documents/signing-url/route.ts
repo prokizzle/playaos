@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
     );
 
     // Construct a branded signing URL that embeds Documenso in our app chrome
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.wafflecamp.com";
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "";
     const signingUrl = `${baseUrl}/embed/sign?token=${result.token}&host=${encodeURIComponent(result.host)}`;
 
     return apiSuccess({ signingUrl });

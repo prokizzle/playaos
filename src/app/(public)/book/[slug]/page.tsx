@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: BookingPageProps): Promise<Me
   }
 
   return {
-    title: `${bookingLink.title} | Waffles & House`,
+    title: `${bookingLink.title} | Camp`,
     description: bookingLink.description ?? undefined,
   };
 }

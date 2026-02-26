@@ -1,6 +1,6 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 
 import { APPLY_SIGNUP_DEFAULTS, type ApplySignupBlok, blokText } from "@/lib/storyblok/apply-signup";
 

@@ -5,9 +5,9 @@ import {
   APPLY_STATUS_BLOCK_NAMES,
   APPLY_STATUS_DEFAULTS,
   type ApplyStatusBlok,
-  blokText,
+  applyStatusBlokText as blokText,
   getApplyStatusStory,
-} from "@/lib/storyblok/apply-status";
+} from "@/lib/sanity/apply";
 import { createClient } from "@/lib/supabase/server";
 
 const D = APPLY_STATUS_DEFAULTS.content;
@@ -46,7 +46,7 @@ export default async function ApplicationStatusPage({
   searchParams: Promise<Record<string, string>>;
 }) {
   const params = await searchParams;
-  const isDraft = "_storyblok" in params || params.draft === "true";
+  const isDraft = params.draft === "true";
 
   const supabase = await createClient();
   const {
@@ -77,7 +77,6 @@ export default async function ApplicationStatusPage({
   const status = application.status ?? "pending";
   const badgeClass = badgeClasses[status] || badgeClasses.pending;
 
-  // Fetch Storyblok content
   const story = await getApplyStatusStory(isDraft ? "draft" : "published");
   const blok = story?.content.sections?.find((s) => s.component === APPLY_STATUS_BLOCK_NAMES.content) ?? null;
 
@@ -93,7 +92,7 @@ export default async function ApplicationStatusPage({
   const inviteHelp = blok ? blokText(blok, "invite_help", D.invite_help) : D.invite_help;
 
   return (
-    <div className="w-full max-w-md sm:max-w-lg md:max-w-2xl" data-theme-preset="waffles">
+    <div className="w-full max-w-md sm:max-w-lg md:max-w-2xl" >
       <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
         <div className="space-y-6 bg-white px-6 py-8">
           {/* Header */}

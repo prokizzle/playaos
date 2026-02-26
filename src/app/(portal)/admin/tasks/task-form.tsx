@@ -11,13 +11,23 @@ interface TaskFormProps {
   phases: readonly string[];
   phaseLabels: Record<string, string>;
   priorities: readonly string[];
+  priorityLabels?: Record<string, string>;
   teams: readonly string[];
   teamLabels: Record<string, string>;
   admins: Admin[];
   createAction: (formData: FormData) => Promise<void>;
 }
 
-export function TaskForm({ phases, phaseLabels, priorities, teams, teamLabels, admins, createAction }: TaskFormProps) {
+export function TaskForm({
+  phases,
+  phaseLabels,
+  priorities,
+  priorityLabels,
+  teams,
+  teamLabels,
+  admins,
+  createAction,
+}: TaskFormProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isPending, setIsPending] = useState(false);
 
@@ -100,7 +110,7 @@ export function TaskForm({ phases, phaseLabels, priorities, teams, teamLabels, a
               >
                 {priorities.map((p) => (
                   <option key={p} value={p}>
-                    {p.charAt(0).toUpperCase() + p.slice(1)}
+                    {priorityLabels?.[p] ?? p.charAt(0).toUpperCase() + p.slice(1)}
                   </option>
                 ))}
               </select>

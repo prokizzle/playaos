@@ -50,7 +50,7 @@ FROM parent, (VALUES
   ('Bar', 'entertainment', 'high', 10),
   ('Decoration', 'entertainment', 'medium', 20),
   ('Meal Plan', 'kitchen', 'high', 30),
-  ('Waffles, Syrup, Butter, etc', 'kitchen', 'high', 40),
+  ('Kitchen supplies (pantry, etc)', 'kitchen', 'high', 40),
   ('Swag', 'entertainment', 'medium', 50)
 ) AS items(title, team, priority, sort_order);
 

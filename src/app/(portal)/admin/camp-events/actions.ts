@@ -12,7 +12,7 @@ export async function createTeam(formData: FormData) {
   const color = formData.get("color") as string;
   const mascot = formData.get("mascot") as string;
 
-  const { error } = await supabase.from("waffolympics_teams").insert({
+  const { error } = await supabase.from("camp_games_teams").insert({
     year: new Date().getFullYear(),
     name,
     color: color || null,
@@ -24,26 +24,26 @@ export async function createTeam(formData: FormData) {
     return;
   }
 
-  invalidate.adminWaffolympics();
+  invalidate.adminCampEvents();
 }
 
 export async function deleteTeam(teamId: string) {
   const supabase = await createClient();
 
-  const { error } = await supabase.from("waffolympics_teams").update({ is_active: false }).eq("id", teamId);
+  const { error } = await supabase.from("camp_games_teams").update({ is_active: false }).eq("id", teamId);
 
   if (error) {
     logError(error, { action: "deleteTeam" });
     return;
   }
 
-  invalidate.adminWaffolympics();
+  invalidate.adminCampEvents();
 }
 
 export async function addTeamMember(teamId: string, userId: string, role = "participant") {
   const supabase = await createClient();
 
-  const { error } = await supabase.from("waffolympics_team_members").insert({
+  const { error } = await supabase.from("camp_games_team_members").insert({
     team_id: teamId,
     user_id: userId,
     role,
@@ -54,20 +54,20 @@ export async function addTeamMember(teamId: string, userId: string, role = "part
     return;
   }
 
-  invalidate.adminWaffolympics();
+  invalidate.adminCampEvents();
 }
 
 export async function removeTeamMember(memberId: string) {
   const supabase = await createClient();
 
-  const { error } = await supabase.from("waffolympics_team_members").delete().eq("id", memberId);
+  const { error } = await supabase.from("camp_games_team_members").delete().eq("id", memberId);
 
   if (error) {
     logError(error, { action: "removeTeamMember" });
     return;
   }
 
-  invalidate.adminWaffolympics();
+  invalidate.adminCampEvents();
 }
 
 // Event actions
@@ -81,7 +81,7 @@ export async function createEvent(formData: FormData) {
   const scheduledTime = formData.get("scheduled_time") as string;
   const location = formData.get("location") as string;
 
-  const { error } = await supabase.from("waffolympics_events").insert({
+  const { error } = await supabase.from("camp_games_events").insert({
     year: new Date().getFullYear(),
     name,
     description: description || null,
@@ -96,20 +96,20 @@ export async function createEvent(formData: FormData) {
     return;
   }
 
-  invalidate.adminWaffolympics();
+  invalidate.adminCampEvents();
 }
 
 export async function deleteEvent(eventId: string) {
   const supabase = await createClient();
 
-  const { error } = await supabase.from("waffolympics_events").update({ is_active: false }).eq("id", eventId);
+  const { error } = await supabase.from("camp_games_events").update({ is_active: false }).eq("id", eventId);
 
   if (error) {
     logError(error, { action: "deleteEvent" });
     return;
   }
 
-  invalidate.adminWaffolympics();
+  invalidate.adminCampEvents();
 }
 
 // Medal actions
@@ -119,7 +119,7 @@ export async function updateMedals(medalType: string, formData: FormData) {
   const quantityOrdered = parseInt(formData.get("quantity_ordered") as string, 10);
   const notes = formData.get("notes") as string;
 
-  const { error } = await supabase.from("waffolympics_medals").upsert(
+  const { error } = await supabase.from("camp_games_medals").upsert(
     {
       year: new Date().getFullYear(),
       medal_type: medalType,
@@ -135,7 +135,7 @@ export async function updateMedals(medalType: string, formData: FormData) {
     return;
   }
 
-  invalidate.adminWaffolympics();
+  invalidate.adminCampEvents();
 }
 
 // Role actions
@@ -147,7 +147,7 @@ export async function assignRole(formData: FormData) {
   const userId = formData.get("user_id") as string;
   const notes = formData.get("notes") as string;
 
-  const { error } = await supabase.from("waffolympics_roles").insert({
+  const { error } = await supabase.from("camp_games_roles").insert({
     event_id: eventId || null,
     role_type: roleType,
     user_id: userId || null,
@@ -159,18 +159,18 @@ export async function assignRole(formData: FormData) {
     return;
   }
 
-  invalidate.adminWaffolympics();
+  invalidate.adminCampEvents();
 }
 
 export async function removeRole(roleId: string) {
   const supabase = await createClient();
 
-  const { error } = await supabase.from("waffolympics_roles").delete().eq("id", roleId);
+  const { error } = await supabase.from("camp_games_roles").delete().eq("id", roleId);
 
   if (error) {
     logError(error, { action: "removeRole" });
     return;
   }
 
-  invalidate.adminWaffolympics();
+  invalidate.adminCampEvents();
 }

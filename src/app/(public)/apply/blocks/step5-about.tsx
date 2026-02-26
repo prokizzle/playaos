@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 
 import { APPLY_STEP5_DEFAULTS, type ApplyStep5Blok, blokText } from "@/lib/storyblok/apply-step5";
 

@@ -1,17 +1,8 @@
-import { apiPlugin, storyblokInit } from "@storyblok/react/rsc";
-
-let apiAccessor: ReturnType<typeof storyblokInit> | null = null;
-
-export const getStoryblokApi = () => {
-  if (!apiAccessor) {
-    apiAccessor = storyblokInit({
-      accessToken: process.env.NEXT_PUBLIC_STORYBLOK_CONTENT_API_ACCESS_TOKEN,
-      use: [apiPlugin],
-      apiOptions: {
-        region: (process.env.NEXT_PUBLIC_STORYBLOK_REGION as "eu" | "us" | "ca" | "ap") || "eu",
-      },
-    });
-  }
-
-  return apiAccessor();
+/**
+ * @deprecated Storyblok has been replaced by Sanity. This stub exists so that
+ * lib/storyblok/* modules can still be loaded for type re-exports. Do not call
+ * getStoryblokApi() in new code; use Sanity client and sanity/* modules instead.
+ */
+export const getStoryblokApi = (): never => {
+  throw new Error("Storyblok API is deprecated; use Sanity (lib/sanity) instead.");
 };

@@ -56,7 +56,7 @@ test.describe("Member Dashboard (Authenticated) @applicant", () => {
         const emailInput = page.getByLabel(/email/i);
         if (await emailInput.isVisible().catch(() => false)) {
           await expect(emailInput).toBeDisabled();
-          await expect(emailInput).toHaveValue(/e2e-test@waffles\.local/);
+          await expect(emailInput).toHaveValue(/e2e-test@camp\.local/);
         }
       } else {
         // On a later step - wizard is working, user has progress

@@ -78,6 +78,8 @@ interface ShiftTableViewProps {
   }>;
   memberTags?: Record<string, MemberTag[]>;
   currentUserId?: string;
+  /** Configurable roles from shift_roles table; when provided, used for dropdown and labels. */
+  shiftRoles?: { value: string; label: string; group: string; isLead?: boolean }[];
 }
 
 function StatusBadge({ count, max }: { count: number; max: number }) {
@@ -109,9 +111,17 @@ const SHIFT_ROLES = [
   { value: "compost_recycling", label: "Compost/Recycling", group: "Camp" },
 ];
 
-function ShiftRoleSelect({ currentRole, onChange }: { currentRole?: string; onChange: (role: string) => void }) {
-  const waffleRoles = SHIFT_ROLES.filter((r) => r.group === "Waffle");
-  const campRoles = SHIFT_ROLES.filter((r) => r.group === "Camp");
+function ShiftRoleSelect({
+  currentRole,
+  onChange,
+  roles = SHIFT_ROLES,
+}: {
+  currentRole?: string;
+  onChange: (role: string) => void;
+  roles?: { value: string; label: string; group: string }[];
+}) {
+  const waffleRoles = roles.filter((r) => r.group === "waffle" || r.group === "Waffle");
+  const campRoles = roles.filter((r) => r.group === "camp" || r.group === "Camp");
   return (
     <select
       className="select select-ghost select-xs w-full max-w-[140px]"
@@ -137,8 +147,16 @@ function ShiftRoleSelect({ currentRole, onChange }: { currentRole?: string; onCh
   );
 }
 
-function AssignedSummary({ signups }: { signups: Signup[] }) {
-  const lead = signups.find((s) => s.role === "lead");
+function AssignedSummary({
+  signups,
+  roleLabels = SHIFT_ROLES,
+}: {
+  signups: Signup[];
+  roleLabels?: { value: string; label: string; group: string; isLead?: boolean }[];
+}) {
+  const roleList = roleLabels as { value: string; isLead?: boolean }[];
+  const leadSlugs = roleList.some((r) => r.isLead) ? roleList.filter((r) => r.isLead).map((r) => r.value) : ["lead"];
+  const lead = signups.find((s) => leadSlugs.includes(s.role || ""));
   const roleCounts = new Map<string, number>();
   for (const s of signups) {
     const role = s.role || "volunteer";
@@ -159,7 +177,7 @@ function AssignedSummary({ signups }: { signups: Signup[] }) {
       {nonVolunteerRoles.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {nonVolunteerRoles.map(([role, count]) => {
-            const label = SHIFT_ROLES.find((r) => r.value === role)?.label || role;
+            const label = roleLabels.find((r) => r.value === role)?.label || role;
             return (
               <span key={role} className="badge badge-outline badge-xs">
                 {count} {label}
@@ -172,7 +190,15 @@ function AssignedSummary({ signups }: { signups: Signup[] }) {
   );
 }
 
-function DayGroupedView({ shifts, onDeleteShift }: { shifts: Shift[]; onDeleteShift?: (shiftId: string) => void }) {
+function DayGroupedView({
+  shifts,
+  onDeleteShift,
+  roleLabels = SHIFT_ROLES,
+}: {
+  shifts: Shift[];
+  onDeleteShift?: (shiftId: string) => void;
+  roleLabels?: { value: string; label: string; group: string; isLead?: boolean }[];
+}) {
   // Group by date, then by shift type within each date
   const grouped = useMemo(() => {
     const byDate = new Map<string, Shift[]>();
@@ -262,14 +288,13 @@ function DayGroupedView({ shifts, onDeleteShift }: { shifts: Shift[]; onDeleteSh
                         {shift.signups.length > 0 && (
                           <div className="mt-1.5 flex flex-wrap gap-1">
                             {shift.signups.map((s) => {
-                              const roleLabel =
-                                s.role && s.role !== "volunteer"
-                                  ? SHIFT_ROLES.find((r) => r.value === s.role)?.label
-                                  : null;
+                              const roleEntry = (roleLabels as { value: string; label?: string; isLead?: boolean }[]).find((r) => r.value === s.role);
+                              const roleLabel = s.role && s.role !== "volunteer" ? roleEntry?.label : null;
+                              const isLead = roleEntry?.isLead ?? s.role === "lead";
                               return (
                                 <span
                                   key={s.id}
-                                  className={`badge badge-sm ${s.role === "lead" ? "badge-primary" : "badge-ghost"}`}
+                                  className={`badge badge-sm ${isLead ? "badge-primary" : "badge-ghost"}`}
                                   title={roleLabel ? `${s.member_name} (${roleLabel})` : s.member_name}
                                 >
                                   {s.member_name.split(" ")[0]}
@@ -294,6 +319,8 @@ function DayGroupedView({ shifts, onDeleteShift }: { shifts: Shift[]; onDeleteSh
   );
 }
 
+const DEFAULT_ROLE_LABELS = SHIFT_ROLES as { value: string; label: string; group: string; isLead?: boolean }[];
+
 export function ShiftTableView({
   shifts,
   onRemoveSignup,
@@ -306,7 +333,9 @@ export function ShiftTableView({
   fetchAvailableMembers,
   memberTags,
   currentUserId,
+  shiftRoles,
 }: ShiftTableViewProps) {
+  const roleList = shiftRoles ?? DEFAULT_ROLE_LABELS;
   const [viewMode, setViewMode] = useState<"table" | "grouped">("table");
   const [sortField, setSortField] = useState<SortField>("date");
   const [sortDir, setSortDir] = useState<SortDirection>("asc");
@@ -558,7 +587,7 @@ export function ShiftTableView({
       </div>
 
       {viewMode === "grouped" ? (
-        <DayGroupedView shifts={filtered} onDeleteShift={handleDeleteShift} />
+        <DayGroupedView shifts={filtered} onDeleteShift={handleDeleteShift} roleLabels={roleList} />
       ) : (
         <>
           {/* Table */}
@@ -629,7 +658,7 @@ export function ShiftTableView({
                             )}
                           </div>
                         ) : (
-                          <AssignedSummary signups={shift.signups} />
+                          <AssignedSummary signups={shift.signups} roleLabels={roleList} />
                         )}
                       </td>
                       <td className="font-mono text-xs">
@@ -802,7 +831,7 @@ export function ShiftTableView({
                                     </div>
                                   </td>
                                   <td className="text-xs">
-                                    <ShiftRoleSelect currentRole={s.role} onChange={(r) => handleUpdateRole(s.id, r)} />
+                                    <ShiftRoleSelect currentRole={s.role} onChange={(r) => handleUpdateRole(s.id, r)} roles={roleList} />
                                   </td>
                                   <td>
                                     <span className="badge badge-ghost badge-xs capitalize">{s.status}</span>

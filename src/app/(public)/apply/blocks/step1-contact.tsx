@@ -1,7 +1,7 @@
 "use client";
 
 import { XMarkIcon } from "@heroicons/react/20/solid";
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 
 import { APPLY_STEP1_DEFAULTS, type ApplyStep1Blok, blokText } from "@/lib/storyblok/apply-step1";
 

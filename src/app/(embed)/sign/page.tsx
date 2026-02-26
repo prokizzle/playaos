@@ -50,8 +50,8 @@ function SignEmbed() {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="flex items-center gap-2 border-base-300 border-b px-4 py-2">
-        <Image src="/wafflecamp.webp" alt="Waffles & House" width={28} height={28} className="rounded" />
-        <span className="font-medium text-sm">Waffles & House</span>
+        <Image src="/icon.webp" alt="Camp logo" width={28} height={28} className="rounded" />
+        <span className="font-medium text-sm">Camp</span>
       </header>
       <div className="flex-1">
         <EmbedSignDocument

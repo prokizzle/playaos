@@ -10,9 +10,9 @@
 // ---------------------------------------------------------------------------
 
 export const CAMP_OVERVIEW = {
-  tagline: "We make waffles, serve drinks, and throw epic morning dance parties!",
+  tagline: "A participatory Burning Man theme camp.",
   description:
-    "Waffles & House is a Burning Man theme camp where radical hospitality meets syrupy goodness. We're a community of self-reliant burners who come together to create unforgettable experiences on the playa.",
+    "We're a community of self-reliant burners who come together to create unforgettable experiences on the playa.",
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -26,9 +26,9 @@ export const CAMP_EVENTS = [
     description: "Our legendary camp dinner where we dress up and feast together.",
   },
   {
-    name: "Waffolympics",
+    name: "Camp Games",
     day: "Friday",
-    description: "Our epic waffle-themed competition of syrupy insanity. Participation is mandatory!",
+    description: "Our epic camp competition. Participation is encouraged!",
   },
   {
     name: "L'eggo your Ego",
@@ -45,9 +45,9 @@ export const SHIFT_EXPECTATIONS = {
   summary: "All camp members contribute to making the magic happen.",
   requirements: [
     {
-      name: "Waffle Shift",
+      name: "Kitchen Shift",
       duration: "3 hours total",
-      description: "Help serve waffles to hungry burners",
+      description: "Help with meal service",
     },
     {
       name: "Dinner Shift",
@@ -55,9 +55,9 @@ export const SHIFT_EXPECTATIONS = {
       description: "Help with our Thursday Fancy Camp Dinner",
     },
     {
-      name: "Waffolympics",
+      name: "Camp Games",
       duration: "Friday",
-      description: "Participate and support our legendary competition",
+      description: "Participate and support our camp competition",
     },
     {
       name: "Strike",
@@ -75,6 +75,26 @@ export const SHIFT_EXPECTATIONS = {
   ],
 } as const;
 
+/**
+ * Shift expectations filtered by camp features. When offersMeals is false,
+ * Kitchen Shift and Dinner Shift are excluded (camps that don't offer meals).
+ */
+export function getShiftExpectations(offersMeals: boolean): {
+  summary: string;
+  requirements: { name: string; duration: string; description: string }[];
+  additionalWays: readonly string[];
+} {
+  const kitchenNames = ["Kitchen Shift", "Dinner Shift"];
+  const requirements = offersMeals
+    ? [...SHIFT_EXPECTATIONS.requirements]
+    : SHIFT_EXPECTATIONS.requirements.filter((r) => !kitchenNames.includes(r.name));
+  return {
+    summary: SHIFT_EXPECTATIONS.summary,
+    requirements,
+    additionalWays: SHIFT_EXPECTATIONS.additionalWays,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Amenities
 // ---------------------------------------------------------------------------
@@ -84,19 +104,20 @@ export const CAMP_AMENITIES = [
   { name: "Portos (cleaned every day!)", icon: "toilet" },
   { name: "Heated showers", icon: "shower-head" },
   { name: "RV/Trailer fresh water + black/gray water pumping", icon: "droplet" },
-  { name: "Giant tent for waffles and dancing", icon: "tent" },
+  { name: "Giant tent for meals and events", icon: "tent" },
   { name: "Shaded camp lounge and dining area", icon: "umbrella" },
   { name: "Shade for tents/shift pods", icon: "sun" },
-  { name: "Waffles & House swag", icon: "gift" },
+  { name: "Camp swag", icon: "gift" },
   { name: "Chilly, our 40' refrigerated prep kitchen", icon: "refrigerator" },
   { name: "20' shipping container for year-round storage", icon: "container" },
 ] as const;
 
 // ---------------------------------------------------------------------------
-// Dues Tiers
+// Dues Tiers (configurable via fee_tiers in DB; types and fallback list here)
 // ---------------------------------------------------------------------------
 
-export type DuesTier = "base" | "standard" | "supporter" | "patron";
+/** Tier slug (e.g. base, standard). Configurable in fee_tiers; one or more tiers. */
+export type DuesTier = string;
 
 export interface DuesTierInfo {
   id: DuesTier;
@@ -148,12 +169,12 @@ export const DUES_INFO = {
     "All waffle mix and toppings",
     "Sound system",
     "Shade structures",
-    "W&H swag",
+    "Camp swag",
     "Equipment storage and transport",
     "Infrastructure maintenance",
   ],
   nonprofitNote:
-    "Waffles & House is a 501(c)(3) organization. Any dues above the base amount are considered donations and go toward supporting our scholarship program.",
+    "The camp is a 501(c)(3) organization. Any dues above the base amount are considered donations and go toward supporting our scholarship program.",
   scholarshipNote:
     "If $995 is out of reach for you this year, we have a limited number of scholarships available. Please don't hesitate to reach out!",
 } as const;
@@ -228,10 +249,19 @@ export function getMinimumTierForTransport(transportMode: string | null | undefi
   return null;
 }
 
-export function isTierAllowedForTransport(tier: DuesTier, transportMode: string | null | undefined): boolean {
+/**
+ * @param tier - Selected tier slug
+ * @param transportMode - From member_camp_years
+ * @param tiers - Optional tier list (e.g. from getDuesTiers); when omitted uses DUES_TIERS for ordering
+ */
+export function isTierAllowedForTransport(
+  tier: DuesTier,
+  transportMode: string | null | undefined,
+  tiers: DuesTierInfo[] = DUES_TIERS,
+): boolean {
   const minTier = getMinimumTierForTransport(transportMode);
   if (!minTier) return true;
-  const minIndex = DUES_TIERS.findIndex((t) => t.id === minTier);
-  const tierIndex = DUES_TIERS.findIndex((t) => t.id === tier);
+  const minIndex = tiers.findIndex((t) => t.id === minTier);
+  const tierIndex = tiers.findIndex((t) => t.id === tier);
   return tierIndex >= minIndex;
 }

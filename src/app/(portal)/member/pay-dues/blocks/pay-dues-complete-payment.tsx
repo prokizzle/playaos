@@ -1,13 +1,11 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
-
 import { GivebutterCheckoutModal } from "@/components/payments/givebutter-checkout-modal";
 import { RichText } from "@/components/storyblok-richtext";
-import { DUES_TIERS, type DuesTier, type DuesTierInfo } from "@/lib/content";
+import type { DuesTier, DuesTierInfo } from "@/lib/content";
 import { getDuesTierKey, resolveWidgetId } from "@/lib/contracts";
-import type { PayDuesBlok } from "@/lib/storyblok/pay-dues";
-import { blokRichText } from "@/lib/storyblok/richtext";
+import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
+import { blokRichText } from "@/lib/sanity/richtext";
 
 import type { PayDuesBlocksAppData } from "./pay-dues-blocks-data";
 
@@ -33,10 +31,11 @@ export function PayDuesCompletePayment({ blok, appData, selectedTier, selectedTi
 
   const tierKey = getDuesTierKey(selectedTier as string | null);
   const widgetId = resolveWidgetId(appData.widgets, "dues", tierKey);
-  const tierInfo = selectedTierInfo ?? (selectedTier ? (DUES_TIERS.find((t) => t.id === selectedTier) ?? null) : null);
+  const tierInfo =
+    selectedTierInfo ?? (selectedTier ? (appData.tiers.find((t) => t.id === selectedTier) ?? null) : null);
 
   return (
-    <div {...storyblokEditable(blok as SbBlokData)}>
+    <div>
       <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">{completePaymentTitle}</h2>

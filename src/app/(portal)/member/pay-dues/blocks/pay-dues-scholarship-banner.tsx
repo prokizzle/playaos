@@ -1,11 +1,11 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 
 import { CopyPromoCodeButton } from "@/components/payments/copy-promo-code-button";
 import { RichText } from "@/components/storyblok-richtext";
-import type { PayDuesBlok } from "@/lib/storyblok/pay-dues";
-import { blokRichText } from "@/lib/storyblok/richtext";
+import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
+import { blokRichText } from "@/lib/sanity/richtext";
 
 const DEFAULT_TITLE = "Scholarship Applied!";
 // {{amount}} is replaced by the app with the scholarship amount

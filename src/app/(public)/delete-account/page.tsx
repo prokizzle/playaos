@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 
+import { getCampBranding } from "@/config/camp";
+
 import { DeleteAccountForm } from "./form";
 
 export const metadata: Metadata = {
-  title: "Request Data Deletion | Waffles & House",
-  description: "Request deletion of your personal data from Waffles & House.",
+  title: "Request Data Deletion | Camp",
+  description: "Request deletion of your personal data from the camp.",
 };
 
 export default function DeleteAccountPage() {
+  const { contactEmail } = getCampBranding();
   return (
     <div className="w-full max-w-lg">
       <div className="prose prose-sm mb-6">
@@ -22,8 +25,8 @@ export default function DeleteAccountPage() {
 
       <div className="prose prose-sm mt-8">
         <p className="text-base-content/60 text-xs">
-          You can also email us directly at <a href="mailto:info@wafflecamp.com">info@wafflecamp.com</a> with the
-          subject line &quot;Data Deletion Request&quot;.
+          You can also email us directly at <a href={`mailto:${contactEmail}`}>{contactEmail}</a> with the subject line
+          &quot;Data Deletion Request&quot;.
         </p>
       </div>
     </div>

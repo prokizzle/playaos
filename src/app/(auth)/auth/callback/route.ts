@@ -11,6 +11,7 @@ import {
   LOGIN_ERROR_AUTH_FAILED,
 } from "@/lib/contracts/login-redirect";
 import { logError, logInfo, logWarning } from "@/lib/errors/logger";
+import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 
@@ -159,6 +160,20 @@ export async function GET(request: Request) {
       }
 
       if (data.user) {
+        const provider = (data.user as { identities?: { provider: string }[] }).identities?.[0]?.provider;
+        if (provider === "google" || provider === "apple") {
+          const settings = await getAuthSignInSettings();
+          const allowed =
+            (provider === "google" && settings.googleEnabled) || (provider === "apple" && settings.appleEnabled);
+          if (!allowed) {
+            await supabase.auth.signOut();
+            logWarning("OAuth sign-in rejected: provider disabled", {
+              action: "authCallback.exchangeCode",
+              extra: { provider },
+            });
+            return NextResponse.redirect(loginErrorUrl);
+          }
+        }
         return redirectBasedOnProfile(supabase, data.user.id, origin, externalRedirect);
       }
 

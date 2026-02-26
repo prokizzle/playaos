@@ -1,13 +1,7 @@
 "use server";
 
-import { invalidate } from "@/lib/cache";
-import { sendEmail } from "@/lib/email/client";
-import { ApplicationMessage } from "@/lib/email/templates/application-message";
 import { logError } from "@/lib/errors/logger";
-import { fetchEmailBaseContent } from "@/lib/storyblok/email-content";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-
-const INBOUND_DOMAIN = process.env.RESEND_INBOUND_DOMAIN || "inbound.wafflecamp.com";
 
 export async function sendApplicationMessage(applicationId: string, subject: string, body: string) {
   const authClient = await createClient();
@@ -21,7 +15,6 @@ export async function sendApplicationMessage(applicationId: string, subject: str
 
   const supabase = createServiceClient();
 
-  // Get application and profile info
   const { data: application, error: appError } = await supabase
     .from("applications")
     .select("id, user_id, profile:profiles!applications_user_id_fkey(name, email)")
@@ -37,60 +30,8 @@ export async function sendApplicationMessage(applicationId: string, subject: str
     return { error: "Applicant email not found" };
   }
 
-  // Generate unique reply-to address for this application
-  const replyTo = `reply-${applicationId}@${INBOUND_DOMAIN}`;
-
-  const baseContent = await fetchEmailBaseContent("published");
-
-  // Send the email (subject/body are admin-written; header/footer from CMS when available)
-  const result = await sendEmail({
-    to: profile.email,
-    subject,
-    react: ApplicationMessage({
-      applicantName: profile.name || "Applicant",
-      subject,
-      body,
-      baseContent,
-    }),
-    memberId: application.user_id,
-    emailType: "application_message",
-    replyTo,
-  });
-
-  if (!result.success) {
-    return { error: result.error || "Failed to send email" };
-  }
-
-  // Store the message
-  const { error: msgError } = await supabase.from("application_messages").insert({
-    application_id: applicationId,
-    direction: "outbound",
-    from_email: process.env.EMAIL_FROM || "noreply@wafflecamp.com",
-    to_email: profile.email,
-    subject,
-    body,
-    resend_id: result.id,
-    sender_user_id: user.id,
-  });
-
-  if (msgError) {
-    logError(msgError, { action: "sendApplicationMessage" });
-  }
-
-  // Create audit log entry
-  const { error: auditError } = await supabase.from("application_audit_logs").insert({
-    application_id: applicationId,
-    actor_user_id: user.id,
-    action: "message_sent",
-    details: { subject, resend_id: result.id },
-  });
-
-  if (auditError) {
-    logError(auditError, { action: "sendApplicationMessage" });
-  }
-
-  invalidate.adminApplications();
-  return { success: true };
+  // Custom application messages are handled by a third-party service.
+  return { error: "Application messages are handled by a third-party service." };
 }
 
 export type ActivityItem = {

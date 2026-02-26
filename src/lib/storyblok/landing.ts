@@ -80,17 +80,35 @@ export async function getLandingStory(version: "draft" | "published"): Promise<L
 // Defaults (used when Storyblok field is empty)
 // ---------------------------------------------------------------------------
 
+import { getCampBranding } from "@/config/camp";
+
+export function getLandingDefaults() {
+  const camp = getCampBranding();
+  return {
+    hero: {
+      title: camp.name,
+      subtitle: "A Burning Man Theme Camp",
+      description: `We're a participatory community on the playa. Join us!`,
+      perks: [
+        "Community meals and shared resources",
+        "Power, water, showers & shade structures",
+        "Shared spaces and events",
+      ],
+      apply_button_text: "Apply to Join",
+      login_button_text: "Member Login",
+      status_text: "Already applied?",
+      status_link_text: "Check your application status",
+    },
+  };
+}
+
+/** Static fallback when getLandingDefaults() is not used (e.g. tests). */
 export const LANDING_DEFAULTS = {
   hero: {
-    title: "Waffles & House",
+    title: "Camp",
     subtitle: "A Burning Man Theme Camp",
-    description:
-      "We're a ~100 person participatory community serving unlimited waffles, house music, and good vibes on the playa.",
-    perks: [
-      "Unlimited waffles + daily dinner service",
-      "Power, water, showers & shade structures",
-      "Dance floor with house music",
-    ],
+    description: "We're a participatory community on the playa. Join us!",
+    perks: ["Community meals and shared resources", "Power, water, showers & shade structures", "Shared spaces and events"],
     apply_button_text: "Apply to Join",
     login_button_text: "Member Login",
     status_text: "Already applied?",
