@@ -11,7 +11,7 @@ export default async function PublicLayout({ children }: { children: React.React
   } = await supabase.auth.getUser();
 
   return (
-    <div data-theme="cyberpunk" className="min-h-screen bg-base-100">
+    <div data-theme="lemonade" className="min-h-screen bg-base-100">
       <main className="container flex flex-col items-center px-4 py-8">
         {/* Logo */}
         <div className="mb-8">

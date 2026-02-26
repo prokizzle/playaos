@@ -27,7 +27,7 @@ function ValueProposition() {
     <div className="mb-6 overflow-hidden rounded-lg border border-base-300/50 bg-base-100">
       <div className="relative h-40 w-full">
         <Image
-          src="/camp-photo.webp"
+          src="/hero-playa.webp"
           alt="Camp at Burning Man"
           fill
           className="object-cover"

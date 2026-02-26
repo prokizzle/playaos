@@ -21,6 +21,7 @@ e2e/.auth/
 
 # misc
 .DS_Store
+.tmp/
 *.pem
 
 # debug

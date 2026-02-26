@@ -80,34 +80,17 @@ export function ThemeBootScript() {
         var sidebarVariant = rawSidebarVariant || DEFAULTS.sidebar_variant;
         var sidebarCollapsible = rawSidebarCollapsible || DEFAULTS.sidebar_collapsible;
 
-        // Check for theme-change localStorage first (DaisyUI themes)
-        var savedTheme = null;
-        try {
-          savedTheme = window.localStorage.getItem("theme");
-        } catch (e) {}
+        // Fixed site-wide theme: lemonade (no theme picker)
+        root.setAttribute("data-theme", "lemonade");
+        root.setAttribute("data-theme-mode", "light");
+        root.classList.remove("dark");
+        root.style.colorScheme = "light";
 
-        // Apply DaisyUI theme from localStorage or default to light
-        var daisyTheme = savedTheme || "light";
-        root.setAttribute("data-theme", daisyTheme);
-
-        // Determine if it's a dark theme
-        var darkThemes = ["dark", "synthwave", "halloween", "forest", "black", "luxury", "dracula", "business", "night", "coffee", "dim", "sunset"];
-        var isDark = darkThemes.includes(daisyTheme);
-
-        if (isDark) {
-          root.classList.add("dark");
-          root.setAttribute("data-theme-mode", "dark");
-        } else {
-          root.classList.remove("dark");
-          root.setAttribute("data-theme-mode", "light");
-        }
         root.setAttribute("data-font", font);
         root.setAttribute("data-content-layout", contentLayout);
         root.setAttribute("data-navbar-style", navbarStyle);
         root.setAttribute("data-sidebar-variant", sidebarVariant);
         root.setAttribute("data-sidebar-collapsible", sidebarCollapsible);
-
-        root.style.colorScheme = isDark ? "dark" : "light";
 
       } catch (e) {
         console.warn("ThemeBootScript error:", e);
