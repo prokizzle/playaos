@@ -1,6 +1,6 @@
 "use client";
 
-import { APPLY_SIGNUP_BLOCK_NAMES, type ApplySignupBlok } from "@/lib/storyblok/apply-signup";
+import { APPLY_SIGNUP_BLOCK_NAMES, type ApplySignupBlok } from "@/lib/sanity/apply";
 
 import { SignupCampInfo } from "./signup-camp-info";
 import { SignupEmailForm } from "./signup-email-form";

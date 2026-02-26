@@ -14,14 +14,15 @@ const RV_TIER_NAMES = ["rv_30amp", "rv_50amp"];
  */
 export async function getDuesTiers(year: number): Promise<DuesTierInfo[]> {
   const supabase = await createClient();
-  const { data: raw } = await supabase
+  const { data: raw } = await (supabase as any)
     .from("fee_tiers")
     .select("id, name, display_name, amount, guideline, description")
     .eq("year", year)
     .eq("is_active", true)
     .order("amount", { ascending: true });
 
-  const rows = raw?.filter((r) => !RV_TIER_NAMES.includes(r.name)) ?? [];
+  type FeeTierRow = { name: string; display_name: string | null; amount: number; guideline?: string | null; description?: string | null };
+  const rows = (raw as FeeTierRow[] | null)?.filter((r) => !RV_TIER_NAMES.includes(r.name)) ?? [];
   if (!rows.length) {
     return [...DUES_TIERS];
   }

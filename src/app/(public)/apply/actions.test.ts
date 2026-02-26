@@ -17,7 +17,7 @@ vi.mock("@/lib/email/client", () => ({
 }));
 
 // Mock Storyblok email content (submitApplication sends application_received with CMS props)
-vi.mock("@/lib/storyblok/email-content", async (importOriginal) => {
+vi.mock("@/lib/sanity/email-content", async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return {
     ...actual,

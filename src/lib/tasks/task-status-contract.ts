@@ -31,7 +31,7 @@ function toTaskDependencyRows(
 ): TaskDependency[] {
   return rows.map((row) => ({
     id: row.dependency_id,
-    status: row.dependency_status,
+    status: row.dependency_status as TaskStatus | null,
     title: row.dependency_title,
   }));
 }
@@ -59,10 +59,15 @@ export async function loadTaskStatusGuardContext(
     throw new ContractError("Task not found", "precondition");
   }
 
-  const dependencyIds = task.dependencies ?? [];
+  const typedTask: TaskForStatusGuard = {
+    ...task,
+    status: task.status as TaskStatus,
+  };
+
+  const dependencyIds = typedTask.dependencies ?? [];
 
   if (dependencyIds.length === 0) {
-    return { task, dependencies: [] };
+    return { task: typedTask, dependencies: [] };
   }
 
   const { data: dependencyRows, error: depsError } = await supabase.rpc("check_task_dependencies", { task_id: taskId });
@@ -84,7 +89,7 @@ export async function loadTaskStatusGuardContext(
     }
   }
 
-  return { task, dependencies };
+  return { task: typedTask, dependencies };
 }
 
 export interface TaskStatusContractOptions {

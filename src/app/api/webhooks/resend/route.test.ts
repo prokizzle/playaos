@@ -16,7 +16,7 @@ vi.mock("@/lib/email/client", () => ({
 }));
 
 // Mock Storyblok email content (interview_reply_forward uses baseContent for header/footer)
-vi.mock("@/lib/storyblok/email-content", () => ({
+vi.mock("@/lib/sanity/email-content", () => ({
   fetchEmailBaseContent: vi.fn(() =>
     Promise.resolve({
       logoImage: "",

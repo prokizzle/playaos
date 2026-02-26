@@ -6,6 +6,11 @@
       "sourceType": "github",
       "computedHash": "0e49feddbac8f597cefe9380c2cd5d740d2a2a4940264f40ca1a3c0dce395273"
     },
+    "comprehensive-review-full-review": {
+      "source": "sickn33/antigravity-awesome-skills",
+      "sourceType": "github",
+      "computedHash": "22d9de7aeef4ef8318837eb36798ed7b16c3f09378e6e922cefeb5cbabccd240"
+    },
     "gh-cli": {
       "source": "github/awesome-copilot",
       "sourceType": "github",
@@ -16,10 +21,40 @@
       "sourceType": "github",
       "computedHash": "f74aa86a202298b8535778a75542a63c4144686a7020dcfc566da6d4e7e81b96"
     },
+    "nextjs-supabase-auth": {
+      "source": "sickn33/antigravity-awesome-skills",
+      "sourceType": "github",
+      "computedHash": "5020657e3491345c4355319621dc0270d91c6a887c63f54a6c6622e00cd213dc"
+    },
+    "optimized-nextjs-typescript": {
+      "source": "mindrally/skills",
+      "sourceType": "github",
+      "computedHash": "1cfd6d976ac071cde9ae8b303a2a26a7800dedf73d1ef0fd1b2dfa9be059d385"
+    },
     "seo-audit": {
       "source": "coreyhaines31/marketingskills",
       "sourceType": "github",
       "computedHash": "79aeb99f248cf80e623cccd824494fcc8e8a5739f43996eef2df5936bd42d5cd"
+    },
+    "supabase-postgres-best-practices": {
+      "source": "supabase/agent-skills",
+      "sourceType": "github",
+      "computedHash": "9c87c315aed143ee3b34bec8117100f5035e0df09e6b23e1ecc772cff434c9ad"
+    },
+    "typescript-advanced-types": {
+      "source": "wshobson/agents",
+      "sourceType": "github",
+      "computedHash": "a03a83996ae9d2f4dd6d4db08899d61761c7d5351bce4c695d20a21197742a36"
+    },
+    "typescript-best-practices": {
+      "source": "0xbigboss/claude-code",
+      "sourceType": "github",
+      "computedHash": "838d6737e59e8b15457a6af23112bc3a107a8ac098606a19a43c2be0db2dbe5a"
+    },
+    "typescript-react-reviewer": {
+      "source": "dotneet/claude-code-marketplace",
+      "sourceType": "github",
+      "computedHash": "7f86cd28e11d2b4b120b635d18814b82cd655a2b9d9ba8a105b3ee06c478cf38"
     }
   }
 }

@@ -1,9 +1,8 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { CheckCircle, Utensils } from "lucide-react";
 
-import { APPLY_STEP0_DEFAULTS, type ApplyStep0Blok, blokText, getRequirements } from "@/lib/storyblok/apply-step0";
+import { APPLY_STEP0_DEFAULTS, applyStep0BlokText as blokText, getRequirements, type ApplyStep0Blok } from "@/lib/sanity/apply";
 
 export function Step0Commitments({ blok }: { blok: ApplyStep0Blok }) {
   const title = blokText(blok, "title", APPLY_STEP0_DEFAULTS.commitments.title);
@@ -11,7 +10,7 @@ export function Step0Commitments({ blok }: { blok: ApplyStep0Blok }) {
   const requirements = getRequirements(blok);
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 p-4" {...storyblokEditable(blok as SbBlokData)}>
+    <div className="rounded-lg border border-base-300 bg-base-100 p-4">
       <h3 className="mb-3 flex items-center gap-2 font-semibold">
         <Utensils className="h-5 w-5 text-primary" />
         {title}

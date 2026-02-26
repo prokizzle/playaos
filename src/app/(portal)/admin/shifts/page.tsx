@@ -64,10 +64,18 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
   }));
 
   const campServices = await getCampServices(false);
-  const { data: shiftTypes } = await supabase
+  const { data: shiftTypesRaw } = await supabase
     .from("shift_types")
     .select("id, name, description, duration_hours, quota_category, service_id")
     .order("name");
+
+  type ShiftTypeRow = { id: string; name: string; description: string | null; duration_hours: number | null; quota_category?: string | null; service_id: string | null };
+  const shiftTypes = ((shiftTypesRaw || []) as unknown as ShiftTypeRow[]).map((t) => ({
+    ...t,
+    duration_hours: t.duration_hours ?? 2,
+    service_id: t.service_id ?? undefined,
+    quota_category: (t.quota_category === "waffle" || t.quota_category === "dinner" ? t.quota_category : null) as "waffle" | "dinner" | null | undefined,
+  }));
 
   const { data: shifts } = await supabase
     .from("shifts")
@@ -140,11 +148,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
           <PublishShiftsButton onPublish={publishShiftAssignments} />
           <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
           <ManageShiftTypesDialog
-            shiftTypes={(shiftTypes || []).map((t) => ({
-              ...t,
-              duration_hours: t.duration_hours ?? 2,
-              service_id: t.service_id ?? undefined,
-            }))}
+            shiftTypes={shiftTypes}
             campServices={campServices}
             onCreate={createShiftType}
             onUpdate={updateShiftType}
@@ -157,13 +161,13 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
             onCopyDay={copyShiftDay}
           />
           <BulkCreateShiftsDialog
-            shiftTypes={(shiftTypes || []).map((t) => ({ ...t, duration_hours: t.duration_hours ?? 2 }))}
+            shiftTypes={shiftTypes}
             eventStartDate={eventStartDate ?? undefined}
             eventEndDate={eventEndDate ?? undefined}
             onBulkCreate={bulkCreateShifts}
           />
           <CreateShiftDialog
-            shiftTypes={(shiftTypes || []).map((t) => ({ ...t, duration_hours: t.duration_hours ?? 2 }))}
+            shiftTypes={shiftTypes}
             eventStartDate={eventStartDate ?? undefined}
             eventEndDate={eventEndDate ?? undefined}
             actions={shiftDialogActions}
@@ -179,11 +183,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
             <PublishShiftsButton onPublish={publishShiftAssignments} />
             <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
             <ManageShiftTypesDialog
-              shiftTypes={(shiftTypes || []).map((t) => ({
-                ...t,
-                duration_hours: t.duration_hours ?? 2,
-                service_id: t.service_id ?? undefined,
-              }))}
+              shiftTypes={shiftTypes}
               campServices={campServices}
               onCreate={createShiftType}
               onUpdate={updateShiftType}
@@ -196,13 +196,13 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
               onCopyDay={copyShiftDay}
             />
             <BulkCreateShiftsDialog
-              shiftTypes={(shiftTypes || []).map((t) => ({ ...t, duration_hours: t.duration_hours ?? 2 }))}
+              shiftTypes={shiftTypes}
               eventStartDate={eventStartDate ?? undefined}
               eventEndDate={eventEndDate ?? undefined}
               onBulkCreate={bulkCreateShifts}
             />
             <CreateShiftDialog
-              shiftTypes={(shiftTypes || []).map((t) => ({ ...t, duration_hours: t.duration_hours ?? 2 }))}
+              shiftTypes={shiftTypes}
               eventStartDate={eventStartDate ?? undefined}
               eventEndDate={eventEndDate ?? undefined}
               actions={shiftDialogActions}

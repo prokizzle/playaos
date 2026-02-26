@@ -28,7 +28,7 @@ const CACHE_TTL = 60;
 
 async function fetchCampServicesUncached(activeOnly = false): Promise<CampService[]> {
   const supabase = await createClient();
-  let query = supabase
+  let query = (supabase as any)
     .from("camp_services")
     .select("id, slug, name, description, sort_order, is_active, has_shifts, has_inventory, has_planning, has_tasks, nav_label, created_at, updated_at")
     .order("sort_order", { ascending: true });

@@ -48,9 +48,10 @@ export function PayDuesSections({ sections, appData, step }: PayDuesSectionsProp
   const tierLabels = chooseTierBlok ? getTierLabelsFromBlok(chooseTierBlok) : {};
   const baseTierInfo = selectedTier ? (appData.tiers.find((tier) => tier.id === selectedTier) ?? null) : null;
   // Override tier name with Storyblok label if available
+  const labelKey = selectedTier as keyof typeof tierLabels;
   const selectedTierInfo =
-    baseTierInfo && selectedTier && tierLabels[selectedTier]?.title
-      ? { ...baseTierInfo, name: tierLabels[selectedTier].title as string }
+    baseTierInfo && selectedTier && tierLabels[labelKey]?.title
+      ? { ...baseTierInfo, name: tierLabels[labelKey].title as string }
       : baseTierInfo;
 
   const allowedBlocks = step !== undefined ? STEP_BLOCKS[step] : undefined;

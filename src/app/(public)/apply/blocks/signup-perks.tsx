@@ -2,9 +2,7 @@
 
 import Image from "next/image";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
-
-import { APPLY_SIGNUP_DEFAULTS, type ApplySignupBlok, blokText, getPerks } from "@/lib/storyblok/apply-signup";
+import { APPLY_SIGNUP_DEFAULTS, applySignupBlokText as blokText, getPerks, type ApplySignupBlok } from "@/lib/sanity/apply";
 
 export function SignupPerks({ blok }: { blok: ApplySignupBlok }) {
   const perks = getPerks(blok);
@@ -13,7 +11,6 @@ export function SignupPerks({ blok }: { blok: ApplySignupBlok }) {
   return (
     <div
       className="overflow-hidden rounded-lg border border-base-300/50 bg-base-100"
-      {...storyblokEditable(blok as SbBlokData)}
     >
       <div className="relative h-40 w-full">
         <Image

@@ -13,7 +13,7 @@ vi.mock("@/lib/errors/logger", () => ({
 }));
 
 // Mock Storyblok email content (send flow fetches base content for header/footer)
-vi.mock("@/lib/storyblok/email-content", () => ({
+vi.mock("@/lib/sanity/email-content", () => ({
   fetchEmailBaseContent: vi.fn(() =>
     Promise.resolve({
       logoImage: "",
