@@ -1,7 +1,7 @@
 "use client";
 
 import { DuesTierSelector } from "@/components/payments/dues-tier-selector";
-import { RichText } from "@/components/storyblok-richtext";
+import { RichText } from "@/components/richtext-html";
 import type { DuesTier } from "@/lib/content";
 import { getTierLabelsFromBlok, type PayDuesBlok } from "@/lib/sanity/pay-dues";
 import { blokRichText } from "@/lib/sanity/richtext";

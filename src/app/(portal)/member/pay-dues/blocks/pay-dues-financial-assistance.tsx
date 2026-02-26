@@ -1,8 +1,7 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 
-import { RichText } from "@/components/storyblok-richtext";
+import { RichText } from "@/components/richtext-html";
 import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
 import { blokRichText } from "@/lib/sanity/richtext";
 
@@ -15,7 +14,7 @@ export function PayDuesFinancialAssistance({ blok }: { blok: PayDuesBlok }) {
   const bodyHtml = blokRichText(blok, "body", DEFAULT_BODY);
 
   return (
-    <div {...storyblokEditable(blok as SbBlokData)} className="rounded-lg border border-info/30 bg-info/10 p-4">
+    <div className="rounded-lg border border-info/30 bg-info/10 p-4">
       <h3 className="font-semibold text-base-content">{title}</h3>
       <RichText html={bodyHtml} className="mt-1 text-base-content/80 text-sm [&_a]:text-info" />
     </div>

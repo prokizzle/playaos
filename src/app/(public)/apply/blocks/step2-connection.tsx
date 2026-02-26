@@ -1,9 +1,8 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { useStore } from "@tanstack/react-store";
 
-import { APPLY_STEP2_DEFAULTS, type ApplyStep2Blok, blokText } from "@/lib/storyblok/apply-step2";
+import { APPLY_STEP2_DEFAULTS, applyStep2BlokText as blokText, type ApplyStep2Blok } from "@/lib/sanity/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 
@@ -30,7 +29,7 @@ export function Step2ConnectionBlok({ blok, form, errors }: Step2ConnectionBlokP
   const burningManBefore = useStore(form.store, (s) => s.values.burning_man_before);
 
   return (
-    <div className="space-y-6" {...storyblokEditable(blok as SbBlokData)}>
+    <div className="space-y-6" >
       {/* Step header */}
       <div className="text-center">
         <span className="text-4xl">{headerEmoji}</span>

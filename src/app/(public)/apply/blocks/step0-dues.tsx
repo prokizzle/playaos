@@ -1,15 +1,14 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { CreditCard } from "lucide-react";
 
-import { RichText } from "@/components/storyblok-richtext";
+import { RichText } from "@/components/richtext-html";
 import {
   APPLY_STEP0_DEFAULTS,
+  applyStep0BlokText as blokText,
   type ApplyStep0Blok,
-  blokText,
   replaceDuesTemplateVars,
-} from "@/lib/storyblok/apply-step0";
+} from "@/lib/sanity/apply";
 import { blokRichText } from "@/lib/sanity/richtext";
 
 export function Step0Dues({ blok }: { blok: ApplyStep0Blok }) {
@@ -19,7 +18,7 @@ export function Step0Dues({ blok }: { blok: ApplyStep0Blok }) {
   const scholarshipHtml = blokRichText(blok, "scholarship_note", APPLY_STEP0_DEFAULTS.dues.scholarship_note);
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 p-4" {...storyblokEditable(blok as SbBlokData)}>
+    <div className="rounded-lg border border-base-300 bg-base-100 p-4" >
       <h3 className="mb-3 flex items-center gap-2 font-semibold">
         <CreditCard className="h-5 w-5 text-primary" />
         {title}

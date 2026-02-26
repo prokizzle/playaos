@@ -1,9 +1,8 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { useStore } from "@tanstack/react-store";
 
-import { APPLY_STEP4_DEFAULTS, type ApplyStep4Blok, blokText } from "@/lib/storyblok/apply-step4";
+import { APPLY_STEP4_DEFAULTS, applyStep4BlokText as blokText, type ApplyStep4Blok } from "@/lib/sanity/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 
@@ -35,7 +34,7 @@ export function Step4ParticipationBlok({ blok, form, errors }: Step4Participatio
   const strikeAvailable = useStore(form.store, (s) => s.values.strike_available);
 
   return (
-    <div className="space-y-6" {...storyblokEditable(blok as SbBlokData)}>
+    <div className="space-y-6" >
       {/* Step header */}
       <div className="text-center">
         <span className="text-4xl">{headerEmoji}</span>

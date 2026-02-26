@@ -1,9 +1,8 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 
 import { CopyPromoCodeButton } from "@/components/payments/copy-promo-code-button";
-import { RichText } from "@/components/storyblok-richtext";
+import { RichText } from "@/components/richtext-html";
 import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
 import { blokRichText } from "@/lib/sanity/richtext";
 
@@ -22,7 +21,7 @@ export function PayDuesScholarshipBanner({ blok, scholarship }: PayDuesScholarsh
   const bodyHtml = rawBodyHtml.replace(/\{\{amount\}\}/g, Number(scholarship.discount_amount).toFixed(0));
 
   return (
-    <div {...storyblokEditable(blok as SbBlokData)} className="alert alert-success">
+    <div className="alert alert-success">
       <svg
         xmlns="http://www.w3.org/2000/svg"
         className="h-6 w-6 shrink-0 stroke-current"

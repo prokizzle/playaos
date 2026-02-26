@@ -109,7 +109,7 @@ async function fetchVerifyFromSanity(useDraft: boolean): Promise<VerifyStory | n
       content: { sections: [heroBlok] },
     };
   } catch (err) {
-    logError(err, { action: "getVerifyStory", source: "sanity" });
+    logError(err, { action: "getVerifyStory", extra: { source: "sanity" } });
     return null;
   }
 }
@@ -128,9 +128,10 @@ export async function getVerifyStory(version: "draft" | "published"): Promise<Ve
 export function resolveVerifyContent(blok: VerifyBlok | null | undefined): VerifyContent {
   const d = VERIFY_DEFAULTS.hero;
   if (!blok) return { ...d };
+  const b = blok;
 
   function text(field: string, fallback: string): string {
-    const val = blok[field];
+    const val = b[field];
     if (typeof val === "string" && val.trim()) return val.trim();
     return fallback;
   }

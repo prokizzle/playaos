@@ -109,7 +109,7 @@ async function fetchLoginFromSanity(useDraft: boolean): Promise<LoginStory | nul
       content: { sections: [heroBlok] },
     };
   } catch (err) {
-    logError(err, { action: "getLoginStory", source: "sanity" });
+    logError(err, { action: "getLoginStory", extra: { source: "sanity" } });
     return null;
   }
 }
@@ -151,9 +151,10 @@ function getLoginDefaults(): LoginContent {
 export function resolveLoginContent(blok: LoginBlok | null | undefined): LoginContent {
   const d = getLoginDefaults();
   if (!blok) return { ...d };
+  const b = blok;
 
   function text(field: string, fallback: string): string {
-    const val = blok[field];
+    const val = b[field];
     if (typeof val === "string" && val.trim()) return val.trim();
     return fallback;
   }

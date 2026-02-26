@@ -17,7 +17,7 @@ import {
 
 import { getCampFeatures } from "@/config/camp";
 import { CopyPromoCodeButton } from "@/components/payments/copy-promo-code-button";
-import { RichText } from "@/components/storyblok-richtext";
+import { RichText } from "@/components/richtext-html";
 import {
   DUES_INFO,
   type DuesTier,

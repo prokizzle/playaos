@@ -1,6 +1,5 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 
 import type { DuesTier } from "@/lib/content";
 import { getTierLabelsFromBlok, type PayDuesBlok } from "@/lib/sanity/pay-dues";
@@ -33,7 +32,7 @@ export function PayDuesTierSection({ blok, appData }: PayDuesTierSectionProps) {
   const tierLabels = getTierLabelsFromBlok(blok);
 
   return (
-    <div {...storyblokEditable(blok as SbBlokData)}>
+    <div>
       <PayDuesClient
         userId={appData.userId}
         initialTier={(appData.profile?.selected_dues_tier as DuesTier) ?? null}

@@ -41,7 +41,7 @@ export function DuesTierSelector({
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         {list.map((tier, index) => {
-          const labels = tierLabels?.[tier.id];
+          const labels = tierLabels?.[tier.id as keyof typeof tierLabels];
           const title = labels?.title?.trim() || tier.name;
           const subtitle = labels?.subtitle?.trim() || tier.guideline;
           const body = labels?.body?.trim() || tier.description;

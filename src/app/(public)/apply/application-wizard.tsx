@@ -7,12 +7,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "@tanstack/react-form";
 
 import { logError } from "@/lib/errors/logger";
-import type { ApplyStep0Blok } from "@/lib/storyblok/apply-step0";
-import type { ApplyStep1Blok } from "@/lib/storyblok/apply-step1";
-import type { ApplyStep2Blok } from "@/lib/storyblok/apply-step2";
-import type { ApplyStep3Blok } from "@/lib/storyblok/apply-step3";
-import type { ApplyStep4Blok } from "@/lib/storyblok/apply-step4";
-import type { ApplyStep5Blok } from "@/lib/storyblok/apply-step5";
+import type {
+  ApplyStep0Blok,
+  ApplyStep1Blok,
+  ApplyStep2Blok,
+  ApplyStep3Blok,
+  ApplyStep4Blok,
+  ApplyStep5Blok,
+} from "@/lib/sanity/apply";
 
 import { getCurrentUserApplication, getReferrerByCode, saveDraft, submitApplication } from "./actions";
 import { Step0Sections, Step1Sections, Step2Sections, Step3Sections, Step4Sections, Step5Sections } from "./blocks";

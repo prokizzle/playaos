@@ -1,6 +1,6 @@
 "use client";
 
-import { APPLY_STEP2_BLOCK_NAMES, type ApplyStep2Blok } from "@/lib/storyblok/apply-step2";
+import { APPLY_STEP2_BLOCK_NAMES, type ApplyStep2Blok } from "@/lib/sanity/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 import { Step2ConnectionBlok } from "./step2-connection";

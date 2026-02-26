@@ -138,7 +138,7 @@ export async function inviteMembersToChatGroup(input: InviteMembersInput) {
         body: `You've been invited to join the ${chatGroup.name} chat group!`,
         category: "chat_group_invitation",
         data: { type: "chat_invitation", chat_group_id: chatGroup.id },
-      }).catch(pushNoop);
+      }).catch(() => {});
     }
   }
 
