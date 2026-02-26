@@ -22,8 +22,10 @@ interface TaskScheduleGridProps {
   toggleAction: (formData: FormData) => Promise<void>;
 }
 
-const DEFAULT_PHASE_TABS = [
-  { value: "all" as const, label: "All Phases" },
+type Phase = "build_week" | "burn_week" | "strike" | "pre_event";
+
+const DEFAULT_PHASE_TABS: { value: "all" | Phase; label: string }[] = [
+  { value: "all", label: "All Phases" },
   { value: "build_week", label: "Build Week" },
   { value: "burn_week", label: "Burn Week" },
   { value: "strike", label: "Strike" },

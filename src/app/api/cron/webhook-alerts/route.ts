@@ -12,8 +12,7 @@ const WINDOW_HOURS = 6;
  * Scans webhook_logs for recent failures. Logs for monitoring; email
  * notifications are handled by a third-party service.
  *
- * Vercel cron config (in vercel.json):
- * { "path": "/api/cron/webhook-alerts", "schedule": "0 */6 * * *" }
+ * Vercel cron config (in vercel.json): path /api/cron/webhook-alerts, schedule every 6 hours.
  */
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get("authorization");

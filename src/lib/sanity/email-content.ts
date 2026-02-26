@@ -1,34 +1,106 @@
 /**
- * Sanity-backed email content. Re-exports types and helpers; fetch functions use Sanity.
+ * Sanity-backed email content. Types and helpers; fetch functions use Sanity.
  * When Sanity has no doc or is unconfigured, returns defaults (base) or null (template).
  */
 
 import { unstable_cache } from "next/cache";
 
+import { getCampBranding } from "@/config/camp";
 import type { EmailPreviewId } from "@/lib/email/preview-metadata";
 import { logError } from "@/lib/errors/logger";
 
 import { getClient, isSanityConfigured } from "./client";
 import { richTextToHtml } from "./richtext";
 
-// Re-export types and pure helpers from Storyblok (no fetch dependency)
-export type {
-  EmailBaseContent,
-  EmailTemplateContent,
-  EmailSendProps,
-  EmailTemplateDraftResult,
-} from "@/lib/storyblok/email-content";
+// ---------------------------------------------------------------------------
+// Types and helpers (CMS-agnostic)
+// ---------------------------------------------------------------------------
 
-export {
-  getEmailBaseDefaults,
-  interpolateVariables,
-  interpolateTemplateContent,
-  emailTemplateSlug,
-  EMAIL_BASE_DEFAULTS,
-} from "@/lib/storyblok/email-content";
+export interface EmailBaseContent {
+  logoImage: string;
+  logoText: string;
+  footerText: string;
+  footerUrl: string;
+  footerUrlText: string;
+  noreplyText: string;
+  contactEmail: string;
+}
 
-import type { EmailBaseContent, EmailTemplateContent } from "@/lib/storyblok/email-content";
-import { getEmailBaseDefaults, interpolateVariables } from "@/lib/storyblok/email-content";
+export interface EmailTemplateContent {
+  subject: string;
+  previewText: string;
+  heading: string;
+  body: string;
+  ctaText: string;
+  ctaUrl: string;
+  signOff: string;
+  signOffName: string;
+}
+
+export interface EmailSendProps {
+  subject: string;
+  baseContent: EmailBaseContent;
+  templateContent: EmailTemplateContent | null;
+}
+
+export interface EmailTemplateDraftResult {
+  content: EmailTemplateContent;
+  storyId: number;
+}
+
+export function getEmailBaseDefaults(): EmailBaseContent {
+  const c = getCampBranding();
+  return {
+    logoImage: "",
+    logoText: c.name,
+    footerText: `${c.name} \u2022 Burning Man`,
+    footerUrl: c.siteUrl || c.appUrl,
+    footerUrlText: c.siteUrl ? (() => { try { return new URL(c.siteUrl).hostname; } catch { return ""; } })() : "",
+    noreplyText: `This email was sent from a no-reply address. Please do not reply directly to this message. If you have questions, reach out to ${c.contactEmail}.`,
+    contactEmail: c.contactEmail,
+  };
+}
+
+/** @deprecated Use getEmailBaseDefaults() for config-driven defaults */
+export const EMAIL_BASE_DEFAULTS: EmailBaseContent = {
+  logoImage: "",
+  logoText: "Camp",
+  footerText: "Camp \u2022 Burning Man",
+  footerUrl: "",
+  footerUrlText: "",
+  noreplyText:
+    "This email was sent from a no-reply address. Please do not reply directly to this message. If you have questions, reach out to info@example.com.",
+  contactEmail: "info@example.com",
+};
+
+export function interpolateVariables(template: string, vars: Record<string, string | number>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => {
+    if (key in vars) return String(vars[key]);
+    return match;
+  });
+}
+
+export function interpolateTemplateContent(
+  content: EmailTemplateContent,
+  vars: Record<string, string | number>,
+): EmailTemplateContent {
+  return {
+    subject: interpolateVariables(content.subject, vars),
+    previewText: interpolateVariables(content.previewText, vars),
+    heading: interpolateVariables(content.heading, vars),
+    body: interpolateVariables(content.body, vars),
+    ctaText: interpolateVariables(content.ctaText, vars),
+    ctaUrl: interpolateVariables(content.ctaUrl, vars),
+    signOff: interpolateVariables(content.signOff, vars),
+    signOffName: interpolateVariables(content.signOffName, vars),
+  };
+}
+
+const TEMPLATE_SLUG_PREFIX = "emails/";
+
+export function emailTemplateSlug(templateId: EmailPreviewId): string {
+  return `${TEMPLATE_SLUG_PREFIX}${templateId.replace(/_/g, "-")}`;
+}
 
 // ---------------------------------------------------------------------------
 // Sanity fetch: email base
@@ -61,7 +133,7 @@ async function fetchEmailBaseFromSanity(useDraft: boolean): Promise<EmailBaseCon
       contactEmail: (doc.contact_email ?? d.contactEmail).trim() || d.contactEmail,
     };
   } catch (err) {
-    logError(err, { action: "fetchEmailBaseContent", source: "sanity" });
+    logError(err, { action: "fetchEmailBaseContent", extra: { source: "sanity" } });
     return null;
   }
 }
@@ -115,14 +187,9 @@ export async function fetchEmailTemplateContent(
       signOffName: (doc.sign_off_name ?? d.signOffName).trim() || d.signOffName,
     };
   } catch (err) {
-    logError(err, { action: "fetchEmailTemplateContent", source: "sanity", extra: { templateId } });
+    logError(err, { action: "fetchEmailTemplateContent", extra: { source: "sanity", templateId } });
     return null;
   }
-}
-
-export interface EmailTemplateDraftResult {
-  content: EmailTemplateContent;
-  storyId: number;
 }
 
 export async function fetchEmailTemplateDraft(

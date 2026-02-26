@@ -74,6 +74,13 @@ INSERT INTO task_teams (slug, label, sort_order) VALUES
 -- =============================================================================
 -- 3. Convert tasks columns from enum to TEXT + FK
 -- =============================================================================
+-- Drop views that depend on tasks columns so we can alter their types.
+DROP VIEW IF EXISTS overdue_tasks;
+DROP VIEW IF EXISTS mob_required_tasks;
+DROP VIEW IF EXISTS build_week_tasks_by_day;
+DROP VIEW IF EXISTS tasks_by_phase;
+DROP VIEW IF EXISTS tasks_by_team;
+DROP VIEW IF EXISTS task_tree;
 
 ALTER TABLE tasks
   ALTER COLUMN phase TYPE TEXT USING phase::text,
@@ -168,3 +175,110 @@ COMMENT ON TABLE task_phases IS 'Configurable task phases (pre_event, build_week
 COMMENT ON TABLE task_priorities IS 'Configurable task priorities with optional badge color';
 COMMENT ON TABLE task_statuses IS 'Configurable task statuses; is_completed drives completion trigger';
 COMMENT ON TABLE task_teams IS 'Configurable task teams/departments';
+
+-- Recreate views that were dropped so we could alter tasks column types
+CREATE OR REPLACE VIEW overdue_tasks AS
+SELECT
+  t.*,
+  p.name as assignee_name
+FROM tasks t
+LEFT JOIN profiles p ON p.id = t.assignee_id
+WHERE t.due_date < CURRENT_DATE
+  AND t.status NOT IN ('completed', 'cancelled')
+  AND t.year = EXTRACT(YEAR FROM CURRENT_DATE)
+ORDER BY t.due_date, t.priority DESC;
+
+CREATE OR REPLACE VIEW mob_required_tasks AS
+SELECT
+  t.*,
+  p.name as assignee_name,
+  CASE
+    WHEN t.min_people_required >= 8 THEN 'Full Camp Rally'
+    WHEN t.min_people_required >= 4 THEN 'Mob Required'
+    ELSE 'Standard'
+  END as coordination_level
+FROM tasks t
+LEFT JOIN profiles p ON p.id = t.assignee_id
+WHERE t.min_people_required > 1
+  AND t.status NOT IN ('completed', 'cancelled')
+  AND t.year = EXTRACT(YEAR FROM CURRENT_DATE)
+ORDER BY t.min_people_required DESC, t.priority DESC;
+
+CREATE OR REPLACE VIEW build_week_tasks_by_day AS
+SELECT
+  t.due_date,
+  to_char(t.due_date, 'Day') as day_name,
+  t.due_date - (SELECT MIN(due_date) FROM tasks WHERE phase = 'build_week' AND year = t.year) + 1 as build_day_number,
+  t.id,
+  t.title,
+  t.description,
+  t.team,
+  t.priority,
+  t.status,
+  t.sort_order,
+  t.assignee_id,
+  t.min_people_required,
+  t.is_safety_critical,
+  t.needs_followup,
+  t.notes,
+  p.name as assignee_name
+FROM tasks t
+LEFT JOIN profiles p ON p.id = t.assignee_id
+WHERE t.phase IN ('pre_event', 'build_week')
+  AND t.year = EXTRACT(YEAR FROM CURRENT_DATE)
+ORDER BY t.due_date, t.sort_order, t.priority DESC;
+
+CREATE OR REPLACE VIEW tasks_by_phase AS
+SELECT
+  phase,
+  status,
+  COUNT(*) as task_count,
+  COUNT(*) FILTER (WHERE status = 'completed') as completed_count,
+  SUM(estimated_duration_hours) as total_hours,
+  SUM(estimated_duration_hours) FILTER (WHERE status = 'completed') as completed_hours
+FROM tasks
+GROUP BY phase, status
+ORDER BY phase, status;
+
+CREATE OR REPLACE VIEW tasks_by_team AS
+SELECT
+  team,
+  COUNT(*) as total_tasks,
+  COUNT(*) FILTER (WHERE status = 'not_started') as not_started,
+  COUNT(*) FILTER (WHERE status = 'in_progress') as in_progress,
+  COUNT(*) FILTER (WHERE status = 'completed') as completed,
+  COUNT(*) FILTER (WHERE status = 'blocked') as blocked,
+  SUM(estimated_duration_hours) as total_hours
+FROM tasks
+GROUP BY team
+ORDER BY team;
+
+CREATE OR REPLACE VIEW task_tree AS
+WITH RECURSIVE tree AS (
+  SELECT
+    id, title, parent_task_id, team, phase, status, priority,
+    due_date, sort_order, needs_followup, year,
+    0 as depth,
+    ARRAY[id] as path
+  FROM tasks
+  WHERE parent_task_id IS NULL
+
+  UNION ALL
+
+  SELECT
+    t.id, t.title, t.parent_task_id, t.team, t.phase, t.status, t.priority,
+    t.due_date, t.sort_order, t.needs_followup, t.year,
+    tree.depth + 1,
+    tree.path || t.id
+  FROM tasks t
+  JOIN tree ON t.parent_task_id = tree.id
+  WHERE NOT t.id = ANY(tree.path)
+)
+SELECT
+  tree.*,
+  parent.title as parent_title,
+  (SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = tree.id) as child_count,
+  (SELECT COUNT(*) FROM tasks c WHERE c.parent_task_id = tree.id AND c.status = 'completed') as completed_child_count
+FROM tree
+LEFT JOIN tasks parent ON parent.id = tree.parent_task_id
+ORDER BY tree.path, tree.sort_order;

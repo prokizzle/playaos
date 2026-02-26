@@ -1,9 +1,8 @@
 "use client";
 
 import { XMarkIcon } from "@heroicons/react/20/solid";
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 
-import { APPLY_STEP1_DEFAULTS, type ApplyStep1Blok, blokText } from "@/lib/storyblok/apply-step1";
+import { APPLY_STEP1_DEFAULTS, applyStep1BlokText as blokText, type ApplyStep1Blok } from "@/lib/sanity/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 
@@ -34,7 +33,7 @@ export function Step1ContactBlok({ blok, form, referrer, onClearReferrer, errors
   const socialsPlaceholder = blokText(blok, "socials_placeholder", d.socials_placeholder);
 
   return (
-    <div className="space-y-6" {...storyblokEditable(blok as SbBlokData)}>
+    <div className="space-y-6" >
       {/* Step header */}
       <div className="text-center">
         <span className="text-4xl">{headerEmoji}</span>

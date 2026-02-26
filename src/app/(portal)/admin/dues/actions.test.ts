@@ -66,7 +66,7 @@ vi.mock("@/lib/email/templates/payment-reminder", () => ({
   PaymentReminderEmail: vi.fn(() => "mock-email-element"),
 }));
 
-vi.mock("@/lib/storyblok/email-content", () => ({
+vi.mock("@/lib/sanity/email-content", () => ({
   getEmailSendProps: vi.fn((_templateId: string, _vars: Record<string, string>, opts?: { defaultSubject?: string }) =>
     Promise.resolve({
       subject: opts?.defaultSubject ?? "Payment Reminder",

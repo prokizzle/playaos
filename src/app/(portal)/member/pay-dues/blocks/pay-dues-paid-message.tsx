@@ -1,6 +1,5 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { CheckCircle } from "lucide-react";
 
 import type { DuesTierInfo } from "@/lib/content";
@@ -19,7 +18,7 @@ export function PayDuesPaidMessage({ blok, selectedTier }: PayDuesPaidMessagePro
   const suffix = (blok.suffix as string | undefined)?.trim() || DEFAULT_SUFFIX;
 
   return (
-    <div {...storyblokEditable(blok as SbBlokData)} className="alert alert-success">
+    <div className="alert alert-success">
       <CheckCircle className="h-5 w-5" />
       <span>
         {prefix}

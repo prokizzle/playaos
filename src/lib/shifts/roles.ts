@@ -15,7 +15,7 @@ export interface ShiftRole {
   sort_order: number;
 }
 
-const CACHE_KEY = ["shift_roles"] as const;
+const CACHE_KEY = ["shift_roles"];
 const CACHE_TTL = 60; // 1 min; roles are edited rarely
 
 async function fetchShiftRolesUncached(): Promise<ShiftRole[]> {

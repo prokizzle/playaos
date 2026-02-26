@@ -1,10 +1,9 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { useStore } from "@tanstack/react-store";
 
-import { RichText } from "@/components/storyblok-richtext";
-import { APPLY_STEP0_DEFAULTS, type ApplyStep0Blok, blokText } from "@/lib/storyblok/apply-step0";
+import { RichText } from "@/components/richtext-html";
+import { APPLY_STEP0_DEFAULTS, applyStep0BlokText as blokText, type ApplyStep0Blok } from "@/lib/sanity/apply";
 import { blokRichText } from "@/lib/sanity/richtext";
 
 import type { ApplicationWizardForm } from "../application-wizard";
@@ -23,7 +22,7 @@ export function Step0AcknowledgmentBlock({ blok, form, errors }: Step0Acknowledg
   const readyMessage = blokText(blok, "ready_message", APPLY_STEP0_DEFAULTS.acknowledgment.ready_message);
 
   return (
-    <div {...storyblokEditable(blok as SbBlokData)}>
+    <div>
       <fieldset className="fieldset">
         <form.Field name="acknowledged_expectations">
           {({ state, handleChange, handleBlur }) => (

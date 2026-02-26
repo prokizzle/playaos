@@ -1,6 +1,6 @@
 "use client";
 
-import { APPLY_STEP4_BLOCK_NAMES, type ApplyStep4Blok } from "@/lib/storyblok/apply-step4";
+import { APPLY_STEP4_BLOCK_NAMES, type ApplyStep4Blok } from "@/lib/sanity/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 import { Step4ParticipationBlok } from "./step4-participation";

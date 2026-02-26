@@ -94,7 +94,7 @@ async function fetchLandingFromSanity(useDraft: boolean): Promise<LandingStory |
       content: { sections: [heroBlok] },
     };
   } catch (err) {
-    logError(err, { action: "getLandingStory", source: "sanity" });
+    logError(err, { action: "getLandingStory", extra: { source: "sanity" } });
     return null;
   }
 }

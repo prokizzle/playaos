@@ -22,7 +22,7 @@ async function createTask(formData: FormData) {
   const supabase = await createServiceClient();
   const year = new Date().getFullYear();
 
-  const { error } = await supabase.from("tasks").insert({
+  const { error } = await (supabase as any).from("tasks").insert({
     title: formData.get("title") as string,
     description: (formData.get("description") as string) || null,
     phase: formData.get("phase") as string,
@@ -56,7 +56,7 @@ async function updateTaskStatus(formData: FormData) {
   try {
     const context = await loadTaskStatusGuardContext(supabase, taskId);
     assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
-    const { error } = await supabase.from("tasks").update({ status: nextStatus }).eq("id", taskId);
+    const { error } = await (supabase as any).from("tasks").update({ status: nextStatus }).eq("id", taskId);
     if (error) {
       logError(error, { action: "updateTaskStatus" });
       return;
@@ -74,7 +74,7 @@ async function updateTaskAssignee(formData: FormData) {
   const taskId = formData.get("taskId") as string;
   const assigneeId = formData.get("assigneeId") as string;
 
-  const { error } = await supabase
+  const { error } = await (supabase as any)
     .from("tasks")
     .update({ assignee_id: assigneeId || null })
     .eq("id", taskId);
@@ -88,7 +88,7 @@ async function deleteTask(formData: FormData) {
   const supabase = await createServiceClient();
   const taskId = formData.get("taskId") as string;
 
-  const { error } = await supabase.from("tasks").delete().eq("id", taskId);
+  const { error } = await (supabase as any).from("tasks").delete().eq("id", taskId);
   if (error) logError(error, { action: "deleteTask" });
   invalidate.adminTasks();
 }
@@ -110,7 +110,7 @@ async function updateTask(formData: FormData) {
     const context = await loadTaskStatusGuardContext(supabase, taskId);
     assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
 
-    const { error } = await supabase
+    const { error } = await (supabase as any)
       .from("tasks")
       .update({
         title: formData.get("title") as string,
@@ -161,7 +161,7 @@ async function toggleTaskComplete(formData: FormData) {
 
       assertTaskStatusTransitionContract(context, completedSlug, contractOptions);
 
-      const { error } = await supabase.from("tasks").update({ status: completedSlug }).eq("id", taskId);
+      const { error } = await (supabase as any).from("tasks").update({ status: completedSlug }).eq("id", taskId);
       if (error) {
         logError(error, { action: "toggleTaskComplete" });
         return;
@@ -171,7 +171,7 @@ async function toggleTaskComplete(formData: FormData) {
 
       assertTaskStatusTransitionContract(context, "in_progress", contractOptions);
 
-      const { error } = await supabase.from("tasks").update({ status: "in_progress" }).eq("id", taskId);
+      const { error } = await (supabase as any).from("tasks").update({ status: "in_progress" }).eq("id", taskId);
       if (error) {
         logError(error, { action: "toggleTaskComplete" });
         return;
@@ -235,16 +235,16 @@ export default async function AdminTasksPage(props: {
     .order("due_date", { nullsFirst: false });
 
   if (searchParams.phase && searchParams.phase !== "all") {
-    query = query.eq("phase", searchParams.phase);
+    query = query.eq("phase", searchParams.phase as "strike" | "pre_event" | "build_week" | "burn_week");
   }
 
   if (searchParams.status && searchParams.status !== "all") {
-    query = query.eq("status", searchParams.status);
+    query = query.eq("status", searchParams.status as "cancelled" | "not_started" | "in_progress" | "completed" | "blocked");
   }
 
   const teamFilter = searchParams.team;
   if (teamFilter && teamFilter !== "all" && TEAMS.includes(teamFilter)) {
-    query = query.eq("team", teamFilter);
+    query = query.eq("team", teamFilter as "power" | "water" | "entertainment" | "infrastructure" | "kitchen" | "general" | "logistics" | "placement" | "lounge");
   }
 
   const { data: tasks } = await query;

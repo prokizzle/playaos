@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import {
   Bike,
   Calendar,
@@ -18,16 +17,16 @@ import {
   Zap,
 } from "lucide-react";
 
-import { RichText } from "@/components/storyblok-richtext";
+import { RichText } from "@/components/richtext-html";
 import {
   APPLY_SIGNUP_DEFAULTS,
   type ApplySignupBlok,
-  blokText,
+  applySignupBlokText as blokText,
   getAmenities,
   getEvents,
   getShifts,
   getTiers,
-} from "@/lib/storyblok/apply-signup";
+} from "@/lib/sanity/apply";
 import { blokRichText } from "@/lib/sanity/richtext";
 
 function AmenityIcon({ name }: { name: string }) {
@@ -73,7 +72,7 @@ export function SignupCampInfo({ blok }: { blok: ApplySignupBlok }) {
   const tiers = getTiers(blok);
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100" {...storyblokEditable(blok as SbBlokData)}>
+    <div className="rounded-lg border border-base-300 bg-base-100" >
       <button
         type="button"
         onClick={() => setIsExpanded(!isExpanded)}

@@ -36,7 +36,7 @@ export async function createCampService(formData: FormData): Promise<{ error?: s
   const has_planning = formData.get("has_planning") === "on";
   const has_tasks = formData.get("has_tasks") === "on";
 
-  const { error } = await supabase.from("camp_services").insert({
+  const { error } = await (supabase as any).from("camp_services").insert({
     slug,
     name,
     description,
@@ -59,7 +59,7 @@ export async function updateCampService(
   updates: CampServiceUpdate,
 ): Promise<{ error?: string; success?: boolean }> {
   const supabase = await createClient();
-  const { error } = await supabase.from("camp_services").update(updates).eq("id", id);
+  const { error } = await (supabase as any).from("camp_services").update(updates).eq("id", id);
   if (error) return { error: error.message };
   invalidate.settingsServices();
   return { success: true };
@@ -68,7 +68,7 @@ export async function updateCampService(
 export async function deleteCampService(id: string): Promise<{ error?: string; success?: boolean }> {
   const supabase = await createClient();
   // Unlink any shift_types, inventory_items, tasks (SET NULL on delete handles this; we just delete)
-  const { error } = await supabase.from("camp_services").delete().eq("id", id);
+  const { error } = await (supabase as any).from("camp_services").delete().eq("id", id);
   if (error) return { error: error.message };
   invalidate.settingsServices();
   return { success: true };

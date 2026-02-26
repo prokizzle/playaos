@@ -2,10 +2,9 @@
 
 import { useCallback, useState } from "react";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { Check, Copy, Info } from "lucide-react";
 
-import { RichText } from "@/components/storyblok-richtext";
+import { RichText } from "@/components/richtext-html";
 import { type DuesTierInfo, formatCurrency, GIVEBUTTER_CHECKOUT_HELP } from "@/lib/content";
 import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
 import { blokRichText } from "@/lib/sanity/richtext";
@@ -48,7 +47,7 @@ export function PayDuesCheckoutHelp({ blok, selectedTier, scholarship }: PayDues
   const scholarshipReminderHtml = blokRichText(blok, "scholarship_reminder", DEFAULT_SCHOLARSHIP_REMINDER);
 
   return (
-    <div {...storyblokEditable(blok as SbBlokData)} className="collapse-arrow collapse border border-info/30 bg-info/5">
+    <div className="collapse-arrow collapse border border-info/30 bg-info/5">
       <input type="checkbox" defaultChecked />
       <div className="collapse-title flex items-center gap-2 font-medium">
         <Info className="h-4 w-4 text-info" />

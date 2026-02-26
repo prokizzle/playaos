@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 
-import { APPLY_STEP5_DEFAULTS, type ApplyStep5Blok, blokText } from "@/lib/storyblok/apply-step5";
+import { APPLY_STEP5_DEFAULTS, applyStep5BlokText as blokText, type ApplyStep5Blok } from "@/lib/sanity/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 
@@ -72,7 +71,7 @@ export function Step5AboutBlok({ blok, form, errors }: Step5AboutBlokProps) {
     );
 
   return (
-    <div className="space-y-6" {...storyblokEditable(blok as SbBlokData)}>
+    <div className="space-y-6" >
       {/* Step header */}
       <div className="text-center">
         <span className="text-4xl">{headerEmoji}</span>

@@ -1,7 +1,7 @@
 "use client";
 
 import { GivebutterCheckoutModal } from "@/components/payments/givebutter-checkout-modal";
-import { RichText } from "@/components/storyblok-richtext";
+import { RichText } from "@/components/richtext-html";
 import type { DuesTier, DuesTierInfo } from "@/lib/content";
 import { getDuesTierKey, resolveWidgetId } from "@/lib/contracts";
 import type { PayDuesBlok } from "@/lib/sanity/pay-dues";

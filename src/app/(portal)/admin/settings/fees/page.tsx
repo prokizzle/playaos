@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { createClient } from "@/lib/supabase/server";
 
-import { updateFeeTier } from "./actions";
+import { createFeeTier, updateFeeTier } from "./actions";
 
 export default async function AdminFeesPage() {
   const hasFinance = await hasAdminRole("finance");
@@ -68,7 +68,7 @@ export default async function AdminFeesPage() {
                     <input
                       id={`guideline_${tier.id}`}
                       name="guideline"
-                      defaultValue={tier.guideline ?? ""}
+                      defaultValue={(tier as { guideline?: string | null }).guideline ?? ""}
                       placeholder="e.g. If you fly economy"
                       className="input input-bordered w-full"
                     />
@@ -80,7 +80,7 @@ export default async function AdminFeesPage() {
                     <textarea
                       id={`description_${tier.id}`}
                       name="description"
-                      defaultValue={tier.description ?? ""}
+                      defaultValue={(tier as { description?: string | null }).description ?? ""}
                       rows={2}
                       className="textarea textarea-bordered w-full"
                     />

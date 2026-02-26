@@ -307,6 +307,7 @@ export type Database = {
           burning_man_before: boolean | null
           burning_man_experience: string | null
           created_at: string | null
+          custom_fields: Json
           decision: string | null
           decision_made_at: string | null
           decision_made_by_user_id: string | null
@@ -347,6 +348,7 @@ export type Database = {
           burning_man_before?: boolean | null
           burning_man_experience?: string | null
           created_at?: string | null
+          custom_fields?: Json
           decision?: string | null
           decision_made_at?: string | null
           decision_made_by_user_id?: string | null
@@ -387,6 +389,7 @@ export type Database = {
           burning_man_before?: boolean | null
           burning_man_experience?: string | null
           created_at?: string | null
+          custom_fields?: Json
           decision?: string | null
           decision_made_at?: string | null
           decision_made_by_user_id?: string | null
@@ -1585,6 +1588,346 @@ export type Database = {
           },
         ]
       }
+      camp_games_events: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          id: string
+          is_active: boolean | null
+          location: string | null
+          max_score: number | null
+          name: string
+          scheduled_time: string | null
+          scoring_type: string | null
+          updated_at: string | null
+          year: number
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          location?: string | null
+          max_score?: number | null
+          name: string
+          scheduled_time?: string | null
+          scoring_type?: string | null
+          updated_at?: string | null
+          year?: number
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          location?: string | null
+          max_score?: number | null
+          name?: string
+          scheduled_time?: string | null
+          scoring_type?: string | null
+          updated_at?: string | null
+          year?: number
+        }
+        Relationships: []
+      }
+      camp_games_medals: {
+        Row: {
+          created_at: string | null
+          id: string
+          medal_type: string
+          notes: string | null
+          quantity_ordered: number | null
+          updated_at: string | null
+          year: number
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          medal_type: string
+          notes?: string | null
+          quantity_ordered?: number | null
+          updated_at?: string | null
+          year?: number
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          medal_type?: string
+          notes?: string | null
+          quantity_ordered?: number | null
+          updated_at?: string | null
+          year?: number
+        }
+        Relationships: []
+      }
+      camp_games_roles: {
+        Row: {
+          created_at: string | null
+          event_id: string | null
+          id: string
+          notes: string | null
+          role_type: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          event_id?: string | null
+          id?: string
+          notes?: string | null
+          role_type: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          event_id?: string | null
+          id?: string
+          notes?: string | null
+          role_type?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "camp_games_roles_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "camp_games_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "interviewer_workload"
+            referencedColumns: ["interviewer_id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "liability_alerts"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "member_current_year"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "member_dues_status"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "shelter_occupancy"
+            referencedColumns: ["owner_id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "shift_eligibility_pool"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "shift_gap_members"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_gaps"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_payment_breakdown"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_payment_status"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_shift_eligibility"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      camp_games_team_members: {
+        Row: {
+          created_at: string | null
+          id: string
+          role: string | null
+          team_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          role?: string | null
+          team_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          role?: string | null
+          team_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "camp_games_team_members_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "camp_games_teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "interviewer_workload"
+            referencedColumns: ["interviewer_id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "liability_alerts"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "member_current_year"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "member_dues_status"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "shelter_occupancy"
+            referencedColumns: ["owner_id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "shift_eligibility_pool"
+            referencedColumns: ["profile_id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "shift_gap_members"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_gaps"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_payment_breakdown"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_payment_status"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "camp_games_team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_shift_eligibility"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      camp_games_teams: {
+        Row: {
+          color: string | null
+          created_at: string | null
+          id: string
+          is_active: boolean | null
+          mascot: string | null
+          name: string
+          updated_at: string | null
+          year: number
+        }
+        Insert: {
+          color?: string | null
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          mascot?: string | null
+          name: string
+          updated_at?: string | null
+          year?: number
+        }
+        Update: {
+          color?: string | null
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          mascot?: string | null
+          name?: string
+          updated_at?: string | null
+          year?: number
+        }
+        Relationships: []
+      }
       camp_history: {
         Row: {
           bm_camp_id: string | null
@@ -1702,6 +2045,54 @@ export type Database = {
             referencedColumns: ["user_id"]
           },
         ]
+      }
+      camp_services: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          has_inventory: boolean
+          has_planning: boolean
+          has_shifts: boolean
+          has_tasks: boolean
+          id: string
+          is_active: boolean
+          name: string
+          nav_label: string | null
+          slug: string
+          sort_order: number
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          has_inventory?: boolean
+          has_planning?: boolean
+          has_shifts?: boolean
+          has_tasks?: boolean
+          id?: string
+          is_active?: boolean
+          name: string
+          nav_label?: string | null
+          slug: string
+          sort_order?: number
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          has_inventory?: boolean
+          has_planning?: boolean
+          has_shifts?: boolean
+          has_tasks?: boolean
+          id?: string
+          is_active?: boolean
+          name?: string
+          nav_label?: string | null
+          slug?: string
+          sort_order?: number
+          updated_at?: string | null
+        }
+        Relationships: []
       }
       camp_settings: {
         Row: {
@@ -3158,6 +3549,7 @@ export type Database = {
           description: string
           discount: number | null
           dues_type: Database["public"]["Enums"]["dues_type"] | null
+          fee_tier_id: string | null
           givebutter_ticket_id: string | null
           id: string
           item_type: string | null
@@ -3176,6 +3568,7 @@ export type Database = {
           description: string
           discount?: number | null
           dues_type?: Database["public"]["Enums"]["dues_type"] | null
+          fee_tier_id?: string | null
           givebutter_ticket_id?: string | null
           id?: string
           item_type?: string | null
@@ -3194,6 +3587,7 @@ export type Database = {
           description?: string
           discount?: number | null
           dues_type?: Database["public"]["Enums"]["dues_type"] | null
+          fee_tier_id?: string | null
           givebutter_ticket_id?: string | null
           id?: string
           item_type?: string | null
@@ -3207,6 +3601,13 @@ export type Database = {
           year?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "dues_payments_fee_tier_id_fkey"
+            columns: ["fee_tier_id"]
+            isOneToOne: false
+            referencedRelation: "fee_tiers"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "dues_payments_paid_by_user_id_fkey"
             columns: ["paid_by_user_id"]
@@ -4109,7 +4510,9 @@ export type Database = {
         Row: {
           amount: number
           created_at: string | null
+          description: string | null
           display_name: string
+          guideline: string | null
           id: string
           is_active: boolean | null
           name: string
@@ -4119,7 +4522,9 @@ export type Database = {
         Insert: {
           amount: number
           created_at?: string | null
+          description?: string | null
           display_name: string
+          guideline?: string | null
           id?: string
           is_active?: boolean | null
           name: string
@@ -4129,7 +4534,9 @@ export type Database = {
         Update: {
           amount?: number
           created_at?: string | null
+          description?: string | null
           display_name?: string
+          guideline?: string | null
           id?: string
           is_active?: boolean | null
           name?: string
@@ -4605,6 +5012,7 @@ export type Database = {
           purchase_url: string | null
           quantity_needed: number | null
           quantity_on_hand: number
+          service_id: string | null
           unit_cost: number | null
           updated_at: string | null
           usage_category:
@@ -4629,6 +5037,7 @@ export type Database = {
           purchase_url?: string | null
           quantity_needed?: number | null
           quantity_on_hand?: number
+          service_id?: string | null
           unit_cost?: number | null
           updated_at?: string | null
           usage_category?:
@@ -4653,6 +5062,7 @@ export type Database = {
           purchase_url?: string | null
           quantity_needed?: number | null
           quantity_on_hand?: number
+          service_id?: string | null
           unit_cost?: number | null
           updated_at?: string | null
           usage_category?:
@@ -4744,6 +5154,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "user_shift_eligibility"
             referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "inventory_items_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "camp_services"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -7222,6 +7639,7 @@ export type Database = {
           birthday: string | null
           burning_man_before: boolean | null
           created_at: string | null
+          custom_fields: Json
           dietary_restrictions: string[] | null
           directory_name_display: string
           email: string
@@ -7273,6 +7691,7 @@ export type Database = {
           birthday?: string | null
           burning_man_before?: boolean | null
           created_at?: string | null
+          custom_fields?: Json
           dietary_restrictions?: string[] | null
           directory_name_display?: string
           email: string
@@ -7324,6 +7743,7 @@ export type Database = {
           birthday?: string | null
           burning_man_before?: boolean | null
           created_at?: string | null
+          custom_fields?: Json
           dietary_restrictions?: string[] | null
           directory_name_display?: string
           email?: string
@@ -8631,6 +9051,36 @@ export type Database = {
           },
         ]
       }
+      shift_roles: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_lead_role: boolean
+          label: string
+          role_group: string
+          slug: string
+          sort_order: number
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_lead_role?: boolean
+          label: string
+          role_group?: string
+          slug: string
+          sort_order?: number
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_lead_role?: boolean
+          label?: string
+          role_group?: string
+          slug?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
       shift_signups: {
         Row: {
           created_at: string | null
@@ -8666,6 +9116,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "shift_signups_role_fkey"
+            columns: ["role"]
+            isOneToOne: false
+            referencedRelation: "shift_roles"
+            referencedColumns: ["slug"]
+          },
           {
             foreignKeyName: "shift_signups_shift_id_fkey"
             columns: ["shift_id"]
@@ -8871,6 +9328,8 @@ export type Database = {
           duration_hours: number | null
           id: string
           name: string
+          quota_category: string | null
+          service_id: string | null
         }
         Insert: {
           created_at?: string | null
@@ -8878,6 +9337,8 @@ export type Database = {
           duration_hours?: number | null
           id?: string
           name: string
+          quota_category?: string | null
+          service_id?: string | null
         }
         Update: {
           created_at?: string | null
@@ -8885,8 +9346,18 @@ export type Database = {
           duration_hours?: number | null
           id?: string
           name?: string
+          quota_category?: string | null
+          service_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "shift_types_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "camp_services"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       shifts: {
         Row: {
@@ -9463,6 +9934,102 @@ export type Database = {
           },
         ]
       }
+      task_phases: {
+        Row: {
+          created_at: string | null
+          label: string
+          slug: string
+          sort_order: number
+        }
+        Insert: {
+          created_at?: string | null
+          label: string
+          slug: string
+          sort_order?: number
+        }
+        Update: {
+          created_at?: string | null
+          label?: string
+          slug?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      task_priorities: {
+        Row: {
+          badge_color: string | null
+          created_at: string | null
+          label: string
+          slug: string
+          sort_order: number
+        }
+        Insert: {
+          badge_color?: string | null
+          created_at?: string | null
+          label: string
+          slug: string
+          sort_order?: number
+        }
+        Update: {
+          badge_color?: string | null
+          created_at?: string | null
+          label?: string
+          slug?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      task_statuses: {
+        Row: {
+          badge_color: string | null
+          created_at: string | null
+          is_completed: boolean
+          is_terminal: boolean
+          label: string
+          slug: string
+          sort_order: number
+        }
+        Insert: {
+          badge_color?: string | null
+          created_at?: string | null
+          is_completed?: boolean
+          is_terminal?: boolean
+          label: string
+          slug: string
+          sort_order?: number
+        }
+        Update: {
+          badge_color?: string | null
+          created_at?: string | null
+          is_completed?: boolean
+          is_terminal?: boolean
+          label?: string
+          slug?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      task_teams: {
+        Row: {
+          created_at: string | null
+          label: string
+          slug: string
+          sort_order: number
+        }
+        Insert: {
+          created_at?: string | null
+          label: string
+          slug: string
+          sort_order?: number
+        }
+        Update: {
+          created_at?: string | null
+          label?: string
+          slug?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
           assignee_id: string | null
@@ -9479,12 +10046,13 @@ export type Database = {
           needs_followup: boolean
           notes: string | null
           parent_task_id: string | null
-          phase: Database["public"]["Enums"]["task_phase"]
-          priority: Database["public"]["Enums"]["task_priority"]
+          phase: string
+          priority: string
           resolution: string | null
+          service_id: string | null
           sort_order: number | null
-          status: Database["public"]["Enums"]["task_status"]
-          team: Database["public"]["Enums"]["task_team"]
+          status: string
+          team: string
           title: string
           updated_at: string | null
           year: number
@@ -9504,12 +10072,13 @@ export type Database = {
           needs_followup?: boolean
           notes?: string | null
           parent_task_id?: string | null
-          phase?: Database["public"]["Enums"]["task_phase"]
-          priority?: Database["public"]["Enums"]["task_priority"]
+          phase?: string
+          priority?: string
           resolution?: string | null
+          service_id?: string | null
           sort_order?: number | null
-          status?: Database["public"]["Enums"]["task_status"]
-          team?: Database["public"]["Enums"]["task_team"]
+          status?: string
+          team?: string
           title: string
           updated_at?: string | null
           year?: number
@@ -9529,12 +10098,13 @@ export type Database = {
           needs_followup?: boolean
           notes?: string | null
           parent_task_id?: string | null
-          phase?: Database["public"]["Enums"]["task_phase"]
-          priority?: Database["public"]["Enums"]["task_priority"]
+          phase?: string
+          priority?: string
           resolution?: string | null
+          service_id?: string | null
           sort_order?: number | null
-          status?: Database["public"]["Enums"]["task_status"]
-          team?: Database["public"]["Enums"]["task_team"]
+          status?: string
+          team?: string
           title?: string
           updated_at?: string | null
           year?: number
@@ -9736,6 +10306,41 @@ export type Database = {
             referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "tasks_phase_fkey"
+            columns: ["phase"]
+            isOneToOne: false
+            referencedRelation: "task_phases"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_priority_fkey"
+            columns: ["priority"]
+            isOneToOne: false
+            referencedRelation: "task_priorities"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "camp_services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_status_fkey"
+            columns: ["status"]
+            isOneToOne: false
+            referencedRelation: "task_statuses"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_team_fkey"
+            columns: ["team"]
+            isOneToOne: false
+            referencedRelation: "task_teams"
+            referencedColumns: ["slug"]
+          },
         ]
       }
       user_profiles: {
@@ -9927,346 +10532,6 @@ export type Database = {
         }
         Relationships: []
       }
-      waffolympics_events: {
-        Row: {
-          created_at: string | null
-          description: string | null
-          id: string
-          is_active: boolean | null
-          location: string | null
-          max_score: number | null
-          name: string
-          scheduled_time: string | null
-          scoring_type: string | null
-          updated_at: string | null
-          year: number
-        }
-        Insert: {
-          created_at?: string | null
-          description?: string | null
-          id?: string
-          is_active?: boolean | null
-          location?: string | null
-          max_score?: number | null
-          name: string
-          scheduled_time?: string | null
-          scoring_type?: string | null
-          updated_at?: string | null
-          year?: number
-        }
-        Update: {
-          created_at?: string | null
-          description?: string | null
-          id?: string
-          is_active?: boolean | null
-          location?: string | null
-          max_score?: number | null
-          name?: string
-          scheduled_time?: string | null
-          scoring_type?: string | null
-          updated_at?: string | null
-          year?: number
-        }
-        Relationships: []
-      }
-      waffolympics_medals: {
-        Row: {
-          created_at: string | null
-          id: string
-          medal_type: string
-          notes: string | null
-          quantity_ordered: number | null
-          updated_at: string | null
-          year: number
-        }
-        Insert: {
-          created_at?: string | null
-          id?: string
-          medal_type: string
-          notes?: string | null
-          quantity_ordered?: number | null
-          updated_at?: string | null
-          year?: number
-        }
-        Update: {
-          created_at?: string | null
-          id?: string
-          medal_type?: string
-          notes?: string | null
-          quantity_ordered?: number | null
-          updated_at?: string | null
-          year?: number
-        }
-        Relationships: []
-      }
-      waffolympics_roles: {
-        Row: {
-          created_at: string | null
-          event_id: string | null
-          id: string
-          notes: string | null
-          role_type: string
-          user_id: string | null
-        }
-        Insert: {
-          created_at?: string | null
-          event_id?: string | null
-          id?: string
-          notes?: string | null
-          role_type: string
-          user_id?: string | null
-        }
-        Update: {
-          created_at?: string | null
-          event_id?: string | null
-          id?: string
-          notes?: string | null
-          role_type?: string
-          user_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "waffolympics_roles_event_id_fkey"
-            columns: ["event_id"]
-            isOneToOne: false
-            referencedRelation: "waffolympics_events"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "interviewer_workload"
-            referencedColumns: ["interviewer_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "liability_alerts"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "member_current_year"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "member_dues_status"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "shelter_occupancy"
-            referencedColumns: ["owner_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "shift_eligibility_pool"
-            referencedColumns: ["profile_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "shift_gap_members"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "ticket_gaps"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "user_payment_breakdown"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "user_payment_status"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_roles_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "user_shift_eligibility"
-            referencedColumns: ["user_id"]
-          },
-        ]
-      }
-      waffolympics_team_members: {
-        Row: {
-          created_at: string | null
-          id: string
-          role: string | null
-          team_id: string
-          user_id: string
-        }
-        Insert: {
-          created_at?: string | null
-          id?: string
-          role?: string | null
-          team_id: string
-          user_id: string
-        }
-        Update: {
-          created_at?: string | null
-          id?: string
-          role?: string | null
-          team_id?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "waffolympics_team_members_team_id_fkey"
-            columns: ["team_id"]
-            isOneToOne: false
-            referencedRelation: "waffolympics_teams"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "interviewer_workload"
-            referencedColumns: ["interviewer_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "liability_alerts"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "member_current_year"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "member_dues_status"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "shelter_occupancy"
-            referencedColumns: ["owner_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "shift_eligibility_pool"
-            referencedColumns: ["profile_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "shift_gap_members"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "ticket_gaps"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "user_payment_breakdown"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "user_payment_status"
-            referencedColumns: ["user_id"]
-          },
-          {
-            foreignKeyName: "waffolympics_team_members_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "user_shift_eligibility"
-            referencedColumns: ["user_id"]
-          },
-        ]
-      }
-      waffolympics_teams: {
-        Row: {
-          color: string | null
-          created_at: string | null
-          id: string
-          is_active: boolean | null
-          mascot: string | null
-          name: string
-          updated_at: string | null
-          year: number
-        }
-        Insert: {
-          color?: string | null
-          created_at?: string | null
-          id?: string
-          is_active?: boolean | null
-          mascot?: string | null
-          name: string
-          updated_at?: string | null
-          year?: number
-        }
-        Update: {
-          color?: string | null
-          created_at?: string | null
-          id?: string
-          is_active?: boolean | null
-          mascot?: string | null
-          name?: string
-          updated_at?: string | null
-          year?: number
-        }
-        Relationships: []
-      }
       webhook_logs: {
         Row: {
           created_at: string | null
@@ -10354,10 +10619,10 @@ export type Database = {
           min_people_required: number | null
           needs_followup: boolean | null
           notes: string | null
-          priority: Database["public"]["Enums"]["task_priority"] | null
+          priority: string | null
           sort_order: number | null
-          status: Database["public"]["Enums"]["task_status"] | null
-          team: Database["public"]["Enums"]["task_team"] | null
+          status: string | null
+          team: string | null
           title: string | null
         }
         Relationships: [
@@ -10444,6 +10709,27 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "user_shift_eligibility"
             referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "tasks_priority_fkey"
+            columns: ["priority"]
+            isOneToOne: false
+            referencedRelation: "task_priorities"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_status_fkey"
+            columns: ["status"]
+            isOneToOne: false
+            referencedRelation: "task_statuses"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_team_fkey"
+            columns: ["team"]
+            isOneToOne: false
+            referencedRelation: "task_teams"
+            referencedColumns: ["slug"]
           },
         ]
       }
@@ -10947,11 +11233,16 @@ export type Database = {
           id: string | null
           is_safety_critical: boolean | null
           min_people_required: number | null
+          needs_followup: boolean | null
           notes: string | null
-          phase: Database["public"]["Enums"]["task_phase"] | null
-          priority: Database["public"]["Enums"]["task_priority"] | null
-          status: Database["public"]["Enums"]["task_status"] | null
-          team: Database["public"]["Enums"]["task_team"] | null
+          parent_task_id: string | null
+          phase: string | null
+          priority: string | null
+          resolution: string | null
+          service_id: string | null
+          sort_order: number | null
+          status: string | null
+          team: string | null
           title: string | null
           updated_at: string | null
           year: number | null
@@ -11124,6 +11415,69 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "user_shift_eligibility"
             referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "tasks_parent_task_id_fkey"
+            columns: ["parent_task_id"]
+            isOneToOne: false
+            referencedRelation: "build_week_tasks_by_day"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_parent_task_id_fkey"
+            columns: ["parent_task_id"]
+            isOneToOne: false
+            referencedRelation: "mob_required_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_parent_task_id_fkey"
+            columns: ["parent_task_id"]
+            isOneToOne: false
+            referencedRelation: "overdue_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_parent_task_id_fkey"
+            columns: ["parent_task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_phase_fkey"
+            columns: ["phase"]
+            isOneToOne: false
+            referencedRelation: "task_phases"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_priority_fkey"
+            columns: ["priority"]
+            isOneToOne: false
+            referencedRelation: "task_priorities"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "camp_services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_status_fkey"
+            columns: ["status"]
+            isOneToOne: false
+            referencedRelation: "task_statuses"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_team_fkey"
+            columns: ["team"]
+            isOneToOne: false
+            referencedRelation: "task_teams"
+            referencedColumns: ["slug"]
           },
         ]
       }
@@ -11141,11 +11495,16 @@ export type Database = {
           id: string | null
           is_safety_critical: boolean | null
           min_people_required: number | null
+          needs_followup: boolean | null
           notes: string | null
-          phase: Database["public"]["Enums"]["task_phase"] | null
-          priority: Database["public"]["Enums"]["task_priority"] | null
-          status: Database["public"]["Enums"]["task_status"] | null
-          team: Database["public"]["Enums"]["task_team"] | null
+          parent_task_id: string | null
+          phase: string | null
+          priority: string | null
+          resolution: string | null
+          service_id: string | null
+          sort_order: number | null
+          status: string | null
+          team: string | null
           title: string | null
           updated_at: string | null
           year: number | null
@@ -11318,6 +11677,69 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "user_shift_eligibility"
             referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "tasks_parent_task_id_fkey"
+            columns: ["parent_task_id"]
+            isOneToOne: false
+            referencedRelation: "build_week_tasks_by_day"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_parent_task_id_fkey"
+            columns: ["parent_task_id"]
+            isOneToOne: false
+            referencedRelation: "mob_required_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_parent_task_id_fkey"
+            columns: ["parent_task_id"]
+            isOneToOne: false
+            referencedRelation: "overdue_tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_parent_task_id_fkey"
+            columns: ["parent_task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_phase_fkey"
+            columns: ["phase"]
+            isOneToOne: false
+            referencedRelation: "task_phases"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_priority_fkey"
+            columns: ["priority"]
+            isOneToOne: false
+            referencedRelation: "task_priorities"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "camp_services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_status_fkey"
+            columns: ["status"]
+            isOneToOne: false
+            referencedRelation: "task_statuses"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_team_fkey"
+            columns: ["team"]
+            isOneToOne: false
+            referencedRelation: "task_teams"
+            referencedColumns: ["slug"]
           },
         ]
       }
@@ -11421,11 +11843,11 @@ export type Database = {
           parent_task_id: string | null
           parent_title: string | null
           path: string[] | null
-          phase: Database["public"]["Enums"]["task_phase"] | null
-          priority: Database["public"]["Enums"]["task_priority"] | null
+          phase: string | null
+          priority: string | null
           sort_order: number | null
-          status: Database["public"]["Enums"]["task_status"] | null
-          team: Database["public"]["Enums"]["task_team"] | null
+          status: string | null
+          team: string | null
           title: string | null
           year: number | null
         }
@@ -11435,12 +11857,27 @@ export type Database = {
         Row: {
           completed_count: number | null
           completed_hours: number | null
-          phase: Database["public"]["Enums"]["task_phase"] | null
-          status: Database["public"]["Enums"]["task_status"] | null
+          phase: string | null
+          status: string | null
           task_count: number | null
           total_hours: number | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "tasks_phase_fkey"
+            columns: ["phase"]
+            isOneToOne: false
+            referencedRelation: "task_phases"
+            referencedColumns: ["slug"]
+          },
+          {
+            foreignKeyName: "tasks_status_fkey"
+            columns: ["status"]
+            isOneToOne: false
+            referencedRelation: "task_statuses"
+            referencedColumns: ["slug"]
+          },
+        ]
       }
       tasks_by_team: {
         Row: {
@@ -11448,11 +11885,19 @@ export type Database = {
           completed: number | null
           in_progress: number | null
           not_started: number | null
-          team: Database["public"]["Enums"]["task_team"] | null
+          team: string | null
           total_hours: number | null
           total_tasks: number | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "tasks_team_fkey"
+            columns: ["team"]
+            isOneToOne: false
+            referencedRelation: "task_teams"
+            referencedColumns: ["slug"]
+          },
+        ]
       }
       ticket_gaps: {
         Row: {
@@ -11601,7 +12046,7 @@ export type Database = {
         Args: { task_id: string }
         Returns: {
           dependency_id: string
-          dependency_status: Database["public"]["Enums"]["task_status"]
+          dependency_status: string
           dependency_title: string
           is_blocking: boolean
         }[]
@@ -11734,6 +12179,7 @@ export type Database = {
         | "standard_dues"
         | "supporter_dues"
         | "patron_dues"
+        | "tier_dues"
       inventory_category:
         | "infrastructure"
         | "kitchen"
@@ -11961,6 +12407,7 @@ export const Constants = {
         "standard_dues",
         "supporter_dues",
         "patron_dues",
+        "tier_dues",
       ],
       inventory_category: [
         "infrastructure",

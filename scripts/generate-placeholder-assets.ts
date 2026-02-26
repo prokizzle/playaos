@@ -129,7 +129,7 @@ async function generateImage(
   if (!response.body) throw new Error("No response body");
   const chunks: Uint8Array[] = [];
   for await (const chunk of response.body) {
-    chunks.push(chunk);
+    chunks.push(chunk as unknown as Uint8Array);
   }
   const out = Buffer.concat(chunks);
   const parsed = JSON.parse(out.toString("utf-8")) as { images?: string[]; error?: string };
@@ -162,7 +162,7 @@ async function main() {
   console.log("Using AWS profile %s, model %s (%s)", PROFILE, MODEL, modelId);
 
   for (const spec of ASSETS) {
-    process.stdout.write("Generating %s ... ", spec.filename);
+    process.stdout.write(`Generating ${spec.filename} ... `);
     try {
       const pngBuffer = await generateImage(client, spec, modelId, buildBody);
       const webpBuffer = await sharp(pngBuffer)

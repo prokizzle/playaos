@@ -45,7 +45,7 @@ vi.mock("@/lib/notifications/push", () => ({
   pushNoop: vi.fn(),
 }));
 
-vi.mock("@/lib/storyblok/email-content", () => ({
+vi.mock("@/lib/sanity/email-content", () => ({
   getEmailSendProps: vi.fn((_templateId: string, _vars: Record<string, string>, opts?: { defaultSubject?: string }) =>
     Promise.resolve({
       subject: opts?.defaultSubject ?? "Payment received - Example Camp",

@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 
-import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { Mail } from "lucide-react";
 
-import { APPLY_SIGNUP_DEFAULTS, type ApplySignupBlok, blokText } from "@/lib/storyblok/apply-signup";
+import { APPLY_SIGNUP_DEFAULTS, applySignupBlokText as blokText, type ApplySignupBlok } from "@/lib/sanity/apply";
 
 import { sendMagicLink } from "../actions";
 
@@ -43,7 +42,7 @@ export function SignupEmailForm({ blok }: { blok: ApplySignupBlok }) {
 
   if (sent) {
     return (
-      <div className="space-y-4 text-center" {...storyblokEditable(blok as SbBlokData)}>
+      <div className="space-y-4 text-center">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
           <Mail className="h-6 w-6 text-primary" />
         </div>
@@ -72,7 +71,7 @@ export function SignupEmailForm({ blok }: { blok: ApplySignupBlok }) {
   }
 
   return (
-    <div className="space-y-4" {...storyblokEditable(blok as SbBlokData)}>
+    <div className="space-y-4">
       <div>
         <h3 className="font-semibold text-lg">{title}</h3>
         <p className="text-base-content/60 text-sm">{subtitle}</p>
