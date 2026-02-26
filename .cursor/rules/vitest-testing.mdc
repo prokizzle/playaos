@@ -1,0 +1,14 @@
+---
+description: "Unit tests with Vitest: vi.mock, vi.fn, vi.spyOn. Use when writing or editing unit tests."
+globs: ["**/*.test.ts", "**/*.test.tsx"]
+alwaysApply: false
+---
+
+# Unit Tests (Vitest)
+
+- Use **Vitest** syntax: `vi.mock`, `vi.fn`, `vi.spyOn` (not Jest).
+- Place tests **adjacent** to source: `Component.tsx` → `Component.test.tsx`.
+- Use `@testing-library/react` for component tests.
+- Run: `pnpm test`, `pnpm test -- <pattern>`, `pnpm test:watch`.
+
+Reference: CLAUDE.md § Testing (Unit Tests).

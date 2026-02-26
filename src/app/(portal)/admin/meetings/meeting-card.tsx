@@ -1,0 +1,160 @@
+"use client";
+
+import { useState } from "react";
+
+import { Calendar, ChevronDown, ChevronUp, MapPin, Trash2, Users } from "lucide-react";
+
+import { deleteMeeting } from "./actions";
+
+interface RsvpUser {
+  id: string;
+  user: { id: string; name: string | null };
+}
+
+interface DateOption {
+  id: string;
+  starts_at: string;
+  ends_at: string | null;
+  location: string | null;
+  rsvps: RsvpUser[];
+}
+
+interface Meeting {
+  id: string;
+  title: string;
+  description: string | null;
+  is_mandatory: boolean;
+  target_group: string;
+  created_at: string;
+  date_options: DateOption[];
+}
+
+export function MeetingCard({ meeting }: { meeting: Meeting }) {
+  const [expanded, setExpanded] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  const totalRsvps = meeting.date_options.reduce((sum, opt) => sum + opt.rsvps.length, 0);
+
+  async function handleDelete() {
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
+    await deleteMeeting(meeting.id);
+  }
+
+  return (
+    <div className="card bg-base-100 shadow">
+      <div className="card-body">
+        <div className="flex items-start justify-between">
+          <div>
+            <h3 className="card-title text-lg">{meeting.title}</h3>
+            <div className="mt-1 flex gap-2">
+              {meeting.is_mandatory && <span className="badge badge-error badge-sm">Mandatory</span>}
+              <span className="badge badge-outline badge-sm">
+                {meeting.target_group === "virgin_burners"
+                  ? "Virgin Burners"
+                  : meeting.target_group === "admins"
+                    ? "Admins"
+                    : "All Members"}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 text-base-content/60">
+              <Users className="h-4 w-4" />
+              <span className="text-sm">{totalRsvps} RSVPs</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleDelete}
+              className={`btn btn-ghost btn-sm ${confirming ? "btn-error" : ""}`}
+              onBlur={() => setConfirming(false)}
+            >
+              <Trash2 className="h-4 w-4" />
+              {confirming && "Confirm"}
+            </button>
+          </div>
+        </div>
+
+        {meeting.description && <p className="mt-2 text-base-content/60 text-sm">{meeting.description}</p>}
+
+        {/* Date Options with RSVP counts */}
+        <div className="mt-3 space-y-2">
+          {meeting.date_options.map((opt) => (
+            <div key={opt.id} className="flex items-center justify-between rounded-lg bg-base-200 px-3 py-2">
+              <div className="flex items-center gap-3">
+                <Calendar className="h-4 w-4 text-primary" />
+                <div>
+                  <span className="text-sm">
+                    {new Date(opt.starts_at).toLocaleDateString("en-US", {
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                    {opt.ends_at && (
+                      <>
+                        {" - "}
+                        {new Date(opt.ends_at).toLocaleTimeString("en-US", {
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}
+                      </>
+                    )}
+                  </span>
+                  {opt.location && (
+                    <div className="flex items-center gap-1 text-base-content/50 text-xs">
+                      <MapPin className="h-3 w-3" />
+                      {opt.location}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <span className="badge badge-sm">{opt.rsvps.length} RSVPs</span>
+            </div>
+          ))}
+        </div>
+
+        {/* Expandable RSVP details */}
+        {totalRsvps > 0 && (
+          <div className="mt-2">
+            <button type="button" onClick={() => setExpanded(!expanded)} className="btn btn-ghost btn-xs gap-1">
+              {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+              {expanded ? "Hide" : "Show"} RSVP Details
+            </button>
+
+            {expanded && (
+              <div className="mt-2 space-y-2">
+                {meeting.date_options
+                  .filter((opt) => opt.rsvps.length > 0)
+                  .map((opt) => (
+                    <div key={opt.id} className="rounded-lg border p-3">
+                      <p className="mb-1 font-medium text-base-content/60 text-xs">
+                        {new Date(opt.starts_at).toLocaleDateString("en-US", {
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {opt.rsvps.map((rsvp) => (
+                          <span key={rsvp.id} className="badge badge-outline badge-sm">
+                            {rsvp.user.name ?? "Unknown"}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

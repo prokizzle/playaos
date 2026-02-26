@@ -1,0 +1,20 @@
+---
+description: "Cache invalidation and Supabase query helpers. Use when touching revalidation or profile/member data."
+globs: ["**/cache/**", "**/queries/**", "**/invalidate*.ts"]
+alwaysApply: false
+---
+
+# Cache and Queries
+
+## Cache invalidation
+- **All revalidation goes through `invalidate.*`** from `@/lib/cache` — never call `revalidatePath()` directly.
+- No `revalidatePath` imports outside `src/lib/cache/invalidate.ts` (except in test mocks).
+- Use: `invalidate.memberProfile`, `invalidate.memberShifts`, `invalidate.adminProfiles`, `invalidate.adminShifts`, `invalidate.adminPackingList`, `invalidate.adminInventory`, `invalidate.settings*`, etc.
+
+## Supabase query helpers
+- Use `getProfileById()`, `getProfileByEmail()`, `listProfiles()` from `@/lib/queries`.
+- Pass supabase client as first argument (works with regular and service clients).
+- Use `PROFILE_FIELDS.*` for common field sets: `summary`, `forEmail`, `forAuth`, `full`.
+- Use explicit FK hints when a table has multiple FKs to the same table: `member:members!member_id(name)`.
+
+Reference: CLAUDE.md § Cache Invalidation, § Supabase Query Helpers.

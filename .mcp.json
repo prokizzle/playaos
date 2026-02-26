@@ -1,0 +1,50 @@
+{
+  "mcpServers": {
+    "supabase": {
+      "type": "http",
+      "url": "https://mcp.supabase.com/mcp?project_ref=exampleprojectrefbbb"
+    },
+    "supabase_local": {
+      "type": "http",
+      "url": "http://127.0.0.1:54321/mcp"
+    },
+    "trello": {
+      "command": "node",
+      "args": [
+        "~/repos/trello-fastmcp/build/index.js"
+      ],
+      "env": {
+        "TRELLO_API_KEY": "${TRELLO_API_KEY}",
+        "TRELLO_TOKEN": "${TRELLO_TOKEN}",
+        "TRELLO_BOARD_ID": "YOUR_TRELLO_BOARD_ID"
+      }
+    },
+    "resend": {
+      "command": "node",
+      "args": [
+        "~/mcpservers/mcp-send-email/build/index.js",
+        "--key",
+        "${RESEND_API_KEY}",
+        "--sender",
+        "${EMAIL_FROM}"
+      ],
+      "env": {
+        "RESEND_API_KEY": "${RESEND_API_KEY}",
+        "EMAIL_FROM": "noreply@updates.wafflecamp.com"
+      }
+    },
+    "waffles-member": {
+      "command": "node",
+      "args": [
+        "~/mcpservers/mcp-waffles-member/build/index.js",
+        "--member-id",
+        "${MEMBER_USER_ID}"
+      ],
+      "env": {
+        "SUPABASE_URL": "${NEXT_PUBLIC_SUPABASE_URL}",
+        "SUPABASE_SERVICE_ROLE_KEY": "${SUPABASE_SERVICE_ROLE_KEY}",
+        "MEMBER_USER_ID": ""
+      }
+    }
+  }
+}

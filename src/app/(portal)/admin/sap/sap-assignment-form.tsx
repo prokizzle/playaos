@@ -1,0 +1,142 @@
+"use client";
+
+import { useState } from "react";
+
+import { format, parseISO } from "date-fns";
+
+interface Member {
+  id: string;
+  name: string;
+  email: string;
+}
+
+interface AvailableDay {
+  date: string;
+  remaining: number;
+}
+
+interface SapAssignmentFormProps {
+  members: Member[];
+  year: number;
+  createAction: (formData: FormData) => Promise<void>;
+  availableDays?: AvailableDay[];
+}
+
+export function SapAssignmentForm({ members, year, createAction, availableDays }: SapAssignmentFormProps) {
+  const [isPending, setIsPending] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  async function handleSubmit(formData: FormData) {
+    setIsPending(true);
+    try {
+      await createAction(formData);
+      setIsExpanded(false);
+    } finally {
+      setIsPending(false);
+    }
+  }
+
+  if (!isExpanded) {
+    return (
+      <button type="button" className="btn btn-primary" onClick={() => setIsExpanded(true)}>
+        + Assign SAP
+      </button>
+    );
+  }
+
+  return (
+    <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+      <div className="border-base-300 border-b p-6">
+        <h2 className="font-semibold text-lg">Assign New SAP</h2>
+      </div>
+      <div className="p-6">
+        <form action={handleSubmit} className="space-y-4">
+          <input type="hidden" name="year" value={year} />
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="sap-user-id">
+                Member *
+              </label>
+              <select id="sap-user-id" name="userId" required className="select select-bordered w-full">
+                <option value="">Select member...</option>
+                {members.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name} ({member.email})
+                  </option>
+                ))}
+              </select>
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="sap-number">
+                SAP Number
+              </label>
+              <input
+                id="sap-number"
+                type="text"
+                name="sapNumber"
+                placeholder={`e.g., SAP-${new Date().getFullYear()}-001`}
+                className="input input-bordered w-full"
+              />
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="sap-vehicle-description">
+                Build Role/Team
+              </label>
+              <input
+                id="sap-vehicle-description"
+                type="text"
+                name="vehicleDescription"
+                placeholder="e.g., Infrastructure Lead, Kitchen Setup"
+                className="input input-bordered w-full"
+              />
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="sap-arrival-date">
+                Playa Start Date
+              </label>
+              {availableDays && availableDays.length > 0 ? (
+                <select id="sap-arrival-date" name="arrivalDate" className="select select-bordered w-full">
+                  <option value="">Select access date...</option>
+                  {availableDays.map((day) => (
+                    <option key={day.date} value={day.date}>
+                      {format(parseISO(day.date), "EEE, MMM d")} — {day.remaining} slot{day.remaining !== 1 ? "s" : ""}{" "}
+                      remaining
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input id="sap-arrival-date" type="date" name="arrivalDate" className="input input-bordered w-full" />
+              )}
+            </fieldset>
+          </div>
+
+          <fieldset className="fieldset">
+            <label className="fieldset-legend" htmlFor="sap-assign-notes">
+              Notes
+            </label>
+            <textarea
+              id="sap-assign-notes"
+              name="notes"
+              placeholder="Additional notes about this SAP assignment..."
+              className="textarea textarea-bordered w-full"
+              rows={2}
+            />
+          </fieldset>
+
+          <div className="flex gap-2">
+            <button type="submit" className="btn btn-primary" disabled={isPending}>
+              {isPending ? "Assigning..." : "Assign SAP"}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setIsExpanded(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,5 @@
+[tools]
+hostctl = "latest"
+node = "22"
+pnpm = "latest"
+python = "latest"

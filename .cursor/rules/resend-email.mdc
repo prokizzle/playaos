@@ -1,0 +1,16 @@
+---
+description: "Email sending: Resend vs Brevo, when to use sendEmail/sendBulkEmails, templates. Use when adding or changing email flows."
+globs: ["**/email/**", "**/lib/email/**", "**/sendEmail*", "**/resend*"]
+alwaysApply: false
+---
+
+# Email Sending
+
+- **1:1 triggered** (magic link, receipt, interview invite): `sendEmail()` → Resend; tracked in `email_logs`.
+- **Batch personalized** (shift assignments with .ics, per-recipient amounts): `sendBulkEmails()` → Resend.
+- **Generic broadcast** (same content to segment): Brevo campaign.
+- **Automated sequence** (onboarding drip, reminders): Brevo automation; trigger via `sendBrevoEvent(email, eventName)` from `@/lib/analytics/destinations/brevo`.
+- **Attachments or per-recipient content** → always Resend (`sendEmail` / `sendBulkEmails`).
+- Brevo contact properties from `identifyFromDb()` use UPPER_CASE keys (e.g. `HAS_PAID_BASE_DUES`). Current automation trigger: `member_approved` on `approveApplication()`.
+
+Reference: CLAUDE.md § Email Sending.

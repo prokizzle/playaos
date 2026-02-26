@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "skills": {
+    "ai-seo": {
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "computedHash": "0e49feddbac8f597cefe9380c2cd5d740d2a2a4940264f40ca1a3c0dce395273"
+    },
+    "gh-cli": {
+      "source": "github/awesome-copilot",
+      "sourceType": "github",
+      "computedHash": "cbe644b0c6760ae2a1eaafa39133920d889331327065d92a131675a665273e56"
+    },
+    "linear-cli": {
+      "source": "schpet/linear-cli",
+      "sourceType": "github",
+      "computedHash": "f74aa86a202298b8535778a75542a63c4144686a7020dcfc566da6d4e7e81b96"
+    },
+    "seo-audit": {
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "computedHash": "79aeb99f248cf80e623cccd824494fcc8e8a5739f43996eef2df5936bd42d5cd"
+    }
+  }
+}

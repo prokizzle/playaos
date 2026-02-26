@@ -1,0 +1,218 @@
+import { redirect } from "next/navigation";
+
+import type { Metadata } from "next";
+
+import { FeatureGate } from "@/components/feature-gate";
+import { requireAuth } from "@/lib/errors/helpers";
+import { hasGoogleTokens } from "@/lib/google/tokens";
+import { createServiceClient } from "@/lib/supabase/server";
+
+import { AvailabilityEditor } from "./availability-editor";
+import { ExternalLinkForm } from "./external-link-form";
+import { GoogleConnectButton } from "./google-connect-button";
+import { SchedulingTypeToggle } from "./scheduling-type-toggle";
+
+export const metadata: Metadata = {
+  title: "Interview Scheduling | Admin Settings",
+};
+
+interface PageProps {
+  searchParams: Promise<{ success?: string; error?: string }>;
+}
+
+export default async function SchedulingSettingsPage({ searchParams }: PageProps) {
+  const { success, error } = await searchParams;
+  const user = await requireAuth();
+  const supabase = createServiceClient();
+
+  // Check if user is an admin
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+
+  if (!profile || !["admin", "super_admin"].includes(profile.role ?? "")) {
+    redirect("/member/dashboard");
+  }
+
+  // Get interviewer record if exists
+  const { data: interviewer } = await supabase
+    .from("interviewers")
+    .select(`
+      *,
+      interviewer_availability (
+        id,
+        day_of_week,
+        start_time,
+        end_time,
+        timezone
+      ),
+      availability_overrides (
+        id,
+        override_date,
+        override_type,
+        start_time,
+        end_time,
+        reason
+      )
+    `)
+    .eq("user_id", user.id)
+    .single();
+
+  const isGoogleConnected = await hasGoogleTokens(supabase, user.id);
+  // Cast to handle new columns not yet in generated types
+  const interviewerData = interviewer as typeof interviewer & {
+    scheduling_type?: "google" | "external" | "manual" | null;
+    external_scheduling_url?: string | null;
+  };
+  const schedulingType = interviewerData?.scheduling_type || "google";
+  const externalUrl = interviewerData?.external_scheduling_url || null;
+  const hasExternalLink = !!externalUrl;
+
+  // Determine if the user has completed their scheduling setup
+  const isSetupComplete =
+    schedulingType === "google"
+      ? isGoogleConnected
+      : schedulingType === "manual"
+        ? true // Manual requires no additional setup
+        : hasExternalLink;
+
+  return (
+    <div className="space-y-8">
+      <FeatureGate flag="google_calendar_scheduling">
+        {success === "connected" && (
+          <div className="alert alert-success">
+            <span>Google Calendar connected successfully!</span>
+          </div>
+        )}
+
+        {error && (
+          <div className="alert alert-error">
+            <p>
+              {error === "unauthorized" && "You must be an admin to connect Google Calendar."}
+              {error === "auth_failed" && "Google authentication failed. Please try again."}
+              {error === "exchange_failed" && "Failed to connect Google Calendar. Please try again."}
+              {error === "server_error" && "An unexpected error occurred. Please try again."}
+              {error === "missing_params" && "Invalid OAuth response. Please try again."}
+              {!["unauthorized", "auth_failed", "exchange_failed", "server_error", "missing_params"].includes(error) &&
+                `Error: ${error}`}
+            </p>
+          </div>
+        )}
+      </FeatureGate>
+
+      <div>
+        <h1 className="font-bold text-2xl text-base-content">Interview Scheduling</h1>
+        <p className="mt-1 text-base-content/70">Manage your availability for conducting applicant interviews.</p>
+      </div>
+
+      {/* Scheduling Method Selection */}
+      <section className="rounded-lg border border-base-300 bg-base-100 p-6">
+        <h2 className="mb-4 font-semibold text-base-content text-lg">Scheduling Method</h2>
+        <p className="mb-6 text-base-content/70 text-sm">Choose how you want to manage your interview availability.</p>
+
+        <SchedulingTypeToggle currentType={schedulingType} />
+      </section>
+
+      {/* Google Calendar Section - gated behind feature flag */}
+      <FeatureGate flag="google_calendar_scheduling">
+        {schedulingType === "google" && (
+          <>
+            <section className="rounded-lg border border-base-300 bg-base-100 p-6">
+              <h2 className="mb-4 font-semibold text-base-content text-lg">Google Calendar</h2>
+              <p className="mb-4 text-base-content/70 text-sm">
+                Connect your Google Calendar to automatically sync your availability and create interview events.
+              </p>
+
+              <GoogleConnectButton isConnected={isGoogleConnected} />
+
+              {isGoogleConnected && (
+                <p className="mt-2 text-sm text-success">
+                  Calendar connected. Your availability will sync with your Google Calendar.
+                </p>
+              )}
+            </section>
+
+            {/* Availability Editor - only show when Google Calendar is connected */}
+            {isGoogleConnected && interviewer && (
+              <section className="rounded-lg border border-base-300 bg-base-100 p-6">
+                <h2 className="mb-4 font-semibold text-base-content text-lg">Weekly Availability</h2>
+                <p className="mb-6 text-base-content/70 text-sm">
+                  Set your recurring weekly schedule for interviews. Times outside these windows will not be available
+                  for booking.
+                </p>
+
+                <AvailabilityEditor
+                  interviewerId={interviewer.id}
+                  initialPatterns={interviewer.interviewer_availability || []}
+                  initialOverrides={interviewer.availability_overrides || []}
+                />
+              </section>
+            )}
+
+            {!isGoogleConnected && (
+              <div className="rounded-lg border border-warning/30 bg-warning/10 p-6">
+                <h3 className="mb-2 font-semibold text-warning">Connect Your Calendar</h3>
+                <p className="text-base-content/70 text-sm">
+                  To start conducting interviews with Google Calendar, you need to connect your account. This allows us
+                  to check your availability and create interview events automatically.
+                </p>
+              </div>
+            )}
+          </>
+        )}
+      </FeatureGate>
+
+      {/* External Scheduling Link Section */}
+      {schedulingType === "external" && (
+        <section className="rounded-lg border border-base-300 bg-base-100 p-6">
+          <h2 className="mb-4 font-semibold text-base-content text-lg">Scheduling Link</h2>
+          <p className="mb-4 text-base-content/70 text-sm">
+            Use your own scheduling tool like Calendly, Cal.com, or any other booking service.
+          </p>
+
+          <ExternalLinkForm initialUrl={externalUrl} isActive={hasExternalLink} />
+
+          {hasExternalLink && (
+            <div className="mt-4 rounded-lg border border-success/30 bg-success/10 p-4">
+              <p className="text-sm text-success">
+                Your scheduling link is active. Applicants will be directed to your booking page.
+              </p>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Reply to Schedule Section */}
+      {schedulingType === "manual" && (
+        <section className="rounded-lg border border-base-300 bg-base-100 p-6">
+          <h2 className="mb-4 font-semibold text-base-content text-lg">Reply to Schedule</h2>
+          <p className="text-base-content/70 text-sm">
+            When you send an interview invite, applicants will be asked to reply to the email with several times
+            they&apos;re available in the next few days. Their reply will be forwarded directly to your email so you can
+            coordinate a time.
+          </p>
+
+          <div className="mt-4 rounded-lg border border-success/30 bg-success/10 p-4">
+            <p className="text-sm text-success">
+              No additional setup needed. You&apos;re all set to send interview invites.
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* Setup Status — only show for non-Google types or when Google gate is enabled */}
+      {!isSetupComplete && schedulingType === "google" && (
+        <FeatureGate flag="google_calendar_scheduling">
+          <div className="rounded-lg border border-info/30 bg-info/10 p-6">
+            <h3 className="mb-2 font-semibold text-info">Complete Your Setup</h3>
+            <p className="text-base-content/70 text-sm">Connect your Google Calendar to start conducting interviews.</p>
+          </div>
+        </FeatureGate>
+      )}
+      {!isSetupComplete && schedulingType === "external" && (
+        <div className="rounded-lg border border-info/30 bg-info/10 p-6">
+          <h3 className="mb-2 font-semibold text-info">Complete Your Setup</h3>
+          <p className="text-base-content/70 text-sm">Add your scheduling link to start conducting interviews.</p>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,805 @@
+import { and, eq, ne, sql } from "drizzle-orm";
+
+import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
+import { getAppUrl } from "@/lib/app-url";
+import { assertValidPaymentStatus } from "@/lib/contracts";
+import { assertApplicationProfileSync } from "@/lib/contracts/application-profile-sync";
+import { db } from "@/lib/drizzle";
+import {
+  applications,
+  bikeRentals,
+  discountCodes,
+  discountsApplied,
+  duesPayments,
+  memberDuesStatus,
+  payments,
+  profiles,
+  scholarships,
+  webhookLogs,
+} from "@/lib/drizzle/schema/schema";
+import { sendEmail } from "@/lib/email/client";
+import { DonationThanksEmail } from "@/lib/email/templates/donation-thanks";
+import { PaymentConfirmationEmail } from "@/lib/email/templates/payment-confirmation";
+import { logError, logInfo } from "@/lib/errors/logger";
+import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
+import { pushNoop, sendPush } from "@/lib/notifications/push";
+import { getEmailSendProps } from "@/lib/storyblok/email-content";
+
+interface GivebutterLineItem {
+  type: string;
+  subtype?: string;
+  description: string;
+  price: number; // dollars (not cents)
+  discount: number; // dollars (not cents)
+  total: number; // dollars (not cents)
+  quantity: number;
+}
+
+interface GivebutterTransaction {
+  id: string;
+  amount: number;
+  line_items: GivebutterLineItem[];
+  refunded?: boolean;
+  refunded_at?: string | null;
+  captured?: boolean;
+  captured_at?: string | null;
+  fee?: number;
+  payout?: number;
+  donated?: number;
+  fee_covered?: boolean;
+  is_recurring?: boolean;
+}
+
+export interface GivebutterPayload {
+  event: string;
+  data: {
+    id: string;
+    amount: number;
+    email: string;
+    first_name: string;
+    last_name: string;
+    payment_method: string;
+    status: string;
+    created_at: string;
+    custom_fields?: Record<string, string>;
+    transactions?: GivebutterTransaction[];
+    // Query params passed through as custom data
+    custom_rental_id?: string;
+  };
+}
+
+export interface GivebutterTicketPayload {
+  event: "ticket.created";
+  data: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    price: number; // dollars (not cents)
+    title: string;
+    first_name: string;
+    last_name: string;
+    created_at: string;
+    transaction_id: string;
+    description?: string;
+  };
+}
+
+function categorizeLineItem(title: string): string {
+  const text = title.toLowerCase();
+  if (text.includes("base") && text.includes("dues")) return "base_dues";
+  if (text.includes("rv") || text.includes("amp") || text.includes("trailer")) return "rv_dues";
+  if (text.includes("donat") || text.includes("gift")) return "donation";
+  return "other";
+}
+
+import type { Database } from "@/types/database";
+
+type DuesType = Database["public"]["Enums"]["dues_type"];
+
+/**
+ * Determines the specific dues_type enum value from ticket title
+ * Maps to PostgreSQL enum: 'base_dues', 'standard_dues', 'supporter_dues', 'patron_dues',
+ * 'rv_30amp', 'rv_50amp', 'donation', 'other'
+ */
+function determineDuesType(title: string): DuesType {
+  const text = title.toLowerCase();
+  // Dues tiers (check specific tiers before generic "base")
+  if (text.includes("patron")) return "patron_dues";
+  if (text.includes("supporter")) return "supporter_dues";
+  if (text.includes("standard")) return "standard_dues";
+  if (text.includes("base") && text.includes("dues")) return "base_dues";
+  // RV add-ons
+  if (text.includes("50") && (text.includes("amp") || text.includes("rv"))) return "rv_50amp";
+  if (text.includes("30") && (text.includes("amp") || text.includes("rv"))) return "rv_30amp";
+  if (text.includes("rv") || text.includes("trailer")) return "rv_30amp"; // Default RV to 30amp
+  // Other
+  if (text.includes("donat") || text.includes("gift")) return "donation";
+  return "other";
+}
+
+export async function processGivebutterTicket(payload: GivebutterTicketPayload, rawPayload: string) {
+  // 1. Log the raw webhook OUTSIDE transaction — persists even on rollback
+  const [log] = await db
+    .insert(webhookLogs)
+    .values({
+      provider: "givebutter",
+      eventType: payload.event,
+      payload: JSON.parse(rawPayload),
+      processingStatus: "pending",
+    })
+    .returning();
+
+  try {
+    // 2. All mutations in a single atomic transaction
+    const result = await db.transaction(async (tx) => {
+      // Find ATTENDEE profile by ticket email
+      const [attendee] = await tx
+        .select({ id: profiles.id, name: profiles.name, status: profiles.status })
+        .from(profiles)
+        .where(eq(profiles.email, payload.data.email.toLowerCase()));
+
+      if (!attendee) {
+        throw new Error(`Profile not found for attendee: ${payload.data.email}`);
+      }
+
+      // Find or create payment record — ON CONFLICT returns existing row
+      const [payment] = await tx
+        .insert(payments)
+        .values({
+          userId: attendee.id,
+          givebutterTransactionId: payload.data.transaction_id,
+          amount: "0", // Will be updated by transaction.succeeded
+          paymentMethod: "pending",
+          paymentStatus: "pending",
+          paymentDate: payload.data.created_at,
+        })
+        .onConflictDoUpdate({
+          target: payments.givebutterTransactionId,
+          set: { userId: attendee.id },
+        })
+        .returning({ id: payments.id });
+
+      // Dedup dues_payment by ticket_id using FOR UPDATE SKIP LOCKED
+      const category = categorizeLineItem(payload.data.title);
+      const duesType = determineDuesType(payload.data.title);
+      const currentYear = new Date().getFullYear();
+
+      const existingByTicket = await tx.execute<{ id: string }>(sql`
+        SELECT id FROM dues_payments
+        WHERE givebutter_ticket_id = ${payload.data.id}
+        FOR UPDATE SKIP LOCKED
+      `);
+
+      if (existingByTicket.length > 0) {
+        // Already recorded by ticket_id — update attendee in case it was a placeholder
+        logInfo(`Dues payment already recorded for ticket ${payload.data.id}`, {
+          action: "processGivebutterTicket",
+        });
+        await tx.update(duesPayments).set({ userId: attendee.id }).where(eq(duesPayments.id, existingByTicket[0].id));
+      } else {
+        // Look for an UNLINKED placeholder: same payment_id + description but no ticket_id yet
+        // FOR UPDATE SKIP LOCKED prevents concurrent ticket webhooks from claiming the same row
+        const unlinked = await tx.execute<{ id: string }>(sql`
+          SELECT id FROM dues_payments
+          WHERE payment_id = ${payment.id}
+            AND description = ${payload.data.title}
+            AND givebutter_ticket_id IS NULL
+          ORDER BY created_at ASC
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED
+        `);
+
+        if (unlinked.length > 0) {
+          // Claim the placeholder: set attendee, ticket_id, and quantity=1
+          logInfo(`Claiming unlinked dues_payment for ticket ${payload.data.id}`, {
+            action: "processGivebutterTicket",
+          });
+          await tx
+            .update(duesPayments)
+            .set({
+              userId: attendee.id,
+              givebutterTicketId: payload.data.id,
+              quantity: 1,
+            })
+            .where(eq(duesPayments.id, unlinked[0].id));
+        } else {
+          // No placeholder exists — create a new record (ticket arrived before transaction)
+          await tx.insert(duesPayments).values({
+            paymentId: payment.id,
+            userId: attendee.id,
+            description: payload.data.title,
+            itemType: "ticket",
+            price: String(payload.data.price),
+            discount: "0", // Will be updated by transaction.succeeded
+            total: String(payload.data.price), // Will be updated by transaction.succeeded
+            quantity: 1,
+            category,
+            givebutterTicketId: payload.data.id,
+            duesType,
+            year: currentYear,
+          });
+        }
+      }
+
+      // Auto-activate attendee if their base dues are now covered
+      // Note: the view checks payment_status = 'succeeded', so this only fires
+      // if a prior succeeded payment already covers base dues
+      const [duesStatus] = await tx
+        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+        .from(memberDuesStatus)
+        .where(eq(memberDuesStatus.userId, attendee.id));
+
+      if (attendee.status !== "active" && duesStatus?.hasPaidBaseDues === true) {
+        await tx.update(profiles).set({ status: "active" }).where(eq(profiles.id, attendee.id));
+
+        // Postcondition: verify application ↔ profile status sync after activation
+        const currentYear = new Date().getFullYear();
+        const [app] = await tx
+          .select({ status: applications.status })
+          .from(applications)
+          .where(and(eq(applications.userId, attendee.id), eq(applications.year, currentYear)));
+
+        if (app?.status) {
+          assertApplicationProfileSync(app.status, "active");
+        }
+      }
+
+      return { userId: attendee.id, category };
+    });
+
+    // 3. Mark webhook as processed (after tx committed)
+    await db
+      .update(webhookLogs)
+      .set({ processingStatus: "processed", processedAt: new Date().toISOString() })
+      .where(eq(webhookLogs.id, log.id));
+
+    // 4. Side effects — only after everything committed
+    track(result.userId, EVENTS.TICKET_CREATED, {
+      ticketId: payload.data.id,
+      title: payload.data.title,
+    });
+
+    return { success: true, userId: result.userId, category: result.category };
+  } catch (error) {
+    // Mark webhook as failed
+    await db
+      .update(webhookLogs)
+      .set({
+        processingStatus: "failed",
+        errorMessage: error instanceof Error ? error.message : "Unknown error",
+        processedAt: new Date().toISOString(),
+      })
+      .where(eq(webhookLogs.id, log.id));
+
+    throw error;
+  }
+}
+
+export async function processGivebutterPayment(payload: GivebutterPayload, rawPayload: string) {
+  // 1. Log the raw webhook OUTSIDE transaction
+  const [log] = await db
+    .insert(webhookLogs)
+    .values({
+      provider: "givebutter",
+      eventType: payload.event,
+      payload: JSON.parse(rawPayload),
+      processingStatus: "pending",
+    })
+    .returning();
+
+  try {
+    // Contract: validate incoming payment status from GiveButter
+    assertValidPaymentStatus(payload.data.status);
+
+    const transaction = payload.data.transactions?.[0];
+
+    // 2. Check for refund early — handle as separate flow
+    if (transaction?.refunded === true) {
+      // Check for existing payment
+      const [existingPayment] = await db
+        .select({ id: payments.id })
+        .from(payments)
+        .where(eq(payments.givebutterTransactionId, payload.data.id));
+
+      if (existingPayment) {
+        // Find payer for refund processing
+        const [payer] = await db
+          .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
+          .from(profiles)
+          .where(eq(profiles.email, payload.data.email.toLowerCase()));
+
+        if (!payer) throw new Error(`Profile not found for payer: ${payload.data.email}`);
+
+        return processRefund(log.id, existingPayment.id, payer, transaction);
+      }
+
+      // No existing payment — resolve payer first, then create refunded record
+      const [payer] = await db
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(eq(profiles.email, payload.data.email.toLowerCase()));
+
+      await db.insert(payments).values({
+        userId: payer?.id,
+        givebutterTransactionId: payload.data.id,
+        amount: String(payload.data.amount),
+        paymentMethod: payload.data.payment_method,
+        paymentStatus: "refunded",
+        paymentDate: payload.data.created_at,
+        refundedAt: transaction.refunded_at || new Date().toISOString(),
+        rawWebhookData: payload.data,
+      });
+
+      await db
+        .update(webhookLogs)
+        .set({ processingStatus: "processed", processedAt: new Date().toISOString() })
+        .where(eq(webhookLogs.id, log.id));
+
+      return { success: true, userId: payer?.id ?? null, refund: true };
+    }
+
+    // 3. Normal payment — all mutations in one atomic transaction
+    const result = await db.transaction(async (tx) => {
+      // Find PAYER profile by transaction email
+      const [payer] = await tx
+        .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
+        .from(profiles)
+        .where(eq(profiles.email, payload.data.email.toLowerCase()));
+
+      if (!payer) {
+        throw new Error(`Profile not found for payer: ${payload.data.email}`);
+      }
+
+      // Upsert payment record — ON CONFLICT updates with full details
+      const [payment] = await tx
+        .insert(payments)
+        .values({
+          userId: payer.id,
+          givebutterTransactionId: payload.data.id,
+          amount: String(payload.data.amount),
+          paymentMethod: payload.data.payment_method,
+          paymentStatus: payload.data.status,
+          paymentDate: payload.data.created_at,
+          rawWebhookData: payload.data,
+        })
+        .onConflictDoUpdate({
+          target: payments.givebutterTransactionId,
+          set: {
+            userId: payer.id,
+            amount: String(payload.data.amount),
+            paymentMethod: payload.data.payment_method,
+            paymentStatus: payload.data.status,
+            paymentDate: payload.data.created_at,
+            rawWebhookData: payload.data,
+          },
+        })
+        .returning({ id: payments.id });
+
+      // Record/update line items in dues_payments
+      const lineItems = transaction?.line_items ?? [];
+      const currentYear = new Date().getFullYear();
+
+      for (const item of lineItems) {
+        // Find ALL existing dues_payments for this payment + description
+        const existingDues = await tx
+          .select({ id: duesPayments.id })
+          .from(duesPayments)
+          .where(and(eq(duesPayments.paymentId, payment.id), eq(duesPayments.description, item.description)));
+
+        if (existingDues.length > 0) {
+          // Update pricing on all found records
+          for (const record of existingDues) {
+            await tx
+              .update(duesPayments)
+              .set({
+                price: String(item.price),
+                discount: String(item.discount),
+                total: String(item.total),
+              })
+              .where(eq(duesPayments.id, record.id));
+          }
+        } else {
+          // No records yet — create ONE placeholder (qty = item.quantity, no ticket_id)
+          await tx.insert(duesPayments).values({
+            paymentId: payment.id,
+            userId: payer.id,
+            description: item.description,
+            itemType: item.subtype || item.type,
+            price: String(item.price),
+            discount: String(item.discount),
+            total: String(item.total),
+            quantity: item.quantity,
+            category: categorizeLineItem(item.description),
+            duesType: determineDuesType(item.description),
+            year: currentYear,
+          });
+        }
+      }
+
+      // Backfill paid_by_user_id on dues_payments where attendee differs from payer
+      await tx
+        .update(duesPayments)
+        .set({ paidByUserId: payer.id })
+        .where(and(eq(duesPayments.paymentId, payment.id), ne(duesPayments.userId, payer.id)));
+
+      // Auto-mark scholarship as used if a discount was applied
+      const totalDiscount = lineItems.reduce((sum, item) => sum + (item.discount || 0), 0);
+      if (totalDiscount > 0) {
+        const [scholarship] = await tx
+          .select({ id: scholarships.id, discountCodeId: scholarships.discountCodeId })
+          .from(scholarships)
+          .where(
+            and(
+              eq(scholarships.userId, payer.id),
+              eq(scholarships.year, currentYear),
+              eq(scholarships.status, "assigned"),
+            ),
+          );
+
+        if (scholarship) {
+          await tx
+            .update(scholarships)
+            .set({ status: "used", usedAt: new Date().toISOString() })
+            .where(eq(scholarships.id, scholarship.id));
+
+          // Sync the linked discount_code within the same transaction
+          if (scholarship.discountCodeId) {
+            // Deactivate code
+            await tx
+              .update(discountCodes)
+              .set({ isActive: false })
+              .where(eq(discountCodes.id, scholarship.discountCodeId));
+
+            // Increment usage
+            await tx.execute(sql`
+              UPDATE discount_codes
+              SET current_uses = current_uses + 1
+              WHERE id = ${scholarship.discountCodeId}
+            `);
+
+            // Upsert discounts_applied — ON CONFLICT ensures idempotency
+            await tx
+              .insert(discountsApplied)
+              .values({
+                userId: payer.id,
+                year: currentYear,
+                discountCodeId: scholarship.discountCodeId,
+                appliedAt: new Date().toISOString(),
+              })
+              .onConflictDoNothing();
+          }
+        }
+      }
+
+      // Check if this is a bike rental deposit payment
+      const rentalId = payload.data.custom_rental_id || payload.data.custom_fields?.rental_id;
+      if (rentalId) {
+        await tx
+          .update(bikeRentals)
+          .set({
+            status: "reserved",
+            depositPaid: true,
+            paymentTransactionId: payload.data.id,
+            updatedAt: new Date().toISOString(),
+          })
+          .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.status, "pending_payment")));
+      }
+
+      // Collect recipient IDs for post-tx side effects
+      const allDuesPaymentRows = await tx
+        .select({ userId: duesPayments.userId })
+        .from(duesPayments)
+        .where(eq(duesPayments.paymentId, payment.id));
+
+      const recipientIds = [...new Set(allDuesPaymentRows.map((d) => d.userId).filter(Boolean))] as string[];
+      if (!recipientIds.includes(payer.id)) {
+        recipientIds.push(payer.id);
+      }
+
+      // Auto-activate all recipients whose base dues are now covered
+      // (view reflects our tx's uncommitted payment_status update)
+      const activatedIds: string[] = [];
+      for (const recipientId of recipientIds) {
+        const [recipientProfile] = await tx
+          .select({ id: profiles.id, status: profiles.status })
+          .from(profiles)
+          .where(eq(profiles.id, recipientId));
+
+        if (!recipientProfile) continue;
+
+        const [duesStatus] = await tx
+          .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+          .from(memberDuesStatus)
+          .where(eq(memberDuesStatus.userId, recipientId));
+
+        if (recipientProfile.status !== "active" && duesStatus?.hasPaidBaseDues === true) {
+          await tx.update(profiles).set({ status: "active" }).where(eq(profiles.id, recipientId));
+
+          // Postcondition: verify application ↔ profile status sync after activation
+          const [app] = await tx
+            .select({ status: applications.status })
+            .from(applications)
+            .where(and(eq(applications.userId, recipientId), eq(applications.year, currentYear)));
+
+          if (app?.status) {
+            assertApplicationProfileSync(app.status, "active");
+          }
+
+          activatedIds.push(recipientId);
+        }
+      }
+
+      return {
+        payerId: payer.id,
+        paymentId: payment.id,
+        recipientIds,
+        activatedIds,
+        lineItems,
+      };
+    });
+
+    // 4. Mark webhook as processed (after tx committed)
+    await db
+      .update(webhookLogs)
+      .set({ processingStatus: "processed", processedAt: new Date().toISOString() })
+      .where(eq(webhookLogs.id, log.id));
+
+    // 5. Side effects — only after transaction committed
+    // Wrapped in try/catch so individual failures don't crash the webhook response
+    try {
+      const isDonationOnly =
+        result.lineItems.length > 0 &&
+        result.lineItems.every((item) => categorizeLineItem(item.description) === "donation");
+
+      for (const recipientId of result.recipientIds) {
+        try {
+          // Fetch profile data for email (read-only, after tx)
+          const [recipientProfile] = await db
+            .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+            .from(profiles)
+            .where(eq(profiles.id, recipientId));
+
+          if (!recipientProfile) continue;
+
+          const [duesStatus] = await db
+            .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+            .from(memberDuesStatus)
+            .where(eq(memberDuesStatus.userId, recipientId));
+
+          const hasPaidDues = duesStatus?.hasPaidBaseDues === true;
+          const firstName = recipientProfile.name?.split(" ")[0] || "there";
+          const portalUrl = `${getAppUrl()}/member/dashboard`;
+
+          // Sync contact to Resend
+          identifyFromDb(recipientId);
+
+          if (isDonationOnly) {
+            const formattedAmount = payload.data.amount.toLocaleString("en-US", {
+              style: "currency",
+              currency: "USD",
+            });
+            const { subject, baseContent, templateContent } = await getEmailSendProps(
+              "donation_thanks",
+              { firstName, amount: formattedAmount },
+              { defaultSubject: "Thank you for your donation! - Example Camp" },
+            );
+            await sendEmail({
+              to: recipientProfile.email,
+              subject,
+              react: DonationThanksEmail({
+                firstName,
+                amount: payload.data.amount,
+                content: templateContent,
+                baseContent,
+              }),
+              memberId: recipientProfile.id,
+              emailType: "donation_thanks",
+            });
+          } else {
+            const templateId = hasPaidDues ? "payment_confirmation_full" : "payment_confirmation_partial";
+            const formattedAmount = payload.data.amount.toLocaleString("en-US", {
+              style: "currency",
+              currency: "USD",
+            });
+            const { subject, baseContent, templateContent } = await getEmailSendProps(
+              templateId,
+              { firstName, amount: formattedAmount, portalUrl },
+              {
+                defaultSubject: hasPaidDues
+                  ? "🎉 You're on the roster! - Example Camp"
+                  : "Payment received - Example Camp",
+              },
+            );
+            await sendEmail({
+              to: recipientProfile.email,
+              subject,
+              react: PaymentConfirmationEmail({
+                firstName,
+                amount: payload.data.amount,
+                isFullyPaid: hasPaidDues,
+                portalUrl,
+                content: templateContent,
+                baseContent,
+              }),
+              memberId: recipientProfile.id,
+              emailType: "payment_confirmation",
+            });
+          }
+
+          sendPush({
+            userIds: [recipientProfile.id],
+            title: "Payment Received",
+            body: hasPaidDues ? "You're on the roster!" : `Payment of $${payload.data.amount} received`,
+            category: "payment_confirmation",
+            data: { type: "payment", amount: String(payload.data.amount), paymentUrl: portalUrl },
+          }).catch(pushNoop);
+        } catch (sideEffectError) {
+          logError(sideEffectError, { action: "processGivebutterPayment.sideEffects", extra: { recipientId } });
+        }
+      }
+
+      track(result.payerId, EVENTS.PAYMENT_RECEIVED, {
+        amount: payload.data.amount,
+        method: payload.data.payment_method,
+      });
+    } catch (sideEffectError) {
+      logError(sideEffectError, { action: "processGivebutterPayment.sideEffects" });
+    }
+
+    return { success: true, userId: result.payerId };
+  } catch (error) {
+    // Mark webhook as failed
+    await db
+      .update(webhookLogs)
+      .set({
+        processingStatus: "failed",
+        errorMessage: error instanceof Error ? error.message : "Unknown error",
+        processedAt: new Date().toISOString(),
+      })
+      .where(eq(webhookLogs.id, log.id));
+
+    throw error;
+  }
+}
+
+/**
+ * Process a Givebutter refund: update payment status, mark dues as refunded,
+ * reverse bike rental deposit, reverse scholarship, deactivate member if needed,
+ * and notify admins.
+ */
+async function processRefund(
+  webhookLogId: string,
+  paymentId: string,
+  payer: { id: string; name: string | null; email: string; status: string | null },
+  transaction: GivebutterTransaction,
+) {
+  // All refund mutations in one atomic transaction
+  const result = await db.transaction(async (tx) => {
+    // Idempotency: check if already refunded (with row lock)
+    const [payment] = await tx.execute<{ payment_status: string }>(sql`
+      SELECT payment_status FROM payments
+      WHERE id = ${paymentId}
+      FOR UPDATE
+    `);
+
+    if (payment?.payment_status === "refunded") {
+      logInfo(`Payment ${paymentId} already refunded, skipping`, { action: "processRefund" });
+      return { skipped: true, affectedUserIds: [] as string[] };
+    }
+
+    // 1. Update payment status to refunded
+    await tx
+      .update(payments)
+      .set({
+        paymentStatus: "refunded",
+        refundedAt: transaction.refunded_at || new Date().toISOString(),
+      })
+      .where(eq(payments.id, paymentId));
+
+    // 2. Mark all dues_payments for this payment as refunded
+    const refundedDues = await tx
+      .update(duesPayments)
+      .set({ refunded: true })
+      .where(eq(duesPayments.paymentId, paymentId))
+      .returning({ userId: duesPayments.userId, duesType: duesPayments.duesType });
+
+    // 3. Reverse bike rental deposit if this payment was linked to a rental
+    const [linkedRental] = await tx
+      .select({ id: bikeRentals.id, status: bikeRentals.status })
+      .from(bikeRentals)
+      .where(eq(bikeRentals.paymentTransactionId, transaction.id));
+
+    if (linkedRental && linkedRental.status === "reserved") {
+      await tx
+        .update(bikeRentals)
+        .set({
+          status: "pending_payment",
+          depositPaid: false,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(bikeRentals.id, linkedRental.id));
+    }
+
+    // 4. Reverse scholarship usage if this payment had a discount
+    const currentYear = new Date().getFullYear();
+    const [usedScholarship] = await tx
+      .select({ id: scholarships.id, discountCodeId: scholarships.discountCodeId })
+      .from(scholarships)
+      .where(
+        and(eq(scholarships.userId, payer.id), eq(scholarships.year, currentYear), eq(scholarships.status, "used")),
+      );
+
+    if (usedScholarship) {
+      await tx
+        .update(scholarships)
+        .set({ status: "assigned", usedAt: null })
+        .where(eq(scholarships.id, usedScholarship.id));
+
+      // Reactivate the discount code
+      if (usedScholarship.discountCodeId) {
+        await tx
+          .update(discountCodes)
+          .set({ isActive: true })
+          .where(eq(discountCodes.id, usedScholarship.discountCodeId));
+      }
+    }
+
+    // 5. Deactivate affected members if they no longer have paid base dues
+    const affectedUserIds = [...new Set(refundedDues.map((d) => d.userId).filter(Boolean))] as string[];
+    if (!affectedUserIds.includes(payer.id)) {
+      affectedUserIds.push(payer.id);
+    }
+
+    for (const userId of affectedUserIds) {
+      const [duesStatus] = await tx
+        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+        .from(memberDuesStatus)
+        .where(eq(memberDuesStatus.userId, userId));
+
+      if (duesStatus?.hasPaidBaseDues === false) {
+        const [profile] = await tx
+          .select({ id: profiles.id, status: profiles.status })
+          .from(profiles)
+          .where(eq(profiles.id, userId));
+
+        if (profile?.status === "active") {
+          await tx.update(profiles).set({ status: "approved" }).where(eq(profiles.id, userId));
+        }
+      }
+    }
+
+    return {
+      skipped: false,
+      affectedUserIds,
+      refundedDuesTypes: refundedDues.map((d) => d.duesType),
+    };
+  });
+
+  // Side effects — after transaction committed
+  if (!result.skipped) {
+    for (const userId of result.affectedUserIds) {
+      identifyFromDb(userId);
+    }
+
+    const payerName = payer.name || payer.email;
+    notifyAdminsOfMemberChange({
+      memberName: payerName,
+      memberId: payer.id,
+      changeType: "Payment Refund",
+      changeDetails: [
+        `Transaction ${transaction.id} was refunded`,
+        `Amount: $${transaction.amount}`,
+        `Affected dues types: ${(result.refundedDuesTypes ?? []).join(", ") || "none"}`,
+      ],
+    });
+  }
+
+  // Mark webhook as processed
+  await db
+    .update(webhookLogs)
+    .set({ processingStatus: "processed", processedAt: new Date().toISOString() })
+    .where(eq(webhookLogs.id, webhookLogId));
+
+  return { success: true, userId: payer.id, refund: true, skipped: result.skipped ?? false };
+}
