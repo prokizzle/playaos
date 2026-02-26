@@ -170,7 +170,7 @@ export default async function MemberLayout({ children }: { children: React.React
             </div>
             <div className="flex-1 px-2">
               <Image
-                src="/icon.webp"
+                src="/logo-nav.png"
                 alt="Camp logo"
                 width={927}
                 height={888}
@@ -191,7 +191,7 @@ export default async function MemberLayout({ children }: { children: React.React
             {/* Header */}
             <div className="mb-8">
               <Image
-                src="/icon.webp"
+                src="/logo-nav.png"
                 alt="Camp logo"
                 width={927}
                 height={888}

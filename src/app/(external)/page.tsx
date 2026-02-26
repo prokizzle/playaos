@@ -43,7 +43,7 @@ export default async function Home({
       <div data-theme="lemonade" className="flex min-h-screen flex-col items-center bg-base-100 px-4 py-8">
         {/* Logo */}
         <div className="mb-8">
-          <Image src="/icon.webp" alt="Camp logo" width={200} height={200} className="rounded-2xl" />
+          <Image src="/logo-nav.png" alt="Camp logo" width={200} height={200} className="rounded-2xl" />
         </div>
 
         <div className="w-full max-w-md sm:max-w-lg">

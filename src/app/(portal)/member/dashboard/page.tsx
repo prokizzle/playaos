@@ -180,7 +180,7 @@ export default async function DashboardPage() {
           <p className="text-base-content/60">Here&apos;s your camp status</p>
         </div>
         <Image
-          src="/icon.webp"
+          src="/logo-nav.png"
           alt=""
           width={1800}
           height={1800}
