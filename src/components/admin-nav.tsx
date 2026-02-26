@@ -35,6 +35,7 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 
+import { getCampFeatures } from "@/config/camp";
 import { cn } from "@/lib/utils";
 
 type AdminRole = "finance" | "operations" | "membership" | "scholarship";
@@ -84,17 +85,21 @@ const navSections: NavSection[] = [
       { href: "/admin/packing-list", label: "Packing List", icon: ClipboardList },
     ],
   },
-  {
-    title: "Kitchen",
-    items: [
-      { href: "/admin/kitchen", label: "Dashboard", icon: ChefHat },
-      { href: "/admin/kitchen/menu-planning", label: "Menu Planning", icon: UtensilsCrossed },
-      { href: "/admin/kitchen/inventory", label: "Inventory", icon: Package },
-      { href: "/admin/kitchen/shifts", label: "Shifts", icon: Calendar },
-      { href: "/admin/kitchen/procurement", label: "Procurement", icon: Building2 },
-      { href: "/admin/kitchen/briefing", label: "AI Briefing", icon: LayoutDashboard },
-    ],
-  },
+  ...(getCampFeatures().offersMeals
+    ? [
+        {
+          title: "Kitchen",
+          items: [
+            { href: "/admin/kitchen", label: "Dashboard", icon: ChefHat },
+            { href: "/admin/kitchen/menu-planning", label: "Menu Planning", icon: UtensilsCrossed },
+            { href: "/admin/kitchen/inventory", label: "Inventory", icon: Package },
+            { href: "/admin/kitchen/shifts", label: "Shifts", icon: Calendar },
+            { href: "/admin/kitchen/procurement", label: "Procurement", icon: Building2 },
+            { href: "/admin/kitchen/briefing", label: "AI Briefing", icon: LayoutDashboard },
+          ],
+        },
+      ]
+    : []),
   {
     title: "Logistics",
     items: [
@@ -121,7 +126,7 @@ const navSections: NavSection[] = [
     items: [
       { href: "/admin/meetings", label: "Meetings", icon: Calendar },
       { href: "/admin/calendar", label: "Calendar", icon: Calendar },
-      { href: "/admin/waffolympics", label: "WaffOlympics", icon: Trophy },
+      { href: "/admin/camp-events", label: "Camp Events", icon: Trophy },
     ],
   },
   {

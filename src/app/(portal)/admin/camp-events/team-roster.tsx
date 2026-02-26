@@ -90,7 +90,7 @@ export function TeamRoster({ teams, allMembers }: TeamRosterProps) {
                   <input
                     id="team-name"
                     name="name"
-                    placeholder="Team Syrup"
+                    placeholder="e.g. Tigers"
                     required
                     className="input input-bordered w-full"
                   />
@@ -109,9 +109,9 @@ export function TeamRoster({ teams, allMembers }: TeamRosterProps) {
                 </fieldset>
                 <fieldset className="fieldset">
                   <label className="fieldset-legend" htmlFor="team-mascot">
-                    Mascot
+                    Team emoji
                   </label>
-                  <input id="team-mascot" name="mascot" placeholder="🍯" className="input input-bordered w-full" />
+                  <input id="team-mascot" name="mascot" placeholder="🏆" className="input input-bordered w-full" />
                 </fieldset>
               </div>
               <div className="flex gap-2">

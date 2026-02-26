@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 
 import { ActionError, AuthError, NotFoundError } from "./errors";
 
-const cookieDomain = process.env.NODE_ENV === "production" ? ".wafflecamp.com" : undefined;
+const cookieDomain = process.env.COOKIE_DOMAIN ?? undefined;
 
 /**
  * Get authenticated user or throw AuthError.

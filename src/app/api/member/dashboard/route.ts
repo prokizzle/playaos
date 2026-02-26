@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
       return apiError("Profile not found", 404);
     }
 
-    const referralLink = `${process.env.NEXT_PUBLIC_APP_URL || "https://app.wafflecamp.com"}/apply?ref=${profile.referral_code}`;
+    const referralLink = `${process.env.NEXT_PUBLIC_APP_URL || ""}/apply?ref=${profile.referral_code}`;
 
     return apiSuccess({
       profile: {

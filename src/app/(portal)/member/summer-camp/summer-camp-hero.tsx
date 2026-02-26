@@ -1,5 +1,7 @@
 import { Calendar, MapPin, Users } from "lucide-react";
 
+import { DEFAULT_CAMP_ASSETS } from "@/config/camp";
+
 import type { SummerCampEvent } from "./types";
 
 interface SummerCampHeroProps {
@@ -18,20 +20,18 @@ export function SummerCampHero({ event, attendeeCount }: SummerCampHeroProps) {
     day: "numeric",
   })}`;
 
+  const heroUrl = event.hero_image_url ?? DEFAULT_CAMP_ASSETS.summerCampHero;
+
   return (
     <div
       className="relative overflow-hidden rounded-xl bg-gradient-to-br from-primary/20 to-secondary/20"
-      style={
-        event.hero_image_url
-          ? {
-              backgroundImage: `linear-gradient(to bottom, rgba(0,0,0,0.3), rgba(0,0,0,0.6)), url(${event.hero_image_url})`,
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-            }
-          : undefined
-      }
+      style={{
+        backgroundImage: `linear-gradient(to bottom, rgba(0,0,0,0.3), rgba(0,0,0,0.6)), url(${heroUrl})`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }}
     >
-      <div className={`p-8 ${event.hero_image_url ? "text-white" : ""}`}>
+      <div className="p-8 text-white">
         <h1 className="font-bold text-3xl">{event.name}</h1>
         {event.tagline && <p className="mt-1 text-lg opacity-80">{event.tagline}</p>}
 

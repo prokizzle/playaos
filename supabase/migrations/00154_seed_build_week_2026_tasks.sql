@@ -17,7 +17,7 @@ INSERT INTO tasks (title, description, team, phase, priority, due_date, sort_ord
   ('Meet Casey at Dorothy Trucking', 'Sam will sign onto the trucking papers.', 'logistics', 'pre_event', 'high', '2026-08-21', 70, NULL, 2026),
   ('Sam meets Riley''s dad for truck/car swap', 'Sam meets Riley''s dad at pickup location to grab big truck; dad takes her car home.', 'logistics', 'pre_event', 'high', '2026-08-21', 80, NULL, 2026),
   ('Call the camp lead with ETA', 'Let the camp lead know estimated time of arrival.', 'logistics', 'pre_event', 'high', '2026-08-21', 90, NULL, 2026),
-  ('Golden Waffle Pickup', 'Thursday Aug 21st at the camp storage warehouse (Sacramento area).', 'kitchen', 'pre_event', 'urgent', '2026-08-21', 100, 'Vendor: Golden Malted.', 2026),
+  ('Kitchen supply pickup', 'Thursday Aug 21st at the camp storage warehouse (Sacramento area).', 'kitchen', 'pre_event', 'urgent', '2026-08-21', 100, NULL, 2026),
   ('Load Casey''s personal stuff + bikes into truck', NULL, 'logistics', 'pre_event', 'medium', '2026-08-21', 110, NULL, 2026),
   ('Grab In-N-Out and coffees — hit the road', 'Lunch for the 3 of us, then drive to Atlantis hotel.', 'logistics', 'pre_event', 'low', '2026-08-21', 120, NULL, 2026),
   ('Drive to Atlantis hotel — meet Casey', 'Casey will meet us at Atlantis. SLEEP.', 'logistics', 'pre_event', 'medium', '2026-08-21', 130, NULL, 2026);
@@ -50,7 +50,7 @@ INSERT INTO tasks (title, description, team, phase, priority, due_date, sort_ord
   ('Layout generator location', 'Determine and mark where generator goes.', 'power', 'build_week', 'urgent', '2026-08-23', 50, NULL, 2026),
   ('Call CES Power for generator delivery', 'Contact the CES Power dispatcher: (714) 555-0161. Deliver generator to marked location.', 'power', 'build_week', 'urgent', '2026-08-23', 60, NULL, 2026),
   ('Complete rest of camp layout', 'Finish layout while waiting for containers and generator to arrive.', 'placement', 'build_week', 'high', '2026-08-23', 70, NULL, 2026),
-  ('Contact shade structure team', 'Contact the shade structure crew on WhatsApp group "Example Camp 9:300 & G Shade Structure". Front shade can be installed as soon as containers are dropped.', 'infrastructure', 'build_week', 'high', '2026-08-23', 80, NULL, 2026);
+  ('Contact shade structure team', 'Contact shade structure lead — front shade can be installed as soon as containers are dropped.', 'infrastructure', 'build_week', 'high', '2026-08-23', 80, NULL, 2026);
 
 -- =============================================================================
 -- SUNDAY AUG 23 — Build Day 1: Container Unpack (build_week)
@@ -125,9 +125,9 @@ INSERT INTO tasks (title, description, team, phase, priority, due_date, sort_ord
   ('Kitchen: Magnetic paper towel holder on Chilly', 'Screw 2 large magnets into plywood. Mount Tork paper towel dispenser to plywood. Mount unit to side of Chilly near handwashing station.', 'kitchen', 'build_week', 'medium', '2026-08-25', 110, NULL, 2026),
   ('Kitchen: Set up dishwashing table', 'Dig down into playa to lower table to washing height.', 'kitchen', 'build_week', 'high', '2026-08-25', 120, NULL, 2026),
 
-  -- Waffle Line
-  ('Waffle line: Set up tables', '4 or 5 tables on main line, 1 table on back. White table cloths hang in front (not on top). Top must be plastic.', 'kitchen', 'build_week', 'high', '2026-08-25', 130, 'Don''t put out waffle makers till Sunday!', 2026),
-  ('Waffle line: Power grid hookup', 'Only put big waffle makers using 20 amp cables into 20 amp circuits on the 20 amp spider boxes.', 'power', 'build_week', 'high', '2026-08-25', 140, NULL, 2026);
+  -- Service line
+  ('Service line: Set up tables', '4 or 5 tables on main line, 1 table on back. White table cloths hang in front (not on top). Top must be plastic.', 'kitchen', 'build_week', 'high', '2026-08-25', 130, NULL, 2026),
+  ('Service line: Power grid hookup', 'Only put high-draw appliances using 20 amp cables into 20 amp circuits on the 20 amp spider boxes.', 'power', 'build_week', 'high', '2026-08-25', 140, NULL, 2026);
 
 -- =============================================================================
 -- TUESDAY/WEDNESDAY AUG 25-26 — Power Grid + B2 + Back of House (build_week)
@@ -169,7 +169,7 @@ INSERT INTO tasks (title, description, team, phase, priority, due_date, sort_ord
   ('4x4 posts: Install after HEAT digs holes', 'Insert 4x4s into holes. Hang wall to hide internal road.', 'infrastructure', 'build_week', 'high', '2026-08-27', 30, 'Blocked on HEAT request completion.', 2026),
   ('Burn barrel setup', 'Add 3 eye hooks to lip of each burn barrel (triangle pattern). Put circular welding cloth on playa, cinder blocks on top. Put burn barrels on 6" cinder blocks. Ratchet and ground screw into ground so they won''t fall in high wind. Add steel grates on top.', 'infrastructure', 'build_week', 'high', '2026-08-27', 40, NULL, 2026),
   ('Build easels from 2x4s for blackboards', 'Use 2x4s to make easels for the heavy black whiteboards.', 'infrastructure', 'build_week', 'low', '2026-08-27', 50, NULL, 2026),
-  ('4x4 stand for Waffolympics signup board', 'Use spare 4x4s and 2x4s to build moveable stand. Screw warped whiteboard into stand.', 'infrastructure', 'build_week', 'low', '2026-08-27', 60, NULL, 2026),
+  ('4x4 stand for camp games signup board', 'Use spare 4x4s and 2x4s to build moveable stand. Screw warped whiteboard into stand.', 'infrastructure', 'build_week', 'low', '2026-08-27', 60, NULL, 2026),
   ('Hang banners', 'Hang all camp banners.', 'infrastructure', 'build_week', 'medium', '2026-08-27', 70, NULL, 2026);
 
 -- =============================================================================

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 
 import { APPLY_SIGNUP_DEFAULTS, type ApplySignupBlok, blokText, getPerks } from "@/lib/storyblok/apply-signup";
 
@@ -18,7 +18,7 @@ export function SignupPerks({ blok }: { blok: ApplySignupBlok }) {
       <div className="relative h-40 w-full">
         <Image
           src="/camp-photo.webp"
-          alt="Example Camp camp serving waffles at Burning Man"
+          alt="Camp at Burning Man"
           fill
           className="object-cover"
           priority

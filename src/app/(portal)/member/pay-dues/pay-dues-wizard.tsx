@@ -2,8 +2,7 @@
 
 import { useCallback, useState } from "react";
 
-import { DUES_TIERS } from "@/lib/content";
-import type { PayDuesBlok } from "@/lib/storyblok/pay-dues";
+import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
 
 import type { PayDuesBlocksAppData } from "./blocks/pay-dues-blocks-data";
 import { PAID_BLOCKS, PayDuesSections } from "./blocks/pay-dues-sections";
@@ -87,7 +86,7 @@ export function PayDuesWizard({
 
   // Payment just completed via Realtime — show success screen
   if (justPaid) {
-    const tierInfo = selectedTier ? DUES_TIERS.find((t) => t.id === selectedTier) : null;
+    const tierInfo = selectedTier ? appData.tiers.find((t) => t.id === selectedTier) : null;
     return <PayDuesSuccess tierName={tierInfo?.name} />;
   }
 

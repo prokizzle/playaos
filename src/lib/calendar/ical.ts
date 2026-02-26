@@ -22,7 +22,7 @@ export interface CalendarEvent {
 
 /** Burning Man timezone (America/Los_Angeles for Black Rock City) */
 const TIMEZONE = "America/Los_Angeles";
-const CALENDAR_NAME = "Waffles Camp Shifts";
+const CALENDAR_NAME = "Camp Shifts";
 
 /**
  * Convert a date + time into iCal DTSTART/DTEND format with timezone.
@@ -53,7 +53,7 @@ export function generateICS(events: CalendarEvent[]): string {
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Waffles Camp//Shift Assignments//EN",
+    "PRODID:-//Camp//Shift Assignments//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${CALENDAR_NAME}`,

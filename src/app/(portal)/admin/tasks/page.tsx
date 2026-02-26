@@ -1,6 +1,14 @@
 import { invalidate } from "@/lib/cache";
 import { logError } from "@/lib/errors/logger";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import {
+  getTaskPhases,
+  getTaskPriorities,
+  getTaskStatuses,
+  getTaskTeams,
+  toBadgeColorMap,
+  toLabelMap,
+} from "@/lib/tasks/categories";
 import { assertTaskStatusTransitionContract, loadTaskStatusGuardContext } from "@/lib/tasks/task-status-contract";
 
 import { MyTasks } from "./my-tasks";
@@ -8,66 +16,6 @@ import { TaskForm } from "./task-form";
 import type { ScheduleTask } from "./task-schedule-grid";
 import { TaskScheduleGrid } from "./task-schedule-grid";
 import { TaskTable } from "./task-table";
-
-const PHASES = ["pre_event", "build_week", "burn_week", "strike"] as const;
-const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
-const STATUSES = ["not_started", "in_progress", "completed", "blocked", "cancelled"] as const;
-const TEAMS = [
-  "infrastructure",
-  "kitchen",
-  "power",
-  "water",
-  "entertainment",
-  "logistics",
-  "placement",
-  "general",
-] as const;
-
-type Phase = (typeof PHASES)[number];
-type Priority = (typeof PRIORITIES)[number];
-type Status = (typeof STATUSES)[number];
-type Team = (typeof TEAMS)[number];
-
-const phaseLabels: Record<Phase, string> = {
-  pre_event: "Pre-Event",
-  build_week: "Build Week",
-  burn_week: "Burn Week",
-  strike: "Strike",
-};
-
-const priorityColors: Record<Priority, string> = {
-  low: "badge-ghost",
-  medium: "badge-info",
-  high: "badge-warning",
-  urgent: "badge-error",
-};
-
-const statusColors: Record<Status, string> = {
-  not_started: "badge-ghost",
-  in_progress: "badge-info",
-  completed: "badge-success",
-  blocked: "badge-error",
-  cancelled: "badge-neutral",
-};
-
-const statusLabels: Record<Status, string> = {
-  not_started: "Not Started",
-  in_progress: "In Progress",
-  completed: "Completed",
-  blocked: "Blocked",
-  cancelled: "Cancelled",
-};
-
-const teamLabels: Record<Team, string> = {
-  infrastructure: "Infrastructure",
-  kitchen: "Kitchen",
-  power: "Power",
-  water: "Water",
-  entertainment: "Entertainment",
-  logistics: "Logistics",
-  placement: "Placement",
-  general: "General",
-};
 
 async function createTask(formData: FormData) {
   "use server";
@@ -77,9 +25,9 @@ async function createTask(formData: FormData) {
   const { error } = await supabase.from("tasks").insert({
     title: formData.get("title") as string,
     description: (formData.get("description") as string) || null,
-    phase: formData.get("phase") as Phase,
-    priority: formData.get("priority") as Priority,
-    team: formData.get("team") as Team,
+    phase: formData.get("phase") as string,
+    priority: formData.get("priority") as string,
+    team: formData.get("team") as string,
     estimated_duration_hours: formData.get("estimatedHours")
       ? parseFloat(formData.get("estimatedHours") as string)
       : null,
@@ -98,9 +46,16 @@ async function updateTaskStatus(formData: FormData) {
   const taskId = formData.get("taskId") as string;
   const nextStatus = formData.get("status") as string;
 
+  const statusRows = await getTaskStatuses();
+  const contractOptions = {
+    allowedStatusSlugs: statusRows.map((s) => s.slug),
+    completedSlug: statusRows.find((s) => s.is_completed)?.slug ?? "completed",
+    cancelledSlug: statusRows.find((s) => s.is_terminal && !s.is_completed)?.slug ?? "cancelled",
+  };
+
   try {
     const context = await loadTaskStatusGuardContext(supabase, taskId);
-    assertTaskStatusTransitionContract(context, nextStatus);
+    assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
     const { error } = await supabase.from("tasks").update({ status: nextStatus }).eq("id", taskId);
     if (error) {
       logError(error, { action: "updateTaskStatus" });
@@ -144,9 +99,16 @@ async function updateTask(formData: FormData) {
   const taskId = formData.get("taskId") as string;
   const nextStatus = formData.get("status") as string;
 
+  const statusRows = await getTaskStatuses();
+  const contractOptions = {
+    allowedStatusSlugs: statusRows.map((s) => s.slug),
+    completedSlug: statusRows.find((s) => s.is_completed)?.slug ?? "completed",
+    cancelledSlug: statusRows.find((s) => s.is_terminal && !s.is_completed)?.slug ?? "cancelled",
+  };
+
   try {
     const context = await loadTaskStatusGuardContext(supabase, taskId);
-    assertTaskStatusTransitionContract(context, nextStatus);
+    assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
 
     const { error } = await supabase
       .from("tasks")
@@ -154,10 +116,10 @@ async function updateTask(formData: FormData) {
         title: formData.get("title") as string,
         description: (formData.get("description") as string) || null,
         notes: (formData.get("notes") as string) || null,
-        phase: formData.get("phase") as Phase,
-        priority: formData.get("priority") as Priority,
+        phase: formData.get("phase") as string,
+        priority: formData.get("priority") as string,
         status: nextStatus,
-        team: formData.get("team") as Team,
+        team: formData.get("team") as string,
         estimated_duration_hours: formData.get("estimatedHours")
           ? parseFloat(formData.get("estimatedHours") as string)
           : null,
@@ -183,24 +145,31 @@ async function toggleTaskComplete(formData: FormData) {
   const taskId = formData.get("taskId") as string;
   const completed = formData.get("completed") === "true";
 
+  const statusRows = await getTaskStatuses();
+  const completedSlug = statusRows.find((s) => s.is_completed)?.slug ?? "completed";
+  const contractOptions = {
+    allowedStatusSlugs: statusRows.map((s) => s.slug),
+    completedSlug,
+    cancelledSlug: statusRows.find((s) => s.is_terminal && !s.is_completed)?.slug ?? "cancelled",
+  };
+
   try {
     const context = await loadTaskStatusGuardContext(supabase, taskId);
 
     if (completed) {
-      if (context.task.status === "completed") return;
+      if (context.task.status === completedSlug) return;
 
-      assertTaskStatusTransitionContract(context, "completed");
+      assertTaskStatusTransitionContract(context, completedSlug, contractOptions);
 
-      const { error } = await supabase.from("tasks").update({ status: "completed" }).eq("id", taskId);
+      const { error } = await supabase.from("tasks").update({ status: completedSlug }).eq("id", taskId);
       if (error) {
         logError(error, { action: "toggleTaskComplete" });
         return;
       }
     } else {
-      // Unchecking a completed task reopens it (contract allows completed -> in_progress).
-      if (context.task.status !== "completed") return;
+      if (context.task.status !== completedSlug) return;
 
-      assertTaskStatusTransitionContract(context, "in_progress");
+      assertTaskStatusTransitionContract(context, "in_progress", contractOptions);
 
       const { error } = await supabase.from("tasks").update({ status: "in_progress" }).eq("id", taskId);
       if (error) {
@@ -223,6 +192,28 @@ export default async function AdminTasksPage(props: {
   const authClient = await createClient();
   const currentYear = new Date().getFullYear();
 
+  const [phases, priorities, statusRows, teams] = await Promise.all([
+    getTaskPhases(),
+    getTaskPriorities(),
+    getTaskStatuses(),
+    getTaskTeams(),
+  ]);
+
+  const PHASES = phases.map((p) => p.slug);
+  const PRIORITIES = priorities.map((p) => p.slug);
+  const STATUSES = statusRows.map((s) => s.slug);
+  const TEAMS = teams.map((t) => t.slug);
+
+  const phaseLabels = toLabelMap(phases);
+  const priorityColors = toBadgeColorMap(priorities);
+  const statusLabels = toLabelMap(statusRows);
+  const statusColors = toBadgeColorMap(statusRows);
+  const teamLabels = toLabelMap(teams);
+
+  const completedSlug = statusRows.find((s) => s.is_completed)?.slug ?? "completed";
+  const inProgressSlug = "in_progress";
+  const blockedSlug = "blocked";
+
   // Get current user
   const {
     data: { user },
@@ -244,18 +235,16 @@ export default async function AdminTasksPage(props: {
     .order("due_date", { nullsFirst: false });
 
   if (searchParams.phase && searchParams.phase !== "all") {
-    query = query.eq("phase", searchParams.phase as Phase);
+    query = query.eq("phase", searchParams.phase);
   }
 
   if (searchParams.status && searchParams.status !== "all") {
-    query = query.eq("status", searchParams.status as Status);
+    query = query.eq("status", searchParams.status);
   }
 
-  // Guard against invalid team filters (e.g. "admin_responsibility") which
-  // would cause Postgres to reject the value for the task_team enum.
   const teamFilter = searchParams.team;
-  if (teamFilter && teamFilter !== "all" && (TEAMS as readonly string[]).includes(teamFilter)) {
-    query = query.eq("team", teamFilter as Team);
+  if (teamFilter && teamFilter !== "all" && TEAMS.includes(teamFilter)) {
+    query = query.eq("team", teamFilter);
   }
 
   const { data: tasks } = await query;
@@ -275,9 +264,9 @@ export default async function AdminTasksPage(props: {
     .from("tasks")
     .select("*", { count: "exact", head: true })
     .eq("year", currentYear);
-  const completedTasks = tasks?.filter((t) => t.status === "completed").length ?? 0;
-  const inProgressTasks = tasks?.filter((t) => t.status === "in_progress").length ?? 0;
-  const blockedTasks = tasks?.filter((t) => t.status === "blocked").length ?? 0;
+  const completedTasks = tasks?.filter((t) => t.status === completedSlug).length ?? 0;
+  const inProgressTasks = tasks?.filter((t) => t.status === inProgressSlug).length ?? 0;
+  const blockedTasks = tasks?.filter((t) => t.status === blockedSlug).length ?? 0;
 
   const isScheduleView = searchParams.view === "schedule";
 
@@ -286,8 +275,8 @@ export default async function AdminTasksPage(props: {
     id: t.id,
     title: t.title,
     description: t.description,
-    phase: t.phase as ScheduleTask["phase"],
-    status: t.status as ScheduleTask["status"],
+    phase: t.phase,
+    status: t.status,
     team: t.team,
     priority: t.priority,
     dueDate: t.due_date,
@@ -458,6 +447,7 @@ export default async function AdminTasksPage(props: {
         phases={PHASES}
         phaseLabels={phaseLabels}
         priorities={PRIORITIES}
+        priorityLabels={toLabelMap(priorities)}
         teams={TEAMS}
         teamLabels={teamLabels}
         admins={admins}

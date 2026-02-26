@@ -1,11 +1,11 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { useStore } from "@tanstack/react-store";
 
 import { RichText } from "@/components/storyblok-richtext";
 import { APPLY_STEP0_DEFAULTS, type ApplyStep0Blok, blokText } from "@/lib/storyblok/apply-step0";
-import { blokRichText } from "@/lib/storyblok/richtext";
+import { blokRichText } from "@/lib/sanity/richtext";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 

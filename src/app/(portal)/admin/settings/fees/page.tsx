@@ -18,53 +18,151 @@ export default async function AdminFeesPage() {
     .from("fee_tiers")
     .select("*")
     .eq("year", year)
-    .eq("is_active", true)
     .order("amount", { ascending: true });
 
   return (
     <div className="container space-y-6 py-6">
       <h1 className="font-bold text-2xl">Fee Tiers</h1>
       <p className="text-base-content/60">
-        Configure membership fee tiers for {year}. Changes affect new signups only.
+        Configure membership dues tiers for {year}. One or more tiers; names and amounts are configurable. Changes
+        affect pay-dues and new signups.
       </p>
 
       <div className="grid gap-4 md:grid-cols-3">
-        {feeTiers?.map((tier) => (
-          <div key={tier.id} className="card bg-base-100 shadow">
-            <div className="card-body">
-              <h2 className="card-title">{tier.display_name}</h2>
-              <form action={updateFeeTier.bind(null, tier.id)} className="space-y-4">
-                <fieldset className="fieldset">
-                  <label className="fieldset-legend" htmlFor={`display_name_${tier.id}`}>
-                    Display Name
-                  </label>
-                  <input
-                    id={`display_name_${tier.id}`}
-                    name="display_name"
-                    defaultValue={tier.display_name}
-                    className="input input-bordered w-full"
-                  />
-                </fieldset>
-                <fieldset className="fieldset">
-                  <label className="fieldset-legend" htmlFor={`amount_${tier.id}`}>
-                    Amount ($)
-                  </label>
-                  <input
-                    id={`amount_${tier.id}`}
-                    name="amount"
-                    type="number"
-                    step="0.01"
-                    defaultValue={tier.amount}
-                    className="input input-bordered w-full"
-                  />
-                </fieldset>
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Save
-                </button>
-              </form>
+        {feeTiers
+          ?.filter((t) => t.name !== "rv_30amp" && t.name !== "rv_50amp")
+          .map((tier) => (
+            <div key={tier.id} className="card bg-base-100 shadow">
+              <div className="card-body">
+                <h2 className="card-title">{tier.display_name}</h2>
+                <p className="text-base-content/60 text-sm">Slug: {tier.name}</p>
+                <form action={updateFeeTier.bind(null, tier.id)} className="space-y-4">
+                  <fieldset className="fieldset">
+                    <label className="fieldset-legend" htmlFor={`display_name_${tier.id}`}>
+                      Display Name
+                    </label>
+                    <input
+                      id={`display_name_${tier.id}`}
+                      name="display_name"
+                      defaultValue={tier.display_name}
+                      className="input input-bordered w-full"
+                    />
+                  </fieldset>
+                  <fieldset className="fieldset">
+                    <label className="fieldset-legend" htmlFor={`amount_${tier.id}`}>
+                      Amount ($)
+                    </label>
+                    <input
+                      id={`amount_${tier.id}`}
+                      name="amount"
+                      type="number"
+                      step="0.01"
+                      defaultValue={tier.amount}
+                      className="input input-bordered w-full"
+                    />
+                  </fieldset>
+                  <fieldset className="fieldset">
+                    <label className="fieldset-legend" htmlFor={`guideline_${tier.id}`}>
+                      Guideline (optional)
+                    </label>
+                    <input
+                      id={`guideline_${tier.id}`}
+                      name="guideline"
+                      defaultValue={tier.guideline ?? ""}
+                      placeholder="e.g. If you fly economy"
+                      className="input input-bordered w-full"
+                    />
+                  </fieldset>
+                  <fieldset className="fieldset">
+                    <label className="fieldset-legend" htmlFor={`description_${tier.id}`}>
+                      Description (optional)
+                    </label>
+                    <textarea
+                      id={`description_${tier.id}`}
+                      name="description"
+                      defaultValue={tier.description ?? ""}
+                      rows={2}
+                      className="textarea textarea-bordered w-full"
+                    />
+                  </fieldset>
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    Save
+                  </button>
+                </form>
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+      </div>
+
+      <div className="card bg-base-100 shadow">
+        <div className="card-body">
+          <h2 className="card-title">Add tier</h2>
+          <form action={createFeeTier} className="space-y-4">
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="new_tier_name">
+                Slug (lowercase, no spaces)
+              </label>
+              <input
+                id="new_tier_name"
+                name="name"
+                placeholder="e.g. champion"
+                className="input input-bordered w-full"
+                required
+              />
+            </fieldset>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="new_tier_display_name">
+                Display Name
+              </label>
+              <input
+                id="new_tier_display_name"
+                name="display_name"
+                placeholder="e.g. Champion"
+                className="input input-bordered w-full"
+                required
+              />
+            </fieldset>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="new_tier_amount">
+                Amount ($)
+              </label>
+              <input
+                id="new_tier_amount"
+                name="amount"
+                type="number"
+                step="0.01"
+                min="0"
+                className="input input-bordered w-full"
+                required
+              />
+            </fieldset>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="new_tier_guideline">
+                Guideline (optional)
+              </label>
+              <input
+                id="new_tier_guideline"
+                name="guideline"
+                placeholder="e.g. If you fly first class"
+                className="input input-bordered w-full"
+              />
+            </fieldset>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="new_tier_description">
+                Description (optional)
+              </label>
+              <textarea
+                id="new_tier_description"
+                name="description"
+                rows={2}
+                className="textarea textarea-bordered w-full"
+              />
+            </fieldset>
+            <button type="submit" className="btn btn-primary btn-sm">
+              Add tier
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

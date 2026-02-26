@@ -21,7 +21,7 @@ export async function generateKitchenBriefing(data: {
 }): Promise<string> {
   const { text } = await generateText({
     model,
-    system: `You are a helpful kitchen operations assistant for a Burning Man theme camp called "Example Camp".
+    system: `You are a helpful kitchen operations assistant for a Burning Man theme camp.
 Generate concise, actionable kitchen prep briefings that help the kitchen lead plan meals.
 Be friendly but direct. Use bullet points. Include specific numbers.`,
     prompt: `Generate a kitchen prep briefing for ${data.date}.

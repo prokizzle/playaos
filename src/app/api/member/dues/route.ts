@@ -3,11 +3,12 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { DUES_TIERS, isTierAllowedForTransport } from "@/lib/content";
+import { isTierAllowedForTransport } from "@/lib/content";
+import { getDuesTiers } from "@/lib/dues-tiers";
 import { logError } from "@/lib/errors/logger";
 
 const selectTierSchema = z.object({
-  tier: z.enum(["base", "standard", "supporter", "patron"]),
+  tier: z.string().min(1),
 });
 
 /**
@@ -31,8 +32,11 @@ export async function POST(request: NextRequest) {
     }
 
     const { tier } = validated.data;
-
     const currentYear = new Date().getFullYear();
+    const tiers = await getDuesTiers(currentYear);
+    if (!tiers.some((t) => t.id === tier)) {
+      return apiError("Invalid tier", 400);
+    }
 
     // Fetch transport mode from member_camp_years to enforce tier restrictions
     const { data: campYear } = await supabase
@@ -54,7 +58,7 @@ export async function POST(request: NextRequest) {
 
     const transportMode = (campYear as { transport_mode: string | null } | null)?.transport_mode ?? null;
 
-    if (!isTierAllowedForTransport(tier, transportMode)) {
+    if (!isTierAllowedForTransport(tier, transportMode, tiers)) {
       return apiError("Your transport mode requires a minimum Supporter tier", 400);
     }
 
@@ -68,7 +72,7 @@ export async function POST(request: NextRequest) {
       return apiError("Failed to save tier selection", 500);
     }
 
-    const tierInfo = DUES_TIERS.find((t) => t.id === tier);
+    const tierInfo = tiers.find((t) => t.id === tier);
 
     return apiSuccess({
       selectedTier: tier,

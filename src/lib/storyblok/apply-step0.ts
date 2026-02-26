@@ -152,7 +152,7 @@ export const APPLY_STEP0_DEFAULTS = {
   },
   what_we_do: {
     title: "What We Do",
-    body: "We make waffles, serve drinks, and throw epic morning dance parties! Example Camp is a participatory camp — everyone contributes to make the magic happen.",
+    body: "We're a participatory camp — everyone contributes to make the magic happen.",
   },
   commitments: {
     title: "Your Commitments",

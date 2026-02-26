@@ -31,7 +31,7 @@ const navItems: { href: string; label: string; icon: typeof Home; external?: boo
   { href: "/member/meetings", label: "Meetings", icon: CalendarCheck },
   { href: "/member/documents", label: "Documents", icon: FileText },
   { href: "/member/packing", label: "Packing List", icon: Package },
-  { href: "https://camp-list.example.com", label: "Camp List", icon: Store, external: true },
+  { href: process.env.NEXT_PUBLIC_MARKETPLACE_URL || "#", label: "Marketplace", icon: Store, external: true },
   { href: "/member/referrals", label: "Referrals", icon: LinkIcon },
   { href: "/member/directory", label: "Directory", icon: Users },
   { href: "/member/playa", label: "Playa Resources", icon: Flame },

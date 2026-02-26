@@ -1,8 +1,9 @@
 import { Link, Section, Text } from "@react-email/components";
 
+import { getCampFeatures } from "@/config/camp";
 import { renderCmsBody } from "@/lib/email/render-cms-body";
-import type { EmailBaseContent, EmailTemplateContent } from "@/lib/storyblok/email-content";
-import { interpolateVariables } from "@/lib/storyblok/email-content";
+import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
+import { interpolateVariables } from "@/lib/sanity/email-content";
 
 import { BaseTemplate, styles } from "./base-template";
 
@@ -16,7 +17,7 @@ interface ApplicationStatusProps {
   rejectionReason?: string;
   /** WhatsApp group invite URL */
   whatsappUrl?: string;
-  /** Meownual (operations guide) URL */
+  /** Camp operations manual URL */
   meownualUrl?: string;
   /** Instagram profile URL */
   instagramUrl?: string;
@@ -38,7 +39,7 @@ const INVITE_DEFAULTS: EmailTemplateContent = {
 
 We loved reading your application and would love to "put a face to the name"!
 
-We want to invite you to a short video call. This isn't a corporate interview—it's just a chance for us to get to know you, explain how our camp runs (from Waffle shifts to the Waffolympics), and answer any questions you have about camping with us.`,
+We want to invite you to a short video call. This isn't a corporate interview—it's just a chance for us to get to know you, explain how our camp runs (shifts and camp events), and answer any questions you have about camping with us.`,
   ctaText: "Pick a Time That Works for You",
   ctaUrl: "{{interviewLink}}",
   signOff: "See you on the playa! 🌵",
@@ -160,7 +161,8 @@ export function ApplicationStatusEmail({
           <Section style={styles.highlight}>
             <Text style={{ ...styles.paragraph, margin: 0, fontWeight: "bold" }}>Step 1: Pay Your Dues</Text>
             <Text style={{ ...styles.paragraph, marginTop: 8 }}>
-              Camp dues are sliding scale. This covers power, showers, meals, and our epic camp infrastructure.
+              Camp dues are sliding scale. This covers power, showers
+              {getCampFeatures().offersMeals ? ", meals," : ""} and our epic camp infrastructure.
               Don&apos;t forget to include the RV/trailer fee if you&apos;re bringing one!
             </Text>
             {paymentLink && (
@@ -184,21 +186,24 @@ export function ApplicationStatusEmail({
           </Section>
 
           <Section style={{ ...styles.highlight, marginTop: 16 }}>
-            <Text style={{ ...styles.paragraph, margin: 0, fontWeight: "bold" }}>Step 3: Read the Meownual</Text>
+            <Text style={{ ...styles.paragraph, margin: 0, fontWeight: "bold" }}>Step 3: Read the camp manual</Text>
             <Text style={{ ...styles.paragraph, marginTop: 8 }}>
               Our operations guide has everything you need to know about shifts, events, and camp life.
             </Text>
             {meownualUrl && (
               <Link href={meownualUrl} style={styles.button}>
-                Read the Meownual
+                Read the camp manual
               </Link>
             )}
           </Section>
 
           <Text style={{ ...styles.paragraph, marginTop: 24 }}>
             <strong>Reminders:</strong>
-            <br />• You are required to work 1 Waffle Shift and 1 Dinner Shift
-            <br />• Participation in the Waffolympics (Friday) and Strike is mandatory
+            <br />•
+            {getCampFeatures().offersMeals
+              ? " You are required to work 1 Kitchen Shift and 1 Dinner Shift"
+              : " Complete your required camp shifts (see camp manual)"}
+            <br />• Participation in camp events (e.g. Friday) and Strike is mandatory
             <br />• Everyone helps leave no trace!
           </Text>
 

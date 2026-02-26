@@ -62,7 +62,7 @@ export function EventsList({ events }: EventsListProps) {
                   <input
                     id="event-name"
                     name="name"
-                    placeholder="Waffle Relay Race"
+                    placeholder="e.g. Relay Race"
                     required
                     className="input input-bordered w-full"
                   />

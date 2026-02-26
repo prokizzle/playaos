@@ -1,18 +1,13 @@
 /**
  * Resolve the public app URL for links in emails, redirects, etc.
- * In production, never returns localhost so cron/edge runs with wrong env still get valid links.
+ * Requires NEXT_PUBLIC_APP_URL in production; in preview uses VERCEL_URL when set.
  */
 
-const PRODUCTION_APP_URL = "https://app.wafflecamp.com";
+import { getCampBranding } from "@/config/camp";
 
 export function getAppUrl(): string {
-  const envUrl = process.env.NEXT_PUBLIC_APP_URL;
-  const isProduction = process.env.VERCEL_ENV === "production";
-
-  if (isProduction && (!envUrl || /localhost/i.test(envUrl))) {
-    return PRODUCTION_APP_URL;
-  }
-  if (envUrl) return envUrl;
+  const camp = getCampBranding();
+  if (camp.appUrl) return camp.appUrl;
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
-  return PRODUCTION_APP_URL;
+  return "";
 }

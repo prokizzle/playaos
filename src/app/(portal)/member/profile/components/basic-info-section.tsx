@@ -230,7 +230,7 @@ export function BasicInfoSection({ form, member, isAdmin, initialReferrer }: Bas
           </form.Field>
           {/* Referrer Search */}
           <fieldset className="fieldset">
-            <legend className="fieldset-legend">Who referred you to Example Camp?</legend>
+            <legend className="fieldset-legend">Who referred you to the camp?</legend>
             <p className="mb-2 text-base-content/60 text-sm">Optional - Help us track how our community grows</p>
 
             {referrer ? (
@@ -286,7 +286,7 @@ export function BasicInfoSection({ form, member, isAdmin, initialReferrer }: Bas
 
           {(member.years_attended as number[] | null)?.length ? (
             <fieldset className="fieldset">
-              <legend className="fieldset-legend">Years at Example Camp</legend>
+              <legend className="fieldset-legend">Years at camp</legend>
               <div className="flex flex-wrap gap-2">
                 {[...(member.years_attended as number[])]
                   .sort((a, b) => b - a)

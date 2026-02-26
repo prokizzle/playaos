@@ -1,6 +1,6 @@
 "use client";
 
-import { LANDING_BLOCK_NAMES, type LandingBlok } from "@/lib/storyblok/landing";
+import { LANDING_BLOCK_NAMES, type LandingBlok } from "@/lib/sanity/landing";
 
 import { LandingHeroBlok } from "./landing-hero";
 

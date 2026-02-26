@@ -2,6 +2,7 @@
 
 import { eq, sql } from "drizzle-orm";
 
+import { getCampBranding } from "@/config/camp";
 import { EVENTS, track } from "@/lib/analytics";
 import { sendBrevoEvent } from "@/lib/analytics/destinations/brevo";
 import { getAppUrl } from "@/lib/app-url";
@@ -26,11 +27,10 @@ import {
 } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
 import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
-import { InterviewerAssignedEmail } from "@/lib/email/templates/interviewer-assigned";
 import { logError } from "@/lib/errors/logger";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
 import { getProfileById } from "@/lib/queries";
-import { getEmailSendProps } from "@/lib/storyblok/email-content";
+import { getEmailSendProps } from "@/lib/sanity/email-content";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 const BOOKING_BASE_URL = `${getAppUrl()}/book/interview`;
@@ -258,7 +258,7 @@ export async function sendInterviewInvite(applicationId: string) {
     const inviteVars: Record<string, string> = { firstName };
     if (bookingUrl) inviteVars.interviewLink = bookingUrl;
     const inviteProps = await getEmailSendProps(inviteTemplateId, inviteVars, {
-      defaultSubject: "Let's Chat! Interview Invite for Example Camp",
+      defaultSubject: `Let's Chat! Interview Invite for ${getCampBranding().name}`,
     });
     await sendEmail({
       to: txResult.profileEmail,
@@ -279,7 +279,7 @@ export async function sendInterviewInvite(applicationId: string) {
     sendPush({
       userIds: [txResult.userId],
       title: "Interview Invitation",
-      body: "Schedule your Example Camp interview",
+      body: `Schedule your ${getCampBranding().name} interview`,
       category: "interview_invite",
       data: { type: "application", id: applicationId },
     }).catch(pushNoop);
@@ -402,7 +402,7 @@ export async function approveApplication(applicationId: string) {
     const approvedProps = await getEmailSendProps(
       "application_status_approved",
       { firstName, paymentLink: MEMBER_PAY_DUES_LINK },
-      { defaultSubject: "WELCOME HOME! You're officially invited to Example Camp! 🎉" },
+      { defaultSubject: `WELCOME HOME! You're officially invited to ${getCampBranding().name}! 🎉` },
     );
     await sendEmail({
       to: txResult.profileEmail,
@@ -421,7 +421,7 @@ export async function approveApplication(applicationId: string) {
     sendPush({
       userIds: [txResult.userId],
       title: "Application Approved!",
-      body: "Welcome to Example Camp!",
+      body: `Welcome to ${getCampBranding().name}!`,
       category: "application_approved",
       data: { type: "application", id: applicationId },
     }).catch(pushNoop);
@@ -506,7 +506,7 @@ export async function rejectApplication(applicationId: string, reason: string) {
       "application_status_rejected",
       { firstName },
       {
-        defaultSubject: "Update regarding your Example Camp application",
+        defaultSubject: `Update regarding your ${getCampBranding().name} application`,
       },
     );
     await sendEmail({
@@ -605,7 +605,7 @@ export async function waitlistApplication(applicationId: string, reason?: string
       "application_status_waitlisted",
       { firstName },
       {
-        defaultSubject: "You're on the Example Camp waitlist",
+        defaultSubject: `You're on the ${getCampBranding().name} waitlist`,
       },
     );
     await sendEmail({
@@ -666,7 +666,7 @@ export async function assignInterviewer(applicationId: string, interviewerId: st
     details: { interviewer_id: interviewerId },
   });
 
-  // Send notification email to the assigned interviewer
+  // Interviewer assignment notifications are handled by a third-party service.
   if (interviewerId) {
     const { data: interviewer } = await supabase
       .from("interviewers")
@@ -675,52 +675,21 @@ export async function assignInterviewer(applicationId: string, interviewerId: st
       .single();
 
     if (interviewer?.user_id) {
-      const { data: interviewerProfile } = await supabase
-        .from("profiles")
-        .select("name, email")
-        .eq("id", interviewer.user_id)
-        .single();
-
-      // Get applicant name from the application
       const { data: application } = await supabase
         .from("applications")
         .select("profile:profiles!applications_user_id_fkey(name)")
         .eq("id", applicationId)
         .single();
-
       const applicantProfile = application?.profile as { name?: string } | null;
       const applicantName = applicantProfile?.name || "an applicant";
-      const applicationUrl = `${process.env.NEXT_PUBLIC_APP_URL}/admin/applications/${applicationId}`;
 
-      if (interviewerProfile?.email) {
-        const interviewerFirstName = interviewerProfile.name?.split(" ")[0] || "Interviewer";
-        const interviewerProps = await getEmailSendProps(
-          "interviewer_assigned",
-          { interviewerFirstName, applicantName, applicationUrl },
-          { defaultSubject: `Interview Assignment: ${applicantName}` },
-        );
-        await sendEmail({
-          to: interviewerProfile.email,
-          subject: interviewerProps.subject,
-          react: InterviewerAssignedEmail({
-            interviewerFirstName,
-            applicantName,
-            applicationUrl,
-            content: interviewerProps.templateContent,
-            baseContent: interviewerProps.baseContent,
-          }),
-          memberId: interviewer.user_id,
-          emailType: "interviewer_assigned",
-        });
-
-        sendPush({
-          userIds: [interviewer.user_id],
-          title: "Interview Assignment",
-          body: `You've been assigned to interview ${applicantName}`,
-          category: "interviewer_assigned",
-          data: { type: "application", id: applicationId },
-        }).catch(pushNoop);
-      }
+      sendPush({
+        userIds: [interviewer.user_id],
+        title: "Interview Assignment",
+        body: `You've been assigned to interview ${applicantName}`,
+        category: "interviewer_assigned",
+        data: { type: "application", id: applicationId },
+      }).catch(pushNoop);
     }
   }
 

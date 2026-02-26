@@ -3,7 +3,8 @@
 import { useStore } from "@tanstack/react-store";
 import { AlertTriangle, CheckCircle, CreditCard, PartyPopper, Utensils } from "lucide-react";
 
-import { DUES_INFO, formatCurrency, SHIFT_EXPECTATIONS } from "@/lib/content";
+import { getCampFeatures } from "@/config/camp";
+import { DUES_INFO, formatCurrency, getShiftExpectations } from "@/lib/content";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 
@@ -14,6 +15,8 @@ interface Step0AcknowledgmentProps {
 
 export function Step0Acknowledgment({ form, errors }: Step0AcknowledgmentProps) {
   const isAcknowledged = useStore(form.store, (s) => s.values.acknowledged_expectations);
+  const { offersMeals } = getCampFeatures();
+  const shiftExpectations = getShiftExpectations(offersMeals);
 
   return (
     <div className="space-y-6">
@@ -31,7 +34,7 @@ export function Step0Acknowledgment({ form, errors }: Step0AcknowledgmentProps) 
           What We Do
         </h3>
         <p className="text-base-content/80 text-sm">
-          We make waffles, serve drinks, and throw epic morning dance parties! Example Camp is a participatory camp —
+          We're a participatory camp —
           everyone contributes to make the magic happen.
         </p>
       </div>
@@ -42,9 +45,9 @@ export function Step0Acknowledgment({ form, errors }: Step0AcknowledgmentProps) 
           <Utensils className="h-5 w-5 text-primary" />
           Your Commitments
         </h3>
-        <p className="mb-3 text-base-content/60 text-sm">{SHIFT_EXPECTATIONS.summary}</p>
+        <p className="mb-3 text-base-content/60 text-sm">{shiftExpectations.summary}</p>
         <ul className="space-y-2">
-          {SHIFT_EXPECTATIONS.requirements.map((req) => (
+          {shiftExpectations.requirements.map((req) => (
             <li key={req.name} className="flex items-start gap-2 text-sm">
               <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               <span>
@@ -64,8 +67,8 @@ export function Step0Acknowledgment({ form, errors }: Step0AcknowledgmentProps) 
         </h3>
         <p className="text-base-content/80 text-sm">
           Camp dues are sliding scale from <strong>{formatCurrency(DUES_INFO.minAmount)}</strong> to{" "}
-          <strong>{formatCurrency(DUES_INFO.maxAmount)}</strong> per person. This covers power, water, meals, and all
-          camp infrastructure.
+          <strong>{formatCurrency(DUES_INFO.maxAmount)}</strong> per person. This covers power, water
+          {offersMeals ? ", meals," : ""} and all camp infrastructure.
         </p>
         <p className="mt-2 text-base-content/60 text-sm">
           Pay what you honestly can — if everyone does, it evens out. Scholarships are available if the base amount is

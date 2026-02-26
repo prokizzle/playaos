@@ -74,7 +74,7 @@ test.describe("Givebutter Webhook @webhook", () => {
 
   test("accepts valid signature and processes payment → 200", async ({ request }) => {
     // Use the complete-member seed user (has a profile)
-    const memberEmail = "member-complete@waffles.local";
+    const memberEmail = "member-complete@camp.local";
     const txnId = `e2e-txn-${Date.now()}`;
 
     const payload = JSON.stringify({
@@ -132,7 +132,7 @@ test.describe("Givebutter Webhook @webhook", () => {
   });
 
   test("duplicate transaction is idempotent", async ({ request }) => {
-    const memberEmail = "member-complete@waffles.local";
+    const memberEmail = "member-complete@camp.local";
     const txnId = `e2e-idem-${Date.now()}`;
 
     const payload = JSON.stringify({
@@ -412,7 +412,7 @@ test.describe("Resend Webhook @webhook", () => {
       data: {
         email_id: "e2e-inbound-1",
         from: "someone@example.com",
-        to: ["support@wafflecamp.com"],
+        to: ["support@example.com"],
         subject: "Hello",
         text: "Hi there",
       },

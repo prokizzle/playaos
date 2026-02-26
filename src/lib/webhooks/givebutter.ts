@@ -11,6 +11,7 @@ import {
   discountCodes,
   discountsApplied,
   duesPayments,
+  feeTiers,
   memberDuesStatus,
   payments,
   profiles,
@@ -23,7 +24,7 @@ import { PaymentConfirmationEmail } from "@/lib/email/templates/payment-confirma
 import { logError, logInfo } from "@/lib/errors/logger";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/storyblok/email-content";
+import { getEmailSendProps } from "@/lib/sanity/email-content";
 
 interface GivebutterLineItem {
   type: string;
@@ -91,6 +92,32 @@ function categorizeLineItem(title: string): string {
   if (text.includes("rv") || text.includes("amp") || text.includes("trailer")) return "rv_dues";
   if (text.includes("donat") || text.includes("gift")) return "donation";
   return "other";
+}
+
+const TIER_DUES_SLUGS = ["base_dues", "standard_dues", "supporter_dues", "patron_dues"] as const;
+
+/**
+ * Resolve fee_tier_id for tier dues and use tier_dues enum when we have a matching fee_tier.
+ * Call within a transaction; returns values to set on dues_payments.
+ */
+async function resolveTierDues(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  duesType: DuesType,
+  year: number,
+): Promise<{ duesType: DuesType; feeTierId: string | null }> {
+  if (!TIER_DUES_SLUGS.includes(duesType as (typeof TIER_DUES_SLUGS)[number])) {
+    return { duesType, feeTierId: null };
+  }
+  const slug = (duesType as string).replace(/_dues$/, "");
+  const [ft] = await tx
+    .select({ id: feeTiers.id })
+    .from(feeTiers)
+    .where(and(eq(feeTiers.name, slug), eq(feeTiers.year, year)))
+    .limit(1);
+  if (ft) {
+    return { duesType: "tier_dues", feeTierId: ft.id };
+  }
+  return { duesType, feeTierId: null };
 }
 
 import type { Database } from "@/types/database";
@@ -162,8 +189,9 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
 
       // Dedup dues_payment by ticket_id using FOR UPDATE SKIP LOCKED
       const category = categorizeLineItem(payload.data.title);
-      const duesType = determineDuesType(payload.data.title);
+      const rawDuesType = determineDuesType(payload.data.title);
       const currentYear = new Date().getFullYear();
+      const { duesType, feeTierId } = await resolveTierDues(tx, rawDuesType, currentYear);
 
       const existingByTicket = await tx.execute<{ id: string }>(sql`
         SELECT id FROM dues_payments
@@ -217,6 +245,7 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
             category,
             givebutterTicketId: payload.data.id,
             duesType,
+            feeTierId: feeTierId ?? undefined,
             year: currentYear,
           });
         }
@@ -401,6 +430,12 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
           }
         } else {
           // No records yet — create ONE placeholder (qty = item.quantity, no ticket_id)
+          const itemDuesType = determineDuesType(item.description);
+          const { duesType: resolvedDuesType, feeTierId: resolvedFeeTierId } = await resolveTierDues(
+            tx,
+            itemDuesType,
+            currentYear,
+          );
           await tx.insert(duesPayments).values({
             paymentId: payment.id,
             userId: payer.id,
@@ -411,7 +446,8 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
             total: String(item.total),
             quantity: item.quantity,
             category: categorizeLineItem(item.description),
-            duesType: determineDuesType(item.description),
+            duesType: resolvedDuesType,
+            feeTierId: resolvedFeeTierId ?? undefined,
             year: currentYear,
           });
         }
@@ -582,7 +618,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
             const { subject, baseContent, templateContent } = await getEmailSendProps(
               "donation_thanks",
               { firstName, amount: formattedAmount },
-              { defaultSubject: "Thank you for your donation! - Example Camp" },
+              { defaultSubject: `Thank you for your donation! - ${(await import("@/config/camp")).getCampBranding().name}` },
             );
             await sendEmail({
               to: recipientProfile.email,
@@ -607,8 +643,8 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
               { firstName, amount: formattedAmount, portalUrl },
               {
                 defaultSubject: hasPaidDues
-                  ? "🎉 You're on the roster! - Example Camp"
-                  : "Payment received - Example Camp",
+                  ? `🎉 You're on the roster! - ${(await import("@/config/camp")).getCampBranding().name}`
+                  : `Payment received - ${(await import("@/config/camp")).getCampBranding().name}`,
               },
             );
             await sendEmail({

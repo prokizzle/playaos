@@ -6,6 +6,8 @@ import { ManageShiftTypesDialog } from "@/components/admin/manage-shift-types-di
 import { PublishShiftsButton } from "@/components/admin/publish-shifts-button";
 import { ShiftDayPlannerView } from "@/components/admin/shift-day-planner-view";
 import { ShiftSpreadsheetView } from "@/components/admin/shift-spreadsheet-view";
+import { getCampServices } from "@/lib/camp-services";
+import { getShiftRoles } from "@/lib/shifts/roles";
 import { createClient } from "@/lib/supabase/server";
 
 import {
@@ -54,9 +56,17 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
     category: d.category,
   }));
 
+  const shiftRolesForUI = (await getShiftRoles()).map((r) => ({
+    value: r.slug,
+    label: r.label,
+    group: r.role_group,
+    isLead: r.is_lead_role,
+  }));
+
+  const campServices = await getCampServices(false);
   const { data: shiftTypes } = await supabase
     .from("shift_types")
-    .select("id, name, description, duration_hours")
+    .select("id, name, description, duration_hours, quota_category, service_id")
     .order("name");
 
   const { data: shifts } = await supabase
@@ -128,12 +138,14 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
         {/* Desktop action buttons */}
         <div className="hidden flex-wrap gap-2 md:flex">
           <PublishShiftsButton onPublish={publishShiftAssignments} />
-          <ExportShiftsButton shifts={transformedShifts} />
+          <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
           <ManageShiftTypesDialog
             shiftTypes={(shiftTypes || []).map((t) => ({
               ...t,
               duration_hours: t.duration_hours ?? 2,
+              service_id: t.service_id ?? undefined,
             }))}
+            campServices={campServices}
             onCreate={createShiftType}
             onUpdate={updateShiftType}
             onDelete={deleteShiftType}
@@ -165,12 +177,14 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
           </button>
           <div className="dropdown-content z-10 mt-1 flex flex-col gap-1 rounded-box bg-base-100 p-2 shadow">
             <PublishShiftsButton onPublish={publishShiftAssignments} />
-            <ExportShiftsButton shifts={transformedShifts} />
+            <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
             <ManageShiftTypesDialog
               shiftTypes={(shiftTypes || []).map((t) => ({
                 ...t,
                 duration_hours: t.duration_hours ?? 2,
+                service_id: t.service_id ?? undefined,
               }))}
+              campServices={campServices}
               onCreate={createShiftType}
               onUpdate={updateShiftType}
               onDelete={deleteShiftType}
@@ -220,6 +234,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
       {view === "planner" ? (
         <ShiftDayPlannerView
           shifts={transformedShifts}
+          shiftRoles={shiftRolesForUI}
           fetchRoster={fetchRosterWithQuotas}
           onRemoveSignup={removeShiftSignup}
           onAssignMember={assignUserToShift}
@@ -233,6 +248,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
       ) : (
         <ShiftSpreadsheetView
           shifts={transformedShifts}
+          shiftRoles={shiftRolesForUI}
           eventStartDate={eventStartDate ?? undefined}
           eventEndDate={eventEndDate ?? undefined}
           importantDates={importantDates}

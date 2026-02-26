@@ -39,9 +39,9 @@ describe("InterviewInstructionsPanel", () => {
 
     fireEvent.click(screen.getByText("Interview Guide"));
 
-    expect(screen.getByText(/1 Waffles shift/)).toBeTruthy();
+    expect(screen.getByText(/1 kitchen shift/)).toBeTruthy();
     expect(screen.getByText(/Everyone must pitch in during strike/)).toBeTruthy();
-    expect(screen.getByText(/Waffolympics/)).toBeTruthy();
+    expect(screen.getByText(/Camp events/)).toBeTruthy();
   });
 
   it("displays virgin burner red flag warning", () => {

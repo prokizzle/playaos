@@ -4,10 +4,10 @@ import { EVENTS, track } from "@/lib/analytics";
 import { assertApplicationProfileSync } from "@/lib/contracts/application-profile-sync";
 import { sendEmail } from "@/lib/email/client";
 import { ApplicationReceivedEmail } from "@/lib/email/templates/application-received";
-import { NewApplicantNotificationEmail } from "@/lib/email/templates/new-applicant-notification";
 import { logError } from "@/lib/errors/logger";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/storyblok/email-content";
+import { getCampBranding } from "@/config/camp";
+import { getEmailSendProps } from "@/lib/sanity/email-content";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 import { type ApplicationFormData, applicationSchema } from "./schemas";
@@ -165,7 +165,7 @@ export async function submitApplication(data: ApplicationFormData) {
     const emailProps = await getEmailSendProps(
       "application_received",
       { firstName },
-      { defaultSubject: "Example Camp: We received your application! 🧇" },
+      { defaultSubject: `${getCampBranding().name}: We received your application!` },
     );
     await sendEmail({
       to: validated.data.email,
@@ -182,33 +182,12 @@ export async function submitApplication(data: ApplicationFormData) {
     sendPush({
       userIds: [userId],
       title: "Application Received",
-      body: "We received your Example Camp application!",
+      body: `We received your ${getCampBranding().name} application!`,
       category: "application_received",
       data: { type: "application", id: userId },
     }).catch(pushNoop);
 
-    // Notify admin team (non-blocking — don't let this affect the applicant)
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://admin.wafflecamp.com";
-    const applicationsUrl = `${appUrl}/admin/applications`;
-    const applicantName = `${validated.data.first_name} ${validated.data.last_name}`;
-    const applicantEmail = validated.data.email;
-    const newApplicantEmailProps = await getEmailSendProps(
-      "new_applicant_notification",
-      { applicantName, applicantEmail, applicationsUrl },
-      { defaultSubject: `New application from ${applicantName}` },
-    );
-    sendEmail({
-      to: "info@wafflecamp.com",
-      subject: newApplicantEmailProps.subject,
-      react: NewApplicantNotificationEmail({
-        applicantName,
-        applicantEmail,
-        applicationsUrl,
-        content: newApplicantEmailProps.templateContent,
-        baseContent: newApplicantEmailProps.baseContent,
-      }),
-      emailType: "new_applicant_notification",
-    }).catch((err) => logError(err, { action: "newApplicantNotification" }));
+    // New applicant notifications are handled by a third-party service.
 
     sendPush({
       role: "admin",

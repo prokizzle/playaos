@@ -8,8 +8,8 @@ import { createClient } from "@/lib/supabase/server";
 import { DeleteAccountForm } from "./delete-account-form";
 
 export const metadata: Metadata = {
-  title: "Delete Account | Example Camp",
-  description: "Permanently delete your Example Camp account.",
+  title: "Delete Account | Camp",
+  description: "Permanently delete your camp account.",
 };
 
 export default async function AccountDeletePage() {

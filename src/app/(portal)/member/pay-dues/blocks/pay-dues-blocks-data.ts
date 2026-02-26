@@ -11,6 +11,8 @@ export interface PayDuesBlocksAppData {
   hasPaidBaseDues: boolean;
   profile: { selected_dues_tier: string | null; transport_mode: string | null } | null;
   selectedTier: DuesTierInfo | null;
+  /** Configurable tiers from fee_tiers (DB); used by tier selector and blocks. */
+  tiers: DuesTierInfo[];
   scholarship: { discount_amount: number; promo_code: string } | null;
   hasRV: boolean;
   widgets: WidgetConfig[];

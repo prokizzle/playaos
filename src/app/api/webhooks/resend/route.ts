@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { sendEmail } from "@/lib/email/client";
 import { InterviewReplyForwardEmail } from "@/lib/email/templates/interview-reply-forward";
 import { logError } from "@/lib/errors/logger";
-import { fetchEmailBaseContent } from "@/lib/storyblok/email-content";
+import { fetchEmailBaseContent } from "@/lib/sanity/email-content";
 import { createServiceClient } from "@/lib/supabase/server";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -263,7 +263,7 @@ export async function POST(request: NextRequest) {
         if (interviewerProfile?.email) {
           const messageBody = payload.data.text || payload.data.html || "(No content)";
           const fromEmail = payload.data.from;
-          const replyToAddress = `reply-${applicationId}@${process.env.RESEND_INBOUND_DOMAIN || "inbound.wafflecamp.com"}`;
+          const replyToAddress = `reply-${applicationId}@${process.env.RESEND_INBOUND_DOMAIN || "inbound.example.com"}`;
           const baseContent = await fetchEmailBaseContent("published");
 
           const forwardResult = await sendEmail({

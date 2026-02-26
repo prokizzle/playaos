@@ -9,31 +9,7 @@ vi.mock("@/lib/cache", () => ({
   invalidate: { adminProfiles: vi.fn() },
 }));
 
-vi.mock("@/lib/email/resend-broadcasts", () => ({
-  createAudienceWithContacts: vi.fn(),
-  createAndSendBroadcast: vi.fn(),
-}));
-
-vi.mock("@react-email/components", () => ({
-  render: vi.fn(() => "<html>rendered</html>"),
-}));
-
-vi.mock("@/lib/email/templates/bulk-import-welcome", () => ({
-  BulkImportWelcomeEmail: vi.fn(() => null),
-}));
-
-vi.mock("@/lib/storyblok/email-content", () => ({
-  getEmailSendProps: vi.fn((_id: string, _vars: Record<string, string>, opts?: { defaultSubject?: string }) =>
-    Promise.resolve({
-      subject: opts?.defaultSubject ?? "Welcome to the New Example Camp Portal",
-      baseContent: null,
-      templateContent: null,
-    }),
-  ),
-}));
-
 import type { ImportRow } from "@/lib/csv/parse";
-import { createAndSendBroadcast, createAudienceWithContacts } from "@/lib/email/resend-broadcasts";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 import { bulkCreateUsers, sendWelcomeBroadcast, validateImportEmails } from "./import-actions";
@@ -185,47 +161,11 @@ describe("bulkCreateUsers", () => {
 });
 
 describe("sendWelcomeBroadcast", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("creates audience, adds contacts, and sends broadcast", async () => {
-    const mockAuth = {
-      auth: {
-        getUser: vi.fn().mockResolvedValue({ data: { user: { id: "admin-1" } } }),
-      },
-    };
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    vi.mocked(createClient).mockResolvedValue(mockAuth as any);
-
-    vi.mocked(createAudienceWithContacts).mockResolvedValue({ audienceId: "aud_123" });
-    vi.mocked(createAndSendBroadcast).mockResolvedValue({ broadcastId: "bc_123" });
-
+  it("returns error that broadcasts are handled by third party", async () => {
     const rows: ImportRow[] = [
       { name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" },
-      { name: "Bob Jones", email: "bob@example.com", role: "member", status: "active" },
     ];
-
     const result = await sendWelcomeBroadcast(rows);
-
-    expect(result).toEqual({ success: true, broadcastId: "bc_123" });
-    expect(createAudienceWithContacts).toHaveBeenCalledWith(expect.stringContaining("Bulk Import"), [
-      { email: "alice@example.com", firstName: "Alice" },
-      { email: "bob@example.com", firstName: "Bob" },
-    ]);
-    expect(createAndSendBroadcast).toHaveBeenCalledWith({
-      audienceId: "aud_123",
-      subject: "Welcome to the New Example Camp Portal",
-      html: expect.any(String),
-    });
-  });
-
-  it("returns error when not authenticated", async () => {
-    const mockAuth = { auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) } };
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    vi.mocked(createClient).mockResolvedValue(mockAuth as any);
-
-    const result = await sendWelcomeBroadcast([]);
-    expect(result).toEqual({ error: "Not authenticated" });
+    expect(result).toEqual({ error: "Broadcasts and bulk email are handled by a third-party service." });
   });
 });

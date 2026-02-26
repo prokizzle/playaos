@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS booking_links (
 
 -- Insert default interview booking link
 INSERT INTO booking_links (slug, title, description, duration_minutes, buffer_after_minutes)
-VALUES ('interview', 'Applicant Interview', 'A 45-minute video call to get to know you and answer your questions about Example Camp.', 45, 15)
+VALUES ('interview', 'Applicant Interview', 'A 45-minute video call to get to know you and answer your questions about the camp.', 45, 15)
 ON CONFLICT (slug) DO NOTHING;
 
 -- ============================================

@@ -18,7 +18,7 @@ export function Step2Connection({ form, errors }: Step2ConnectionProps) {
       <div className="text-center">
         <span className="text-4xl">🔗</span>
         <h2 className="mt-2 font-bold text-xl">Your connection to us</h2>
-        <p className="text-base-content/60 text-sm">Tell us how you found Example Camp</p>
+        <p className="text-base-content/60 text-sm">Tell us how you found the camp</p>
       </div>
 
       {/* How heard textarea */}
@@ -32,7 +32,7 @@ export function Step2Connection({ form, errors }: Step2ConnectionProps) {
               id="how_heard"
               className={`textarea textarea-bordered w-full border-base-300 ${errors.how_heard ? "textarea-error" : ""}`}
               rows={3}
-              placeholder="Tell us how you found out about Example Camp..."
+              placeholder="Tell us how you found out about the camp..."
               value={state.value}
               onChange={(e) => handleChange(e.target.value)}
               onBlur={handleBlur}

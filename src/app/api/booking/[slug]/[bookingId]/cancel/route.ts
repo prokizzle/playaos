@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 
+import { getCampBranding } from "@/config/camp";
 import { getAppUrl } from "@/lib/app-url";
 import { assertBookingIsConfirmed, type InterviewBookingStatus } from "@/lib/contracts/interview-booking";
 import { sendEmail } from "@/lib/email/client";
@@ -11,7 +12,7 @@ import { logError } from "@/lib/errors/logger";
 import { cancelCalendarEvent } from "@/lib/google/calendar";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/storyblok/email-content";
+import { getEmailSendProps } from "@/lib/sanity/email-content";
 import { createServiceClient } from "@/lib/supabase/server";
 
 export async function POST(
@@ -110,7 +111,7 @@ export async function POST(
     rebookUrl,
   };
   const candidateCancelProps = await getEmailSendProps("interview_cancellation_candidate", candidateCancellationVars, {
-    defaultSubject: "Interview Cancelled - Example Camp",
+    defaultSubject: `Interview Cancelled - ${getCampBranding().name}`,
   });
   const emailResult = await sendEmail({
     to: booking.candidate_email,
@@ -138,7 +139,7 @@ export async function POST(
     sendPush({
       userIds: [booking.application.user_id],
       title: "Interview Cancelled",
-      body: "Your Example Camp interview has been cancelled",
+      body: `Your ${getCampBranding().name} interview has been cancelled`,
       category: "interview_cancellation",
       data: { type: "interview", applicationId: booking.application_id, bookingId },
     }).catch(pushNoop);

@@ -84,9 +84,9 @@ export const APPLY_STEP2_DEFAULTS = {
   connection: {
     header_emoji: "\u{1F517}",
     title: "Your connection to us",
-    subtitle: "Tell us how you found Example Camp",
+    subtitle: "Tell us how you found us",
     how_heard_label: "How did you hear about us?",
-    how_heard_placeholder: "Tell us how you found out about Example Camp...",
+    how_heard_placeholder: "Tell us how you found out about the camp...",
     burning_man_before_label: "Have you been to Burning Man before?",
     burning_man_before_yes: "Yes",
     burning_man_before_no: "No",

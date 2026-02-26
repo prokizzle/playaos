@@ -4,16 +4,21 @@
  * Central list of email types used for sending and logging. Ensures consistency
  * between sendEmail() calls, email_logs.email_type, and audit/analytics.
  *
+ * EMAIL_TYPES includes all known types (including legacy / third-party) so existing
+ * email_logs rows and analytics remain valid. Only types in TRANSACTIONAL_EMAIL_TYPES
+ * are sent by this app (Resend); reminders, broadcasts, and bulk are handled elsewhere.
+ *
  * Use EmailType for type safety; use isEmailType() to validate at runtime when needed.
  */
 
+import { getCampBranding } from "@/config/camp";
 import { requires } from "./index";
 
 // ---------------------------------------------------------------------------
 // Email types (must match values stored in email_logs.email_type)
 // ---------------------------------------------------------------------------
 
-/** All valid email type identifiers */
+/** All valid email type identifiers (includes legacy / third-party for backward compatibility) */
 export const EMAIL_TYPES = [
   "application_received",
   "application_message",
@@ -47,12 +52,42 @@ export const EMAIL_TYPES = [
 
 export type EmailType = (typeof EMAIL_TYPES)[number];
 
+/**
+ * Email types still sent by this app (Resend). Reminders, broadcasts, bulk,
+ * and application messages are handled by a third-party service.
+ */
+export const TRANSACTIONAL_EMAIL_TYPES: EmailType[] = [
+  "application_received",
+  "application_approved",
+  "application_rejected",
+  "application_waitlisted",
+  "interview_invite",
+  "interview_confirmation",
+  "interview_notification",
+  "interview_cancellation",
+  "interview_cancellation_notification",
+  "interview_reply_forward",
+  "payment_confirmation",
+  "donation_thanks",
+];
+
 // ---------------------------------------------------------------------------
-// Default from address (fallback when env not set; client reads env at runtime)
+// Default from address: use getDefaultEmailFrom() so camp config (env) is used.
 // ---------------------------------------------------------------------------
 
-export const DEFAULT_EMAIL_FROM = "noreply@wafflecamp.com";
-export const DEFAULT_EMAIL_FROM_NAME = "Example Camp";
+export function getDefaultEmailFrom(): string {
+  return getCampBranding().emailFrom;
+}
+
+export function getDefaultEmailFromName(): string {
+  return getCampBranding().emailFromName;
+}
+
+/** @deprecated Use getDefaultEmailFrom() so env is respected */
+export const DEFAULT_EMAIL_FROM = "noreply@example.com";
+
+/** @deprecated Use getDefaultEmailFromName() so env is respected */
+export const DEFAULT_EMAIL_FROM_NAME = "Camp";
 
 // ---------------------------------------------------------------------------
 // Validation
@@ -73,10 +108,10 @@ export function requireEmailType(value: string, name = "emailType"): asserts val
 }
 
 // ---------------------------------------------------------------------------
-// Categories (optional, for analytics or filtering)
+// Categories (optional, for analytics or filtering; include legacy types)
 // ---------------------------------------------------------------------------
 
-/** Application workflow emails */
+/** Application workflow emails (some sent by app, some by third party) */
 export const APPLICATION_EMAIL_TYPES: EmailType[] = [
   "application_received",
   "application_message",
@@ -93,7 +128,7 @@ export const APPLICATION_EMAIL_TYPES: EmailType[] = [
   "new_applicant_notification",
 ];
 
-/** Payment / dues emails */
+/** Payment / dues emails (reminders/nudges handled by third party) */
 export const PAYMENT_EMAIL_TYPES: EmailType[] = [
   "payment_confirmation",
   "payment_reminder",
@@ -101,18 +136,18 @@ export const PAYMENT_EMAIL_TYPES: EmailType[] = [
   "donation_thanks",
 ];
 
-/** Shift / ops emails */
+/** Shift / ops emails (reminders/notifications handled by third party) */
 export const SHIFT_EMAIL_TYPES: EmailType[] = ["shift_reminder", "shift_assignment_notification"];
 
-/** Onboarding emails */
+/** Onboarding emails (reminders handled by third party) */
 export const ONBOARDING_EMAIL_TYPES: EmailType[] = ["onboarding_reminder"];
 
-/** Logistics / member-change admin emails */
+/** Logistics / member-change admin emails (handled by third party) */
 export const LOGISTICS_EMAIL_TYPES: EmailType[] = [
   "member_logistics_notification",
   "travel_date_nudge",
   "meeting_invitation",
 ];
 
-/** Bulk operations emails */
+/** Bulk operations emails (handled by third party) */
 export const BULK_EMAIL_TYPES: EmailType[] = ["bulk_import_welcome"];

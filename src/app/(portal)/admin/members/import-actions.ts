@@ -1,14 +1,8 @@
 "use server";
 
-import { render } from "@react-email/components";
-
 import { invalidate } from "@/lib/cache";
 import type { ImportRow } from "@/lib/csv/parse";
-import { sendEmail } from "@/lib/email/client";
-import { createAndSendBroadcast, createAudienceWithContacts } from "@/lib/email/resend-broadcasts";
-import { BulkImportWelcomeEmail } from "@/lib/email/templates/bulk-import-welcome";
 import { logError } from "@/lib/errors/logger";
-import { getEmailSendProps } from "@/lib/storyblok/email-content";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 export async function validateImportEmails(emails: string[]): Promise<{ duplicates: string[] } | { error: string }> {
@@ -84,46 +78,11 @@ export async function bulkCreateUsers(
   return { created, failed, errors };
 }
 
+/** Broadcasts and bulk welcome emails are handled by a third-party service. */
 export async function sendWelcomeBroadcast(
-  rows: ImportRow[],
+  _rows: ImportRow[],
 ): Promise<{ success: true; broadcastId: string } | { error: string }> {
-  const authClient = await createClient();
-  const {
-    data: { user },
-  } = await authClient.auth.getUser();
-
-  if (!user) return { error: "Not authenticated" };
-
-  const today = new Date().toISOString().slice(0, 10);
-  const audienceName = `Bulk Import ${today}`;
-
-  const contacts = rows.map((row) => ({
-    email: row.email,
-    firstName: row.name.split(" ")[0],
-  }));
-
-  const { audienceId } = await createAudienceWithContacts(audienceName, contacts);
-
-  const sendProps = await getEmailSendProps(
-    "bulk_import_welcome",
-    { firstName: "{{first_name}}" },
-    { defaultSubject: "Welcome to the New Example Camp Portal" },
-  );
-  const html = await render(
-    BulkImportWelcomeEmail({
-      firstName: "{{first_name}}",
-      content: sendProps.templateContent,
-      baseContent: sendProps.baseContent,
-    }),
-  );
-
-  const { broadcastId } = await createAndSendBroadcast({
-    audienceId,
-    subject: sendProps.subject,
-    html,
-  });
-
-  return { success: true, broadcastId };
+  return { error: "Broadcasts and bulk email are handled by a third-party service." };
 }
 
 const INVITABLE_STATUSES = ["active", "approved", "registered"];
@@ -193,42 +152,7 @@ export async function sendInviteBroadcast(): Promise<{ sent: number; failed: num
   if (queryError) return { sent: 0, failed: 0, error: queryError.message };
   if (!members || members.length === 0) return { sent: 0, failed: 0, error: "No uninvited members found" };
 
-  const today = new Date().toISOString().slice(0, 10);
-  const audienceName = `Invite Broadcast ${today}`;
-
-  const contacts = members.map((m) => ({
-    email: m.email as string,
-    firstName: ((m.name as string) ?? "").split(" ")[0] || "Member",
-  }));
-
-  try {
-    const { audienceId } = await createAudienceWithContacts(audienceName, contacts);
-
-    const sendProps = await getEmailSendProps(
-      "bulk_import_welcome",
-      { firstName: "{{first_name}}" },
-      { defaultSubject: "Welcome to the New Example Camp Portal" },
-    );
-    const html = await render(
-      BulkImportWelcomeEmail({
-        firstName: "{{first_name}}",
-        content: sendProps.templateContent,
-        baseContent: sendProps.baseContent,
-      }),
-    );
-
-    await createAndSendBroadcast({
-      audienceId,
-      subject: sendProps.subject,
-      html,
-    });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "Unknown broadcast error";
-    logError(message, { action: "sendInviteBroadcast" });
-    return { sent: 0, failed: members.length, error: message };
-  }
-
-  // Mark all recipients as invited
+  // Bulk email is handled by a third-party service; we only mark as invited.
   const ids = members.map((m) => m.id);
   const { error: updateError } = await supabase
     .from("profiles")
@@ -263,27 +187,7 @@ export async function sendInviteToMember(userId: string): Promise<{ success: boo
   if (fetchError || !profile) return { success: false, error: "Profile not found" };
   if (profile.invited_at) return { success: false, error: "Member has already been invited" };
 
-  const firstName = ((profile.name as string) ?? "").split(" ")[0] || "Member";
-
-  const sendProps = await getEmailSendProps(
-    "bulk_import_welcome",
-    { firstName },
-    { defaultSubject: "Welcome to the New Example Camp Portal" },
-  );
-  const result = await sendEmail({
-    to: profile.email as string,
-    subject: sendProps.subject,
-    react: BulkImportWelcomeEmail({
-      firstName,
-      content: sendProps.templateContent,
-      baseContent: sendProps.baseContent,
-    }),
-    memberId: profile.id,
-    emailType: "bulk_import_welcome",
-  });
-
-  if (!result.success) return { success: false, error: result.error };
-
+  // Invite/welcome email is handled by a third-party service; we only mark as invited.
   const { error: updateError } = await supabase
     .from("profiles")
     .update({ invited_at: new Date().toISOString() } as never)

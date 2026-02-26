@@ -5,6 +5,7 @@
 
 import { unstable_cache } from "next/cache";
 
+import { getCampBranding } from "@/config/camp";
 import { logError } from "@/lib/errors/logger";
 
 // ---------------------------------------------------------------------------
@@ -80,26 +81,28 @@ export async function getLoginStory(version: "draft" | "published"): Promise<Log
 // Defaults (used when Storyblok field is empty)
 // ---------------------------------------------------------------------------
 
-export const LOGIN_DEFAULTS = {
-  hero: {
-    brand_title: "Example Camp",
-    brand_heading: "Hello again",
-    brand_subtitle: "Sign in to your account to continue",
-    sign_in_title: "Sign in",
-    sign_in_subtitle: "Choose how you'd like to sign in. Magic link required for first-time applicants.",
-    google_button_text: "Continue with Google",
-    apple_button_text: "Sign in with Apple",
-    apple_note: "",
-    magic_link_legend: "Email me a sign-in code",
-    magic_link_helper: "Enter your email and we'll send you a 6-digit code. No password needed.",
-    magic_link_button: "Send code",
-    magic_link_sending: "Sending\u2026",
-    password_legend: "Sign in with password",
-    password_button: "Sign in",
-    password_signing_in: "Signing in\u2026",
-    forgot_password_link: "Forgot password?",
-  },
-} as const;
+function getLoginDefaults() {
+  return {
+    hero: {
+      brand_title: getCampBranding().name,
+      brand_heading: "Hello again",
+      brand_subtitle: "Sign in to your account to continue",
+      sign_in_title: "Sign in",
+      sign_in_subtitle: "Choose how you'd like to sign in. Magic link required for first-time applicants.",
+      google_button_text: "Continue with Google",
+      apple_button_text: "Sign in with Apple",
+      apple_note: "",
+      magic_link_legend: "Email me a sign-in code",
+      magic_link_helper: "Enter your email and we'll send you a 6-digit code. No password needed.",
+      magic_link_button: "Send code",
+      magic_link_sending: "Sending\u2026",
+      password_legend: "Sign in with password",
+      password_button: "Sign in",
+      password_signing_in: "Signing in\u2026",
+      forgot_password_link: "Forgot password?",
+    },
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Resolved content type (passed from server to client)
@@ -129,7 +132,7 @@ export interface LoginContent {
  * Safe to serialize and pass from server component to client component.
  */
 export function resolveLoginContent(blok: LoginBlok | null | undefined): LoginContent {
-  const d = LOGIN_DEFAULTS.hero;
+  const d = getLoginDefaults().hero;
   if (!blok) return { ...d };
 
   function text(field: string, fallback: string): string {

@@ -1,8 +1,8 @@
 import { Button, Section, Text } from "@react-email/components";
 
 import { renderCmsBody } from "@/lib/email/render-cms-body";
-import type { EmailBaseContent, EmailTemplateContent } from "@/lib/storyblok/email-content";
-import { interpolateVariables } from "@/lib/storyblok/email-content";
+import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
+import { getEmailBaseDefaults, interpolateVariables } from "@/lib/sanity/email-content";
 
 import { BaseTemplate, styles } from "./base-template";
 
@@ -15,6 +15,8 @@ interface BulkImportWelcomeEmailProps {
 
 export function BulkImportWelcomeEmail({ firstName, content, baseContent }: BulkImportWelcomeEmailProps) {
   const vars = { firstName };
+  const base = baseContent ?? getEmailBaseDefaults();
+  const appUrl = base.footerUrl || "#";
 
   if (content) {
     return (
@@ -33,8 +35,8 @@ export function BulkImportWelcomeEmail({ firstName, content, baseContent }: Bulk
           lives here now.
         </Text>
         <Section style={{ textAlign: "center" as const }}>
-          <Button href="https://app.wafflecamp.com" style={styles.button}>
-            Visit app.wafflecamp.com
+          <Button href={appUrl} style={styles.button}>
+            Visit the camp portal
           </Button>
         </Section>
         <Text style={styles.paragraph}>Once you&apos;re in, here&apos;s what to do:</Text>
@@ -42,7 +44,7 @@ export function BulkImportWelcomeEmail({ firstName, content, baseContent }: Bulk
           <li>Complete your profile</li>
           <li>Pay your camp dues</li>
           <li>Join the WhatsApp group</li>
-          <li>Read the Meownual</li>
+          <li>Read the camp manual</li>
         </ol>
         {content.signOff ? (
           <Text style={styles.paragraph}>
@@ -57,16 +59,16 @@ export function BulkImportWelcomeEmail({ firstName, content, baseContent }: Bulk
   }
 
   return (
-    <BaseTemplate preview="Welcome to the New Example Camp Portal" baseContent={baseContent}>
-      <Text style={styles.heading}>Welcome to the New Example Camp Portal</Text>
+    <BaseTemplate preview="Welcome to the camp portal" baseContent={baseContent}>
+      <Text style={styles.heading}>Welcome to the camp portal</Text>
       <Text style={styles.paragraph}>Hey {firstName},</Text>
       <Text style={styles.paragraph}>
         We built a shiny new home base for our camp — your profile, shifts, payments, and everything camp-related lives
         here now.
       </Text>
       <Section style={{ textAlign: "center" as const }}>
-        <Button href="https://app.wafflecamp.com" style={styles.button}>
-          Visit app.wafflecamp.com
+        <Button href={appUrl} style={styles.button}>
+          Visit the camp portal
         </Button>
       </Section>
       <Text style={styles.paragraph}>Once you&apos;re in, here&apos;s what to do:</Text>
@@ -74,7 +76,7 @@ export function BulkImportWelcomeEmail({ firstName, content, baseContent }: Bulk
         <li>Complete your profile</li>
         <li>Pay your camp dues</li>
         <li>Join the WhatsApp group</li>
-        <li>Read the Meownual</li>
+        <li>Read the camp manual</li>
       </ol>
       <Text style={styles.paragraph}>See you on the playa!</Text>
     </BaseTemplate>

@@ -114,16 +114,20 @@ export default async function AdvancedSettingsPage() {
           </div>
         </div>
 
-        {/* Security Settings */}
+        {/* Security / Sign-in */}
         <div className="card bg-base-100 shadow">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Shield className="h-5 w-5" />
-              Security Settings
+              Sign-in options
             </h2>
-            <p className="text-base-content/60 text-sm">Authentication and access control</p>
-            <p className="mb-4 text-base-content/60 text-sm">Configure authentication methods and security policies.</p>
-            <span className="text-base-content/60 text-sm">Coming soon</span>
+            <p className="text-base-content/60 text-sm">Google and Apple Sign-In on the login page</p>
+            <p className="mb-4 text-base-content/60 text-sm">
+              Enable or disable social sign-in. Both are off by default; configure providers in Supabase first.
+            </p>
+            <Link href="/admin/settings/auth" className="text-primary text-sm hover:underline">
+              Configure Sign-in &rarr;
+            </Link>
           </div>
         </div>
 
@@ -162,6 +166,9 @@ export default async function AdvancedSettingsPage() {
             </Link>
             <Link href="/admin/settings/dates" className="rounded-md border p-3 text-sm hover:bg-base-200">
               Important Dates
+            </Link>
+            <Link href="/admin/settings/services" className="rounded-md border p-3 text-sm hover:bg-base-200">
+              Camp Services
             </Link>
             <Link href="/admin/settings/scheduling" className="rounded-md border p-3 text-sm hover:bg-base-200">
               Interview Scheduling

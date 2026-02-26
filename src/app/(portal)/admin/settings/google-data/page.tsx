@@ -71,7 +71,7 @@ export default async function GoogleDataPage() {
       scopes: GOOGLE_CONTACTS_SCOPES.filter((s) => grantedScopes.includes(s)),
       dataUsage: "Syncs active member directory to a dedicated Google Contacts group for easy communication.",
       dataWritten:
-        'Member first name, last name, email address, and phone number (if provided). Contacts are placed in a "Example Camp Members" group.',
+        'Member first name, last name, email address, and phone number (if provided). Contacts are placed in a camp members group.',
     },
   ];
 

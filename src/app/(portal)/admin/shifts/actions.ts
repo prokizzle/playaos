@@ -4,56 +4,26 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { format, parseISO } from "date-fns";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { getAppUrl } from "@/lib/app-url";
 import { invalidate } from "@/lib/cache";
-import { type CalendarEvent, generateICS } from "@/lib/calendar/ical";
-import { sendBulkEmails, sendEmail } from "@/lib/email/client";
-import { ShiftAssignmentNotificationEmail } from "@/lib/email/templates/shift-assignment-notification";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
 import { getCampYear } from "@/lib/queries/camp-years";
-import { getEmailSendProps } from "@/lib/storyblok/email-content";
 import { createClient } from "@/lib/supabase/server";
 
 import { getMemberShiftQuotaStatus, validateShiftAssignment } from "./utils";
 
-/** Fire-and-forget: notify a member they were assigned to a shift (email + push). Used by assignUserToShift and assignShelterToShift. */
+/** Fire-and-forget: notify a member they were assigned to a shift (push only). Email is handled by third-party. */
 async function notifyMemberOfShiftAssignment(supabase: SupabaseClient, shiftId: string, userId: string) {
   const { data: shift } = await supabase
     .from("shifts")
     .select("shift_date, start_time, end_time, shift_type:shift_types(name)")
     .eq("id", shiftId)
     .single();
-  const { data: profile } = await supabase.from("profiles").select("name, email").eq("id", userId).single();
 
-  if (!shift || !profile?.email) return;
+  if (!shift) return;
 
   const shiftType = (shift.shift_type as unknown as { name: string } | null)?.name ?? "Shift";
   const shiftDateFormatted = format(parseISO(shift.shift_date), "EEEE, MMMM d");
   const startTime = shift.start_time?.slice(0, 5) ?? "09:00";
-  const endTime = shift.end_time?.slice(0, 5) ?? "12:00";
-  const firstName = profile.name?.split(" ")[0] ?? "there";
-  const baseUrl = getAppUrl();
-  const portalUrl = `${baseUrl}/member/shifts`;
-
-  const { subject, baseContent, templateContent } = await getEmailSendProps(
-    "shift_assignment_notification",
-    { firstName, portalUrl },
-    { defaultSubject: `You've been assigned to a shift – ${shiftType} on ${shiftDateFormatted}` },
-  );
-  sendEmail({
-    to: profile.email,
-    subject,
-    react: ShiftAssignmentNotificationEmail({
-      firstName,
-      shifts: [{ shiftType, shiftDate: shiftDateFormatted, startTime, endTime }],
-      portalUrl,
-      content: templateContent,
-      baseContent,
-    }),
-    memberId: userId,
-    emailType: "shift_assignment_notification",
-    // biome-ignore lint/suspicious/noEmptyBlockStatements: fire-and-forget, errors are intentionally swallowed
-  }).catch(() => {});
 
   sendPush({
     userIds: [userId],
@@ -70,8 +40,15 @@ export async function createShiftType(formData: FormData) {
   const name = formData.get("name") as string;
   const description = formData.get("description") as string;
   const durationHours = parseFloat(formData.get("duration_hours") as string);
+  const quotaCategoryRaw = formData.get("quota_category") as string | null;
+  const quota_category =
+    quotaCategoryRaw === "waffle" || quotaCategoryRaw === "dinner" ? quotaCategoryRaw : null;
+  const serviceIdRaw = formData.get("service_id") as string | null;
+  const service_id = serviceIdRaw && serviceIdRaw.trim() ? serviceIdRaw.trim() : null;
 
-  const { error } = await supabase.from("shift_types").insert({ name, description, duration_hours: durationHours });
+  const { error } = await supabase
+    .from("shift_types")
+    .insert({ name, description, duration_hours: durationHours, quota_category, service_id });
 
   if (error) return { error: error.message };
 
@@ -81,7 +58,13 @@ export async function createShiftType(formData: FormData) {
 
 export async function updateShiftType(
   shiftTypeId: string,
-  updates: { name?: string; description?: string; duration_hours?: number },
+  updates: {
+    name?: string;
+    description?: string;
+    duration_hours?: number;
+    quota_category?: "waffle" | "dinner" | null;
+    service_id?: string | null;
+  },
 ) {
   const supabase = await createClient();
   const { error } = await supabase.from("shift_types").update(updates).eq("id", shiftTypeId);
@@ -843,63 +826,9 @@ export async function publishShiftAssignments() {
     return { error: "No confirmed shift assignments to notify" };
   }
 
-  // Prepare emails with .ics calendar attachments and CMS content for all members
-  const baseUrl = getAppUrl();
-  const portalUrl = `${baseUrl}/member/shifts`;
-  const emails: Array<{
-    to: string;
-    subject: string;
-    react: ReturnType<typeof ShiftAssignmentNotificationEmail>;
-    memberId: string;
-    attachments: Array<{ content: string; filename: string; contentType: string }>;
-  }> = [];
-
-  for (const member of memberShifts.values()) {
-    const firstName = member.name.split(" ")[0];
-    const { subject, baseContent, templateContent } = await getEmailSendProps(
-      "shift_assignment_notification",
-      { firstName, portalUrl },
-      { defaultSubject: `Your Shift Assignments for Burning Man ${year}` },
-    );
-
-    const calendarEvents: CalendarEvent[] = member.shifts.map((s) => ({
-      uid: `shift-${s.shiftId}-${member.userId}@waffles.camp`,
-      summary: `${s.shiftType}${s.role && s.role !== "volunteer" ? ` (${s.role})` : ""} — Waffles Camp`,
-      date: s.rawDate,
-      startTime: s.startTime,
-      endTime: s.endTime,
-      location: "Example Camp, Black Rock City",
-    }));
-    const icsContent = generateICS(calendarEvents);
-
-    emails.push({
-      to: member.email,
-      subject,
-      react: ShiftAssignmentNotificationEmail({
-        firstName,
-        shifts: member.shifts,
-        portalUrl,
-        content: templateContent,
-        baseContent,
-      }),
-      memberId: member.userId,
-      attachments: [
-        {
-          content: icsContent,
-          filename: "waffles-shifts.ics",
-          contentType: "text/calendar",
-        },
-      ],
-    });
-  }
-
-  // Mark all shifts for this year as published
+  // Shift assignment emails are handled by a third-party service.
   await supabase.from("shifts").update({ is_published: true }).eq("year", year);
 
-  // Send bulk emails
-  const result = await sendBulkEmails(emails, "shift_assignment_notification");
-
-  // Fire-and-forget push for each member
   for (const member of memberShifts.values()) {
     sendPush({
       userIds: [member.userId],
@@ -911,8 +840,8 @@ export async function publishShiftAssignments() {
 
   return {
     success: true,
-    notificationsSent: result.succeeded,
-    notificationsFailed: result.failed,
+    notificationsSent: 0,
+    notificationsFailed: 0,
     totalMembers: memberShifts.size,
   };
 }
@@ -963,7 +892,7 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
         status,
         shift:shifts!inner(
           year,
-          shift_type:shift_types(name)
+          shift_type:shift_types(name, quota_category)
         )
       )
     `)
@@ -1012,7 +941,7 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
       status: string;
       shift: {
         year: number;
-        shift_type: { name: string } | null;
+        shift_type: { name: string; quota_category?: "waffle" | "dinner" | null } | null;
       } | null;
     }[];
   };
@@ -1029,12 +958,13 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
     const shelterId = shelter?.id ?? null;
     const shelterName = shelter?.name ?? null;
 
-    // Calculate quota from this year's confirmed signups
+    // Calculate quota from this year's confirmed signups (quota_category from shift_types when available)
     const yearSignups = (member.shift_signups || [])
       .filter((s) => s.status === "confirmed" && s.shift?.year === year)
       .map((s) => ({
         shift_type_name: s.shift?.shift_type?.name || "",
         status: "confirmed",
+        quota_category: s.shift?.shift_type?.quota_category ?? undefined,
       }));
 
     const quota = getMemberShiftQuotaStatus(yearSignups);

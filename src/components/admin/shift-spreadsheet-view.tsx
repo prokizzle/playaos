@@ -83,6 +83,8 @@ interface ShiftSpreadsheetViewProps {
   fetchRoster: () => Promise<{ roster?: RosterShelter[]; error?: string }>;
   memberTags?: Record<string, { name: string; color: string }[]>;
   currentUserId?: string;
+  /** Configurable roles from shift_roles; used for dropdowns and labels. */
+  shiftRoles?: { value: string; label: string; group: string; isLead?: boolean }[];
 }
 
 export function ShiftSpreadsheetView({
@@ -96,6 +98,7 @@ export function ShiftSpreadsheetView({
   fetchRoster,
   memberTags,
   currentUserId,
+  shiftRoles,
 }: ShiftSpreadsheetViewProps) {
   const [rosterOpen, setRosterOpen] = useState(false);
   const [batchMemberIds, setBatchMemberIds] = useState<string[]>([]);
@@ -150,6 +153,7 @@ export function ShiftSpreadsheetView({
               onUpdateRole as (signupId: string, role: string) => Promise<{ error?: string; success?: boolean }>
             }
             fetchAvailableMembers={fetchAvailableMembers}
+            shiftRoles={shiftRoles}
             memberTags={memberTags}
             currentUserId={currentUserId}
           />

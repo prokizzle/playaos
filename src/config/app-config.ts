@@ -1,15 +1,42 @@
 import packageJson from "../../package.json";
+import { getCampBranding } from "./camp";
 
 const currentYear = new Date().getFullYear();
 
+/** App config. Camp name and URL come from env via getCampBranding(). */
+export function getAppConfig() {
+  const camp = getCampBranding();
+  return {
+    name: camp.name,
+    version: packageJson.version,
+    copyright: `© ${currentYear}, ${camp.name}.`,
+    meta: {
+      title: `${camp.name} | Burning Man Camp`,
+      description: `Apply to join ${camp.name}. Manage your membership, shifts, and camp logistics.`,
+    },
+    url: camp.appUrl,
+  };
+}
+
+/** For backwards compatibility where a static object is expected. Prefer getAppConfig() so env is read at call time. */
 export const APP_CONFIG = {
-  name: "Example Camp",
-  version: packageJson.version,
-  copyright: `© ${currentYear}, Example Camp.`,
-  meta: {
-    title: "Example Camp | Burning Man Camp",
-    description:
-      "Apply to join Example Camp, a participatory Burning Man camp offering waffles, house music, and community. Manage your membership, shifts, and camp logistics.",
+  get name() {
+    return getCampBranding().name;
   },
-  url: "https://app.wafflecamp.com",
+  get version() {
+    return packageJson.version;
+  },
+  get copyright() {
+    return `© ${currentYear}, ${getCampBranding().name}.`;
+  },
+  get meta() {
+    const camp = getCampBranding();
+    return {
+      title: `${camp.name} | Burning Man Camp`,
+      description: `Apply to join ${camp.name}. Manage your membership, shifts, and camp logistics.`,
+    };
+  },
+  get url() {
+    return getCampBranding().appUrl;
+  },
 };

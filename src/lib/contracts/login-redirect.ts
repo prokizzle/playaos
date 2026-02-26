@@ -2,13 +2,14 @@
  * Login redirect flow contract
  *
  * Defines constants, paths, and helpers for the auth redirect flow:
- * - Login page stores ?redirect= URL in cookie for cross-app auth (e.g. camp-list → waffles-admin → back)
+ * - Login page stores ?redirect= URL in cookie for cross-app auth
  * - Magic link / OAuth redirect to /auth/callback
  * - Callback reads cookie and profile, then redirects by role or to external URL
  *
  * Use these constants and helpers so redirect targets stay consistent and validatable.
  */
 
+import { getCampBranding } from "@/config/camp";
 import { requires } from "./index";
 
 // ---------------------------------------------------------------------------
@@ -122,17 +123,21 @@ export function isAllowedInternalRedirectPath(path: string): path is InternalRed
   return (INTERNAL_REDIRECT_PATHS as readonly string[]).includes(path);
 }
 
+/** Dev/local origins always allowed for external redirect. */
+const DEV_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"];
+
 /**
- * Allowed origins for external redirect (e.g. camp-list). Prevents open redirect.
- * Add origins that may send users to login with ?redirect=<their URL>.
+ * Allowed origins for external redirect. Built from NEXT_PUBLIC_APP_URL and optional
+ * ALLOWED_REDIRECT_ORIGINS (comma-separated). Prevents open redirect.
  */
-const ALLOWED_EXTERNAL_ORIGINS = [
-  "https://camp-list.example.com",
-  "https://app.wafflecamp.com",
-  "https://preview.wafflecamp.com",
-  "http://localhost:3000",
-  "https://local.wafflecamp.com",
-];
+function getAllowedExternalOrigins(): string[] {
+  const appUrl = getCampBranding().appUrl;
+  const extra = process.env.ALLOWED_REDIRECT_ORIGINS
+    ? process.env.ALLOWED_REDIRECT_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean)
+    : [];
+  const fromApp = appUrl ? [appUrl, appUrl.replace(/^https:/, "http:")] : [];
+  return [...DEV_ORIGINS, ...fromApp, ...extra];
+}
 
 /**
  * Check if a URL is from an allowed origin for external redirect.
@@ -141,7 +146,7 @@ export function isAllowedExternalRedirectUrl(url: string): boolean {
   try {
     const u = new URL(url);
     const origin = u.origin;
-    return ALLOWED_EXTERNAL_ORIGINS.some(
+    return getAllowedExternalOrigins().some(
       (allowed) => origin === allowed || origin === allowed.replace("https", "http"),
     );
   } catch {

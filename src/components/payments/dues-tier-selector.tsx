@@ -4,8 +4,8 @@ import { useState } from "react";
 
 import { Check, Info } from "lucide-react";
 
-import { DUES_TIERS, type DuesTier, formatCurrency } from "@/lib/content";
-import type { TierLabelsOverride } from "@/lib/storyblok/pay-dues";
+import { DUES_TIERS, type DuesTier, type DuesTierInfo, formatCurrency } from "@/lib/content";
+import type { TierLabelsOverride } from "@/lib/sanity/pay-dues";
 
 interface DuesTierSelectorProps {
   selectedTier: DuesTier | null;
@@ -13,6 +13,8 @@ interface DuesTierSelectorProps {
   disabled?: boolean;
   minTier?: DuesTier | null;
   minTierReason?: string;
+  /** Configurable tiers from DB; when omitted, uses static DUES_TIERS. */
+  tiers?: DuesTierInfo[];
   /** Optional overrides from Storyblok: title (name), subtitle (guideline), body (description) per tier */
   tierLabels?: TierLabelsOverride;
 }
@@ -23,9 +25,11 @@ export function DuesTierSelector({
   disabled,
   minTier,
   minTierReason,
+  tiers,
   tierLabels,
 }: DuesTierSelectorProps) {
-  const minTierIndex = minTier ? DUES_TIERS.findIndex((t) => t.id === minTier) : -1;
+  const list = tiers ?? DUES_TIERS;
+  const minTierIndex = minTier ? list.findIndex((t) => t.id === minTier) : -1;
 
   return (
     <div className="space-y-3">
@@ -36,7 +40,7 @@ export function DuesTierSelector({
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        {DUES_TIERS.map((tier, index) => {
+        {list.map((tier, index) => {
           const labels = tierLabels?.[tier.id];
           const title = labels?.title?.trim() || tier.name;
           const subtitle = labels?.subtitle?.trim() || tier.guideline;
@@ -87,6 +91,7 @@ interface DuesTierSelectorWithStateProps {
   disabled?: boolean;
   minTier?: DuesTier | null;
   minTierReason?: string;
+  tiers?: DuesTierInfo[];
   tierLabels?: TierLabelsOverride;
 }
 
@@ -96,6 +101,7 @@ export function DuesTierSelectorWithState({
   disabled,
   minTier,
   minTierReason,
+  tiers,
   tierLabels,
 }: DuesTierSelectorWithStateProps) {
   const [selectedTier, setSelectedTier] = useState<DuesTier | null>(initialTier);
@@ -112,6 +118,7 @@ export function DuesTierSelectorWithState({
       disabled={disabled}
       minTier={minTier}
       minTierReason={minTierReason}
+      tiers={tiers}
       tierLabels={tierLabels}
     />
   );

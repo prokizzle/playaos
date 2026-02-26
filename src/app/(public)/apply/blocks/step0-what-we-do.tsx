@@ -1,11 +1,11 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { PartyPopper } from "lucide-react";
 
 import { RichText } from "@/components/storyblok-richtext";
 import { APPLY_STEP0_DEFAULTS, type ApplyStep0Blok, blokText } from "@/lib/storyblok/apply-step0";
-import { blokRichText } from "@/lib/storyblok/richtext";
+import { blokRichText } from "@/lib/sanity/richtext";
 
 export function Step0WhatWeDo({ blok }: { blok: ApplyStep0Blok }) {
   const title = blokText(blok, "title", APPLY_STEP0_DEFAULTS.what_we_do.title);

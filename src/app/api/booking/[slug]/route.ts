@@ -12,7 +12,8 @@ import { createCalendarEvent } from "@/lib/google/calendar";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
 import { selectInterviewer } from "@/lib/scheduling/slots";
-import { getEmailSendProps } from "@/lib/storyblok/email-content";
+import { getCampBranding } from "@/config/camp";
+import { getEmailSendProps } from "@/lib/sanity/email-content";
 import { createServiceClient } from "@/lib/supabase/server";
 
 const bookingSchema = z.object({
@@ -143,8 +144,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const accessToken = await getValidGoogleAccessToken(supabase, interviewer.user_id);
 
       const event = await createCalendarEvent(accessToken, interviewer.google_calendar_id, {
-        summary: `Interview: ${candidateName} - Example Camp`,
-        description: `Interview with ${candidateName} (${candidateEmail}) for Example Camp membership.\n\nApplication ID: ${applicationId}`,
+        summary: `Interview: ${candidateName} - ${getCampBranding().name}`,
+        description: `Interview with ${candidateName} (${candidateEmail}) for ${getCampBranding().name} membership.\n\nApplication ID: ${applicationId}`,
         start: startsAt,
         end: endsAt,
         attendeeEmail: candidateEmail,
@@ -235,7 +236,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     duration: String(bookingLink.duration_minutes),
   };
   const candidateEmailProps = await getEmailSendProps("interview_confirmation_candidate", candidateVars, {
-    defaultSubject: "Interview Confirmed - Example Camp",
+    defaultSubject: `Interview Confirmed - ${getCampBranding().name}`,
   });
   const emailResult = await sendEmail({
     to: candidateEmail,
@@ -261,7 +262,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   sendPush({
     userIds: [application.user_id],
     title: "Interview Confirmed",
-    body: "Your Example Camp interview has been scheduled",
+    body: `Your ${getCampBranding().name} interview has been scheduled`,
     category: "interview_confirmation",
     data: { type: "interview", applicationId, bookingId: booking.id },
   }).catch(pushNoop);

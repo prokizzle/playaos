@@ -19,10 +19,9 @@ import { DocumentSigningGate } from "./onboarding/document-signing-gate";
 import { ProfileGate } from "./onboarding/profile-gate";
 
 export default async function MemberLayout({ children }: { children: React.ReactNode }) {
-  // Storyblok Visual Editor preview: render children directly with minimal shell
-  // (third-party cookies are blocked in iframe so auth cannot work)
+  // Sanity draft preview: render children directly with minimal shell when ?_sanity_c is present
   const headerList = await headers();
-  if (headerList.get("x-storyblok-preview") === "1") {
+  if (headerList.get("x-sanity-preview") === "1") {
     return <main className="flex-1 p-4 md:p-8">{children}</main>;
   }
 
@@ -171,8 +170,8 @@ export default async function MemberLayout({ children }: { children: React.React
             </div>
             <div className="flex-1 px-2">
               <Image
-                src="/images/mascots/disco-ball-logo.webp"
-                alt="Example Camp logo"
+                src="/icon.webp"
+                alt="Camp logo"
                 width={927}
                 height={888}
                 className="h-8 w-auto"
@@ -192,8 +191,8 @@ export default async function MemberLayout({ children }: { children: React.React
             {/* Header */}
             <div className="mb-8">
               <Image
-                src="/images/mascots/disco-ball-logo.webp"
-                alt="Example Camp logo"
+                src="/icon.webp"
+                alt="Camp logo"
                 width={927}
                 height={888}
                 className="w-[180px]"

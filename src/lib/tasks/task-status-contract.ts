@@ -87,40 +87,59 @@ export async function loadTaskStatusGuardContext(
   return { task, dependencies };
 }
 
+export interface TaskStatusContractOptions {
+  /** Allowed status slugs (from task_statuses). When provided, used by assertValidTaskStatus. */
+  allowedStatusSlugs?: readonly string[];
+  /** Slug that means "completed" (task_statuses.is_completed). Used for dependency and completion checks. */
+  completedSlug?: string;
+  /** Slug that means "cancelled" (terminal). Used by assertCanComplete. */
+  cancelledSlug?: string;
+}
+
 /**
  * Enforce the runtime contract for a single task status transition.
- *
- * Note: This does not mutate DB state; it only throws on contract violations.
+ * Pass options when using configurable task statuses (task_statuses table).
  */
 export function assertTaskStatusTransitionContract(
   context: TaskStatusGuardContext,
   nextStatus: string,
+  options?: TaskStatusContractOptions,
 ): asserts nextStatus is TaskStatus {
-  assertValidTaskStatus(nextStatus);
+  const completedSlug = options?.completedSlug ?? "completed";
+  const cancelledSlug = options?.cancelledSlug ?? "cancelled";
+
+  assertValidTaskStatus(nextStatus, options?.allowedStatusSlugs);
 
   const from = context.task.status;
   const to = nextStatus;
 
   assertValidTaskStatusTransition(from, to);
 
-  // Same-state transitions (e.g. completed -> completed) are valid no-ops; skip guards below.
   if (from === to) return;
 
   const isSafetyCritical = context.task.is_safety_critical ?? false;
 
   if (from === "not_started" && to === "in_progress") {
     if (isSafetyCritical) {
-      assertSafetyCriticalPreconditions({ is_safety_critical: true, status: from }, context.dependencies);
+      assertSafetyCriticalPreconditions(
+        { is_safety_critical: true, status: from },
+        context.dependencies,
+        completedSlug,
+      );
     } else {
-      assertDependenciesMet(context.dependencies);
+      assertDependenciesMet(context.dependencies, completedSlug);
     }
   }
 
-  if (to === "completed") {
-    assertCanComplete({
-      status: from,
-      is_safety_critical: isSafetyCritical,
-      dependencies: context.dependencies,
-    });
+  if (to === completedSlug) {
+    assertCanComplete(
+      {
+        status: from,
+        is_safety_critical: isSafetyCritical,
+        dependencies: context.dependencies,
+      },
+      completedSlug,
+      cancelledSlug,
+    );
   }
 }

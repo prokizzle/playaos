@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { KeyRound } from "lucide-react";
 
-import type { VerifyContent } from "@/lib/storyblok/verify";
+import type { VerifyContent } from "@/lib/sanity/verify";
 
 import { resendOtp, verifyLoginOtp } from "./actions";
 
@@ -99,10 +99,10 @@ export default function VerifyForm({ content }: VerifyFormProps) {
     );
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-base-200 p-6" data-theme-preset="waffles">
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-base-200 p-6" >
       {/* Logo */}
       <div className="mb-8">
-        <Image src="/wafflecamp.webp" alt="Example Camp" width={160} height={160} className="rounded-xl" />
+        <Image src="/icon.webp" alt="Camp logo" width={160} height={160} className="rounded-xl" />
       </div>
 
       {/* Card */}

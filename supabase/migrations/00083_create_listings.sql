@@ -1,5 +1,5 @@
 -- 00083_create_listings.sql
--- CampList: Community classifieds for Wafflecamp
+-- Community classifieds / marketplace listings
 
 CREATE TABLE listings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

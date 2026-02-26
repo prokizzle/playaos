@@ -169,7 +169,7 @@ export async function fetchAllMemberReadiness(): Promise<MemberReadiness[]> {
       }
     }
     if (!onboarding.whatsappJoined) outstandingItems.push("Join WhatsApp");
-    if (!onboarding.meownualAcknowledged) outstandingItems.push("Read Meownual");
+    if (!onboarding.meownualAcknowledged) outstandingItems.push("Read camp manual");
 
     return {
       id: row.id,

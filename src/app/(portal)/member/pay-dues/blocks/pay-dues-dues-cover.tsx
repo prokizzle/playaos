@@ -1,10 +1,10 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 
 import { RichText } from "@/components/storyblok-richtext";
-import { type DuesCoverItemEntry, getDuesCoverItems, type PayDuesBlok } from "@/lib/storyblok/pay-dues";
-import { blokRichText } from "@/lib/storyblok/richtext";
+import { type DuesCoverItemEntry, getDuesCoverItems, type PayDuesBlok } from "@/lib/sanity/pay-dues";
+import { blokRichText } from "@/lib/sanity/richtext";
 
 import { getDuesCoverIcon } from "./dues-cover-icons";
 

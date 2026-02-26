@@ -107,7 +107,7 @@ export default async function MemberChecklistPage() {
     <div className="container space-y-6 py-6">
       <div className="flex items-center gap-4">
         <Image
-          src="/images/mascots/acid-cat-7.webp"
+          src="/icon.webp"
           alt=""
           width={1200}
           height={1200}

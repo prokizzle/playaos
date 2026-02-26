@@ -1,6 +1,6 @@
-# Waffles Admin
+# Camp Admin
 
-Camp Waffles & Hugs membership and administration portal.
+Burning Man camp membership and administration portal.
 
 ## Development Setup
 
@@ -49,6 +49,18 @@ This hook adds `user_role` and `user_status` claims to JWT tokens, enabling:
 
 **Note:** Role changes take effect when the user's token refreshes (typically within 1 hour) or on re-login.
 
+### Placeholder / default artwork (generic camp content)
+
+The app uses default images for the camp logo, landing hero, and summer-camp hero when no custom assets are set. Generate these with **AWS Bedrock** (Titan or Nova) using the `bedrock` profile:
+
+```bash
+# Ensure AWS CLI has a profile named "bedrock" with Bedrock access
+AWS_PROFILE=bedrock pnpm run generate:placeholders
+# Or with Nova: npx tsx scripts/generate-placeholder-assets.ts --model=nova
+```
+
+This writes `icon.webp`, `icon-512.webp`, `apple-icon.webp`, `camp-photo.webp`, and `summer-camp-hero-default.webp` into `public/`. They are used by default for generic camp content (layout, login, landing, summer camp events without a custom hero).
+
 ## Testing
 
 ```bash
@@ -65,12 +77,12 @@ Test users are seeded automatically when running `supabase db reset`:
 
 | User Type | Email | Role |
 |-----------|-------|------|
-| Fresh Applicant | applicant-fresh@waffles.local | applicant |
-| Draft Applicant | applicant-draft@waffles.local | applicant |
-| Incomplete Member | member-incomplete@waffles.local | member |
-| Complete Member | member-complete@waffles.local | member |
-| Admin | admin@waffles.local | admin |
-| Super Admin | super-admin@waffles.local | super_admin |
+| Fresh Applicant | applicant-fresh@camp.local | applicant |
+| Draft Applicant | applicant-draft@camp.local | applicant |
+| Incomplete Member | member-incomplete@camp.local | member |
+| Complete Member | member-complete@camp.local | member |
+| Admin | admin@camp.local | admin |
+| Super Admin | super-admin@camp.local | super_admin |
 
 ## Where to Start
 

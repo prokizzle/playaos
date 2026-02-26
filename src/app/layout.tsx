@@ -6,7 +6,6 @@ import { Toaster } from "sonner";
 
 import { GlobalErrorHandlers } from "@/components/global-error-handlers";
 import { OneSignalInit } from "@/components/onesignal-init";
-import StoryblokProvider from "@/components/StoryblokProvider";
 import { SegmentInit } from "@/components/segment-init";
 import { APP_CONFIG } from "@/config/app-config";
 import { fontVars } from "@/lib/fonts/registry";
@@ -39,10 +38,10 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/wafflecamp.webp",
+        url: "/icon.webp",
         width: 512,
         height: 512,
-        alt: "Example Camp logo",
+        alt: "Camp logo",
       },
     ],
   },
@@ -50,7 +49,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: APP_CONFIG.meta.title,
     description: APP_CONFIG.meta.description,
-    images: ["/wafflecamp.webp"],
+    images: ["/icon.webp"],
   },
   robots: {
     index: true,
@@ -59,14 +58,13 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
-  const { theme_mode, theme_preset, content_layout, navbar_style, sidebar_variant, sidebar_collapsible, font } =
+  const { theme_mode, content_layout, navbar_style, sidebar_variant, sidebar_collapsible, font } =
     PREFERENCE_DEFAULTS;
   return (
     <html
       lang="en"
-      data-theme="waffles-light"
+      data-theme="light"
       data-theme-mode="light"
-      data-theme-preset={theme_preset}
       data-content-layout={content_layout}
       data-navbar-style={navbar_style}
       data-sidebar-variant={sidebar_variant}
@@ -83,26 +81,23 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer />
       </head>
       <body className={`${fontVars} min-h-screen antialiased`}>
-        <StoryblokProvider>
-          <FeatureFlagProvider>
-            <PreferencesStoreProvider
-              themeMode={theme_mode}
-              themePreset={theme_preset}
-              contentLayout={content_layout}
-              navbarStyle={navbar_style}
-              font={font}
-            >
-              <ReactQueryProvider>
-                {children}
-                <AxiomWebVitals />
-                <Toaster />
-                <GlobalErrorHandlers />
-                <OneSignalInit />
-                <SegmentInit />
-              </ReactQueryProvider>
-            </PreferencesStoreProvider>
-          </FeatureFlagProvider>
-        </StoryblokProvider>
+        <FeatureFlagProvider>
+          <PreferencesStoreProvider
+            themeMode={theme_mode}
+            contentLayout={content_layout}
+            navbarStyle={navbar_style}
+            font={font}
+          >
+            <ReactQueryProvider>
+              {children}
+              <AxiomWebVitals />
+              <Toaster />
+              <GlobalErrorHandlers />
+              <OneSignalInit />
+              <SegmentInit />
+            </ReactQueryProvider>
+          </PreferencesStoreProvider>
+        </FeatureFlagProvider>
       </body>
     </html>
   );

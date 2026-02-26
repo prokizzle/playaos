@@ -3,16 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
-
-import { blokText, LANDING_DEFAULTS, type LandingBlok } from "@/lib/storyblok/landing";
+import { DEFAULT_CAMP_ASSETS } from "@/config/camp";
+import { blokText, getLandingDefaults, type LandingBlok } from "@/lib/sanity/landing";
 
 interface LandingHeroBlokProps {
   blok: LandingBlok;
 }
 
 export function LandingHeroBlok({ blok }: LandingHeroBlokProps) {
-  const d = LANDING_DEFAULTS.hero;
+  const d = getLandingDefaults().hero;
   const title = blokText(blok, "title", d.title);
   const subtitle = blokText(blok, "subtitle", d.subtitle);
   const description = blokText(blok, "description", d.description);
@@ -25,7 +24,7 @@ export function LandingHeroBlok({ blok }: LandingHeroBlokProps) {
   const statusLinkText = blokText(blok, "status_link_text", d.status_link_text);
 
   return (
-    <div {...storyblokEditable(blok as SbBlokData)}>
+    <div>
       {/* Hero section */}
       <div className="text-center">
         <h1 className="mb-2 font-bold text-3xl">{title}</h1>
@@ -36,8 +35,8 @@ export function LandingHeroBlok({ blok }: LandingHeroBlokProps) {
       <div className="overflow-hidden rounded-lg">
         <div className="relative h-48 w-full">
           <Image
-            src="/camp-photo.webp"
-            alt="Example Camp camp serving waffles at Burning Man"
+            src={DEFAULT_CAMP_ASSETS.campPhoto}
+            alt="Camp at Burning Man"
             fill
             className="object-cover"
             priority

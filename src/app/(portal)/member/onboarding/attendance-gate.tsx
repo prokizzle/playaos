@@ -37,7 +37,7 @@ export function AttendanceGate({ memberName, actions }: { memberName: string; ac
       <div className="max-w-md space-y-6 text-center">
         <div className="flex justify-center">
           <Image
-            src="/images/mascots/acid-cat-bg3.webp"
+            src="/icon.webp"
             alt=""
             width={1024}
             height={1024}
@@ -49,7 +49,7 @@ export function AttendanceGate({ memberName, actions }: { memberName: string; ac
         <div>
           <h1 className="font-bold text-2xl">Welcome back{memberName ? `, ${memberName}` : ""}!</h1>
           <p className="mt-2 text-base-content/60">
-            Before we get started, we need to know — are you joining us for Example Camp {year}?
+            Before we get started, we need to know — are you joining us for camp {year}?
           </p>
         </div>
 

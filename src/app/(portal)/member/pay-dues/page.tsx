@@ -15,16 +15,17 @@ import {
   Utensils,
 } from "lucide-react";
 
+import { getCampFeatures } from "@/config/camp";
 import { CopyPromoCodeButton } from "@/components/payments/copy-promo-code-button";
 import { RichText } from "@/components/storyblok-richtext";
 import {
   DUES_INFO,
-  DUES_TIERS,
   type DuesTier,
   formatCurrency,
   GIVEBUTTER_CHECKOUT_HELP,
   getMinimumTierForTransport,
 } from "@/lib/content";
+import { getDuesTiers } from "@/lib/dues-tiers";
 import type { WidgetConfig } from "@/lib/contracts";
 import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
 import {
@@ -35,16 +36,15 @@ import {
   PAY_DUES_STEP_COMPONENT_MAP,
   type PayDuesPageContent,
   parseLines,
-} from "@/lib/storyblok/pay-dues";
-import { blokRichText } from "@/lib/storyblok/richtext";
+} from "@/lib/sanity/pay-dues";
+import { blokRichText } from "@/lib/sanity/richtext";
 import { createClient } from "@/lib/supabase/server";
 
 import { PayDuesClient } from "./pay-dues-client";
 import { PayDuesTierState } from "./pay-dues-tier-state";
 import { PayDuesWizard } from "./pay-dues-wizard";
-import { StoryblokBridge } from "./storyblok-bridge";
 
-const DEFAULT_DUES_COVER_LABELS = [
+const DUES_COVER_LABELS_WITH_MEALS = [
   "Full Power Grid",
   "Heated Showers",
   "Porta Potties",
@@ -57,6 +57,20 @@ const DEFAULT_DUES_COVER_LABELS = [
   "Storage & Transport",
 ];
 
+const DUES_COVER_LABELS_WITHOUT_MEALS = [
+  "Full Power Grid",
+  "Heated Showers",
+  "Porta Potties",
+  "Sound System",
+  "Shade Structures",
+  "Camp Swag",
+  "Storage & Transport",
+];
+
+function getDefaultDuesCoverLabels(): string[] {
+  return getCampFeatures().offersMeals ? [...DUES_COVER_LABELS_WITH_MEALS] : [...DUES_COVER_LABELS_WITHOUT_MEALS];
+}
+
 // Interface for scholarship (until migration is applied and types regenerated)
 interface Scholarship {
   id: string;
@@ -66,20 +80,19 @@ interface Scholarship {
 }
 
 interface PageProps {
-  searchParams: Promise<{ _storyblok?: string; _storyblok_c?: string; draft?: string }>;
+  searchParams: Promise<{ _sanity_c?: string; draft?: string }>;
 }
 
 export default async function PayDuesPage({ searchParams }: PageProps) {
   const params = await searchParams;
   // Trust only the middleware-validated header for auth decisions (prevents bypass via raw query param)
   const hdrs = await headers();
-  const isStoryblokPreview = hdrs.get("x-storyblok-preview") === "1";
-  const version = isStoryblokPreview || params.draft === "true" ? ("draft" as const) : ("published" as const);
+  const isSanityPreview = hdrs.get("x-sanity-preview") === "1" || params.draft === "true";
+  const version = isSanityPreview ? ("draft" as const) : ("published" as const);
 
-  // Storyblok Visual Editor: _storyblok_c tells us which content type is being edited
-  const storyblokComponent = typeof params._storyblok_c === "string" ? params._storyblok_c : null;
-  const previewStep = storyblokComponent ? PAY_DUES_STEP_COMPONENT_MAP[storyblokComponent] : undefined;
-  const isWizardPreview = isStoryblokPreview && previewStep !== undefined;
+  const sanityComponent = typeof params._sanity_c === "string" ? params._sanity_c : null;
+  const previewStep = sanityComponent ? PAY_DUES_STEP_COMPONENT_MAP[sanityComponent] : undefined;
+  const isWizardPreview = isSanityPreview && previewStep !== undefined;
 
   const [supabase, story, step0Story, step1Story, step2Story] = await Promise.all([
     createClient(),
@@ -92,13 +105,14 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && !isStoryblokPreview) {
+  if (!user && !isSanityPreview) {
     redirect("/login");
   }
 
   const year = new Date().getFullYear();
+  const duesTiers = await getDuesTiers(year);
 
-  // In Storyblok preview without auth, use placeholder data so editors can see the CMS layout
+  // In Sanity preview without auth, use placeholder data so editors can see the CMS layout
   const [
     { data: duesStatus },
     { data: profile },
@@ -180,11 +194,10 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
   const transportMode = campYearData?.transport_mode ?? null;
   const minTier = getMinimumTierForTransport(transportMode);
   const hasRV = !!rvShelter;
-  // In Storyblok preview (no auth), provide a preview widget so the checkout UI renders
   const PREVIEW_WIDGET_ID = "gG3o7g";
   const widgets: WidgetConfig[] =
     widgetRows ??
-    (isStoryblokPreview
+    (isSanityPreview
       ? [
           {
             id: "preview",
@@ -197,7 +210,9 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
           },
         ]
       : []);
-  const selectedTier = profile?.selected_dues_tier ? DUES_TIERS.find((t) => t.id === profile.selected_dues_tier) : null;
+  const selectedTier = profile?.selected_dues_tier
+    ? duesTiers.find((t) => t.id === profile.selected_dues_tier) ?? null
+    : null;
 
   // Per-step stories (preferred) or single-story sections (legacy)
   const step0Sections = step0Story?.content?.sections;
@@ -208,8 +223,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
   const legacySections = story?.content?.sections;
   const useBlocks = hasStepStories || (Array.isArray(legacySections) && legacySections.length > 0);
 
-  // Use the story ID being edited for the bridge (from _storyblok param), or fall back to legacy story ID
-  const bridgeStoryId = isStoryblokPreview && params._storyblok ? Number(params._storyblok) : (story?.id ?? 0);
+  const bridgeStoryId = story?.id ?? 0;
 
   if (useBlocks) {
     const appData = {
@@ -217,6 +231,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
       hasPaidBaseDues,
       profile: profile ? { selected_dues_tier: profile.selected_dues_tier, transport_mode: transportMode } : null,
       selectedTier: selectedTier ?? null,
+      tiers: duesTiers,
       scholarship: scholarship
         ? { discount_amount: scholarship.discount_amount, promo_code: scholarship.promo_code }
         : null,
@@ -229,8 +244,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
     const initialTier = (profile?.selected_dues_tier as DuesTier) ?? null;
 
     return (
-      <StoryblokBridge storyId={bridgeStoryId}>
-        <PayDuesTierState userId={user?.id ?? "preview"} initialTier={initialTier}>
+      <PayDuesTierState userId={user?.id ?? "preview"} initialTier={initialTier}>
           <PayDuesWizard
             step0Sections={step0Sections ?? null}
             step1Sections={step1Sections ?? null}
@@ -241,11 +255,10 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
             previewStep={previewStep}
           />
         </PayDuesTierState>
-      </StoryblokBridge>
     );
   }
 
-  // Legacy: flat Storyblok content or no Storyblok
+  // Legacy: flat CMS content or no CMS
   const sb: PayDuesPageContent | null = story?.content
     ? contentToFlat(story.content as Record<string, unknown>)
     : await getPayDuesPageContent();
@@ -254,7 +267,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
   const sbRecord = (sb ?? {}) as Record<string, unknown>;
   const pageTitle = (sb?.title?.trim() || "Pay Camp Dues").trim();
   const pageSubtitle = (
-    sb?.subtitle?.trim() || `Complete your payment to secure your spot at Example Camp ${year}`
+    sb?.subtitle?.trim() || `Complete your payment to secure your spot at camp ${year}`
   ).trim();
   const scholarshipBannerTitle = (sb?.scholarship_banner_title?.trim() || "Scholarship Applied!").trim();
   const scholarshipBannerBodyHtml = blokRichText(
@@ -270,7 +283,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
     "Your contribution makes camp possible. Here's what we provide:",
   );
   const duesCoverLabels =
-    parseLines(sb?.dues_cover_items).length > 0 ? parseLines(sb?.dues_cover_items) : DEFAULT_DUES_COVER_LABELS;
+    parseLines(sb?.dues_cover_items).length > 0 ? parseLines(sb?.dues_cover_items) : getDefaultDuesCoverLabels();
   const paidMessagePrefix = (sb?.paid_message_prefix?.trim() || "Your camp dues are paid").trim();
   const paidMessageSuffix = (sb?.paid_message_suffix?.trim() || ". Thank you!").trim();
   const nonprofitNoteHtml = blokRichText(sbRecord, "nonprofit_note", DUES_INFO.nonprofitNote);
@@ -372,7 +385,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
               <Gift key="icon-8" className="h-5 w-5" />,
               <Package key="icon-9" className="h-5 w-5" />,
             ].map((icon, i) => {
-              const label = duesCoverLabels[i] ?? DEFAULT_DUES_COVER_LABELS[i] ?? "";
+              const label = duesCoverLabels[i] ?? getDefaultDuesCoverLabels()[i] ?? "";
               return <DuesCoverItem key={label || `icon-${i}`} icon={icon} label={label} />;
             })}
           </div>

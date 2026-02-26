@@ -15,7 +15,7 @@ export default async function PublicLayout({ children }: { children: React.React
       <main className="container flex flex-col items-center px-4 py-8">
         {/* Logo */}
         <div className="mb-8">
-          <Image src="/wafflecamp.webp" alt="Example Camp" width={200} height={200} className="rounded-2xl" />
+          <Image src="/icon.webp" alt="Camp logo" width={200} height={200} className="rounded-2xl" />
         </div>
 
         {/* Page content */}

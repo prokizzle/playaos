@@ -27,8 +27,8 @@ vi.mock("@/lib/storyblok/email-content", async (importOriginal) => {
           subject: options.defaultSubject,
           baseContent: {
             logoImage: "",
-            logoText: "🧇 Example Camp",
-            footerText: "Example Camp Theme Camp",
+            logoText: "Camp",
+            footerText: "Camp Theme Camp",
             footerUrl: "https://wafflecamp.com",
             footerUrlText: "wafflecamp.com",
             noreplyText: "Do not reply.",

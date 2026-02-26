@@ -6,13 +6,16 @@ import { redirect } from "next/navigation";
 
 import * as Sentry from "@sentry/nextjs";
 
-import { APPLY_SIGNUP_DEFAULTS, getApplySignupStory } from "@/lib/storyblok/apply-signup";
-import { getApplyStep0Story } from "@/lib/storyblok/apply-step0";
-import { getApplyStep1Story } from "@/lib/storyblok/apply-step1";
-import { getApplyStep2Story } from "@/lib/storyblok/apply-step2";
-import { getApplyStep3Story } from "@/lib/storyblok/apply-step3";
-import { getApplyStep4Story } from "@/lib/storyblok/apply-step4";
-import { getApplyStep5Story } from "@/lib/storyblok/apply-step5";
+import {
+  APPLY_SIGNUP_DEFAULTS,
+  getApplySignupStory,
+  getApplyStep0Story,
+  getApplyStep1Story,
+  getApplyStep2Story,
+  getApplyStep3Story,
+  getApplyStep4Story,
+  getApplyStep5Story,
+} from "@/lib/sanity/apply";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 import { ApplicationWizard } from "./application-wizard";
@@ -25,7 +28,7 @@ function ValueProposition() {
       <div className="relative h-40 w-full">
         <Image
           src="/camp-photo.webp"
-          alt="Example Camp camp serving waffles at Burning Man"
+          alt="Camp at Burning Man"
           fill
           className="object-cover"
           priority
@@ -53,19 +56,19 @@ export default async function ApplyPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const isDraft = "_storyblok" in params || params.draft === "true";
-  const storyblokVersion = isDraft ? ("draft" as const) : ("published" as const);
+  const isDraft = params.draft === "true";
+  const version = isDraft ? ("draft" as const) : ("published" as const);
 
   const [supabase, signupStory, step0Story, step1Story, step2Story, step3Story, step4Story, step5Story] =
     await Promise.all([
       createClient(),
-      getApplySignupStory(storyblokVersion),
-      getApplyStep0Story(storyblokVersion),
-      getApplyStep1Story(storyblokVersion),
-      getApplyStep2Story(storyblokVersion),
-      getApplyStep3Story(storyblokVersion),
-      getApplyStep4Story(storyblokVersion),
-      getApplyStep5Story(storyblokVersion),
+      getApplySignupStory(version),
+      getApplyStep0Story(version),
+      getApplyStep1Story(version),
+      getApplyStep2Story(version),
+      getApplyStep3Story(version),
+      getApplyStep4Story(version),
+      getApplyStep5Story(version),
     ]);
   const {
     data: { user },
@@ -73,14 +76,11 @@ export default async function ApplyPage({
 
   const signupSections = signupStory?.content.sections;
 
-  // Storyblok Visual Editor preview: determine which content type is being edited.
-  // _storyblok_c contains the content type technical name (e.g., "apply_step-0", "apply_signup").
-  // Route preview to the correct view so CMS editors see the content they're editing.
-  const isStoryblokPreview = "_storyblok" in params;
-  const storyblokComponent = typeof params._storyblok_c === "string" ? params._storyblok_c : null;
-  const isSignupPreview = isStoryblokPreview && storyblokComponent === "apply_signup";
+  // Sanity draft preview: route to correct step when ?draft=true&_sanity_c=apply_step-0 etc.
+  const isSanityPreview = isDraft;
+  const sanityComponent = typeof params._sanity_c === "string" ? params._sanity_c : null;
+  const isSignupPreview = isSanityPreview && sanityComponent === "apply_signup";
 
-  // Map Storyblok component names to wizard step numbers for preview routing
   const STEP_COMPONENT_MAP: Record<string, number> = {
     "apply_step-0": 0,
     "apply_step-1": 1,
@@ -89,12 +89,12 @@ export default async function ApplyPage({
     "apply_step-4": 4,
     "apply_step-5": 5,
   };
-  const previewStep = storyblokComponent ? STEP_COMPONENT_MAP[storyblokComponent] : undefined;
-  const isWizardPreview = isStoryblokPreview && previewStep !== undefined;
+  const previewStep = sanityComponent ? STEP_COMPONENT_MAP[sanityComponent] : undefined;
+  const isWizardPreview = isSanityPreview && previewStep !== undefined;
 
   if ((!user && !isWizardPreview) || isSignupPreview) {
     return (
-      <div className="w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl" data-theme-preset="waffles">
+      <div className="w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl" >
         <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
           <div className="space-y-6 bg-white px-4 py-6 sm:px-6 sm:py-8 md:px-8 md:py-10">
             {signupSections && signupSections.length > 0 ? (
@@ -121,8 +121,7 @@ export default async function ApplyPage({
     );
   }
 
-  // Skip profile/application checks in preview mode (no auth available in iframe)
-  if (!isStoryblokPreview && user) {
+  if (!isSanityPreview && user) {
     const serviceClient = createServiceClient();
     const currentYear = new Date().getFullYear();
 
@@ -165,7 +164,7 @@ export default async function ApplyPage({
   }
 
   return (
-    <div className="w-full max-w-md sm:max-w-lg md:max-w-2xl lg:max-w-3xl" data-theme-preset="waffles">
+    <div className="w-full max-w-md sm:max-w-lg md:max-w-2xl lg:max-w-3xl" >
       <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
         <div className="space-y-6 bg-white px-4 py-6 sm:px-6 sm:py-8 md:px-8 md:py-10">
           <div className="text-center">

@@ -88,7 +88,7 @@ export const APPLY_STEP5_DEFAULTS = {
     why_bm_label: "Why Burning Man?",
     why_bm_helper: "What draws you to the playa? First-timer excitement or veteran perspective welcome.",
     why_bm_placeholder: "e.g., I've always wanted to experience the art and community...",
-    what_bring_label: "What will you bring to Example Camp?",
+    what_bring_label: "What will you bring to the camp?",
     what_bring_helper: "Skills, energy, ideas\u2014whatever makes you you.",
     what_bring_placeholder: "e.g., I'm a great cook, love meeting new people, and can DJ...",
     error_message: "Please fill out both fields (a few sentences each)",

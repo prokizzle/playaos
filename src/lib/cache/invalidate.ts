@@ -44,7 +44,7 @@ export const invalidate = {
   adminCaravans: () => revalidatePath("/admin/caravans"),
   adminTickets: () => revalidatePath("/admin/tickets"),
   adminMemberTags: () => revalidatePath("/admin/member-tags"),
-  adminWaffolympics: () => revalidatePath("/admin/waffolympics"),
+  adminCampEvents: () => revalidatePath("/admin/camp-events"),
   adminKitchen: () => revalidatePath("/admin/kitchen"),
   adminPackingList: () => {
     revalidatePath("/admin/packing-list");
@@ -64,12 +64,12 @@ export const invalidate = {
     revalidatePath("/member/dashboard");
   },
 
-  // Storyblok CMS content
-  storyblokContent: () => {
+  // Sanity CMS content
+  sanityContent: () => {
     revalidatePath("/member/pay-dues");
     revalidatePath("/apply");
   },
-  /** Invalidate cached email template content from Storyblok.
+  /** Invalidate cached email template content from Sanity.
    *  Email content uses unstable_cache with a 5-minute TTL, so changes
    *  propagate automatically within 5 minutes. This invalidator clears
    *  the preview routes for immediate admin feedback. */
@@ -95,4 +95,14 @@ export const invalidate = {
     revalidatePath("/member/pay-rv-fees");
   },
   settingsCron: () => revalidatePath("/admin/settings/cron"),
+  settingsServices: () => {
+    revalidatePath("/admin/settings/services");
+    revalidatePath("/admin/shifts");
+    revalidatePath("/admin/inventory");
+    revalidatePath("/admin/tasks");
+  },
+  settingsAuth: () => {
+    revalidatePath("/admin/settings/auth");
+    revalidatePath("/login");
+  },
 };

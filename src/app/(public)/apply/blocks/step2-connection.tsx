@@ -1,6 +1,6 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { useStore } from "@tanstack/react-store";
 
 import { APPLY_STEP2_DEFAULTS, type ApplyStep2Blok, blokText } from "@/lib/storyblok/apply-step2";
