@@ -169,11 +169,11 @@ test.describe("Admin User Flows @admin", () => {
       }
     });
 
-    test("admin can access theme settings", async ({ page, authenticateAs }) => {
+    test("admin theme URL redirects to settings (theme fixed site-wide)", async ({ page, authenticateAs }) => {
       await authenticateAs("admin");
 
       await page.goto("/admin/settings/theme");
-      await expect(page).toHaveURL(/\/admin\/settings\/theme/);
+      await expect(page).toHaveURL(/\/admin\/settings$/);
       await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
     });
   });

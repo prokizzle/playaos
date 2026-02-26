@@ -1,0 +1,81 @@
+import { redirect } from "next/navigation";
+
+import type { Metadata } from "next";
+
+import { LandingView } from "@/components/landing/landing-view";
+import { getLandingDefaults, getLandingStory } from "@/lib/sanity/landing";
+import { createClient } from "@/lib/supabase/server";
+
+function getLandingDescription(): string {
+  return "Join our participatory pickleball community at Burning Man — games, community, and play.";
+}
+
+export const metadata: Metadata = {
+  title: "Home | BRC Pickleball Club",
+  description: getLandingDescription(),
+};
+
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const isDraft = params.draft === "true";
+  const version = isDraft ? ("draft" as const) : ("published" as const);
+
+  const [supabase, landingStory] = await Promise.all([createClient(), getLandingStory(version)]);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const sections = landingStory?.content.sections;
+  const hero = sections?.[0];
+
+  if (!user || isDraft) {
+    const d = getLandingDefaults().hero;
+    const title = (hero?.title ?? d.title) as string;
+    const subtitle = (hero?.subtitle ?? d.subtitle) as string;
+    const description = (hero?.description ?? d.description) as string;
+    const perks: string[] = hero
+      ? [
+          (hero.perk_1 ?? d.perks[0]) as string,
+          (hero.perk_2 ?? d.perks[1]) as string,
+          (hero.perk_3 ?? d.perks[2]) as string,
+        ]
+      : d.perks;
+    const applyButtonText = (hero?.apply_button_text ?? d.apply_button_text) as string;
+    const loginButtonText = (hero?.login_button_text ?? d.login_button_text) as string;
+    const statusText = (hero?.status_text ?? d.status_text) as string;
+    const statusLinkText = (hero?.status_link_text ?? d.status_link_text) as string;
+
+    return (
+      <LandingView
+        title={title}
+        subtitle={subtitle}
+        description={description}
+        perks={perks}
+        applyButtonText={applyButtonText}
+        loginButtonText={loginButtonText}
+        statusText={statusText}
+        statusLinkText={statusLinkText}
+      />
+    );
+  }
+
+  const { data: profile } = await supabase.from("profiles").select("role, status").eq("id", user.id).single();
+
+  if (!profile) {
+    redirect("/apply");
+  }
+
+  if (profile.status === "pending") {
+    redirect("/apply/status");
+  }
+
+  if (profile.role === "admin") {
+    redirect("/admin/dashboard");
+  }
+
+  redirect("/member/dashboard");
+}

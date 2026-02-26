@@ -17,7 +17,7 @@
 #
 # With ImageMagick (built with Freetype): text "BRC PICKLEBALL CLUB" is drawn curved
 # around the top of the circle. If Freetype is missing, the logo is saved without text.
-# Output: public/brc-pickleball-club-logo.png (and .webp)
+# Output: public/logo-nav.png (and logo-nav.webp)
 
 set -euo pipefail
 
@@ -76,7 +76,7 @@ if [[ -z "$BASE64_IMAGE" || "$BASE64_IMAGE" == "null" ]]; then
 fi
 
 mkdir -p "$OUT_DIR"
-PNG_PATH="${OUT_DIR}/brc-pickleball-club-logo.png"
+PNG_PATH="${OUT_DIR}/logo-nav.png"
 echo "$BASE64_IMAGE" | base64 -d > "$PNG_PATH"
 echo "Saved: $PNG_PATH"
 
@@ -97,7 +97,7 @@ if [[ "$NO_TEXT" != "true" ]] && command -v magick &>/dev/null; then
   rm -f "$TEXT_IMG"
 fi
 
-WEBP_PATH="${OUT_DIR}/brc-pickleball-club-logo.webp"
+WEBP_PATH="${OUT_DIR}/logo-nav.webp"
 if command -v magick &>/dev/null; then
   magick "$PNG_PATH" -quality 90 "$WEBP_PATH"
   echo "Saved: $WEBP_PATH"

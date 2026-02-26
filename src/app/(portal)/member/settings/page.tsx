@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Bell, Palette, User } from "lucide-react";
+import { Bell, User } from "lucide-react";
 
 export default function MemberSettingsPage() {
   return (
@@ -22,22 +22,6 @@ export default function MemberSettingsPage() {
               <p className="text-base-content/60">Update your personal information and photo</p>
               <p className="text-base-content/60 text-sm">
                 Edit your name, contact details, emergency contacts, and dietary preferences.
-              </p>
-            </div>
-          </div>
-        </Link>
-
-        {/* Theme Settings */}
-        <Link href="/member/settings/theme">
-          <div className="card h-full bg-base-100 shadow transition-colors hover:border-primary/50">
-            <div className="card-body">
-              <h2 className="card-title flex items-center gap-2">
-                <Palette className="h-5 w-5" />
-                Theme
-              </h2>
-              <p className="text-base-content/60">Customize your dashboard appearance</p>
-              <p className="text-base-content/60 text-sm">
-                Choose from over 30 color themes including light and dark options.
               </p>
             </div>
           </div>

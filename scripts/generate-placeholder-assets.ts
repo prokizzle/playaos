@@ -4,7 +4,7 @@
  * Uses AWS profile "bedrock" by default. Generates:
  *   - icon.webp, icon-512.webp  — camp logo (512×512)
  *   - apple-icon.webp            — Apple touch icon (512×512)
- *   - camp-photo.webp            — Landing hero (1152×768)
+ *   - hero-playa.webp            — Landing hero (1152×768)
  *   - summer-camp-hero-default.webp — Default hero when event has no hero_image_url
  *
  * These are written to public/ and used by default for generic camp content.
@@ -40,6 +40,8 @@ interface AssetSpec {
   width: number;
   height: number;
   negativeText?: string;
+  /** Nova Canvas only: e.g. PHOTOREALISM */
+  style?: string;
 }
 
 const ASSETS: AssetSpec[] = [
@@ -60,12 +62,13 @@ const ASSETS: AssetSpec[] = [
     negativeText: "text, letters, words",
   },
   {
-    filename: "camp-photo.webp",
+    filename: "hero-playa.webp",
     prompt:
-      "Wide photo of a welcoming Burning Man theme camp: tents, shade structures, and community gathering in desert playa setting, golden hour, inclusive and participatory atmosphere, no people's faces in focus",
+      "Wide angle photorealistic photo of a pickleball court on the playa at Burning Man: flat desert dust, white lines marking the court, net, empty playa and sky, golden hour light, no people, dramatic sky",
     width: 1152,
     height: 768,
-    negativeText: "text, logos, watermarks, crowded faces",
+    negativeText: "cacti, cactus, trees, plants, greenery, text, logos, watermarks",
+    style: "PHOTOREALISM",
   },
   {
     filename: "summer-camp-hero-default.webp",
@@ -100,6 +103,7 @@ function buildNovaBody(spec: AssetSpec): string {
     textToImageParams: {
       text: spec.prompt,
       ...(spec.negativeText && { negativeText: spec.negativeText }),
+      ...(spec.style && { style: spec.style }),
     },
     imageGenerationConfig: {
       numberOfImages: 1,

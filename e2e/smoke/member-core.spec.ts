@@ -47,8 +47,9 @@ test.describe("Member Core Pages @member", () => {
     await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
   });
 
-  test("theme settings page loads", async ({ page }) => {
+  test("theme URL redirects to member settings (theme fixed site-wide)", async ({ page }) => {
     await page.goto("/member/settings/theme");
+    await expect(page).toHaveURL(/\/member\/settings$/);
     await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
   });
 

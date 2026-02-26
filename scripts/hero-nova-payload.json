@@ -1,0 +1,16 @@
+{
+  "taskType": "TEXT_IMAGE",
+  "textToImageParams": {
+    "text": "Wide angle photorealistic photo of a pickleball court on the playa at Burning Man: flat desert dust, white lines marking the court, net, empty playa and sky, golden hour light, no people, dramatic sky",
+    "negativeText": "cacti, cactus, trees, plants, greenery, text, logos, watermarks",
+    "style": "PHOTOREALISM"
+  },
+  "imageGenerationConfig": {
+    "width": 1152,
+    "height": 768,
+    "numberOfImages": 1,
+    "quality": "standard",
+    "cfgScale": 6.5,
+    "seed": 42
+  }
+}
