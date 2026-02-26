@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import {
   Bike,
   Calendar,
@@ -28,7 +28,7 @@ import {
   getShifts,
   getTiers,
 } from "@/lib/storyblok/apply-signup";
-import { blokRichText } from "@/lib/storyblok/richtext";
+import { blokRichText } from "@/lib/sanity/richtext";
 
 function AmenityIcon({ name }: { name: string }) {
   const className = "h-4 w-4 text-base-content/40";

@@ -199,7 +199,7 @@ export function DirectoryProfileCard({
         {sortedYears.length > 0 && (
           <div className="mt-6">
             <h3 className="mb-2 font-semibold text-lg">
-              Waffles & House History
+              Camp History
               <span className="ml-2 font-normal text-base-content/60 text-sm">
                 ({sortedYears.length} year{sortedYears.length !== 1 ? "s" : ""})
               </span>

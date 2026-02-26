@@ -1,21 +1,10 @@
 import Link from "next/link";
 
-import { BroadcastComposer } from "@/components/admin/broadcast-composer";
-
-import {
-  getAvailableTags,
-  getFilteredRecipients,
-  getSegmentCounts,
-  searchMembers,
-  sendBroadcast,
-  sendSegmentBroadcast,
-} from "./actions";
-
 export default function AdminEmailPage() {
   return (
     <div className="container space-y-6 py-6">
       <div className="flex items-center justify-between">
-        <h1 className="font-bold text-2xl">Email Broadcasts</h1>
+        <h1 className="font-bold text-2xl">Email</h1>
         <div className="flex gap-2">
           <Link href="/admin/email/templates" className="btn btn-outline">
             View Templates
@@ -26,16 +15,16 @@ export default function AdminEmailPage() {
         </div>
       </div>
 
-      <BroadcastComposer
-        actions={{
-          getFilteredRecipients,
-          sendBroadcast,
-          getSegmentCounts,
-          sendSegmentBroadcast,
-          getAvailableTags,
-          searchMembers,
-        }}
-      />
+      <div className="rounded-lg border border-base-200 bg-base-100 p-6">
+        <p className="text-base-content/80">
+          Broadcasts, reminders, and bulk email are handled by a third-party service. This app sends only
+          required transactional emails (e.g. application received, status updates, payment confirmations,
+          booking confirmations) via Resend.
+        </p>
+        <p className="mt-2 text-base-content/60 text-sm">
+          Use the links above to preview template content and view sent email history.
+        </p>
+      </div>
     </div>
   );
 }

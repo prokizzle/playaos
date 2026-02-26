@@ -8,15 +8,15 @@
 
 INSERT INTO inventory_items (name, category, location, quantity_on_hand, quantity_needed, need_to_purchase, notes) VALUES
   ('Pitchers', 'kitchen', 'chilly', 0, 0, true, 'Need count during audit.'),
-  ('Waffle Mix - Regular', 'kitchen', 'chilly', 0, 0, true, 'Vendor: Golden Malted. Ordered annually.'),
-  ('Waffle Mix - Gluten Free', 'kitchen', 'chilly', 0, 0, true, 'Vendor: Golden Malted. Ordered annually.'),
-  ('Syrup', 'kitchen', 'chilly', 0, 0, true, 'Vendor: Golden Malted. Ordered annually.'),
+  ('Kitchen Mix - Regular', 'kitchen', 'chilly', 0, 0, true, 'Ordered annually.'),
+  ('Kitchen Mix - Gluten Free', 'kitchen', 'chilly', 0, 0, true, 'Ordered annually.'),
+  ('Condiments', 'kitchen', 'chilly', 0, 0, true, 'Ordered annually.'),
   ('Cinnamon Toast Crunch Spread', 'kitchen', 'chilly', 5, 0, false, 'Vendor: Amazon. Bought 5 bottles 8/10/24.'),
   ('Cinnamon Toast Crunch Powder Sprinkles', 'kitchen', 'chilly', 1, 0, false, 'Purchased 2024.'),
   ('Electrolyte Powder Mix', 'kitchen', 'chilly', 0, 0, true, 'Vendor: Amazon. Ordered 8/4/2023.'),
   ('Snacks for Camp', 'kitchen', 'chilly', 0, 0, true, 'Assorted snacks — determine quantity needed.'),
-  ('Aluminum Serving Pans with Tops', 'kitchen', 'chilly', 0, 0, true, 'For dinner/waffles service.'),
-  ('Ladles for Waffles', 'kitchen', 'chilly', 0, 0, true, 'Need count during audit.'),
+  ('Aluminum Serving Pans with Tops', 'kitchen', 'chilly', 0, 0, true, 'For dinner service.'),
+  ('Ladles for service', 'kitchen', 'chilly', 0, 0, true, 'Need count during audit.'),
   ('Coffee for Camp', 'kitchen', 'chilly', 1, 0, false, 'Purchased 2024. Reorder annually.'),
   ('Creamer for Coffee', 'kitchen', 'chilly', 1, 0, false, 'Purchased 2024. Reorder annually.'),
   ('48-Cup Big Coffee Carafe', 'kitchen', 'chilly', 1, 0, false, 'Purchased 2024.'),
@@ -104,7 +104,7 @@ INSERT INTO inventory_items (name, category, location, quantity_on_hand, quantit
   ('48" Round FirePit Mat for Burn Barrels', 'safety', 'container_b1', 2, 0, false, 'Vendor: Amazon. 2 purchased 4/27/24.'),
   ('40x40" Fire Blankets', 'safety', 'chilly', 4, 0, false, 'Vendor: Amazon. 4 purchased 4/27/24.'),
   ('No Smoking Signs', 'safety', 'onsite', 2, 0, false, 'Vendor: Amazon. 2 purchased 7/18/24.'),
-  ('Fuel and Tiki Burner for Waffle Torch', 'safety', 'container_b1', 0, 0, true, 'Need to source fuel.');
+  ('Fuel and Tiki Burner for kitchen torch', 'safety', 'container_b1', 0, 0, true, 'Need to source fuel.');
 
 -- =============================================================================
 -- DECOR / LIGHTING
@@ -113,23 +113,23 @@ INSERT INTO inventory_items (name, category, location, quantity_on_hand, quantit
 INSERT INTO inventory_items (name, category, location, quantity_on_hand, quantity_needed, need_to_purchase, notes) VALUES
   ('LED Rope Lights for Road', 'decor', 'container_b1', 1, 0, false, 'Vendor: Amazon. Ordered 8/7/2023.'),
   ('LED Tea Lights', 'decor', 'container_b2', 1, 0, false, 'Vendor: Amazon. Purchased 8/3/24.'),
-  ('Inflatable Waffle Decorations', 'decor', 'container_b2', 0, 0, true, 'Vendor: Amazon. Ordered 8/6/2023.'),
+  ('Inflatable camp decorations', 'decor', 'container_b2', 0, 0, true, 'Vendor: Amazon.'),
   ('30 Round Glass Tiles', 'decor', 'container_b2', 30, 0, false, 'Vendor: Amazon. Purchased 8/3/24.'),
   ('Flowy Fabric for Lounge', 'decor', 'container_b2', 1, 0, false, 'Purchased 2024.'),
   ('Party Lighting / Lasers for Monday Night', 'decor', 'container_b2', 0, 0, true, 'For Monday night party.'),
   ('Table Cloths (replacements)', 'decor', 'container_b1', 0, 0, true, 'In case current ones are rough.');
 
 -- =============================================================================
--- SWAG / EVENTS / WAFFOLYMPICS
+-- SWAG / EVENTS / CAMP GAMES
 -- =============================================================================
 
 INSERT INTO inventory_items (name, category, location, quantity_on_hand, quantity_needed, need_to_purchase, notes) VALUES
   ('Referee Uniforms', 'swag', 'container_b1', 4, 0, false, 'Vendor: Amazon. 4 purchased 8/18/24 — $39.99.'),
   ('Ribbon Lanyards for Medals (90ct)', 'swag', 'container_b1', 90, 0, false, 'Vendor: Amazon. Purchased 8/9/24.'),
-  ('Waffolympics Headbands', 'swag', 'container_b1', 0, 0, true, 'Determine if needed.'),
-  ('Waffolympics Flag', 'swag', 'container_b1', 1, 0, false, 'Purchased 2024.'),
-  ('Blindfolds for Waffolympics', 'swag', 'container_b1', 1, 0, false, 'Purchased 2024.'),
-  ('Privacy Screen for Waffolympics', 'swag', 'container_b1', 0, 0, true, 'Determine if needed.'),
+  ('Camp games headbands', 'swag', 'container_b1', 0, 0, true, 'Determine if needed.'),
+  ('Camp games flag', 'swag', 'container_b1', 1, 0, false, 'Purchased 2024.'),
+  ('Blindfolds for camp games', 'swag', 'container_b1', 1, 0, false, 'Purchased 2024.'),
+  ('Privacy screen for camp games', 'swag', 'container_b1', 0, 0, true, 'Determine if needed.'),
   ('24-Inch Spinner Prize Wheel', 'swag', 'container_b1', 1, 0, false, 'Vendor: Amazon. Purchased 8/4/24.'),
   ('Clown Gloves', 'swag', 'container_b1', 1, 0, false, 'Purchased 2024.'),
   ('Self-Inking Stamps for ID Check at Bar', 'swag', 'chilly', 4, 0, false, 'Vendor: Amazon. 4 purchased 8/4/24.');

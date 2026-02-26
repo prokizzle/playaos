@@ -24,13 +24,19 @@ interface Shift {
 
 interface ExportShiftsButtonProps {
   shifts: Shift[];
+  /** Configurable roles from shift_roles; when provided, used for labels and lead detection. */
+  shiftRoles?: { value: string; label: string; isLead?: boolean }[];
 }
 
 /**
  * Exports shifts data to CSV format for Google Sheets import
  */
-export function ExportShiftsButton({ shifts }: ExportShiftsButtonProps) {
+export function ExportShiftsButton({ shifts, shiftRoles }: ExportShiftsButtonProps) {
   const [isExporting, setIsExporting] = useState(false);
+
+  const leadSlugs = shiftRoles?.filter((r) => r.isLead).map((r) => r.value) ?? ["lead", "responsible_adult"];
+  const formatRoleLabel = (role: string) =>
+    shiftRoles ? (shiftRoles.find((r) => r.value === role)?.label ?? role) : formatRoleFallback(role);
 
   function exportToCSV() {
     setIsExporting(true);
@@ -51,9 +57,9 @@ export function ExportShiftsButton({ shifts }: ExportShiftsButtonProps) {
 
     // Create CSV rows
     const rows = shifts.map((shift) => {
-      const leadSignup = shift.signups.find((s) => s.role === "lead" || s.role === "responsible_adult");
+      const leadSignup = shift.signups.find((s) => s.role && leadSlugs.includes(s.role));
       const signupNames = shift.signups.map((s) => {
-        const roleLabel = s.role && s.role !== "volunteer" ? ` (${formatRole(s.role)})` : "";
+        const roleLabel = s.role && s.role !== "volunteer" ? ` (${formatRoleLabel(s.role)})` : "";
         return `${s.member_name}${roleLabel}`;
       });
       const coverage =
@@ -113,7 +119,7 @@ export function ExportShiftsButton({ shifts }: ExportShiftsButtonProps) {
   );
 }
 
-function formatRole(role: string): string {
+function formatRoleFallback(role: string): string {
   switch (role) {
     case "lead":
       return "Lead";

@@ -1,6 +1,6 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { CreditCard } from "lucide-react";
 
 import { RichText } from "@/components/storyblok-richtext";
@@ -10,7 +10,7 @@ import {
   blokText,
   replaceDuesTemplateVars,
 } from "@/lib/storyblok/apply-step0";
-import { blokRichText } from "@/lib/storyblok/richtext";
+import { blokRichText } from "@/lib/sanity/richtext";
 
 export function Step0Dues({ blok }: { blok: ApplyStep0Blok }) {
   const title = blokText(blok, "title", APPLY_STEP0_DEFAULTS.dues.title);

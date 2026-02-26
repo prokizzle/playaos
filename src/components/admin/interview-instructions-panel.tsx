@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { getCampFeatures } from "@/config/camp";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, HelpCircle, MessageSquare, Users } from "lucide-react";
 
 /**
@@ -12,6 +13,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, HelpCircle, Messag
  */
 export function InterviewInstructionsPanel() {
   const [isExpanded, setIsExpanded] = useState(false);
+  const { offersMeals } = getCampFeatures();
 
   return (
     <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
@@ -68,7 +70,7 @@ export function InterviewInstructionsPanel() {
                   <li>
                     <strong>&quot;What are you hoping for from this year&apos;s burn?&quot;</strong>
                     <p className="mt-1 text-base-content/60 text-xs">
-                      Reveals values. Sell elements that align with their goals (music → House, food → Waffles).
+                      Reveals values. Sell elements that align with their goals and what they want to contribute.
                     </p>
                   </li>
                   <li>
@@ -87,7 +89,10 @@ export function InterviewInstructionsPanel() {
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-success" />
                     <span>
-                      <strong>Shifts:</strong> 1 Waffles shift (3 hrs) + 1 Dinner shift (Cooking OR Serving/Cleaning)
+                      <strong>Shifts:</strong>{" "}
+                      {offersMeals
+                        ? "1 kitchen shift (3 hrs) + 1 Dinner shift (Cooking OR Serving/Cleaning)"
+                        : "Complete your required camp shifts (see camp manual)."}
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
@@ -99,15 +104,17 @@ export function InterviewInstructionsPanel() {
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-success" />
                     <span>
-                      <strong>Waffolympics (Friday):</strong> Mandatory participation
+                      <strong>Camp events (e.g. Friday):</strong> Participation as required by camp
                     </span>
                   </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-success" />
-                    <span>
-                      <strong>Fancy Camp Dinner (Thursday):</strong> Community event
-                    </span>
-                  </li>
+                  {offersMeals && (
+                    <li className="flex items-start gap-2">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-success" />
+                      <span>
+                        <strong>Fancy Camp Dinner (Thursday):</strong> Community event
+                      </span>
+                    </li>
+                  )}
                 </ul>
               </div>
 
@@ -116,8 +123,8 @@ export function InterviewInstructionsPanel() {
                 <h4 className="mb-2 font-medium text-sm">Part C: Financials & Housing</h4>
                 <ul className="space-y-2 text-sm">
                   <li>
-                    <strong>Dues:</strong> Sliding scale (Base ~$1,000). Covers power, portos, showers, meals, shipping
-                    containers.
+                    <strong>Dues:</strong> Sliding scale (Base ~$1,000). Covers power, portos, showers
+                    {offersMeals ? ", meals," : ""} shipping containers.
                   </li>
                   <li className="rounded border border-warning/30 bg-warning/10 p-2">
                     <strong>🎯 Don&apos;t forget the donation ask:</strong>

@@ -9,35 +9,35 @@ describe("getAppUrl", () => {
     process.env = { ...ORIGINAL_ENV };
   });
 
-  it("returns production URL when VERCEL_ENV is production and NEXT_PUBLIC_APP_URL is localhost", () => {
+  it("returns NEXT_PUBLIC_APP_URL when set (even if localhost)", () => {
     process.env.VERCEL_ENV = "production";
     process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
-    expect(getAppUrl()).toBe("https://app.wafflecamp.com");
+    expect(getAppUrl()).toBe("http://localhost:3000");
   });
 
-  it("returns production URL when VERCEL_ENV is production and NEXT_PUBLIC_APP_URL is unset", () => {
+  it("returns empty or VERCEL_URL when NEXT_PUBLIC_APP_URL is unset", () => {
     process.env.VERCEL_ENV = "production";
     delete process.env.NEXT_PUBLIC_APP_URL;
-    expect(getAppUrl()).toBe("https://app.wafflecamp.com");
+    delete process.env.VERCEL_URL;
+    expect(getAppUrl()).toBe("");
   });
 
-  it("uses NEXT_PUBLIC_APP_URL when set to a real domain in production", () => {
-    process.env.VERCEL_ENV = "production";
-    process.env.NEXT_PUBLIC_APP_URL = "https://app.wafflecamp.com";
-    expect(getAppUrl()).toBe("https://app.wafflecamp.com");
+  it("uses NEXT_PUBLIC_APP_URL when set to a real domain", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://app.example.com";
+    expect(getAppUrl()).toBe("https://app.example.com");
   });
 
   it("uses VERCEL_URL when NEXT_PUBLIC_APP_URL is unset (preview)", () => {
     process.env.VERCEL_ENV = "preview";
     delete process.env.NEXT_PUBLIC_APP_URL;
-    process.env.VERCEL_URL = "waffles-abc123.vercel.app";
-    expect(getAppUrl()).toBe("https://waffles-abc123.vercel.app");
+    process.env.VERCEL_URL = "camp-abc123.vercel.app";
+    expect(getAppUrl()).toBe("https://camp-abc123.vercel.app");
   });
 
-  it("returns production URL when no env is set", () => {
+  it("returns empty when no env is set", () => {
     delete process.env.NEXT_PUBLIC_APP_URL;
     delete process.env.VERCEL_URL;
     delete process.env.VERCEL_ENV;
-    expect(getAppUrl()).toBe("https://app.wafflecamp.com");
+    expect(getAppUrl()).toBe("");
   });
 });

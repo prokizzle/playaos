@@ -6,7 +6,7 @@
  * password resets / sign-ins never collide.
  *
  * UUID scheme:  e2e00000-0000-0000-{worker}-00000000000{slot}
- * Email scheme: {prefix}-w{worker}@waffles.local (worker 0 has no suffix)
+ * Email scheme: {prefix}-w{worker}@camp.local (worker 0 has no suffix)
  */
 
 import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
@@ -56,7 +56,7 @@ export function getUserForWorker(userType: Exclude<UserType, "anonymous">, worke
   const { slot, emailPrefix, role } = USER_SLOTS[userType];
   const workerHex = workerIndex.toString().padStart(4, "0");
   const id = `e2e00000-0000-0000-${workerHex}-00000000000${slot}`;
-  const email = workerIndex === 0 ? `${emailPrefix}@waffles.local` : `${emailPrefix}-w${workerIndex}@waffles.local`;
+  const email = workerIndex === 0 ? `${emailPrefix}@camp.local` : `${emailPrefix}-w${workerIndex}@camp.local`;
   return { id, email, role };
 }
 

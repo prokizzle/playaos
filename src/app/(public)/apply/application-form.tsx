@@ -224,7 +224,7 @@ export function ApplicationForm() {
       {/* How Did You Hear About Us */}
       <div className="card bg-base-100 shadow">
         <div className="card-body">
-          <h2 className="card-title">How did you hear about Waffles & House? *</h2>
+          <h2 className="card-title">How did you hear about the camp? *</h2>
           <p className="text-base-content/60 text-sm">Who invited you to join our camp?</p>
           <div className="space-y-4">
             <form.Field name="how_heard">
@@ -232,7 +232,7 @@ export function ApplicationForm() {
                 <textarea
                   id="how_heard"
                   rows={3}
-                  placeholder="Tell us how you found out about Waffles & House..."
+                  placeholder="Tell us how you found out about the camp..."
                   className="textarea textarea-bordered w-full"
                   value={state.value}
                   onChange={(e) => handleChange(e.target.value)}

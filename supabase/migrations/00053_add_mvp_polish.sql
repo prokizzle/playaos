@@ -1,5 +1,5 @@
 -- Migration: MVP Polish & Edge Cases
--- Phase 7: Addresses specific operational edge cases from 2025 Waffle Camp Ops logs
+-- Phase 7: Addresses specific operational edge cases from camp ops logs
 
 -- ============================================================================
 -- 1. INVENTORY POLISH: Condition tracking, load order, and usage categories
@@ -267,11 +267,11 @@ $$ LANGUAGE plpgsql;
 COMMENT ON FUNCTION calculate_sap_needs() IS 'Calculate SAP requirements with Burner Bus exemption';
 
 -- ============================================================================
--- 6. WAFFOLYMPICS POLISH: L''eggo My Ego ceremony entries
+-- 6. CAMP GAMES: Anonymous ego/ceremony entries (e.g. burn at temple)
 -- ============================================================================
 
 -- Table for anonymous ego entries
-CREATE TABLE IF NOT EXISTS waffolympics_ego_entries (
+CREATE TABLE IF NOT EXISTS camp_games_ego_entries (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   year INTEGER NOT NULL DEFAULT EXTRACT(YEAR FROM NOW()),
   content TEXT NOT NULL,  -- The ego text to burn
@@ -280,12 +280,12 @@ CREATE TABLE IF NOT EXISTS waffolympics_ego_entries (
 );
 
 -- RLS for ego entries
-ALTER TABLE waffolympics_ego_entries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE camp_games_ego_entries ENABLE ROW LEVEL SECURITY;
 
 -- Members can submit entries
-DROP POLICY IF EXISTS "Members can submit ego entries" ON waffolympics_ego_entries;
+DROP POLICY IF EXISTS "Members can submit ego entries" ON camp_games_ego_entries;
 CREATE POLICY "Members can submit ego entries"
-  ON waffolympics_ego_entries
+  ON camp_games_ego_entries
   FOR INSERT
   TO authenticated
   WITH CHECK (
@@ -297,9 +297,9 @@ CREATE POLICY "Members can submit ego entries"
   );
 
 -- Only admins can view entries (for printing)
-DROP POLICY IF EXISTS "Admins can view ego entries" ON waffolympics_ego_entries;
+DROP POLICY IF EXISTS "Admins can view ego entries" ON camp_games_ego_entries;
 CREATE POLICY "Admins can view ego entries"
-  ON waffolympics_ego_entries
+  ON camp_games_ego_entries
   FOR SELECT
   TO authenticated
   USING (
@@ -311,9 +311,9 @@ CREATE POLICY "Admins can view ego entries"
   );
 
 -- Admins can delete entries (after printing)
-DROP POLICY IF EXISTS "Admins can delete ego entries" ON waffolympics_ego_entries;
+DROP POLICY IF EXISTS "Admins can delete ego entries" ON camp_games_ego_entries;
 CREATE POLICY "Admins can delete ego entries"
-  ON waffolympics_ego_entries
+  ON camp_games_ego_entries
   FOR DELETE
   TO authenticated
   USING (
@@ -324,9 +324,9 @@ CREATE POLICY "Admins can delete ego entries"
     )
   );
 
-CREATE INDEX IF NOT EXISTS idx_ego_entries_year ON waffolympics_ego_entries(year);
+CREATE INDEX IF NOT EXISTS idx_camp_games_ego_entries_year ON camp_games_ego_entries(year);
 
-COMMENT ON TABLE waffolympics_ego_entries IS 'Anonymous ego entries for L''eggo My Ego ceremony - printed and burned at temple';
+COMMENT ON TABLE camp_games_ego_entries IS 'Anonymous ego entries for camp ceremony - printed and burned at temple';
 
 -- ============================================================================
 -- 7. BIKE POLISH: Ownership type for personal storage vs rental fleet

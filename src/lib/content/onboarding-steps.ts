@@ -69,7 +69,7 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
   },
   {
     id: "read_meownual",
-    title: "Read the Meownual",
+    title: "Read the camp manual",
     description: "Our operations guide — everything you need to know about how camp runs.",
     tier: "optional",
     trackable: false,
@@ -80,7 +80,7 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
   {
     id: "follow_instagram",
     title: "Follow Us on Instagram",
-    description: "Stay connected with @wafflesandhouse for updates and camp vibes.",
+    description: "Stay connected for updates and camp vibes.",
     tier: "optional",
     trackable: false,
     urlFromSettings: "instagram_url",

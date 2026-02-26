@@ -10,8 +10,8 @@ import { getSupabasePublishableKey, getSupabaseServiceRoleKey, getSupabaseUrl } 
 const supabaseUrl = getSupabaseUrl();
 const supabaseAnonKey = getSupabasePublishableKey();
 
-// Cookie domain for cross-subdomain auth (e.g., app.wafflecamp.com <-> camp-list.example.com)
-const cookieDomain = process.env.NODE_ENV === "production" ? ".wafflecamp.com" : undefined;
+// Cookie domain for cross-subdomain auth. Set COOKIE_DOMAIN (e.g. ".example.com") when needed.
+const cookieDomain = process.env.COOKIE_DOMAIN ?? undefined;
 
 // SameSite=None; Secure so auth works in Storyblok Visual Editor iframe (cross-origin).
 const cookieOptionsSameSite = { sameSite: "none" as const, secure: true };

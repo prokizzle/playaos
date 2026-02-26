@@ -1,14 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-
-import { loadStoryblokBridge, useStoryblokBridge } from "@storyblok/react";
 
 import type { EmailPreviewId } from "@/lib/email/preview-metadata";
-import type { EmailTemplateContent } from "@/lib/storyblok/email-content";
+import type { EmailTemplateContent } from "@/lib/sanity/email-content";
 
 import type { CmsPreviewResult } from "../../actions";
 
@@ -88,10 +85,10 @@ export function PreviewClient({ templateId, meta, preview, variables }: PreviewC
             ) : (
               <div className="rounded-lg border border-base-200 p-4">
                 <h3 className="mb-2 font-semibold text-sm">CMS Content</h3>
-                <p className="text-base-content/50 text-sm">
-                  No Storyblok story found for this template. Run the seed script to create it, or the template will use
-                  hardcoded content.
-                </p>
+              <p className="text-base-content/50 text-sm">
+                No Sanity document found for this template. Create it in Sanity Studio, or the template will use
+                hardcoded content.
+              </p>
               </div>
             )}
 
@@ -110,29 +107,19 @@ export function PreviewClient({ templateId, meta, preview, variables }: PreviewC
               </div>
             )}
 
-            {/* Storyblok link */}
+            {/* Sanity */}
             <div className="rounded-lg border border-base-200 p-4">
-              <h3 className="mb-2 font-semibold text-sm">Storyblok</h3>
+              <h3 className="mb-2 font-semibold text-sm">Sanity</h3>
               <p className="text-base-content/60 text-xs">
-                Slug: <code className="rounded bg-base-200 px-1">emails/{templateId.replace(/_/g, "-")}</code>
+                Template ID: <code className="rounded bg-base-200 px-1">{templateId}</code>
               </p>
-              {preview.storyId && (
-                <a
-                  href={`https://app.storyblok.com/#/me/spaces/${process.env.NEXT_PUBLIC_STORYBLOK_SPACE_ID ?? "290481"}/stories/0/0/${preview.storyId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-ghost btn-xs mt-2 text-primary"
-                >
-                  Edit in Storyblok &rarr;
-                </a>
-              )}
+              <p className="mt-1 text-base-content/50 text-xs">
+                Edit email templates in Sanity Studio (emailTemplate documents with matching templateId).
+              </p>
             </div>
           </div>
         )}
       </div>
-
-      {/* Storyblok bridge for live reload */}
-      {preview.storyId && <StoryblokEmailBridge storyId={preview.storyId} />}
     </div>
   );
 }
@@ -168,25 +155,4 @@ function CmsFieldsPanel({ content }: { content: EmailTemplateContent }) {
       </div>
     </div>
   );
-}
-
-function StoryblokEmailBridge({ storyId }: { storyId: number }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
-  if (!mounted) return null;
-  return <StoryblokEmailBridgeInner storyId={storyId} />;
-}
-
-function StoryblokEmailBridgeInner({ storyId }: { storyId: number }) {
-  const router = useRouter();
-  useStoryblokBridge(storyId, () => {
-    router.refresh();
-  });
-  useEffect(() => {
-    if (window.location.search.includes("_storyblok")) {
-      loadStoryblokBridge?.();
-    }
-  }, []);
-  return null;
 }

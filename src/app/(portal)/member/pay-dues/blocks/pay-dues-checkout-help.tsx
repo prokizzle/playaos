@@ -2,13 +2,13 @@
 
 import { useCallback, useState } from "react";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
+import { type SbBlokData, storyblokEditable } from "@/lib/cms-compat";
 import { Check, Copy, Info } from "lucide-react";
 
 import { RichText } from "@/components/storyblok-richtext";
 import { type DuesTierInfo, formatCurrency, GIVEBUTTER_CHECKOUT_HELP } from "@/lib/content";
-import type { PayDuesBlok } from "@/lib/storyblok/pay-dues";
-import { blokRichText } from "@/lib/storyblok/richtext";
+import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
+import { blokRichText } from "@/lib/sanity/richtext";
 
 const DEFAULT_TITLE = "Before You Pay: Understanding Your Checkout";
 const DEFAULT_STEPS = GIVEBUTTER_CHECKOUT_HELP.steps.map((s) => `<li>${s}</li>`).join("");

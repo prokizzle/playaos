@@ -37,42 +37,6 @@
     sunset;
 }
 
-/* DaisyUI custom light theme - Waffles brand colors */
-@plugin "daisyui/theme" {
-  name: "waffles-light";
-  default: true;
-  prefersdark: false;
-  color-scheme: light;
-  --color-base-100: oklch(1 0 0);
-  --color-base-200: oklch(0.985 0 0);
-  --color-base-300: oklch(0.967 0.001 286.375);
-  --color-base-content: oklch(0.141 0.005 285.823);
-  --color-primary: oklch(0.488 0.243 264.376);
-  --color-primary-content: oklch(0.97 0.014 254.604);
-  --color-secondary: oklch(0.967 0.001 286.375);
-  --color-secondary-content: oklch(0.21 0.006 285.885);
-  --color-accent: oklch(0.967 0.001 286.375);
-  --color-accent-content: oklch(0.21 0.006 285.885);
-  --color-neutral: oklch(0.274 0.006 286.033);
-  --color-neutral-content: oklch(0.985 0 0);
-  --color-info: oklch(0.623 0.214 259.815);
-  --color-info-content: oklch(0.97 0.014 254.604);
-  --color-success: oklch(0.65 0.25 140);
-  --color-success-content: oklch(0.98 0.01 140);
-  --color-warning: oklch(0.8 0.25 80);
-  --color-warning-content: oklch(0.2 0.05 80);
-  --color-error: oklch(0.577 0.245 27.325);
-  --color-error-content: oklch(0.98 0.01 30);
-  --radius-selector: 0.5rem;
-  --radius-field: 0.5rem;
-  --radius-box: 0.625rem;
-  --size-selector: 0.25rem;
-  --size-field: 0.25rem;
-  --border: 1px;
-  --depth: 1;
-  --noise: 0;
-}
-
 :root {
   /* fonts */
   --font-sans: var(--font-inter);

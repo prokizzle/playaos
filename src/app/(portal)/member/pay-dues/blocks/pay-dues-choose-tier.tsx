@@ -1,12 +1,10 @@
 "use client";
 
-import { type SbBlokData, storyblokEditable } from "@storyblok/react";
-
 import { DuesTierSelector } from "@/components/payments/dues-tier-selector";
 import { RichText } from "@/components/storyblok-richtext";
 import type { DuesTier } from "@/lib/content";
-import { getTierLabelsFromBlok, type PayDuesBlok } from "@/lib/storyblok/pay-dues";
-import { blokRichText } from "@/lib/storyblok/richtext";
+import { getTierLabelsFromBlok, type PayDuesBlok } from "@/lib/sanity/pay-dues";
+import { blokRichText } from "@/lib/sanity/richtext";
 
 import type { PayDuesBlocksAppData } from "./pay-dues-blocks-data";
 
@@ -32,7 +30,7 @@ export function PayDuesChooseTier({ blok, appData, selectedTier, onTierChange, i
   const tierLabels = getTierLabelsFromBlok(blok);
 
   return (
-    <div {...storyblokEditable(blok as SbBlokData)}>
+    <div>
       <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">{chooseTierTitle}</h2>
@@ -44,6 +42,7 @@ export function PayDuesChooseTier({ blok, appData, selectedTier, onTierChange, i
               disabled={isPending}
               minTier={appData.minTier}
               minTierReason={minTierReason}
+              tiers={appData.tiers}
               tierLabels={Object.keys(tierLabels).length > 0 ? tierLabels : undefined}
             />
             {isPending && (

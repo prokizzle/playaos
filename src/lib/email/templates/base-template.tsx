@@ -1,8 +1,8 @@
 import { Body, Container, Head, Html, Img, Link, Preview, Section, Text } from "@react-email/components";
 import sanitizeHtml from "sanitize-html";
 
-import type { EmailBaseContent } from "@/lib/storyblok/email-content";
-import { EMAIL_BASE_DEFAULTS } from "@/lib/storyblok/email-content";
+import type { EmailBaseContent } from "@/lib/sanity/email-content";
+import { getEmailBaseDefaults } from "@/lib/sanity/email-content";
 
 interface BaseTemplateProps {
   preview: string;
@@ -12,7 +12,7 @@ interface BaseTemplateProps {
 }
 
 export function BaseTemplate({ preview, children, baseContent }: BaseTemplateProps) {
-  const base = baseContent ?? EMAIL_BASE_DEFAULTS;
+  const base = baseContent ?? getEmailBaseDefaults();
 
   return (
     <Html>

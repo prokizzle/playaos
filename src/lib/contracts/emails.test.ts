@@ -10,13 +10,14 @@ import {
   PAYMENT_EMAIL_TYPES,
   requireEmailType,
   SHIFT_EMAIL_TYPES,
+  TRANSACTIONAL_EMAIL_TYPES,
 } from "./emails";
 
 describe("emails contract", () => {
   describe("constants", () => {
     it("exports default from address and name", () => {
-      expect(DEFAULT_EMAIL_FROM).toBe("noreply@wafflecamp.com");
-      expect(DEFAULT_EMAIL_FROM_NAME).toBe("Waffles & House");
+      expect(DEFAULT_EMAIL_FROM).toBe("noreply@example.com");
+      expect(DEFAULT_EMAIL_FROM_NAME).toBe("Camp");
     });
 
     it("includes all expected email types", () => {
@@ -26,6 +27,15 @@ describe("emails contract", () => {
       expect(EMAIL_TYPES).toContain("payment_confirmation");
       expect(EMAIL_TYPES).toContain("shift_assignment_notification");
       expect(EMAIL_TYPES).toContain("kitchen_briefing");
+    });
+
+    it("TRANSACTIONAL_EMAIL_TYPES only includes types sent by the app", () => {
+      expect(TRANSACTIONAL_EMAIL_TYPES).toContain("application_received");
+      expect(TRANSACTIONAL_EMAIL_TYPES).toContain("payment_confirmation");
+      expect(TRANSACTIONAL_EMAIL_TYPES).toContain("donation_thanks");
+      expect(TRANSACTIONAL_EMAIL_TYPES).not.toContain("broadcast");
+      expect(TRANSACTIONAL_EMAIL_TYPES).not.toContain("payment_reminder");
+      expect(TRANSACTIONAL_EMAIL_TYPES).not.toContain("kitchen_briefing");
     });
   });
 

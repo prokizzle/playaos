@@ -49,7 +49,7 @@ export default function ForgotPasswordPage() {
         <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
           <div className="space-y-6 bg-white px-6 py-8">
             <div className="flex flex-col items-center gap-4">
-              <Image src="/icon-512.webp" alt="Waffles & House logo" width={48} height={48} className="rounded-xl" />
+              <Image src="/icon-512.webp" alt="Camp logo" width={48} height={48} className="rounded-xl" />
               <h1 className="font-semibold text-2xl tracking-tight">Reset your password</h1>
               <p className="text-center text-base-content/60 text-sm">
                 Enter your email and we&apos;ll send you a link to reset your password.

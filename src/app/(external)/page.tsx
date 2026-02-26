@@ -4,15 +4,21 @@ import { redirect } from "next/navigation";
 
 import type { Metadata } from "next";
 
-import { getLandingStory, LANDING_DEFAULTS } from "@/lib/storyblok/landing";
+import { getCampFeatures } from "@/config/camp";
+import { getLandingDefaults, getLandingStory } from "@/lib/sanity/landing";
 import { createClient } from "@/lib/supabase/server";
 
 import { LandingSections } from "./blocks";
 
+function getLandingDescription(): string {
+  return getCampFeatures().offersMeals
+    ? "Join our participatory theme camp at Burning Man — community, meals, and shared resources."
+    : "Join our participatory theme camp at Burning Man — community and shared resources.";
+}
+
 export const metadata: Metadata = {
-  title: "Waffles & House | Burning Man Theme Camp",
-  description:
-    "Join Waffles & House, a participatory theme camp at Burning Man serving unlimited waffles, house music, and community.",
+  title: "Camp | Burning Man Theme Camp",
+  description: getLandingDescription(),
 };
 
 export default async function Home({
@@ -21,26 +27,26 @@ export default async function Home({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const isDraft = "_storyblok" in params || params.draft === "true";
-  const storyblokVersion = isDraft ? ("draft" as const) : ("published" as const);
+  const isDraft = params.draft === "true";
+  const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const [supabase, landingStory] = await Promise.all([createClient(), getLandingStory(storyblokVersion)]);
+  const [supabase, landingStory] = await Promise.all([createClient(), getLandingStory(version)]);
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
   const sections = landingStory?.content.sections;
 
-  // Show landing page for unauthenticated users (or Storyblok preview)
-  if (!user || "_storyblok" in params) {
+  // Show landing page for unauthenticated users (or Sanity draft preview)
+  if (!user || isDraft) {
     return (
       <div data-theme="cyberpunk" className="flex min-h-screen flex-col items-center bg-base-100 px-4 py-8">
         {/* Logo */}
         <div className="mb-8">
-          <Image src="/wafflecamp.webp" alt="Waffles & House" width={200} height={200} className="rounded-2xl" />
+          <Image src="/icon.webp" alt="Camp logo" width={200} height={200} className="rounded-2xl" />
         </div>
 
-        <div className="w-full max-w-md sm:max-w-lg" data-theme-preset="waffles">
+        <div className="w-full max-w-md sm:max-w-lg">
           <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
             <div className="space-y-6 bg-white px-4 py-6 sm:px-6 sm:py-8">
               {sections && sections.length > 0 ? <LandingSections sections={sections} /> : <LandingPageFallback />}
@@ -83,7 +89,7 @@ export default async function Home({
 }
 
 function LandingPageFallback() {
-  const d = LANDING_DEFAULTS.hero;
+  const d = getLandingDefaults().hero;
 
   return (
     <>
@@ -98,7 +104,7 @@ function LandingPageFallback() {
         <div className="relative h-48 w-full">
           <Image
             src="/camp-photo.webp"
-            alt="Waffles & House camp serving waffles at Burning Man"
+            alt="Camp at Burning Man"
             fill
             className="object-cover"
             priority

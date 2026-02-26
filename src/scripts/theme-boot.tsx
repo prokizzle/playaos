@@ -12,7 +12,6 @@ import { PREFERENCE_DEFAULTS, PREFERENCE_PERSISTENCE } from "@/lib/preferences/p
 
 export function ThemeBootScript() {
   const persistence = JSON.stringify({
-    theme_preset: PREFERENCE_PERSISTENCE.theme_preset,
     font: PREFERENCE_PERSISTENCE.font,
     content_layout: PREFERENCE_PERSISTENCE.content_layout,
     navbar_style: PREFERENCE_PERSISTENCE.navbar_style,
@@ -21,7 +20,6 @@ export function ThemeBootScript() {
   });
 
   const defaults = JSON.stringify({
-    theme_preset: PREFERENCE_DEFAULTS.theme_preset,
     font: PREFERENCE_DEFAULTS.font,
     content_layout: PREFERENCE_DEFAULTS.content_layout,
     navbar_style: PREFERENCE_DEFAULTS.navbar_style,
@@ -70,14 +68,12 @@ export function ThemeBootScript() {
           return value;
         }
 
-        var rawPreset = readPreference("theme_preset", DEFAULTS.theme_preset);
         var rawFont = readPreference("font", DEFAULTS.font);
         var rawContentLayout = readPreference("content_layout", DEFAULTS.content_layout);
         var rawNavbarStyle = readPreference("navbar_style", DEFAULTS.navbar_style);
         var rawSidebarVariant = readPreference("sidebar_variant", DEFAULTS.sidebar_variant);
         var rawSidebarCollapsible = readPreference("sidebar_collapsible", DEFAULTS.sidebar_collapsible);
 
-        var preset = rawPreset || DEFAULTS.theme_preset;
         var font = rawFont || DEFAULTS.font;
         var contentLayout = rawContentLayout || DEFAULTS.content_layout;
         var navbarStyle = rawNavbarStyle || DEFAULTS.navbar_style;
@@ -90,8 +86,8 @@ export function ThemeBootScript() {
           savedTheme = window.localStorage.getItem("theme");
         } catch (e) {}
 
-        // Apply DaisyUI theme from localStorage or default to waffles-light
-        var daisyTheme = savedTheme || "waffles-light";
+        // Apply DaisyUI theme from localStorage or default to light
+        var daisyTheme = savedTheme || "light";
         root.setAttribute("data-theme", daisyTheme);
 
         // Determine if it's a dark theme
@@ -105,7 +101,6 @@ export function ThemeBootScript() {
           root.classList.remove("dark");
           root.setAttribute("data-theme-mode", "light");
         }
-        root.setAttribute("data-theme-preset", preset);
         root.setAttribute("data-font", font);
         root.setAttribute("data-content-layout", contentLayout);
         root.setAttribute("data-navbar-style", navbarStyle);

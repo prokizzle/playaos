@@ -81,10 +81,10 @@ test.describe("Admin Email Broadcast @admin", () => {
     await searchInput.fill("admin");
 
     // Wait for search results to appear
-    await expect(main.getByText("admin@waffles.local").first()).toBeVisible({ timeout: 10_000 });
+    await expect(main.getByText("admin@camp.local").first()).toBeVisible({ timeout: 10_000 });
 
     // Click to select the member
-    await main.getByText("admin@waffles.local").first().click();
+    await main.getByText("admin@camp.local").first().click();
 
     // Should show "Selected (1)" section
     await expect(main.getByText("Selected (1)")).toBeVisible();

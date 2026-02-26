@@ -63,7 +63,7 @@ export function Step5About({ form, errors }: Step5AboutProps) {
 
       {/* What you'll bring */}
       <fieldset className="fieldset">
-        <legend className="fieldset-legend text-base-content">What will you bring to Waffles & House?</legend>
+        <legend className="fieldset-legend text-base-content">What will you bring to the camp?</legend>
         <p className="mb-2 text-base-content/60 text-sm">Skills, energy, ideas—whatever makes you you.</p>
         <textarea
           className={`textarea textarea-bordered w-full border-base-300 ${errors.about_yourself ? "textarea-error" : ""}`}

@@ -68,7 +68,7 @@ export async function createDocumensoTemplate(
   await documenso.templates.recipients.create({
     templateId: template.id,
     recipient: {
-      email: "signer@placeholder.wafflecamp.com",
+      email: "signer@placeholder.example.com",
       name: "Member",
       role: "SIGNER",
     },

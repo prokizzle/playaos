@@ -20,7 +20,7 @@ vi.mock("@/lib/storyblok/email-content", () => ({
   fetchEmailBaseContent: vi.fn(() =>
     Promise.resolve({
       logoImage: "",
-      logoText: "Waffles & House",
+      logoText: "Camp",
       footerText: "",
       footerUrl: "",
       footerUrlText: "",

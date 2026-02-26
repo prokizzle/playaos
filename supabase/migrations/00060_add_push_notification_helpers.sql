@@ -84,16 +84,16 @@ BEGIN
     CASE NEW.status
       WHEN 'approved' THEN
         v_title := 'Application Approved!';
-        v_body := 'Congratulations! Your Waffle Camp application has been approved.';
+        v_body := 'Congratulations! Your camp application has been approved.';
       WHEN 'rejected' THEN
         v_title := 'Application Update';
-        v_body := 'Your Waffle Camp application status has been updated.';
+        v_body := 'Your camp application status has been updated.';
       WHEN 'interview_scheduled' THEN
         v_title := 'Interview Scheduled';
-        v_body := 'Your Waffle Camp interview has been scheduled.';
+        v_body := 'Your camp interview has been scheduled.';
       WHEN 'waitlisted' THEN
         v_title := 'Application Update';
-        v_body := 'You have been added to the Waffle Camp waitlist.';
+        v_body := 'You have been added to the camp waitlist.';
       ELSE
         RETURN NEW;
     END CASE;

@@ -9,7 +9,7 @@ CREATE TABLE shift_types (
 
 -- Seed default shift types
 INSERT INTO shift_types (name, description, duration_hours) VALUES
-  ('Waffle/Bartending', 'Public-facing waffle and bar service', 3),
+  ('Kitchen/Bar', 'Public-facing kitchen and bar service', 3),
   ('Cook', 'Meal preparation', 4),
   ('Clean/Serve', 'Post-meal cleanup and serving', 3),
   ('Camp Shift', 'General camp duties', 2);

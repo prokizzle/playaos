@@ -54,10 +54,10 @@ CREATE POLICY "Admins can insert camp settings"
 -- Seed initial camp settings
 INSERT INTO camp_settings (key, value, description) VALUES
   ('whatsapp_invite_url', 'https://chat.whatsapp.com/LLUpDKeQNQu47hR3THxTXJ', 'WhatsApp community invite link'),
-  ('meownual_url', 'https://docs.google.com/document/d/placeholder', 'Link to the Waffles & House Operations Meownual'),
-  ('bike_rental_url', 'https://wafflecamp.com/bikes', 'W&H Hub bicycle rental page'),
-  ('instagram_url', 'https://instagram.com/wafflesandhouse', 'Camp Instagram profile'),
-  ('scholarship_email', 'treasurer@example.org', 'Email for scholarship inquiries')
+  ('meownual_url', 'https://docs.google.com/document/d/placeholder', 'Link to the camp operations manual'),
+  ('bike_rental_url', 'https://example.com/bikes', 'Camp bicycle rental page'),
+  ('instagram_url', 'https://instagram.com/example', 'Camp Instagram profile'),
+  ('scholarship_email', 'scholarship@example.com', 'Email for scholarship inquiries')
 ON CONFLICT (key) DO NOTHING;
 
 -- Add comment for documentation

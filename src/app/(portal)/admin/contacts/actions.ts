@@ -12,7 +12,7 @@ import {
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
-const CONTACT_GROUP_NAME = "Waffles & House Members";
+const CONTACT_GROUP_NAME = "Camp Members";
 
 export interface SyncPreviewMember {
   id: string;

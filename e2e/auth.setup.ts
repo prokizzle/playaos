@@ -15,7 +15,7 @@ const TEST_USER_PASSWORD = "test-password-e2e-123!";
  * 3. Injects the session into browser cookies (how Supabase SSR stores auth)
  */
 setup("authenticate", async ({ page, context, request }) => {
-  const testEmail = process.env.TEST_USER_EMAIL || "e2e-test@waffles.local";
+  const testEmail = process.env.TEST_USER_EMAIL || "e2e-test@camp.local";
   const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321";
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
   const serviceRoleKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;

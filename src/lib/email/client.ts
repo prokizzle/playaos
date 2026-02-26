@@ -1,13 +1,17 @@
 import type { EmailType } from "@/lib/contracts/emails";
-import { DEFAULT_EMAIL_FROM, DEFAULT_EMAIL_FROM_NAME } from "@/lib/contracts/emails";
+import { getDefaultEmailFrom, getDefaultEmailFromName } from "@/lib/contracts/emails";
 import { logError, logInfo } from "@/lib/errors/logger";
 import { createClient } from "@/lib/supabase/server";
 
 import { enqueueResend, getResend } from "./resend-client";
 import { getTemplateOverride } from "./template-overrides";
 
-const FROM_EMAIL = process.env.EMAIL_FROM || DEFAULT_EMAIL_FROM;
-const FROM_NAME = process.env.EMAIL_FROM_NAME || DEFAULT_EMAIL_FROM_NAME;
+function getFromEmail() {
+  return process.env.EMAIL_FROM || getDefaultEmailFrom();
+}
+function getFromName() {
+  return process.env.EMAIL_FROM_NAME || getDefaultEmailFromName();
+}
 
 export interface EmailAttachment {
   content: string | Buffer;
@@ -57,7 +61,7 @@ export async function sendEmail({
     const { data, error } = await enqueueResend(() =>
       useTemplate
         ? resend.emails.send({
-            from: `${FROM_NAME} <${FROM_EMAIL}>`,
+            from: `${getFromName()} <${getFromEmail()}>`,
             to,
             subject,
             template: {
@@ -67,7 +71,7 @@ export async function sendEmail({
             ...(replyTo && { reply_to: replyTo }),
           })
         : resend.emails.send({
-            from: `${FROM_NAME} <${FROM_EMAIL}>`,
+            from: `${getFromName()} <${getFromEmail()}>`,
             to,
             subject,
             react,
@@ -94,7 +98,7 @@ export async function sendEmail({
 
     return { success: true, id: data?.id };
   } catch (error) {
-    logError(error, { action: "sendEmail", extra: { emailType, to, subject, memberId, fromEmail: FROM_EMAIL } });
+    logError(error, { action: "sendEmail", extra: { emailType, to, subject, memberId, fromEmail: getFromEmail() } });
     return {
       success: false,
       error: error instanceof Error ? error.message : "Unknown error",

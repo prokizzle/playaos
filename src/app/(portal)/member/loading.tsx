@@ -5,7 +5,7 @@ export default function MemberLoading() {
     <div className="flex min-h-[80vh] flex-col items-center justify-center gap-8 p-8">
       <div className="relative">
         <Image
-          src="/images/mascots/waffles-house-building.webp"
+          src="/icon.webp"
           alt=""
           width={1024}
           height={1024}
@@ -13,7 +13,7 @@ export default function MemberLoading() {
           priority
         />
         <Image
-          src="/images/mascots/disco-ball-logo.webp"
+          src="/icon.webp"
           alt=""
           width={927}
           height={888}

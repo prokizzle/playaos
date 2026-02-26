@@ -48,43 +48,14 @@ function parseJwt(accessToken: string | undefined): { sub: string | null; role: 
   }
 }
 
-/**
- * Validate Storyblok Visual Editor preview token.
- * Token is SHA-1(space_id + ":" + preview_token + ":" + timestamp).
- */
-async function isValidStoryblokPreview(params: URLSearchParams): Promise<boolean> {
-  const spaceId = params.get("_storyblok_tk[space_id]");
-  const timestamp = params.get("_storyblok_tk[timestamp]");
-  const token = params.get("_storyblok_tk[token]");
-  const previewToken =
-    process.env.STORYBLOK_PREVIEW_TOKEN ?? process.env.NEXT_PUBLIC_STORYBLOK_CONTENT_API_ACCESS_TOKEN;
-
-  if (!spaceId || !timestamp || !token || !previewToken) return false;
-
-  // Reject tokens older than 1 hour
-  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 3600) return false;
-
-  // Edge Runtime: use Web Crypto API (no Node.js crypto)
-  const data = new TextEncoder().encode(`${spaceId}:${previewToken}:${timestamp}`);
-  const hashBuffer = await crypto.subtle.digest("SHA-1", data);
-  const expected = Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-
-  return token === expected;
-}
-
-// Cookie domain for cross-subdomain auth (e.g., app.wafflecamp.com <-> camp-list.example.com)
-const cookieDomain = process.env.NODE_ENV === "production" ? ".wafflecamp.com" : undefined;
-
-// SameSite=None; Secure needed for Storyblok Visual Editor iframe (cross-origin).
-// Only applied when Storyblok preview params are present to avoid weakening CSRF protection.
-const SAMESITE_NONE = { sameSite: "none" as const, secure: true } as const;
+// Cookie domain for cross-subdomain auth. Set COOKIE_DOMAIN (e.g. ".example.com") when needed.
+const cookieDomain = process.env.COOKIE_DOMAIN ?? undefined;
 
 export async function updateSession(request: NextRequest) {
-  // Strip x-storyblok-preview header to prevent client spoofing.
-  // Only middleware should set this header after cryptographic validation.
-  request.headers.delete("x-storyblok-preview");
+  // Sanity draft preview: allow minimal shell in member layout when ?_sanity_c is present
+  if (request.nextUrl.searchParams.has("_sanity_c")) {
+    request.headers.set("x-sanity-preview", "1");
+  }
 
   let supabaseResponse = NextResponse.next({
     request,
@@ -102,8 +73,6 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  const isStoryblokRequest = request.nextUrl.searchParams.has("_storyblok");
-
   const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
     cookies: {
       getAll() {
@@ -120,7 +89,6 @@ export async function updateSession(request: NextRequest) {
           supabaseResponse.cookies.set(name, value, {
             ...options,
             domain: cookieDomain,
-            ...(isStoryblokRequest ? SAMESITE_NONE : {}),
           });
         }
       },
@@ -128,24 +96,6 @@ export async function updateSession(request: NextRequest) {
   });
 
   const pathname = request.nextUrl.pathname;
-
-  // Storyblok Visual Editor: map story path to app route (story slug pay-dues-page -> /member/pay-dues)
-  if (
-    request.nextUrl.searchParams.has("_storyblok") &&
-    (pathname === "/pay-dues-page" || pathname === "/member-pay-dues")
-  ) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/member/pay-dues";
-    return NextResponse.redirect(url);
-  }
-
-  // Storyblok Visual Editor preview: browsers block third-party cookies in
-  // cross-origin iframes regardless of SameSite settings, so auth cannot work.
-  // Validate the preview token, then skip auth and set a header for layouts/pages.
-  if (request.nextUrl.searchParams.has("_storyblok") && (await isValidStoryblokPreview(request.nextUrl.searchParams))) {
-    request.headers.set("x-storyblok-preview", "1");
-    return NextResponse.next({ request });
-  }
 
   // Public routes that don't require auth
   const publicRoutes = [
@@ -186,7 +136,6 @@ export async function updateSession(request: NextRequest) {
           maxAge: 0,
           domain: cookieDomain,
           path: "/",
-          ...(isStoryblokRequest ? SAMESITE_NONE : {}),
         });
       }
     }

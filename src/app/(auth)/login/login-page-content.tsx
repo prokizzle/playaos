@@ -17,7 +17,8 @@ import {
   REDIRECT_QUERY_PARAM,
 } from "@/lib/contracts/login-redirect";
 import { logError, logWarning } from "@/lib/errors/logger";
-import type { LoginContent } from "@/lib/storyblok/login";
+import type { AuthSignInSettings } from "@/lib/settings/auth-sign-in";
+import type { LoginContent } from "@/lib/sanity/login";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +47,7 @@ function BrandPanel({ content }: { content: LoginContent }) {
     <div className="flex flex-col items-center justify-center p-8 text-center lg:p-12">
       <div className="space-y-6">
         <div className="flex flex-col items-center gap-4">
-          <Image src="/icon-512.webp" alt="Waffles & House logo" width={80} height={80} className="rounded-xl" />
+          <Image src="/icon-512.webp" alt="Camp logo" width={80} height={80} className="rounded-xl" />
           <span className="font-bold text-4xl tracking-tight">{content.brand_title}</span>
         </div>
         <div className="space-y-2">
@@ -95,9 +96,10 @@ const THEMES = [
 
 interface LoginPageContentProps {
   content: LoginContent;
+  authSignIn: AuthSignInSettings;
 }
 
-export function LoginPageContent({ content }: LoginPageContentProps) {
+export function LoginPageContent({ content, authSignIn }: LoginPageContentProps) {
   const [error, setError] = useState<string | null>(null);
   const [emailMode, setEmailMode] = useState<EmailMode>("magic-link");
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -251,42 +253,48 @@ export function LoginPageContent({ content }: LoginPageContentProps) {
               </div>
 
               <div className="space-y-4">
-                {/* Continue with Google */}
-                <button
-                  type="button"
-                  className="btn w-full gap-2 border border-base-300 bg-white text-base-content hover:bg-gray-50"
-                  onClick={handleGoogleSignIn}
-                  disabled={googleLoading}
-                >
-                  {googleLoading ? (
-                    <span className="loading loading-spinner loading-sm" />
-                  ) : (
-                    <SimpleIcon icon={siGoogle} className="size-4" />
-                  )}
-                  {content.google_button_text}
-                </button>
+                {authSignIn.googleEnabled && (
+                  <button
+                    type="button"
+                    className="btn w-full gap-2 border border-base-300 bg-white text-base-content hover:bg-gray-50"
+                    onClick={handleGoogleSignIn}
+                    disabled={googleLoading}
+                  >
+                    {googleLoading ? (
+                      <span className="loading loading-spinner loading-sm" />
+                    ) : (
+                      <SimpleIcon icon={siGoogle} className="size-4" />
+                    )}
+                    {content.google_button_text}
+                  </button>
+                )}
 
-                {/* Sign in with Apple */}
-                <button
-                  type="button"
-                  className="btn w-full gap-2 border border-base-300 bg-white text-base-content hover:bg-gray-50"
-                  onClick={handleAppleSignIn}
-                  disabled={appleLoading}
-                >
-                  {appleLoading ? (
-                    <span className="loading loading-spinner loading-sm" />
-                  ) : (
-                    <SimpleIcon icon={siApple} className="size-4" />
-                  )}
-                  {content.apple_button_text}
-                </button>
-                {content.apple_note ? (
-                  <p className="text-center text-base-content/60 text-xs">{content.apple_note}</p>
-                ) : null}
+                {authSignIn.appleEnabled && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn w-full gap-2 border border-base-300 bg-white text-base-content hover:bg-gray-50"
+                      onClick={handleAppleSignIn}
+                      disabled={appleLoading}
+                    >
+                      {appleLoading ? (
+                        <span className="loading loading-spinner loading-sm" />
+                      ) : (
+                        <SimpleIcon icon={siApple} className="size-4" />
+                      )}
+                      {content.apple_button_text}
+                    </button>
+                    {content.apple_note ? (
+                      <p className="text-center text-base-content/60 text-xs">{content.apple_note}</p>
+                    ) : null}
+                  </>
+                )}
 
-                <div className="divider text-base-content/60 text-xs uppercase before:bg-base-300 after:bg-base-300">
-                  or
-                </div>
+                {(authSignIn.googleEnabled || authSignIn.appleEnabled) && (
+                  <div className="divider text-base-content/60 text-xs uppercase before:bg-base-300 after:bg-base-300">
+                    or
+                  </div>
+                )}
 
                 {/* Email sign-in tabs */}
                 <div role="tablist" className="tabs tabs-bordered">

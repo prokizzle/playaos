@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockExchangeCodeForSession = vi.fn();
 const mockVerifyOtp = vi.fn();
 const mockGetUser = vi.fn();
+const mockSignOut = vi.fn().mockResolvedValue({ error: null });
 const mockSelectSingle = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -13,6 +14,7 @@ vi.mock("@/lib/supabase/server", () => ({
         exchangeCodeForSession: mockExchangeCodeForSession,
         verifyOtp: mockVerifyOtp,
         getUser: mockGetUser,
+        signOut: mockSignOut,
       },
       from: vi.fn(() => ({
         select: vi.fn(() => ({
@@ -29,6 +31,11 @@ vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
   logInfo: vi.fn(),
   logWarning: vi.fn(),
+}));
+
+const mockGetAuthSignInSettings = vi.fn().mockResolvedValue({ googleEnabled: true, appleEnabled: true });
+vi.mock("@/lib/settings/auth-sign-in", () => ({
+  getAuthSignInSettings: () => mockGetAuthSignInSettings(),
 }));
 
 import { logError, logWarning } from "@/lib/errors/logger";
@@ -323,6 +330,53 @@ describe("Auth Callback Route", () => {
       const response = await GET(request);
 
       expect(response.headers.get("location")).toBe("http://localhost:3000/admin/dashboard");
+    });
+  });
+
+  describe("OAuth provider disabled", () => {
+    it("redirects to login and signs out when Google is disabled", async () => {
+      mockGetAuthSignInSettings.mockResolvedValueOnce({ googleEnabled: false, appleEnabled: false });
+      mockExchangeCodeForSession.mockResolvedValueOnce({
+        data: {
+          user: {
+            id: "user-123",
+            email: "user@example.com",
+            identities: [{ provider: "google" }],
+          },
+        },
+        error: null,
+      });
+
+      const request = new Request("http://localhost:3000/auth/callback?code=valid");
+
+      const response = await GET(request);
+
+      expect(mockSignOut).toHaveBeenCalled();
+      expect(response.headers.get("location")).toBe("http://localhost:3000/login?error=auth_failed");
+    });
+
+    it("allows sign-in when provider is enabled", async () => {
+      mockGetAuthSignInSettings.mockResolvedValueOnce({ googleEnabled: true, appleEnabled: false });
+      mockExchangeCodeForSession.mockResolvedValueOnce({
+        data: {
+          user: {
+            id: "user-123",
+            email: "user@example.com",
+            identities: [{ provider: "google" }],
+          },
+        },
+        error: null,
+      });
+      mockSelectSingle.mockResolvedValueOnce({
+        data: { id: "member-1", role: "member", status: "active" },
+      });
+
+      const request = new Request("http://localhost:3000/auth/callback?code=valid");
+
+      const response = await GET(request);
+
+      expect(mockSignOut).not.toHaveBeenCalled();
+      expect(response.headers.get("location")).toBe("http://localhost:3000/member/dashboard");
     });
   });
 });

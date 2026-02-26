@@ -11,7 +11,7 @@ import {
   SIDEBAR_COLLAPSIBLE_VALUES,
   SIDEBAR_VARIANT_VALUES,
 } from "@/lib/preferences/layout";
-import { THEME_MODE_VALUES, THEME_PRESET_VALUES } from "@/lib/preferences/theme";
+import { THEME_MODE_VALUES } from "@/lib/preferences/theme";
 import { applyThemeMode, subscribeToSystemTheme } from "@/lib/preferences/theme-utils";
 
 import { createPreferencesStore, type PreferencesState } from "./preferences-store";
@@ -34,7 +34,6 @@ function readDomState(): Partial<PreferencesState> {
   return {
     themeMode: themeModeAttr ?? resolvedMode,
     resolvedThemeMode: resolvedMode,
-    themePreset: getSafeValue(root.getAttribute("data-theme-preset"), THEME_PRESET_VALUES),
     font: getSafeValue(root.getAttribute("data-font"), FONT_VALUES),
     contentLayout: getSafeValue(root.getAttribute("data-content-layout"), CONTENT_LAYOUT_VALUES),
     navbarStyle: getSafeValue(root.getAttribute("data-navbar-style"), NAVBAR_STYLE_VALUES),
@@ -46,14 +45,12 @@ function readDomState(): Partial<PreferencesState> {
 export const PreferencesStoreProvider = ({
   children,
   themeMode,
-  themePreset,
   font,
   contentLayout,
   navbarStyle,
 }: {
   children: React.ReactNode;
   themeMode: PreferencesState["themeMode"];
-  themePreset: PreferencesState["themePreset"];
   font: PreferencesState["font"];
   contentLayout: PreferencesState["contentLayout"];
   navbarStyle: PreferencesState["navbarStyle"];
@@ -61,7 +58,6 @@ export const PreferencesStoreProvider = ({
   const [store] = useState<StoreApi<PreferencesState>>(() =>
     createPreferencesStore({
       themeMode,
-      themePreset,
       font,
       contentLayout,
       navbarStyle,

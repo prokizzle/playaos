@@ -36,12 +36,12 @@ describe("login-redirect contract", () => {
 
   describe("getAuthCallbackUrl", () => {
     it("builds callback URL from origin", () => {
-      expect(getAuthCallbackUrl("https://app.wafflecamp.com")).toBe("https://app.wafflecamp.com/auth/callback");
+      expect(getAuthCallbackUrl("https://app.example.com")).toBe("https://app.example.com/auth/callback");
       expect(getAuthCallbackUrl("http://localhost:3000")).toBe("http://localhost:3000/auth/callback");
     });
 
     it("strips trailing slash from origin", () => {
-      expect(getAuthCallbackUrl("https://app.wafflecamp.com/")).toBe("https://app.wafflecamp.com/auth/callback");
+      expect(getAuthCallbackUrl("https://app.example.com/")).toBe("https://app.example.com/auth/callback");
     });
 
     it("throws when origin is empty", () => {
@@ -79,8 +79,8 @@ describe("login-redirect contract", () => {
     });
 
     it("returns decoded URL when cookie present", () => {
-      const encoded = encodeURIComponent("https://camp-list.example.com/post");
-      expect(parseRedirectCookie(`auth_redirect=${encoded}`)).toBe("https://camp-list.example.com/post");
+      const encoded = encodeURIComponent("https://app.example.com/post");
+      expect(parseRedirectCookie(`auth_redirect=${encoded}`)).toBe("https://app.example.com/post");
     });
 
     it("returns null when decode fails", () => {
@@ -94,8 +94,10 @@ describe("login-redirect contract", () => {
     });
 
     it("returns URL when from allowed origin", () => {
-      const encoded = encodeURIComponent("https://camp-list.example.com/post");
-      expect(getValidExternalRedirectUrl(`auth_redirect=${encoded}`)).toBe("https://camp-list.example.com/post");
+      process.env.NEXT_PUBLIC_APP_URL = "https://app.example.com";
+      const encoded = encodeURIComponent("https://app.example.com/post");
+      expect(getValidExternalRedirectUrl(`auth_redirect=${encoded}`)).toBe("https://app.example.com/post");
+      delete process.env.NEXT_PUBLIC_APP_URL;
     });
 
     it("returns null when URL is from disallowed origin", () => {
@@ -105,16 +107,16 @@ describe("login-redirect contract", () => {
   });
 
   describe("isAllowedExternalRedirectUrl", () => {
-    it("allows camp-list and app origins", () => {
-      expect(isAllowedExternalRedirectUrl("https://camp-list.example.com/post")).toBe(true);
-      expect(isAllowedExternalRedirectUrl("https://app.wafflecamp.com/dashboard")).toBe(true);
+    it("allows app URL and localhost when env set", () => {
+      process.env.NEXT_PUBLIC_APP_URL = "https://app.example.com";
+      expect(isAllowedExternalRedirectUrl("https://app.example.com/dashboard")).toBe(true);
       expect(isAllowedExternalRedirectUrl("http://localhost:3000/")).toBe(true);
-      expect(isAllowedExternalRedirectUrl("https://local.wafflecamp.com/")).toBe(true);
+      delete process.env.NEXT_PUBLIC_APP_URL;
     });
 
     it("rejects unknown origins", () => {
       expect(isAllowedExternalRedirectUrl("https://evil.com/path")).toBe(false);
-      expect(isAllowedExternalRedirectUrl("https://phishing.wafflecamp.com.evil.com/")).toBe(false);
+      expect(isAllowedExternalRedirectUrl("https://phishing.example.com.evil.com/")).toBe(false);
     });
   });
 
@@ -134,12 +136,12 @@ describe("login-redirect contract", () => {
 
   describe("getLoginUrl", () => {
     it("builds login URL without error", () => {
-      expect(getLoginUrl("https://app.wafflecamp.com")).toBe("https://app.wafflecamp.com/login");
+      expect(getLoginUrl("https://app.example.com")).toBe("https://app.example.com/login");
     });
 
     it("builds login URL with error param", () => {
-      expect(getLoginUrl("https://app.wafflecamp.com", "auth_failed")).toBe(
-        "https://app.wafflecamp.com/login?error=auth_failed",
+      expect(getLoginUrl("https://app.example.com", "auth_failed")).toBe(
+        "https://app.example.com/login?error=auth_failed",
       );
     });
   });

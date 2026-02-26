@@ -84,7 +84,7 @@ INSERT INTO documents (name, description, document_type, deadline, year) VALUES
 --   worker 0000 = originals (backward-compatible)
 --   worker 0001 = worker 1, etc.
 --
--- Email scheme: {type}-w{worker}@waffles.local  (worker 0 has no suffix)
+-- Email scheme: {type}-w{worker}@camp.local  (worker 0 has no suffix)
 -- ============================================================================
 
 DO $$
@@ -111,10 +111,10 @@ BEGIN
     FOR u IN SELECT * FROM jsonb_array_elements(base_users) LOOP
       user_id := ('e2e00000-0000-0000-' || worker_hex || '-00000000000' || (u->>'slot'))::uuid;
       IF w = 0 THEN
-        user_email := (u->>'email_prefix') || '@waffles.local';
+        user_email := (u->>'email_prefix') || '@camp.local';
         user_name  := u->>'name';
       ELSE
-        user_email := (u->>'email_prefix') || '-w' || w || '@waffles.local';
+        user_email := (u->>'email_prefix') || '-w' || w || '@camp.local';
         user_name  := (u->>'name') || ' W' || w;
       END IF;
 
@@ -251,23 +251,23 @@ END $$;
 -- profiles with realistic data for UI screenshots and local testing.
 --
 -- UUID scheme: aaaaaaaa-bbbb-cccc-dddd-{sequential}
--- All emails use @waffles.local domain.
+-- All emails use @camp.local domain.
 
 DO $$
 DECLARE
   fake_users JSONB := '[
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000001", "email": "maya.chen@waffles.local",        "first": "Maya",     "last": "Chen",       "playa": "Sparkle Cat",     "city": "San Francisco, CA", "bio": "Fire spinner and LED artist. Third year at Waffles & House!", "transport": "personal_vehicle", "tshirt": "S",  "diet": ["vegetarian"],          "year_joined": 2024, "years": [2024, 2025]},
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000002", "email": "alex.rivera@waffles.local",      "first": "Alex",     "last": "Rivera",     "playa": "DJ Dusty",        "city": "Austin, TX",        "bio": "Music producer and sunrise DJ. Bringing the bass to the playa.", "transport": "burner_bus",        "tshirt": "L",  "diet": [],                      "year_joined": 2022, "years": [2022, 2023, 2024, 2025]},
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000003", "email": "jordan.patel@waffles.local",     "first": "Jordan",   "last": "Patel",      "playa": "Pixel",           "city": "Portland, OR",      "bio": "Software engineer by day, interactive art builder by night.", "transport": "personal_vehicle", "tshirt": "M",  "diet": ["gluten-free"],         "year_joined": 2023, "years": [2023, 2024, 2025]},
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000004", "email": "sam.okafor@waffles.local",       "first": "Sam",      "last": "Okafor",     "playa": "Chef Blaze",      "city": "Chicago, IL",       "bio": "Professional chef. I keep the camp fed and happy!", "transport": "rv",               "tshirt": "XL", "diet": [],                      "year_joined": 2021, "years": [2021, 2022, 2023, 2024, 2025]},
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000005", "email": "luna.martinez@waffles.local",    "first": "Luna",     "last": "Martinez",   "playa": "Moon Beam",       "city": "Denver, CO",        "bio": "Yoga instructor and sound healer. Namaste, dusty humans.", "transport": "burner_air",       "tshirt": "S",  "diet": ["vegan"],               "year_joined": 2025, "years": [2025]},
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000006", "email": "kai.nakamura@waffles.local",     "first": "Kai",      "last": "Nakamura",   "playa": "Neon Tiger",      "city": "Seattle, WA",       "bio": "Visual artist and camp decorator. Making our space beautiful.", "transport": "personal_vehicle", "tshirt": "M",  "diet": [],                      "year_joined": 2023, "years": [2023, 2024, 2025]},
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000007", "email": "riley.thompson@waffles.local",   "first": "Riley",    "last": "Thompson",   "playa": "Wrench",          "city": "Oakland, CA",       "bio": "Build week captain. Give me a hammer and I am happy.", "transport": "personal_vehicle", "tshirt": "L",  "diet": ["dairy-free"],          "year_joined": 2020, "years": [2020, 2022, 2023, 2024, 2025]},
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000008", "email": "avery.washington@waffles.local",  "first": "Avery",    "last": "Washington", "playa": null,              "city": "New York, NY",      "bio": "First year! So excited to join the waffle family.", "transport": null,               "tshirt": null, "diet": [],                      "year_joined": 2026, "years": []},
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000009", "email": "dakota.singh@waffles.local",     "first": "Dakota",   "last": "Singh",      "playa": "Chai Wallah",     "city": "Los Angeles, CA",   "bio": "Tea service and late-night chai. Find me at the chai station.", "transport": "personal_vehicle", "tshirt": "M",  "diet": [],                      "year_joined": 2022, "years": [2022, 2023, 2024, 2025]},
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000010", "email": "morgan.dubois@waffles.local",    "first": "Morgan",   "last": "Dubois",     "playa": "Compass Rose",    "city": "Miami, FL",         "bio": "Navigator and logistics wizard. I make sure everything gets there.", "transport": "burner_air",       "tshirt": "L",  "diet": ["pescatarian"],         "year_joined": 2024, "years": [2024, 2025]},
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000011", "email": "casey.flynn@waffles.local",      "first": "Casey",    "last": "Flynn",      "playa": "Giggles",         "city": "Nashville, TN",     "bio": "Camp morale officer and professional hugger.", "transport": "burner_bus",        "tshirt": "S",  "diet": [],                      "year_joined": 2024, "years": [2024, 2025]},
-    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000012", "email": "rowan.kim@waffles.local",        "first": "Rowan",    "last": "Kim",        "playa": "Voltage",         "city": "Phoenix, AZ",       "bio": "Electrical engineer. I wire the lights and keep the power flowing.", "transport": "personal_vehicle", "tshirt": "M",  "diet": ["kosher"],              "year_joined": 2021, "years": [2021, 2023, 2024, 2025]}
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000001", "email": "maya.chen@camp.local",        "first": "Maya",     "last": "Chen",       "playa": "Sparkle Cat",     "city": "San Francisco, CA", "bio": "Fire spinner and LED artist. Third year at camp!", "transport": "personal_vehicle", "tshirt": "S",  "diet": ["vegetarian"],          "year_joined": 2024, "years": [2024, 2025]},
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000002", "email": "alex.rivera@camp.local",      "first": "Alex",     "last": "Rivera",     "playa": "DJ Dusty",        "city": "Austin, TX",        "bio": "Music producer and sunrise DJ. Bringing the bass to the playa.", "transport": "burner_bus",        "tshirt": "L",  "diet": [],                      "year_joined": 2022, "years": [2022, 2023, 2024, 2025]},
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000003", "email": "jordan.patel@camp.local",     "first": "Jordan",   "last": "Patel",      "playa": "Pixel",           "city": "Portland, OR",      "bio": "Software engineer by day, interactive art builder by night.", "transport": "personal_vehicle", "tshirt": "M",  "diet": ["gluten-free"],         "year_joined": 2023, "years": [2023, 2024, 2025]},
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000004", "email": "sam.okafor@camp.local",       "first": "Sam",      "last": "Okafor",     "playa": "Chef Blaze",      "city": "Chicago, IL",       "bio": "Professional chef. I keep the camp fed and happy!", "transport": "rv",               "tshirt": "XL", "diet": [],                      "year_joined": 2021, "years": [2021, 2022, 2023, 2024, 2025]},
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000005", "email": "luna.martinez@camp.local",    "first": "Luna",     "last": "Martinez",   "playa": "Moon Beam",       "city": "Denver, CO",        "bio": "Yoga instructor and sound healer. Namaste, dusty humans.", "transport": "burner_air",       "tshirt": "S",  "diet": ["vegan"],               "year_joined": 2025, "years": [2025]},
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000006", "email": "kai.nakamura@camp.local",     "first": "Kai",      "last": "Nakamura",   "playa": "Neon Tiger",      "city": "Seattle, WA",       "bio": "Visual artist and camp decorator. Making our space beautiful.", "transport": "personal_vehicle", "tshirt": "M",  "diet": [],                      "year_joined": 2023, "years": [2023, 2024, 2025]},
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000007", "email": "riley.thompson@camp.local",   "first": "Riley",    "last": "Thompson",   "playa": "Wrench",          "city": "Oakland, CA",       "bio": "Build week captain. Give me a hammer and I am happy.", "transport": "personal_vehicle", "tshirt": "L",  "diet": ["dairy-free"],          "year_joined": 2020, "years": [2020, 2022, 2023, 2024, 2025]},
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000008", "email": "avery.washington@camp.local",  "first": "Avery",    "last": "Washington", "playa": null,              "city": "New York, NY",      "bio": "First year! So excited to join the camp family.", "transport": null,               "tshirt": null, "diet": [],                      "year_joined": 2026, "years": []},
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000009", "email": "dakota.singh@camp.local",     "first": "Dakota",   "last": "Singh",      "playa": "Chai Wallah",     "city": "Los Angeles, CA",   "bio": "Tea service and late-night chai. Find me at the chai station.", "transport": "personal_vehicle", "tshirt": "M",  "diet": [],                      "year_joined": 2022, "years": [2022, 2023, 2024, 2025]},
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000010", "email": "morgan.dubois@camp.local",    "first": "Morgan",   "last": "Dubois",     "playa": "Compass Rose",    "city": "Miami, FL",         "bio": "Navigator and logistics wizard. I make sure everything gets there.", "transport": "burner_air",       "tshirt": "L",  "diet": ["pescatarian"],         "year_joined": 2024, "years": [2024, 2025]},
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000011", "email": "casey.flynn@camp.local",      "first": "Casey",    "last": "Flynn",      "playa": "Giggles",         "city": "Nashville, TN",     "bio": "Camp morale officer and professional hugger.", "transport": "burner_bus",        "tshirt": "S",  "diet": [],                      "year_joined": 2024, "years": [2024, 2025]},
+    {"id": "aaaaaaaa-bbbb-cccc-dddd-000000000012", "email": "rowan.kim@camp.local",        "first": "Rowan",    "last": "Kim",        "playa": "Voltage",         "city": "Phoenix, AZ",       "bio": "Electrical engineer. I wire the lights and keep the power flowing.", "transport": "personal_vehicle", "tshirt": "M",  "diet": ["kosher"],              "year_joined": 2021, "years": [2021, 2023, 2024, 2025]}
   ]';
   u JSONB;
   u_id UUID;

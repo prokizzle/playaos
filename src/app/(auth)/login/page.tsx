@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
-import { getLoginStory, resolveLoginContent } from "@/lib/storyblok/login";
+import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
+import { getLoginStory, resolveLoginContent } from "@/lib/sanity/login";
 
 import { LoginPageContent } from "./login-page-content";
 
@@ -10,10 +11,13 @@ export default async function LoginPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const isDraft = "_storyblok" in params || params.draft === "true";
-  const storyblokVersion = isDraft ? ("draft" as const) : ("published" as const);
+  const isDraft = params.draft === "true";
+  const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const loginStory = await getLoginStory(storyblokVersion);
+  const [loginStory, authSignIn] = await Promise.all([
+    getLoginStory(version),
+    getAuthSignInSettings(),
+  ]);
   const heroBlok = loginStory?.content.sections?.find((s) => s.component === "login_hero") ?? null;
   const content = resolveLoginContent(heroBlok);
 
@@ -25,7 +29,7 @@ export default async function LoginPage({
         </div>
       }
     >
-      <LoginPageContent content={content} />
+      <LoginPageContent content={content} authSignIn={authSignIn} />
     </Suspense>
   );
 }

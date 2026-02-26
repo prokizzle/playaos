@@ -1,5 +1,6 @@
 "use server";
 
+import { getCampBranding } from "@/config/camp";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import {
@@ -55,7 +56,7 @@ export async function syncMembersToGoogleContacts() {
         return { created: 0, skipped: 0, total: 0, groupName: "" };
       }
 
-      const groupName = `Waffles & House ${year}`;
+      const groupName = `${getCampBranding().name} ${year}`;
       const groupResourceName = await findOrCreateContactGroup(accessToken, groupName);
 
       let created = 0;

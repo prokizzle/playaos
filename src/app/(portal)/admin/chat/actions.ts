@@ -1,11 +1,8 @@
 "use server";
 
 import { invalidate } from "@/lib/cache";
-import { sendEmail } from "@/lib/email/client";
-import { ChatGroupInvitationEmail } from "@/lib/email/templates/chat-group-invitation";
 import { logError } from "@/lib/errors/logger";
-import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/storyblok/email-content";
+import { sendPush } from "@/lib/notifications/push";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 interface ChatGroupData {
@@ -128,44 +125,7 @@ export async function inviteMembersToChatGroup(input: InviteMembersInput) {
     return { error: insertError.message };
   }
 
-  // Send email notifications
-  if (input.sendEmail && members) {
-    const platformLabel = getPlatformLabel(chatGroup.platform);
-    for (const member of members) {
-      if (!member.email) continue;
-
-      const firstName = member.name?.split(" ")[0] || "Camper";
-      const { subject, baseContent, templateContent } = await getEmailSendProps(
-        "chat_group_invitation",
-        {
-          firstName,
-          groupName: chatGroup.name,
-          platform: chatGroup.platform,
-          platformLabel,
-          description: chatGroup.description ?? "",
-          inviteLink: chatGroup.invite_link,
-          invitedByName: inviterProfile?.name ?? "",
-        },
-        { defaultSubject: `Join ${chatGroup.name} on ${platformLabel}` },
-      );
-      await sendEmail({
-        to: member.email,
-        subject,
-        react: ChatGroupInvitationEmail({
-          firstName,
-          groupName: chatGroup.name,
-          platform: chatGroup.platform,
-          description: chatGroup.description,
-          inviteLink: chatGroup.invite_link,
-          invitedByName: inviterProfile?.name ?? undefined,
-          content: templateContent,
-          baseContent,
-        }),
-        memberId: member.id,
-        emailType: "chat_group_invitation",
-      });
-    }
-  }
+  // Chat group invitation emails are handled by a third-party service.
 
   // Send push notifications
   if (input.sendPush && members) {

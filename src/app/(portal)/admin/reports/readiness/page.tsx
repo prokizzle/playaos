@@ -122,7 +122,7 @@ function ReadinessTable({
               <th className="text-center">Dates</th>
               <th className="text-center">Shelter</th>
               <th className="text-center">WhatsApp</th>
-              <th className="text-center">Meownual</th>
+              <th className="text-center">Camp manual</th>
               <th>Outstanding Items</th>
             </tr>
           </thead>

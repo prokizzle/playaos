@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { getVerifyStory, resolveVerifyContent } from "@/lib/storyblok/verify";
+import { getVerifyStory, resolveVerifyContent } from "@/lib/sanity/verify";
 
 import VerifyForm from "./verify-form";
 
@@ -10,10 +10,10 @@ export default async function VerifyPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const isDraft = "_storyblok" in params || params.draft === "true";
-  const storyblokVersion = isDraft ? ("draft" as const) : ("published" as const);
+  const isDraft = params.draft === "true";
+  const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const verifyStory = await getVerifyStory(storyblokVersion);
+  const verifyStory = await getVerifyStory(version);
   const heroBlok = verifyStory?.content.sections?.find((s) => s.component === "verify_hero") ?? null;
   const content = resolveVerifyContent(heroBlok);
 

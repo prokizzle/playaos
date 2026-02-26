@@ -63,16 +63,16 @@ describe("syncTemplatesToResend", () => {
     expect(mockTemplatesList).toHaveBeenCalledWith({ limit: 100 });
     expect(mockTemplatesCreate).toHaveBeenCalledTimes(2);
     expect(mockTemplatesCreate).toHaveBeenCalledWith({
-      name: "[Waffles] Application Received",
+      name: "[Camp] Application Received",
       html: "<html>rendered</html>",
     });
     expect(mockTemplatesCreate).toHaveBeenCalledWith({
-      name: "[Waffles] Broadcast Message",
+      name: "[Camp] Broadcast Message",
       html: "<html>rendered</html>",
     });
     expect(results).toEqual([
-      { id: "new-1", name: "[Waffles] Application Received", previewId: "application_received", action: "created" },
-      { id: "new-2", name: "[Waffles] Broadcast Message", previewId: "broadcast", action: "created" },
+      { id: "new-1", name: "[Camp] Application Received", previewId: "application_received", action: "created" },
+      { id: "new-2", name: "[Camp] Broadcast Message", previewId: "broadcast", action: "created" },
     ]);
   });
 
@@ -80,8 +80,8 @@ describe("syncTemplatesToResend", () => {
     mockTemplatesList.mockResolvedValue({
       data: {
         data: [
-          { name: "[Waffles] Application Received", id: "existing-1" },
-          { name: "[Waffles] Broadcast Message", id: "existing-2" },
+          { name: "[Camp] Application Received", id: "existing-1" },
+          { name: "[Camp] Broadcast Message", id: "existing-2" },
         ],
       },
       error: null,
@@ -93,24 +93,24 @@ describe("syncTemplatesToResend", () => {
     expect(mockTemplatesUpdate).toHaveBeenCalledTimes(2);
     expect(mockTemplatesUpdate).toHaveBeenCalledWith("existing-1", {
       html: "<html>rendered</html>",
-      name: "[Waffles] Application Received",
+      name: "[Camp] Application Received",
     });
     expect(mockTemplatesCreate).not.toHaveBeenCalled();
     expect(results).toEqual([
       {
         id: "existing-1",
-        name: "[Waffles] Application Received",
+        name: "[Camp] Application Received",
         previewId: "application_received",
         action: "updated",
       },
-      { id: "existing-2", name: "[Waffles] Broadcast Message", previewId: "broadcast", action: "updated" },
+      { id: "existing-2", name: "[Camp] Broadcast Message", previewId: "broadcast", action: "updated" },
     ]);
   });
 
   it("handles mix of new and existing templates", async () => {
     mockTemplatesList.mockResolvedValue({
       data: {
-        data: [{ name: "[Waffles] Broadcast Message", id: "existing-b" }],
+        data: [{ name: "[Camp] Broadcast Message", id: "existing-b" }],
       },
       error: null,
     });
@@ -122,8 +122,8 @@ describe("syncTemplatesToResend", () => {
     expect(mockTemplatesCreate).toHaveBeenCalledTimes(1);
     expect(mockTemplatesUpdate).toHaveBeenCalledTimes(1);
     expect(results).toEqual([
-      { id: "new-a", name: "[Waffles] Application Received", previewId: "application_received", action: "created" },
-      { id: "existing-b", name: "[Waffles] Broadcast Message", previewId: "broadcast", action: "updated" },
+      { id: "new-a", name: "[Camp] Application Received", previewId: "application_received", action: "created" },
+      { id: "existing-b", name: "[Camp] Broadcast Message", previewId: "broadcast", action: "updated" },
     ]);
   });
 
@@ -160,7 +160,7 @@ describe("syncTemplatesToResend", () => {
 
     expect(mockTemplatesCreate).toHaveBeenCalledTimes(2);
     expect(results).toEqual([
-      { id: "new-1", name: "[Waffles] Application Received", previewId: "application_received", action: "created" },
+      { id: "new-1", name: "[Camp] Application Received", previewId: "application_received", action: "created" },
     ]);
     expect(mockLogError).toHaveBeenCalledWith(
       "No template ID returned",
@@ -170,7 +170,7 @@ describe("syncTemplatesToResend", () => {
 
   it("logs error and skips when templates.update returns an error", async () => {
     mockTemplatesList.mockResolvedValue({
-      data: { data: [{ name: "[Waffles] Application Received", id: "existing-1" }] },
+      data: { data: [{ name: "[Camp] Application Received", id: "existing-1" }] },
       error: null,
     });
     mockTemplatesUpdate.mockResolvedValue({ error: { message: "Rate limited" } });
@@ -184,7 +184,7 @@ describe("syncTemplatesToResend", () => {
     );
     // First template skipped due to update error, second created
     expect(results).toEqual([
-      { id: "new-b", name: "[Waffles] Broadcast Message", previewId: "broadcast", action: "created" },
+      { id: "new-b", name: "[Camp] Broadcast Message", previewId: "broadcast", action: "created" },
     ]);
   });
 

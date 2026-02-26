@@ -18,7 +18,7 @@ export function ThemePreviewGrid({ className }: ThemePreviewGridProps) {
     // Read initial theme from localStorage or data-theme attribute
     const stored = localStorage.getItem("theme");
     const fromAttr = document.documentElement.getAttribute("data-theme");
-    setCurrentTheme(stored ?? fromAttr ?? "waffles-light");
+    setCurrentTheme(stored ?? fromAttr ?? "light");
 
     // Listen for theme changes
     const observer = new MutationObserver((mutations) => {

@@ -150,7 +150,7 @@ export function GettingStartedChecklist({
     },
     {
       id: "read_meownual",
-      title: "Read the Meownual",
+      title: "Read the camp manual",
       description: "Our operations guide — everything you need to know.",
       actionUrl: "/member/documents",
       actionLabel: "Read",
@@ -159,7 +159,7 @@ export function GettingStartedChecklist({
     {
       id: "follow_instagram",
       title: "Follow Us on Instagram",
-      description: "Stay connected with @wafflesandhouse.",
+      description: "Stay connected with the camp.",
       actionUrl: settings.instagram_url,
       actionLabel: "Follow",
       isExternal: true,
