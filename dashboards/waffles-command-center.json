@@ -1,0 +1,221 @@
+{
+  "name": "Waffles Admin - Command Center",
+  "description": "Solo dev dashboard for Waffles Admin. Traffic, errors, lambda performance, cache efficiency, Web Vitals, and recent error logs.",
+  "owner": "235d53bb-e3a9-4217-b027-7106abb73e5b",
+  "datasets": ["vercel"],
+  "refreshTime": 60,
+  "schemaVersion": 2,
+  "timeWindowStart": "qr-now-1h",
+  "timeWindowEnd": "qr-now",
+  "charts": [
+    {
+      "id": "note-overview",
+      "name": "Overview",
+      "type": "Note",
+      "text": "## At a Glance\nKey metrics for the current time window. Error rate and latency use HTTP requests only (edge + lambda + static).",
+      "variant": "info"
+    },
+    {
+      "id": "total-requests",
+      "name": "Total Requests",
+      "type": "Statistic",
+      "colorScheme": "Blue",
+      "showChart": true,
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] in ('edge', 'lambda', 'static') | summarize _value = count()"
+      }
+    },
+    {
+      "id": "error-rate",
+      "name": "Error Rate",
+      "type": "Statistic",
+      "colorScheme": "Red",
+      "customUnits": "%",
+      "showChart": true,
+      "warningThreshold": "Above",
+      "warningThresholdValue": "5",
+      "errorThreshold": "Above",
+      "errorThresholdValue": "10",
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] in ('edge', 'lambda', 'static') and isnotnull(['request.statusCode']) | summarize total = count(), errors = countif(['request.statusCode'] >= 400) | extend _value = iff(total > 0, round(100.0 * errors / total, 2), 0.0) | project _value"
+      }
+    },
+    {
+      "id": "p95-lambda",
+      "name": "p95 Lambda Duration",
+      "type": "Statistic",
+      "colorScheme": "Purple",
+      "customUnits": "ms",
+      "showChart": true,
+      "warningThreshold": "Above",
+      "warningThresholdValue": "500",
+      "errorThreshold": "Above",
+      "errorThresholdValue": "1000",
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] == 'lambda' and isnotnull(['report.durationMs']) | summarize _value = round(percentile(['report.durationMs'], 95), 0)"
+      }
+    },
+    {
+      "id": "cache-hit-rate",
+      "name": "Cache Hit Rate",
+      "type": "Statistic",
+      "colorScheme": "Green",
+      "customUnits": "%",
+      "showChart": true,
+      "query": {
+        "apl": "['vercel'] | where isnotnull(['request.vercelCache']) and ['request.vercelCache'] != '' | summarize total = count(), hits = countif(['request.vercelCache'] == 'HIT') | extend _value = iff(total > 0, round(100.0 * hits / total, 1), 0.0) | project _value"
+      }
+    },
+    {
+      "id": "note-traffic",
+      "name": "Traffic",
+      "type": "Note",
+      "text": "## Traffic & Errors\nRequest volume and error trends over time.",
+      "variant": "info"
+    },
+    {
+      "id": "requests-over-time",
+      "name": "Requests Over Time by Source",
+      "type": "TimeSeries",
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] in ('edge', 'lambda', 'static') | summarize count() by bin_auto(_time), ['vercel.source']"
+      }
+    },
+    {
+      "id": "error-rate-ts",
+      "name": "Error Rate Over Time (%)",
+      "type": "TimeSeries",
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] in ('edge', 'lambda', 'static') and isnotnull(['request.statusCode']) | summarize total = count(), errors = countif(['request.statusCode'] >= 400) by bin_auto(_time) | extend ['error_rate_%'] = iff(total > 0, round(100.0 * errors / total, 2), 0.0) | project _time, ['error_rate_%']"
+      }
+    },
+    {
+      "id": "note-perf",
+      "name": "Performance",
+      "type": "Note",
+      "text": "## Lambda Performance\nServer-side execution time and memory usage. Helps identify cold starts and resource pressure.",
+      "variant": "info"
+    },
+    {
+      "id": "lambda-duration-ts",
+      "name": "Lambda Duration Percentiles (ms)",
+      "type": "TimeSeries",
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] == 'lambda' and isnotnull(['report.durationMs']) | summarize percentiles_array(['report.durationMs'], 50, 95, 99) by bin_auto(_time)"
+      }
+    },
+    {
+      "id": "lambda-memory-ts",
+      "name": "Lambda Memory Usage (MB)",
+      "type": "TimeSeries",
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] == 'lambda' and isnotnull(['report.maxMemoryUsedMb']) | summarize percentiles_array(['report.maxMemoryUsedMb'], 50, 95) by bin_auto(_time)"
+      }
+    },
+    {
+      "id": "note-breakdowns",
+      "name": "Breakdowns",
+      "type": "Note",
+      "text": "## Breakdowns\nWhere to look when something seems off.",
+      "variant": "info"
+    },
+    {
+      "id": "status-distribution",
+      "name": "Status Code Distribution",
+      "type": "Pie",
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] in ('edge', 'lambda', 'static') and isnotnull(['request.statusCode']) | extend status_class = case(['request.statusCode'] < 300, '2xx', ['request.statusCode'] < 400, '3xx', ['request.statusCode'] < 500, '4xx', '5xx') | summarize count() by status_class"
+      }
+    },
+    {
+      "id": "top-routes",
+      "name": "Top Routes by Traffic",
+      "type": "Table",
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] in ('edge', 'lambda', 'static') and isnotnull(['request.statusCode']) | summarize Requests = count(), Errors = countif(['request.statusCode'] >= 400), ['p95 (ms)'] = round(percentile(['report.durationMs'], 95), 0) by ['vercel.route'] | top 10 by Requests | project Route = ['vercel.route'], Requests, Errors, ['p95 (ms)']"
+      }
+    },
+    {
+      "id": "error-routes",
+      "name": "Top Error Routes",
+      "type": "Table",
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] in ('edge', 'lambda', 'static') and ['request.statusCode'] >= 400 | summarize Errors = count() by ['vercel.route'], ['request.statusCode'] | top 10 by Errors | project Route = ['vercel.route'], Status = ['request.statusCode'], Errors"
+      }
+    },
+    {
+      "id": "cache-breakdown",
+      "name": "Cache Performance",
+      "type": "Pie",
+      "query": {
+        "apl": "['vercel'] | where isnotnull(['request.vercelCache']) and ['request.vercelCache'] != '' | summarize count() by ['request.vercelCache']"
+      }
+    },
+    {
+      "id": "note-vitals",
+      "name": "Web Vitals",
+      "type": "Note",
+      "text": "## Web Vitals\nCore Web Vitals from real user measurements. LCP < 2.5s = good, FID < 100ms = good, CLS < 0.1 = good.",
+      "variant": "info"
+    },
+    {
+      "id": "web-vitals-summary",
+      "name": "Web Vitals Summary",
+      "type": "Table",
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] == 'web-vital' | summarize ['p50'] = round(percentile(todouble(['webVital.value']), 50), 1), ['p75'] = round(percentile(todouble(['webVital.value']), 75), 1), ['p95'] = round(percentile(todouble(['webVital.value']), 95), 1), Samples = count() by ['webVital.name'] | project Metric = ['webVital.name'], ['p50'], ['p75'], ['p95'], Samples"
+      }
+    },
+    {
+      "id": "lcp-over-time",
+      "name": "LCP Over Time (ms)",
+      "type": "TimeSeries",
+      "query": {
+        "apl": "['vercel'] | where ['vercel.source'] == 'web-vital' and ['webVital.name'] == 'LCP' | summarize percentiles_array(todouble(['webVital.value']), 50, 75, 95) by bin_auto(_time)"
+      }
+    },
+    {
+      "id": "note-evidence",
+      "name": "Evidence",
+      "type": "Note",
+      "text": "## Evidence\nRaw logs for debugging. Filtered to errors and warnings.",
+      "variant": "info"
+    },
+    {
+      "id": "recent-errors",
+      "name": "Recent Errors & Warnings",
+      "type": "LogStream",
+      "query": {
+        "apl": "['vercel'] | where level in ('error', 'warn') or ['request.statusCode'] >= 400 | project-keep _time, level, message, ['request.path'], ['request.statusCode'], ['request.method'], ['vercel.route'], ['vercel.source'], ['vercel.region'] | order by _time desc | take 200"
+      }
+    }
+  ],
+  "layout": [
+    { "i": "note-overview", "x": 0, "y": 0, "w": 12, "h": 1 },
+    { "i": "total-requests", "x": 0, "y": 1, "w": 3, "h": 2 },
+    { "i": "error-rate", "x": 3, "y": 1, "w": 3, "h": 2 },
+    { "i": "p95-lambda", "x": 6, "y": 1, "w": 3, "h": 2 },
+    { "i": "cache-hit-rate", "x": 9, "y": 1, "w": 3, "h": 2 },
+
+    { "i": "note-traffic", "x": 0, "y": 3, "w": 12, "h": 1 },
+    { "i": "requests-over-time", "x": 0, "y": 4, "w": 6, "h": 4 },
+    { "i": "error-rate-ts", "x": 6, "y": 4, "w": 6, "h": 4 },
+
+    { "i": "note-perf", "x": 0, "y": 8, "w": 12, "h": 1 },
+    { "i": "lambda-duration-ts", "x": 0, "y": 9, "w": 6, "h": 4 },
+    { "i": "lambda-memory-ts", "x": 6, "y": 9, "w": 6, "h": 4 },
+
+    { "i": "note-breakdowns", "x": 0, "y": 13, "w": 12, "h": 1 },
+    { "i": "status-distribution", "x": 0, "y": 14, "w": 4, "h": 4 },
+    { "i": "top-routes", "x": 4, "y": 14, "w": 8, "h": 4 },
+    { "i": "error-routes", "x": 0, "y": 18, "w": 6, "h": 4 },
+    { "i": "cache-breakdown", "x": 6, "y": 18, "w": 6, "h": 4 },
+
+    { "i": "note-vitals", "x": 0, "y": 22, "w": 12, "h": 1 },
+    { "i": "web-vitals-summary", "x": 0, "y": 23, "w": 6, "h": 4 },
+    { "i": "lcp-over-time", "x": 6, "y": 23, "w": 6, "h": 4 },
+
+    { "i": "note-evidence", "x": 0, "y": 27, "w": 12, "h": 1 },
+    { "i": "recent-errors", "x": 0, "y": 28, "w": 12, "h": 6 }
+  ]
+}

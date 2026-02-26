@@ -1,0 +1,42 @@
+name: Claude Autofix
+
+on:
+  workflow_run:
+    workflows: ["Tests"]
+    types: [completed]
+
+jobs:
+  autofix:
+    if: >
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: self-hosted
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 1
+
+      - name: Run Claude Autofix
+        id: claude-autofix
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          additional_permissions: |
+            actions: read
+          prompt: |
+            The CI "Tests" workflow has failed on this PR. Please fix the issues:
+
+            1. Run `npx biome check src/` to find lint errors. Use `npx biome check --write src/` to auto-fix what you can, then manually fix any remaining issues.
+            2. Run `pnpm run build` to find TypeScript type errors and fix them.
+            3. Commit and push your fixes to this branch.
+
+            Only fix lint and type errors — do not refactor or change any other code.

@@ -1,0 +1,285 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
+}));
+
+import { revalidatePath } from "next/cache";
+
+import { invalidate as invalidateFromIndex } from "@/lib/cache";
+
+import { invalidate } from "./invalidate";
+
+describe("invalidate", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("re-exports invalidate from index", () => {
+    invalidateFromIndex.memberProfile();
+    expect(revalidatePath).toHaveBeenCalledWith("/member/profile");
+  });
+
+  describe("member paths", () => {
+    it("memberProfile invalidates /member/profile", () => {
+      invalidate.memberProfile();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/profile");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("memberShelter invalidates /member/shelter", () => {
+      invalidate.memberShelter();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/shelter");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("memberShifts invalidates /member/shifts", () => {
+      invalidate.memberShifts();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/shifts");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("memberDocuments invalidates /member/documents", () => {
+      invalidate.memberDocuments();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/documents");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("memberBikes invalidates /member/bikes", () => {
+      invalidate.memberBikes();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/bikes");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("memberPacking invalidates /member/packing", () => {
+      invalidate.memberPacking();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/packing");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("memberSummerCamp invalidates /member/summer-camp", () => {
+      invalidate.memberSummerCamp();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/summer-camp");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("memberPayDues invalidates /member/pay-dues", () => {
+      invalidate.memberPayDues();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/pay-dues");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("memberPayRvFees invalidates /member/pay-rv-fees", () => {
+      invalidate.memberPayRvFees();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/pay-rv-fees");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("memberRideshare invalidates /member/rideshare", () => {
+      invalidate.memberRideshare();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/rideshare");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("admin paths", () => {
+    it("adminProfiles invalidates both /admin/profiles and legacy /admin/members", () => {
+      invalidate.adminProfiles();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/profiles");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/members");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
+
+    it("adminApplications invalidates /admin/applications", () => {
+      invalidate.adminApplications();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/applications");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminShelters invalidates /admin/shelters", () => {
+      invalidate.adminShelters();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/shelters");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminShifts invalidates /admin/shifts", () => {
+      invalidate.adminShifts();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/shifts");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminDocuments invalidates /admin/documents", () => {
+      invalidate.adminDocuments();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/documents");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminPayments invalidates /admin/payments", () => {
+      invalidate.adminPayments();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/payments");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminEmail invalidates both /admin/email and /admin/email/history", () => {
+      invalidate.adminEmail();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/email");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/email/history");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
+
+    it("adminChat invalidates /admin/chat", () => {
+      invalidate.adminChat();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/chat");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminScholarships invalidates /admin/scholarships", () => {
+      invalidate.adminScholarships();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/scholarships");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminVendors invalidates /admin/vendors", () => {
+      invalidate.adminVendors();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/vendors");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminCmsAccounts invalidates /admin/cms-accounts", () => {
+      invalidate.adminCmsAccounts();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/cms-accounts");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminCheckin invalidates /admin/checkin", () => {
+      invalidate.adminCheckin();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/checkin");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminCaravans invalidates /admin/caravans", () => {
+      invalidate.adminCaravans();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/caravans");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminTickets invalidates /admin/tickets", () => {
+      invalidate.adminTickets();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/tickets");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminMemberTags invalidates /admin/member-tags", () => {
+      invalidate.adminMemberTags();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/member-tags");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminWaffolympics invalidates /admin/waffolympics", () => {
+      invalidate.adminWaffolympics();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/waffolympics");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminKitchen invalidates /admin/kitchen", () => {
+      invalidate.adminKitchen();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/kitchen");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminPackingList invalidates both /admin/packing-list and /member/packing", () => {
+      invalidate.adminPackingList();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/packing-list");
+      expect(revalidatePath).toHaveBeenCalledWith("/member/packing");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
+
+    it("adminSap invalidates /admin/sap", () => {
+      invalidate.adminSap();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/sap");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminTasks invalidates /admin/tasks", () => {
+      invalidate.adminTasks();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/tasks");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminBikes invalidates /admin/bikes", () => {
+      invalidate.adminBikes();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/bikes");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminInventory invalidates /admin/inventory", () => {
+      invalidate.adminInventory();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/inventory");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminBudget invalidates /admin/budget", () => {
+      invalidate.adminBudget();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/budget");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("settings paths", () => {
+    it("settingsFees invalidates /admin/settings/fees", () => {
+      invalidate.settingsFees();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/fees");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("settingsPricing invalidates /admin/settings/pricing", () => {
+      invalidate.settingsPricing();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/pricing");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("settingsDiscounts invalidates /admin/settings/discounts", () => {
+      invalidate.settingsDiscounts();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/discounts");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("settingsDates invalidates /admin/settings/dates", () => {
+      invalidate.settingsDates();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/dates");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("settingsScheduling invalidates /admin/settings/scheduling", () => {
+      invalidate.settingsScheduling();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/scheduling");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("settingsYears invalidates /admin/settings/years", () => {
+      invalidate.settingsYears();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/years");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("settingsTeams invalidates /admin/settings/teams", () => {
+      invalidate.settingsTeams();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/teams");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("settingsGivebutterWidgets invalidates givebutter-widgets, pay-dues, and pay-rv-fees", () => {
+      invalidate.settingsGivebutterWidgets();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/givebutter-widgets");
+      expect(revalidatePath).toHaveBeenCalledWith("/member/pay-dues");
+      expect(revalidatePath).toHaveBeenCalledWith("/member/pay-rv-fees");
+      expect(revalidatePath).toHaveBeenCalledTimes(3);
+    });
+
+    it("settingsCron invalidates cron settings page", () => {
+      invalidate.settingsCron();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/cron");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+  });
+});

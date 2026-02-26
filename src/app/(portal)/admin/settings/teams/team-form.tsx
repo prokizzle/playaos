@@ -1,0 +1,77 @@
+"use client";
+
+import { useRef, useTransition } from "react";
+
+import { Plus } from "lucide-react";
+
+import { createTeam } from "./actions";
+
+interface TeamFormProps {
+  year: number;
+}
+
+export function TeamForm({ year }: TeamFormProps) {
+  const [isPending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  function handleSubmit(formData: FormData) {
+    startTransition(async () => {
+      const result = await createTeam(formData);
+      if (result.success) {
+        formRef.current?.reset();
+      }
+    });
+  }
+
+  return (
+    <form ref={formRef} action={handleSubmit} className="card bg-base-100 shadow">
+      <div className="card-body">
+        <h2 className="card-title text-base">Create Team</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <fieldset className="fieldset">
+            <label className="fieldset-legend" htmlFor="new-team-name">
+              Name
+            </label>
+            <input
+              id="new-team-name"
+              name="name"
+              className="input input-bordered w-full"
+              placeholder="e.g. Finance, Operations"
+              required
+            />
+          </fieldset>
+          <fieldset className="fieldset">
+            <label className="fieldset-legend" htmlFor="new-team-desc">
+              Description
+            </label>
+            <input
+              id="new-team-desc"
+              name="description"
+              className="input input-bordered w-full"
+              placeholder="Brief description"
+            />
+          </fieldset>
+        </div>
+        <fieldset className="fieldset">
+          <label className="fieldset-legend" htmlFor="new-team-resp">
+            Responsibilities
+          </label>
+          <textarea
+            id="new-team-resp"
+            name="responsibilities"
+            className="textarea textarea-bordered w-full"
+            placeholder="Key responsibilities for this team..."
+            rows={2}
+          />
+        </fieldset>
+        <input type="hidden" name="year" value={year} />
+        <div className="card-actions justify-end">
+          <button type="submit" className="btn btn-primary btn-sm gap-1" disabled={isPending}>
+            {isPending ? <span className="loading loading-spinner loading-xs" /> : <Plus className="h-4 w-4" />}
+            Create Team
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,14 @@
+---
+description: "API routes: Zod validation for JSON bodies, no manual checks. Use when adding or editing API route handlers."
+globs: ["**/api/**/route.ts", "**/route.ts"]
+alwaysApply: false
+---
+
+# API Routes
+
+- **All JSON request bodies must be validated with Zod** — no manual `if (!field)` checks.
+- Pattern: `const validated = schema.safeParse(body)` → `if (!validated.success) return apiError(validated.error.errors[0].message, 400)`.
+- Use `z.discriminatedUnion("action", [...])` for routes with multiple action types.
+- Webhooks validate via cryptographic signatures (not Zod).
+
+Reference: CLAUDE.md § API Routes.
