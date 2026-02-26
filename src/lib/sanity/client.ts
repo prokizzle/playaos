@@ -15,8 +15,8 @@ const token = process.env.SANITY_API_READ_TOKEN;
 /** Studio URL for Visual Editing "Edit in Sanity Studio" links. Relative path if Studio is embedded, or full URL if hosted. */
 const studioUrl = process.env.NEXT_PUBLIC_SANITY_STUDIO_URL ?? "/studio";
 
-/** Enable Content Source Maps only on Vercel preview (and local dev if you want overlay). */
-const stegaEnabled = process.env.VERCEL_ENV === "preview";
+/** Enable Content Source Maps for Vercel Visual Editing: preview deployments and local dev (toolbar + Edit Mode). */
+const stegaEnabled = process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development";
 
 const stega = {
   studioUrl,

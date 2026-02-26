@@ -11,14 +11,12 @@
 
 | Term | Definition |
 |------|-----------|
-| **Example Camp** | The camp's official name. "WaffleCamp" is the app/domain name, not the camp name. |
 | **Camp Year** | An annual instance of the camp. States: `planning` → `active` → `finalized`. |
 | **Pre-Event** | Planning phase before the camp physically begins. |
 | **Build Week** | The week before the main event when infrastructure is constructed on-site. |
 | **Burn Week** | The main event week. (Burning Man terminology.) |
 | **Strike** | Post-event teardown and cleanup. Not a labor strike — this is Burning Man terminology for dismantling the camp. |
 | **Playa** | The desert surface at Black Rock City. Used in field names like `playaName` and `onPlayaAddress`. Refers to the physical event location. |
-| **Waffolympics** | Camp-internal games/competition event with teams, events, and medals. |
 | **Summer Camp** | A separate multi-day event outside the main Burning Man camp, at a different location. Has its own RSVPs, tasks, and payment tracking. |
 
 ## People & Roles
@@ -165,4 +163,4 @@ When multiple words could describe the same thing, use the canonical term:
 
 ---
 
-*Last updated: 2026-02-22. Update this file when new domain concepts are introduced or terminology decisions are made.*
+*Last updated: 2026-02-26. Update this file when new domain concepts are introduced or terminology decisions are made.*

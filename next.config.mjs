@@ -1,4 +1,5 @@
 import { withSentryConfig } from "@sentry/nextjs";
+import createWithVercelToolbar from "@vercel/toolbar/plugins/next";
 import { withAxiom } from "next-axiom";
 
 /** @type {import('next').NextConfig} */
@@ -28,7 +29,9 @@ const nextConfig = {
   },
 };
 
-export default withSentryConfig(withAxiom(nextConfig), {
+const withVercelToolbar = createWithVercelToolbar();
+
+export default withSentryConfig(withAxiom(withVercelToolbar(nextConfig)), {
   // For all available options, see:
   // https://www.npmjs.com/package/@sentry/webpack-plugin#options
 
