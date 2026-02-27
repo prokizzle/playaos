@@ -16,7 +16,7 @@ interface NewApplicantNotificationProps {
 }
 
 /**
- * Admin notification sent to info@wafflecamp.com when a new application is submitted.
+ * Admin notification sent to the contact email when a new application is submitted.
  */
 export function NewApplicantNotificationEmail({
   applicantName,

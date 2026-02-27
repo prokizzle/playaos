@@ -1,5 +1,7 @@
 import { gateway, generateText } from "ai";
 
+import { getCampBranding } from "@/config/camp";
+
 // Use Vercel AI Gateway for centralized API management
 // Falls back to direct Anthropic if gateway not configured
 const model = gateway("anthropic/claude-sonnet-4-20250514");
@@ -21,7 +23,7 @@ export async function generateKitchenBriefing(data: {
 }): Promise<string> {
   const { text } = await generateText({
     model,
-    system: `You are a helpful kitchen operations assistant for a Burning Man theme camp.
+    system: `You are a helpful kitchen operations assistant for a ${getCampBranding().campType}.
 Generate concise, actionable kitchen prep briefings that help the kitchen lead plan meals.
 Be friendly but direct. Use bullet points. Include specific numbers.`,
     prompt: `Generate a kitchen prep briefing for ${data.date}.
@@ -63,7 +65,7 @@ export async function generateShoppingList(data: {
 }): Promise<string> {
   const { text } = await generateText({
     model,
-    system: `You are a helpful procurement assistant for a Burning Man theme camp.
+    system: `You are a helpful procurement assistant for a ${getCampBranding().campType}.
 Generate organized shopping lists that group items strategically for efficient purchasing.
 Be practical and budget-conscious. Prioritize essentials.`,
     prompt: `Generate a smart shopping list from these inventory needs.
@@ -96,7 +98,7 @@ export async function generateShiftRecommendations(data: {
 }): Promise<string> {
   const { text } = await generateText({
     model,
-    system: `You are a helpful shift coordinator for a Burning Man theme camp.
+    system: `You are a helpful shift coordinator for a ${getCampBranding().campType}.
 Suggest shifts that match member availability and preferences.
 Be encouraging and make it easy to participate.`,
     prompt: `Suggest shifts for ${data.memberName}.

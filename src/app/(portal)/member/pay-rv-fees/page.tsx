@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { BatteryCharging, CheckCircle, Droplet, Info, PlugZap, Waves } from "lucide-react";
 
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
+import { getCampBranding } from "@/config/camp";
 import { getCampInfo } from "@/lib/cms";
 import { formatCurrency, GIVEBUTTER_CHECKOUT_HELP, RV_FEES } from "@/lib/content";
 import { ensureResolvedWidgetId, getRvAddonTierKey, resolveWidgetId, type WidgetConfig } from "@/lib/contracts";
@@ -10,6 +11,7 @@ import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function PayRvFeesPage() {
+  const camp = getCampBranding();
   const [supabase, campInfo] = await Promise.all([createClient(), getCampInfo()]);
   const {
     data: { user },
@@ -79,7 +81,9 @@ export default async function PayRvFeesPage() {
     <div className="mx-auto max-w-3xl space-y-8">
       <div>
         <h1 className="font-bold text-3xl">Pay RV Placement Fee</h1>
-        <p className="text-base-content/60">Pay your RV/trailer hookup fee for Example Camp {year}</p>
+        <p className="text-base-content/60">
+          Pay your RV/trailer hookup fee for {camp.name} {year}
+        </p>
       </div>
 
       {/* Already paid */}

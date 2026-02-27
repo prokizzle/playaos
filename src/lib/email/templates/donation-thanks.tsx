@@ -1,5 +1,6 @@
 import { Link, Text } from "@react-email/components";
 
+import { getCampBranding } from "@/config/camp";
 import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
 import { interpolateVariables } from "@/lib/sanity/email-content";
@@ -15,6 +16,7 @@ interface DonationThanksProps {
 }
 
 export function DonationThanksEmail({ firstName, amount, content, baseContent }: DonationThanksProps) {
+  const camp = getCampBranding();
   const formattedAmount = amount.toLocaleString("en-US", {
     style: "currency",
     currency: "USD",
@@ -34,19 +36,20 @@ export function DonationThanksEmail({ firstName, amount, content, baseContent }:
           <>
             <Text style={styles.paragraph}>Hi {firstName},</Text>
             <Text style={styles.paragraph}>
-              On behalf of Big Imagination&apos;s Example Camp Camp, we sincerely appreciate your generous
-              donation of {formattedAmount}.
+              On behalf of {camp.name}, we sincerely appreciate your generous donation of {formattedAmount}.
             </Text>
           </>
         )}
-        <Text style={styles.paragraph}>
-          Please reach out to{" "}
-          <Link href="mailto:treasurer@example.org" style={{ color: "#4F46E5" }}>
-            treasurer@example.org
-          </Link>{" "}
-          if you wish to receive a letter for your records. No goods or services were provided in exchange for this
-          donation.
-        </Text>
+        {camp.budgetEmail && (
+          <Text style={styles.paragraph}>
+            Please reach out to{" "}
+            <Link href={`mailto:${camp.budgetEmail}`} style={{ color: "#4F46E5" }}>
+              {camp.budgetEmail}
+            </Link>{" "}
+            if you wish to receive a letter for your records. No goods or services were provided in exchange for this
+            donation.
+          </Text>
+        )}
         {content.signOff && (
           <Text style={styles.paragraph}>
             {interpolateVariables(content.signOff, vars)}
@@ -58,15 +61,11 @@ export function DonationThanksEmail({ firstName, amount, content, baseContent }:
   }
 
   return (
-    <BaseTemplate
-      preview={`Thank you for your ${formattedAmount} donation to Example Camp!`}
-      baseContent={baseContent}
-    >
+    <BaseTemplate preview={`Thank you for your ${formattedAmount} donation to ${camp.name}!`} baseContent={baseContent}>
       <Text style={styles.heading}>Thank You for Your Generous Donation!</Text>
       <Text style={styles.paragraph}>Hi {firstName},</Text>
       <Text style={styles.paragraph}>
-        On behalf of Big Imagination&apos;s Example Camp Camp, we sincerely appreciate your generous donation of{" "}
-        {formattedAmount}.
+        On behalf of {camp.name}, we sincerely appreciate your generous donation of {formattedAmount}.
       </Text>
       <Text style={styles.paragraph}>
         As a 501(c)(3), we can, if you wish, provide you with a letter that serves as an acknowledgment of your
@@ -77,18 +76,20 @@ export function DonationThanksEmail({ firstName, amount, content, baseContent }:
         Your generosity has a meaningful impact, ensuring that we can continue to provide an incredible experience for
         all participants. We are truly grateful for your support &mdash; you&apos;re amazing!
       </Text>
-      <Text style={styles.paragraph}>
-        Please reach out to{" "}
-        <Link href="mailto:treasurer@example.org" style={{ color: "#4F46E5" }}>
-          treasurer@example.org
-        </Link>{" "}
-        if you wish to receive a letter for your records. No goods or services were provided in exchange for this
-        donation.
-      </Text>
+      {camp.budgetEmail && (
+        <Text style={styles.paragraph}>
+          Please reach out to{" "}
+          <Link href={`mailto:${camp.budgetEmail}`} style={{ color: "#4F46E5" }}>
+            {camp.budgetEmail}
+          </Link>{" "}
+          if you wish to receive a letter for your records. No goods or services were provided in exchange for this
+          donation.
+        </Text>
+      )}
       <Text style={styles.paragraph}>
         With gratitude,
         <br />
-        Rowan and the Waffle Council
+        The {camp.name} Team
       </Text>
     </BaseTemplate>
   );

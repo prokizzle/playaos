@@ -15,9 +15,9 @@ import {
   Utensils,
 } from "lucide-react";
 
-import { getCampFeatures } from "@/config/camp";
 import { CopyPromoCodeButton } from "@/components/payments/copy-promo-code-button";
 import { RichText } from "@/components/richtext-html";
+import { getCampBranding, getCampFeatures } from "@/config/camp";
 import {
   DUES_INFO,
   type DuesTier,
@@ -25,9 +25,9 @@ import {
   GIVEBUTTER_CHECKOUT_HELP,
   getMinimumTierForTransport,
 } from "@/lib/content";
-import { getDuesTiers } from "@/lib/dues-tiers";
 import type { WidgetConfig } from "@/lib/contracts";
 import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
+import { getDuesTiers } from "@/lib/dues-tiers";
 import {
   contentToFlat,
   getPayDuesPageContent,
@@ -49,7 +49,7 @@ const DUES_COVER_LABELS_WITH_MEALS = [
   "Heated Showers",
   "Porta Potties",
   "Camp Meals",
-  "Waffle Supplies",
+  "Supplies",
   "Sound System",
   "Chilly Kitchen",
   "Shade Structures",
@@ -211,7 +211,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
         ]
       : []);
   const selectedTier = profile?.selected_dues_tier
-    ? duesTiers.find((t) => t.id === profile.selected_dues_tier) ?? null
+    ? (duesTiers.find((t) => t.id === profile.selected_dues_tier) ?? null)
     : null;
 
   // Per-step stories (preferred) or single-story sections (legacy)
@@ -245,16 +245,16 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
 
     return (
       <PayDuesTierState userId={user?.id ?? "preview"} initialTier={initialTier}>
-          <PayDuesWizard
-            step0Sections={step0Sections ?? null}
-            step1Sections={step1Sections ?? null}
-            step2Sections={step2Sections ?? null}
-            sections={hasStepStories ? undefined : (legacySections ?? undefined)}
-            appData={appData}
-            preview={isWizardPreview}
-            previewStep={previewStep}
-          />
-        </PayDuesTierState>
+        <PayDuesWizard
+          step0Sections={step0Sections ?? null}
+          step1Sections={step1Sections ?? null}
+          step2Sections={step2Sections ?? null}
+          sections={hasStepStories ? undefined : (legacySections ?? undefined)}
+          appData={appData}
+          preview={isWizardPreview}
+          previewStep={previewStep}
+        />
+      </PayDuesTierState>
     );
   }
 
@@ -266,9 +266,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
   const minAmount = DUES_INFO.minAmount;
   const sbRecord = (sb ?? {}) as Record<string, unknown>;
   const pageTitle = (sb?.title?.trim() || "Pay Camp Dues").trim();
-  const pageSubtitle = (
-    sb?.subtitle?.trim() || `Complete your payment to secure your spot at camp ${year}`
-  ).trim();
+  const pageSubtitle = (sb?.subtitle?.trim() || `Complete your payment to secure your spot at camp ${year}`).trim();
   const scholarshipBannerTitle = (sb?.scholarship_banner_title?.trim() || "Scholarship Applied!").trim();
   const scholarshipBannerBodyHtml = blokRichText(
     sbRecord,
@@ -291,10 +289,12 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
     ? (sb?.min_tier_reason?.trim() || "Your transport mode (air travel) requires a minimum Supporter tier.").trim()
     : undefined;
   const financialAssistanceTitle = (sb?.financial_assistance_title?.trim() || "Need Financial Assistance?").trim();
+  const { budgetEmail: _budgetEmail, contactEmail: _contactEmail } = getCampBranding();
+  const budgetEmail = _budgetEmail || _contactEmail;
   const financialAssistanceBodyHtml = blokRichText(
     sbRecord,
     "financial_assistance_body",
-    `If ${formatCurrency(minAmount)} is out of reach for you this year, we have a limited number of scholarships available. Please don't hesitate to reach out to <a href="mailto:treasurer@example.org">treasurer@example.org</a>.`,
+    `If ${formatCurrency(minAmount)} is out of reach for you this year, we have a limited number of scholarships available. Please don't hesitate to reach out to <a href="mailto:${budgetEmail}">${budgetEmail}</a>.`,
   );
   const rvTitle = (sb?.rv_title?.trim() || "Have an RV?").trim();
   const rvBodyHtml = blokRichText(

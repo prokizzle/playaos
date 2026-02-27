@@ -1,8 +1,11 @@
+import { getCampBranding } from "@/config/camp";
+
 interface UnsubscribeFooterProps {
   unsubscribeUrl: string;
 }
 
 export function UnsubscribeFooter({ unsubscribeUrl }: UnsubscribeFooterProps) {
+  const camp = getCampBranding();
   return (
     <div
       style={{
@@ -14,7 +17,7 @@ export function UnsubscribeFooter({ unsubscribeUrl }: UnsubscribeFooterProps) {
         color: "#6b7280",
       }}
     >
-      <p style={{ margin: 0 }}>You received this email because you signed up for Example Camp updates.</p>
+      <p style={{ margin: 0 }}>You received this email because you signed up for {camp.name} updates.</p>
       <p style={{ margin: "8px 0 0 0" }}>
         <a href={unsubscribeUrl} style={{ color: "#6b7280", textDecoration: "underline" }}>
           Unsubscribe from marketing emails

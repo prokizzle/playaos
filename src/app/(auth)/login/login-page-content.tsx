@@ -58,13 +58,17 @@ export function LoginPageContent({ content, authSignIn }: LoginPageContentProps)
   // Clear stale Supabase auth cookies on login page
   // (e.g., after switching to a custom Supabase domain, old refresh tokens are invalid)
   useEffect(() => {
+    const hostname = window.location.hostname;
+    const parts = hostname.split(".");
+    const cookieDomain = parts.length >= 2 ? `.${parts.slice(-2).join(".")}` : "";
+    const domainPart = cookieDomain ? `; domain=${cookieDomain}` : "";
     document.cookie.split(";").forEach((c) => {
       const name = c.trim().split("=")[0];
       if (name.startsWith("sb-")) {
         // biome-ignore lint/suspicious/noDocumentCookie: clearing stale auth cookies
         document.cookie = `${name}=; path=/; max-age=0`;
         // biome-ignore lint/suspicious/noDocumentCookie: clearing cross-subdomain auth cookies
-        document.cookie = `${name}=; path=/; max-age=0; domain=.wafflecamp.com`;
+        document.cookie = `${name}=; path=/; max-age=0${domainPart}`;
       }
     });
   }, []);
