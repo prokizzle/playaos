@@ -48,7 +48,7 @@ vi.mock("@/lib/notifications/push", () => ({
 vi.mock("@/lib/sanity/email-content", () => ({
   getEmailSendProps: vi.fn((_templateId: string, _vars: Record<string, string>, opts?: { defaultSubject?: string }) =>
     Promise.resolve({
-      subject: opts?.defaultSubject ?? "Payment received - Example Camp",
+      subject: opts?.defaultSubject ?? "Payment received - Camp",
       baseContent: null,
       templateContent: null,
     }),
@@ -1209,7 +1209,7 @@ describe("categorizeLineItem — all branches", () => {
           line_items: [
             {
               type: "donation",
-              description: "Donation to Example Camp",
+              description: "Donation to Camp",
               price: 50,
               discount: 0,
               total: 50,
@@ -1304,7 +1304,7 @@ describe("determineDuesType — all branches", () => {
   });
 
   it("determines donation for donation ticket", async () => {
-    const payload = makePaymentWithDescription("Donation to Example Camp", 50);
+    const payload = makePaymentWithDescription("Donation to Camp", 50);
     await processGivebutterPayment(payload, JSON.stringify(payload));
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "donation" }));
   });
@@ -1390,7 +1390,7 @@ describe("processGivebutterPayment — email subject line variations", () => {
     });
     await processGivebutterPayment(payload, JSON.stringify(payload));
 
-    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: "Payment received - Example Camp" }));
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: "Payment received - Camp" }));
   });
 
   it("sends roster subject when dues are fully paid", async () => {

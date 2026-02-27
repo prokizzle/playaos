@@ -41,7 +41,7 @@ describe("src/instrumentation-client Sentry config", () => {
     // OneSignal service worker script load error should be dropped
     const onesignalEvent = {
       message:
-        "SecurityError: Script https://app.wafflecamp.com/OneSignalSDK.sw.js?appId=0f239bf5-59a9-4f2e-a173-9bc73c22a1b8&sdkVersion=160510 load failed",
+        "SecurityError: Script https://app.example.com/OneSignalSDK.sw.js?appId=0f239bf5-59a9-4f2e-a173-9bc73c22a1b8&sdkVersion=160510 load failed",
     };
 
     const dropped = beforeSend(onesignalEvent, undefined);
@@ -50,7 +50,7 @@ describe("src/instrumentation-client Sentry config", () => {
     // Other SecurityError without the OneSignal SDK should still be sent
     const otherEvent = {
       message:
-        "SecurityError: Failed to register a ServiceWorker for scope ('https://app.wafflecamp.com/') with script ('https://app.wafflecamp.com/sw.js'): The script resource is behind a redirect",
+        "SecurityError: Failed to register a ServiceWorker for scope ('https://app.example.com/') with script ('https://app.example.com/sw.js'): The script resource is behind a redirect",
     };
 
     const passedThrough = beforeSend(otherEvent, undefined);

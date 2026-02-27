@@ -40,7 +40,7 @@ describe("GET /api/cron/token-expiry", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env = { ...ORIGINAL_ENV, CRON_SECRET: "test-secret", NEXT_PUBLIC_APP_URL: "https://app.wafflecamp.com" };
+    process.env = { ...ORIGINAL_ENV, CRON_SECRET: "test-secret", NEXT_PUBLIC_APP_URL: "https://app.example.com" };
   });
 
   it("returns 500 when CRON_SECRET is not configured", async () => {
