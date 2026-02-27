@@ -28,8 +28,23 @@ vi.mock("@/lib/email/templates/application-status", () => ({
   ApplicationStatusEmail: vi.fn(() => "mocked-email"),
 }));
 
-vi.mock("@/lib/email/templates/interviewer-assigned", () => ({
-  InterviewerAssignedEmail: vi.fn(() => "mocked-email"),
+// Mock Brevo analytics (approveApplication calls sendBrevoEvent)
+vi.mock("@/lib/analytics/destinations/brevo", () => ({
+  sendBrevoEvent: vi.fn(),
+}));
+
+// Mock Sanity email content (source imports getEmailSendProps)
+vi.mock("@/lib/sanity/email-content", () => ({
+  getEmailSendProps: vi.fn(
+    (_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
+      Promise.resolve({
+        subject: options.defaultSubject,
+        baseContent: null,
+        templateContent: null,
+      }),
+  ),
+  fetchEmailBaseContent: vi.fn(() => Promise.resolve(null)),
+  interpolateVariables: vi.fn((_template: string, _vars: Record<string, string>) => ""),
 }));
 
 // Mock cache invalidation
@@ -64,6 +79,31 @@ vi.mock("@/lib/analytics", () => ({
     INTERVIEW_NOTE_ADDED: "Interview Note Added",
   },
   track: vi.fn(),
+}));
+
+// Mock Brevo (sendBrevoEvent imported by actions.ts; module reads env at import time)
+vi.mock("@/lib/analytics/destinations/brevo", () => ({
+  sendBrevoEvent: vi.fn(),
+}));
+
+// Mock Sanity email content (getEmailSendProps; Sanity client errors without env vars)
+vi.mock("@/lib/sanity/email-content", () => ({
+  getEmailSendProps: vi.fn(
+    (_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
+      Promise.resolve({
+        subject: options.defaultSubject,
+        baseContent: {
+          logoImage: "",
+          logoText: "Camp",
+          footerText: "Camp Theme Camp",
+          footerUrl: "https://example.com",
+          footerUrlText: "example.com",
+          noreplyText: "Do not reply.",
+          contactEmail: "info@example.com",
+        },
+        templateContent: null,
+      }),
+  ),
 }));
 
 // Mock logger (storyblok/email-content uses logWarning when token missing)
@@ -255,6 +295,7 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { db } from "@/lib/drizzle";
 import { sendEmail } from "@/lib/email/client";
+import { sendPush } from "@/lib/notifications/push";
 import { createServiceClient } from "@/lib/supabase/server";
 
 import {
@@ -752,31 +793,19 @@ describe("assignInterviewer", () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
-  it("sends notification email to assigned interviewer", async () => {
+  it("sends push notification to assigned interviewer", async () => {
     const mockInterviewerSingle = vi.fn(() =>
       Promise.resolve({ data: { user_id: "interviewer-user-1" }, error: null }),
-    );
-    const mockInterviewerProfileSingle = vi.fn(() =>
-      Promise.resolve({ data: { name: "Interview Person", email: "interviewer@example.com" }, error: null }),
     );
     const mockApplicantSingle = vi.fn(() =>
       Promise.resolve({ data: { profile: { name: "Applicant Name" } }, error: null }),
     );
 
-    let applicationSelectCount = 0;
     const mockServiceClient = createMockServiceClient({
       applications: () => ({
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
-            single: () => {
-              applicationSelectCount++;
-              // Second call is for getting applicant name
-              if (applicationSelectCount > 1) {
-                return mockApplicantSingle();
-              }
-              // First call doesn't happen since update doesn't use select
-              return mockApplicantSingle();
-            },
+            single: mockApplicantSingle,
           })),
         })),
         update: vi.fn(() => ({
@@ -790,13 +819,6 @@ describe("assignInterviewer", () => {
           })),
         })),
       }),
-      profiles: () => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockInterviewerProfileSingle,
-          })),
-        })),
-      }),
       application_audit_logs: () => ({
         insert: vi.fn(() => Promise.resolve({ error: null })),
       }),
@@ -806,15 +828,15 @@ describe("assignInterviewer", () => {
     const result = await assignInterviewer("app-1", "interviewer-1");
 
     expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalledWith(
+    expect(sendPush).toHaveBeenCalledWith(
       expect.objectContaining({
-        to: "interviewer@example.com",
-        emailType: "interviewer_assigned",
+        userIds: ["interviewer-user-1"],
+        category: "interviewer_assigned",
       }),
     );
   });
 
-  it("does not send email if interviewer has no user_id", async () => {
+  it("does not send push if interviewer has no user_id", async () => {
     const mockInterviewerSingle = vi.fn(() => Promise.resolve({ data: { user_id: null }, error: null }));
 
     const mockServiceClient = createMockServiceClient({
@@ -832,7 +854,7 @@ describe("assignInterviewer", () => {
     const result = await assignInterviewer("app-1", "interviewer-1");
 
     expect(result).toEqual({ success: true });
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendPush).not.toHaveBeenCalled();
   });
 });
 

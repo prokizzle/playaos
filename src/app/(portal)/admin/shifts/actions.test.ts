@@ -94,6 +94,8 @@ describe("createShiftType", () => {
       name: "Service Shift",
       description: "Making waffles for the camp",
       duration_hours: 3,
+      quota_category: null,
+      service_id: null,
     });
   });
 

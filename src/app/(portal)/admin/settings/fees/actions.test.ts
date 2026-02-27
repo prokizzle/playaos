@@ -79,6 +79,8 @@ describe("createFeeTier", () => {
       display_name: "Standard",
       amount: 750,
       year: new Date().getFullYear(),
+      guideline: null,
+      description: null,
     });
     expect(invalidate.settingsFees).toHaveBeenCalled();
     expect(logError).not.toHaveBeenCalled();

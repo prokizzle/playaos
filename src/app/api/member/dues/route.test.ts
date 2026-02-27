@@ -24,6 +24,24 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
+// Mock logger
+vi.mock("@/lib/errors/logger", () => ({
+  logError: vi.fn(),
+  logWarning: vi.fn(),
+}));
+
+// Mock getDuesTiers to return static DUES_TIERS (avoids Supabase/next/headers dependency)
+vi.mock("@/lib/dues-tiers", () => ({
+  getDuesTiers: vi.fn(() =>
+    Promise.resolve([
+      { id: "base", name: "Base", amount: 995, guideline: "", description: "" },
+      { id: "standard", name: "Standard", amount: 1747, guideline: "", description: "" },
+      { id: "supporter", name: "Supporter", amount: 2747, guideline: "", description: "" },
+      { id: "patron", name: "Patron", amount: 3747, guideline: "", description: "" },
+    ]),
+  ),
+}));
+
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
 const { POST } = await import("./route");
 

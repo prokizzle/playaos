@@ -5,18 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // --- Mocks ---
 
 const mockExecute = vi.fn();
-const mockSendEmail = vi.fn().mockResolvedValue({ data: { id: "msg-1" }, error: null });
 
 vi.mock("@/lib/drizzle", () => ({
   db: { execute: (...args: unknown[]) => mockExecute(...args) },
-}));
-
-vi.mock("@/lib/email/client", () => ({
-  sendEmail: (...args: unknown[]) => mockSendEmail(...args),
-}));
-
-vi.mock("@/lib/email/templates/broadcast", () => ({
-  BroadcastEmail: (props: Record<string, string>) => `broadcast-${props.firstName}`,
 }));
 
 const mockLogInfo = vi.fn();
@@ -54,15 +45,13 @@ describe("GET /api/cron/webhook-alerts", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns zero failures and skips email when no failures exist", async () => {
-    // First db.execute: failure aggregation query returns empty
+  it("returns zero failures when no failures exist", async () => {
     mockExecute.mockResolvedValueOnce([]);
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toEqual({ success: true, failures: 0, emailSent: false });
-    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(body).toEqual({ success: true, failures: 0, providers: {} });
 
     expect(mockLogInfo).toHaveBeenCalledWith(
       expect.stringContaining("0 failures"),
@@ -70,10 +59,9 @@ describe("GET /api/cron/webhook-alerts", () => {
     );
   });
 
-  it("groups failures by provider and sends admin digest", async () => {
+  it("groups failures by provider and logs warning", async () => {
     const now = new Date().toISOString();
 
-    // First db.execute: aggregated failure rows
     mockExecute.mockResolvedValueOnce([
       {
         provider: "givebutter",
@@ -90,22 +78,11 @@ describe("GET /api/cron/webhook-alerts", () => {
       },
     ]);
 
-    // Second db.execute: admin profiles
-    mockExecute.mockResolvedValueOnce([{ first_name: "Admin", email: "admin@test.com" }]);
-
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.failures).toBe(3);
     expect(body.providers).toEqual({ givebutter: 2, resend: 1 });
-    expect(body.emailSent).toBe(true);
-    expect(mockSendEmail).toHaveBeenCalledTimes(1);
-    expect(mockSendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "admin@test.com",
-        emailType: "broadcast",
-      }),
-    );
 
     expect(mockLogWarning).toHaveBeenCalledWith(
       expect.stringContaining("3 failures"),
@@ -123,9 +100,6 @@ describe("GET /api/cron/webhook-alerts", () => {
 
     // Aggregated: 8 failures but only 5 recent_events (SQL LIMIT 5)
     mockExecute.mockResolvedValueOnce([{ provider: "givebutter", failure_count: 8, recent_events: recentEvents }]);
-
-    // Admin profiles
-    mockExecute.mockResolvedValueOnce([{ first_name: "Admin", email: "admin@test.com" }]);
 
     const res = await GET(makeRequest("Bearer test-secret"));
     const body = await res.json();

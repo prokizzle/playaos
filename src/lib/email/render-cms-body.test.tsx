@@ -1,4 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Mock the sanity email-content module to avoid @sanity/client initialization (requires projectId)
+vi.mock("@/lib/sanity/email-content", () => ({
+  interpolateVariables: (template: string, vars: Record<string, string | number>) =>
+    template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => (key in vars ? String(vars[key]) : match)),
+}));
 
 import { renderCmsBody } from "./render-cms-body";
 
