@@ -5,18 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // --- Mocks ---
 
 const mockFrom = vi.fn();
-const mockSendEmail = vi.fn().mockResolvedValue({ data: { id: "msg-1" }, error: null });
 
 vi.mock("@/lib/supabase/server", () => ({
   createServiceClient: () => ({ from: mockFrom }),
-}));
-
-vi.mock("@/lib/email/client", () => ({
-  sendEmail: (...args: unknown[]) => mockSendEmail(...args),
-}));
-
-vi.mock("@/lib/email/templates/broadcast", () => ({
-  BroadcastEmail: (props: Record<string, string>) => `broadcast-${props.firstName}`,
 }));
 
 vi.mock("@sentry/nextjs", () => ({
@@ -61,11 +52,10 @@ describe("GET /api/cron/application-audit", () => {
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toEqual({ success: true, desyncCount: 0, emailSent: false });
-    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(body).toEqual({ success: true, desyncCount: 0 });
   });
 
-  it("detects desync'd applications and sends admin digest", async () => {
+  it("detects desync'd applications and logs warning", async () => {
     mockFrom.mockImplementation((table: string) => {
       if (table === "applications") {
         return {
@@ -103,32 +93,17 @@ describe("GET /api/cron/application-audit", () => {
           }),
         };
       }
-      // profiles (admins)
-      return {
-        select: () => ({
-          in: () => ({
-            data: [{ first_name: "Admin", email: "admin@test.com" }],
-            error: null,
-          }),
-        }),
-      };
+      return { select: () => ({ in: () => ({ data: [], error: null }) }) };
     });
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.desyncCount).toBe(1); // Only app-2 is desync'd
-    expect(body.emailSent).toBe(true);
-    expect(mockSendEmail).toHaveBeenCalledTimes(1);
-    expect(mockSendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "admin@test.com",
-        emailType: "broadcast",
-      }),
-    );
+    expect(body.success).toBe(true);
   });
 
-  it("skips email when all applications have valid bookings", async () => {
+  it("returns zero desync when all applications have valid bookings", async () => {
     mockFrom.mockImplementation((table: string) => {
       if (table === "applications") {
         return {
@@ -166,8 +141,7 @@ describe("GET /api/cron/application-audit", () => {
     const res = await GET(makeRequest("Bearer test-secret"));
     const body = await res.json();
     expect(body.desyncCount).toBe(0);
-    expect(body.emailSent).toBe(false);
-    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(body.success).toBe(true);
   });
 
   it("handles database error gracefully", async () => {

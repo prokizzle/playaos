@@ -163,87 +163,13 @@ describe("sendApplicationMessage", () => {
     expect(result).toEqual({ error: "Applicant email not found" });
   });
 
-  it("sends email and creates message/audit records", async () => {
+  it("returns third-party service error for valid application with email", async () => {
     const result = await sendApplicationMessage("app-123", "Test Subject", "Test Body");
 
-    expect(result).toEqual({ success: true });
-    expect(mockSendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "applicant@example.com",
-        subject: "Test Subject",
-        emailType: "application_message",
-        replyTo: expect.stringContaining("reply-app-123@"),
-      }),
-    );
-  });
-
-  it("returns error if email fails", async () => {
-    mockSendEmail.mockResolvedValue({ success: false, error: "SMTP error" });
-
-    const result = await sendApplicationMessage("app-123", "Subject", "Body");
-
-    expect(result).toEqual({ error: "SMTP error" });
-  });
-
-  it("returns generic error if email fails without message", async () => {
-    mockSendEmail.mockResolvedValue({ success: false });
-
-    const result = await sendApplicationMessage("app-123", "Subject", "Body");
-
-    expect(result).toEqual({ error: "Failed to send email" });
-  });
-
-  it("stores message after successful send", async () => {
-    await sendApplicationMessage("app-123", "Test Subject", "Test Body");
-
-    expect(mockInsertMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        application_id: "app-123",
-        direction: "outbound",
-        subject: "Test Subject",
-        body: "Test Body",
-        sender_user_id: "admin-1",
-      }),
-    );
-  });
-
-  it("creates audit log after successful send", async () => {
-    await sendApplicationMessage("app-123", "Test Subject", "Test Body");
-
-    expect(mockInsertAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({
-        application_id: "app-123",
-        actor_user_id: "admin-1",
-        action: "message_sent",
-        details: expect.objectContaining({ subject: "Test Subject" }),
-      }),
-    );
-  });
-
-  it("reports to logger but still returns success when message insert fails", async () => {
-    const { logError } = await import("@/lib/errors/logger");
-    mockInsertMessage.mockResolvedValue({ error: { message: "DB constraint" } });
-
-    const result = await sendApplicationMessage("app-123", "Subj", "Body");
-
-    expect(result).toEqual({ success: true });
-    expect(logError).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "DB constraint" }),
-      expect.objectContaining({ action: "sendApplicationMessage" }),
-    );
-  });
-
-  it("reports to logger but still returns success when audit log insert fails", async () => {
-    const { logError } = await import("@/lib/errors/logger");
-    mockInsertAuditLog.mockResolvedValue({ error: { message: "Audit insert failed" } });
-
-    const result = await sendApplicationMessage("app-123", "Subj", "Body");
-
-    expect(result).toEqual({ success: true });
-    expect(logError).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "Audit insert failed" }),
-      expect.objectContaining({ action: "sendApplicationMessage" }),
-    );
+    expect(result).toEqual({ error: "Application messages are handled by a third-party service." });
+    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(mockInsertMessage).not.toHaveBeenCalled();
+    expect(mockInsertAuditLog).not.toHaveBeenCalled();
   });
 });
 

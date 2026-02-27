@@ -216,8 +216,13 @@ const ATTENDEE = { id: "attendee-user-id", name: "Bob Attendee", email: "bob@exa
 
 /**
  * Set up queues for a standard processGivebutterTicket call.
- * Flow: webhookLog insert → profile select → payment upsert → execute(ticket check) →
- *       execute(unlinked check) → [insert or update duesPayments] → select duesStatus → update webhookLog
+ * Flow: webhookLog insert → profile select → payment upsert → feeTiers select (resolveTierDues) →
+ *       execute(ticket check) → execute(unlinked check) → [insert or update duesPayments] →
+ *       select duesStatus → update webhookLog
+ *
+ * Note: resolveTierDues issues a feeTiers select for tier dues slugs (base_dues, standard_dues,
+ * supporter_dues, patron_dues). We always enqueue an empty result so the queue stays aligned;
+ * non-tier tickets simply leave the entry unconsumed.
  */
 function setupTicketQueues(opts?: {
   profile?: Record<string, unknown>;
@@ -228,7 +233,8 @@ function setupTicketQueues(opts?: {
   const profile = opts?.profile ?? { id: PAYER.id, name: PAYER.name, status: PAYER.status };
   const hasPaid = opts?.hasPaidBaseDues ?? false;
   drizzleInsertReturningQueue.push([{ id: "wh-1" }], [{ id: "pay-1" }]);
-  drizzleSelectQueue.push([profile], [{ hasPaidBaseDues: hasPaid }]);
+  // profile select → feeTiers select (resolveTierDues, returns [] = no matching tier) → memberDuesStatus select
+  drizzleSelectQueue.push([profile], [], [{ hasPaidBaseDues: hasPaid }]);
   // When activation fires, code now queries applications for sync assertion
   if (hasPaid && profile.status !== "active") {
     drizzleSelectQueue.push([{ status: "approved" }]); // application status for sync check
