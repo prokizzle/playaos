@@ -40,6 +40,7 @@ const teamOptions = [
 ];
 
 const currentYear = new Date().getFullYear();
+const campName = process.env.NEXT_PUBLIC_CAMP_NAME || "Camp";
 
 interface Referrer {
   id: string;
@@ -217,7 +218,9 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
             <form.Field name="attendance_response">
               {({ state, handleChange }) => (
                 <fieldset className="fieldset space-y-3">
-                  <legend className="fieldset-legend">Will you be joining Waffles &amp; House {currentYear}?</legend>
+                  <legend className="fieldset-legend">
+                    Will you be joining {campName} {currentYear}?
+                  </legend>
                   <p className="text-base-content/60 text-sm">
                     You can change this later from your profile. Any answer here still gives you full access to the
                     portal.

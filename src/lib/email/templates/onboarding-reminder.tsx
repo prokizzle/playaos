@@ -1,5 +1,6 @@
 import { Link, Section, Text } from "@react-email/components";
 
+import { getCampBranding } from "@/config/camp";
 import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
 import { interpolateVariables } from "@/lib/sanity/email-content";
@@ -62,7 +63,7 @@ export function OnboardingReminderEmail({
   }
 
   return (
-    <BaseTemplate preview="Just a friendly nudge from Waffles & House" baseContent={baseContent}>
+    <BaseTemplate preview={`Just a friendly nudge from ${getCampBranding().name}`} baseContent={baseContent}>
       <Text style={styles.heading}>Quick Reminder</Text>
 
       <Text style={styles.paragraph}>Hi {firstName},</Text>

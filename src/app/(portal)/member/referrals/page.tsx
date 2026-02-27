@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { Users } from "lucide-react";
 
+import { getCampBranding } from "@/config/camp";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 import { CopyLinkButton } from "./copy-link-button";
@@ -19,7 +20,7 @@ export default async function MemberReferralsPage() {
 
   if (!profile) redirect("/login");
 
-  const referralLink = `${process.env.NEXT_PUBLIC_APP_URL || "https://app.wafflecamp.com"}/apply?ref=${profile.referral_code}`;
+  const referralLink = `${getCampBranding().appUrl}/apply?ref=${profile.referral_code}`;
 
   // Get applications referred by this user (use service client to bypass RLS)
   const serviceClient = createServiceClient();

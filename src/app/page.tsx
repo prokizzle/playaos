@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 
 import { LandingView } from "@/components/landing/landing-view";
+import { getCampBranding } from "@/config/camp";
 import { getLandingDefaults, getLandingStory } from "@/lib/sanity/landing";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,10 +11,13 @@ function getLandingDescription(): string {
   return "Join our participatory pickleball community at Burning Man — games, community, and play.";
 }
 
-export const metadata: Metadata = {
-  title: "Home | BRC Pickleball Club",
-  description: getLandingDescription(),
-};
+export function generateMetadata(): Metadata {
+  const { name, campType } = getCampBranding();
+  return {
+    title: `Home | ${name}`,
+    description: getLandingDescription(),
+  };
+}
 
 export default async function HomePage({
   searchParams,

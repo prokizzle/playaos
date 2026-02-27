@@ -34,7 +34,7 @@ import { getEmailSendProps } from "@/lib/sanity/email-content";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 const BOOKING_BASE_URL = `${getAppUrl()}/book/interview`;
-const GIVEBUTTER_LINK = process.env.NEXT_PUBLIC_GIVEBUTTER_URL || "https://givebutter.com/wafflesandhouse";
+const GIVEBUTTER_LINK = getCampBranding().givebutterUrl;
 const MEMBER_PAY_DUES_LINK = `${getAppUrl()}/member/pay-dues`;
 const CAMP_CAPACITY = parseInt(process.env.CAMP_CAPACITY || "0", 10); // 0 = no limit
 
@@ -134,7 +134,7 @@ export async function sendInterviewInvite(applicationId: string) {
     data: { user },
   } = await authClient.auth.getUser();
 
-  const INBOUND_DOMAIN = process.env.RESEND_INBOUND_DOMAIN || "inbound.wafflecamp.com";
+  const INBOUND_DOMAIN = getCampBranding().inboundDomain;
   let interviewerId: string | null = null;
 
   let txResult: {
