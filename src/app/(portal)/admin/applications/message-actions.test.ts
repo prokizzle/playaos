@@ -19,10 +19,10 @@ vi.mock("@/lib/sanity/email-content", () => ({
       logoImage: "",
       logoText: "Camp",
       footerText: "Camp Theme Camp",
-      footerUrl: "https://wafflecamp.com",
-      footerUrlText: "wafflecamp.com",
+      footerUrl: "https://example.com",
+      footerUrlText: "example.com",
       noreplyText: "Do not reply.",
-      contactEmail: "info@wafflecamp.com",
+      contactEmail: "info@example.com",
     }),
   ),
 }));
@@ -329,7 +329,7 @@ describe("getApplicationActivity", () => {
           direction: "outbound",
           subject: "Hi",
           body: "Body",
-          from_email: "noreply@wafflecamp.com",
+          from_email: "noreply@example.com",
           sent_at: "2024-01-15T11:00:00Z",
           sender_user_id: "unknown-sender",
         },
@@ -340,6 +340,6 @@ describe("getApplicationActivity", () => {
 
     expect(result).toHaveLength(1);
     expect(result[0].type).toBe("message");
-    expect(result[0].actor_name).toBe("noreply@wafflecamp.com");
+    expect(result[0].actor_name).toBe("noreply@example.com");
   });
 });
