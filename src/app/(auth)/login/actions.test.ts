@@ -87,7 +87,7 @@ describe("signInWithMagicLink", () => {
     expect(mockSignInWithOtp).toHaveBeenCalledWith({
       email: "u@example.com",
       options: {
-        emailRedirectTo: "https://app.wafflecamp.com/auth/callback",
+        emailRedirectTo: "https://app.example.com/auth/callback",
       },
     });
 
