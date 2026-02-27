@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { AlertCircle, Calendar, CheckCircle, Loader2, Trash2, Users } from "lucide-react";
 
 import { deleteContactGroup } from "@/app/(portal)/admin/contacts/actions";
+import { getCampBranding } from "@/config/camp";
 
 import { deleteCalendarSyncedEvents, getCalendarIds } from "./actions";
 
@@ -108,7 +109,7 @@ export function GoogleDataActions({ calendarConnected, contactsConnected }: Goog
             Synced Contact Group
           </div>
           <p className="mt-1 text-base-content/60 text-sm">
-            Removes the &quot;Waffles &amp; House Members&quot; contact group and all contacts in it.
+            Removes the &quot;{getCampBranding().name} Members&quot; contact group and all contacts in it.
           </p>
           <button
             type="button"

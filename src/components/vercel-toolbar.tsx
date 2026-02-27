@@ -3,6 +3,7 @@
 import type React from "react";
 
 import { VercelToolbar } from "@vercel/toolbar/next";
+import { VisualEditing } from "next-sanity/visual-editing";
 
 /**
  * Injects the Vercel Toolbar in development so you can use Edit Mode (Sanity Visual Editing)
@@ -13,5 +14,10 @@ export function VercelToolbarInject(): React.ReactElement | null {
   if (process.env.NODE_ENV !== "development") {
     return null;
   }
-  return <VercelToolbar />;
+  return (
+    <>
+      <VisualEditing />
+      <VercelToolbar />
+    </>
+  );
 }

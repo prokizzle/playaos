@@ -1,10 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
 import type { Metadata } from "next";
 
-import { getCampFeatures } from "@/config/camp";
+import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { getLandingDefaults, getLandingStory } from "@/lib/sanity/landing";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,10 +15,13 @@ function getLandingDescription(): string {
     : "Join our participatory theme camp at Burning Man — community and shared resources.";
 }
 
-export const metadata: Metadata = {
-  title: "Camp | Burning Man Theme Camp",
-  description: getLandingDescription(),
-};
+export function generateMetadata(): Metadata {
+  const { name, campType } = getCampBranding();
+  return {
+    title: `${name} | ${campType}`,
+    description: getLandingDescription(),
+  };
+}
 
 export default async function Home({
   searchParams,
@@ -37,58 +39,55 @@ export default async function Home({
 
   const sections = landingStory?.content.sections;
 
-  // Show landing page for unauthenticated users (or Sanity draft preview)
-  if (!user || isDraft) {
-    return (
-      <div data-theme="lemonade" className="flex min-h-screen flex-col items-center bg-base-100 px-4 py-8">
-        {/* Logo */}
-        <div className="mb-8">
-          <Image src="/logo-nav.png" alt="Camp logo" width={200} height={200} className="rounded-2xl" />
-        </div>
+  // Determine dashboard link for authenticated users
+  let dashboardHref: string | null = null;
+  if (user) {
+    const { data: profile } = await supabase.from("profiles").select("role, status").eq("id", user.id).single();
+    if (!profile) {
+      dashboardHref = "/apply";
+    } else if (profile.status === "pending") {
+      dashboardHref = "/apply/status";
+    } else if (profile.role === "admin") {
+      dashboardHref = "/admin/dashboard";
+    } else {
+      dashboardHref = "/member/dashboard";
+    }
+  }
 
-        <div className="w-full max-w-md sm:max-w-lg">
-          <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
-            <div className="space-y-6 bg-white px-4 py-6 sm:px-6 sm:py-8">
-              {sections && sections.length > 0 ? <LandingSections sections={sections} /> : <LandingPageFallback />}
-            </div>
-          </div>
-
-          {/* Footer links */}
-          <footer className="mt-8 flex justify-center gap-4 text-base-content/60 text-sm">
-            <Link href="/terms" className="hover:text-base-content hover:underline">
-              Terms of Service
-            </Link>
-            <span>·</span>
-            <Link href="/privacy" className="hover:text-base-content hover:underline">
-              Privacy Policy
-            </Link>
-          </footer>
-        </div>
+  return (
+    <div data-theme="lemonade" className="flex min-h-screen flex-col items-center bg-base-100 px-4 py-8">
+      {/* Logo */}
+      <div className="mb-8">
+        <Image src="/logo-nav.png" alt="Camp logo" width={200} height={200} className="rounded-2xl" />
       </div>
-    );
-  }
 
-  // Profile id = auth user id (1:1 relationship, auto-created by trigger)
-  const { data: profile } = await supabase.from("profiles").select("role, status").eq("id", user.id).single();
+      <div className="w-full max-w-md sm:max-w-lg">
+        <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
+          <div className="space-y-6 bg-white px-4 py-6 sm:px-6 sm:py-8">
+            {sections && sections.length > 0 ? (
+              <LandingSections sections={sections} dashboardHref={dashboardHref} />
+            ) : (
+              <LandingPageFallback dashboardHref={dashboardHref} />
+            )}
+          </div>
+        </div>
 
-  if (!profile) {
-    // Profile should have been auto-created, redirect to apply
-    redirect("/apply");
-  }
-
-  // Route based on role/status
-  if (profile.status === "pending") {
-    redirect("/apply/status");
-  }
-
-  if (profile.role === "admin") {
-    redirect("/admin/dashboard");
-  }
-
-  redirect("/member/dashboard");
+        {/* Footer links */}
+        <footer className="mt-8 flex justify-center gap-4 text-base-content/60 text-sm">
+          <Link href="/terms" className="hover:text-base-content hover:underline">
+            Terms of Service
+          </Link>
+          <span>·</span>
+          <Link href="/privacy" className="hover:text-base-content hover:underline">
+            Privacy Policy
+          </Link>
+        </footer>
+      </div>
+    </div>
+  );
 }
 
-function LandingPageFallback() {
+function LandingPageFallback({ dashboardHref }: { dashboardHref: string | null }) {
   const d = getLandingDefaults().hero;
 
   return (
@@ -102,13 +101,7 @@ function LandingPageFallback() {
       {/* Camp photo */}
       <div className="overflow-hidden rounded-lg">
         <div className="relative h-48 w-full">
-          <Image
-            src="/hero-playa.webp"
-            alt="Camp at Burning Man"
-            fill
-            className="object-cover"
-            priority
-          />
+          <Image src="/hero-playa.webp" alt="Camp at Burning Man" fill className="object-cover" priority />
         </div>
       </div>
 
@@ -127,18 +120,26 @@ function LandingPageFallback() {
         <Link href="/apply" className="btn btn-primary btn-block">
           {d.apply_button_text}
         </Link>
-        <Link href="/login" className="btn btn-outline btn-block">
-          {d.login_button_text}
-        </Link>
+        {dashboardHref ? (
+          <Link href={dashboardHref} className="btn btn-outline btn-block">
+            Go to Dashboard
+          </Link>
+        ) : (
+          <Link href="/login" className="btn btn-outline btn-block">
+            {d.login_button_text}
+          </Link>
+        )}
       </div>
 
       {/* Check status link */}
-      <p className="text-center text-base-content/60 text-sm">
-        {d.status_text}{" "}
-        <Link href="/apply/status" className="link link-primary">
-          {d.status_link_text}
-        </Link>
-      </p>
+      {!dashboardHref && (
+        <p className="text-center text-base-content/60 text-sm">
+          {d.status_text}{" "}
+          <Link href="/apply/status" className="link link-primary">
+            {d.status_link_text}
+          </Link>
+        </p>
+      )}
     </>
   );
 }

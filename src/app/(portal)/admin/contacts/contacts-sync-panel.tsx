@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 
 import { AlertCircle, CheckCircle, Loader2, Mail, Phone, Trash2, Upload, Users } from "lucide-react";
 
+import { getCampBranding } from "@/config/camp";
+
 import type { SyncPreviewMember, SyncResult } from "./actions";
 import { deleteContactGroup, getSyncPreview, syncMembersToContacts } from "./actions";
 
@@ -134,8 +136,8 @@ export function ContactsSyncPanel() {
         <div className="space-y-3">
           <h3 className="font-semibold text-lg">Members to Sync ({preview.length})</h3>
           <p className="text-base-content/60 text-sm">
-            These active members will be synced to the &quot;Waffles &amp; House Members&quot; contact group. Existing
-            contacts (matched by email) will be skipped.
+            These active members will be synced to the &quot;{getCampBranding().name} Members&quot; contact group.
+            Existing contacts (matched by email) will be skipped.
           </p>
 
           <div className="max-h-96 overflow-y-auto">

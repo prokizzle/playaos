@@ -41,8 +41,7 @@ export async function createShiftType(formData: FormData) {
   const description = formData.get("description") as string;
   const durationHours = parseFloat(formData.get("duration_hours") as string);
   const quotaCategoryRaw = formData.get("quota_category") as string | null;
-  const quota_category =
-    quotaCategoryRaw === "waffle" || quotaCategoryRaw === "dinner" ? quotaCategoryRaw : null;
+  const quota_category = quotaCategoryRaw === "waffle" || quotaCategoryRaw === "dinner" ? quotaCategoryRaw : null;
   const serviceIdRaw = formData.get("service_id") as string | null;
   const service_id = serviceIdRaw && serviceIdRaw.trim() ? serviceIdRaw.trim() : null;
 
@@ -640,7 +639,7 @@ export async function removeShiftSignup(signupId: string) {
   return { success: true };
 }
 
-// Waffle roles + camp infrastructure roles
+// Service roles + camp infrastructure roles
 export type ShiftRole =
   | "lead"
   | "grill_master"
@@ -853,10 +852,10 @@ export interface RosterMember {
   arrival_date: string | null;
   departure_date: string | null;
   quota: {
-    waffleComplete: boolean;
+    serviceComplete: boolean;
     dinnerComplete: boolean;
     status: "complete" | "incomplete" | "none";
-    waffleCount: number;
+    serviceCount: number;
     dinnerCount: number;
   };
 }

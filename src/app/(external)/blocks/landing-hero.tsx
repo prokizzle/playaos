@@ -8,9 +8,10 @@ import { blokText, getLandingDefaults, type LandingBlok } from "@/lib/sanity/lan
 
 interface LandingHeroBlokProps {
   blok: LandingBlok;
+  dashboardHref?: string | null;
 }
 
-export function LandingHeroBlok({ blok }: LandingHeroBlokProps) {
+export function LandingHeroBlok({ blok, dashboardHref }: LandingHeroBlokProps) {
   const d = getLandingDefaults().hero;
   const title = blokText(blok, "title", d.title);
   const subtitle = blokText(blok, "subtitle", d.subtitle);
@@ -34,13 +35,7 @@ export function LandingHeroBlok({ blok }: LandingHeroBlokProps) {
       {/* Camp photo */}
       <div className="overflow-hidden rounded-lg">
         <div className="relative h-48 w-full">
-          <Image
-            src={DEFAULT_CAMP_ASSETS.campPhoto}
-            alt="Camp at Burning Man"
-            fill
-            className="object-cover"
-            priority
-          />
+          <Image src={DEFAULT_CAMP_ASSETS.campPhoto} alt="Camp at Burning Man" fill className="object-cover" priority />
         </div>
       </div>
 
@@ -59,18 +54,26 @@ export function LandingHeroBlok({ blok }: LandingHeroBlokProps) {
         <Link href="/apply" className="btn btn-primary btn-block">
           {applyButtonText}
         </Link>
-        <Link href="/login" className="btn btn-outline btn-block">
-          {loginButtonText}
-        </Link>
+        {dashboardHref ? (
+          <Link href={dashboardHref} className="btn btn-outline btn-block">
+            Go to Dashboard
+          </Link>
+        ) : (
+          <Link href="/login" className="btn btn-outline btn-block">
+            {loginButtonText}
+          </Link>
+        )}
       </div>
 
       {/* Check status link */}
-      <p className="text-center text-base-content/60 text-sm">
-        {statusText}{" "}
-        <Link href="/apply/status" className="link link-primary">
-          {statusLinkText}
-        </Link>
-      </p>
+      {!dashboardHref && (
+        <p className="text-center text-base-content/60 text-sm">
+          {statusText}{" "}
+          <Link href="/apply/status" className="link link-primary">
+            {statusLinkText}
+          </Link>
+        </p>
+      )}
     </div>
   );
 }
