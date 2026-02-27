@@ -89,8 +89,8 @@ export interface GivebutterTicketPayload {
 function categorizeLineItem(title: string): string {
   const text = title.toLowerCase();
   if (text.includes("base") && text.includes("dues")) return "base_dues";
-  if (text.includes("rv") || text.includes("amp") || text.includes("trailer")) return "rv_dues";
   if (text.includes("donat") || text.includes("gift")) return "donation";
+  if (text.includes("rv") || text.includes("amp") || text.includes("trailer")) return "rv_dues";
   return "other";
 }
 

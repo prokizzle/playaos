@@ -75,8 +75,8 @@ describe("signInWithMagicLink", () => {
     });
   });
 
-  it("uses fallback emailRedirectTo when NEXT_PUBLIC_APP_URL is unset", async () => {
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+  it("uses NEXT_PUBLIC_APP_URL for emailRedirectTo when set to a custom domain", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
     mockSignInWithOtp.mockResolvedValue({ error: null });
 
     const formData = new FormData();
@@ -90,8 +90,6 @@ describe("signInWithMagicLink", () => {
         emailRedirectTo: "https://app.example.com/auth/callback",
       },
     });
-
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
   });
 
   it("returns Supabase error when OTP fails", async () => {

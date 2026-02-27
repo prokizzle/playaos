@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
+
 // --- Mocks ---
 
 const mockServiceFrom = vi.fn();
