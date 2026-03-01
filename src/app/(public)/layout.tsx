@@ -2,10 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { SignOutButton } from "@/components/sign-out-button";
+import { getLogoProps } from "@/lib/sanity/site-settings";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient();
+  const [supabase, logo] = await Promise.all([createClient(), getLogoProps()]);
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -15,7 +16,7 @@ export default async function PublicLayout({ children }: { children: React.React
       <main className="container flex flex-col items-center px-4 py-8">
         {/* Logo */}
         <div className="mb-8">
-          <Image src="/logo-nav.png" alt="Camp logo" width={200} height={200} className="rounded-2xl" />
+          <Image src={logo.src} alt={logo.alt} width={200} height={200} className="rounded-2xl" />
         </div>
 
         {/* Page content */}

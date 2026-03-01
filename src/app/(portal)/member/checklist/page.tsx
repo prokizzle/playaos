@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { redirect } from "next/navigation";
 
+import { getLogoProps } from "@/lib/sanity/site-settings";
 import { createClient } from "@/lib/supabase/server";
 
 import { Checklist } from "./checklist";
@@ -22,7 +23,7 @@ interface Item {
 }
 
 export default async function MemberChecklistPage() {
-  const supabase = await createClient();
+  const [supabase, logo] = await Promise.all([createClient(), getLogoProps()]);
 
   const {
     data: { user },
@@ -107,8 +108,8 @@ export default async function MemberChecklistPage() {
     <div className="container space-y-6 py-6">
       <div className="flex items-center gap-4">
         <Image
-          src="/logo-nav.png"
-          alt=""
+          src={logo.src}
+          alt={logo.alt}
           width={1200}
           height={1200}
           className="h-16 w-16 object-contain sm:h-20 sm:w-20"
