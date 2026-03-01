@@ -45,9 +45,10 @@ function SubmitButton({ label, sendingLabel }: { label: string; sendingLabel: st
 interface LoginPageContentProps {
   content: LoginContent;
   authSignIn: AuthSignInSettings;
+  logoSrc?: string;
 }
 
-export function LoginPageContent({ content, authSignIn }: LoginPageContentProps) {
+export function LoginPageContent({ content, authSignIn, logoSrc }: LoginPageContentProps) {
   const [error, setError] = useState<string | null>(null);
   const [emailMode, setEmailMode] = useState<EmailMode>("magic-link");
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -178,7 +179,7 @@ export function LoginPageContent({ content, authSignIn }: LoginPageContentProps)
       <div className="w-full max-w-md">
         {/* Brand: logo + title */}
         <div className="mb-6 flex flex-col items-center gap-2 text-center">
-          <Image src="/logo-nav.png" alt="Camp logo" width={64} height={64} className="rounded-xl" />
+          <Image src={logoSrc ?? "/logo-nav.png"} alt="Camp logo" width={64} height={64} className="rounded-xl" />
           <span className="font-bold text-xl tracking-tight">{content.brand_title}</span>
         </div>
 

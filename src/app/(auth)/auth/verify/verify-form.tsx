@@ -13,9 +13,10 @@ import { resendOtp, verifyLoginOtp } from "./actions";
 
 interface VerifyFormProps {
   content: VerifyContent;
+  logoSrc?: string;
 }
 
-export default function VerifyForm({ content }: VerifyFormProps) {
+export default function VerifyForm({ content, logoSrc }: VerifyFormProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const email = searchParams.get("email") || "";
@@ -99,10 +100,10 @@ export default function VerifyForm({ content }: VerifyFormProps) {
     );
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-base-200 p-6" >
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-base-200 p-6">
       {/* Logo */}
       <div className="mb-8">
-        <Image src="/logo-nav.png" alt="Camp logo" width={160} height={160} className="rounded-xl" />
+        <Image src={logoSrc ?? "/logo-nav.png"} alt="Camp logo" width={160} height={160} className="rounded-xl" />
       </div>
 
       {/* Card */}
