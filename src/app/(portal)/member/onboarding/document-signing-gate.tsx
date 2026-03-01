@@ -19,9 +19,10 @@ interface UnsignedDocument {
 interface DocumentSigningGateProps {
   documents: UnsignedDocument[];
   actions: SignDocumentDialogActions;
+  logoSrc?: string;
 }
 
-export function DocumentSigningGate({ documents, actions }: DocumentSigningGateProps) {
+export function DocumentSigningGate({ documents, actions, logoSrc }: DocumentSigningGateProps) {
   const router = useRouter();
   const [signingDoc, setSigningDoc] = useState<UnsignedDocument | null>(null);
   const [signedIds, setSignedIds] = useState<Set<string>>(new Set());
@@ -50,7 +51,7 @@ export function DocumentSigningGate({ documents, actions }: DocumentSigningGateP
         <div className="text-center">
           <div className="mb-4 flex justify-center">
             <Image
-              src="/logo-nav.png"
+              src={logoSrc ?? "/logo-nav.png"}
               alt=""
               width={796}
               height={1329}

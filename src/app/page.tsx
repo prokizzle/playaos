@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { LandingView } from "@/components/landing/landing-view";
 import { getCampBranding } from "@/config/camp";
 import { getLandingDefaults, getLandingStory } from "@/lib/sanity/landing";
+import { getHeroProps, getLogoProps } from "@/lib/sanity/site-settings";
 import { createClient } from "@/lib/supabase/server";
 
 function getLandingDescription(): string {
@@ -28,7 +29,12 @@ export default async function HomePage({
   const isDraft = params.draft === "true";
   const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const [supabase, landingStory] = await Promise.all([createClient(), getLandingStory(version)]);
+  const [supabase, landingStory, logo, heroImage] = await Promise.all([
+    createClient(),
+    getLandingStory(version),
+    getLogoProps(),
+    getHeroProps(),
+  ]);
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -63,6 +69,8 @@ export default async function HomePage({
         loginButtonText={loginButtonText}
         statusText={statusText}
         statusLinkText={statusLinkText}
+        logoSrc={logo.src}
+        heroSrc={heroImage.src}
       />
     );
   }

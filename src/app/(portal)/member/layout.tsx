@@ -10,6 +10,7 @@ import { NotificationToastListener } from "@/components/notification-toast-liste
 import { SignOutButton } from "@/components/sign-out-button";
 import { ToastProvider } from "@/components/ui/toast";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
+import { getLogoProps } from "@/lib/sanity/site-settings";
 import { createClient } from "@/lib/supabase/server";
 
 import { createSigningRequestForDocument, signDocument } from "./documents/actions";
@@ -25,7 +26,7 @@ export default async function MemberLayout({ children }: { children: React.React
     return <main className="flex-1 p-4 md:p-8">{children}</main>;
   }
 
-  const supabase = await createClient();
+  const [supabase, logo] = await Promise.all([createClient(), getLogoProps()]);
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -47,19 +48,19 @@ export default async function MemberLayout({ children }: { children: React.React
       .single(),
     supabase
       .from("member_camp_years")
-	      .select("transport_mode, attendance_response")
+      .select("transport_mode, attendance_response")
       .eq("user_id", user.id)
       .eq("year", currentYear)
       .maybeSingle(),
   ]);
 
-	  const campYear = campYearData as {
-	    transport_mode?: string | null;
-	    attendance_response?: AttendanceResponse | null;
-	  } | null;
+  const campYear = campYearData as {
+    transport_mode?: string | null;
+    attendance_response?: AttendanceResponse | null;
+  } | null;
 
-	  const hasAnsweredAttendance = campYear?.attendance_response != null;
-	  const isAttendingThisYear = campYear?.attendance_response === "attending";
+  const hasAnsweredAttendance = campYear?.attendance_response != null;
+  const isAttendingThisYear = campYear?.attendance_response === "attending";
 
   // Cast to include fields that may not be in generated types yet
   const profile = profileData as {
@@ -78,9 +79,9 @@ export default async function MemberLayout({ children }: { children: React.React
 
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin" || profile?.is_developer === true;
 
-	  // Onboarding gate: require an attendance response before accessing member portal
-	  // Skip for applicants (still in application process)
-	  const needsAttendanceConfirmation = profile?.role !== "applicant" && !hasAnsweredAttendance;
+  // Onboarding gate: require an attendance response before accessing member portal
+  // Skip for applicants (still in application process)
+  const needsAttendanceConfirmation = profile?.role !== "applicant" && !hasAnsweredAttendance;
   const firstName = (profile?.name ?? "").split(" ")[0];
 
   // Document signing gate: check for unsigned e-signable required documents (only after attendance confirmed)
@@ -121,7 +122,7 @@ export default async function MemberLayout({ children }: { children: React.React
     emergency_contact_phone: profile?.emergency_contact_phone ?? null,
     dietary_restrictions: profile?.dietary_restrictions ?? null,
     tshirt_size: profile?.tshirt_size ?? null,
-	    transport_mode: campYear?.transport_mode ?? null,
+    transport_mode: campYear?.transport_mode ?? null,
   };
   const hasIncompleteProfile =
     !needsAttendanceConfirmation &&
@@ -138,17 +139,18 @@ export default async function MemberLayout({ children }: { children: React.React
 
   // Determine what to render in the main content area
   let mainContent: React.ReactNode;
-	  if (needsAttendanceConfirmation) {
-	    mainContent = <AttendanceGate memberName={firstName} actions={{ setAttendanceResponse }} />;
+  if (needsAttendanceConfirmation) {
+    mainContent = <AttendanceGate memberName={firstName} actions={{ setAttendanceResponse }} logoSrc={logo.src} />;
   } else if (hasUnsignedDocs) {
     mainContent = (
       <DocumentSigningGate
         documents={unsignedDocs}
         actions={{ sign: signDocument, createSigningRequest: createSigningRequestForDocument }}
+        logoSrc={logo.src}
       />
     );
   } else if (hasIncompleteProfile) {
-    mainContent = <ProfileGate profile={profileFields} actions={{ updateRequiredFields }} />;
+    mainContent = <ProfileGate profile={profileFields} actions={{ updateRequiredFields }} logoSrc={logo.src} />;
   } else {
     mainContent = children;
   }
@@ -169,14 +171,7 @@ export default async function MemberLayout({ children }: { children: React.React
               </label>
             </div>
             <div className="flex-1 px-2">
-              <Image
-                src="/logo-nav.png"
-                alt="Camp logo"
-                width={927}
-                height={888}
-                className="h-8 w-auto"
-                priority
-              />
+              <Image src={logo.src} alt={logo.alt} width={927} height={888} className="h-8 w-auto" priority />
             </div>
           </div>
 
@@ -190,14 +185,7 @@ export default async function MemberLayout({ children }: { children: React.React
           <aside className="min-h-full w-64 bg-base-200 p-4">
             {/* Header */}
             <div className="mb-8">
-              <Image
-                src="/logo-nav.png"
-                alt="Camp logo"
-                width={927}
-                height={888}
-                className="w-[180px]"
-                priority
-              />
+              <Image src={logo.src} alt={logo.alt} width={927} height={888} className="w-[180px]" priority />
               <p className="text-base-content/60 text-sm">{profile?.name}</p>
             </div>
 

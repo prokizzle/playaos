@@ -19,6 +19,7 @@ import { getOnboardingSteps } from "@/lib/cms";
 import { logError } from "@/lib/errors/logger";
 import { getGateStatuses } from "@/lib/gates/server";
 import { getYearsAttended } from "@/lib/queries/camp-years";
+import { getLogoProps } from "@/lib/sanity/site-settings";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function DashboardPage() {
@@ -57,6 +58,7 @@ export default async function DashboardPage() {
     campSettingsResult,
     cmsOnboardingSteps,
     yearsAttended,
+    logo,
   ] = await Promise.all([
     supabase.from("member_dues_status").select("has_paid_base_dues, total_paid").eq("user_id", user.id).single(),
 
@@ -119,6 +121,7 @@ export default async function DashboardPage() {
 
     getOnboardingSteps(),
     getYearsAttended(supabase, user.id),
+    getLogoProps(),
   ]);
 
   if (shelterError) {
@@ -180,8 +183,8 @@ export default async function DashboardPage() {
           <p className="text-base-content/60">Here&apos;s your camp status</p>
         </div>
         <Image
-          src="/logo-nav.png"
-          alt=""
+          src={logo.src}
+          alt={logo.alt}
           width={1800}
           height={1800}
           className="hidden h-32 w-32 object-contain sm:block lg:h-40 lg:w-40"

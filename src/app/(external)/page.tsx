@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 
 import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { getLandingDefaults, getLandingStory } from "@/lib/sanity/landing";
+import { getHeroProps, getLogoProps } from "@/lib/sanity/site-settings";
 import { createClient } from "@/lib/supabase/server";
 
 import { LandingSections } from "./blocks";
@@ -32,7 +33,12 @@ export default async function Home({
   const isDraft = params.draft === "true";
   const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const [supabase, landingStory] = await Promise.all([createClient(), getLandingStory(version)]);
+  const [supabase, landingStory, logo, hero] = await Promise.all([
+    createClient(),
+    getLandingStory(version),
+    getLogoProps(),
+    getHeroProps(),
+  ]);
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -58,7 +64,7 @@ export default async function Home({
     <div data-theme="lemonade" className="flex min-h-screen flex-col items-center bg-base-100 px-4 py-8">
       {/* Logo */}
       <div className="mb-8">
-        <Image src="/logo-nav.png" alt="Camp logo" width={200} height={200} className="rounded-2xl" />
+        <Image src={logo.src} alt={logo.alt} width={200} height={200} className="rounded-2xl" />
       </div>
 
       <div className="w-full max-w-md sm:max-w-lg">
@@ -67,7 +73,7 @@ export default async function Home({
             {sections && sections.length > 0 ? (
               <LandingSections sections={sections} dashboardHref={dashboardHref} />
             ) : (
-              <LandingPageFallback dashboardHref={dashboardHref} />
+              <LandingPageFallback dashboardHref={dashboardHref} heroSrc={hero.src} heroAlt={hero.alt} />
             )}
           </div>
         </div>
@@ -87,7 +93,15 @@ export default async function Home({
   );
 }
 
-function LandingPageFallback({ dashboardHref }: { dashboardHref: string | null }) {
+function LandingPageFallback({
+  dashboardHref,
+  heroSrc,
+  heroAlt,
+}: {
+  dashboardHref: string | null;
+  heroSrc: string;
+  heroAlt: string;
+}) {
   const d = getLandingDefaults().hero;
 
   return (
@@ -101,7 +115,7 @@ function LandingPageFallback({ dashboardHref }: { dashboardHref: string | null }
       {/* Camp photo */}
       <div className="overflow-hidden rounded-lg">
         <div className="relative h-48 w-full">
-          <Image src="/hero-playa.webp" alt="Camp at Burning Man" fill className="object-cover" priority />
+          <Image src={heroSrc} alt={heroAlt} fill className="object-cover" priority />
         </div>
       </div>
 

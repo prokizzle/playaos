@@ -11,19 +11,27 @@ import type { Result } from "@/lib/errors/result";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
 
 export interface AttendanceGateActions {
-	  setAttendanceResponse: (response: AttendanceResponse) => Promise<Result<void>>;
+  setAttendanceResponse: (response: AttendanceResponse) => Promise<Result<void>>;
 }
 
-export function AttendanceGate({ memberName, actions }: { memberName: string; actions: AttendanceGateActions }) {
+export function AttendanceGate({
+  memberName,
+  actions,
+  logoSrc,
+}: {
+  memberName: string;
+  actions: AttendanceGateActions;
+  logoSrc?: string;
+}) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const year = new Date().getFullYear();
 
-	async function handleResponse(response: AttendanceResponse) {
+  async function handleResponse(response: AttendanceResponse) {
     setIsSubmitting(true);
     setError(null);
-		const result = await actions.setAttendanceResponse(response);
+    const result = await actions.setAttendanceResponse(response);
     if (result.success) {
       router.refresh();
     } else {
@@ -37,7 +45,7 @@ export function AttendanceGate({ memberName, actions }: { memberName: string; ac
       <div className="max-w-md space-y-6 text-center">
         <div className="flex justify-center">
           <Image
-            src="/logo-nav.png"
+            src={logoSrc ?? "/logo-nav.png"}
             alt=""
             width={1024}
             height={1024}
@@ -53,49 +61,49 @@ export function AttendanceGate({ memberName, actions }: { memberName: string; ac
           </p>
         </div>
 
-	      	{error && (
+        {error && (
           <div className="alert alert-error text-sm">
             <span>{error}</span>
           </div>
         )}
 
-	        <div className="space-y-3">
-	          <button
-	            type="button"
-	            onClick={() => handleResponse("attending")}
-	            disabled={isSubmitting}
-	            className="btn btn-primary btn-lg w-full"
-	          >
-	            {isSubmitting ? (
-	              <span className="loading loading-spinner" />
-	            ) : (
-	              <>
-	                <PartyPopper className="h-5 w-5" />
-	                Yes, I'm attending!
-	              </>
-	            )}
-	          </button>
-	
-	          <button
-	            type="button"
-	            onClick={() => handleResponse("not_attending")}
-	            disabled={isSubmitting}
-	            className="btn btn-outline btn-lg w-full"
-	          >
-	            Not this year
-	          </button>
-	
-	          <button
-	            type="button"
-	            onClick={() => handleResponse("undecided")}
-	            disabled={isSubmitting}
-	            className="btn btn-ghost btn-lg w-full"
-	          >
-	            I'm not sure yet
-	          </button>
-	        </div>
-	
-	        <p className="text-base-content/40 text-xs">You can update this later in your profile settings.</p>
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={() => handleResponse("attending")}
+            disabled={isSubmitting}
+            className="btn btn-primary btn-lg w-full"
+          >
+            {isSubmitting ? (
+              <span className="loading loading-spinner" />
+            ) : (
+              <>
+                <PartyPopper className="h-5 w-5" />
+                Yes, I'm attending!
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleResponse("not_attending")}
+            disabled={isSubmitting}
+            className="btn btn-outline btn-lg w-full"
+          >
+            Not this year
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleResponse("undecided")}
+            disabled={isSubmitting}
+            className="btn btn-ghost btn-lg w-full"
+          >
+            I'm not sure yet
+          </button>
+        </div>
+
+        <p className="text-base-content/40 text-xs">You can update this later in your profile settings.</p>
       </div>
     </div>
   );

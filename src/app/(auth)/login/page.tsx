@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 
-import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
 import { getLoginStory, resolveLoginContent } from "@/lib/sanity/login";
+import { getLogoProps } from "@/lib/sanity/site-settings";
+import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
 
 import { LoginPageContent } from "./login-page-content";
 
@@ -14,9 +15,10 @@ export default async function LoginPage({
   const isDraft = params.draft === "true";
   const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const [loginStory, authSignIn] = await Promise.all([
+  const [loginStory, authSignIn, logo] = await Promise.all([
     getLoginStory(version),
     getAuthSignInSettings(),
+    getLogoProps(),
   ]);
   const heroBlok = loginStory?.content.sections?.find((s) => s.component === "login_hero") ?? null;
   const content = resolveLoginContent(heroBlok);
@@ -29,7 +31,7 @@ export default async function LoginPage({
         </div>
       }
     >
-      <LoginPageContent content={content} authSignIn={authSignIn} />
+      <LoginPageContent content={content} authSignIn={authSignIn} logoSrc={logo.src} />
     </Suspense>
   );
 }

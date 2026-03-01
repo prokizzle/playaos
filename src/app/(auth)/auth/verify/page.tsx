@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { getLogoProps } from "@/lib/sanity/site-settings";
 import { getVerifyStory, resolveVerifyContent } from "@/lib/sanity/verify";
 
 import VerifyForm from "./verify-form";
@@ -13,13 +14,13 @@ export default async function VerifyPage({
   const isDraft = params.draft === "true";
   const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const verifyStory = await getVerifyStory(version);
+  const [verifyStory, logo] = await Promise.all([getVerifyStory(version), getLogoProps()]);
   const heroBlok = verifyStory?.content.sections?.find((s) => s.component === "verify_hero") ?? null;
   const content = resolveVerifyContent(heroBlok);
 
   return (
     <Suspense>
-      <VerifyForm content={content} />
+      <VerifyForm content={content} logoSrc={logo.src} />
     </Suspense>
   );
 }
