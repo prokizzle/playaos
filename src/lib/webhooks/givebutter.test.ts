@@ -48,7 +48,7 @@ vi.mock("@/lib/notifications/push", () => ({
 vi.mock("@/lib/sanity/email-content", () => ({
   getEmailSendProps: vi.fn((_templateId: string, _vars: Record<string, string>, opts?: { defaultSubject?: string }) =>
     Promise.resolve({
-      subject: opts?.defaultSubject ?? "Payment received - Waffles & House",
+      subject: opts?.defaultSubject ?? "Payment received - Camp",
       baseContent: null,
       templateContent: null,
     }),
@@ -216,8 +216,13 @@ const ATTENDEE = { id: "attendee-user-id", name: "Bob Attendee", email: "bob@exa
 
 /**
  * Set up queues for a standard processGivebutterTicket call.
- * Flow: webhookLog insert → profile select → payment upsert → execute(ticket check) →
- *       execute(unlinked check) → [insert or update duesPayments] → select duesStatus → update webhookLog
+ * Flow: webhookLog insert → profile select → payment upsert → feeTiers select (resolveTierDues) →
+ *       execute(ticket check) → execute(unlinked check) → [insert or update duesPayments] →
+ *       select duesStatus → update webhookLog
+ *
+ * Note: resolveTierDues issues a feeTiers select for tier dues slugs (base_dues, standard_dues,
+ * supporter_dues, patron_dues). We always enqueue an empty result so the queue stays aligned;
+ * non-tier tickets simply leave the entry unconsumed.
  */
 function setupTicketQueues(opts?: {
   profile?: Record<string, unknown>;
@@ -228,7 +233,8 @@ function setupTicketQueues(opts?: {
   const profile = opts?.profile ?? { id: PAYER.id, name: PAYER.name, status: PAYER.status };
   const hasPaid = opts?.hasPaidBaseDues ?? false;
   drizzleInsertReturningQueue.push([{ id: "wh-1" }], [{ id: "pay-1" }]);
-  drizzleSelectQueue.push([profile], [{ hasPaidBaseDues: hasPaid }]);
+  // profile select → feeTiers select (resolveTierDues, returns [] = no matching tier) → memberDuesStatus select
+  drizzleSelectQueue.push([profile], [], [{ hasPaidBaseDues: hasPaid }]);
   // When activation fires, code now queries applications for sync assertion
   if (hasPaid && profile.status !== "active") {
     drizzleSelectQueue.push([{ status: "approved" }]); // application status for sync check
@@ -1209,7 +1215,7 @@ describe("categorizeLineItem — all branches", () => {
           line_items: [
             {
               type: "donation",
-              description: "Donation to Waffles & House",
+              description: "Donation to Camp",
               price: 50,
               discount: 0,
               total: 50,
@@ -1304,7 +1310,7 @@ describe("determineDuesType — all branches", () => {
   });
 
   it("determines donation for donation ticket", async () => {
-    const payload = makePaymentWithDescription("Donation to Waffles & House", 50);
+    const payload = makePaymentWithDescription("Donation to Camp", 50);
     await processGivebutterPayment(payload, JSON.stringify(payload));
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "donation" }));
   });
@@ -1390,7 +1396,7 @@ describe("processGivebutterPayment — email subject line variations", () => {
     });
     await processGivebutterPayment(payload, JSON.stringify(payload));
 
-    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: "Payment received - Waffles & House" }));
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: "Payment received - Camp" }));
   });
 
   it("sends roster subject when dues are fully paid", async () => {

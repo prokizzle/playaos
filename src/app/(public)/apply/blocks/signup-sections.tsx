@@ -9,9 +9,10 @@ import { SignupPerks } from "./signup-perks";
 
 interface SignupSectionsProps {
   sections: ApplySignupBlok[];
+  heroSrc?: string;
 }
 
-export function SignupSections({ sections }: SignupSectionsProps) {
+export function SignupSections({ sections, heroSrc }: SignupSectionsProps) {
   return (
     <>
       {sections.map((blok) => {
@@ -19,7 +20,7 @@ export function SignupSections({ sections }: SignupSectionsProps) {
           case APPLY_SIGNUP_BLOCK_NAMES.hero:
             return <SignupHero key={blok._uid} blok={blok} />;
           case APPLY_SIGNUP_BLOCK_NAMES.perks:
-            return <SignupPerks key={blok._uid} blok={blok} />;
+            return <SignupPerks key={blok._uid} blok={blok} heroSrc={heroSrc} />;
           case APPLY_SIGNUP_BLOCK_NAMES.camp_info:
             return <SignupCampInfo key={blok._uid} blok={blok} />;
           case APPLY_SIGNUP_BLOCK_NAMES.email_form:

@@ -45,9 +45,10 @@ function SubmitButton({ label, sendingLabel }: { label: string; sendingLabel: st
 interface LoginPageContentProps {
   content: LoginContent;
   authSignIn: AuthSignInSettings;
+  logoSrc?: string;
 }
 
-export function LoginPageContent({ content, authSignIn }: LoginPageContentProps) {
+export function LoginPageContent({ content, authSignIn, logoSrc }: LoginPageContentProps) {
   const [error, setError] = useState<string | null>(null);
   const [emailMode, setEmailMode] = useState<EmailMode>("magic-link");
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -58,13 +59,17 @@ export function LoginPageContent({ content, authSignIn }: LoginPageContentProps)
   // Clear stale Supabase auth cookies on login page
   // (e.g., after switching to a custom Supabase domain, old refresh tokens are invalid)
   useEffect(() => {
+    const hostname = window.location.hostname;
+    const parts = hostname.split(".");
+    const cookieDomain = parts.length >= 2 ? `.${parts.slice(-2).join(".")}` : "";
+    const domainPart = cookieDomain ? `; domain=${cookieDomain}` : "";
     document.cookie.split(";").forEach((c) => {
       const name = c.trim().split("=")[0];
       if (name.startsWith("sb-")) {
         // biome-ignore lint/suspicious/noDocumentCookie: clearing stale auth cookies
         document.cookie = `${name}=; path=/; max-age=0`;
         // biome-ignore lint/suspicious/noDocumentCookie: clearing cross-subdomain auth cookies
-        document.cookie = `${name}=; path=/; max-age=0; domain=.wafflecamp.com`;
+        document.cookie = `${name}=; path=/; max-age=0${domainPart}`;
       }
     });
   }, []);
@@ -174,7 +179,7 @@ export function LoginPageContent({ content, authSignIn }: LoginPageContentProps)
       <div className="w-full max-w-md">
         {/* Brand: logo + title */}
         <div className="mb-6 flex flex-col items-center gap-2 text-center">
-          <Image src="/logo-nav.png" alt="Camp logo" width={64} height={64} className="rounded-xl" />
+          <Image src={logoSrc ?? "/logo-nav.png"} alt="Camp logo" width={64} height={64} className="rounded-xl" />
           <span className="font-bold text-xl tracking-tight">{content.brand_title}</span>
         </div>
 

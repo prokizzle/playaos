@@ -177,7 +177,7 @@ export function ManageShiftTypesDialog({
                       }
                     >
                       <option value="">None</option>
-                      <option value="waffle">Waffle</option>
+                      <option value="waffle">Service</option>
                       <option value="dinner">Dinner</option>
                     </select>
                   </label>
@@ -272,7 +272,7 @@ export function ManageShiftTypesDialog({
                 <span className="fieldset-legend text-xs">Counts toward quota</span>
                 <select name="quota_category" className="select select-bordered select-sm w-full">
                   <option value="">None</option>
-                  <option value="waffle">Waffle</option>
+                  <option value="waffle">Service</option>
                   <option value="dinner">Dinner</option>
                 </select>
               </label>

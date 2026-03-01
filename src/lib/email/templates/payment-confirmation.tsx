@@ -1,5 +1,6 @@
 import { Link, Section, Text } from "@react-email/components";
 
+import { getCampBranding } from "@/config/camp";
 import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
 import { interpolateVariables } from "@/lib/sanity/email-content";
@@ -16,27 +17,33 @@ interface PaymentConfirmationProps {
   baseContent?: EmailBaseContent | null;
 }
 
-const PARTIAL_DEFAULTS: EmailTemplateContent = {
-  subject: "Payment received - Waffles & House",
-  previewText: "Thank you!",
-  heading: "Payment Received",
-  body: "Thank you! We've received your payment of {{amount}}. You still have a remaining balance.",
-  ctaText: "View Payment Status",
-  ctaUrl: "{{portalUrl}}",
-  signOff: "See you in the dust! 🌵",
-  signOffName: "",
-};
+function getPartialDefaults(): EmailTemplateContent {
+  const camp = getCampBranding();
+  return {
+    subject: `Payment received - ${camp.name}`,
+    previewText: "Thank you!",
+    heading: "Payment Received",
+    body: "Thank you! We've received your payment of {{amount}}. You still have a remaining balance.",
+    ctaText: "View Payment Status",
+    ctaUrl: "{{portalUrl}}",
+    signOff: "See you in the dust! 🌵",
+    signOffName: "",
+  };
+}
 
-const FULL_DEFAULTS: EmailTemplateContent = {
-  subject: "You're on the roster! - Waffles & House",
-  previewText: "You're officially on the roster!",
-  heading: "🎉 You're Officially a Waffle!",
-  body: "Your payment of {{amount}} has been received and you are now officially on the roster!",
-  ctaText: "Go to Member Portal",
-  ctaUrl: "{{portalUrl}}",
-  signOff: "See you in the dust! 🌵",
-  signOffName: "",
-};
+function getFullDefaults(): EmailTemplateContent {
+  const camp = getCampBranding();
+  return {
+    subject: `You're on the roster! - ${camp.name}`,
+    previewText: "You're officially on the roster!",
+    heading: "🎉 You're Officially on the Roster!",
+    body: "Your payment of {{amount}} has been received and you are now officially on the roster!",
+    ctaText: "Go to Member Portal",
+    ctaUrl: "{{portalUrl}}",
+    signOff: "See you in the dust! 🌵",
+    signOffName: "",
+  };
+}
 
 export function PaymentConfirmationEmail({
   firstName,
@@ -51,7 +58,8 @@ export function PaymentConfirmationEmail({
     currency: "USD",
   });
   const vars = { firstName, amount: formattedAmount, portalUrl };
-  const c = content ?? (isFullyPaid ? FULL_DEFAULTS : PARTIAL_DEFAULTS);
+  const camp = getCampBranding();
+  const c = content ?? (isFullyPaid ? getFullDefaults() : getPartialDefaults());
 
   if (content) {
     return (
@@ -78,7 +86,7 @@ export function PaymentConfirmationEmail({
       preview={`Payment received - ${isFullyPaid ? "You're officially on the roster!" : "Thank you!"}`}
       baseContent={baseContent}
     >
-      <Text style={styles.heading}>{isFullyPaid ? "🎉 You're Officially a Waffle!" : "Payment Received"}</Text>
+      <Text style={styles.heading}>{isFullyPaid ? "🎉 You're Officially on the Roster!" : "Payment Received"}</Text>
 
       <Text style={styles.paragraph}>Hi {firstName},</Text>
 
@@ -99,18 +107,22 @@ export function PaymentConfirmationEmail({
               <strong>1. Complete your documents</strong> — Sign the liability waiver and any other required docs.
               <br />
               <br />
-              <strong>2. Join the camp chat</strong> — Connect with your fellow Waffles and stay in the loop.
+              <strong>2. Join the camp chat</strong> — Connect with your fellow campmates and stay in the loop.
               <br />
               <br />
               <strong>3. Start planning!</strong> — Check out the member portal for packing lists, travel coordination,
               and all the details you need.
               <br />
               <br />
-              <strong>4. Browse &amp; post on Camp List</strong> — You now have posting access to{" "}
-              <Link href="https://camp-list.example.com" style={{ color: "#4F46E5" }}>
-                Camp List
-              </Link>
-              , our community classifieds. Find rideshares, gear swaps, and more.
+              {camp.classifiedsUrl && (
+                <>
+                  <strong>4. Browse our community classifieds</strong> — You now have posting access to{" "}
+                  <Link href={camp.classifiedsUrl} style={{ color: "#4F46E5" }}>
+                    our classifieds board
+                  </Link>
+                  . Find rideshares, gear swaps, and more.
+                </>
+              )}
             </Text>
           </Section>
 
@@ -124,7 +136,7 @@ export function PaymentConfirmationEmail({
             but fun!)
             <br />* <strong>&quot;Fancy Dinner&quot;</strong> — Thursday at 7pm (Slip into something &quot;fancy&quot;
             &amp; enjoy the feast)
-            <br />• <strong>WaffOlympics</strong> — Friday afternoon on playa. Participation is mandatory (and epic).
+            <br />• <strong>Camp Events</strong> — Participation in scheduled camp events is mandatory (and epic).
             <br />• <strong>Strike</strong> — Saturday or Sunday (depending on your departure date) is mandatory for all
             campers! All hands on deck to leave no trace!
           </Text>

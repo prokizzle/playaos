@@ -10,9 +10,8 @@
 // ---------------------------------------------------------------------------
 
 export const CAMP_OVERVIEW = {
-  tagline: "A participatory Burning Man theme camp.",
-  description:
-    "We're a community of self-reliant burners who come together to create unforgettable experiences on the playa.",
+  tagline: "A participatory community camp.",
+  description: "We're a community who come together to create unforgettable shared experiences.",
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -21,7 +20,7 @@ export const CAMP_OVERVIEW = {
 
 export const CAMP_EVENTS = [
   {
-    name: "Fancy Camp Dinner",
+    name: "Camp Dinner",
     day: "Thursday",
     description: "Our legendary camp dinner where we dress up and feast together.",
   },
@@ -31,9 +30,9 @@ export const CAMP_EVENTS = [
     description: "Our epic camp competition. Participation is encouraged!",
   },
   {
-    name: "L'eggo your Ego",
+    name: "Community Workshop",
     day: "Throughout the week",
-    description: "Drop your ego in the box and watch it burn at the Temple.",
+    description: "An interactive workshop for the whole camp community.",
   },
 ] as const;
 
@@ -52,7 +51,7 @@ export const SHIFT_EXPECTATIONS = {
     {
       name: "Dinner Shift",
       duration: "Cooking OR serving/cleaning",
-      description: "Help with our Thursday Fancy Camp Dinner",
+      description: "Help with our Thursday Camp Dinner",
     },
     {
       name: "Camp Games",
@@ -66,11 +65,11 @@ export const SHIFT_EXPECTATIONS = {
     },
   ],
   additionalWays: [
-    "Come to the playa early and help build camp",
+    "Arrive early and help build camp",
     "Stay later to help break down camp",
     "Ice runs",
-    "Take compost to the compost camp",
-    "MOOP sweeps",
+    "Take compost to the compost area",
+    "Camp cleanup sweeps",
     "Make friends with our amazing campmates!",
   ],
 } as const;
@@ -108,7 +107,7 @@ export const CAMP_AMENITIES = [
   { name: "Shaded camp lounge and dining area", icon: "umbrella" },
   { name: "Shade for tents/shift pods", icon: "sun" },
   { name: "Camp swag", icon: "gift" },
-  { name: "Chilly, our 40' refrigerated prep kitchen", icon: "refrigerator" },
+  { name: "40' refrigerated prep kitchen", icon: "refrigerator" },
   { name: "20' shipping container for year-round storage", icon: "container" },
 ] as const;
 
@@ -166,7 +165,7 @@ export const DUES_INFO = {
     "Portos and daily cleaning",
     "Heated showers",
     "Camp meals",
-    "All waffle mix and toppings",
+    "Community kitchen supplies",
     "Sound system",
     "Shade structures",
     "Camp swag",

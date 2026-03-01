@@ -173,7 +173,7 @@ export const TEMPLATE_VARIABLE_MAP: Partial<Record<EmailType, VariableDefinition
 
   shift_reminder: [
     { key: "firstName", type: "string", description: "Member's first name" },
-    { key: "shiftType", type: "string", description: "Type of shift (e.g., Waffle Shift)" },
+    { key: "shiftType", type: "string", description: "Type of shift (e.g., Service Shift)" },
     { key: "shiftDate", type: "string", description: "Formatted date of shift" },
     { key: "startTime", type: "string", description: "Shift start time" },
     { key: "endTime", type: "string", description: "Shift end time" },

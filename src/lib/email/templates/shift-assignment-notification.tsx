@@ -1,5 +1,6 @@
 import { Link, Section, Text } from "@react-email/components";
 
+import { getCampBranding } from "@/config/camp";
 import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
 import { interpolateVariables } from "@/lib/sanity/email-content";
@@ -30,11 +31,11 @@ interface ShiftAssignmentNotificationProps {
 export function ShiftAssignmentNotificationEmail({
   firstName,
   shifts,
-  portalUrl = "https://waffles.camp/member/shifts",
+  portalUrl = `${getCampBranding().appUrl}/member/shifts`,
   content,
   baseContent,
 }: ShiftAssignmentNotificationProps) {
-  const vars = { firstName, portalUrl: portalUrl ?? "https://waffles.camp/member/shifts" };
+  const vars = { firstName, portalUrl: portalUrl ?? `${getCampBranding().appUrl}/member/shifts` };
 
   if (content) {
     return (

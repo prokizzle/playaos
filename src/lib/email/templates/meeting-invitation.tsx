@@ -1,5 +1,7 @@
 import { Link, Section, Text } from "@react-email/components";
 
+import { getCampBranding } from "@/config/camp";
+
 import { BaseTemplate, styles } from "./base-template";
 
 interface DateOptionInfo {
@@ -23,7 +25,7 @@ export function MeetingInvitationEmail({
   meetingDescription,
   dateOptions,
   isMandatory,
-  rsvpUrl = "https://waffles.camp/member/meetings",
+  rsvpUrl = `${getCampBranding().appUrl}/member/meetings`,
 }: MeetingInvitationProps) {
   return (
     <BaseTemplate preview={`${isMandatory ? "[Required] " : ""}New meeting: ${meetingTitle}`}>

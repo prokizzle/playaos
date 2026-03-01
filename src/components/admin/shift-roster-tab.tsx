@@ -8,7 +8,7 @@ import type { RosterMember, RosterShelter } from "@/app/(portal)/admin/shifts/ac
 import { logError } from "@/lib/errors/logger";
 import { createClient } from "@/lib/supabase/client";
 
-type QuotaFilter = "all" | "needs_waffle" | "needs_dinner" | "unassigned";
+type QuotaFilter = "all" | "needs_service" | "needs_dinner" | "unassigned";
 
 interface ShiftRosterTabProps {
   fetchRoster: () => Promise<{ roster?: RosterShelter[]; error?: string }>;
@@ -19,10 +19,10 @@ function QuotaBadge({ quota }: { quota: RosterMember["quota"] }) {
   return (
     <div className="flex gap-1">
       <span
-        className={`badge badge-sm ${quota.waffleComplete ? "badge-success" : "badge-error"}`}
-        title={quota.waffleComplete ? "Waffle shift done" : "Needs waffle shift"}
+        className={`badge badge-sm ${quota.serviceComplete ? "badge-success" : "badge-error"}`}
+        title={quota.serviceComplete ? "Service shift done" : "Needs service shift"}
       >
-        {quota.waffleComplete ? "W ✓" : "W ✗"}
+        {quota.serviceComplete ? "S ✓" : "S ✗"}
       </span>
       <span
         className={`badge badge-sm ${quota.dinnerComplete ? "badge-success" : "badge-error"}`}
@@ -88,8 +88,8 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
 
   function matchesFilter(member: RosterMember): boolean {
     switch (filter) {
-      case "needs_waffle":
-        return !member.quota.waffleComplete;
+      case "needs_service":
+        return !member.quota.serviceComplete;
       case "needs_dinner":
         return !member.quota.dinnerComplete;
       case "unassigned":
@@ -157,7 +157,7 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
           {(
             [
               { value: "all", label: "All" },
-              { value: "needs_waffle", label: "Needs Waffle" },
+              { value: "needs_service", label: "Needs Service" },
               { value: "needs_dinner", label: "Needs Dinner" },
               { value: "unassigned", label: "Unassigned" },
             ] as const

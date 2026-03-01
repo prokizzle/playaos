@@ -1,6 +1,6 @@
 import { Link, Section, Text } from "@react-email/components";
 
-import { getCampFeatures } from "@/config/camp";
+import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
 import { interpolateVariables } from "@/lib/sanity/email-content";
@@ -31,78 +31,92 @@ interface ApplicationStatusProps {
 // Per-variant defaults (match seed script content)
 // ---------------------------------------------------------------------------
 
-const INVITE_DEFAULTS: EmailTemplateContent = {
-  subject: "Schedule your Waffles & House vibe check",
-  previewText: "We'd love to chat!",
-  heading: "Application Update",
-  body: `Hi {{firstName}},
+function getInviteDefaults(): EmailTemplateContent {
+  const camp = getCampBranding();
+  return {
+    subject: `Schedule your ${camp.name} vibe check`,
+    previewText: "We'd love to chat!",
+    heading: "Application Update",
+    body: `Hi {{firstName}},
 
 We loved reading your application and would love to "put a face to the name"!
 
 We want to invite you to a short video call. This isn't a corporate interview—it's just a chance for us to get to know you, explain how our camp runs (shifts and camp events), and answer any questions you have about camping with us.`,
-  ctaText: "Pick a Time That Works for You",
-  ctaUrl: "{{interviewLink}}",
-  signOff: "See you on the playa! 🌵",
-  signOffName: "",
-};
+    ctaText: "Pick a Time That Works for You",
+    ctaUrl: "{{interviewLink}}",
+    signOff: "See you on the playa! 🌵",
+    signOffName: "",
+  };
+}
 
-const APPROVED_DEFAULTS: EmailTemplateContent = {
-  subject: "Welcome to Waffles & House! 🎉",
-  previewText: "You're in! Welcome to the family.",
-  heading: "Application Update",
-  body: `Hi {{firstName}},
+function getApprovedDefaults(): EmailTemplateContent {
+  const camp = getCampBranding();
+  return {
+    subject: `Welcome to ${camp.name}! 🎉`,
+    previewText: "You're in! Welcome to the family.",
+    heading: "Application Update",
+    body: `Hi {{firstName}},
 
-🎉 Welcome to Waffles & House! We're so excited to have you as part of the family! This year's Burn is shaping up to be the sweetest one yet, and we can't wait to butter you up with all the fun!
+🎉 Welcome to ${camp.name}! We're so excited to have you as part of the family! This year's Burn is shaping up to be the sweetest one yet, and we can't wait to have you join the fun!
 
 To secure your spot on the roster, please complete the following steps ASAP.`,
-  ctaText: "",
-  ctaUrl: "",
-  signOff: "We can't wait to see you in the dust!",
-  signOffName: "",
-};
+    ctaText: "",
+    ctaUrl: "",
+    signOff: "We can't wait to see you in the dust!",
+    signOffName: "",
+  };
+}
 
-const WAITLISTED_DEFAULTS: EmailTemplateContent = {
-  subject: "Your Waffles & House application update",
-  previewText: "Your Waffles & House application update",
-  heading: "Application Update",
-  body: `Hi {{firstName}},
+function getWaitlistedDefaults(): EmailTemplateContent {
+  const camp = getCampBranding();
+  return {
+    subject: `Your ${camp.name} application update`,
+    previewText: `Your ${camp.name} application update`,
+    heading: "Application Update",
+    body: `Hi {{firstName}},
 
-Thank you so much for taking the time to apply and chat with us. We loved meeting you and truly appreciate your interest in Waffles & House.
+Thank you so much for taking the time to apply and chat with us. We loved meeting you and truly appreciate your interest in ${camp.name}.
 
 We've had an overwhelming number of applicants this year, and while we think you'd be a great fit, we've reached our capacity limit for now. **You're on our waitlist**, and we'll reach out right away if a spot opens up.
 
 In the meantime, keep an eye on your inbox — spots do open up, and we'd love to have you join us.
 
-We hope you have an incredible Burn regardless, and please stop by for a waffle and a dance on playa!`,
-  ctaText: "",
-  ctaUrl: "",
-  signOff: "See you on the playa! 🌵",
-  signOffName: "",
-};
+We hope you have an incredible Burn regardless, and please stop by and say hi on playa!`,
+    ctaText: "",
+    ctaUrl: "",
+    signOff: "See you on the playa! 🌵",
+    signOffName: "",
+  };
+}
 
-const REJECTED_DEFAULTS: EmailTemplateContent = {
-  subject: "Your Waffles & House application update",
-  previewText: "Your Waffles & House application update",
-  heading: "Application Update",
-  body: `Hi {{firstName}},
+function getRejectedDefaults(): EmailTemplateContent {
+  const camp = getCampBranding();
+  return {
+    subject: `Your ${camp.name} application update`,
+    previewText: `Your ${camp.name} application update`,
+    heading: "Application Update",
+    body: `Hi {{firstName}},
 
-Thank you so much for taking the time to apply and chat with us. We truly appreciate your interest in Waffles & House.
+Thank you so much for taking the time to apply and chat with us. We truly appreciate your interest in ${camp.name}.
 
 We have had an overwhelming number of applicants this year and have to make some very difficult decisions to keep our camp size manageable. Unfortunately, we are unable to offer you a spot in the camp for this year.
 
-This decision is never easy, and often comes down to simple capacity constraints. We hope you have an incredible Burn, and please stop by for a waffle and a dance on playa!`,
-  ctaText: "",
-  ctaUrl: "",
-  signOff: "See you on the playa! 🌵",
-  signOffName: "",
-};
+This decision is never easy, and often comes down to simple capacity constraints. We hope you have an incredible Burn, and please stop by and say hi on playa!`,
+    ctaText: "",
+    ctaUrl: "",
+    signOff: "See you on the playa! 🌵",
+    signOffName: "",
+  };
+}
 
-const STATUS_DEFAULTS: Record<ApplicationStatusProps["status"], EmailTemplateContent> = {
-  invite_sent: INVITE_DEFAULTS,
-  approved: APPROVED_DEFAULTS,
-  waitlisted: WAITLISTED_DEFAULTS,
-  rejected: REJECTED_DEFAULTS,
-};
+function getStatusDefaults(): Record<ApplicationStatusProps["status"], EmailTemplateContent> {
+  return {
+    invite_sent: getInviteDefaults(),
+    approved: getApprovedDefaults(),
+    waitlisted: getWaitlistedDefaults(),
+    rejected: getRejectedDefaults(),
+  };
+}
 
 export function ApplicationStatusEmail({
   firstName,
@@ -117,7 +131,8 @@ export function ApplicationStatusEmail({
   content,
   baseContent,
 }: ApplicationStatusProps) {
-  const c = content ?? STATUS_DEFAULTS[status];
+  const camp = getCampBranding();
+  const c = content ?? getStatusDefaults()[status];
   const vars: Record<string, string> = { firstName };
   if (interviewLink) vars.interviewLink = interviewLink;
   if (paymentLink) vars.paymentLink = paymentLink;
@@ -162,8 +177,8 @@ export function ApplicationStatusEmail({
             <Text style={{ ...styles.paragraph, margin: 0, fontWeight: "bold" }}>Step 1: Pay Your Dues</Text>
             <Text style={{ ...styles.paragraph, marginTop: 8 }}>
               Camp dues are sliding scale. This covers power, showers
-              {getCampFeatures().offersMeals ? ", meals," : ""} and our epic camp infrastructure.
-              Don&apos;t forget to include the RV/trailer fee if you&apos;re bringing one!
+              {getCampFeatures().offersMeals ? ", meals," : ""} and our epic camp infrastructure. Don&apos;t forget to
+              include the RV/trailer fee if you&apos;re bringing one!
             </Text>
             {paymentLink && (
               <Link href={paymentLink} style={styles.button}>
@@ -207,24 +222,25 @@ export function ApplicationStatusEmail({
             <br />• Everyone helps leave no trace!
           </Text>
 
-          {instagramUrl && (
+          {instagramUrl && camp.instagramHandle && (
             <Text style={styles.paragraph}>
               <strong>Optional:</strong> Follow us on Instagram{" "}
               <Link href={instagramUrl} style={{ color: "#4F46E5" }}>
-                @wafflesandhouse
+                @{camp.instagramHandle}
               </Link>{" "}
               for updates and camp vibes!
             </Text>
           )}
 
-          <Text style={styles.paragraph}>
-            Also, check out{" "}
-            <Link href="https://camp-list.example.com" style={{ color: "#4F46E5" }}>
-              Camp List
-            </Link>
-            , our community classifieds board. It&apos;s the place to find rideshares, gear swaps, and other camp
-            resources.
-          </Text>
+          {camp.classifiedsUrl && (
+            <Text style={styles.paragraph}>
+              Also, check out{" "}
+              <Link href={camp.classifiedsUrl} style={{ color: "#4F46E5" }}>
+                our community classifieds
+              </Link>
+              . It&apos;s the place to find rideshares, gear swaps, and other camp resources.
+            </Text>
+          )}
         </>
       )}
 

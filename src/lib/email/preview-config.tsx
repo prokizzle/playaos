@@ -30,6 +30,10 @@ import type { EmailBaseContent } from "@/lib/sanity/email-content";
 
 import type { EmailPreviewId } from "./preview-metadata";
 
+function previewUrl(path: string) {
+  return `https://example.com${path}`;
+}
+
 export interface PreviewRenderOptions {
   baseContent?: EmailBaseContent | null;
 }
@@ -52,7 +56,7 @@ export const EMAIL_PREVIEW_TEMPLATES: EmailPreviewTemplate[] = [
       <ApplicationMessage
         applicantName="Jordan"
         subject="Quick question about your application"
-        body="Hi Jordan!\n\nThanks for applying to Waffles & House. We noticed you mentioned you're a first-time burner - that's awesome!\n\nCould you tell us a bit more about your preparation plans? We want to make sure you have a great first burn.\n\nCheers,\nThe Membership Team"
+        body="Hi Jordan!\n\nThanks for applying to Camp. We noticed you mentioned you're a first-time burner - that's awesome!\n\nCould you tell us a bit more about your preparation plans? We want to make sure you have a great first burn.\n\nCheers,\nThe Membership Team"
         baseContent={baseContent}
       />
     ),
@@ -63,7 +67,7 @@ export const EMAIL_PREVIEW_TEMPLATES: EmailPreviewTemplate[] = [
       <ApplicationMessage
         applicantName="Jordan"
         subject="Quick question about your application"
-        body={`Thanks for applying to Waffles & House. We noticed you mentioned that you're a first-time burner - that's awesome! Could you tell us a bit more about your preparation plans? We want to make sure you have a great first burn.
+        body={`Thanks for applying to Camp. We noticed you mentioned that you're a first-time burner - that's awesome! Could you tell us a bit more about your preparation plans? We want to make sure you have a great first burn.
 
 Cheers, The Membership Team`}
         baseContent={baseContent}
@@ -76,7 +80,7 @@ Cheers, The Membership Team`}
       <ApplicationStatusEmail
         firstName="Jordan"
         status="invite_sent"
-        interviewLink="https://calendly.com/waffles/interview"
+        interviewLink="https://calendly.com/camp/interview"
         baseContent={baseContent}
       />
     ),
@@ -93,10 +97,10 @@ Cheers, The Membership Team`}
       <ApplicationStatusEmail
         firstName="Jordan"
         status="approved"
-        paymentLink="https://waffles.camp/member/pay-dues"
+        paymentLink={previewUrl("/member/pay-dues")}
         whatsappUrl="https://chat.whatsapp.com/abc123"
         meownualUrl="https://docs.example.com/camp-manual"
-        instagramUrl="https://instagram.com/wafflesandhouse"
+        instagramUrl="https://instagram.com/camp"
         baseContent={baseContent}
       />
     ),
@@ -119,7 +123,7 @@ Cheers, The Membership Team`}
       <InterviewerAssignedEmail
         interviewerFirstName="Rowan"
         applicantName="Jordan Chen"
-        applicationUrl="https://waffles.camp/admin/applications/abc123"
+        applicationUrl={previewUrl("/admin/applications/abc123")}
         baseContent={baseContent}
       />
     ),
@@ -160,7 +164,7 @@ Cheers, The Membership Team`}
         candidateName="Jordan"
         wasAt={SAMPLE_DATE}
         timezone="America/Los_Angeles"
-        rebookUrl="https://calendly.com/waffles/interview"
+        rebookUrl="https://calendly.com/camp/interview"
         baseContent={baseContent}
       />
     ),
@@ -182,7 +186,7 @@ Cheers, The Membership Team`}
     getElement: ({ baseContent } = {}) => (
       <InterviewReplyForwardEmail
         fromEmail="jordan@example.com"
-        subject="Re: Your Waffles & House Interview"
+        subject="Re: Your Camp Interview"
         messageBody="Hi!\n\nThank you so much for the invite! I'm really excited about potentially joining the camp.\n\nHere are some times that work for me next week:\n- Tuesday 3-5pm PT\n- Wednesday 2-4pm PT\n- Friday any time after 1pm PT\n\nLet me know what works best!\n\nJordan"
         baseContent={baseContent}
       />
@@ -195,7 +199,7 @@ Cheers, The Membership Team`}
         firstName="Jordan"
         amountOwed={1495}
         dueDate="June 1, 2025"
-        paymentUrl="https://waffles.camp/member/pay-dues"
+        paymentUrl={previewUrl("/member/pay-dues")}
         baseContent={baseContent}
       />
     ),
@@ -207,7 +211,7 @@ Cheers, The Membership Team`}
         firstName="Jordan"
         amount={500}
         isFullyPaid={false}
-        portalUrl="https://waffles.camp/member/pay-dues"
+        portalUrl={previewUrl("/member/pay-dues")}
         baseContent={baseContent}
       />
     ),
@@ -219,7 +223,7 @@ Cheers, The Membership Team`}
         firstName="Jordan"
         amount={1495}
         isFullyPaid
-        portalUrl="https://waffles.camp/member"
+        portalUrl={previewUrl("/member")}
         baseContent={baseContent}
       />
     ),
@@ -231,7 +235,7 @@ Cheers, The Membership Team`}
         firstName="Jordan"
         shifts={[
           {
-            shiftType: "Waffle Shift",
+            shiftType: "Service Shift",
             shiftDate: "Wednesday, August 27",
             startTime: "9:00 AM",
             endTime: "12:00 PM",
@@ -253,7 +257,7 @@ Cheers, The Membership Team`}
     getElement: ({ baseContent } = {}) => (
       <ShiftReminderEmail
         firstName="Jordan"
-        shiftType="Waffle Shift"
+        shiftType="Service Shift"
         shiftDate="Wednesday, August 27"
         startTime="9:00 AM"
         endTime="12:00 PM"
@@ -269,7 +273,7 @@ Cheers, The Membership Team`}
         firstName="Jordan"
         documentName="2025 Liability Waiver"
         deadline="July 1, 2025"
-        signUrl="https://waffles.camp/member/documents"
+        signUrl={previewUrl("/member/documents")}
         reminderType="initial"
         baseContent={baseContent}
       />
@@ -282,7 +286,7 @@ Cheers, The Membership Team`}
         firstName="Jordan"
         documentName="2025 Liability Waiver"
         deadline="July 1, 2025"
-        signUrl="https://waffles.camp/member/documents"
+        signUrl={previewUrl("/member/documents")}
         reminderType="overdue"
         baseContent={baseContent}
       />
@@ -293,7 +297,7 @@ Cheers, The Membership Team`}
     getElement: ({ baseContent } = {}) => (
       <ChatGroupInvitationEmail
         firstName="Jordan"
-        groupName="Waffles 2025"
+        groupName="Camp Members"
         platform="whatsapp"
         description="The main camp chat for coordinating logistics, sharing updates, and getting hyped!"
         inviteLink="https://chat.whatsapp.com/abc123"
@@ -307,7 +311,7 @@ Cheers, The Membership Team`}
     getElement: ({ baseContent } = {}) => (
       <KitchenBriefingEmail
         date="Wednesday, August 27"
-        briefingContent={`Good morning, Waffles!
+        briefingContent={`Good morning, Camp!
 
 Today's Menu:
 - Breakfast: Classic waffles with fresh berries and maple syrup
@@ -320,7 +324,7 @@ Prep Notes:
 - Remember to check propane levels before service
 
 Today's Shift Team:
-- Lead: Rowan P.
+- Lead: Camp Lead
 - Grill: Jordan C., Alex T.
 - Toppings: Sam R.
 
@@ -335,7 +339,7 @@ Have a great shift!`}
       <BroadcastEmail
         firstName="Jordan"
         subject="Important: Camp Meeting This Sunday"
-        body={`Hey Waffles!
+        body={`Hey Camp!
 
 Quick heads up - we're having our final pre-burn camp meeting this Sunday at 2pm PT on Zoom.
 
@@ -381,7 +385,7 @@ See you there!`}
     getElement: ({ baseContent } = {}) => (
       <TravelDateNudgeEmail
         firstName="Jordan"
-        profileUrl="https://waffles.camp/member/profile"
+        profileUrl={previewUrl("/member/profile")}
         missingArrival
         missingDeparture
         baseContent={baseContent}
@@ -405,7 +409,7 @@ See you there!`}
         memberName="Jordan Chen"
         changeType="Shelter"
         changeDetails={["Joined: Hexayurt A", "Arrival: Aug 25", "Departure: Sep 2"]}
-        profileUrl="https://admin.wafflecamp.com/admin/members/usr-123"
+        profileUrl={previewUrl("/admin/members/usr-123")}
         baseContent={baseContent}
       />
     ),
@@ -416,7 +420,7 @@ See you there!`}
       <NewApplicantNotificationEmail
         applicantName="Jordan Chen"
         applicantEmail="jordan@example.com"
-        applicationsUrl="https://admin.wafflecamp.com/admin/applications"
+        applicationsUrl={previewUrl("/admin/applications")}
         baseContent={baseContent}
       />
     ),

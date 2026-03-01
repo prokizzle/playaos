@@ -83,7 +83,7 @@ describe("createShiftType", () => {
 
   it("creates a shift type successfully", async () => {
     const formData = new FormData();
-    formData.set("name", "Waffle Service");
+    formData.set("name", "Service Shift");
     formData.set("description", "Making waffles for the camp");
     formData.set("duration_hours", "3");
 
@@ -91,9 +91,11 @@ describe("createShiftType", () => {
 
     expect(result).toEqual({ success: true });
     expect(mockInsert).toHaveBeenCalledWith({
-      name: "Waffle Service",
+      name: "Service Shift",
       description: "Making waffles for the camp",
       duration_hours: 3,
+      quota_category: null,
+      service_id: null,
     });
   });
 
@@ -591,17 +593,17 @@ describe("getMemberShiftQuotaStatus", () => {
     const { getMemberShiftQuotaStatus } = await import("./utils");
 
     const signups = [
-      { shift_type_name: "Waffle Service", status: "confirmed" },
+      { shift_type_name: "Service Shift", status: "confirmed" },
       { shift_type_name: "Dinner Prep", status: "confirmed" },
     ];
 
     const result = getMemberShiftQuotaStatus(signups);
 
     expect(result).toEqual({
-      waffleComplete: true,
+      serviceComplete: true,
       dinnerComplete: true,
       status: "complete",
-      waffleCount: 1,
+      serviceCount: 1,
       dinnerCount: 1,
     });
   });
@@ -609,15 +611,15 @@ describe("getMemberShiftQuotaStatus", () => {
   it("returns incomplete when member has only waffle shift", async () => {
     const { getMemberShiftQuotaStatus } = await import("./utils");
 
-    const signups = [{ shift_type_name: "Waffle Service", status: "confirmed" }];
+    const signups = [{ shift_type_name: "Service Shift", status: "confirmed" }];
 
     const result = getMemberShiftQuotaStatus(signups);
 
     expect(result).toEqual({
-      waffleComplete: true,
+      serviceComplete: true,
       dinnerComplete: false,
       status: "incomplete",
-      waffleCount: 1,
+      serviceCount: 1,
       dinnerCount: 0,
     });
   });
@@ -630,10 +632,10 @@ describe("getMemberShiftQuotaStatus", () => {
     const result = getMemberShiftQuotaStatus(signups);
 
     expect(result).toEqual({
-      waffleComplete: false,
+      serviceComplete: false,
       dinnerComplete: true,
       status: "incomplete",
-      waffleCount: 0,
+      serviceCount: 0,
       dinnerCount: 1,
     });
   });
@@ -644,10 +646,10 @@ describe("getMemberShiftQuotaStatus", () => {
     const result = getMemberShiftQuotaStatus([]);
 
     expect(result).toEqual({
-      waffleComplete: false,
+      serviceComplete: false,
       dinnerComplete: false,
       status: "none",
-      waffleCount: 0,
+      serviceCount: 0,
       dinnerCount: 0,
     });
   });
@@ -656,17 +658,17 @@ describe("getMemberShiftQuotaStatus", () => {
     const { getMemberShiftQuotaStatus } = await import("./utils");
 
     const signups = [
-      { shift_type_name: "Waffle Service", status: "cancelled" },
+      { shift_type_name: "Service Shift", status: "cancelled" },
       { shift_type_name: "Dinner Prep", status: "confirmed" },
     ];
 
     const result = getMemberShiftQuotaStatus(signups);
 
     expect(result).toEqual({
-      waffleComplete: false,
+      serviceComplete: false,
       dinnerComplete: true,
       status: "incomplete",
-      waffleCount: 0,
+      serviceCount: 0,
       dinnerCount: 1,
     });
   });
@@ -981,7 +983,7 @@ describe("publishShiftAssignments", () => {
           shift_date: "2025-08-25",
           start_time: "09:00",
           end_time: "12:00",
-          shift_type: { name: "Waffle Service" },
+          shift_type: { name: "Service Shift" },
           shift_signups: [
             { user_id: "user-1", status: "confirmed", profile: { name: "Alice", email: "alice@test.com" } },
             { user_id: "user-2", status: "confirmed", profile: { name: "Bob", email: "bob@test.com" } },
@@ -1441,7 +1443,7 @@ describe("publishShiftAssignments - no confirmed signups after filtering", () =>
           shift_date: "2025-08-25",
           start_time: "09:00",
           end_time: "12:00",
-          shift_type: { name: "Waffle Service" },
+          shift_type: { name: "Service Shift" },
           shift_signups: [
             { user_id: "user-1", status: "cancelled", role: null, profile: { name: "Alice", email: "alice@test.com" } },
             { user_id: "user-2", status: "pending", role: null, profile: { name: "Bob", email: "bob@test.com" } },
@@ -1474,7 +1476,7 @@ describe("publishShiftAssignments - no confirmed signups after filtering", () =>
           shift_date: "2025-08-25",
           start_time: "09:00",
           end_time: "12:00",
-          shift_type: { name: "Waffle Service" },
+          shift_type: { name: "Service Shift" },
           shift_signups: [
             {
               user_id: "user-1",
@@ -1537,7 +1539,7 @@ describe("publishShiftAssignments - no confirmed signups after filtering", () =>
           shift_date: "2025-08-25",
           start_time: "09:00",
           end_time: "12:00",
-          shift_type: { name: "Waffle Service" },
+          shift_type: { name: "Service Shift" },
           shift_signups: [
             { user_id: "user-1", status: "confirmed", role: null, profile: { name: "Alice", email: null } },
           ],
@@ -1587,7 +1589,7 @@ describe("fetchRosterWithQuotas", () => {
           shift_signups: [
             {
               status: "confirmed",
-              shift: { year, shift_type: { name: "Waffle Service" } },
+              shift: { year, shift_type: { name: "Service Shift" } },
             },
             {
               status: "confirmed",
@@ -1638,7 +1640,7 @@ describe("fetchRosterWithQuotas", () => {
     // Alice should have complete quota
     const alice = result.roster?.[0].members.find((m) => m.name === "Alice");
     expect(alice?.quota.status).toBe("complete");
-    expect(alice?.quota.waffleComplete).toBe(true);
+    expect(alice?.quota.serviceComplete).toBe(true);
     expect(alice?.quota.dinnerComplete).toBe(true);
 
     // Bob should have none status
@@ -1803,7 +1805,7 @@ describe("fetchRosterWithQuotas", () => {
           shift_signups: [
             {
               status: "confirmed",
-              shift: { year, shift_type: { name: "Waffle Service" } },
+              shift: { year, shift_type: { name: "Service Shift" } },
             },
             {
               status: "cancelled",
@@ -1836,8 +1838,8 @@ describe("fetchRosterWithQuotas", () => {
     expect(result.error).toBeUndefined();
     const member = result.roster?.[0].members[0];
     // Only the current year confirmed waffle signup counts
-    expect(member.quota.waffleComplete).toBe(true);
-    expect(member.quota.waffleCount).toBe(1);
+    expect(member.quota.serviceComplete).toBe(true);
+    expect(member.quota.serviceCount).toBe(1);
     // Dinner cancelled this year + confirmed last year = neither counts
     expect(member.quota.dinnerComplete).toBe(false);
     expect(member.quota.dinnerCount).toBe(0);

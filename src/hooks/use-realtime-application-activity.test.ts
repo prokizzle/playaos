@@ -156,7 +156,7 @@ describe("useRealtimeApplicationActivity", () => {
           direction: "outbound",
           subject: "Welcome!",
           body: "Thanks for applying.",
-          from_email: "admin@wafflecamp.com",
+          from_email: "admin@example.com",
           sent_at: "2026-01-15T13:00:00Z",
           sender_user_id: "u-admin",
         },

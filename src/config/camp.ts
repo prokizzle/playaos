@@ -9,6 +9,10 @@ export interface CampBranding {
   name: string;
   /** Short name for subject lines / template prefix (e.g. "BRC Pickleball") */
   shortName: string;
+  /** Organization / legal entity name (defaults to camp name) */
+  orgName: string;
+  /** Camp type descriptor for meta titles (e.g. "Burning Man Theme Camp") */
+  campType: string;
   /** Base URL for the member/admin app */
   appUrl: string;
   /** Public/marketing site URL (footer, links) */
@@ -19,11 +23,21 @@ export interface CampBranding {
   emailFromName: string;
   /** Contact / reply-to address */
   contactEmail: string;
+  /** Budget / financial contact email */
+  budgetEmail: string;
+  /** Inbound email domain for reply routing (e.g. "inbound.example.com") */
+  inboundDomain: string;
+  /** Givebutter donation page URL */
+  givebutterUrl: string;
+  /** Classifieds / marketplace URL */
+  classifiedsUrl: string;
+  /** Instagram handle without @ (e.g. "campname") */
+  instagramHandle: string;
 }
 
 function env(key: string, fallback: string): string {
   const v = process.env[key];
-  return (typeof v === "string" && v.trim()) ? v.trim() : fallback;
+  return typeof v === "string" && v.trim() ? v.trim() : fallback;
 }
 
 /**
@@ -41,11 +55,18 @@ export function getCampBranding(): CampBranding {
   return {
     name,
     shortName,
+    orgName: env("NEXT_PUBLIC_ORG_NAME", name),
+    campType: env("NEXT_PUBLIC_CAMP_TYPE", "Burning Man Theme Camp"),
     appUrl: resolvedAppUrl,
     siteUrl: env("NEXT_PUBLIC_SITE_URL", resolvedAppUrl),
     emailFrom: env("EMAIL_FROM", "noreply@example.com"),
     emailFromName: env("EMAIL_FROM_NAME", name),
     contactEmail: env("CONTACT_EMAIL", "info@example.com"),
+    budgetEmail: env("BUDGET_EMAIL", ""),
+    inboundDomain: env("RESEND_INBOUND_DOMAIN", ""),
+    givebutterUrl: env("NEXT_PUBLIC_GIVEBUTTER_URL", ""),
+    classifiedsUrl: env("NEXT_PUBLIC_CLASSIFIEDS_URL", ""),
+    instagramHandle: env("NEXT_PUBLIC_INSTAGRAM_HANDLE", ""),
   };
 }
 
@@ -82,6 +103,25 @@ export const DEFAULT_CAMP_ASSETS = {
   /** Default hero when a summer camp event has no hero_image_url. */
   summerCampHero: "/summer-camp-hero-default.webp",
 } as const;
+
+/** Cookie domain derived from app URL (e.g. ".example.com"). Returns empty string when origin is localhost or unresolvable. */
+export function getCookieDomain(): string {
+  const camp = getCampBranding();
+  const url = camp.appUrl || (typeof window !== "undefined" ? window.location.origin : "");
+  if (!url) return "";
+  try {
+    const hostname = new URL(url).hostname;
+    if (hostname === "localhost" || hostname === "127.0.0.1") return "";
+    // Return wildcard domain (e.g. ".example.com")
+    const parts = hostname.split(".");
+    if (parts.length >= 2) {
+      return `.${parts.slice(-2).join(".")}`;
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
 
 /** Domain for iCal UID (e.g. shift-123-user-456@example.com). Uses hostname from app URL or "camp.local". */
 export function getIcalUidDomain(): string {

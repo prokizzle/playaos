@@ -2,6 +2,8 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
+
 // --- Mocks ---
 
 const mockServiceFrom = vi.fn();
@@ -180,7 +182,7 @@ describe("POST /api/member/documents/signing-url", () => {
     expect(res.status).toBe(200);
 
     const body = await res.json();
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.wafflecamp.com";
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.example.com";
     expect(body.signingUrl).toBe(
       `${baseUrl}/embed/sign?token=sign-token-abc&host=${encodeURIComponent("https://documenso.example.com")}`,
     );

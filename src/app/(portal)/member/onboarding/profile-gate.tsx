@@ -47,6 +47,7 @@ interface ProfileGateProps {
     transport_mode: string | null;
   };
   actions: ProfileGateActions;
+  logoSrc?: string;
 }
 
 type MissingField = "name" | "phone" | "emergency_contact" | "dietary_restrictions" | "tshirt_size" | "transport_mode";
@@ -62,7 +63,7 @@ function getMissingFields(profile: ProfileGateProps["profile"]): MissingField[] 
   return missing;
 }
 
-export function ProfileGate({ profile, actions }: ProfileGateProps) {
+export function ProfileGate({ profile, actions, logoSrc }: ProfileGateProps) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,7 +127,7 @@ export function ProfileGate({ profile, actions }: ProfileGateProps) {
         <div className="text-center">
           <div className="mb-4 flex justify-center">
             <Image
-              src="/logo-nav.png"
+              src={logoSrc ?? "/logo-nav.png"}
               alt=""
               width={1024}
               height={1095}
