@@ -16,23 +16,18 @@ import {
   getApplyStep4Story,
   getApplyStep5Story,
 } from "@/lib/sanity/apply";
+import { getHeroProps } from "@/lib/sanity/site-settings";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 import { ApplicationWizard } from "./application-wizard";
 import { SignupSections } from "./blocks";
 import { EmailGate } from "./components";
 
-function ValueProposition() {
+function ValueProposition({ heroSrc, heroAlt }: { heroSrc: string; heroAlt: string }) {
   return (
     <div className="mb-6 overflow-hidden rounded-lg border border-base-300/50 bg-base-100">
       <div className="relative h-40 w-full">
-        <Image
-          src="/hero-playa.webp"
-          alt="Camp at Burning Man"
-          fill
-          className="object-cover"
-          priority
-        />
+        <Image src={heroSrc} alt={heroAlt} fill className="object-cover" priority />
       </div>
       <div className="p-4">
         <p className="mb-3 font-medium text-sm">What you get as a campmate:</p>
@@ -59,7 +54,7 @@ export default async function ApplyPage({
   const isDraft = params.draft === "true";
   const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const [supabase, signupStory, step0Story, step1Story, step2Story, step3Story, step4Story, step5Story] =
+  const [supabase, signupStory, step0Story, step1Story, step2Story, step3Story, step4Story, step5Story, hero] =
     await Promise.all([
       createClient(),
       getApplySignupStory(version),
@@ -69,6 +64,7 @@ export default async function ApplyPage({
       getApplyStep3Story(version),
       getApplyStep4Story(version),
       getApplyStep5Story(version),
+      getHeroProps(),
     ]);
   const {
     data: { user },
@@ -94,18 +90,18 @@ export default async function ApplyPage({
 
   if ((!user && !isWizardPreview) || isSignupPreview) {
     return (
-      <div className="w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl" >
+      <div className="w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl">
         <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
           <div className="space-y-6 bg-white px-4 py-6 sm:px-6 sm:py-8 md:px-8 md:py-10">
             {signupSections && signupSections.length > 0 ? (
-              <SignupSections sections={signupSections} />
+              <SignupSections sections={signupSections} heroSrc={hero.src} />
             ) : (
               <>
                 <div className="text-center">
                   <h1 className="mb-2 font-bold text-3xl">{APPLY_SIGNUP_DEFAULTS.hero.title}</h1>
                   <p className="text-base-content/80">{APPLY_SIGNUP_DEFAULTS.hero.subtitle}</p>
                 </div>
-                <ValueProposition />
+                <ValueProposition heroSrc={hero.src} heroAlt={hero.alt} />
                 <EmailGate />
               </>
             )}
@@ -164,7 +160,7 @@ export default async function ApplyPage({
   }
 
   return (
-    <div className="w-full max-w-md sm:max-w-lg md:max-w-2xl lg:max-w-3xl" >
+    <div className="w-full max-w-md sm:max-w-lg md:max-w-2xl lg:max-w-3xl">
       <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
         <div className="space-y-6 bg-white px-4 py-6 sm:px-6 sm:py-8 md:px-8 md:py-10">
           <div className="text-center">

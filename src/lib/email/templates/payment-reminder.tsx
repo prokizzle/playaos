@@ -1,5 +1,6 @@
 import { Link, Section, Text } from "@react-email/components";
 
+import { getCampBranding } from "@/config/camp";
 import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
 import { interpolateVariables } from "@/lib/sanity/email-content";
@@ -15,20 +16,23 @@ interface PaymentReminderProps {
   baseContent?: EmailBaseContent | null;
 }
 
-const DEFAULTS: EmailTemplateContent = {
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: ${{ }} is Handlebars template syntax, not a JS template literal
-  subject: "Payment reminder: ${{amountOwed}} due {{dueDate}}",
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: ${{ }} is Handlebars template syntax, not a JS template literal
-  previewText: "Payment reminder: ${{amountOwed}} due {{dueDate}}",
-  heading: "Payment Reminder",
-  body: `Hi {{firstName}},
+function getDefaults(): EmailTemplateContent {
+  const camp = getCampBranding();
+  return {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: ${{ }} is Handlebars template syntax, not a JS template literal
+    subject: "Payment reminder: ${{amountOwed}} due {{dueDate}}",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: ${{ }} is Handlebars template syntax, not a JS template literal
+    previewText: "Payment reminder: ${{amountOwed}} due {{dueDate}}",
+    heading: "Payment Reminder",
+    body: `Hi {{firstName}},
 
-This is a friendly reminder that your Example Camp dues are due.`,
-  ctaText: "Pay Now",
-  ctaUrl: "{{paymentUrl}}",
-  signOff: "See you on the playa! 🌵",
-  signOffName: "",
-};
+This is a friendly reminder that your ${camp.name} dues are due.`,
+    ctaText: "Pay Now",
+    ctaUrl: "{{paymentUrl}}",
+    signOff: "See you on the playa! 🌵",
+    signOffName: "",
+  };
+}
 
 export function PaymentReminderEmail({
   firstName,
@@ -38,7 +42,7 @@ export function PaymentReminderEmail({
   content,
   baseContent,
 }: PaymentReminderProps) {
-  const c = content ?? DEFAULTS;
+  const c = content ?? getDefaults();
   const vars = { firstName, amountOwed: amountOwed.toFixed(2), dueDate, paymentUrl };
 
   return (

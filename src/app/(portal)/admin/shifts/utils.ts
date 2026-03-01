@@ -21,8 +21,8 @@ export interface ShiftSignupForQuota {
   quota_category?: "waffle" | "dinner" | null;
 }
 
-/** Fallback: shift type names that count as waffle when quota_category is not provided. */
-const WAFFLE_SHIFT_TYPES_FALLBACK = ["Waffle Service", "Waffles", "Waffle"];
+/** Fallback: shift type names that count as service when quota_category is not provided. */
+const SERVICE_SHIFT_TYPES_FALLBACK = ["Service", "Kitchen Service", "Kitchen"];
 
 /** Fallback: shift type names that count as dinner when quota_category is not provided. */
 const DINNER_SHIFT_TYPES_FALLBACK = ["Dinner Prep", "Dinner Serving", "Dinner Cleanup", "Dinner", "Cooking", "Serving"];
@@ -69,48 +69,44 @@ export function validateShiftAssignment(
  * Shift expectations vary by camp (e.g. 1 kitchen + 1 dinner shift when camp offers meals).
  */
 export function getMemberShiftQuotaStatus(signups: ShiftSignupForQuota[]): {
-  waffleComplete: boolean;
+  serviceComplete: boolean;
   dinnerComplete: boolean;
   status: "complete" | "incomplete" | "none";
-  waffleCount: number;
+  serviceCount: number;
   dinnerCount: number;
 } {
   // Only count confirmed signups (not cancelled)
   const confirmedSignups = signups.filter((s) => s.status !== "cancelled");
 
-  const waffleCount = confirmedSignups.filter((s) => {
+  const serviceCount = confirmedSignups.filter((s) => {
     if (s.quota_category === "waffle") return true;
     if (s.quota_category != null) return false;
-    return WAFFLE_SHIFT_TYPES_FALLBACK.some((type) =>
-      s.shift_type_name.toLowerCase().includes(type.toLowerCase()),
-    );
+    return SERVICE_SHIFT_TYPES_FALLBACK.some((type) => s.shift_type_name.toLowerCase().includes(type.toLowerCase()));
   }).length;
 
   const dinnerCount = confirmedSignups.filter((s) => {
     if (s.quota_category === "dinner") return true;
     if (s.quota_category != null) return false;
-    return DINNER_SHIFT_TYPES_FALLBACK.some((type) =>
-      s.shift_type_name.toLowerCase().includes(type.toLowerCase()),
-    );
+    return DINNER_SHIFT_TYPES_FALLBACK.some((type) => s.shift_type_name.toLowerCase().includes(type.toLowerCase()));
   }).length;
 
-  const waffleComplete = waffleCount >= 1;
+  const serviceComplete = serviceCount >= 1;
   const dinnerComplete = dinnerCount >= 1;
 
   let status: "complete" | "incomplete" | "none";
-  if (waffleComplete && dinnerComplete) {
+  if (serviceComplete && dinnerComplete) {
     status = "complete";
-  } else if (waffleCount === 0 && dinnerCount === 0) {
+  } else if (serviceCount === 0 && dinnerCount === 0) {
     status = "none";
   } else {
     status = "incomplete";
   }
 
   return {
-    waffleComplete,
+    serviceComplete,
     dinnerComplete,
     status,
-    waffleCount,
+    serviceCount,
     dinnerCount,
   };
 }
@@ -251,7 +247,7 @@ export interface ImportantDate {
 
 /**
  * Returns event markers for a given date.
- * Show event markers (camp events, Fancy Dinner, Build/Burn week).
+ * Show event markers (camp events, dinner, build/burn week).
  */
 export function getEventMarkers(date: string, events: ImportantDate[]): EventMarker[] {
   const matchingEvents = events.filter((e) => e.date === date);
@@ -269,7 +265,11 @@ export function getEventMarkers(date: string, events: ImportantDate[]): EventMar
       emoji = "";
     } else if (titleLower.includes("fancy dinner") || titleLower.includes("dinner")) {
       emoji = "";
-    } else if (titleLower.includes("camp events") || titleLower.includes("camp games") || titleLower.includes("olympics")) {
+    } else if (
+      titleLower.includes("camp events") ||
+      titleLower.includes("camp games") ||
+      titleLower.includes("olympics")
+    ) {
       emoji = "";
     } else if (titleLower.includes("burn")) {
       emoji = "";

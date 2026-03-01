@@ -25,7 +25,8 @@ export function ExportMembersButton() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `wafflecamp-members-resend-${new Date().toISOString().split("T")[0]}.csv`;
+      const slug = process.env.NEXT_PUBLIC_CAMP_SHORT_NAME?.toLowerCase().replace(/\s+/g, "-") || "camp";
+      link.download = `${slug}-members-resend-${new Date().toISOString().split("T")[0]}.csv`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);

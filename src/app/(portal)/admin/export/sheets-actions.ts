@@ -174,7 +174,7 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
           "Shelter Type": shelter?.shelter_type ?? "",
           "Shelter Size": shelter?.rv_length_ft ? `${shelter.rv_length_ft} ft` : "",
           "Shared with": sharedWith,
-          "Waffle Shift": formatShifts("Waffle"),
+          "Service Shift": formatShifts("Service"),
           "Cook Shift": formatShifts("Cook"),
           "Meal's Chef": "",
           "Clean/Serve Shift": formatShifts("Clean"),

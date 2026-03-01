@@ -16,29 +16,54 @@ vi.mock("@/lib/email/client", () => ({
   sendEmail: vi.fn(() => Promise.resolve({ success: true, id: "mock-id" })),
 }));
 
-// Mock Storyblok email content (submitApplication sends application_received with CMS props)
-vi.mock("@/lib/sanity/email-content", async (importOriginal) => {
-  const actual = (await importOriginal()) as Record<string, unknown>;
-  return {
-    ...actual,
-    getEmailSendProps: vi.fn(
-      (_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
-        Promise.resolve({
-          subject: options.defaultSubject,
-          baseContent: {
-            logoImage: "",
-            logoText: "Camp",
-            footerText: "Camp Theme Camp",
-            footerUrl: "https://wafflecamp.com",
-            footerUrlText: "wafflecamp.com",
-            noreplyText: "Do not reply.",
-            contactEmail: "info@wafflecamp.com",
-          },
-          templateContent: null,
-        }),
-    ),
-  };
-});
+// Mock email template
+vi.mock("@/lib/email/templates/application-received", () => ({
+  ApplicationReceivedEmail: vi.fn(() => "mocked-email"),
+}));
+
+// Mock Sanity email content (full mock — Sanity client errors without env vars)
+vi.mock("@/lib/sanity/email-content", () => ({
+  getEmailSendProps: vi.fn(
+    (_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
+      Promise.resolve({
+        subject: options.defaultSubject,
+        baseContent: {
+          logoImage: "",
+          logoText: "Camp",
+          footerText: "Camp Theme Camp",
+          footerUrl: "https://example.com",
+          footerUrlText: "example.com",
+          noreplyText: "Do not reply.",
+          contactEmail: "info@example.com",
+        },
+        templateContent: null,
+      }),
+  ),
+}));
+
+// Mock analytics (transitively imports brevo which reads env at module level)
+vi.mock("@/lib/analytics", () => ({
+  EVENTS: { APPLICATION_SUBMITTED: "Application Submitted", APPLICATION_DRAFT_SAVED: "Application Draft Saved" },
+  track: vi.fn(),
+}));
+
+// Mock push notifications
+vi.mock("@/lib/notifications/push", () => ({
+  sendPush: vi.fn().mockResolvedValue(undefined),
+  pushNoop: vi.fn(),
+}));
+
+// Mock logger
+vi.mock("@/lib/errors/logger", () => ({
+  logError: vi.fn(),
+  logInfo: vi.fn(),
+  logWarning: vi.fn(),
+}));
+
+// Mock contracts
+vi.mock("@/lib/contracts/application-profile-sync", () => ({
+  assertApplicationProfileSync: vi.fn(),
+}));
 
 // Shared mock functions
 const mockSelectSingle = vi.fn();

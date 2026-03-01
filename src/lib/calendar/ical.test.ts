@@ -6,8 +6,8 @@ describe("generateICS", () => {
   it("generates valid iCalendar structure", () => {
     const events: CalendarEvent[] = [
       {
-        uid: "shift-123-user-456@waffles.camp",
-        summary: "Waffle Service — Waffles Camp",
+        uid: "shift-123-user-456@example.com",
+        summary: "Service Shift — Camp",
         date: "2026-08-25",
         startTime: "09:00",
         endTime: "12:00",
@@ -22,8 +22,8 @@ describe("generateICS", () => {
     expect(ics).toContain("METHOD:PUBLISH");
     expect(ics).toContain("BEGIN:VEVENT");
     expect(ics).toContain("END:VEVENT");
-    expect(ics).toContain("UID:shift-123-user-456@waffles.camp");
-    expect(ics).toContain("SUMMARY:Waffle Service — Waffles Camp");
+    expect(ics).toContain("UID:shift-123-user-456@example.com");
+    expect(ics).toContain("SUMMARY:Service Shift — Camp");
     expect(ics).toContain("DTSTART;TZID=America/Los_Angeles:20260825T090000");
     expect(ics).toContain("DTEND;TZID=America/Los_Angeles:20260825T120000");
     expect(ics).toContain("STATUS:CONFIRMED");
@@ -32,33 +32,33 @@ describe("generateICS", () => {
   it("includes optional description and location", () => {
     const events: CalendarEvent[] = [
       {
-        uid: "test@waffles.camp",
+        uid: "test@example.com",
         summary: "Test Shift",
         date: "2026-08-26",
         startTime: "14:00",
         endTime: "17:00",
         description: "Dinner prep shift",
-        location: "Example Camp, Black Rock City",
+        location: "Camp, Black Rock City",
       },
     ];
 
     const ics = generateICS(events);
 
     expect(ics).toContain("DESCRIPTION:Dinner prep shift");
-    expect(ics).toContain("LOCATION:Example Camp\\, Black Rock City");
+    expect(ics).toContain("LOCATION:Camp\\, Black Rock City");
   });
 
   it("handles multiple events in single calendar", () => {
     const events: CalendarEvent[] = [
       {
-        uid: "shift-1@waffles.camp",
-        summary: "Waffle Service",
+        uid: "shift-1@example.com",
+        summary: "Service Shift",
         date: "2026-08-25",
         startTime: "09:00",
         endTime: "12:00",
       },
       {
-        uid: "shift-2@waffles.camp",
+        uid: "shift-2@example.com",
         summary: "Dinner Prep",
         date: "2026-08-26",
         startTime: "14:00",
@@ -76,15 +76,15 @@ describe("generateICS", () => {
     expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(2);
     expect(ics.match(/END:VEVENT/g)).toHaveLength(2);
 
-    expect(ics).toContain("UID:shift-1@waffles.camp");
-    expect(ics).toContain("UID:shift-2@waffles.camp");
+    expect(ics).toContain("UID:shift-1@example.com");
+    expect(ics).toContain("UID:shift-2@example.com");
   });
 
   it("escapes special characters in text fields", () => {
     const events: CalendarEvent[] = [
       {
-        uid: "test@waffles.camp",
-        summary: "Waffle Service, Morning",
+        uid: "test@example.com",
+        summary: "Service Shift, Morning",
         date: "2026-08-25",
         startTime: "09:00",
         endTime: "12:00",
@@ -94,14 +94,14 @@ describe("generateICS", () => {
 
     const ics = generateICS(events);
 
-    expect(ics).toContain("SUMMARY:Waffle Service\\, Morning");
+    expect(ics).toContain("SUMMARY:Service Shift\\, Morning");
     expect(ics).toContain("DESCRIPTION:Line 1\\nLine 2\\; with semicolon");
   });
 
   it("uses CRLF line endings per RFC 5545", () => {
     const events: CalendarEvent[] = [
       {
-        uid: "test@waffles.camp",
+        uid: "test@example.com",
         summary: "Test",
         date: "2026-08-25",
         startTime: "09:00",

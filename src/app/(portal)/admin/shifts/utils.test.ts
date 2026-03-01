@@ -71,52 +71,52 @@ describe("getMemberShiftQuotaStatus", () => {
   it("returns none status when no signups", () => {
     const result = getMemberShiftQuotaStatus([]);
     expect(result).toEqual({
-      waffleComplete: false,
+      serviceComplete: false,
       dinnerComplete: false,
       status: "none",
-      waffleCount: 0,
+      serviceCount: 0,
       dinnerCount: 0,
     });
   });
 
   it("returns complete when both waffle and dinner shifts are filled", () => {
     const signups = [
-      { shift_type_name: "Waffle Service", status: "confirmed" },
+      { shift_type_name: "Service Shift", status: "confirmed" },
       { shift_type_name: "Dinner Prep", status: "confirmed" },
     ];
     const result = getMemberShiftQuotaStatus(signups);
     expect(result).toEqual({
-      waffleComplete: true,
+      serviceComplete: true,
       dinnerComplete: true,
       status: "complete",
-      waffleCount: 1,
+      serviceCount: 1,
       dinnerCount: 1,
     });
   });
 
   it("returns incomplete when only waffle shift is filled", () => {
-    const signups = [{ shift_type_name: "Waffle Service", status: "confirmed" }];
+    const signups = [{ shift_type_name: "Service Shift", status: "confirmed" }];
     const result = getMemberShiftQuotaStatus(signups);
     expect(result).toEqual({
-      waffleComplete: true,
+      serviceComplete: true,
       dinnerComplete: false,
       status: "incomplete",
-      waffleCount: 1,
+      serviceCount: 1,
       dinnerCount: 0,
     });
   });
 
   it("ignores cancelled signups", () => {
     const signups = [
-      { shift_type_name: "Waffle Service", status: "cancelled" },
+      { shift_type_name: "Service Shift", status: "cancelled" },
       { shift_type_name: "Dinner Prep", status: "confirmed" },
     ];
     const result = getMemberShiftQuotaStatus(signups);
     expect(result).toEqual({
-      waffleComplete: false,
+      serviceComplete: false,
       dinnerComplete: true,
       status: "incomplete",
-      waffleCount: 0,
+      serviceCount: 0,
       dinnerCount: 1,
     });
   });

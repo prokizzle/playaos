@@ -56,7 +56,7 @@ describe("sendEmail", () => {
       expect.objectContaining({
         to: "user@example.com",
         subject: "Test",
-        from: expect.stringContaining("noreply@wafflecamp.com"),
+        from: expect.stringContaining("noreply@example.com"),
       }),
     );
     expect(mockInsert).toHaveBeenCalledWith(
@@ -76,10 +76,10 @@ describe("sendEmail", () => {
       subject: "S",
       react: mockReactSpan,
       emailType: "interview_reply_forward",
-      replyTo: "reply@wafflecamp.com",
+      replyTo: "reply@example.com",
     });
 
-    expect(mockResendSend).toHaveBeenCalledWith(expect.objectContaining({ reply_to: "reply@wafflecamp.com" }));
+    expect(mockResendSend).toHaveBeenCalledWith(expect.objectContaining({ reply_to: "reply@example.com" }));
   });
 
   it("throws Resend error then catches and reports via logError", async () => {

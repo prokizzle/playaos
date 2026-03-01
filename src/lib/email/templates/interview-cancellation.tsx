@@ -2,6 +2,7 @@ import { Link, Text } from "@react-email/components";
 import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 
+import { getCampBranding } from "@/config/camp";
 import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
 import { interpolateVariables } from "@/lib/sanity/email-content";
@@ -19,27 +20,32 @@ interface InterviewCancellationProps {
   baseContent?: EmailBaseContent | null;
 }
 
-const CANDIDATE_DEFAULTS: EmailTemplateContent = {
-  subject: "Interview Cancelled - Example Camp",
-  previewText: "Your Example Camp interview has been cancelled",
-  heading: "Interview Cancelled",
-  body: "Hi {{candidateName}}, your interview scheduled for {{wasAtDate}} has been cancelled.",
-  ctaText: "Schedule New Interview",
-  ctaUrl: "{{rebookUrl}}",
-  signOff: "If you have any questions, just reply to this email.",
-  signOffName: "",
-};
+function getCandidateDefaults(): EmailTemplateContent {
+  const camp = getCampBranding();
+  return {
+    subject: `Interview Cancelled - ${camp.name}`,
+    previewText: `Your ${camp.name} interview has been cancelled`,
+    heading: "Interview Cancelled",
+    body: "Hi {{candidateName}}, your interview scheduled for {{wasAtDate}} has been cancelled.",
+    ctaText: "Schedule New Interview",
+    ctaUrl: "{{rebookUrl}}",
+    signOff: "If you have any questions, just reply to this email.",
+    signOffName: "",
+  };
+}
 
-const INTERVIEWER_DEFAULTS: EmailTemplateContent = {
-  subject: "Interview Cancelled: {{candidateName}}",
-  previewText: "Interview with {{candidateName}} cancelled",
-  heading: "Interview Cancelled",
-  body: "The interview with {{candidateName}} scheduled for {{wasAtDate}} has been cancelled.",
-  ctaText: "",
-  ctaUrl: "",
-  signOff: "",
-  signOffName: "",
-};
+function getInterviewerDefaults(): EmailTemplateContent {
+  return {
+    subject: "Interview Cancelled: {{candidateName}}",
+    previewText: "Interview with {{candidateName}} cancelled",
+    heading: "Interview Cancelled",
+    body: "The interview with {{candidateName}} scheduled for {{wasAtDate}} has been cancelled.",
+    ctaText: "",
+    ctaUrl: "",
+    signOff: "",
+    signOffName: "",
+  };
+}
 
 export function InterviewCancellationEmail({
   candidateName,
@@ -57,7 +63,8 @@ export function InterviewCancellationEmail({
     wasAtDate: formattedDate,
     rebookUrl: rebookUrl ?? "",
   };
-  const c = content ?? (isInterviewerCopy ? INTERVIEWER_DEFAULTS : CANDIDATE_DEFAULTS);
+  const camp = getCampBranding();
+  const c = content ?? (isInterviewerCopy ? getInterviewerDefaults() : getCandidateDefaults());
 
   if (content) {
     return (
@@ -99,7 +106,7 @@ export function InterviewCancellationEmail({
   }
 
   return (
-    <BaseTemplate preview="Your Example Camp interview has been cancelled" baseContent={baseContent}>
+    <BaseTemplate preview={`Your ${camp.name} interview has been cancelled`} baseContent={baseContent}>
       <Text style={styles.heading}>Interview Cancelled</Text>
 
       <Text style={styles.paragraph}>Hi {candidateName},</Text>

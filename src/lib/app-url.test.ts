@@ -1,43 +1,45 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// Mock getCampBranding so we can control the appUrl it returns without
+// fighting jsdom's window.location.origin fallback inside getCampBranding.
+const mockGetCampBranding = vi.fn();
+vi.mock("@/config/camp", () => ({
+  getCampBranding: (...args: unknown[]) => mockGetCampBranding(...args),
+}));
 
 import { getAppUrl } from "./app-url";
 
 describe("getAppUrl", () => {
-  const ORIGINAL_ENV = process.env;
-
   afterEach(() => {
-    process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
+    mockGetCampBranding.mockReset();
   });
 
-  it("returns NEXT_PUBLIC_APP_URL when set (even if localhost)", () => {
-    process.env.VERCEL_ENV = "production";
-    process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
+  it("returns camp.appUrl when getCampBranding provides a value", () => {
+    mockGetCampBranding.mockReturnValue({ appUrl: "http://localhost:3000" });
     expect(getAppUrl()).toBe("http://localhost:3000");
   });
 
-  it("returns empty or VERCEL_URL when NEXT_PUBLIC_APP_URL is unset", () => {
-    process.env.VERCEL_ENV = "production";
-    delete process.env.NEXT_PUBLIC_APP_URL;
-    delete process.env.VERCEL_URL;
-    expect(getAppUrl()).toBe("");
-  });
-
-  it("uses NEXT_PUBLIC_APP_URL when set to a real domain", () => {
-    process.env.NEXT_PUBLIC_APP_URL = "https://app.example.com";
+  it("returns camp.appUrl when set to a real domain", () => {
+    mockGetCampBranding.mockReturnValue({ appUrl: "https://app.example.com" });
     expect(getAppUrl()).toBe("https://app.example.com");
   });
 
-  it("uses VERCEL_URL when NEXT_PUBLIC_APP_URL is unset (preview)", () => {
-    process.env.VERCEL_ENV = "preview";
-    delete process.env.NEXT_PUBLIC_APP_URL;
-    process.env.VERCEL_URL = "camp-abc123.vercel.app";
+  it("falls back to VERCEL_URL when camp.appUrl is empty", () => {
+    mockGetCampBranding.mockReturnValue({ appUrl: "" });
+    vi.stubEnv("VERCEL_URL", "camp-abc123.vercel.app");
     expect(getAppUrl()).toBe("https://camp-abc123.vercel.app");
   });
 
-  it("returns empty when no env is set", () => {
-    delete process.env.NEXT_PUBLIC_APP_URL;
+  it("returns empty string when camp.appUrl is empty and VERCEL_URL is unset", () => {
+    mockGetCampBranding.mockReturnValue({ appUrl: "" });
     delete process.env.VERCEL_URL;
-    delete process.env.VERCEL_ENV;
     expect(getAppUrl()).toBe("");
+  });
+
+  it("prefers camp.appUrl over VERCEL_URL when both are available", () => {
+    mockGetCampBranding.mockReturnValue({ appUrl: "https://app.example.com" });
+    vi.stubEnv("VERCEL_URL", "camp-abc123.vercel.app");
+    expect(getAppUrl()).toBe("https://app.example.com");
   });
 });

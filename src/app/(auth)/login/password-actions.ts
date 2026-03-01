@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 
+import { getCampBranding } from "@/config/camp";
 import { EVENTS, track } from "@/lib/analytics";
 import { resolvePostAuthRedirect } from "@/lib/auth/post-auth";
 import { getAuthCallbackUrl } from "@/lib/contracts/login-redirect";
@@ -55,7 +56,7 @@ export async function forgotPassword(formData: FormData) {
 
   try {
     const supabase = await createClient();
-    const origin = process.env.NEXT_PUBLIC_APP_URL || "https://app.wafflecamp.com";
+    const origin = getCampBranding().appUrl;
     const redirectTo = getAuthCallbackUrl(origin);
 
     const { error } = await supabase.auth.resetPasswordForEmail(email, {

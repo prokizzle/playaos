@@ -157,7 +157,7 @@ function createInboundPayload(overrides?: { subject?: string; text?: string; htm
     data: {
       email_id: "email-123",
       from: "applicant@example.com",
-      to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"],
+      to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
       subject: "Re: Application",
       text: "Hello",
       ...overrides,
@@ -243,7 +243,7 @@ describe("POST /api/webhooks/resend", () => {
       data: {
         email_id: "email-123",
         from: "applicant@example.com",
-        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"],
+        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
         subject: "Re: Your application",
         text: "Thanks for reaching out!",
       },
@@ -264,7 +264,7 @@ describe("POST /api/webhooks/resend", () => {
       data: {
         email_id: "email-123",
         from: "someone@example.com",
-        to: ["support@wafflecamp.com"], // Not a reply address
+        to: ["support@example.com"], // Not a reply address
         subject: "Hello",
         text: "Hi",
       },
@@ -284,7 +284,7 @@ describe("POST /api/webhooks/resend", () => {
       data: {
         email_id: "email-123",
         from: "applicant@example.com",
-        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"],
+        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
         subject: "Re: Your application",
         text: "Thanks for reaching out!",
       },
@@ -305,7 +305,7 @@ describe("POST /api/webhooks/resend", () => {
       data: {
         email_id: "email-123",
         from: "applicant@example.com",
-        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"],
+        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
         subject: "Re: Application status",
         text: "Thank you for the update!",
       },
@@ -318,7 +318,7 @@ describe("POST /api/webhooks/resend", () => {
       application_id: "550e8400-e29b-41d4-a716-446655440000",
       direction: "inbound",
       from_email: "applicant@example.com",
-      to_email: "reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com",
+      to_email: "reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com",
       subject: "Re: Application status",
       body: "Thank you for the update!",
       resend_id: "email-123",
@@ -331,7 +331,7 @@ describe("POST /api/webhooks/resend", () => {
       data: {
         email_id: "email-123",
         from: "applicant@example.com",
-        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"],
+        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
         subject: "Reply subject",
         text: "Body text",
       },
@@ -355,7 +355,7 @@ describe("POST /api/webhooks/resend", () => {
       data: {
         email_id: "email-123",
         from: "applicant@example.com",
-        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"],
+        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
         subject: "Re: Application",
         text: "Hello",
       },
@@ -404,7 +404,7 @@ describe("POST /api/webhooks/resend", () => {
       data: {
         email_id: "email-123",
         from: "applicant@example.com",
-        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"],
+        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
         subject: "Re: Application",
         html: "<p>HTML content</p>",
       },
@@ -426,7 +426,7 @@ describe("POST /api/webhooks/resend", () => {
       data: {
         email_id: "email-123",
         from: "applicant@example.com",
-        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"],
+        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
         text: "No subject email",
       },
     };
@@ -449,7 +449,7 @@ describe("POST /api/webhooks/resend", () => {
       data: {
         email_id: "email-123",
         from: "applicant@example.com",
-        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"],
+        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
         subject: "Re: Application",
         text: "Hello",
       },
@@ -472,7 +472,7 @@ describe("POST /api/webhooks/resend", () => {
       data: {
         email_id: "email-123",
         from: "applicant@example.com",
-        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"],
+        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
         subject: "Re: Application",
         text: "Hello",
       },
@@ -563,7 +563,7 @@ describe("POST /api/webhooks/resend", () => {
         subject: "Re: Interview",
       }),
       emailType: "interview_reply_forward",
-      replyTo: "reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com",
+      replyTo: "reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com",
     });
   });
 
@@ -724,7 +724,7 @@ describe("POST /api/webhooks/resend", () => {
       data: {
         email_id: "email-123",
         from: "applicant@example.com",
-        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"],
+        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
       },
     };
 
@@ -741,14 +741,14 @@ describe("POST /api/webhooks/resend", () => {
         subject: "",
       }),
       emailType: "interview_reply_forward",
-      replyTo: "reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com",
+      replyTo: "reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com",
     });
   });
 });
 
 describe("extractApplicationId helper", () => {
   it("extracts UUID from reply-{uuid}@ format", () => {
-    const toAddresses = ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.wafflecamp.com"];
+    const toAddresses = ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"];
     const replyPattern = /^reply-([0-9a-f-]{36})@/i;
 
     for (const addr of toAddresses) {
@@ -760,7 +760,7 @@ describe("extractApplicationId helper", () => {
   });
 
   it("returns null for non-reply addresses", () => {
-    const toAddresses = ["support@wafflecamp.com", "admin@example.com"];
+    const toAddresses = ["support@example.com", "admin@example.com"];
     const replyPattern = /^reply-([0-9a-f-]{36})@/i;
 
     let found: string | null = null;

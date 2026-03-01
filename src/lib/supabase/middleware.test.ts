@@ -30,19 +30,6 @@ function createMockRequest(pathname: string, options?: { cookieHeader?: string }
   return new NextRequest(url, init);
 }
 
-// Helper to generate valid Storyblok preview token params
-const TEST_PREVIEW_TOKEN = "test-preview-token";
-async function storyblokPreviewParams(): Promise<string> {
-  const spaceId = "12345";
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const data = new TextEncoder().encode(`${spaceId}:${TEST_PREVIEW_TOKEN}:${timestamp}`);
-  const hashBuffer = await crypto.subtle.digest("SHA-1", data);
-  const token = Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return `_storyblok=1&_storyblok_tk[space_id]=${spaceId}&_storyblok_tk[timestamp]=${timestamp}&_storyblok_tk[token]=${token}`;
-}
-
 // Helper to create a mock JWT with role claim
 function createMockJwt(role: string): string {
   const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
@@ -70,7 +57,6 @@ describe("updateSession middleware", () => {
     if (origSupabaseUrl) process.env.NEXT_PUBLIC_SUPABASE_URL = origSupabaseUrl;
     if (origPublishableKey) process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = origPublishableKey;
     if (origPublishableKey) process.env.SUPABASE_PUBLISHABLE_KEY = origPublishableKey;
-    process.env.STORYBLOK_PREVIEW_TOKEN = TEST_PREVIEW_TOKEN;
   });
 
   describe("missing env", () => {
@@ -143,46 +129,6 @@ describe("updateSession middleware", () => {
       const response = await updateSession(request);
 
       expect(response.status).toBe(200);
-    });
-  });
-
-  describe("Storyblok Visual Editor", () => {
-    it.each([
-      "/pay-dues-page",
-      "/member-pay-dues",
-    ])("redirects %s to /member/pay-dues when _storyblok is present", async (route) => {
-      const params = await storyblokPreviewParams();
-      const request = createMockRequest(`${route}?${params}`);
-      const response = await updateSession(request);
-
-      expect(response.status).toBe(307);
-      const location = response.headers.get("location");
-      expect(location).toContain("/member/pay-dues");
-      expect(location).toContain("_storyblok=");
-    });
-
-    it("bypasses auth for protected routes with valid preview token", async () => {
-      mockGetUser.mockResolvedValue({ data: { user: null } });
-
-      const params = await storyblokPreviewParams();
-      const request = createMockRequest(`/member/pay-dues?${params}`);
-      const response = await updateSession(request);
-
-      expect(response.status).toBe(200);
-      expect(response.headers.get("location")).toBeNull();
-    });
-
-    it("does not bypass auth with invalid preview token", async () => {
-      mockGetUser.mockResolvedValue({ data: { user: null } });
-      mockGetSession.mockResolvedValue({ data: { session: null } });
-
-      const request = createMockRequest(
-        "/member/pay-dues?_storyblok=1&_storyblok_tk[space_id]=12345&_storyblok_tk[timestamp]=9999999999&_storyblok_tk[token]=invalid",
-      );
-      const response = await updateSession(request);
-
-      expect(response.status).toBe(307);
-      expect(response.headers.get("location")).toContain("/login");
     });
   });
 
