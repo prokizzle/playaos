@@ -274,6 +274,7 @@ describe("Auth Callback Route", () => {
 
   describe("external redirect (cross-app auth)", () => {
     it("redirects to external URL from auth_redirect cookie after OAuth", async () => {
+      vi.stubEnv("ALLOWED_REDIRECT_ORIGINS", "https://classifieds.example.com");
       mockExchangeCodeForSession.mockResolvedValue({
         data: { user: { id: "user-123", email: "member@example.com" } },
         error: null,
@@ -284,19 +285,22 @@ describe("Auth Callback Route", () => {
 
       const request = new Request("http://localhost:3000/auth/callback?code=valid", {
         headers: {
-          cookie: "auth_redirect=https%3A%2F%2Fcamp-list.example.com%2Fpost",
+          cookie: "auth_redirect=https%3A%2F%2Fclassifieds.example.com%2Fpost",
         },
       });
 
       const response = await GET(request);
 
-      expect(response.headers.get("location")).toBe("https://camp-list.example.com/post");
+      expect(response.headers.get("location")).toBe("https://classifieds.example.com/post");
       // Cookie should be cleared
       expect(response.headers.get("set-cookie")).toContain("auth_redirect=");
       expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+
+      vi.unstubAllEnvs();
     });
 
     it("redirects to external URL from auth_redirect cookie after magic link", async () => {
+      vi.stubEnv("ALLOWED_REDIRECT_ORIGINS", "https://classifieds.example.com");
       mockVerifyOtp.mockResolvedValue({ error: null });
       mockGetUser.mockResolvedValue({
         data: { user: { id: "user-123" } },
@@ -307,13 +311,15 @@ describe("Auth Callback Route", () => {
 
       const request = new Request("http://localhost:3000/auth/callback?token_hash=abc123&type=magiclink", {
         headers: {
-          cookie: "auth_redirect=https%3A%2F%2Fcamp-list.example.com%2Fmy-listings",
+          cookie: "auth_redirect=https%3A%2F%2Fclassifieds.example.com%2Fmy-listings",
         },
       });
 
       const response = await GET(request);
 
-      expect(response.headers.get("location")).toBe("https://camp-list.example.com/my-listings");
+      expect(response.headers.get("location")).toBe("https://classifieds.example.com/my-listings");
+
+      vi.unstubAllEnvs();
     });
 
     it("falls back to profile-based redirect when no auth_redirect cookie", async () => {

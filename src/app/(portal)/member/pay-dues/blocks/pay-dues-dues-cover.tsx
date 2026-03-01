@@ -1,6 +1,5 @@
 "use client";
 
-
 import { RichText } from "@/components/richtext-html";
 import { type DuesCoverItemEntry, getDuesCoverItems, type PayDuesBlok } from "@/lib/sanity/pay-dues";
 import { blokRichText } from "@/lib/sanity/richtext";
@@ -14,11 +13,11 @@ const DEFAULT_ITEMS = [
   "Heated Showers",
   "Porta Potties",
   "Camp Meals",
-  "Waffle Supplies",
+  "Kitchen Supplies",
   "Sound System",
-  "Chilly Kitchen",
+  "Camp Kitchen",
   "Shade Structures",
-  "W&H Swag",
+  "Camp Swag",
   "Storage & Transport",
 ];
 

@@ -16,6 +16,8 @@ export interface LandingViewProps {
   loginButtonText: string;
   statusText: string;
   statusLinkText: string;
+  logoSrc?: string;
+  heroSrc?: string;
 }
 
 const focusRing =
@@ -35,6 +37,8 @@ export function LandingView({
   loginButtonText,
   statusText,
   statusLinkText,
+  logoSrc,
+  heroSrc,
 }: LandingViewProps): React.ReactElement {
   return (
     <div data-theme="lemonade" className="min-h-screen bg-base-100">
@@ -51,7 +55,7 @@ export function LandingView({
             )}
             aria-label="Home"
           >
-            <Image src="/logo-nav.png" alt="" width={40} height={40} className="rounded-lg" aria-hidden />
+            <Image src={logoSrc ?? "/logo-nav.png"} alt="" width={40} height={40} className="rounded-lg" aria-hidden />
             <span className="font-bold text-base-content text-lg leading-tight max-sm:sr-only">{title}</span>
           </Link>
           <div className="flex items-center gap-2">
@@ -78,7 +82,7 @@ export function LandingView({
           aria-labelledby="hero-heading"
         >
           <div className="absolute inset-0">
-            <Image src="/hero-playa.webp" alt="" fill className="object-cover" priority sizes="100vw" />
+            <Image src={heroSrc ?? "/hero-playa.webp"} alt="" fill className="object-cover" priority sizes="100vw" />
             <div className="absolute inset-0 bg-base-content/60" aria-hidden />
           </div>
           <div className="relative z-10 mx-auto max-w-3xl">

@@ -98,11 +98,11 @@ function StatusBadge({ count, max }: { count: number; max: number }) {
 }
 
 const SHIFT_ROLES = [
-  { value: "volunteer", label: "Volunteer", group: "Waffle" },
-  { value: "lead", label: "Lead", group: "Waffle" },
-  { value: "grill_master", label: "Grill Master", group: "Waffle" },
-  { value: "batter_maker", label: "Batter Maker", group: "Waffle" },
-  { value: "fluffer", label: "Fluffer", group: "Waffle" },
+  { value: "volunteer", label: "Volunteer", group: "Service" },
+  { value: "lead", label: "Lead", group: "Service" },
+  { value: "grill_master", label: "Grill Master", group: "Service" },
+  { value: "batter_maker", label: "Batter Maker", group: "Service" },
+  { value: "fluffer", label: "Fluffer", group: "Service" },
   { value: "water", label: "Water", group: "Camp" },
   { value: "pump_trucks", label: "Pump Trucks", group: "Camp" },
   { value: "placement", label: "Placement", group: "Camp" },
@@ -120,7 +120,7 @@ function ShiftRoleSelect({
   onChange: (role: string) => void;
   roles?: { value: string; label: string; group: string }[];
 }) {
-  const waffleRoles = roles.filter((r) => r.group === "waffle" || r.group === "Waffle");
+  const serviceRoles = roles.filter((r) => r.group === "service" || r.group === "Service");
   const campRoles = roles.filter((r) => r.group === "camp" || r.group === "Camp");
   return (
     <select
@@ -129,8 +129,8 @@ function ShiftRoleSelect({
       onChange={(e) => onChange(e.target.value)}
       onClick={(e) => e.stopPropagation()}
     >
-      <optgroup label="Waffle Shifts">
-        {waffleRoles.map((r) => (
+      <optgroup label="Service Shifts">
+        {serviceRoles.map((r) => (
           <option key={r.value} value={r.value}>
             {r.label}
           </option>
@@ -288,7 +288,9 @@ function DayGroupedView({
                         {shift.signups.length > 0 && (
                           <div className="mt-1.5 flex flex-wrap gap-1">
                             {shift.signups.map((s) => {
-                              const roleEntry = (roleLabels as { value: string; label?: string; isLead?: boolean }[]).find((r) => r.value === s.role);
+                              const roleEntry = (
+                                roleLabels as { value: string; label?: string; isLead?: boolean }[]
+                              ).find((r) => r.value === s.role);
                               const roleLabel = s.role && s.role !== "volunteer" ? roleEntry?.label : null;
                               const isLead = roleEntry?.isLead ?? s.role === "lead";
                               return (
@@ -831,7 +833,11 @@ export function ShiftTableView({
                                     </div>
                                   </td>
                                   <td className="text-xs">
-                                    <ShiftRoleSelect currentRole={s.role} onChange={(r) => handleUpdateRole(s.id, r)} roles={roleList} />
+                                    <ShiftRoleSelect
+                                      currentRole={s.role}
+                                      onChange={(r) => handleUpdateRole(s.id, r)}
+                                      roles={roleList}
+                                    />
                                   </td>
                                   <td>
                                     <span className="badge badge-ghost badge-xs capitalize">{s.status}</span>

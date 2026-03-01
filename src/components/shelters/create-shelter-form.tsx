@@ -52,7 +52,7 @@ export function CreateShelterForm({ actions }: CreateShelterFormProps) {
             <label htmlFor="name" className="fieldset-legend">
               Shelter Name (optional)
             </label>
-            <input id="name" name="name" className="input input-bordered w-full" placeholder="e.g., The Waffle Wagon" />
+            <input id="name" name="name" className="input input-bordered w-full" placeholder="e.g., Camp Kitchen" />
           </fieldset>
 
           <fieldset className="fieldset">

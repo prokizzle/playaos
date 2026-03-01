@@ -2,24 +2,21 @@
 
 import Image from "next/image";
 
-import { APPLY_SIGNUP_DEFAULTS, applySignupBlokText as blokText, getPerks, type ApplySignupBlok } from "@/lib/sanity/apply";
+import {
+  APPLY_SIGNUP_DEFAULTS,
+  type ApplySignupBlok,
+  applySignupBlokText as blokText,
+  getPerks,
+} from "@/lib/sanity/apply";
 
-export function SignupPerks({ blok }: { blok: ApplySignupBlok }) {
+export function SignupPerks({ blok, heroSrc }: { blok: ApplySignupBlok; heroSrc?: string }) {
   const perks = getPerks(blok);
   const footer = blokText(blok, "footer", APPLY_SIGNUP_DEFAULTS.perks.footer);
 
   return (
-    <div
-      className="overflow-hidden rounded-lg border border-base-300/50 bg-base-100"
-    >
+    <div className="overflow-hidden rounded-lg border border-base-300/50 bg-base-100">
       <div className="relative h-40 w-full">
-        <Image
-          src="/hero-playa.webp"
-          alt="Camp at Burning Man"
-          fill
-          className="object-cover"
-          priority
-        />
+        <Image src={heroSrc ?? "/hero-playa.webp"} alt="Camp at Burning Man" fill className="object-cover" priority />
       </div>
       <div className="p-4">
         <p className="mb-3 font-medium text-sm">What you get as a campmate:</p>

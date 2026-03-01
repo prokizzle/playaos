@@ -2,6 +2,7 @@ import { Link, Section, Text } from "@react-email/components";
 import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 
+import { getCampBranding } from "@/config/camp";
 import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
 import { interpolateVariables } from "@/lib/sanity/email-content";
@@ -21,27 +22,32 @@ interface InterviewConfirmationProps {
   baseContent?: EmailBaseContent | null;
 }
 
-const CANDIDATE_DEFAULTS: EmailTemplateContent = {
-  subject: "Interview Confirmed - Waffles & House",
-  previewText: "Your Waffles & House interview is confirmed!",
-  heading: "Interview Confirmed!",
-  body: "Hi {{candidateName}}, we're looking forward to meeting you!",
-  ctaText: "Join Video Call",
-  ctaUrl: "{{meetLink}}",
-  signOff: "See you soon!",
-  signOffName: "",
-};
+function getCandidateDefaults(): EmailTemplateContent {
+  const camp = getCampBranding();
+  return {
+    subject: `Interview Confirmed - ${camp.name}`,
+    previewText: `Your ${camp.name} interview is confirmed!`,
+    heading: "Interview Confirmed!",
+    body: "Hi {{candidateName}}, we're looking forward to meeting you!",
+    ctaText: "Join Video Call",
+    ctaUrl: "{{meetLink}}",
+    signOff: "See you soon!",
+    signOffName: "",
+  };
+}
 
-const INTERVIEWER_DEFAULTS: EmailTemplateContent = {
-  subject: "New Interview Scheduled: {{candidateName}}",
-  previewText: "Interview scheduled with {{candidateName}}",
-  heading: "New Interview Scheduled",
-  body: "Hi {{interviewerName}}, you have a new interview scheduled with {{candidateName}}.",
-  ctaText: "Join Google Meet",
-  ctaUrl: "{{meetLink}}",
-  signOff: "",
-  signOffName: "",
-};
+function getInterviewerDefaults(): EmailTemplateContent {
+  return {
+    subject: "New Interview Scheduled: {{candidateName}}",
+    previewText: "Interview scheduled with {{candidateName}}",
+    heading: "New Interview Scheduled",
+    body: "Hi {{interviewerName}}, you have a new interview scheduled with {{candidateName}}.",
+    ctaText: "Join Google Meet",
+    ctaUrl: "{{meetLink}}",
+    signOff: "",
+    signOffName: "",
+  };
+}
 
 export function InterviewConfirmationEmail({
   candidateName,
@@ -66,7 +72,8 @@ export function InterviewConfirmationEmail({
     meetLink: meetLink ?? "",
     duration: String(duration),
   };
-  const c = content ?? (isInterviewerCopy ? INTERVIEWER_DEFAULTS : CANDIDATE_DEFAULTS);
+  const camp = getCampBranding();
+  const c = content ?? (isInterviewerCopy ? getInterviewerDefaults() : getCandidateDefaults());
 
   if (content) {
     return (
@@ -126,13 +133,13 @@ export function InterviewConfirmationEmail({
   }
 
   return (
-    <BaseTemplate preview="Your Waffles & House interview is confirmed!" baseContent={baseContent}>
+    <BaseTemplate preview={`Your ${camp.name} interview is confirmed!`} baseContent={baseContent}>
       <Text style={styles.heading}>Interview Confirmed!</Text>
 
       <Text style={styles.paragraph}>Hi {candidateName},</Text>
 
       <Text style={styles.paragraph}>
-        Awesome news! Your interview with Waffles &amp; House is all set. We&apos;re looking forward to meeting you!
+        Awesome news! Your interview with {camp.name} is all set. We&apos;re looking forward to meeting you!
       </Text>
 
       <Section style={styles.highlight}>

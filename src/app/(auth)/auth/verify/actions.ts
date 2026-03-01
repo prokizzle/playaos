@@ -1,5 +1,6 @@
 "use server";
 
+import { getCampBranding } from "@/config/camp";
 import { resolvePostAuthRedirect } from "@/lib/auth/post-auth";
 import { getAuthCallbackUrl } from "@/lib/contracts/login-redirect";
 import { logError } from "@/lib/errors/logger";
@@ -47,7 +48,7 @@ export async function resendOtp(email: string) {
 
   try {
     const supabase = await createClient();
-    const origin = process.env.NEXT_PUBLIC_APP_URL || "https://app.wafflecamp.com";
+    const origin = getCampBranding().appUrl;
     const emailRedirectTo = getAuthCallbackUrl(origin);
 
     const { error } = await supabase.auth.signInWithOtp({

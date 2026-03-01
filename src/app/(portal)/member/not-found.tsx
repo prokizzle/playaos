@@ -3,15 +3,18 @@ import Link from "next/link";
 
 import { Home, Search, User, Users } from "lucide-react";
 
-export default function MemberNotFound() {
+import { getLogoProps } from "@/lib/sanity/site-settings";
+
+export default async function MemberNotFound() {
+  const logo = await getLogoProps();
   return (
     <div className="flex flex-1 flex-col items-center justify-center p-4 text-center">
       <div className="max-w-md space-y-8">
         <div className="space-y-4">
           <div className="flex justify-center">
             <Image
-              src="/logo-nav.png"
-              alt=""
+              src={logo.src}
+              alt={logo.alt}
               width={1200}
               height={1200}
               className="fade-in zoom-in-50 h-48 w-48 animate-in object-contain drop-shadow-2xl duration-700 sm:h-64 sm:w-64"

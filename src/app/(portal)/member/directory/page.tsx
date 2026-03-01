@@ -70,17 +70,15 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
     }
   }
 
-	const currentYear = new Date().getFullYear();
+  const currentYear = new Date().getFullYear();
 
-	// Get all camp year data for year badges and attendance filtering
-	const { data: allCampYears } = await supabase
-	  .from("member_camp_years")
-	  .select("user_id, year, attendance_response");
-	const attendingThisYearSet = new Set(
-	  allCampYears
-	    ?.filter((cy) => cy.year === currentYear && cy.attendance_response === "attending")
-	    .map((cy) => cy.user_id) ?? [],
-	);
+  // Get all camp year data for year badges and attendance filtering
+  const { data: allCampYears } = await supabase.from("member_camp_years").select("user_id, year, attendance_response");
+  const attendingThisYearSet = new Set(
+    allCampYears
+      ?.filter((cy) => cy.year === currentYear && cy.attendance_response === "attending")
+      .map((cy) => cy.user_id) ?? [],
+  );
   const yearsAttendedMap = new Map<string, number[]>();
   for (const cy of allCampYears ?? []) {
     const arr = yearsAttendedMap.get(cy.user_id) ?? [];
@@ -126,9 +124,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
           <div className="grid gap-8 xl:grid-cols-3">
             <div className="max-w-xl">
               <h2 className="font-semibold text-2xl">Camp Leadership</h2>
-              <p className="mt-2 text-base-content/60">
-                The folks who keep the waffles flowing and the camp running smoothly.
-              </p>
+              <p className="mt-2 text-base-content/60">The folks who keep camp running smoothly.</p>
             </div>
             <ul className="grid gap-x-8 gap-y-6 sm:grid-cols-2 xl:col-span-2">
               {admins.map((admin) => {
