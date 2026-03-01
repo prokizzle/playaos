@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import type { Metadata } from "next";
 import { AxiomWebVitals } from "next-axiom";
+import { draftMode } from "next/headers";
+import { VisualEditing } from "next-sanity/visual-editing";
 import { Toaster } from "sonner";
 
 import { GlobalErrorHandlers } from "@/components/global-error-handlers";
@@ -58,7 +60,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const { theme_mode, content_layout, navbar_style, sidebar_variant, sidebar_collapsible, font } = PREFERENCE_DEFAULTS;
   return (
     <html
@@ -96,6 +98,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
               <OneSignalInit />
               <SegmentInit />
               <VercelToolbarInject />
+              {(await draftMode()).isEnabled && <VisualEditing />}
             </ReactQueryProvider>
           </PreferencesStoreProvider>
         </FeatureFlagProvider>
