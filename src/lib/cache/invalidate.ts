@@ -1,4 +1,4 @@
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 
 export const invalidate = {
   // Member paths
@@ -64,10 +64,15 @@ export const invalidate = {
     revalidatePath("/member/dashboard");
   },
 
-  // Sanity CMS content
+  // Sanity CMS content (bust unstable_cache by tag + revalidate all CMS-driven pages)
   sanityContent: () => {
-    revalidatePath("/member/pay-dues");
+    revalidateTag("sanity", "max");
+    revalidatePath("/");
+    revalidatePath("/login");
+    revalidatePath("/auth/verify");
     revalidatePath("/apply");
+    revalidatePath("/apply/status");
+    revalidatePath("/member/pay-dues");
   },
   /** Invalidate cached email template content from Sanity.
    *  Email content uses unstable_cache with a 5-minute TTL, so changes
