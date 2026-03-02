@@ -102,6 +102,8 @@ export async function updateSession(request: NextRequest) {
     "/login",
     "/auth/callback",
     "/auth/verify",
+    "/auth/forgot-password",
+    "/auth/reset-password",
     "/apply",
     "/terms",
     "/privacy",
