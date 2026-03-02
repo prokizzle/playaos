@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import type { Metadata } from "next";
+import { draftMode } from "next/headers";
 
 import { LandingView } from "@/components/landing/landing-view";
 import { getCampBranding } from "@/config/camp";
@@ -26,7 +27,7 @@ export default async function HomePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const isDraft = params.draft === "true";
+  const isDraft = params.draft === "true" || (await draftMode()).isEnabled;
   const version = isDraft ? ("draft" as const) : ("published" as const);
 
   const [supabase, landingStory, logo, heroImage] = await Promise.all([
