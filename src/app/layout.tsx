@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 
+import { draftMode } from "next/headers";
+
 import type { Metadata } from "next";
 import { AxiomWebVitals } from "next-axiom";
-import { draftMode } from "next/headers";
 import { VisualEditing } from "next-sanity/visual-editing";
 import { Toaster } from "sonner";
 
+import { DisableDraftMode } from "@/components/disable-draft-mode";
 import { GlobalErrorHandlers } from "@/components/global-error-handlers";
 import { OneSignalInit } from "@/components/onesignal-init";
 import { SegmentInit } from "@/components/segment-init";
@@ -98,7 +100,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               <OneSignalInit />
               <SegmentInit />
               <VercelToolbarInject />
-              {(await draftMode()).isEnabled && <VisualEditing />}
+              {(await draftMode()).isEnabled && (
+                <>
+                  {/* In dev, VercelToolbarInject already renders VisualEditing */}
+                  {process.env.NODE_ENV !== "development" && <VisualEditing />}
+                  <DisableDraftMode />
+                </>
+              )}
             </ReactQueryProvider>
           </PreferencesStoreProvider>
         </FeatureFlagProvider>
