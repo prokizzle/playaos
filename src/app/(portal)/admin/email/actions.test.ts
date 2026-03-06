@@ -1,84 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Mock next/cache
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
-}));
-
-// Track calls per table
-const mockSelectResults: Record<string, { data: unknown; error: unknown }> = {};
-const mockInsertResults: Record<string, { data: unknown; error: unknown }> = {};
-
-function makeChain(table: string) {
-  const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-
-  // All methods return chain for chaining, except terminal methods
-  chain.select = vi.fn(() => chain);
-  chain.insert = vi.fn(() => {
-    const result = mockInsertResults[table] ?? { data: null, error: null };
-    // Return a thenable that also has .select()
-    return {
-      select: vi.fn(() => ({
-        single: vi.fn(() => Promise.resolve(result)),
-      })),
-      // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
-      then: (resolve: (v: unknown) => void) => resolve(result),
-    };
-  });
-  chain.in = vi.fn(() => chain);
-  chain.eq = vi.fn(() => chain);
-  chain.ilike = vi.fn(() => chain);
-  chain.order = vi.fn(() => chain);
-  chain.limit = vi.fn(() => chain);
-  chain.single = vi.fn(() => {
-    const result = mockSelectResults[table] ?? { data: null, error: null };
-    return Promise.resolve(result);
-  });
-  // Terminal: when awaited, return the select result
-  // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
-  chain.then = (resolve: (v: unknown) => void) => {
-    const result = mockSelectResults[table] ?? { data: null, error: null };
-    return resolve(result);
-  };
-
-  return chain;
-}
-
-const tableChains: Record<string, ReturnType<typeof makeChain>> = {};
-
-function getTableChain(table: string) {
-  if (!tableChains[table]) {
-    tableChains[table] = makeChain(table);
-  }
-  return tableChains[table];
-}
-
-const mockFrom = vi.fn((table: string) => getTableChain(table));
-
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      from: mockFrom,
-      auth: { getUser: vi.fn(() => Promise.resolve({ data: { user: { id: "admin-1" } } })) },
-    }),
-  ),
-  createServiceClient: vi.fn(() => ({
-    from: mockFrom,
-  })),
-}));
-
-vi.mock("@/lib/queries", () => ({
-  listProfiles: vi.fn((_supabase: unknown, _filters: unknown, _fields: string) => {
-    // Return a chainable mock that resolves to profiles select results
-    const chain = getTableChain("profiles");
-    return chain;
-  }),
-  getProfileById: vi.fn(() => Promise.resolve({ data: { id: "admin-1" } })),
-  PROFILE_FIELDS: {
-    forEmail: "id, name, first_name, last_name, email",
-    summary: "id, name, email, role, status",
-    full: "*",
-  },
 }));
 
 vi.mock("@/lib/errors/handler", () => ({
@@ -125,6 +48,16 @@ vi.mock("@/lib/email/preview-config", () => ({
 
 vi.mock("@react-email/components", () => ({
   render: vi.fn(() => Promise.resolve("<html>mock</html>")),
+}));
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      profiles: {
+        findFirst: vi.fn(() => Promise.resolve({ id: "admin-1", role: "super_admin" })),
+      },
+    },
+  },
 }));
 
 import { getEmailPreviewHtml } from "./actions";
