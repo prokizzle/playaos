@@ -1,8 +1,7 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import { useQuery } from "@tanstack/react-query";
-
-import { createClient } from "@/lib/supabase/client";
 
 export interface MembersQueryParams {
   page: number;
@@ -36,11 +35,11 @@ interface MembersResponse {
   offset: number;
 }
 
-async function fetchMembers(params: MembersQueryParams): Promise<MembersResponse> {
-  const supabase = createClient();
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
+async function fetchMembers(
+  params: MembersQueryParams,
+  getToken: () => Promise<string | null>,
+): Promise<MembersResponse> {
+  const token = await getToken();
 
   const searchParams = new URLSearchParams();
   searchParams.set("limit", String(params.pageSize));
@@ -59,7 +58,7 @@ async function fetchMembers(params: MembersQueryParams): Promise<MembersResponse
   }
 
   const res = await fetch(`/api/admin/members?${searchParams.toString()}`, {
-    headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {
     throw new Error(`Failed to fetch members: ${res.status}`);
@@ -69,9 +68,11 @@ async function fetchMembers(params: MembersQueryParams): Promise<MembersResponse
 }
 
 export function useMembersQuery(params: MembersQueryParams) {
+  const { getToken } = useAuth();
+
   return useQuery({
     queryKey: ["admin", "members", params],
-    queryFn: () => fetchMembers(params),
+    queryFn: () => fetchMembers(params, getToken),
     placeholderData: (prev) => prev,
   });
 }

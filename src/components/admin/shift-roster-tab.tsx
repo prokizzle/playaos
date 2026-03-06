@@ -5,8 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckSquare, Square, UserPlus, Users } from "lucide-react";
 
 import type { RosterMember, RosterShelter } from "@/app/(portal)/admin/shifts/actions";
+import { usePollShifts } from "@/hooks/use-poll-shifts";
 import { logError } from "@/lib/errors/logger";
-import { createClient } from "@/lib/supabase/client";
 
 type QuotaFilter = "all" | "needs_service" | "needs_dinner" | "unassigned";
 
@@ -60,31 +60,22 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
     });
   }, [loadRoster]);
 
-  // Auto-refresh roster when shift_signups change via Realtime
+  // Auto-refresh roster when shift_signups change via polling
   const loadRosterRef = useRef(loadRoster);
   loadRosterRef.current = loadRoster;
 
+  const currentYear = new Date().getFullYear();
+  const { data: pollData } = usePollShifts({ year: currentYear });
+  const prevPollDataRef = useRef(pollData);
+
   useEffect(() => {
-    const supabase = createClient();
-
-    const channel = supabase
-      .channel("roster-realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "shift_signups" }, () => {
-        loadRosterRef.current();
-      })
-      .subscribe((status, err) => {
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          logError(err || new Error(`Realtime subscription ${status}`), {
-            action: "ShiftRosterTab.subscribe",
-            extra: { status },
-          });
-        }
+    if (pollData !== prevPollDataRef.current && pollData !== undefined) {
+      prevPollDataRef.current = pollData;
+      loadRosterRef.current().catch((err) => {
+        logError(err, { action: "ShiftRosterTab.pollRefresh" });
       });
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
+    }
+  }, [pollData]);
 
   function matchesFilter(member: RosterMember): boolean {
     switch (filter) {

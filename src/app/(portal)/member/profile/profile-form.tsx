@@ -62,14 +62,14 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const defaultValues: ProfileFormData = {
-    first_name: member.first_name || "",
-    last_name: member.last_name || "",
-    playa_name: member.playa_name || "",
+    first_name: member.firstName || "",
+    last_name: member.lastName || "",
+    playa_name: member.playaName || "",
     phone: member.phone || "",
-    referred_by_user_id: member.referred_by_user_id || null,
-    emergency_contact_name: member.emergency_contact_name || "",
-    emergency_contact_relationship: member.emergency_contact_relationship || "",
-    emergency_contact_phone: member.emergency_contact_phone || "",
+    referred_by_user_id: member.referredByUserId || null,
+    emergency_contact_name: member.emergencyContactName || "",
+    emergency_contact_relationship: member.emergencyContactRelationship || "",
+    emergency_contact_phone: member.emergencyContactPhone || "",
     birthday: member.birthday || "",
     arrival_date: member.arrival_date || "",
     arrival_time: (member.arrival_time as "" | "morning" | "afternoon" | "evening") || "",
@@ -89,25 +89,25 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
     container_service: (member.container_service as string) || "",
     container_item_count: member.container_item_count || 0,
     container_shipping_notes: member.container_shipping_notes || "",
-    dietary_restrictions: member.dietary_restrictions || [],
-    other_allergies: member.other_allergies || "",
-    has_epipen: member.has_epipen || false,
+    dietary_restrictions: member.dietaryRestrictions || [],
+    other_allergies: member.otherAllergies || "",
+    has_epipen: member.hasEpipen || false,
     wants_bike_rental: member.wants_bike_rental || false,
     bike_type_preference: (member.bike_type_preference as "ebike" | "pedal") || undefined,
-    tshirt_size: member.tshirt_size || "",
+    tshirt_size: member.tshirtSize || "",
     cook_or_clean_preference: (member.cook_or_clean_preference as "cook" | "clean" | "no_preference") || undefined,
-    team_interests: member.team_interests || [],
-    admin_title: member.admin_title || "",
+    team_interests: member.teamInterests || [],
+    admin_title: member.adminTitle || "",
     bio: member.bio || "",
-    home_city: member.home_city || "",
+    home_city: member.homeCity || "",
     social_media: {
-      instagram: (member.social_media as SocialMedia | null)?.instagram || "",
-      twitter: (member.social_media as SocialMedia | null)?.twitter || "",
-      tiktok: (member.social_media as SocialMedia | null)?.tiktok || "",
-      facebook: (member.social_media as SocialMedia | null)?.facebook || "",
+      instagram: (member.socialMedia as SocialMedia | null)?.instagram || "",
+      twitter: (member.socialMedia as SocialMedia | null)?.twitter || "",
+      tiktok: (member.socialMedia as SocialMedia | null)?.tiktok || "",
+      facebook: (member.socialMedia as SocialMedia | null)?.facebook || "",
     },
-    show_socials_in_directory: member.show_socials_in_directory || false,
-    directory_name_display: (member.directory_name_display || "name") as "name" | "playa_name" | "both",
+    show_socials_in_directory: member.showSocialsInDirectory || false,
+    directory_name_display: (member.directoryNameDisplay || "name") as "name" | "playa_name" | "both",
   };
 
   const form = useForm({
@@ -175,15 +175,15 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
               if (pref === "both") return playa ? `${shortName} "${playa}"` : shortName;
               return shortName;
             })()}
-            profilePhotoPath={member.profile_photo_path}
+            profilePhotoPath={member.profilePhotoPath}
             gravatarUrl={gravatarUrl}
             bio={watchedValues.bio ?? null}
             homeCity={watchedValues.home_city ?? null}
             adminTitle={watchedValues.admin_title ?? null}
             role={member.role}
-            is747Alumni={member.is_747_alumni}
+            is747Alumni={member.is747Alumni}
             isAttendingThisYear={watchedValues.attendance_response === "attending"}
-            yearJoined={member.year_joined}
+            yearJoined={member.yearJoined}
             yearsAttended={(member.years_attended as number[] | null) ?? null}
             arrivalDate={watchedValues.arrival_date ?? null}
             departureDate={watchedValues.departure_date ?? null}

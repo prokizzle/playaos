@@ -38,7 +38,6 @@ import { logError } from "@/lib/errors/logger";
 import { getGateStatuses } from "@/lib/gates/server";
 import { getYearsAttended } from "@/lib/queries/camp-years";
 import { getLogoProps } from "@/lib/sanity/site-settings";
-import { createClient } from "@/lib/supabase/server";
 
 export default async function DashboardPage() {
   const { profileId, orgId } = await requireOrgContext();
@@ -59,9 +58,6 @@ export default async function DashboardPage() {
   // Run all independent queries in parallel (all depend on profileId/year but not each other)
   const year = new Date().getFullYear();
   const today = new Date().toISOString().split("T")[0];
-
-  // Note: getGateStatuses and some other features still use supabase client
-  const supabase = await createClient();
 
   const [
     duesStatusRow,
@@ -138,7 +134,7 @@ export default async function DashboardPage() {
       columns: { meetingId: true },
     }),
 
-    getGateStatuses(supabase, profileId),
+    getGateStatuses(profileId, orgId),
 
     db
       .select({ id: shelterAssignments.id, shelterYear: shelters.year })

@@ -3,12 +3,6 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import * as Sentry from "@sentry/nextjs";
-import { supabaseIntegration } from "@supabase/sentry-js-integration";
-import { SupabaseClient } from "@supabase/supabase-js";
-
-import { getSupabaseUrl } from "@/lib/supabase/env";
-
-const supabaseUrl = getSupabaseUrl();
 
 Sentry.init({
   dsn: "https://examplePublicKey@o0.ingest.us.sentry.io/0",
@@ -63,16 +57,7 @@ Sentry.init({
   // Add optional integrations for additional features
   integrations: [
     Sentry.replayIntegration(),
-    // Supabase integration for monitoring Supabase client operations
-    supabaseIntegration(SupabaseClient, Sentry, {
-      tracing: true,
-      breadcrumbs: true,
-      errors: true,
-    }),
-    // Filter out Supabase requests from browser tracing to avoid duplicates
-    Sentry.browserTracingIntegration({
-      shouldCreateSpanForRequest: (url) => !(supabaseUrl && url.startsWith(`${supabaseUrl}/rest`)),
-    }),
+    Sentry.browserTracingIntegration(),
   ],
 
   // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.

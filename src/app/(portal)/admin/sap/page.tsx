@@ -5,8 +5,7 @@ import { invalidate } from "@/lib/cache";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { logError } from "@/lib/errors/logger";
 import { db } from "@/lib/drizzle";
-import { memberCampYears, profiles, sapAllocations, sapAssignments } from "@/lib/drizzle/schema/schema";
-import type { Database } from "@/types/database";
+import { memberCampYears, profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@/lib/drizzle/schema/schema";
 
 import { SapArrivalGrid, type SapGridMember } from "./sap-arrival-grid";
 import { SapAssignmentForm } from "./sap-assignment-form";
@@ -14,26 +13,25 @@ import { SapAssignmentsTable } from "./sap-assignments-table";
 import { SapDayAllocations } from "./sap-day-allocations";
 
 // --- Day Allocation Actions ---
-// sap_day_allocations is not yet in generated Drizzle schema; use supabase service client
 
 async function addDayAllocation(formData: FormData) {
   "use server";
-  const supabase = await (await import("@/lib/supabase/server")).createServiceClient();
+  const { orgId } = await requireOrgContext();
   const year = parseInt(formData.get("year") as string, 10);
   const accessDate = formData.get("accessDate") as string;
   const slotsAvailable = parseInt(formData.get("slotsAvailable") as string, 10);
   const notes = formData.get("notes") as string;
 
-  // biome-ignore lint/suspicious/noExplicitAny: sap_day_allocations not yet in generated types
-  const { error } = await (supabase as any).from("sap_day_allocations").insert({
-    year,
-    access_date: accessDate,
-    slots_available: slotsAvailable,
-    notes: notes || null,
-  });
-
-  if (error) {
-    logError(error, { action: "addDayAllocation" });
+  try {
+    await db.insert(sapDayAllocations).values({
+      year,
+      accessDate,
+      slotsAvailable,
+      notes: notes || null,
+      orgId,
+    });
+  } catch (err) {
+    logError(err, { action: "addDayAllocation" });
   }
 
   invalidate.adminSap();
@@ -41,22 +39,17 @@ async function addDayAllocation(formData: FormData) {
 
 async function updateDayAllocation(formData: FormData) {
   "use server";
-  const supabase = await (await import("@/lib/supabase/server")).createServiceClient();
   const allocationId = formData.get("allocationId") as string;
   const slotsAvailable = parseInt(formData.get("slotsAvailable") as string, 10);
   const notes = formData.get("notes") as string;
 
-  // biome-ignore lint/suspicious/noExplicitAny: sap_day_allocations not yet in generated types
-  const { error } = await (supabase as any)
-    .from("sap_day_allocations")
-    .update({
-      slots_available: slotsAvailable,
-      notes: notes || null,
-    })
-    .eq("id", allocationId);
-
-  if (error) {
-    logError(error, { action: "updateDayAllocation" });
+  try {
+    await db
+      .update(sapDayAllocations)
+      .set({ slotsAvailable, notes: notes || null })
+      .where(eq(sapDayAllocations.id, allocationId));
+  } catch (err) {
+    logError(err, { action: "updateDayAllocation" });
   }
 
   invalidate.adminSap();
@@ -64,14 +57,12 @@ async function updateDayAllocation(formData: FormData) {
 
 async function deleteDayAllocation(formData: FormData) {
   "use server";
-  const supabase = await (await import("@/lib/supabase/server")).createServiceClient();
   const allocationId = formData.get("allocationId") as string;
 
-  // biome-ignore lint/suspicious/noExplicitAny: sap_day_allocations not yet in generated types
-  const { error } = await (supabase as any).from("sap_day_allocations").delete().eq("id", allocationId);
-
-  if (error) {
-    logError(error, { action: "deleteDayAllocation" });
+  try {
+    await db.delete(sapDayAllocations).where(eq(sapDayAllocations.id, allocationId));
+  } catch (err) {
+    logError(err, { action: "deleteDayAllocation" });
   }
 
   invalidate.adminSap();
@@ -177,23 +168,27 @@ export default async function AdminSapPage() {
     where: and(eq(sapAllocations.year, currentYear), eq(sapAllocations.orgId, orgId)),
   });
 
-  // Get day-level allocations (not yet in generated types) via supabase
-  const supabase = await (await import("@/lib/supabase/server")).createServiceClient();
-  // biome-ignore lint/suspicious/noExplicitAny: sap_day_allocations not yet in generated types
-  const { data: rawDayAllocations } = await (supabase as any)
-    .from("sap_day_allocations")
-    .select("*")
-    .eq("year", currentYear)
-    .order("access_date");
+  // Get day-level allocations via Drizzle
+  const rawDayAllocations = await db
+    .select({
+      id: sapDayAllocations.id,
+      year: sapDayAllocations.year,
+      accessDate: sapDayAllocations.accessDate,
+      slotsAvailable: sapDayAllocations.slotsAvailable,
+      notes: sapDayAllocations.notes,
+    })
+    .from(sapDayAllocations)
+    .where(and(eq(sapDayAllocations.year, currentYear), eq(sapDayAllocations.orgId, orgId)))
+    .orderBy(asc(sapDayAllocations.accessDate));
 
-  const dayAllocations =
-    (rawDayAllocations as Array<{
-      id: string;
-      year: number;
-      access_date: string;
-      slots_available: number;
-      notes: string | null;
-    }>) ?? [];
+  // Normalize to snake_case shape expected by downstream code
+  const dayAllocations = rawDayAllocations.map((da) => ({
+    id: da.id,
+    year: da.year,
+    access_date: da.accessDate,
+    slots_available: da.slotsAvailable,
+    notes: da.notes,
+  }));
 
   // Get SAP assignments with member info via db.select to avoid TypeScript recursion
   const sapProfileAlias = alias(profiles, "sap_profiles");
