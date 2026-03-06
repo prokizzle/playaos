@@ -1,66 +1,95 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
+import { db } from "@/lib/drizzle";
+import {
+  adminGoogleTokens,
+  documentSignatures,
+  documents,
+  interviewers,
+  memberCampYears,
+  memberDuesStatus,
+  profiles,
+  shelters,
+} from "@/lib/drizzle/schema/schema";
 
 import { checkActiveGate, checkAllGates, checkShelterGate, checkShiftGate, type GateCheckInput } from "./index";
 
 /**
  * Fetch gate check input data from database
  */
-export async function fetchGateCheckInput(supabase: SupabaseClient, userId: string): Promise<GateCheckInput> {
+export async function fetchGateCheckInput(profileId: string, orgId: string): Promise<GateCheckInput> {
   const year = new Date().getFullYear();
 
   // Fetch profile for status and admin fields
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select(
-      "name, phone, emergency_contact_name, emergency_contact_phone, dietary_restrictions, tshirt_size, role, admin_title",
-    )
-    .eq("id", userId)
-    .single();
+  const profile = await db
+    .select({
+      name: profiles.name,
+      phone: profiles.phone,
+      emergencyContactName: profiles.emergencyContactName,
+      emergencyContactPhone: profiles.emergencyContactPhone,
+      dietaryRestrictions: profiles.dietaryRestrictions,
+      tshirtSize: profiles.tshirtSize,
+      role: profiles.role,
+      adminTitle: profiles.adminTitle,
+    })
+    .from(profiles)
+    .where(eq(profiles.id, profileId))
+    .limit(1)
+    .then((rows) => rows[0] ?? null);
 
   // Fetch year-scoped fields from member_camp_years
-  const { data: campYear } = await supabase
-    .from("member_camp_years")
-    .select("arrival_date, departure_date, transport_mode")
-    .eq("user_id", userId)
-    .eq("year", year)
-    .maybeSingle();
+  const campYear = await db
+    .select({
+      arrivalDate: memberCampYears.arrivalDate,
+      departureDate: memberCampYears.departureDate,
+      transportMode: memberCampYears.transportMode,
+    })
+    .from(memberCampYears)
+    .where(and(eq(memberCampYears.userId, profileId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)))
+    .limit(1)
+    .then((rows) => rows[0] ?? null);
 
-  // Fetch dues status from the member_dues_status view (binary: paid or not)
-  const { data: duesStatus } = await supabase
-    .from("member_dues_status")
-    .select("has_paid_base_dues, has_paid_rv_dues")
-    .eq("user_id", userId)
-    .single();
+  // Fetch dues status from the member_dues_status view
+  const duesStatus = await db
+    .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues, hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
+    .from(memberDuesStatus)
+    .where(eq(memberDuesStatus.userId, profileId))
+    .limit(1)
+    .then((rows) => rows[0] ?? null);
 
   // Check for signed waiver (document_type = 'required' with name containing 'waiver')
-  const { data: signedWaiver } = await supabase
-    .from("documents")
-    .select(
-      `
-      id,
-      document_signatures!inner(
-        id,
-        user_id
-      )
-    `,
+  const signedWaiver = await db
+    .select({ id: documents.id })
+    .from(documents)
+    .innerJoin(
+      documentSignatures,
+      and(eq(documentSignatures.documentId, documents.id), eq(documentSignatures.userId, profileId)),
     )
-    .eq("year", year)
-    .eq("is_active", true)
-    .eq("document_type", "required")
-    .ilike("name", "%waiver%")
-    .eq("document_signatures.user_id", userId)
+    .where(
+      and(
+        eq(documents.year, year),
+        eq(documents.isActive, true),
+        eq(documents.documentType, "required"),
+        sql`lower(${documents.name}) like '%waiver%'`,
+        eq(documents.orgId, orgId),
+      ),
+    )
     .limit(1);
 
   // Check if user OWNS an RV shelter (not just assigned to one)
   // This is the key distinction: RV dues only required for the shelter OWNER
-  const { data: ownedRvShelter } = await supabase
-    .from("shelters")
-    .select("id, rv_length_ft, rv_amperage")
-    .eq("owner_user_id", userId)
-    .in("shelter_type", RV_SHELTER_TYPES)
-    .eq("year", year)
+  const ownedRvShelter = await db
+    .select({ id: shelters.id, rvLengthFt: shelters.rvLengthFt, rvAmperage: shelters.rvAmperage })
+    .from(shelters)
+    .where(
+      and(
+        eq(shelters.ownerUserId, profileId),
+        inArray(shelters.shelterType, RV_SHELTER_TYPES),
+        eq(shelters.year, year),
+        eq(shelters.orgId, orgId),
+      ),
+    )
     .limit(1);
 
   // Check if user is admin and has interviewer setup
@@ -69,24 +98,28 @@ export async function fetchGateCheckInput(supabase: SupabaseClient, userId: stri
 
   if (isAdmin) {
     // Check if they have interviewer record with scheduling configured
-    const { data: interviewer } = await supabase
-      .from("interviewers")
-      .select("external_scheduling_url, scheduling_type")
-      .eq("user_id", userId)
-      .eq("is_active", true)
-      .single();
+    const interviewer = await db
+      .select({
+        externalSchedulingUrl: interviewers.externalSchedulingUrl,
+        schedulingType: interviewers.schedulingType,
+      })
+      .from(interviewers)
+      .where(and(eq(interviewers.userId, profileId), eq(interviewers.isActive, true), eq(interviewers.orgId, orgId)))
+      .limit(1)
+      .then((rows) => rows[0] ?? null);
 
     if (interviewer) {
-      const schedulingType = (interviewer as { scheduling_type?: string }).scheduling_type || "google";
-      const hasExternal = !!(interviewer as { external_scheduling_url?: string }).external_scheduling_url;
+      const schedulingType = interviewer.schedulingType ?? "google";
+      const hasExternal = !!interviewer.externalSchedulingUrl;
 
       if (schedulingType === "google") {
         // Check admin_google_tokens for Google connection
-        const { data: tokens } = await supabase
-          .from("admin_google_tokens")
-          .select("user_id")
-          .eq("user_id", userId)
-          .single();
+        const tokens = await db
+          .select({ userId: adminGoogleTokens.userId })
+          .from(adminGoogleTokens)
+          .where(and(eq(adminGoogleTokens.userId, profileId), eq(adminGoogleTokens.orgId, orgId)))
+          .limit(1)
+          .then((rows) => rows[0] ?? null);
         hasInterviewerSetup = !!tokens;
       } else if (schedulingType === "manual") {
         hasInterviewerSetup = true;
@@ -97,39 +130,32 @@ export async function fetchGateCheckInput(supabase: SupabaseClient, userId: stri
   }
 
   // Get RV dimensions from owned shelter (if any)
-  const ownedRv = ownedRvShelter?.[0] as {
-    id?: string;
-    rv_length_ft?: number;
-    rv_amperage?: number;
-  } | null;
-
-  // Cast to handle admin_title which may not be in generated types yet
-  const profileData = profile as typeof profile & { admin_title?: string | null };
+  const ownedRv = ownedRvShelter[0] ?? null;
 
   return {
     // Dues status (binary)
-    hasPaidBaseDues: duesStatus?.has_paid_base_dues ?? false,
-    hasPaidRvDues: duesStatus?.has_paid_rv_dues ?? false,
-    ownsRvShelter: (ownedRvShelter?.length ?? 0) > 0,
+    hasPaidBaseDues: duesStatus?.hasPaidBaseDues ?? false,
+    hasPaidRvDues: duesStatus?.hasPaidRvDues ?? false,
+    ownsRvShelter: ownedRvShelter.length > 0,
     // Documents
-    hasSignedWaiver: (signedWaiver?.length ?? 0) > 0,
+    hasSignedWaiver: signedWaiver.length > 0,
     // Profile dates (from member_camp_years)
-    arrivalDate: campYear?.arrival_date ?? null,
-    departureDate: campYear?.departure_date ?? null,
+    arrivalDate: campYear?.arrivalDate ?? null,
+    departureDate: campYear?.departureDate ?? null,
     // RV dimensions (from owned shelter, for placement)
-    rvLengthFt: ownedRv?.rv_length_ft ?? null,
-    rvAmperage: ownedRv?.rv_amperage ?? null,
+    rvLengthFt: ownedRv?.rvLengthFt ?? null,
+    rvAmperage: ownedRv?.rvAmperage ?? null,
     // Profile fields
     name: profile?.name ?? null,
     phone: profile?.phone ?? null,
-    emergencyContactName: profile?.emergency_contact_name ?? null,
-    emergencyContactPhone: profile?.emergency_contact_phone ?? null,
-    dietaryRestrictions: profile?.dietary_restrictions ?? null,
-    tshirtSize: profile?.tshirt_size ?? null,
-    transportMode: campYear?.transport_mode ?? null,
+    emergencyContactName: profile?.emergencyContactName ?? null,
+    emergencyContactPhone: profile?.emergencyContactPhone ?? null,
+    dietaryRestrictions: profile?.dietaryRestrictions ?? null,
+    tshirtSize: profile?.tshirtSize ?? null,
+    transportMode: campYear?.transportMode ?? null,
     // Admin fields
     isAdmin,
-    adminTitle: profileData?.admin_title ?? null,
+    adminTitle: profile?.adminTitle ?? null,
     hasInterviewerSetup,
   };
 }
@@ -137,31 +163,31 @@ export async function fetchGateCheckInput(supabase: SupabaseClient, userId: stri
 /**
  * Get all gate statuses for a user
  */
-export async function getGateStatuses(supabase: SupabaseClient, userId: string) {
-  const input = await fetchGateCheckInput(supabase, userId);
+export async function getGateStatuses(profileId: string, orgId: string) {
+  const input = await fetchGateCheckInput(profileId, orgId);
   return checkAllGates(input);
 }
 
 /**
  * Check if active gate is unlocked (dues paid + waiver signed)
  */
-export async function isActiveGateUnlocked(supabase: SupabaseClient, userId: string): Promise<boolean> {
-  const input = await fetchGateCheckInput(supabase, userId);
+export async function isActiveGateUnlocked(profileId: string, orgId: string): Promise<boolean> {
+  const input = await fetchGateCheckInput(profileId, orgId);
   return checkActiveGate(input).status === "unlocked";
 }
 
 /**
  * Check if shift gate is unlocked (dates set)
  */
-export async function isShiftGateUnlocked(supabase: SupabaseClient, userId: string): Promise<boolean> {
-  const input = await fetchGateCheckInput(supabase, userId);
+export async function isShiftGateUnlocked(profileId: string, orgId: string): Promise<boolean> {
+  const input = await fetchGateCheckInput(profileId, orgId);
   return checkShiftGate(input).status === "unlocked";
 }
 
 /**
  * Check if shelter gate is unlocked (RV requirements met if applicable)
  */
-export async function isShelterGateUnlocked(supabase: SupabaseClient, userId: string): Promise<boolean> {
-  const input = await fetchGateCheckInput(supabase, userId);
+export async function isShelterGateUnlocked(profileId: string, orgId: string): Promise<boolean> {
+  const input = await fetchGateCheckInput(profileId, orgId);
   return checkShelterGate(input).status === "unlocked";
 }

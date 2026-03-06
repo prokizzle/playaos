@@ -2,6 +2,8 @@
 
 import { and, eq, inArray } from "drizzle-orm";
 
+import { clerkClient } from "@clerk/nextjs/server";
+
 import { EVENTS, track } from "@/lib/analytics";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { assertApplicationProfileSync } from "@/lib/contracts/application-profile-sync";
@@ -14,7 +16,6 @@ import { requireAuth } from "@/lib/errors/helpers";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
 import { getCampBranding } from "@/config/camp";
 import { getEmailSendProps } from "@/lib/sanity/email-content";
-import { createServiceClient } from "@/lib/supabase/server";
 
 import { type ApplicationFormData, applicationSchema } from "./schemas";
 
@@ -35,32 +36,68 @@ async function getOrCreateUserForEmail(
     return { userId: existingProfile.id };
   }
 
-  // Create auth user via admin API (triggers auto-profile creation)
-  const supabase = createServiceClient();
-  const { data: authData, error: authError } = await supabase.auth.admin.createUser({
-    email,
-    email_confirm: false,
-    user_metadata: { name: `${firstName} ${lastName}`.trim(), phone },
-  });
+  // Create user in Clerk
+  const clerk = await clerkClient();
+  try {
+    const clerkUser = await clerk.users.createUser({
+      emailAddress: [email],
+      firstName,
+      lastName,
+      skipPasswordRequirement: true,
+    });
 
-  if (authError) {
-    logError(authError, { action: "getOrCreateUserForEmail" });
-    return { error: `Failed to create user: ${authError.message}` };
-  }
-
-  // Profile is auto-created by trigger, but we need to update it with full details
-  const referralCode = crypto.randomUUID().slice(0, 8);
-  await db
-    .update(profiles)
-    .set({
+    // Create profile in DB (Clerk webhook is async; do it synchronously here)
+    const profileId = crypto.randomUUID();
+    const referralCode = crypto.randomUUID().slice(0, 8);
+    await db.insert(profiles).values({
+      id: profileId,
+      clerkUserId: clerkUser.id,
+      email,
       firstName,
       lastName,
       phone,
       referralCode,
-    })
-    .where(eq(profiles.id, authData.user.id));
+      orgId,
+      role: "applicant",
+      status: "applicant",
+    }).onConflictDoNothing();
 
-  return { userId: authData.user.id };
+    return { userId: profileId };
+  } catch (err: unknown) {
+    const errObj = err as { errors?: { code: string }[] };
+    if (errObj?.errors?.[0]?.code === "form_identifier_exists") {
+      // User already exists in Clerk — find via email in DB or Clerk
+      const existingDbProfile = await db.query.profiles.findFirst({
+        where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
+        columns: { id: true },
+      });
+      if (existingDbProfile) return { userId: existingDbProfile.id };
+
+      // Try looking up in Clerk
+      const users = await clerk.users.getUserList({ emailAddress: [email] });
+      const existing = users.data[0];
+      if (existing) {
+        // Create profile in DB linked to this Clerk user
+        const newProfileId = crypto.randomUUID();
+        const newReferralCode = crypto.randomUUID().slice(0, 8);
+        await db.insert(profiles).values({
+          id: newProfileId,
+          clerkUserId: existing.id,
+          email,
+          firstName,
+          lastName,
+          phone,
+          referralCode: newReferralCode,
+          orgId,
+          role: "applicant",
+          status: "applicant",
+        }).onConflictDoNothing();
+        return { userId: newProfileId };
+      }
+    }
+    logError(err, { action: "getOrCreateUserForEmail" });
+    return { error: "Failed to create user" };
+  }
 }
 
 export async function submitApplication(data: ApplicationFormData) {
@@ -464,8 +501,6 @@ export async function getCurrentUserApplication() {
 
 export async function sendMagicLink(email: string, marketingOptIn = false) {
   const orgId = await getDefaultOrgId();
-  const supabase = createServiceClient();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
 
   try {
     // Store marketing opt-in preference if user opted in
@@ -486,26 +521,10 @@ export async function sendMagicLink(email: string, marketingOptIn = false) {
           })
           .where(and(eq(profiles.id, existingProfile.id), eq(profiles.orgId, orgId)));
       }
-      // If no profile yet, the opt-in will be stored when profile is created
-      // via user metadata passed to auth
     }
 
-    // Send magic link using Supabase auth (kept as Supabase — auth not migrated yet)
-    const { createClient } = await import("@/lib/supabase/server");
-    const authClient = await createClient();
-    const { error } = await authClient.auth.signInWithOtp({
-      email,
-      options: {
-        emailRedirectTo: `${appUrl}/auth/callback`,
-        data: marketingOptIn ? { email_marketing_opt_in: true } : undefined,
-      },
-    });
-
-    if (error) {
-      logError(error, { action: "sendMagicLink" });
-      return { error: "Failed to send magic link. Please try again." };
-    }
-
+    // Magic link delivery is handled by Clerk on the frontend (useSignIn / signIn.create).
+    // This server action only handles the marketing opt-in side-effect.
     return { success: true };
   } catch (err) {
     logError(err, { action: "sendMagicLink" });

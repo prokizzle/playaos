@@ -1,6 +1,7 @@
 "use server";
 
 import { and, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
+import { clerkClient } from "@clerk/nextjs/server";
 
 import type { ProfileFormData } from "@/app/(portal)/member/profile/actions";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
@@ -13,8 +14,7 @@ import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError, logInfo } from "@/lib/errors/logger";
 import { upsertCampYear } from "@/lib/queries/camp-years";
-import { createServiceClient } from "@/lib/supabase/server";
-import type { Json } from "@/types/database";
+type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
 
 export async function getProfiles(filters?: {
   role?: string;
@@ -205,49 +205,46 @@ export async function inviteUser(formData: FormData) {
   const status = formData.get("status") as string;
 
   const virginBurner = formData.get("virgin_burner") === "on";
-  const sendInvite = formData.get("send_invite") === "on";
 
-  // Supabase auth admin is still needed for user creation/invitation
-  const supabase = createServiceClient();
-
-  const userData = {
-    name: `${firstName} ${lastName}`.trim(),
-    phone: phone || null,
-  };
-
-  // inviteUserByEmail sends an email; createUser does not
-  const { data: newUser, error: createError } = sendInvite
-    ? await supabase.auth.admin.inviteUserByEmail(email, { data: userData })
-    : await supabase.auth.admin.createUser({
-        email,
-        email_confirm: true,
-        user_metadata: userData,
-      });
-
-  if (createError) {
-    if (createError.message.includes("already been registered")) {
+  // Create user in Clerk
+  let clerkUserId: string;
+  try {
+    const clerk = await clerkClient();
+    const clerkUser = await clerk.users.createUser({
+      emailAddress: [email],
+      firstName,
+      lastName,
+      skipPasswordRequirement: true,
+      publicMetadata: { role: "applicant" },
+    });
+    clerkUserId = clerkUser.id;
+  } catch (err: unknown) {
+    const errObj = err as { errors?: { code: string; message: string }[]; message?: string };
+    const code = errObj?.errors?.[0]?.code;
+    if (code === "form_identifier_exists") {
       return { error: "A user with this email already exists" };
     }
-    return { error: createError.message };
+    return { error: errObj?.errors?.[0]?.message ?? errObj?.message ?? "Failed to create user" };
   }
 
-  // Update the profile that was auto-created by the trigger
-  if (newUser.user) {
-    try {
-      await db
-        .update(profiles)
-        .set({
-          firstName,
-          lastName,
-          phone: phone || null,
-          role,
-          status,
-          burningManBefore: !virginBurner,
-        })
-        .where(and(eq(profiles.id, newUser.user.id), eq(profiles.orgId, orgId)));
-    } catch (updateError) {
-      logError(updateError, { action: "inviteUser.updateProfile" });
-    }
+  // Create profile in DB (Clerk webhook is async; create synchronously here)
+  const profileId = crypto.randomUUID();
+  try {
+    await db.insert(profiles).values({
+      id: profileId,
+      clerkUserId,
+      email,
+      firstName,
+      lastName,
+      phone: phone || null,
+      role,
+      status,
+      burningManBefore: !virginBurner,
+      orgId,
+      referralCode: crypto.randomUUID().slice(0, 8),
+    }).onConflictDoNothing();
+  } catch (insertError) {
+    logError(insertError, { action: "inviteUser.insertProfile" });
   }
 
   invalidate.adminProfiles();
@@ -464,22 +461,28 @@ export async function getProfileById(profileId: string) {
 export async function deleteProfile(profileId: string) {
   const { orgId, userId } = await requireOrgContext();
 
-  // Fetch email before deleting — needed for Resend contact cleanup
+  // Fetch clerkUserId and email before deleting
   const profile = await db.query.profiles.findFirst({
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-    columns: { email: true },
+    columns: { clerkUserId: true, email: true },
   });
 
   // Delete related records first (cascades should handle most, but being explicit)
   await db.delete(applications).where(and(eq(applications.userId, profileId), eq(applications.orgId, orgId)));
   await db.delete(shiftSignups).where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, orgId)));
 
-  // Delete the auth user (this will cascade delete the profile)
-  const supabase = createServiceClient();
-  const { error } = await supabase.auth.admin.deleteUser(profileId);
-
-  if (error) {
-    return { error: error.message };
+  // Delete from Clerk if linked, otherwise just deactivate
+  if (profile?.clerkUserId) {
+    try {
+      const clerk = await clerkClient();
+      await clerk.users.deleteUser(profile.clerkUserId);
+    } catch (err) {
+      logError(err, { action: "deleteProfile.clerkDelete" });
+      return { error: (err as Error).message };
+    }
+  } else {
+    // No Clerk user linked (e.g. imported profile) — delete the profile record directly
+    await db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
   }
 
   // Fire-and-forget: remove from Resend contact list without delaying the response

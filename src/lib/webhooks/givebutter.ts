@@ -121,9 +121,7 @@ async function resolveTierDues(
   return { duesType, feeTierId: null };
 }
 
-import type { Database } from "@/types/database";
-
-type DuesType = Database["public"]["Enums"]["dues_type"];
+type DuesType = "base_dues" | "rv_30amp" | "rv_50amp" | "donation" | "other" | "standard_dues" | "supporter_dues" | "patron_dues" | "tier_dues";
 
 /**
  * Determines the specific dues_type enum value from ticket title
