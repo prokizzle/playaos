@@ -2,6 +2,8 @@ import { headers } from "next/headers";
 
 import { and, eq } from "drizzle-orm";
 
+import { EditModeProvider } from "@/components/inline-edit/edit-mode-context";
+import { EditModeToggle } from "@/components/inline-edit/edit-mode-toggle";
 import { UserbackProvider } from "@/components/userback-provider";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
@@ -36,12 +38,15 @@ export default async function PortalLayout({ children }: { children: React.React
 
   return (
     <PortalAbilityProvider rules={abilityRules}>
-      <div className="min-h-screen bg-base-200">
-        {isAdmin && profile && (
-          <UserbackProvider user={{ id: profileId, name: profile.name ?? "", email: profile.email ?? "" }} />
-        )}
-        {children}
-      </div>
+      <EditModeProvider>
+        <div className="min-h-screen bg-base-200">
+          {isAdmin && profile && (
+            <UserbackProvider user={{ id: profileId, name: profile.name ?? "", email: profile.email ?? "" }} />
+          )}
+          {children}
+          <EditModeToggle />
+        </div>
+      </EditModeProvider>
     </PortalAbilityProvider>
   );
 }
