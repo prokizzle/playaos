@@ -41,6 +41,7 @@ import {
   emailBroadcasts,
   emailFilterPresets,
   emailLogs,
+  emailTemplates,
   feeAssignments,
   feeTiers,
   interviewBookings,
@@ -67,6 +68,8 @@ import {
   memberTags,
   menuIngredients,
   menuItems,
+  orgAbilities,
+  orgContent,
   organizations,
   packingListCategories,
   packingListItems,
@@ -195,6 +198,9 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   memberChecklistProgress: many(memberChecklistProgress),
   memberCustomChecklistItems: many(memberCustomChecklistItems),
   memberCampYears: many(memberCampYears),
+  orgAbilities: many(orgAbilities),
+  orgContent: many(orgContent),
+  emailTemplates: many(emailTemplates),
 }));
 
 export const pushQueueRelations = relations(pushQueue, ({ one }) => ({
@@ -1570,4 +1576,16 @@ export const memberCampYearsRelations = relations(memberCampYears, ({ one }) => 
     fields: [memberCampYears.orgId],
     references: [organizations.id],
   }),
+}));
+
+export const orgAbilitiesRelations = relations(orgAbilities, ({ one }) => ({
+  organization: one(organizations, { fields: [orgAbilities.orgId], references: [organizations.id] }),
+}));
+
+export const orgContentRelations = relations(orgContent, ({ one }) => ({
+  organization: one(organizations, { fields: [orgContent.orgId], references: [organizations.id] }),
+}));
+
+export const emailTemplatesRelations = relations(emailTemplates, ({ one }) => ({
+  organization: one(organizations, { fields: [emailTemplates.orgId], references: [organizations.id] }),
 }));
