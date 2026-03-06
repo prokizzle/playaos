@@ -1,129 +1,102 @@
 "use server";
 
+import { and, desc, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
-import { logError } from "@/lib/errors/logger";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { caravans, caravanVehicles } from "@/lib/drizzle/schema/schema";
 
 export async function createCaravan(formData: FormData) {
-  const supabase = await createClient();
+  const { orgId, profileId } = await requireOrgContext();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    logError("Not authenticated", { action: "createCaravan" });
-    return { error: "Not authenticated" };
-  }
-
-  const data = {
+  await db.insert(caravans).values({
     name: formData.get("name") as string,
     year: new Date().getFullYear(),
-    departure_date: formData.get("departure_date") as string,
-    departure_time: (formData.get("departure_time") as string) || null,
-    meeting_point: (formData.get("meeting_point") as string) || null,
+    departureDate: formData.get("departure_date") as string,
+    departureTime: (formData.get("departure_time") as string) || null,
+    meetingPoint: (formData.get("meeting_point") as string) || null,
     notes: (formData.get("notes") as string) || null,
-    created_by: user.id,
-  };
-
-  const { error } = await supabase.from("caravans").insert(data);
-
-  if (error) {
-    logError(error, { action: "createCaravan" });
-    return { error: error.message };
-  }
+    createdBy: profileId,
+    orgId,
+  });
 
   invalidate.adminCaravans();
   return { success: true };
 }
 
 export async function updateCaravan(caravanId: string, formData: FormData) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const data = {
-    name: formData.get("name") as string,
-    departure_date: formData.get("departure_date") as string,
-    departure_time: (formData.get("departure_time") as string) || null,
-    meeting_point: (formData.get("meeting_point") as string) || null,
-    notes: (formData.get("notes") as string) || null,
-  };
-
-  const { error } = await supabase.from("caravans").update(data).eq("id", caravanId);
-
-  if (error) {
-    logError(error, { action: "updateCaravan" });
-    return { error: error.message };
-  }
+  await db
+    .update(caravans)
+    .set({
+      name: formData.get("name") as string,
+      departureDate: formData.get("departure_date") as string,
+      departureTime: (formData.get("departure_time") as string) || null,
+      meetingPoint: (formData.get("meeting_point") as string) || null,
+      notes: (formData.get("notes") as string) || null,
+    })
+    .where(and(eq(caravans.id, caravanId), eq(caravans.orgId, orgId)));
 
   invalidate.adminCaravans();
   return { success: true };
 }
 
 export async function deleteCaravan(caravanId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("caravans").update({ is_active: false }).eq("id", caravanId);
-
-  if (error) {
-    logError(error, { action: "deleteCaravan" });
-    return { error: error.message };
-  }
+  await db
+    .update(caravans)
+    .set({ isActive: false })
+    .where(and(eq(caravans.id, caravanId), eq(caravans.orgId, orgId)));
 
   invalidate.adminCaravans();
   return { success: true };
 }
 
 export async function addVehicleToCaravan(caravanId: string, offerId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // Get current max position
-  const { data: existing } = await supabase
-    .from("caravan_vehicles")
-    .select("position")
-    .eq("caravan_id", caravanId)
-    .order("position", { ascending: false })
-    .limit(1)
-    .single();
+  const existing = await db
+    .select({ position: caravanVehicles.position })
+    .from(caravanVehicles)
+    .where(and(eq(caravanVehicles.caravanId, caravanId), eq(caravanVehicles.orgId, orgId)))
+    .orderBy(desc(caravanVehicles.position))
+    .limit(1);
 
-  const nextPosition = (existing?.position ?? 0) + 1;
+  const nextPosition = (existing[0]?.position ?? 0) + 1;
 
-  const { error } = await supabase.from("caravan_vehicles").insert({
-    caravan_id: caravanId,
-    rideshare_offer_id: offerId,
+  await db.insert(caravanVehicles).values({
+    caravanId,
+    rideshareOfferId: offerId,
     position: nextPosition,
+    orgId,
   });
-
-  if (error) {
-    logError(error, { action: "addVehicleToCaravan" });
-    return { error: error.message };
-  }
 
   invalidate.adminCaravans();
   return { success: true };
 }
 
 export async function removeVehicleFromCaravan(vehicleId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("caravan_vehicles").delete().eq("id", vehicleId);
-
-  if (error) {
-    logError(error, { action: "removeVehicleFromCaravan" });
-    return { error: error.message };
-  }
+  await db
+    .delete(caravanVehicles)
+    .where(and(eq(caravanVehicles.id, vehicleId), eq(caravanVehicles.orgId, orgId)));
 
   invalidate.adminCaravans();
   return { success: true };
 }
 
 export async function reorderVehicle(vehicleId: string, newPosition: number) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("caravan_vehicles").update({ position: newPosition }).eq("id", vehicleId);
-
-  if (error) {
-    logError(error, { action: "reorderVehicle" });
-    return { error: error.message };
-  }
+  await db
+    .update(caravanVehicles)
+    .set({ position: newPosition })
+    .where(and(eq(caravanVehicles.id, vehicleId), eq(caravanVehicles.orgId, orgId)));
 
   invalidate.adminCaravans();
   return { success: true };

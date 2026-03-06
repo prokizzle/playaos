@@ -1,10 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { and, eq } from "drizzle-orm";
+
 import { identifyFromDb } from "@/lib/analytics";
+import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { documentSignatures, documents, profiles, webhookLogs } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
-import type { Json } from "@/types/database";
 
 import { timingSafeEqual } from "node:crypto";
 
@@ -50,24 +53,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid secret" }, { status: 401 });
   }
 
-  const supabase = createServiceClient();
-
+  const orgId = await getDefaultOrgId();
   let webhookLogId: string | null = null;
   let body: DocumensoWebhookPayload;
 
   try {
     body = await request.json();
 
-    const { data: webhookLog } = await supabase
-      .from("webhook_logs")
-      .insert({
+    const [webhookLog] = await db
+      .insert(webhookLogs)
+      .values({
         provider: "documenso",
-        event_type: body.event || "unknown",
-        payload: body as unknown as Json,
-        processing_status: "pending",
+        eventType: body.event || "unknown",
+        payload: body,
+        processingStatus: "pending",
+        orgId,
       })
-      .select("id")
-      .single();
+      .returning({ id: webhookLogs.id });
     webhookLogId = webhookLog?.id || null;
   } catch (e) {
     logError(e, { action: "webhook:documenso" });
@@ -77,10 +79,10 @@ export async function POST(request: NextRequest) {
   try {
     if (body.event !== "DOCUMENT_COMPLETED") {
       if (webhookLogId) {
-        await supabase
-          .from("webhook_logs")
-          .update({ processing_status: "processed", processed_at: new Date().toISOString() })
-          .eq("id", webhookLogId);
+        await db
+          .update(webhookLogs)
+          .set({ processingStatus: "processed", processedAt: new Date().toISOString() })
+          .where(eq(webhookLogs.id, webhookLogId));
       }
       return NextResponse.json({ received: true, processed: false });
     }
@@ -91,36 +93,46 @@ export async function POST(request: NextRequest) {
       if (recipient.signingStatus !== "SIGNED") continue;
 
       // Look up member by email
-      const { data: profile } = await supabase.from("profiles").select("id").eq("email", recipient.email).single();
+      const profile = await db.query.profiles.findFirst({
+        columns: { id: true },
+        where: and(eq(profiles.email, recipient.email), eq(profiles.orgId, orgId)),
+      });
 
       if (!profile) continue;
 
       // Find the waffles-admin document linked to this Documenso template
-      const { data: doc } = await supabase
-        .from("documents")
-        .select("id")
-        .eq("documenso_template_id", String(payload.templateId))
-        .single();
+      const doc = await db.query.documents.findFirst({
+        columns: { id: true },
+        where: and(eq(documents.documensoTemplateId, String(payload.templateId)), eq(documents.orgId, orgId)),
+      });
 
       if (!doc) continue;
 
-      const { error: sigError } = await supabase.from("document_signatures").upsert(
-        {
-          document_id: doc.id,
-          user_id: profile.id,
-          signed_at: recipient.signedAt || new Date().toISOString(),
-          documenso_document_id: String(payload.id),
-        },
-        { onConflict: "document_id,user_id" },
-      );
+      // Upsert signature
+      try {
+        await db
+          .insert(documentSignatures)
+          .values({
+            documentId: doc.id,
+            userId: profile.id,
+            signedAt: recipient.signedAt || new Date().toISOString(),
+            documensoDocumentId: String(payload.id),
+            orgId,
+          })
+          .onConflictDoUpdate({
+            target: [documentSignatures.documentId, documentSignatures.userId],
+            set: {
+              signedAt: recipient.signedAt || new Date().toISOString(),
+              documensoDocumentId: String(payload.id),
+            },
+          });
 
-      if (sigError) {
+        identifyFromDb(profile.id);
+      } catch (sigError) {
         logError(sigError, {
           action: "webhook:documenso",
           extra: { documentId: doc.id, userId: profile.id },
         });
-      } else {
-        identifyFromDb(profile.id);
       }
     }
 
@@ -128,23 +140,23 @@ export async function POST(request: NextRequest) {
     invalidate.adminDocuments();
 
     if (webhookLogId) {
-      await supabase
-        .from("webhook_logs")
-        .update({ processing_status: "processed", processed_at: new Date().toISOString() })
-        .eq("id", webhookLogId);
+      await db
+        .update(webhookLogs)
+        .set({ processingStatus: "processed", processedAt: new Date().toISOString() })
+        .where(eq(webhookLogs.id, webhookLogId));
     }
 
     return NextResponse.json({ received: true, processed: true });
   } catch (error) {
     if (webhookLogId) {
-      await supabase
-        .from("webhook_logs")
-        .update({
-          processing_status: "failed",
-          error_message: error instanceof Error ? error.message : "Unknown error",
-          processed_at: new Date().toISOString(),
+      await db
+        .update(webhookLogs)
+        .set({
+          processingStatus: "failed",
+          errorMessage: error instanceof Error ? error.message : "Unknown error",
+          processedAt: new Date().toISOString(),
         })
-        .eq("id", webhookLogId);
+        .where(eq(webhookLogs.id, webhookLogId));
     }
     logError(error, { action: "webhook:documenso" });
     return NextResponse.json({ error: "Processing failed" }, { status: 500 });

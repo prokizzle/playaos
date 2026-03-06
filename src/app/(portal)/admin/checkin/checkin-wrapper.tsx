@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { LogIn, Users } from "lucide-react";
 
-import { useRealtimeCheckin } from "@/hooks/use-realtime-checkin";
+import { usePollCheckin } from "@/hooks/use-poll-checkin";
 
 import { CheckinForm } from "./checkin-form";
 import { CheckinHistory } from "./checkin-history";
@@ -24,12 +24,21 @@ interface CheckinWrapperProps {
 }
 
 export function CheckinWrapper({ initialPresence, members, history }: CheckinWrapperProps) {
-  const memberLookup = useMemo(() => new Map(members.map((m) => [m.id, { name: m.name, email: m.email }])), [members]);
+  const [presence, setPresence] = useState<PresenceMember[]>(initialPresence);
 
-  const { presence, addCheckin, removeCheckin } = useRealtimeCheckin({
-    initialPresence,
-    memberLookup,
-  });
+  // Poll for checkin changes in the background
+  usePollCheckin();
+
+  const addCheckin = useCallback((entry: PresenceMember) => {
+    setPresence((prev) => {
+      if (prev.some((p) => p.checkinId === entry.checkinId)) return prev;
+      return [entry, ...prev];
+    });
+  }, []);
+
+  const removeCheckin = useCallback((checkinId: string) => {
+    setPresence((prev) => prev.filter((p) => p.checkinId !== checkinId));
+  }, []);
 
   const presentUserIds = useMemo(() => new Set(presence.map((p) => p.userId)), [presence]);
 

@@ -2,9 +2,9 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { z } from "zod";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { logError } from "@/lib/errors/logger";
 import { removeScopes, revokeAllScopes } from "@/lib/google/scopes";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 const disconnectSchema = z
   .object({
@@ -13,18 +13,13 @@ const disconnectSchema = z
   .optional();
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
+  let profileId: string;
+  try {
+    const ctx = await requireOrgContext();
+    profileId = ctx.profileId;
+  } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-
-  const serviceClient = createServiceClient();
 
   try {
     // If scopes are provided, remove only those; otherwise revoke everything
@@ -33,9 +28,9 @@ export async function POST(request: NextRequest) {
     const scopesToRemove = validated.success ? (validated.data?.scopes ?? null) : null;
 
     if (scopesToRemove) {
-      await removeScopes(serviceClient, user.id, scopesToRemove);
+      await removeScopes(profileId, scopesToRemove);
     } else {
-      await revokeAllScopes(serviceClient, user.id);
+      await revokeAllScopes(profileId);
     }
   } catch (error) {
     logError(error, { action: "disconnectGoogle" });

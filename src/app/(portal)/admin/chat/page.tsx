@@ -1,6 +1,9 @@
 import Link from "next/link";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { gte } from "drizzle-orm";
+
+import { db } from "@/lib/drizzle";
+import { chatGroupAccessLogs, chatGroupInvitations, chatGroups } from "@/lib/drizzle/schema/schema";
 
 import {
   deleteChatGroup,
@@ -13,29 +16,30 @@ import { ChatGroupForm } from "./chat-group-form";
 import { ChatGroupRow } from "./chat-group-row";
 
 export default async function AdminChatPage() {
-  const supabase = createServiceClient();
-
   // Get all chat groups
-  const { data: chatGroups } = await supabase.from("chat_groups").select("*").order("display_order");
+  const allChatGroups = await db.select().from(chatGroups).orderBy(chatGroups.displayOrder);
 
-  // Get access stats per group
-  const { data: accessStats } = await supabase
-    .from("chat_group_access_logs")
-    .select("chat_group_id")
-    .gte("accessed_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
+  // Get access stats per group (last 30 days)
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const accessStats = await db
+    .select({ chatGroupId: chatGroupAccessLogs.chatGroupId })
+    .from(chatGroupAccessLogs)
+    .where(gte(chatGroupAccessLogs.accessedAt, thirtyDaysAgo));
 
   // Count accesses per group
   const accessCounts = new Map<string, number>();
-  accessStats?.forEach((log) => {
-    accessCounts.set(log.chat_group_id, (accessCounts.get(log.chat_group_id) || 0) + 1);
+  accessStats.forEach((log) => {
+    accessCounts.set(log.chatGroupId, (accessCounts.get(log.chatGroupId) || 0) + 1);
   });
 
   // Get invitation counts per group
-  const { data: invitationStats } = await supabase.from("chat_group_invitations").select("chat_group_id");
+  const invitationStats = await db
+    .select({ chatGroupId: chatGroupInvitations.chatGroupId })
+    .from(chatGroupInvitations);
 
   const invitationCounts = new Map<string, number>();
-  invitationStats?.forEach((inv) => {
-    invitationCounts.set(inv.chat_group_id, (invitationCounts.get(inv.chat_group_id) || 0) + 1);
+  invitationStats.forEach((inv) => {
+    invitationCounts.set(inv.chatGroupId, (invitationCounts.get(inv.chatGroupId) || 0) + 1);
   });
 
   const actions = {
@@ -77,7 +81,7 @@ export default async function AdminChatPage() {
               </tr>
             </thead>
             <tbody>
-              {chatGroups?.map((group) => (
+              {allChatGroups.map((group) => (
                 <ChatGroupRow
                   key={group.id}
                   group={group}
@@ -87,7 +91,7 @@ export default async function AdminChatPage() {
                   actions={actions}
                 />
               ))}
-              {(!chatGroups || chatGroups.length === 0) && (
+              {allChatGroups.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-base-content/60">
                     No chat groups configured yet

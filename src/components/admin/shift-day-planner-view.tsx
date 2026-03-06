@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
 
 import type { RosterShelter, ShiftRole } from "@/app/(portal)/admin/shifts/actions";
-import { useRealtimeShifts } from "@/hooks/use-realtime-shifts";
 
 import { AssignMemberModal } from "./assign-member-modal";
 
@@ -75,14 +74,10 @@ export function ShiftDayPlannerView({
 }: ShiftDayPlannerViewProps) {
   const [selectedShift, setSelectedShift] = useState<{ id: string; date: string; type: string } | null>(null);
 
-  const { shifts: realtimeShifts } = useRealtimeShifts({
-    initialShifts: shifts,
-  });
-
   // Group shifts by date
   const shiftsByDate = useMemo(() => {
     const grouped: Record<string, Shift[]> = {};
-    for (const shift of realtimeShifts) {
+    for (const shift of shifts) {
       if (!grouped[shift.shift_date]) grouped[shift.shift_date] = [];
       grouped[shift.shift_date].push(shift);
     }
@@ -91,7 +86,7 @@ export function ShiftDayPlannerView({
       grouped[date].sort((a, b) => a.start_time.localeCompare(b.start_time));
     }
     return grouped;
-  }, [realtimeShifts]);
+  }, [shifts]);
 
   const sortedDates = useMemo(() => Object.keys(shiftsByDate).sort((a, b) => a.localeCompare(b)), [shiftsByDate]);
 

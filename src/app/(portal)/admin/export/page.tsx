@@ -1,7 +1,10 @@
+import { and, eq, sql } from "drizzle-orm";
 import { ChefHat, Download, FileDown, Hammer, Package, Sheet, ShoppingCart, Zap } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { inventoryItems, memberCampYears, menuItems, shelters, tasks, vendors } from "@/lib/drizzle/schema/schema";
 
 import { ExportButtons, SyncCamperInfoButton, SyncPurchaseListButton } from "./export-buttons";
 
@@ -11,39 +14,46 @@ export const metadata: Metadata = {
 };
 
 export default async function ExportPage() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Get counts for preview
-  const { count: memberCount } = await supabase
-    .from("member_camp_years")
-    .select("id", { count: "exact", head: true })
-    .eq("year", year);
+  const [memberCountRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(memberCampYears)
+    .where(and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year)));
 
-  const { count: vendorCount } = await supabase
-    .from("vendors")
-    .select("id", { count: "exact", head: true })
-    .eq("year", year);
+  const [vendorCountRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(vendors)
+    .where(and(eq(vendors.orgId, orgId), eq(vendors.year, year)));
 
-  const { count: menuCount } = await supabase
-    .from("menu_items")
-    .select("id", { count: "exact", head: true })
-    .eq("year", year);
+  const [menuCountRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(menuItems)
+    .where(and(eq(menuItems.orgId, orgId), eq(menuItems.year, year)));
 
-  const { count: shelterCount } = await supabase
-    .from("shelters")
-    .select("id", { count: "exact", head: true })
-    .eq("year", year);
+  const [shelterCountRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(shelters)
+    .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year)));
 
-  const { count: taskCount } = await supabase
-    .from("tasks")
-    .select("id", { count: "exact", head: true })
-    .eq("year", year);
+  const [taskCountRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(tasks)
+    .where(and(eq(tasks.orgId, orgId), eq(tasks.year, year)));
 
-  const { count: inventoryCount } = await supabase
-    .from("inventory_items")
-    .select("id", { count: "exact", head: true })
-    .eq("year", year);
+  const [inventoryCountRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(inventoryItems)
+    .where(and(eq(inventoryItems.orgId, orgId), eq(inventoryItems.year, year)));
+
+  const memberCount = Number(memberCountRow?.count ?? 0);
+  const vendorCount = Number(vendorCountRow?.count ?? 0);
+  const menuCount = Number(menuCountRow?.count ?? 0);
+  const shelterCount = Number(shelterCountRow?.count ?? 0);
+  const taskCount = Number(taskCountRow?.count ?? 0);
+  const inventoryCount = Number(inventoryCountRow?.count ?? 0);
 
   return (
     <div className="space-y-8">
@@ -81,7 +91,7 @@ export default async function ExportPage() {
             </p>
             <div className="text-base-content/60 text-sm">
               <ul className="list-inside list-disc space-y-1">
-                <li>Active members ({memberCount ?? 0} campers)</li>
+                <li>Active members ({memberCount} campers)</li>
                 <li>Shelter assignments, shifts, dues status</li>
                 <li>Emergency contacts and ticket info</li>
               </ul>
@@ -122,9 +132,9 @@ export default async function ExportPage() {
             <p className="text-base-content/60 text-sm">Roster with emergency contacts and vendor contracts</p>
             <div className="text-base-content/60 text-sm">
               <ul className="list-inside list-disc space-y-1">
-                <li>Member roster ({memberCount ?? 0} members)</li>
+                <li>Member roster ({memberCount} members)</li>
                 <li>Emergency contacts</li>
-                <li>Vendor contracts ({vendorCount ?? 0} vendors)</li>
+                <li>Vendor contracts ({vendorCount} vendors)</li>
               </ul>
             </div>
             <ExportButtons type="master" />
@@ -143,7 +153,7 @@ export default async function ExportPage() {
               <ul className="list-inside list-disc space-y-1">
                 <li>Daily headcount by meal</li>
                 <li>Dietary restrictions summary</li>
-                <li>Menu items ({menuCount ?? 0} items)</li>
+                <li>Menu items ({menuCount} items)</li>
               </ul>
             </div>
             <ExportButtons type="kitchen" />
@@ -160,7 +170,7 @@ export default async function ExportPage() {
             <p className="text-base-content/60 text-sm">Power grid load sheets and shelter/RV maps</p>
             <div className="text-base-content/60 text-sm">
               <ul className="list-inside list-disc space-y-1">
-                <li>Shelter list ({shelterCount ?? 0} shelters)</li>
+                <li>Shelter list ({shelterCount} shelters)</li>
                 <li>RV power requirements</li>
               </ul>
             </div>
@@ -178,8 +188,8 @@ export default async function ExportPage() {
             <p className="text-base-content/60 text-sm">Container loading manifests and task lists</p>
             <div className="text-base-content/60 text-sm">
               <ul className="list-inside list-disc space-y-1">
-                <li>Build/Strike tasks ({taskCount ?? 0} tasks)</li>
-                <li>Inventory manifests ({inventoryCount ?? 0} items)</li>
+                <li>Build/Strike tasks ({taskCount} tasks)</li>
+                <li>Inventory manifests ({inventoryCount} items)</li>
                 <li>Container loading order</li>
               </ul>
             </div>

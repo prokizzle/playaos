@@ -1,49 +1,58 @@
 import Link from "next/link";
 
+import { and, desc, eq, sql } from "drizzle-orm";
 import { FileSignature } from "lucide-react";
 
 import { DocumentsTable, type DocumentsTableActions } from "@/components/admin/documents-table";
 import { UploadDocumentDialog, type UploadDocumentDialogActions } from "@/components/admin/upload-document-dialog";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { getPresignToken } from "@/lib/documenso/actions";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { documents, profiles } from "@/lib/drizzle/schema/schema";
 
 import { createDocument, deleteDocument, getDocumentDownloadUrl, toggleDocumentActive } from "./actions";
 
 export default async function AdminDocumentsPage() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Get documents with signature counts
-  const { data: documents } = await supabase
-    .from("documents")
-    .select(`
-      *,
-      document_signatures(count)
-    `)
-    .eq("year", year)
-    .order("created_at", { ascending: false });
+  const docsData = await db
+    .select({
+      id: documents.id,
+      name: documents.name,
+      description: documents.description,
+      documentType: documents.documentType,
+      deadline: documents.deadline,
+      isActive: documents.isActive,
+      filePath: documents.filePath,
+      requiresEsignature: documents.requiresEsignature,
+      signedCount: sql<number>`(SELECT COUNT(*) FROM document_signatures ds WHERE ds.document_id = ${documents.id})`,
+    })
+    .from(documents)
+    .where(and(eq(documents.orgId, orgId), eq(documents.year, year)))
+    .orderBy(desc(documents.createdAt));
 
   // Get total active members count
-  const { count: totalMembers } = await supabase
-    .from("profiles")
-    .select("*", { count: "exact", head: true })
-    .eq("status", "active");
+  const [totalMembersRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active")));
 
-  const transformedDocuments =
-    documents?.map((d) => {
-      return {
-        id: d.id,
-        name: d.name,
-        description: d.description,
-        document_type: d.document_type,
-        deadline: d.deadline,
-        is_active: d.is_active ?? true,
-        file_path: d.file_path,
-        signed_count: d.document_signatures?.[0]?.count || 0,
-        total_members: totalMembers || 0,
-        requires_esignature: d.requires_esignature ?? false,
-      };
-    }) || [];
+  const totalMembers = Number(totalMembersRow?.count ?? 0);
+
+  const transformedDocuments = docsData.map((d) => ({
+    id: d.id,
+    name: d.name,
+    description: d.description,
+    document_type: d.documentType,
+    deadline: d.deadline,
+    is_active: d.isActive ?? true,
+    file_path: d.filePath,
+    signed_count: Number(d.signedCount ?? 0),
+    total_members: totalMembers,
+    requires_esignature: d.requiresEsignature ?? false,
+  }));
 
   // Actions passed to components
   const uploadActions: UploadDocumentDialogActions = {

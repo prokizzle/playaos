@@ -1,74 +1,73 @@
+import { and, eq } from "drizzle-orm";
 import { MessageCircle, Phone, ShieldCheck } from "lucide-react";
 
 import { ChatGroupCard } from "@/components/member/chat-group-card";
 import { PhoneVerification } from "@/components/member/phone-verification";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { chatGroups, memberCampYears, phoneVerifications, profiles } from "@/lib/drizzle/schema/schema";
 
 export default async function MemberChatPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return <div>Please log in to access chat groups.</div>;
-  }
+  const { profileId, orgId } = await requireOrgContext();
+  const currentYear = new Date().getFullYear();
 
   // Get user profile with verification status
-  const currentYear = new Date().getFullYear();
-  const { data: profile } = await supabase.from("profiles").select("id, name, status, role").eq("id", user.id).single();
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    columns: { id: true, name: true, status: true, role: true },
+  });
 
-	// Get camp year data for attendance and build week status
-	const { data: campYear } = await supabase
-	  .from("member_camp_years")
-	  .select("is_build_week, attendance_response")
-	  .eq("user_id", user.id)
-	  .eq("year", currentYear)
-	  .maybeSingle();
+  // Get camp year data for attendance and build week status
+  const campYear = await db.query.memberCampYears.findFirst({
+    where: and(
+      eq(memberCampYears.userId, profileId),
+      eq(memberCampYears.year, currentYear),
+      eq(memberCampYears.orgId, orgId),
+    ),
+    columns: { isBuildWeek: true, attendanceResponse: true },
+  });
 
-	const isAttending = campYear?.attendance_response === "attending";
-	const isBuildWeek = campYear?.is_build_week ?? false;
+  const isAttending = campYear?.attendanceResponse === "attending";
+  const isBuildWeek = campYear?.isBuildWeek ?? false;
 
   // Get phone verification status
-  const { data: phoneVerification } = await supabase
-    .from("phone_verifications")
-    .select("*")
-    .eq("user_id", user.id)
-    .single();
+  const phoneVerification = await db.query.phoneVerifications.findFirst({
+    where: and(
+      eq(phoneVerifications.userId, profileId),
+      eq(phoneVerifications.orgId, orgId),
+    ),
+  });
 
-  const isPhoneVerified = !!phoneVerification?.verified_at;
+  const isPhoneVerified = !!phoneVerification?.verifiedAt;
 
   // Get available chat groups
-  const { data: chatGroups } = await supabase
-    .from("chat_groups")
-    .select("*")
-    .eq("is_active", true)
-    .order("display_order");
+  const chatGroupsData = await db.query.chatGroups.findMany({
+    where: and(eq(chatGroups.isActive, true), eq(chatGroups.orgId, orgId)),
+    orderBy: (t, { asc }) => [asc(t.displayOrder)],
+  });
 
   // Filter groups based on user's eligibility
-  const eligibleGroups =
-    chatGroups?.filter((group) => {
-      // Check role requirement
-      if (group.role_required === "admin" && profile?.role !== "admin") {
-        return false;
-      }
-      if (group.role_required === "member" && profile?.status !== "active") {
-        return false;
-      }
+  const eligibleGroups = chatGroupsData.filter((group) => {
+    // Check role requirement
+    if (group.roleRequired === "admin" && profile?.role !== "admin") {
+      return false;
+    }
+    if (group.roleRequired === "member" && profile?.status !== "active") {
+      return false;
+    }
 
-      // Check build crew requirement (uses is_build_week from member_camp_years)
-      if (group.requires_build_crew && !isBuildWeek) {
-        return false;
-      }
+    // Check build crew requirement (uses is_build_week from member_camp_years)
+    if (group.requiresBuildCrew && !isBuildWeek) {
+      return false;
+    }
 
-      // Check attending requirement (row existence in member_camp_years)
-      if (group.requires_attending && !isAttending) {
-        return false;
-      }
+    // Check attending requirement (row existence in member_camp_years)
+    if (group.requiresAttending && !isAttending) {
+      return false;
+    }
 
-      return true;
-    }) || [];
+    return true;
+  });
 
   return (
     <div className="space-y-6">
@@ -88,7 +87,7 @@ export default async function MemberChatPage() {
                 <p className="mb-4 text-base-content/60 text-sm">
                   To protect our community, please verify your phone number before accessing chat groups.
                 </p>
-                <PhoneVerification userId={user.id} existingPhone={phoneVerification?.phone_number} />
+                <PhoneVerification userId={profileId} existingPhone={phoneVerification?.phoneNumber} />
               </div>
             </div>
           </div>
@@ -99,7 +98,7 @@ export default async function MemberChatPage() {
       {isPhoneVerified && (
         <div className="alert alert-success">
           <ShieldCheck className="h-5 w-5" />
-          <span>Phone verified: {phoneVerification?.phone_number}</span>
+          <span>Phone verified: {phoneVerification?.phoneNumber}</span>
         </div>
       )}
 
@@ -107,7 +106,7 @@ export default async function MemberChatPage() {
       {isPhoneVerified && (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {eligibleGroups.map((group) => (
-            <ChatGroupCard key={group.id} group={group} userId={user.id} />
+            <ChatGroupCard key={group.id} group={group} userId={profileId} />
           ))}
 
           {eligibleGroups.length === 0 && (

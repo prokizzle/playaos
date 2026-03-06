@@ -1,9 +1,13 @@
 "use server";
 
+import { and, eq, inArray } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, memberDuesStatus, profiles, shelters } from "@/lib/drizzle/schema/schema";
 import { AuthError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const CSV_HEADERS = [
   "email",
@@ -35,11 +39,13 @@ export async function exportMembersForResend() {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-
-      const supabase = await createServiceClient();
+      const { orgId } = await requireOrgContext();
 
       // Verify admin role
-      const { data: adminProfile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+      const adminProfile = await db.query.profiles.findFirst({
+        where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+        columns: { role: true },
+      });
 
       if (!adminProfile || (adminProfile.role !== "admin" && adminProfile.role !== "super_admin")) {
         throw new AuthError("Admin access required");
@@ -47,55 +53,69 @@ export async function exportMembersForResend() {
 
       // 1. Fetch active/approved profiles
       const currentYear = new Date().getFullYear();
-      const { data: profiles } = await supabase
-        .from("profiles")
-        .select("id, email, first_name, last_name, status, role")
-        .in("status", ["active", "approved"]);
+      const activeProfiles = await db.query.profiles.findMany({
+        where: and(eq(profiles.orgId, orgId), inArray(profiles.status, ["active", "approved"])),
+        columns: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          status: true,
+          role: true,
+        },
+      });
 
-      if (!profiles || profiles.length === 0) {
+      if (!activeProfiles || activeProfiles.length === 0) {
         return `${CSV_HEADERS.join(",")}\n`;
       }
 
-      const userIds = profiles.map((p) => p.id);
+      const userIds = activeProfiles.map((p) => p.id);
 
       // Fetch attending status from member_camp_years
-      const { data: campYearRows } = await supabase
-        .from("member_camp_years")
-        .select("user_id")
-        .eq("year", currentYear)
-        .in("user_id", userIds);
-      const attendingSet = new Set((campYearRows ?? []).map((cy) => cy.user_id));
+      const campYearRows = await db.query.memberCampYears.findMany({
+        where: and(
+          eq(memberCampYears.year, currentYear),
+          eq(memberCampYears.orgId, orgId),
+          inArray(memberCampYears.userId, userIds),
+        ),
+        columns: { userId: true },
+      });
+      const attendingSet = new Set(campYearRows.map((cy) => cy.userId));
 
-      // 2. Fetch dues status for all members
-      const { data: duesRows } = await supabase
-        .from("member_dues_status")
-        .select("user_id, has_paid_base_dues, has_paid_rv_dues, owns_rv_shelter")
-        .in("user_id", userIds);
+      // 2. Fetch dues status for all members (view — no orgId filter needed, view handles it)
+      const duesRows = await db
+        .select({
+          userId: memberDuesStatus.userId,
+          hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues,
+          hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
+          ownsRvShelter: memberDuesStatus.ownsRvShelter,
+        })
+        .from(memberDuesStatus)
+        .where(inArray(memberDuesStatus.userId, userIds));
 
-      const duesMap = new Map((duesRows ?? []).map((d) => [d.user_id, d]));
+      const duesMap = new Map(duesRows.map((d) => [d.userId, d]));
 
       // 3. Fetch shelters for current year
-      const { data: shelterRows } = await supabase
-        .from("shelters")
-        .select("owner_user_id, shelter_type")
-        .eq("year", new Date().getFullYear())
-        .in("owner_user_id", userIds);
+      const shelterRows = await db.query.shelters.findMany({
+        where: and(eq(shelters.year, currentYear), eq(shelters.orgId, orgId), inArray(shelters.ownerUserId, userIds)),
+        columns: { ownerUserId: true, shelterType: true },
+      });
 
-      const shelterMap = new Map((shelterRows ?? []).map((s) => [s.owner_user_id, s.shelter_type]));
+      const shelterMap = new Map(shelterRows.map((s) => [s.ownerUserId, s.shelterType]));
 
       // Build CSV rows
-      const rows = profiles.map((p) => {
+      const rows = activeProfiles.map((p) => {
         const dues = duesMap.get(p.id);
         const shelterType = shelterMap.get(p.id) ?? "none";
 
         const values: string[] = [
           p.email ?? "",
-          p.first_name ?? "",
-          p.last_name ?? "",
+          p.firstName ?? "",
+          p.lastName ?? "",
           "false", // unsubscribed
-          String(dues?.has_paid_base_dues === true),
-          String(dues?.has_paid_rv_dues === true),
-          String(dues?.owns_rv_shelter === true),
+          String(dues?.hasPaidBaseDues === true),
+          String(dues?.hasPaidRvDues === true),
+          String(dues?.ownsRvShelter === true),
           shelterType,
           p.status ?? "unknown",
           p.role ?? "member",

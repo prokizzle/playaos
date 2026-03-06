@@ -12,21 +12,19 @@ import { addInterviewNote, approveApplication, rejectApplication, sendInterviewI
 interface Application {
   id: string;
   status: string;
-  why_join: string;
-  burning_man_before: boolean | null;
-  interviewer_notes: unknown[];
-  created_at: string;
+  whyJoin: string | null;
+  burningManBefore: boolean | null;
+  interviewerNotes: unknown[] | null;
+  createdAt: Date | string | null;
   profile: {
     id: string;
     name: string | null;
     email: string;
     phone: string | null;
-    arrival_date: string | null;
-    departure_date: string | null;
   };
   referred_by?: {
     id: string;
-    name: string;
+    name: string | null;
   } | null;
 }
 
@@ -97,7 +95,7 @@ export function ApplicationTable({ applications }: { applications: Application[]
                       </div>
                       <div className="text-base-content/60 text-sm">{app.profile.email}</div>
                     </div>
-                    {app.burning_man_before === false && (
+                    {app.burningManBefore === false && (
                       <span className="badge badge-warning badge-sm" title="First-time Burning Man attendee">
                         First-time Burner
                       </span>
@@ -112,7 +110,7 @@ export function ApplicationTable({ applications }: { applications: Application[]
                   )}
                 </td>
                 <td>
-                  {formatDistanceToNow(new Date(app.created_at), {
+                  {app.createdAt && formatDistanceToNow(new Date(app.createdAt), {
                     addSuffix: true,
                   })}
                 </td>

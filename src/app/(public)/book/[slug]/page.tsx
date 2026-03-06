@@ -1,8 +1,11 @@
 import { notFound } from "next/navigation";
 
+import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { applications, bookingLinks, profiles } from "@/lib/drizzle/schema/schema";
 
 import { BookingCalendar } from "./booking-calendar";
 
@@ -13,14 +16,12 @@ interface BookingPageProps {
 
 export async function generateMetadata({ params }: BookingPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const supabase = createServiceClient();
+  const orgId = await getDefaultOrgId();
 
-  const { data: bookingLink } = await supabase
-    .from("booking_links")
-    .select("title, description")
-    .eq("slug", slug)
-    .eq("is_active", true)
-    .single();
+  const bookingLink = await db.query.bookingLinks.findFirst({
+    where: and(eq(bookingLinks.slug, slug), eq(bookingLinks.isActive, true), eq(bookingLinks.orgId, orgId)),
+    columns: { title: true, description: true },
+  });
 
   if (!bookingLink) {
     return { title: "Booking Not Found" };
@@ -35,17 +36,14 @@ export async function generateMetadata({ params }: BookingPageProps): Promise<Me
 export default async function BookingPage({ params, searchParams }: BookingPageProps) {
   const { slug } = await params;
   const { applicationId } = await searchParams;
-  const supabase = createServiceClient();
+  const orgId = await getDefaultOrgId();
 
   // Get booking link
-  const { data: bookingLink, error } = await supabase
-    .from("booking_links")
-    .select("*")
-    .eq("slug", slug)
-    .eq("is_active", true)
-    .single();
+  const bookingLink = await db.query.bookingLinks.findFirst({
+    where: and(eq(bookingLinks.slug, slug), eq(bookingLinks.isActive, true), eq(bookingLinks.orgId, orgId)),
+  });
 
-  if (error || !bookingLink) {
+  if (!bookingLink) {
     notFound();
   }
 
@@ -53,21 +51,23 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
   let applicant: { id: string; name: string; email: string } | null = null;
 
   if (applicationId) {
-    const { data: application } = await supabase
-      .from("applications")
-      .select(`
-        id,
-        status,
-        profile:profiles!user_id(name, email)
-      `)
-      .eq("id", applicationId)
-      .single();
+    const [application] = await db
+      .select({
+        id: applications.id,
+        status: applications.status,
+        profileName: profiles.name,
+        profileEmail: profiles.email,
+      })
+      .from(applications)
+      .leftJoin(profiles, eq(applications.userId, profiles.id))
+      .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)))
+      .limit(1);
 
-    if (application?.status === "invite_sent" && application.profile) {
+    if (application?.status === "invite_sent" && application.profileEmail) {
       applicant = {
         id: application.id,
-        name: application.profile.name || "",
-        email: application.profile.email || "",
+        name: application.profileName || "",
+        email: application.profileEmail || "",
       };
     }
   }
@@ -80,10 +80,10 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
           {bookingLink.description && (
             <p className="mx-auto max-w-xl text-base-content/70">{bookingLink.description}</p>
           )}
-          <p className="mt-2 text-base-content/60 text-sm">{bookingLink.duration_minutes} minutes</p>
+          <p className="mt-2 text-base-content/60 text-sm">{bookingLink.durationMinutes} minutes</p>
         </div>
 
-        <BookingCalendar slug={slug} duration={bookingLink.duration_minutes} applicant={applicant} />
+        <BookingCalendar slug={slug} duration={bookingLink.durationMinutes} applicant={applicant} />
       </div>
     </div>
   );

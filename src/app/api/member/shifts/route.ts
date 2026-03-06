@@ -1,8 +1,11 @@
 import type { NextRequest } from "next/server";
 
+import { and, asc, count, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 const signupSchema = z.object({
@@ -17,9 +20,9 @@ const signupSchema = z.object({
  *   - date: YYYY-MM-DD (filter shifts on or after this date)
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -27,140 +30,140 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type") || "available";
     const dateFilter = searchParams.get("date") || new Date().toISOString().split("T")[0];
+    const orgId = user.orgId;
 
     // Get user's profile for eligibility checking
     const currentYear = new Date().getFullYear();
-    const [{ data: profileData }, { data: campYear }] = await Promise.all([
-      supabase.from("profiles").select("id, status").eq("id", user.id).single(),
-      supabase
-        .from("member_camp_years")
-        .select("arrival_date, departure_date")
-        .eq("user_id", user.id)
-        .eq("year", currentYear)
-        .maybeSingle(),
+    const [profile, campYear] = await Promise.all([
+      db.query.profiles.findFirst({
+        columns: { id: true, status: true },
+        where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+      }),
+      db.query.memberCampYears.findFirst({
+        columns: { arrivalDate: true, departureDate: true },
+        where: and(
+          eq(memberCampYears.userId, user.id),
+          eq(memberCampYears.year, currentYear),
+          eq(memberCampYears.orgId, orgId),
+        ),
+      }),
     ]);
 
-    if (!profileData) {
+    if (!profile) {
       return apiError("Profile not found", 404);
     }
 
-    const profile = {
-      ...profileData,
-      arrival_date: campYear?.arrival_date ?? null,
-      departure_date: campYear?.departure_date ?? null,
-    };
+    const arrivalDate = campYear?.arrivalDate ?? null;
+    const departureDate = campYear?.departureDate ?? null;
 
     if (type === "my-shifts") {
-      // Get user's signed up shifts
-      const { data: signups, error: signupsError } = await supabase
-        .from("shift_signups")
-        .select(
-          `
-          id,
-          status,
-          shift:shifts(
-            id,
-            shift_date,
-            start_time,
-            end_time,
-            max_slots,
-            shift_type:shift_types(id, name, description)
-          )
-        `,
-        )
-        .eq("user_id", user.id)
-        .gte("shift.shift_date", dateFilter)
-        .order("shift(shift_date)", { ascending: true });
+      // Get user's signed up shifts with shift and shift type details via explicit joins
+      const signupsData = await db
+        .select({
+          signupId: shiftSignups.id,
+          signupStatus: shiftSignups.status,
+          shiftId: shifts.id,
+          shiftDate: shifts.shiftDate,
+          startTime: shifts.startTime,
+          endTime: shifts.endTime,
+          maxSlots: shifts.maxSlots,
+          shiftTypeId: shiftTypes.id,
+          shiftTypeName: shiftTypes.name,
+          shiftTypeDescription: shiftTypes.description,
+        })
+        .from(shiftSignups)
+        .leftJoin(shifts, eq(shiftSignups.shiftId, shifts.id))
+        .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
+        .where(and(eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)));
 
-      if (signupsError) {
-        throw signupsError;
-      }
+      // Filter by date and sort
+      const filteredSignups = signupsData
+        .filter((s) => s.shiftId && s.shiftDate && s.shiftDate >= dateFilter)
+        .sort((a, b) => ((a.shiftDate ?? "") > (b.shiftDate ?? "") ? 1 : -1));
 
       return apiSuccess({
-        shifts: (signups || [])
-          .filter((s) => s.shift)
-          .map((s) => ({
-            signupId: s.id,
-            signupStatus: s.status,
-            id: (s.shift as { id: string }).id,
-            date: (s.shift as { shift_date: string }).shift_date,
-            startTime: (s.shift as { start_time: string }).start_time,
-            endTime: (s.shift as { end_time: string }).end_time,
-            maxSlots: (s.shift as { max_slots: number | null }).max_slots,
-            type: {
-              id: (
-                (s.shift as { shift_type: { id: string; name: string; description: string | null } }).shift_type as {
-                  id: string;
-                }
-              ).id,
-              name: (
-                (s.shift as { shift_type: { id: string; name: string; description: string | null } }).shift_type as {
-                  name: string;
-                }
-              ).name,
-              description: (
-                (s.shift as { shift_type: { id: string; name: string; description: string | null } }).shift_type as {
-                  description: string | null;
-                }
-              ).description,
-            },
-          })),
+        shifts: filteredSignups.map((s) => ({
+          signupId: s.signupId,
+          signupStatus: s.signupStatus,
+          id: s.shiftId,
+          date: s.shiftDate,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          maxSlots: s.maxSlots,
+          type: s.shiftTypeId
+            ? {
+                id: s.shiftTypeId,
+                name: s.shiftTypeName,
+                description: s.shiftTypeDescription,
+              }
+            : null,
+        })),
       });
     }
 
-    // Get available shifts with signup counts
-    const { data: shifts, error: shiftsError } = await supabase
-      .from("shifts")
-      .select(
-        `
-        id,
-        shift_date,
-        start_time,
-        end_time,
-        max_slots,
-        shift_type:shift_types(id, name, description),
-        shift_signups(count)
-      `,
-      )
-      .gte("shift_date", dateFilter)
-      .order("shift_date", { ascending: true })
-      .order("start_time", { ascending: true });
+    // Get available shifts with type info via explicit join
+    const shiftsData = await db
+      .select({
+        id: shifts.id,
+        shiftDate: shifts.shiftDate,
+        startTime: shifts.startTime,
+        endTime: shifts.endTime,
+        maxSlots: shifts.maxSlots,
+        shiftTypeId: shiftTypes.id,
+        shiftTypeName: shiftTypes.name,
+        shiftTypeDescription: shiftTypes.description,
+      })
+      .from(shifts)
+      .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
+      .where(and(gte(shifts.shiftDate, dateFilter), eq(shifts.orgId, orgId)))
+      .orderBy(asc(shifts.shiftDate), asc(shifts.startTime));
 
-    if (shiftsError) {
-      throw shiftsError;
-    }
+    // Get signup counts for all returned shifts
+    const shiftIds = shiftsData.map((s) => s.id);
+    const signupCounts =
+      shiftIds.length > 0
+        ? await db
+            .select({ shiftId: shiftSignups.shiftId, cnt: count() })
+            .from(shiftSignups)
+            .where(inArray(shiftSignups.shiftId, shiftIds))
+            .groupBy(shiftSignups.shiftId)
+        : [];
+    const signupCountMap = new Map(signupCounts.map((r) => [r.shiftId, Number(r.cnt)]));
 
     // Get user's existing signups to mark which shifts they're already on
-    const { data: userSignups } = await supabase.from("shift_signups").select("shift_id").eq("user_id", user.id);
+    const userSignupsData = await db.query.shiftSignups.findMany({
+      columns: { shiftId: true },
+      where: and(eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)),
+    });
 
-    const userShiftIds = new Set((userSignups || []).map((s) => s.shift_id));
+    const userShiftIds = new Set(userSignupsData.map((s) => s.shiftId));
 
     return apiSuccess({
-      shifts: (shifts || []).map((shift) => {
-        const currentSignups = shift.shift_signups?.[0]?.count || 0;
-        const maxSlots = shift.max_slots ?? 2;
+      shifts: shiftsData.map((shift) => {
+        const currentSignups = signupCountMap.get(shift.id) ?? 0;
+        const maxSlots = shift.maxSlots ?? 2;
         const isFull = currentSignups >= maxSlots;
         const isSignedUp = userShiftIds.has(shift.id);
 
         // Check eligibility based on arrival/departure dates
         let isEligible = profile.status === "active";
-        if (isEligible && profile.arrival_date && profile.departure_date) {
-          const shiftDate = new Date(shift.shift_date);
-          const arrival = new Date(profile.arrival_date);
-          const departure = new Date(profile.departure_date);
+        if (isEligible && arrivalDate && departureDate) {
+          const shiftDate = new Date(shift.shiftDate);
+          const arrival = new Date(arrivalDate);
+          const departure = new Date(departureDate);
           isEligible = shiftDate >= arrival && shiftDate <= departure;
         }
 
         return {
           id: shift.id,
-          date: shift.shift_date,
-          startTime: shift.start_time,
-          endTime: shift.end_time,
-          type: shift.shift_type
+          date: shift.shiftDate,
+          startTime: shift.startTime,
+          endTime: shift.endTime,
+          type: shift.shiftTypeId
             ? {
-                id: (shift.shift_type as { id: string }).id,
-                name: (shift.shift_type as { name: string }).name,
-                description: (shift.shift_type as { description: string | null }).description,
+                id: shift.shiftTypeId,
+                name: shift.shiftTypeName,
+                description: shift.shiftTypeDescription,
               }
             : null,
           currentSignups,
@@ -171,8 +174,8 @@ export async function GET(request: NextRequest) {
         };
       }),
       profile: {
-        arrivalDate: profile.arrival_date,
-        departureDate: profile.departure_date,
+        arrivalDate,
+        departureDate,
         status: profile.status,
       },
     });
@@ -188,9 +191,9 @@ export async function GET(request: NextRequest) {
  * Body: { shiftId: string }
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -203,62 +206,61 @@ export async function POST(request: NextRequest) {
     }
 
     const { shiftId } = validated.data;
+    const orgId = user.orgId;
 
     // Get profile and camp year
     const postYear = new Date().getFullYear();
-    const [{ data: postProfile }, { data: postCampYear }] = await Promise.all([
-      supabase.from("profiles").select("id, status").eq("id", user.id).single(),
-      supabase
-        .from("member_camp_years")
-        .select("arrival_date, departure_date")
-        .eq("user_id", user.id)
-        .eq("year", postYear)
-        .maybeSingle(),
+    const [postProfile, postCampYear] = await Promise.all([
+      db.query.profiles.findFirst({
+        columns: { id: true, status: true },
+        where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+      }),
+      db.query.memberCampYears.findFirst({
+        columns: { arrivalDate: true, departureDate: true },
+        where: and(
+          eq(memberCampYears.userId, user.id),
+          eq(memberCampYears.year, postYear),
+          eq(memberCampYears.orgId, orgId),
+        ),
+      }),
     ]);
 
     if (!postProfile) {
       return apiError("Profile not found", 404);
     }
 
-    const profile = {
-      ...postProfile,
-      arrival_date: postCampYear?.arrival_date ?? null,
-      departure_date: postCampYear?.departure_date ?? null,
-    };
+    const arrivalDate = postCampYear?.arrivalDate ?? null;
+    const departureDate = postCampYear?.departureDate ?? null;
 
-    if (profile.status !== "active") {
+    if (postProfile.status !== "active") {
       return apiError("Only active members can sign up for shifts", 403);
     }
 
     // Check shift exists and has capacity
-    const { data: shift } = await supabase
-      .from("shifts")
-      .select(
-        `
-        id,
-        shift_date,
-        max_slots,
-        shift_signups(count)
-      `,
-      )
-      .eq("id", shiftId)
-      .single();
+    const shift = await db.query.shifts.findFirst({
+      columns: { id: true, shiftDate: true, maxSlots: true },
+      where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
+    });
 
     if (!shift) {
       return apiError("Shift not found", 404);
     }
 
-    const currentSignups = shift.shift_signups?.[0]?.count || 0;
-    const maxSlots = shift.max_slots ?? 2;
+    const [signupCountRow] = await db
+      .select({ cnt: count() })
+      .from(shiftSignups)
+      .where(eq(shiftSignups.shiftId, shiftId));
+    const currentSignups = Number(signupCountRow?.cnt ?? 0);
+    const maxSlots = shift.maxSlots ?? 2;
     if (currentSignups >= maxSlots) {
       return apiError("Shift is full", 409);
     }
 
     // Check eligibility (within arrival/departure)
-    if (profile.arrival_date && profile.departure_date) {
-      const shiftDate = new Date(shift.shift_date);
-      const arrival = new Date(profile.arrival_date);
-      const departure = new Date(profile.departure_date);
+    if (arrivalDate && departureDate) {
+      const shiftDate = new Date(shift.shiftDate);
+      const arrival = new Date(arrivalDate);
+      const departure = new Date(departureDate);
 
       if (shiftDate < arrival || shiftDate > departure) {
         return apiError("Shift is outside your attendance dates", 400);
@@ -266,28 +268,23 @@ export async function POST(request: NextRequest) {
     }
 
     // Check not already signed up
-    const { data: existing } = await supabase
-      .from("shift_signups")
-      .select("id")
-      .eq("shift_id", shiftId)
-      .eq("user_id", user.id)
-      .single();
+    const existing = await db.query.shiftSignups.findFirst({
+      columns: { id: true },
+      where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)),
+    });
 
     if (existing) {
       return apiError("Already signed up for this shift", 409);
     }
 
     // Create signup
-    const { error: insertError } = await supabase.from("shift_signups").insert({
-      shift_id: shiftId,
-      user_id: user.id,
-      signed_up_by_user_id: user.id,
+    await db.insert(shiftSignups).values({
+      shiftId,
+      userId: user.id,
+      signedUpByUserId: user.id,
       status: "signed_up",
+      orgId,
     });
-
-    if (insertError) {
-      throw insertError;
-    }
 
     return apiSuccess({ success: true }, 201);
   } catch (error) {
@@ -301,9 +298,9 @@ export async function POST(request: NextRequest) {
  * Cancel a shift signup.
  */
 export async function DELETE(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -315,18 +312,19 @@ export async function DELETE(request: NextRequest) {
       return apiError("signupId is required", 400);
     }
 
-    // Verify the signup belongs to this user
-    const { data: signup } = await supabase.from("shift_signups").select("id, user_id").eq("id", signupId).single();
+    const orgId = user.orgId;
 
-    if (!signup || signup.user_id !== user.id) {
+    // Verify the signup belongs to this user
+    const signup = await db.query.shiftSignups.findFirst({
+      columns: { id: true, userId: true },
+      where: and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)),
+    });
+
+    if (!signup || signup.userId !== user.id) {
       return apiError("Signup not found", 404);
     }
 
-    const { error: deleteError } = await supabase.from("shift_signups").delete().eq("id", signupId);
-
-    if (deleteError) {
-      throw deleteError;
-    }
+    await db.delete(shiftSignups).where(eq(shiftSignups.id, signupId));
 
     return apiSuccess({ success: true });
   } catch (error) {

@@ -1,6 +1,11 @@
 "use server";
 
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import {
@@ -10,7 +15,6 @@ import {
   searchContactByEmail,
 } from "@/lib/google/contacts";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 const CONTACT_GROUP_NAME = "Camp Members";
 
@@ -31,22 +35,29 @@ export interface SyncResult {
 export async function getSyncPreview() {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = await createClient();
+      const { orgId } = await requireOrgContext();
 
       const currentYear = new Date().getFullYear();
-      const { data: members } = await supabase
-        .from("profiles")
-        .select("id, first_name, last_name, name, email, phone, member_camp_years!inner(year)")
-        .eq("member_camp_years.year", currentYear)
-        .not("email", "is", null)
-        .order("name");
 
-      if (!members) return [];
+      // Get attending members for this year
+      const attendingYears = await db.query.memberCampYears.findMany({
+        columns: { userId: true },
+        where: and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)),
+      });
+
+      if (attendingYears.length === 0) return [];
+
+      const attendingUserIds = attendingYears.map((cy) => cy.userId);
+
+      const members = await db.query.profiles.findMany({
+        columns: { id: true, firstName: true, lastName: true, name: true, email: true, phone: true },
+        where: and(eq(profiles.orgId, orgId), inArray(profiles.id, attendingUserIds), isNotNull(profiles.email)),
+        orderBy: [profiles.name],
+      });
 
       return members.map((m) => ({
         id: m.id,
-        name: m.name ?? `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim(),
+        name: m.name ?? `${m.firstName ?? ""} ${m.lastName ?? ""}`.trim(),
         email: m.email ?? "",
         phone: m.phone ?? null,
       })) satisfies SyncPreviewMember[];
@@ -59,19 +70,30 @@ export async function syncMembersToContacts() {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const serviceClient = createServiceClient();
-      const accessToken = await getValidGoogleAccessToken(serviceClient, user.id);
-      const supabase = await createClient();
+      const { orgId } = await requireOrgContext();
+      const accessToken = await getValidGoogleAccessToken(user.id);
 
       const currentYear = new Date().getFullYear();
-      const { data: members } = await supabase
-        .from("profiles")
-        .select("id, first_name, last_name, name, email, phone, member_camp_years!inner(year)")
-        .eq("member_camp_years.year", currentYear)
-        .not("email", "is", null)
-        .order("name");
 
-      if (!members || members.length === 0) {
+      // Get attending members for this year
+      const attendingYears = await db.query.memberCampYears.findMany({
+        columns: { userId: true },
+        where: and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)),
+      });
+
+      if (attendingYears.length === 0) {
+        return { created: 0, skipped: 0, errors: 0, total: 0 } satisfies SyncResult;
+      }
+
+      const attendingUserIds = attendingYears.map((cy) => cy.userId);
+
+      const members = await db.query.profiles.findMany({
+        columns: { id: true, firstName: true, lastName: true, name: true, email: true, phone: true },
+        where: and(eq(profiles.orgId, orgId), inArray(profiles.id, attendingUserIds), isNotNull(profiles.email)),
+        orderBy: [profiles.name],
+      });
+
+      if (members.length === 0) {
         return { created: 0, skipped: 0, errors: 0, total: 0 } satisfies SyncResult;
       }
 
@@ -94,8 +116,8 @@ export async function syncMembersToContacts() {
             continue;
           }
 
-          const firstName = member.first_name ?? "";
-          const lastName = member.last_name ?? "";
+          const firstName = member.firstName ?? "";
+          const lastName = member.lastName ?? "";
 
           const result = await createContact(accessToken, {
             firstName,
@@ -128,8 +150,7 @@ export async function deleteContactGroup() {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const serviceClient = createServiceClient();
-      const accessToken = await getValidGoogleAccessToken(serviceClient, user.id);
+      const accessToken = await getValidGoogleAccessToken(user.id);
 
       // Find the group
       const listResponse = await fetch("https://people.googleapis.com/v1/contactGroups?pageSize=100", {

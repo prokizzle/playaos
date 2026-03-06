@@ -3,13 +3,16 @@
 import { render } from "@react-email/components";
 
 import { requires } from "@/lib/contracts";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { EMAIL_PREVIEW_TEMPLATES } from "@/lib/email/preview-config";
 import type { EmailPreviewId } from "@/lib/email/preview-metadata";
 import { setupResendContactSync, syncAllContacts } from "@/lib/email/resend-contacts";
 import { syncTemplatesToResend } from "@/lib/email/sync-templates";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
-import { createServiceClient } from "@/lib/supabase/server";
+
+import { eq } from "drizzle-orm";
 
 /**
  * Admin bulk sync all contacts to Resend. Requires super_admin.
@@ -19,8 +22,10 @@ export async function triggerContactSync() {
     async () => {
       const user = await requireAuth();
 
-      const supabase = createServiceClient();
-      const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+      const profile = await db.query.profiles.findFirst({
+        where: eq(profiles.id, user.id),
+        columns: { role: true },
+      });
       requires(profile?.role === "super_admin", "Super admin access required");
 
       return await syncAllContacts();
@@ -37,8 +42,10 @@ export async function setupContactSync() {
     async () => {
       const user = await requireAuth();
 
-      const supabase = createServiceClient();
-      const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+      const profile = await db.query.profiles.findFirst({
+        where: eq(profiles.id, user.id),
+        columns: { role: true },
+      });
       requires(profile?.role === "super_admin", "Super admin access required");
 
       return await setupResendContactSync();
@@ -100,8 +107,10 @@ export async function syncEmailTemplates() {
     async () => {
       const user = await requireAuth();
 
-      const supabase = createServiceClient();
-      const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+      const profile = await db.query.profiles.findFirst({
+        where: eq(profiles.id, user.id),
+        columns: { role: true },
+      });
       requires(profile?.role === "super_admin", "Super admin access required");
 
       return await syncTemplatesToResend();

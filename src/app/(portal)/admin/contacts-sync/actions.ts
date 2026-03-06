@@ -1,8 +1,12 @@
 "use server";
 
+import { and, eq, inArray } from "drizzle-orm";
+
 import { getCampBranding } from "@/config/camp";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { requireAuth } from "@/lib/errors/helpers";
 import {
   addContactsToGroup,
   createContact,
@@ -10,7 +14,6 @@ import {
   searchContactByEmail,
 } from "@/lib/google/contacts";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 export interface SyncResult {
   created: number;
@@ -22,37 +25,34 @@ export interface SyncResult {
 export async function syncMembersToGoogleContacts() {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const serviceClient = createServiceClient();
-      const accessToken = await getValidGoogleAccessToken(serviceClient, user.id);
+      const { orgId, profileId } = await requireOrgContext();
+      const accessToken = await getValidGoogleAccessToken(profileId);
 
       // Query attending members (row in member_camp_years = attending)
-      const supabase = await createClient();
       const year = new Date().getFullYear();
-      const { data: campYearRows } = await supabase.from("member_camp_years").select("user_id").eq("year", year);
+      const campYearRows = await db
+        .select({ userId: memberCampYears.userId })
+        .from(memberCampYears)
+        .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)));
 
-      const attendingUserIds = (campYearRows ?? []).map((r: { user_id: string }) => r.user_id);
+      const attendingUserIds = campYearRows.map((r) => r.userId);
 
-      const { data: memberRows } =
+      const members =
         attendingUserIds.length > 0
-          ? await supabase
-              .from("profiles")
-              .select("first_name, last_name, name, email, phone, playa_name")
-              .in("id", attendingUserIds)
-          : {
-              data: [] as {
-                first_name: string | null;
-                last_name: string | null;
-                name: string | null;
-                email: string;
-                phone: string | null;
-                playa_name: string | null;
-              }[],
-            };
+          ? await db
+              .select({
+                firstName: profiles.firstName,
+                lastName: profiles.lastName,
+                name: profiles.name,
+                email: profiles.email,
+                phone: profiles.phone,
+                playaName: profiles.playaName,
+              })
+              .from(profiles)
+              .where(and(inArray(profiles.id, attendingUserIds), eq(profiles.orgId, orgId)))
+          : [];
 
-      const members = memberRows ?? [];
-
-      if (!members || members.length === 0) {
+      if (members.length === 0) {
         return { created: 0, skipped: 0, total: 0, groupName: "" };
       }
 
@@ -68,18 +68,18 @@ export async function syncMembersToGoogleContacts() {
         const existing = await searchContactByEmail(accessToken, member.email);
 
         if (existing) {
-          // Already exists — add to group but don't recreate
+          // Already exists -- add to group but don't recreate
           newContactResourceNames.push(existing);
           skipped++;
           continue;
         }
 
         const result = await createContact(accessToken, {
-          firstName: member.first_name ?? "",
-          lastName: member.last_name ?? "",
+          firstName: member.firstName ?? "",
+          lastName: member.lastName ?? "",
           email: member.email,
           phone: member.phone ?? undefined,
-          nickname: member.playa_name ?? undefined,
+          nickname: member.playaName ?? undefined,
         });
 
         newContactResourceNames.push(result.resourceName);
@@ -98,45 +98,41 @@ export async function syncMembersToGoogleContacts() {
 export async function getContactsSyncPreview() {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = await createClient();
+      const { orgId } = await requireOrgContext();
       const currentYear = new Date().getFullYear();
 
-      const { data: campYearRows, count } = await supabase
-        .from("member_camp_years")
-        .select("user_id", { count: "exact" })
-        .eq("year", currentYear);
+      const campYearRows = await db
+        .select({ userId: memberCampYears.userId })
+        .from(memberCampYears)
+        .where(and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)));
 
-      const attendingUserIds = (campYearRows ?? []).map((r: { user_id: string }) => r.user_id).slice(0, 10);
+      const totalCount = campYearRows.length;
+      const attendingUserIds = campYearRows.map((r) => r.userId).slice(0, 10);
 
-      const { data: previewMembers } =
+      const previewMembers =
         attendingUserIds.length > 0
-          ? await supabase
-              .from("profiles")
-              .select("first_name, last_name, name, email, phone, playa_name")
-              .in("id", attendingUserIds)
+          ? await db
+              .select({
+                firstName: profiles.firstName,
+                lastName: profiles.lastName,
+                name: profiles.name,
+                email: profiles.email,
+                phone: profiles.phone,
+                playaName: profiles.playaName,
+              })
+              .from(profiles)
+              .where(and(inArray(profiles.id, attendingUserIds), eq(profiles.orgId, orgId)))
               .limit(10)
-          : {
-              data: [] as {
-                first_name: string | null;
-                last_name: string | null;
-                name: string | null;
-                email: string;
-                phone: string | null;
-                playa_name: string | null;
-              }[],
-            };
+          : [];
 
       return {
-        preview: (previewMembers ?? []).map((m) => {
-          return {
-            name: m.name ?? `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim(),
-            email: m.email,
-            phone: m.phone,
-            playaName: m.playa_name,
-          };
-        }),
-        totalCount: count ?? 0,
+        preview: previewMembers.map((m) => ({
+          name: m.name ?? `${m.firstName ?? ""} ${m.lastName ?? ""}`.trim(),
+          email: m.email,
+          phone: m.phone,
+          playaName: m.playaName,
+        })),
+        totalCount,
       };
     },
     { action: "getContactsSyncPreview" },

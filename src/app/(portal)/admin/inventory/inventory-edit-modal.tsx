@@ -134,7 +134,7 @@ export function InventoryEditModal({
                   id={`edit-qty-on-hand-${item.id}`}
                   type="number"
                   name="quantityOnHand"
-                  defaultValue={item.quantity_on_hand}
+                  defaultValue={item.quantityOnHand}
                   min="0"
                   className="input input-bordered w-full"
                 />
@@ -148,7 +148,7 @@ export function InventoryEditModal({
                   id={`edit-qty-needed-${item.id}`}
                   type="number"
                   name="quantityNeeded"
-                  defaultValue={item.quantity_needed ?? 0}
+                  defaultValue={item.quantityNeeded ?? 0}
                   min="0"
                   className="input input-bordered w-full"
                 />
@@ -164,7 +164,7 @@ export function InventoryEditModal({
                   name="unitCost"
                   step="0.01"
                   min="0"
-                  defaultValue={item.unit_cost ?? ""}
+                  defaultValue={item.unitCost ?? ""}
                   placeholder="0.00"
                   className="input input-bordered w-full"
                 />
@@ -178,7 +178,7 @@ export function InventoryEditModal({
                   id={`edit-purchase-url-${item.id}`}
                   type="url"
                   name="purchaseUrl"
-                  defaultValue={item.purchase_url ?? ""}
+                  defaultValue={item.purchaseUrl ?? ""}
                   placeholder="https://..."
                   className="input input-bordered w-full"
                 />

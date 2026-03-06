@@ -1,11 +1,13 @@
 import type { NextRequest } from "next/server";
 
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { notificationLog } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
-import { createServiceClient } from "@/lib/supabase/server";
+import { sendOneSignalNotification } from "@/lib/notifications/onesignal";
 
 const sendNotificationSchema = z
   .object({
@@ -30,55 +32,55 @@ const sendNotificationSchema = z
  *   - status: filter by status (sent, failed, pending)
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
+
+  if (!["admin", "super_admin"].includes(user.role || "")) {
+    return apiError("Admin access required", 403);
+  }
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
-      return apiError("Admin access required", 403);
-    }
-
+    const orgId = user.orgId;
     const { searchParams } = new URL(request.url);
     const limit = Math.min(Number.parseInt(searchParams.get("limit") || "20", 10), 100);
     const offset = Number.parseInt(searchParams.get("offset") || "0", 10);
     const status = searchParams.get("status");
 
-    const serviceClient = createServiceClient();
-
-    let query = serviceClient
-      .from("notification_log")
-      .select("id, user_ids, category, title, body, data, status, error, sent_at, created_at", {
-        count: "exact",
-      })
-      .order("created_at", { ascending: false });
-
+    const conditions = [eq(notificationLog.orgId, orgId)];
     if (status) {
-      query = query.eq("status", status);
+      conditions.push(eq(notificationLog.status, status));
     }
 
-    query = query.range(offset, offset + limit - 1);
+    const whereClause = and(...conditions);
 
-    const { data: notifications, error: queryError, count } = await query;
+    const [notifications, countResult] = await Promise.all([
+      db.query.notificationLog.findMany({
+        where: whereClause,
+        orderBy: [desc(notificationLog.createdAt)],
+        limit,
+        offset,
+      }),
+      db.select({ count: sql<number>`count(*)` }).from(notificationLog).where(whereClause),
+    ]);
 
-    if (queryError) throw queryError;
+    const total = Number(countResult[0]?.count ?? 0);
 
-    const transformed = (notifications || []).map((n) => ({
+    const transformed = notifications.map((n) => ({
       id: n.id,
-      userIds: n.user_ids,
+      userIds: n.userIds,
       category: n.category,
       title: n.title,
       body: n.body,
       data: n.data,
       status: n.status,
       error: n.error,
-      sentAt: n.sent_at,
-      createdAt: n.created_at,
+      sentAt: n.sentAt,
+      createdAt: n.createdAt,
     }));
 
     return apiSuccess({
       notifications: transformed,
-      total: count || 0,
+      total,
       limit,
       offset,
     });
@@ -90,90 +92,56 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/admin/notifications
- * Send a push notification. Supports targeting by:
+ * Send a push notification via OneSignal. Supports targeting by:
  *   - segments: OneSignal segment names (e.g., ["Subscribed Users"])
  *   - userIds: specific user UUIDs
  *   - role: send to all users with a given role
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
+
+  if (!["admin", "super_admin"].includes(user.role || "")) {
+    return apiError("Admin access required", 403);
+  }
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
-      return apiError("Admin access required", 403);
-    }
-
+    const orgId = user.orgId;
     const reqBody = await request.json();
     const validated = sendNotificationSchema.safeParse(reqBody);
     if (!validated.success) return apiError(validated.error.errors[0].message, 400);
 
     const { title, body, segments, userIds, role, category, data: extraData } = validated.data;
 
-    const serviceClient = createServiceClient();
-
-    // If targeting by role, resolve user IDs
-    let resolvedUserIds = userIds || [];
-    if (role) {
-      const { data: roleUsers, error: roleError } = await serviceClient.from("profiles").select("id").eq("role", role);
-
-      if (roleError) throw roleError;
-      const roleIds = (roleUsers || []).map((u) => u.id);
-      resolvedUserIds = [...resolvedUserIds, ...roleIds];
-    }
-
-    // Build edge function payload
-    const payload: Record<string, unknown> = {
+    // Send via OneSignal directly (no edge function)
+    const result = await sendOneSignalNotification({
+      userIds,
+      role,
+      segments,
       title,
       body,
       category,
-      data: extraData,
-    };
-
-    if (segments?.length) {
-      payload.segments = segments;
-    }
-    if (resolvedUserIds.length > 0) {
-      payload.user_ids = resolvedUserIds;
-    }
-
-    // Call edge function
-    const supabaseUrl = getSupabaseUrl();
-    const supabaseAnonKey = getSupabasePublishableKey();
-
-    if (!supabaseUrl || !supabaseAnonKey) {
-      return apiError("Supabase configuration missing", 500);
-    }
-
-    const response = await fetch(`${supabaseUrl}/functions/v1/send-onesignal-notification`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${supabaseAnonKey}`,
-      },
-      body: JSON.stringify(payload),
+      data: extraData as Record<string, string> | undefined,
     });
-
-    const result = await response.json();
 
     if (!result.success) {
       // Log failure
-      await serviceClient.from("notification_log").insert({
-        user_ids: resolvedUserIds,
+      await db.insert(notificationLog).values({
+        userIds: userIds ?? [],
         category,
         title,
         body,
         data: { ...extraData, segments, sent_by: user.id },
         status: "failed",
         error: result.error || "Unknown error",
+        orgId,
       });
       return apiError(result.error || "Failed to send notification", 502);
     }
 
     // Log success
-    await serviceClient.from("notification_log").insert({
-      user_ids: resolvedUserIds,
+    await db.insert(notificationLog).values({
+      userIds: userIds ?? [],
       category,
       title,
       body,
@@ -184,13 +152,14 @@ export async function POST(request: NextRequest) {
         notification_id: result.notification_id,
       },
       status: "sent",
-      sent_at: new Date().toISOString(),
+      sentAt: new Date().toISOString(),
+      orgId,
     });
 
     return apiSuccess(
       {
         sent: true,
-        recipients: result.recipients as number,
+        recipients: result.recipients,
         notificationId: result.notification_id,
       },
       201,

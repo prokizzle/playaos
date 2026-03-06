@@ -1,55 +1,62 @@
 "use server";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { format, parseISO } from "date-fns";
+import { and, eq, inArray, not, sql } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import {
+  memberCampYears,
+  profiles,
+  shelterAssignments,
+  shelters,
+  shiftSignups,
+  shifts,
+  shiftTypes,
+} from "@/lib/drizzle/schema/schema";
+import { NotFoundError } from "@/lib/errors";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getCampYear } from "@/lib/queries/camp-years";
-import { createClient } from "@/lib/supabase/server";
 
 import { getMemberShiftQuotaStatus, validateShiftAssignment } from "./utils";
 
 /** Fire-and-forget: notify a member they were assigned to a shift (push only). Email is handled by third-party. */
-async function notifyMemberOfShiftAssignment(supabase: SupabaseClient, shiftId: string, userId: string) {
-  const { data: shift } = await supabase
-    .from("shifts")
-    .select("shift_date, start_time, end_time, shift_type:shift_types(name)")
-    .eq("id", shiftId)
-    .single();
+async function notifyMemberOfShiftAssignment(shiftId: string, userId: string) {
+  const shift = await db.query.shifts.findFirst({
+    where: eq(shifts.id, shiftId),
+    columns: { shiftDate: true, startTime: true, endTime: true },
+    with: { shiftType: { columns: { name: true } } },
+  });
 
   if (!shift) return;
 
-  const shiftType = (shift.shift_type as unknown as { name: string } | null)?.name ?? "Shift";
-  const shiftDateFormatted = format(parseISO(shift.shift_date), "EEEE, MMMM d");
-  const startTime = shift.start_time?.slice(0, 5) ?? "09:00";
+  const shiftTypeName = (shift as unknown as { shiftType: { name: string } | null }).shiftType?.name ?? "Shift";
+  const shiftDateFormatted = format(parseISO(shift.shiftDate), "EEEE, MMMM d");
+  const startTime = shift.startTime?.slice(0, 5) ?? "09:00";
 
   sendPush({
     userIds: [userId],
     title: "Shift assignment",
-    body: `${shiftType} on ${shiftDateFormatted} at ${startTime}`,
+    body: `${shiftTypeName} on ${shiftDateFormatted} at ${startTime}`,
     category: "shift_assignment_notification",
     data: { shiftId },
   }).catch(pushNoop);
 }
 
 export async function createShiftType(formData: FormData) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   const name = formData.get("name") as string;
   const description = formData.get("description") as string;
   const durationHours = parseFloat(formData.get("duration_hours") as string);
-  const quotaCategoryRaw = formData.get("quota_category") as string | null;
-  const quota_category = quotaCategoryRaw === "waffle" || quotaCategoryRaw === "dinner" ? quotaCategoryRaw : null;
-  const serviceIdRaw = formData.get("service_id") as string | null;
-  const service_id = serviceIdRaw && serviceIdRaw.trim() ? serviceIdRaw.trim() : null;
 
-  const { error } = await supabase
-    .from("shift_types")
-    .insert({ name, description, duration_hours: durationHours, quota_category, service_id });
-
-  if (error) return { error: error.message };
+  await db.insert(shiftTypes).values({
+    name,
+    description,
+    durationHours: String(durationHours),
+    orgId,
+  });
 
   invalidate.adminShifts();
   return { success: true };
@@ -61,35 +68,45 @@ export async function updateShiftType(
     name?: string;
     description?: string;
     duration_hours?: number;
-    quota_category?: "waffle" | "dinner" | null;
-    service_id?: string | null;
   },
 ) {
-  const supabase = await createClient();
-  const { error } = await supabase.from("shift_types").update(updates).eq("id", shiftTypeId);
-  if (error) return { error: error.message };
+  const { orgId } = await requireOrgContext();
+
+  const updateValues: Record<string, unknown> = {};
+  if (updates.name !== undefined) updateValues.name = updates.name;
+  if (updates.description !== undefined) updateValues.description = updates.description;
+  if (updates.duration_hours !== undefined) updateValues.durationHours = String(updates.duration_hours);
+
+  await db
+    .update(shiftTypes)
+    .set(updateValues)
+    .where(and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.orgId, orgId)));
+
   invalidate.adminShifts();
   return { success: true };
 }
 
 export async function deleteShiftType(shiftTypeId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
+
   // Check if any shifts use this type
-  const { count } = await supabase
-    .from("shifts")
-    .select("id", { count: "exact", head: true })
-    .eq("shift_type_id", shiftTypeId);
-  if (count && count > 0) {
-    return { error: `Cannot delete: ${count} shift(s) use this type. Delete those shifts first.` };
+  const usageCount = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(shifts)
+    .where(and(eq(shifts.shiftTypeId, shiftTypeId), eq(shifts.orgId, orgId)));
+
+  if (usageCount[0]?.count > 0) {
+    return { error: `Cannot delete: ${usageCount[0].count} shift(s) use this type. Delete those shifts first.` };
   }
-  const { error } = await supabase.from("shift_types").delete().eq("id", shiftTypeId);
-  if (error) return { error: error.message };
+
+  await db.delete(shiftTypes).where(and(eq(shiftTypes.id, shiftTypeId), eq(shiftTypes.orgId, orgId)));
+
   invalidate.adminShifts();
   return { success: true };
 }
 
 export async function createShift(formData: FormData) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   const shiftTypeId = formData.get("shift_type_id") as string;
   const shiftDate = formData.get("shift_date") as string;
@@ -99,17 +116,16 @@ export async function createShift(formData: FormData) {
   const notes = formData.get("notes") as string;
   const year = new Date().getFullYear();
 
-  const { error } = await supabase.from("shifts").insert({
-    shift_type_id: shiftTypeId,
-    shift_date: shiftDate,
-    start_time: startTime,
-    end_time: endTime,
-    max_slots: maxSlots,
+  await db.insert(shifts).values({
+    shiftTypeId,
+    shiftDate,
+    startTime,
+    endTime,
+    maxSlots,
     notes,
     year,
+    orgId,
   });
-
-  if (error) return { error: error.message };
 
   invalidate.adminShifts();
   return { success: true };
@@ -122,36 +138,32 @@ export async function bulkCreateShifts(
   endTime: string,
   maxSlots: number,
 ) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const shifts = dates.map((date) => ({
-    shift_type_id: shiftTypeId,
-    shift_date: date,
-    start_time: startTime,
-    end_time: endTime,
-    max_slots: maxSlots,
+  const shiftValues = dates.map((date) => ({
+    shiftTypeId,
+    shiftDate: date,
+    startTime,
+    endTime,
+    maxSlots,
     year,
+    orgId,
   }));
 
-  const { error } = await supabase.from("shifts").insert(shifts);
-
-  if (error) return { error: error.message };
+  await db.insert(shifts).values(shiftValues);
 
   invalidate.adminShifts();
   return { success: true };
 }
 
 export async function deleteShift(shiftId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // First delete signups — abort if this fails to prevent orphaned data
-  const { error: signupError } = await supabase.from("shift_signups").delete().eq("shift_id", shiftId);
-  if (signupError) return { error: `Failed to delete signups: ${signupError.message}` };
+  await db.delete(shiftSignups).where(and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.orgId, orgId)));
 
-  const { error } = await supabase.from("shifts").delete().eq("id", shiftId);
-
-  if (error) return { error: error.message };
+  await db.delete(shifts).where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)));
 
   invalidate.adminShifts();
   return { success: true };
@@ -161,11 +173,18 @@ export async function updateShift(
   shiftId: string,
   updates: { max_slots?: number; notes?: string; start_time?: string; end_time?: string },
 ) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("shifts").update(updates).eq("id", shiftId);
+  const updateValues: Record<string, unknown> = {};
+  if (updates.max_slots !== undefined) updateValues.maxSlots = updates.max_slots;
+  if (updates.notes !== undefined) updateValues.notes = updates.notes;
+  if (updates.start_time !== undefined) updateValues.startTime = updates.start_time;
+  if (updates.end_time !== undefined) updateValues.endTime = updates.end_time;
 
-  if (error) return { error: error.message };
+  await db
+    .update(shifts)
+    .set(updateValues)
+    .where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)));
 
   invalidate.adminShifts();
   return { success: true };
@@ -177,21 +196,31 @@ export async function assignUserToShift(
   adminUserId: string,
   options?: { forceAssign?: boolean },
 ) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // If not force-assigning, validate the assignment
   if (!options?.forceAssign) {
     // Get shift details
-    const { data: shift } = await supabase.from("shifts").select("shift_date").eq("id", shiftId).single();
+    const shift = await db.query.shifts.findFirst({
+      where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
+      columns: { shiftDate: true },
+    });
 
     // Get member travel dates from member_camp_years
     const currentYear = new Date().getFullYear();
-    const { data: campYear } = await getCampYear(supabase, userId, currentYear);
+    const campYear = await db.query.memberCampYears.findFirst({
+      where: and(
+        eq(memberCampYears.userId, userId),
+        eq(memberCampYears.year, currentYear),
+        eq(memberCampYears.orgId, orgId),
+      ),
+      columns: { arrivalDate: true, departureDate: true },
+    });
 
     if (shift && campYear) {
-      const validation = validateShiftAssignment(shift.shift_date, {
-        arrival_date: campYear.arrival_date,
-        departure_date: campYear.departure_date,
+      const validation = validateShiftAssignment(shift.shiftDate, {
+        arrival_date: campYear.arrivalDate,
+        departure_date: campYear.departureDate,
       });
 
       if (!validation.valid) {
@@ -200,21 +229,16 @@ export async function assignUserToShift(
     }
   }
 
-  // Note: 'force_assigned' column added in migration 00036
-  const insertData = {
-    shift_id: shiftId,
-    user_id: userId,
-    signed_up_by_user_id: adminUserId,
+  await db.insert(shiftSignups).values({
+    shiftId,
+    userId,
+    signedUpByUserId: adminUserId,
     status: "confirmed",
-    ...(options?.forceAssign ? { force_assigned: true } : {}),
-  };
-  const { error } = await supabase
-    .from("shift_signups")
-    .insert(insertData as typeof insertData & Record<string, unknown>);
+    forceAssigned: options?.forceAssign ?? false,
+    orgId,
+  });
 
-  if (error) return { error: error.message };
-
-  notifyMemberOfShiftAssignment(supabase, shiftId, userId);
+  notifyMemberOfShiftAssignment(shiftId, userId);
 
   invalidate.adminShifts();
   track(adminUserId, EVENTS.SHIFT_ASSIGNMENT_CREATED, { shiftId, userId });
@@ -231,49 +255,61 @@ export const assignMemberToShift = assignUserToShift;
  * Includes shift_capabilities for role capability filter per NotebookLM.
  */
 export async function getAvailableMembersForShift(shiftDate: string) {
-  const supabase = await createClient();
-
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
   // Get all active members with dietary restrictions and shift capabilities
-  // Note: shift_capabilities added in migration 00037. TypeScript types need regeneration.
-  const { data: members, error } = (await supabase
-    .from("profiles")
-    .select("id, name, email, dietary_restrictions")
-    .eq("status", "active")
-    .in("role", ["member", "admin", "super_admin"])) as {
-    data: Array<{
-      id: string;
-      name: string;
-      email: string;
-      dietary_restrictions: string[] | null;
-      shift_capabilities?: string[] | null;
-    }> | null;
-    error: { message: string } | null;
-  };
-
-  if (error) {
-    return { error: error.message };
-  }
+  const members = await db
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+      email: profiles.email,
+      dietaryRestrictions: profiles.dietaryRestrictions,
+      shiftCapabilities: profiles.shiftCapabilities,
+    })
+    .from(profiles)
+    .where(
+      and(
+        eq(profiles.orgId, orgId),
+        eq(profiles.status, "active"),
+        inArray(profiles.role, ["member", "admin", "super_admin"]),
+      ),
+    );
 
   // Fetch travel dates from member_camp_years for the current year
-  const memberIds = (members || []).map((m) => m.id);
-  const { data: campYears } = await supabase
-    .from("member_camp_years")
-    .select("user_id, arrival_date, departure_date")
-    .eq("year", currentYear)
-    .in("user_id", memberIds);
+  const memberIds = members.map((m) => m.id);
+  const campYears =
+    memberIds.length > 0
+      ? await db
+          .select({
+            userId: memberCampYears.userId,
+            arrivalDate: memberCampYears.arrivalDate,
+            departureDate: memberCampYears.departureDate,
+          })
+          .from(memberCampYears)
+          .where(
+            and(
+              eq(memberCampYears.year, currentYear),
+              eq(memberCampYears.orgId, orgId),
+              inArray(memberCampYears.userId, memberIds),
+            ),
+          )
+      : [];
 
   const campYearMap = new Map(
-    (campYears || []).map((cy) => [cy.user_id, { arrival_date: cy.arrival_date, departure_date: cy.departure_date }]),
+    campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
   );
 
   // Filter members who are present on the shift date, merging travel dates
-  const availableMembers = (members || [])
+  const availableMembers = members
     .map((member) => {
       const dates = campYearMap.get(member.id);
       return {
-        ...member,
+        id: member.id,
+        name: member.name ?? "Unknown",
+        email: member.email,
+        dietary_restrictions: member.dietaryRestrictions,
+        shift_capabilities: member.shiftCapabilities,
         arrival_date: dates?.arrival_date ?? null,
         departure_date: dates?.departure_date ?? null,
       };
@@ -308,84 +344,102 @@ export interface ShelterForShift {
  * Used by the "By Shelter" tab in the assign modal.
  */
 export async function getAvailableSheltersForShift(shiftDate: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Get shelters with occupants for the current year
-  const { data: shelters, error } = await supabase
-    .from("shelters")
-    .select(`
-      id,
-      name,
-      shelter_type,
-      shelter_assignments(
-        user_id,
-        profile:profiles!user_id(id, name, status)
-      )
-    `)
-    .eq("year", year)
-    .order("name");
-
-  if (error) return { error: error.message };
+  const shelterRows = await db
+    .select({
+      shelterId: shelters.id,
+      shelterName: shelters.name,
+      shelterType: shelters.shelterType,
+      assignmentUserId: shelterAssignments.userId,
+      profileId: profiles.id,
+      profileName: profiles.name,
+      profileStatus: profiles.status,
+    })
+    .from(shelters)
+    .leftJoin(shelterAssignments, eq(shelterAssignments.shelterId, shelters.id))
+    .leftJoin(profiles, eq(profiles.id, shelterAssignments.userId))
+    .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
+    .orderBy(shelters.name);
 
   // Collect all user IDs from shelter assignments to fetch travel dates
   const allUserIds: string[] = [];
-  for (const s of shelters || []) {
-    for (const a of s.shelter_assignments || []) {
-      if (a.user_id) allUserIds.push(a.user_id);
-    }
+  for (const row of shelterRows) {
+    if (row.assignmentUserId) allUserIds.push(row.assignmentUserId);
   }
 
   // Fetch travel dates from member_camp_years for all occupants
-  const { data: campYears } =
+  const campYears =
     allUserIds.length > 0
-      ? await supabase
-          .from("member_camp_years")
-          .select("user_id, arrival_date, departure_date")
-          .eq("year", year)
-          .in("user_id", allUserIds)
-      : { data: [] };
+      ? await db
+          .select({
+            userId: memberCampYears.userId,
+            arrivalDate: memberCampYears.arrivalDate,
+            departureDate: memberCampYears.departureDate,
+          })
+          .from(memberCampYears)
+          .where(
+            and(
+              eq(memberCampYears.year, year),
+              eq(memberCampYears.orgId, orgId),
+              inArray(memberCampYears.userId, allUserIds),
+            ),
+          )
+      : [];
 
   const campYearMap = new Map(
-    (campYears || []).map((cy) => [cy.user_id, { arrival_date: cy.arrival_date, departure_date: cy.departure_date }]),
+    campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
   );
 
-  // Transform into ShelterForShift[], validating each member's availability
-  const result: ShelterForShift[] = (shelters || [])
-    .map((s) => {
-      const occupants = (s.shelter_assignments || [])
-        .filter((a) => {
-          const profile = a.profile as { status: string } | null;
-          return profile?.status === "active";
-        })
-        .map((a) => {
-          const profile = a.profile as {
-            id: string;
-            name: string | null;
-          };
-          const dates = campYearMap.get(a.user_id);
-          const validation = validateShiftAssignment(shiftDate, {
-            arrival_date: dates?.arrival_date ?? null,
-            departure_date: dates?.departure_date ?? null,
-          });
-          return {
-            id: profile.id,
-            name: profile.name || "Unknown",
-            available: validation.valid,
-            reason: validation.valid ? undefined : validation.error,
-          };
-        });
+  // Group rows by shelter and transform into ShelterForShift[]
+  const shelterMap = new Map<
+    string,
+    {
+      name: string;
+      shelterType: string;
+      members: Array<{ id: string; name: string; available: boolean; reason?: string }>;
+    }
+  >();
 
-      return {
-        id: s.id,
-        name: s.name || "Unnamed Shelter",
-        shelter_type: s.shelter_type,
-        members: occupants,
-        allAvailable: occupants.length > 0 && occupants.every((m) => m.available),
-        availableCount: occupants.filter((m) => m.available).length,
+  for (const row of shelterRows) {
+    if (!row.assignmentUserId || !row.profileId || row.profileStatus !== "active") continue;
+
+    let entry = shelterMap.get(row.shelterId);
+    if (!entry) {
+      entry = {
+        name: row.shelterName || "Unnamed Shelter",
+        shelterType: row.shelterType,
+        members: [],
       };
-    })
-    .filter((s) => s.members.length > 0); // Only show shelters with occupants
+      shelterMap.set(row.shelterId, entry);
+    }
+
+    const dates = campYearMap.get(row.assignmentUserId);
+    const validation = validateShiftAssignment(shiftDate, {
+      arrival_date: dates?.arrival_date ?? null,
+      departure_date: dates?.departure_date ?? null,
+    });
+
+    entry.members.push({
+      id: row.profileId,
+      name: row.profileName || "Unknown",
+      available: validation.valid,
+      reason: validation.valid ? undefined : validation.error,
+    });
+  }
+
+  const result: ShelterForShift[] = [...shelterMap.entries()]
+    .filter(([, s]) => s.members.length > 0)
+    .map(([id, s]) => ({
+      id,
+      name: s.name,
+      shelter_type: s.shelterType,
+      members: s.members,
+      allAvailable: s.members.length > 0 && s.members.every((m) => m.available),
+      availableCount: s.members.filter((m) => m.available).length,
+    }));
 
   return { shelters: result };
 }
@@ -400,56 +454,66 @@ export async function assignShelterToShift(
   adminUserId: string,
   options?: { forceAssign?: boolean },
 ) {
-  const supabase = await createClient();
-
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
-  // Get shelter occupants
-  const { data: assignments, error: fetchError } = await supabase
-    .from("shelter_assignments")
-    .select("user_id, profile:profiles!user_id(id, status)")
-    .eq("shelter_id", shelterId);
+  // Get shelter occupants with their profile status
+  const assignments = await db
+    .select({
+      userId: shelterAssignments.userId,
+      profileId: profiles.id,
+      profileStatus: profiles.status,
+    })
+    .from(shelterAssignments)
+    .innerJoin(profiles, eq(profiles.id, shelterAssignments.userId))
+    .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
 
-  if (fetchError) return { error: fetchError.message };
-
-  const activeOccupants = (assignments || []).filter((a) => {
-    const profile = a.profile as { status: string } | null;
-    return profile?.status === "active";
-  });
+  const activeOccupants = assignments.filter((a) => a.profileStatus === "active");
 
   if (activeOccupants.length === 0) {
     return { error: "No active members in this shelter" };
   }
 
   // Get shift date for validation
-  const { data: shift } = await supabase.from("shifts").select("shift_date").eq("id", shiftId).single();
+  const shift = await db.query.shifts.findFirst({
+    where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
+    columns: { shiftDate: true },
+  });
 
-  if (!shift) return { error: "Shift not found" };
+  if (!shift) throw new NotFoundError("Shift");
 
   // Fetch travel dates from member_camp_years for all occupants
-  const occupantUserIds = activeOccupants.map((a) => a.user_id);
-  const { data: campYears } = await supabase
-    .from("member_camp_years")
-    .select("user_id, arrival_date, departure_date")
-    .eq("year", currentYear)
-    .in("user_id", occupantUserIds);
+  const occupantUserIds = activeOccupants.map((a) => a.userId);
+  const campYears = await db
+    .select({
+      userId: memberCampYears.userId,
+      arrivalDate: memberCampYears.arrivalDate,
+      departureDate: memberCampYears.departureDate,
+    })
+    .from(memberCampYears)
+    .where(
+      and(
+        eq(memberCampYears.year, currentYear),
+        eq(memberCampYears.orgId, orgId),
+        inArray(memberCampYears.userId, occupantUserIds),
+      ),
+    );
 
   const campYearMap = new Map(
-    (campYears || []).map((cy) => [cy.user_id, { arrival_date: cy.arrival_date, departure_date: cy.departure_date }]),
+    campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
   );
 
   // Validate all occupants if not force-assigning
   if (!options?.forceAssign) {
     const unavailable: string[] = [];
     for (const a of activeOccupants) {
-      const profile = a.profile as { id: string };
-      const dates = campYearMap.get(a.user_id);
-      const validation = validateShiftAssignment(shift.shift_date, {
+      const dates = campYearMap.get(a.userId);
+      const validation = validateShiftAssignment(shift.shiftDate, {
         arrival_date: dates?.arrival_date ?? null,
         departure_date: dates?.departure_date ?? null,
       });
       if (!validation.valid) {
-        unavailable.push(profile.id);
+        unavailable.push(a.profileId);
       }
     }
     if (unavailable.length > 0) {
@@ -466,38 +530,30 @@ export async function assignShelterToShift(
   let skippedCount = 0;
 
   for (const a of activeOccupants) {
-    const userId = a.user_id;
+    const userId = a.userId;
 
     // Check if already assigned to this shift
-    const { data: existing } = await supabase
-      .from("shift_signups")
-      .select("id")
-      .eq("shift_id", shiftId)
-      .eq("user_id", userId)
-      .maybeSingle();
+    const existing = await db.query.shiftSignups.findFirst({
+      where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, userId), eq(shiftSignups.orgId, orgId)),
+      columns: { id: true },
+    });
 
     if (existing) {
       skippedCount++;
       continue;
     }
 
-    const insertData = {
-      shift_id: shiftId,
-      user_id: userId,
-      signed_up_by_user_id: adminUserId,
+    await db.insert(shiftSignups).values({
+      shiftId,
+      userId,
+      signedUpByUserId: adminUserId,
       status: "confirmed",
-      ...(options?.forceAssign ? { force_assigned: true } : {}),
-    };
+      forceAssigned: options?.forceAssign ?? false,
+      orgId,
+    });
 
-    const { error: insertError } = await supabase
-      .from("shift_signups")
-      .insert(insertData as typeof insertData & Record<string, unknown>);
-
-    if (insertError) {
-      return { error: `Failed to assign member: ${insertError.message}` };
-    }
     assignedCount++;
-    notifyMemberOfShiftAssignment(supabase, shiftId, userId);
+    notifyMemberOfShiftAssignment(shiftId, userId);
   }
 
   invalidate.adminShifts();
@@ -509,51 +565,69 @@ export async function assignShelterToShift(
  * Per NotebookLM: Unassigned Member Sidebar
  */
 export async function getUnassignedMembers() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Get all member IDs who have confirmed signups this year
-  const { data: signups } = await supabase
-    .from("shift_signups")
-    .select(`
-      user_id,
-      shift:shifts!inner(year)
-    `)
-    .eq("status", "confirmed")
-    .eq("shift.year", year);
+  const signupRows = await db
+    .select({ userId: shiftSignups.userId })
+    .from(shiftSignups)
+    .innerJoin(shifts, eq(shifts.id, shiftSignups.shiftId))
+    .where(and(eq(shiftSignups.status, "confirmed"), eq(shifts.year, year), eq(shiftSignups.orgId, orgId)));
 
-  const assignedUserIds = new Set((signups || []).map((s) => s.user_id));
+  const assignedUserIds = new Set(signupRows.map((s) => s.userId));
 
   // Get all active members (including super_admins)
-  const { data: members, error } = await supabase
-    .from("profiles")
-    .select("id, name, dietary_restrictions, shift_capabilities")
-    .eq("status", "active")
-    .in("role", ["member", "admin", "super_admin"]);
-
-  if (error) {
-    return { error: error.message };
-  }
+  const members = await db
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+      dietaryRestrictions: profiles.dietaryRestrictions,
+      shiftCapabilities: profiles.shiftCapabilities,
+    })
+    .from(profiles)
+    .where(
+      and(
+        eq(profiles.orgId, orgId),
+        eq(profiles.status, "active"),
+        inArray(profiles.role, ["member", "admin", "super_admin"]),
+      ),
+    );
 
   // Fetch travel dates from member_camp_years for the current year
-  const memberIds = (members || []).map((m) => m.id);
-  const { data: campYears } = await supabase
-    .from("member_camp_years")
-    .select("user_id, arrival_date, departure_date")
-    .eq("year", year)
-    .in("user_id", memberIds);
+  const memberIds = members.map((m) => m.id);
+  const campYears =
+    memberIds.length > 0
+      ? await db
+          .select({
+            userId: memberCampYears.userId,
+            arrivalDate: memberCampYears.arrivalDate,
+            departureDate: memberCampYears.departureDate,
+          })
+          .from(memberCampYears)
+          .where(
+            and(
+              eq(memberCampYears.year, year),
+              eq(memberCampYears.orgId, orgId),
+              inArray(memberCampYears.userId, memberIds),
+            ),
+          )
+      : [];
 
   const campYearMap = new Map(
-    (campYears || []).map((cy) => [cy.user_id, { arrival_date: cy.arrival_date, departure_date: cy.departure_date }]),
+    campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
   );
 
   // Filter to only unassigned members, merging travel dates
-  const unassignedMembers = (members || [])
+  const unassignedMembers = members
     .filter((m) => !assignedUserIds.has(m.id))
     .map((m) => {
       const dates = campYearMap.get(m.id);
       return {
-        ...m,
+        id: m.id,
+        name: m.name,
+        dietary_restrictions: m.dietaryRestrictions,
+        shift_capabilities: m.shiftCapabilities,
         arrival_date: dates?.arrival_date ?? null,
         departure_date: dates?.departure_date ?? null,
       };
@@ -567,43 +641,59 @@ export async function getUnassignedMembers() {
  * Encourages shelter-mates to work together on shifts.
  */
 export async function getShelterMatesForShift(shiftId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // Get users already signed up for this shift
-  const { data: existingSignups } = await supabase
-    .from("shift_signups")
-    .select("user_id")
-    .eq("shift_id", shiftId)
-    .in("status", ["signed_up", "confirmed"]);
+  const existingSignups = await db
+    .select({ userId: shiftSignups.userId })
+    .from(shiftSignups)
+    .where(
+      and(
+        eq(shiftSignups.shiftId, shiftId),
+        eq(shiftSignups.orgId, orgId),
+        inArray(shiftSignups.status, ["signed_up", "confirmed"]),
+      ),
+    );
 
-  if (!existingSignups || existingSignups.length === 0) {
+  if (existingSignups.length === 0) {
     return { shelterMates: [], signedUpUserIds: [] };
   }
 
-  const signedUpUserIds = existingSignups.map((s) => s.user_id);
+  const signedUpUserIds = existingSignups.map((s) => s.userId);
 
   // Get shelters for signed-up users
-  const { data: signedUpShelters } = await supabase
-    .from("shelter_assignments")
-    .select("shelter_id")
-    .in("user_id", signedUpUserIds);
+  const signedUpShelters = await db
+    .select({ shelterId: shelterAssignments.shelterId })
+    .from(shelterAssignments)
+    .where(and(eq(shelterAssignments.orgId, orgId), inArray(shelterAssignments.userId, signedUpUserIds)));
 
-  if (!signedUpShelters || signedUpShelters.length === 0) {
+  if (signedUpShelters.length === 0) {
     return { shelterMates: [], signedUpUserIds };
   }
 
-  const shelterIds = [...new Set(signedUpShelters.map((s) => s.shelter_id))];
+  const shelterIds = [...new Set(signedUpShelters.map((s) => s.shelterId))];
 
   // Get all other members in those same shelters
-  const { data: shelterMates } = await supabase
-    .from("shelter_assignments")
-    .select(`
-      user_id,
-      shelter:shelters!shelter_id(id, name),
-      profile:profiles!user_id(id, name, email, status)
-    `)
-    .in("shelter_id", shelterIds)
-    .not("user_id", "in", `(${signedUpUserIds.join(",")})`);
+  const shelterMateRows = await db
+    .select({
+      userId: shelterAssignments.userId,
+      shelterId: shelterAssignments.shelterId,
+      shelterName: shelters.name,
+      profileId: profiles.id,
+      profileName: profiles.name,
+      profileEmail: profiles.email,
+      profileStatus: profiles.status,
+    })
+    .from(shelterAssignments)
+    .innerJoin(shelters, eq(shelters.id, shelterAssignments.shelterId))
+    .innerJoin(profiles, eq(profiles.id, shelterAssignments.userId))
+    .where(
+      and(
+        eq(shelterAssignments.orgId, orgId),
+        inArray(shelterAssignments.shelterId, shelterIds),
+        not(inArray(shelterAssignments.userId, signedUpUserIds)),
+      ),
+    );
 
   const result: Array<{
     user_id: string;
@@ -611,16 +701,20 @@ export async function getShelterMatesForShift(shiftId: string) {
     shelter_name: string;
   }> = [];
 
-  shelterMates?.forEach((sm) => {
-    const profile = sm.profile as { id: string; name: string; email: string; status: string } | null;
-    if (profile?.status === "active") {
+  for (const sm of shelterMateRows) {
+    if (sm.profileStatus === "active") {
       result.push({
-        user_id: sm.user_id,
-        profile,
-        shelter_name: (sm.shelter as { name: string })?.name || "Unknown",
+        user_id: sm.userId,
+        profile: {
+          id: sm.profileId,
+          name: sm.profileName || "Unknown",
+          email: sm.profileEmail,
+          status: sm.profileStatus,
+        },
+        shelter_name: sm.shelterName || "Unknown",
       });
     }
-  });
+  }
 
   return {
     shelterMates: result,
@@ -629,11 +723,9 @@ export async function getShelterMatesForShift(shiftId: string) {
 }
 
 export async function removeShiftSignup(signupId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("shift_signups").delete().eq("id", signupId);
-
-  if (error) return { error: error.message };
+  await db.delete(shiftSignups).where(and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)));
 
   invalidate.adminShifts();
   return { success: true };
@@ -654,15 +746,12 @@ export type ShiftRole =
   | "compost_recycling";
 
 export async function updateSignupRole(signupId: string, role: ShiftRole) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  // Note: 'role' column added in migration 00033. TypeScript types need regeneration after migration.
-  const { error } = await supabase
-    .from("shift_signups")
-    .update({ role } as Record<string, unknown>)
-    .eq("id", signupId);
-
-  if (error) return { error: error.message };
+  await db
+    .update(shiftSignups)
+    .set({ role })
+    .where(and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)));
 
   invalidate.adminShifts();
   return { success: true };
@@ -673,25 +762,22 @@ export async function updateSignupRole(signupId: string, role: ShiftRole) {
  * Per NotebookLM: Bulk Edit - clear day
  */
 export async function clearShiftsForDate(date: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Get all shifts on this date
-  const { data: shifts, error: fetchError } = await supabase
-    .from("shifts")
-    .select("id")
-    .eq("shift_date", date)
-    .eq("year", year);
+  const dateShifts = await db
+    .select({ id: shifts.id })
+    .from(shifts)
+    .where(and(eq(shifts.shiftDate, date), eq(shifts.year, year), eq(shifts.orgId, orgId)));
 
-  if (fetchError) return { error: fetchError.message };
-
-  if (!shifts || shifts.length === 0) {
+  if (dateShifts.length === 0) {
     return { success: true, deletedCount: 0 };
   }
 
   // Delete each shift (deleteShift handles signups internally)
   let deletedCount = 0;
-  for (const shift of shifts) {
+  for (const shift of dateShifts) {
     const result = await deleteShift(shift.id);
     if (result.success) {
       deletedCount++;
@@ -706,36 +792,38 @@ export async function clearShiftsForDate(date: string) {
  * Per NotebookLM: Bulk Edit - copy day structure
  */
 export async function copyShiftDay(sourceDate: string, targetDate: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Get all shifts from source date
-  const { data: sourceShifts, error: fetchError } = await supabase
-    .from("shifts")
-    .select("shift_type_id, start_time, end_time, max_slots, notes")
-    .eq("shift_date", sourceDate)
-    .eq("year", year);
+  const sourceShifts = await db
+    .select({
+      shiftTypeId: shifts.shiftTypeId,
+      startTime: shifts.startTime,
+      endTime: shifts.endTime,
+      maxSlots: shifts.maxSlots,
+      notes: shifts.notes,
+    })
+    .from(shifts)
+    .where(and(eq(shifts.shiftDate, sourceDate), eq(shifts.year, year), eq(shifts.orgId, orgId)));
 
-  if (fetchError) return { error: fetchError.message };
-
-  if (!sourceShifts || sourceShifts.length === 0) {
+  if (sourceShifts.length === 0) {
     return { error: "No shifts found on source date" };
   }
 
   // Create copies on target date
   const newShifts = sourceShifts.map((s) => ({
-    shift_type_id: s.shift_type_id,
-    shift_date: targetDate,
-    start_time: s.start_time,
-    end_time: s.end_time,
-    max_slots: s.max_slots,
+    shiftTypeId: s.shiftTypeId,
+    shiftDate: targetDate,
+    startTime: s.startTime,
+    endTime: s.endTime,
+    maxSlots: s.maxSlots,
     notes: s.notes,
     year,
+    orgId,
   }));
 
-  const { error: insertError } = await supabase.from("shifts").insert(newShifts);
-
-  if (insertError) return { error: insertError.message };
+  await db.insert(shifts).values(newShifts);
 
   invalidate.adminShifts();
   return { success: true, copiedCount: newShifts.length };
@@ -746,30 +834,30 @@ export async function copyShiftDay(sourceDate: string, targetDate: string) {
  * Per NotebookLM: Publish/Notify button
  */
 export async function publishShiftAssignments() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Get all shifts with confirmed signups and member details
-  const { data: shifts, error } = await supabase
-    .from("shifts")
-    .select(`
-      id,
-      shift_date,
-      start_time,
-      end_time,
-      shift_type:shift_types(name),
-      shift_signups(
-        user_id,
-        status,
-        role,
-        profile:profiles!shift_signups_user_id_fkey(name, email)
-      )
-    `)
-    .eq("year", year);
+  const rows = await db
+    .select({
+      shiftId: shifts.id,
+      shiftDate: shifts.shiftDate,
+      startTime: shifts.startTime,
+      endTime: shifts.endTime,
+      shiftTypeName: shiftTypes.name,
+      signupUserId: shiftSignups.userId,
+      signupStatus: shiftSignups.status,
+      signupRole: shiftSignups.role,
+      profileName: profiles.name,
+      profileEmail: profiles.email,
+    })
+    .from(shifts)
+    .innerJoin(shiftTypes, eq(shiftTypes.id, shifts.shiftTypeId))
+    .innerJoin(shiftSignups, eq(shiftSignups.shiftId, shifts.id))
+    .innerJoin(profiles, eq(profiles.id, shiftSignups.userId))
+    .where(and(eq(shifts.year, year), eq(shifts.orgId, orgId)));
 
-  if (error) return { error: error.message };
-
-  if (!shifts || shifts.length === 0) {
+  if (rows.length === 0) {
     return { error: "No confirmed shift assignments to notify" };
   }
 
@@ -792,32 +880,30 @@ export async function publishShiftAssignments() {
     }
   > = new Map();
 
-  for (const shift of shifts) {
-    for (const signup of shift.shift_signups) {
-      if (signup.status !== "confirmed") continue;
-      if (!signup.profile?.email) continue;
+  for (const row of rows) {
+    if (row.signupStatus !== "confirmed") continue;
+    if (!row.profileEmail) continue;
 
-      const existing = memberShifts.get(signup.user_id);
-      const shiftInfo = {
-        shiftId: shift.id,
-        shiftType: shift.shift_type?.name || "Unknown",
-        shiftDate: format(parseISO(shift.shift_date), "EEEE, MMMM d"),
-        rawDate: shift.shift_date,
-        startTime: shift.start_time?.slice(0, 5) || "09:00",
-        endTime: shift.end_time?.slice(0, 5) || "12:00",
-        role: signup.role || undefined,
-      };
+    const existing = memberShifts.get(row.signupUserId);
+    const shiftInfo = {
+      shiftId: row.shiftId,
+      shiftType: row.shiftTypeName || "Unknown",
+      shiftDate: format(parseISO(row.shiftDate), "EEEE, MMMM d"),
+      rawDate: row.shiftDate,
+      startTime: row.startTime?.slice(0, 5) || "09:00",
+      endTime: row.endTime?.slice(0, 5) || "12:00",
+      role: row.signupRole || undefined,
+    };
 
-      if (existing) {
-        existing.shifts.push(shiftInfo);
-      } else {
-        memberShifts.set(signup.user_id, {
-          email: signup.profile.email,
-          name: signup.profile.name || "Camper",
-          userId: signup.user_id,
-          shifts: [shiftInfo],
-        });
-      }
+    if (existing) {
+      existing.shifts.push(shiftInfo);
+    } else {
+      memberShifts.set(row.signupUserId, {
+        email: row.profileEmail,
+        name: row.profileName || "Camper",
+        userId: row.signupUserId,
+        shifts: [shiftInfo],
+      });
     }
   }
 
@@ -826,7 +912,10 @@ export async function publishShiftAssignments() {
   }
 
   // Shift assignment emails are handled by a third-party service.
-  await supabase.from("shifts").update({ is_published: true }).eq("year", year);
+  await db
+    .update(shifts)
+    .set({ isPublished: true })
+    .where(and(eq(shifts.year, year), eq(shifts.orgId, orgId)));
 
   for (const member of memberShifts.values()) {
     sendPush({
@@ -871,104 +960,105 @@ export interface RosterShelter {
  * Used by the Roster tab for batch shift assignment.
  */
 export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[]; error?: string }> {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  // Fetch members with their shelter assignments and shift signups for the current year
-  // Note: using maybeSingle/etc patterns would be cleaner but for deep relations select syntax is compact
-  const { data: members, error } = await supabase
-    .from("profiles")
-    .select(`
-      id,
-      name,
-      shelter_assignment:shelter_assignments(
-        shelter:shelters!shelter_id(
-          id,
-          name
-        )
+  // Fetch active members
+  const members = await db
+    .select({
+      id: profiles.id,
+      name: profiles.name,
+    })
+    .from(profiles)
+    .where(
+      and(
+        eq(profiles.orgId, orgId),
+        eq(profiles.status, "active"),
+        inArray(profiles.role, ["member", "admin", "super_admin"]),
       ),
-      shift_signups!shift_signups_user_id_fkey(
-        status,
-        shift:shifts!inner(
-          year,
-          shift_type:shift_types(name, quota_category)
-        )
-      )
-    `)
-    .eq("status", "active")
-    .in("role", ["member", "admin", "super_admin"]);
+    );
 
-  if (error) return { error: error.message };
+  const memberIds = members.map((m) => m.id);
+  if (memberIds.length === 0) return { roster: [] };
 
-  // Fetch travel dates from member_camp_years for all members
-  const memberIds = (members || []).map((m) => m.id);
-  const { data: campYears } =
-    memberIds.length > 0
-      ? await supabase
-          .from("member_camp_years")
-          .select("user_id, arrival_date, departure_date")
-          .eq("year", year)
-          .in("user_id", memberIds)
-      : { data: [] };
+  // Fetch shelter assignments for members
+  const shelterAssignmentRows = await db
+    .select({
+      userId: shelterAssignments.userId,
+      shelterId: shelters.id,
+      shelterName: shelters.name,
+    })
+    .from(shelterAssignments)
+    .innerJoin(shelters, eq(shelters.id, shelterAssignments.shelterId))
+    .where(and(eq(shelterAssignments.orgId, orgId), inArray(shelterAssignments.userId, memberIds)));
 
-  const campYearMap = new Map(
-    (campYears || []).map((cy) => [cy.user_id, { arrival_date: cy.arrival_date, departure_date: cy.departure_date }]),
+  const memberShelterMap = new Map(
+    shelterAssignmentRows.map((sa) => [sa.userId, { shelterId: sa.shelterId, shelterName: sa.shelterName }]),
   );
 
-  // Build shelter → member hierarchy
-  const shelterMap = new Map<string | null, { shelterName: string | null; members: RosterMember[] }>();
+  // Fetch confirmed shift signups for this year with shift type info
+  const signupRows = await db
+    .select({
+      userId: shiftSignups.userId,
+      status: shiftSignups.status,
+      shiftYear: shifts.year,
+      shiftTypeName: shiftTypes.name,
+    })
+    .from(shiftSignups)
+    .innerJoin(shifts, eq(shifts.id, shiftSignups.shiftId))
+    .innerJoin(shiftTypes, eq(shiftTypes.id, shifts.shiftTypeId))
+    .where(
+      and(
+        eq(shiftSignups.orgId, orgId),
+        eq(shiftSignups.status, "confirmed"),
+        eq(shifts.year, year),
+        inArray(shiftSignups.userId, memberIds),
+      ),
+    );
 
-  // Helper type for the complex join result
-  type MemberWithRelations = {
-    id: string;
-    name: string | null;
-    shelter_assignment:
-      | {
-          shelter: {
-            id: string;
-            name: string;
-          } | null;
-        }[]
-      | {
-          shelter: {
-            id: string;
-            name: string;
-          } | null;
-        }
-      | null;
-    shift_signups: {
-      status: string;
-      shift: {
-        year: number;
-        shift_type: { name: string; quota_category?: "waffle" | "dinner" | null } | null;
-      } | null;
-    }[];
-  };
+  // Group signups by member
+  const memberSignupsMap = new Map<string, Array<{ shift_type_name: string; status: string }>>();
+  for (const row of signupRows) {
+    const existing = memberSignupsMap.get(row.userId) || [];
+    existing.push({
+      shift_type_name: row.shiftTypeName || "",
+      status: row.status || "confirmed",
+    });
+    memberSignupsMap.set(row.userId, existing);
+  }
 
-  for (const rawMember of members || []) {
-    const member = rawMember as unknown as MemberWithRelations;
+  // Fetch travel dates from member_camp_years for all members
+  const campYears = await db
+    .select({
+      userId: memberCampYears.userId,
+      arrivalDate: memberCampYears.arrivalDate,
+      departureDate: memberCampYears.departureDate,
+    })
+    .from(memberCampYears)
+    .where(
+      and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId), inArray(memberCampYears.userId, memberIds)),
+    );
 
-    // Extract shelter from the first shelter assignment (members typically have one)
-    const assignment = Array.isArray(member.shelter_assignment)
-      ? member.shelter_assignment[0]
-      : member.shelter_assignment;
-    const shelter = assignment?.shelter || null;
+  const campYearMap = new Map(
+    campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
+  );
 
-    const shelterId = shelter?.id ?? null;
-    const shelterName = shelter?.name ?? null;
+  // Build shelter -> member hierarchy
+  const shelterGroupMap = new Map<string | null, { shelterName: string | null; members: RosterMember[] }>();
 
-    // Calculate quota from this year's confirmed signups (quota_category from shift_types when available)
-    const yearSignups = (member.shift_signups || [])
-      .filter((s) => s.status === "confirmed" && s.shift?.year === year)
-      .map((s) => ({
-        shift_type_name: s.shift?.shift_type?.name || "",
-        status: "confirmed",
-        quota_category: s.shift?.shift_type?.quota_category ?? undefined,
-      }));
+  for (const member of members) {
+    const shelterInfo = memberShelterMap.get(member.id);
+    const shelterId = shelterInfo?.shelterId ?? null;
+    const shelterName = shelterInfo?.shelterName ?? null;
+
+    const yearSignups = (memberSignupsMap.get(member.id) || []).map((s) => ({
+      shift_type_name: s.shift_type_name,
+      status: "confirmed",
+    }));
 
     const quota = getMemberShiftQuotaStatus(yearSignups);
-
     const dates = campYearMap.get(member.id);
+
     const rosterMember: RosterMember = {
       id: member.id,
       name: member.name || "Unknown",
@@ -977,17 +1067,16 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
       quota,
     };
 
-    // Insert into shelter map
-    let shelterEntry = shelterMap.get(shelterId);
+    let shelterEntry = shelterGroupMap.get(shelterId);
     if (!shelterEntry) {
       shelterEntry = { shelterName, members: [] };
-      shelterMap.set(shelterId, shelterEntry);
+      shelterGroupMap.set(shelterId, shelterEntry);
     }
     shelterEntry.members.push(rosterMember);
   }
 
   // Convert map to sorted array, named shelters first, null last
-  const roster: RosterShelter[] = [...shelterMap.entries()]
+  const roster: RosterShelter[] = [...shelterGroupMap.entries()]
     .sort((a, b) => {
       if (a[0] === null) return 1;
       if (b[0] === null) return -1;

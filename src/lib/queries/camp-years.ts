@@ -1,5 +1,8 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { and, asc, eq } from "drizzle-orm";
+
 import type { AttendanceResponse as ContractAttendanceResponse } from "@/lib/contracts/attendance";
+import { db } from "@/lib/drizzle";
+import { memberCampYears } from "@/lib/drizzle/schema/schema";
 
 export type AttendanceResponse = ContractAttendanceResponse;
 
@@ -8,21 +11,35 @@ export type AttendanceResponse = ContractAttendanceResponse;
  * Creates the row if it doesn't exist, merges fields if it does.
  */
 export async function upsertCampYear(
-  supabase: SupabaseClient,
   userId: string,
   year: number,
+  orgId: string,
   fields: Record<string, unknown> = {},
 ) {
-  return supabase
-    .from("member_camp_years")
-    .upsert({ user_id: userId, year, ...fields, updated_at: new Date().toISOString() }, { onConflict: "user_id,year" });
+  const values = {
+    userId,
+    year,
+    orgId,
+    ...fields,
+    updatedAt: new Date().toISOString(),
+  };
+
+  return db
+    .insert(memberCampYears)
+    .values(values as typeof memberCampYears.$inferInsert)
+    .onConflictDoUpdate({
+      target: [memberCampYears.userId, memberCampYears.year],
+      set: { ...fields, updatedAt: new Date().toISOString() } as Partial<typeof memberCampYears.$inferInsert>,
+    });
 }
 
 /**
  * Get a member's camp year data for a specific year.
  */
-export async function getCampYear(supabase: SupabaseClient, userId: string, year: number) {
-  return supabase.from("member_camp_years").select("*").eq("user_id", userId).eq("year", year).maybeSingle();
+export async function getCampYear(userId: string, year: number, orgId: string) {
+  return db.query.memberCampYears.findFirst({
+    where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
+  });
 }
 
 /**
@@ -32,9 +49,14 @@ export async function getCampYear(supabase: SupabaseClient, userId: string, year
  * regardless of attendance_response, to preserve historical semantics
  * where years_attended was a simple list of years the member camped.
  */
-export async function getYearsAttended(supabase: SupabaseClient, userId: string) {
-  const { data } = await supabase.from("member_camp_years").select("year").eq("user_id", userId).order("year");
-  return data?.map((r: { year: number }) => r.year) ?? [];
+export async function getYearsAttended(userId: string, orgId: string) {
+  const rows = await db.query.memberCampYears.findMany({
+    columns: { year: true },
+    where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.orgId, orgId)),
+    orderBy: [asc(memberCampYears.year)],
+  });
+
+  return rows.map((r) => r.year);
 }
 
 /**
@@ -42,14 +64,10 @@ export async function getYearsAttended(supabase: SupabaseClient, userId: string)
  *
  * A member is considered "attending" only when attendance_response === "attending".
  */
-export async function isAttending(supabase: SupabaseClient, userId: string, year: number) {
-  const { data } = await supabase
-    .from("member_camp_years")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("year", year)
-    .maybeSingle();
+export async function isAttending(userId: string, year: number, orgId: string) {
+  const row = await db.query.memberCampYears.findFirst({
+    where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
+  });
 
-  const row = data as { attendance_response?: AttendanceResponse | null } | null;
-  return row?.attendance_response === "attending";
+  return row?.attendanceResponse === "attending";
 }

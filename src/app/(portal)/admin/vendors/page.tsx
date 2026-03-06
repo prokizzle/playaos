@@ -2,8 +2,12 @@ import { Suspense } from "react";
 
 import { redirect } from "next/navigation";
 
+import { and, asc, eq, inArray } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { campYears, vendorPayments, vendorQuotes, vendors } from "@/lib/drizzle/schema/schema";
 
 import { createVendor } from "./actions";
 import type { VendorTableRow } from "./types";
@@ -31,42 +35,67 @@ export default async function AdminVendorsPage({
   const currentYear = params.year ? Number.parseInt(params.year, 10) : new Date().getFullYear();
   const typeFilter = params.type ?? "all";
 
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   // Fetch camp years for the filter dropdown
-  const { data: campYears } = await supabase.from("camp_years").select("year").order("year", { ascending: false });
+  const campYearsRows = await db
+    .select({ year: campYears.year })
+    .from(campYears)
+    .where(eq(campYears.orgId, orgId))
+    .orderBy(asc(campYears.year));
 
-  const years = campYears?.map((cy) => cy.year) ?? [currentYear];
-  // Ensure current year is in the list
+  const years = campYearsRows.map((cy) => cy.year);
   if (!years.includes(currentYear)) {
     years.unshift(currentYear);
   }
 
-  // Fetch vendors with quotes and payments for the selected year
-  const { data: vendors } = await supabase
-    .from("vendors")
-    .select(`
-      id,
-      name,
-      vendor_type,
-      service_type,
-      vendor_quotes(quote_amount),
-      vendor_payments(id, amount, status)
-    `)
-    .eq("year", currentYear)
-    .order("name");
+  // Fetch vendors for the selected year using db.select to avoid TypeScript recursion
+  const vendorBaseRows = await db
+    .select({
+      id: vendors.id,
+      name: vendors.name,
+      vendorType: vendors.vendorType,
+      serviceType: vendors.serviceType,
+    })
+    .from(vendors)
+    .where(and(eq(vendors.year, currentYear), eq(vendors.orgId, orgId)))
+    .orderBy(asc(vendors.name));
+
+  const vendorIds = vendorBaseRows.map((v) => v.id);
+
+  // Fetch quotes and payments separately
+  const [quoteRows, paymentRows] =
+    vendorIds.length > 0
+      ? await Promise.all([
+          db
+            .select({ vendorId: vendorQuotes.vendorId, quoteAmount: vendorQuotes.quoteAmount })
+            .from(vendorQuotes)
+            .where(and(inArray(vendorQuotes.vendorId, vendorIds), eq(vendorQuotes.year, currentYear))),
+          db
+            .select({ vendorId: vendorPayments.vendorId, id: vendorPayments.id, amount: vendorPayments.amount, status: vendorPayments.status })
+            .from(vendorPayments)
+            .where(inArray(vendorPayments.vendorId, vendorIds)),
+        ])
+      : [[], []];
+
+  const quoteByVendor = new Map(quoteRows.map((q) => [q.vendorId, q.quoteAmount]));
+  const paymentsByVendor = new Map<string, Array<{ id: string; amount: string; status: string }>>();
+  for (const p of paymentRows) {
+    const list = paymentsByVendor.get(p.vendorId) ?? [];
+    list.push({ id: p.id, amount: p.amount, status: p.status });
+    paymentsByVendor.set(p.vendorId, list);
+  }
 
   // Transform into VendorTableRow[], computing aggregates server-side
-  let rows: VendorTableRow[] = (vendors ?? []).map((v) => {
-    const payments = v.vendor_payments ?? [];
+  let rows: VendorTableRow[] = vendorBaseRows.map((v) => {
+    const payments = paymentsByVendor.get(v.id) ?? [];
     const totalPaid = payments.filter((p) => p.status === "paid").reduce((sum, p) => sum + Number(p.amount), 0);
     const totalAll = payments.reduce((sum, p) => sum + Number(p.amount), 0);
     const totalDue = totalAll - totalPaid;
     const hasOverdue = payments.some((p) => p.status === "overdue");
 
-    // vendor_quotes is an array (left join); take first match for this year
-    const quotes = v.vendor_quotes as { quote_amount: number | null }[] | null;
-    const quoteAmount = quotes?.[0]?.quote_amount ?? null;
+    const rawQuote = quoteByVendor.get(v.id);
+    const quoteAmount = rawQuote != null ? Number(rawQuote) : null;
 
     const base = quoteAmount ?? totalAll;
     const percentPaid = base > 0 ? Math.round((totalPaid / base) * 100) : 0;
@@ -74,8 +103,8 @@ export default async function AdminVendorsPage({
     return {
       id: v.id,
       name: v.name,
-      vendor_type: v.vendor_type,
-      service_type: v.service_type,
+      vendor_type: v.vendorType,
+      service_type: v.serviceType,
       quote_amount: quoteAmount,
       total_paid: totalPaid,
       total_due: totalDue,

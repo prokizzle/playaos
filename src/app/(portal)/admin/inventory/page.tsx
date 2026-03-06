@@ -2,11 +2,15 @@ import Link from "next/link";
 
 import { Sparkles } from "lucide-react";
 
+import { and, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { requireUUID } from "@/lib/contracts";
+import { db } from "@/lib/drizzle";
+import { inventoryItems, inventoryShoppingList } from "@/lib/drizzle/schema/schema";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 import {
   CATEGORIES,
@@ -24,28 +28,27 @@ import { InventoryTableRow } from "./inventory-table-row";
 async function createItem(formData: FormData): Promise<{ error?: string }> {
   "use server";
   await requireAuth();
-  const supabase = await createServiceClient();
-  const year = new Date().getFullYear();
+  const { orgId } = await requireOrgContext();
 
   const category = requireCategory(formData.get("category"));
   const location = requireLocation(formData.get("location"));
 
-  const { error } = await supabase.from("inventory_items").insert({
-    name: formData.get("name") as string,
-    description: (formData.get("description") as string) || null,
-    category,
-    quantity_on_hand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
-    quantity_needed: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
-    location,
-    unit_cost: formData.get("unitCost") ? parseFloat(formData.get("unitCost") as string) : null,
-    purchase_url: (formData.get("purchaseUrl") as string) || null,
-    notes: (formData.get("notes") as string) || null,
-    year,
-  });
-
-  if (error) {
+  try {
+    await db.insert(inventoryItems).values({
+      name: formData.get("name") as string,
+      description: (formData.get("description") as string) || null,
+      category,
+      quantityOnHand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
+      quantityNeeded: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
+      location,
+      unitCost: formData.get("unitCost") ? (Number.parseFloat(formData.get("unitCost") as string)).toString() : null,
+      purchaseUrl: (formData.get("purchaseUrl") as string) || null,
+      notes: (formData.get("notes") as string) || null,
+      orgId,
+    });
+  } catch (error) {
     logError(error, { action: "createInventoryItem" });
-    return { error: error.message };
+    return { error: (error as Error).message };
   }
 
   invalidate.adminInventory();
@@ -55,7 +58,7 @@ async function createItem(formData: FormData): Promise<{ error?: string }> {
 async function updateItem(formData: FormData) {
   "use server";
   await requireAuth();
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const itemId = formData.get("itemId") as string;
   requireUUID(itemId, "itemId");
   const name = (formData.get("name") as string)?.trim();
@@ -66,34 +69,41 @@ async function updateItem(formData: FormData) {
   const category = categoryValue ? requireCategory(categoryValue) : undefined;
   const location = requireLocation(formData.get("location"));
 
-  const { error } = await supabase
-    .from("inventory_items")
-    .update({
-      name,
-      description: (formData.get("description") as string) || null,
-      category,
-      location,
-      quantity_on_hand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
-      quantity_needed: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
-      unit_cost: formData.get("unitCost") ? parseFloat(formData.get("unitCost") as string) : null,
-      purchase_url: (formData.get("purchaseUrl") as string) || null,
-      notes: (formData.get("notes") as string) || null,
-    })
-    .eq("id", itemId);
+  try {
+    await db
+      .update(inventoryItems)
+      .set({
+        name,
+        description: (formData.get("description") as string) || null,
+        ...(category !== undefined ? { category } : {}),
+        location,
+        quantityOnHand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
+        quantityNeeded: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
+        unitCost: formData.get("unitCost") ? (Number.parseFloat(formData.get("unitCost") as string)).toString() : null,
+        purchaseUrl: (formData.get("purchaseUrl") as string) || null,
+        notes: (formData.get("notes") as string) || null,
+      })
+      .where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
+  } catch (error) {
+    logError(error, { action: "updateInventoryItem", extra: { itemId } });
+  }
 
-  if (error) logError(error, { action: "updateInventoryItem", extra: { itemId } });
   invalidate.adminInventory();
 }
 
 async function deleteItem(formData: FormData) {
   "use server";
   await requireAuth();
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const itemId = formData.get("itemId") as string;
   requireUUID(itemId, "itemId");
 
-  const { error } = await supabase.from("inventory_items").delete().eq("id", itemId);
-  if (error) logError(error, { action: "deleteInventoryItem" });
+  try {
+    await db.delete(inventoryItems).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
+  } catch (error) {
+    logError(error, { action: "deleteInventoryItem" });
+  }
+
   invalidate.adminInventory();
 }
 
@@ -101,30 +111,33 @@ export default async function AdminInventoryPage(props: {
   searchParams: Promise<{ category?: string; location?: string; view?: string }>;
 }) {
   const searchParams = await props.searchParams;
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   // Build query with filters - no year filter (inventory is year-agnostic)
-  let query = supabase.from("inventory_items").select("*").order("category").order("name");
+  const conditions = [eq(inventoryItems.orgId, orgId)];
 
   if (searchParams.category && searchParams.category !== "all") {
-    query = query.eq("category", searchParams.category as Category);
+    conditions.push(eq(inventoryItems.category, searchParams.category as Category));
   }
 
   if (searchParams.location && searchParams.location !== "all") {
-    query = query.eq("location", searchParams.location as Location);
+    conditions.push(eq(inventoryItems.location, searchParams.location as Location));
   }
 
   const isShoppingView = searchParams.view === "shopping";
 
-  const [{ data: items }, shoppingResult] = await Promise.all([
-    query,
-    isShoppingView ? supabase.from("inventory_shopping_list").select("*") : Promise.resolve({ data: null }),
+  const [items, shoppingList] = await Promise.all([
+    db
+      .select()
+      .from(inventoryItems)
+      .where(and(...conditions))
+      .orderBy(inventoryItems.category, inventoryItems.name),
+    isShoppingView ? db.select().from(inventoryShoppingList) : Promise.resolve(null),
   ]);
-  const shoppingList = shoppingResult.data;
 
-  const totalItems = items?.reduce((sum, i) => sum + i.quantity_on_hand, 0) ?? 0;
-  const needPurchase = items?.filter((i) => (i.quantity_needed ?? 0) > i.quantity_on_hand).length ?? 0;
-  const shoppingTotal = shoppingList?.reduce((sum, i) => sum + (i.estimated_cost ?? 0), 0) ?? 0;
+  const totalItems = items.reduce((sum, i) => sum + i.quantityOnHand, 0);
+  const needPurchase = items.filter((i) => (i.quantityNeeded ?? 0) > i.quantityOnHand).length;
+  const shoppingTotal = shoppingList?.reduce((sum, i) => sum + Number(i.estimatedCost ?? 0), 0) ?? 0;
 
   return (
     <div className="space-y-6">
@@ -154,7 +167,7 @@ export default async function AdminInventoryPage(props: {
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="card border bg-base-100">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">{items?.length ?? 0}</div>
+            <div className="font-bold text-2xl">{items.length}</div>
             <div className="text-base-content/60 text-sm">Item Types</div>
           </div>
         </div>
@@ -276,14 +289,14 @@ export default async function AdminInventoryPage(props: {
                     <td>
                       <span className="badge badge-outline">{categoryLabels[item.category as Category]}</span>
                     </td>
-                    <td className="text-right font-mono">{item.quantity_on_hand}</td>
-                    <td className="text-right font-mono">{item.quantity_needed}</td>
-                    <td className="text-right font-bold font-mono text-warning">{item.quantity_to_buy}</td>
-                    <td className="text-right font-mono">${(item.estimated_cost ?? 0).toLocaleString()}</td>
+                    <td className="text-right font-mono">{item.quantityOnHand}</td>
+                    <td className="text-right font-mono">{item.quantityNeeded}</td>
+                    <td className="text-right font-bold font-mono text-warning">{item.quantityToBuy}</td>
+                    <td className="text-right font-mono">${Number(item.estimatedCost ?? 0).toLocaleString()}</td>
                     <td>
-                      {item.purchase_url && (
+                      {item.purchaseUrl && (
                         <a
-                          href={item.purchase_url}
+                          href={item.purchaseUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="link link-primary text-sm"
@@ -316,7 +329,7 @@ export default async function AdminInventoryPage(props: {
                 </tr>
               </thead>
               <tbody>
-                {items?.map((item) => (
+                {items.map((item) => (
                   <InventoryTableRow
                     key={item.id}
                     item={item}
@@ -328,7 +341,7 @@ export default async function AdminInventoryPage(props: {
                     deleteAction={deleteItem}
                   />
                 ))}
-                {(!items || items.length === 0) && (
+                {items.length === 0 && (
                   <tr>
                     <td colSpan={6} className="py-8 text-center text-base-content/60">
                       No inventory items yet

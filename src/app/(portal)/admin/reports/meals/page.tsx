@@ -1,7 +1,8 @@
 import { ChefHat, Moon, Sun, Sunrise } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { dailyHeadcount } from "@/lib/drizzle/schema/schema";
 
 export const metadata: Metadata = {
   title: "Daily Meals Headcount | Reports",
@@ -65,10 +66,8 @@ const mealIcons: Record<MealType, React.ReactNode> = {
 };
 
 export default async function MealsReportPage() {
-  const supabase = createServiceClient();
-
   // Fetch daily headcount
-  const { data: headcounts } = await supabase.from("daily_headcount").select("*").order("date_value");
+  const headcounts = await db.select().from(dailyHeadcount).orderBy(dailyHeadcount.dateValue);
 
   // Group by phase
   const phaseData: Record<Phase, typeof headcounts> = {
@@ -77,9 +76,9 @@ export default async function MealsReportPage() {
     strike: [],
   };
 
-  for (const day of headcounts ?? []) {
-    if (!day.date_value) continue;
-    const phase = getPhase(day.date_value);
+  for (const day of headcounts) {
+    if (!day.dateValue) continue;
+    const phase = getPhase(day.dateValue);
     if (phase) {
       phaseData[phase]?.push(day);
     }
@@ -96,7 +95,7 @@ export default async function MealsReportPage() {
     const config = PHASES[phase];
     for (const day of days ?? []) {
       for (const meal of config.meals) {
-        phaseTotals[phase][meal] += day.total_present ?? 0;
+        phaseTotals[phase][meal] += day.totalPresent ?? 0;
       }
     }
   }
@@ -188,16 +187,16 @@ export default async function MealsReportPage() {
               </thead>
               <tbody>
                 {phaseData[phase]
-                  ?.filter((d) => d.date_value)
+                  ?.filter((d) => d.dateValue)
                   .map((day) => (
-                    <tr key={day.date_value}>
-                      <td className="font-medium">{formatDate(day.date_value ?? "")}</td>
-                      <td className="text-base-content/60">{getDayOfWeek(day.date_value ?? "")}</td>
-                      <td className="text-center font-mono text-lg">{day.total_present ?? 0}</td>
+                    <tr key={day.dateValue}>
+                      <td className="font-medium">{formatDate(day.dateValue ?? "")}</td>
+                      <td className="text-base-content/60">{getDayOfWeek(day.dateValue ?? "")}</td>
+                      <td className="text-center font-mono text-lg">{day.totalPresent ?? 0}</td>
                       {config.meals.includes("lunch" as never) && (
-                        <td className="text-center font-mono text-lg">{day.total_present ?? 0}</td>
+                        <td className="text-center font-mono text-lg">{day.totalPresent ?? 0}</td>
                       )}
-                      <td className="text-center font-mono text-lg">{day.total_present ?? 0}</td>
+                      <td className="text-center font-mono text-lg">{day.totalPresent ?? 0}</td>
                       <td className="text-center">
                         <div className="flex flex-wrap justify-center gap-1">
                           {(day.vegans ?? 0) > 0 && (
@@ -206,8 +205,8 @@ export default async function MealsReportPage() {
                           {(day.vegetarians ?? 0) > 0 && (
                             <span className="badge badge-sm badge-info">{day.vegetarians} veg</span>
                           )}
-                          {(day.gluten_free ?? 0) > 0 && (
-                            <span className="badge badge-sm badge-warning">{day.gluten_free} GF</span>
+                          {(day.glutenFree ?? 0) > 0 && (
+                            <span className="badge badge-sm badge-warning">{day.glutenFree} GF</span>
                           )}
                         </div>
                       </td>

@@ -1,9 +1,13 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { assertApplicationProfileSync } from "@/lib/contracts";
+import { db } from "@/lib/drizzle";
+import { applicationAuditLogs, applications, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { upsertCampYear } from "@/lib/queries/camp-years";
 
@@ -18,88 +22,118 @@ const actionSchema = z.object({
  * Returns detailed application info for admin review.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
-    // Verify user is admin
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    // Verify user is admin (user is already a profile row)
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
     const { id } = await params;
+    const orgId = user.orgId;
 
-    const { data: application, error: appError } = await supabase
-      .from("applications")
-      .select(
-        `
-        *,
-        user:profiles!applications_user_id_fkey(id, name, email, phone, profile_photo_path),
-        referrer:profiles!applications_referred_by_user_id_fkey(id, name),
-        interviewer:profiles!applications_assigned_interviewer_id_fkey(id, name)
-      `,
-      )
-      .eq("id", id)
-      .single();
+    // Use aliases for the three different profile joins to avoid the `with:` recursion issue
+    const applicantProfile = alias(profiles, "applicant_profile");
+    const referrerProfile = alias(profiles, "referrer_profile");
+    const interviewerProfile = alias(profiles, "interviewer_profile");
 
-    if (appError || !application) {
+    const rows = await db
+      .select({
+        id: applications.id,
+        status: applications.status,
+        submittedAt: applications.submittedAt,
+        year: applications.year,
+        howHeard: applications.howHeard,
+        burningManBefore: applications.burningManBefore,
+        shelterType: applications.shelterType,
+        shelterMates: applications.shelterMates,
+        ticketStatus: applications.ticketStatus,
+        buildAvailable: applications.buildAvailable,
+        buildArrival: applications.buildArrival,
+        buildSkills: applications.buildSkills,
+        strikeAvailable: applications.strikeAvailable,
+        strikeDeparture: applications.strikeDeparture,
+        strikeHelp: applications.strikeHelp,
+        whyJoin: applications.whyJoin,
+        agreesToPrinciples: applications.agreesToPrinciples,
+        interviewScheduledAt: applications.interviewScheduledAt,
+        interviewedAt: applications.interviewedAt,
+        interviewerNotes: applications.interviewerNotes,
+        interviewRedFlags: applications.interviewRedFlags,
+        decision: applications.decision,
+        rejectionReason: applications.rejectionReason,
+        decisionMadeAt: applications.decisionMadeAt,
+        assignedInterviewerId: applications.assignedInterviewerId,
+        userId: applications.userId,
+        referredByUserId: applications.referredByUserId,
+        applicantId: applicantProfile.id,
+        applicantName: applicantProfile.name,
+        applicantEmail: applicantProfile.email,
+        applicantPhone: applicantProfile.phone,
+        applicantProfilePhotoPath: applicantProfile.profilePhotoPath,
+        referrerId: referrerProfile.id,
+        referrerName: referrerProfile.name,
+        interviewerPersonId: interviewerProfile.id,
+        interviewerPersonName: interviewerProfile.name,
+      })
+      .from(applications)
+      .leftJoin(applicantProfile, eq(applications.userId, applicantProfile.id))
+      .leftJoin(referrerProfile, eq(applications.referredByUserId, referrerProfile.id))
+      .leftJoin(interviewerProfile, eq(applications.assignedInterviewerId, interviewerProfile.id))
+      .where(and(eq(applications.id, id), eq(applications.orgId, orgId)));
+
+    const application = rows[0];
+
+    if (!application) {
       return apiError("Application not found", 404);
     }
-
-    const appUser = application.user as {
-      id: string;
-      name?: string;
-      email?: string;
-      phone?: string;
-      profile_photo_path?: string;
-    } | null;
-    const referrer = application.referrer as { id: string; name?: string } | null;
-    const interviewer = application.interviewer as { id: string; name?: string } | null;
 
     return apiSuccess({
       id: application.id,
       status: application.status,
-      submittedAt: application.submitted_at,
+      submittedAt: application.submittedAt,
       year: application.year,
       // Applicant info
       applicant: {
-        id: appUser?.id,
-        name: appUser?.name,
-        email: appUser?.email,
-        phone: appUser?.phone,
-        profilePhotoUrl: appUser?.profile_photo_path,
+        id: application.applicantId,
+        name: application.applicantName,
+        email: application.applicantEmail,
+        phone: application.applicantPhone,
+        profilePhotoUrl: application.applicantProfilePhotoPath,
       },
       // Application details
-      howHeard: application.how_heard,
-      burningManBefore: application.burning_man_before,
-      shelterType: application.shelter_type,
-      shelterMates: application.shelter_mates,
-      ticketStatus: application.ticket_status,
-      buildAvailable: application.build_available,
-      buildArrival: application.build_arrival,
-      buildSkills: application.build_skills,
-      strikeAvailable: application.strike_available,
-      strikeDeparture: application.strike_departure,
-      strikeHelp: application.strike_help,
-      aboutYourself: application.why_join,
-      agreesToPrinciples: application.agrees_to_principles,
+      howHeard: application.howHeard,
+      burningManBefore: application.burningManBefore,
+      shelterType: application.shelterType,
+      shelterMates: application.shelterMates,
+      ticketStatus: application.ticketStatus,
+      buildAvailable: application.buildAvailable,
+      buildArrival: application.buildArrival,
+      buildSkills: application.buildSkills,
+      strikeAvailable: application.strikeAvailable,
+      strikeDeparture: application.strikeDeparture,
+      strikeHelp: application.strikeHelp,
+      aboutYourself: application.whyJoin,
+      agreesToPrinciples: application.agreesToPrinciples,
       // Interview info
-      interviewScheduledAt: application.interview_scheduled_at,
-      interviewedAt: application.interviewed_at,
-      interviewer: interviewer ? { id: interviewer.id, name: interviewer.name } : null,
-      interviewerNotes: application.interviewer_notes,
-      redFlags: application.interview_red_flags,
+      interviewScheduledAt: application.interviewScheduledAt,
+      interviewedAt: application.interviewedAt,
+      interviewer: application.interviewerPersonId
+        ? { id: application.interviewerPersonId, name: application.interviewerPersonName }
+        : null,
+      interviewerNotes: application.interviewerNotes,
+      redFlags: application.interviewRedFlags,
       // Decision info
       decision: application.decision,
-      rejectionReason: application.rejection_reason,
-      decisionMadeAt: application.decision_made_at,
+      rejectionReason: application.rejectionReason,
+      decisionMadeAt: application.decisionMadeAt,
       // Referral
-      referredBy: referrer ? { id: referrer.id, name: referrer.name } : null,
+      referredBy: application.referrerId ? { id: application.referrerId, name: application.referrerName } : null,
     });
   } catch (error) {
     logError(error, { action: "admin/applications/[id]" });
@@ -112,21 +146,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
  * Perform an action on an application (approve, reject, etc.)
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
     // Verify user is admin
-    const { data: adminProfile } = await supabase.from("profiles").select("role, name").eq("id", user.id).single();
-
-    if (!adminProfile || !["admin", "super_admin"].includes(adminProfile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
     const { id } = await params;
+    const orgId = user.orgId;
     const body = await request.json();
     const validated = actionSchema.safeParse(body);
 
@@ -137,27 +170,26 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { action, note, rejectionReason } = validated.data;
 
     // Get current application
-    const { data: application, error: appError } = await supabase
-      .from("applications")
-      .select("id, status, user_id, interviewer_notes")
-      .eq("id", id)
-      .single();
+    const application = await db.query.applications.findFirst({
+      columns: { id: true, status: true, userId: true, interviewerNotes: true },
+      where: and(eq(applications.id, id), eq(applications.orgId, orgId)),
+    });
 
-    if (appError || !application) {
+    if (!application) {
       return apiError("Application not found", 404);
     }
 
     const now = new Date().toISOString();
-    let updateData: Record<string, unknown> = {};
-    let profileUpdate: Record<string, unknown> = {};
+    let updateData: Partial<typeof applications.$inferInsert> = {};
+    let profileUpdate: Partial<typeof profiles.$inferInsert> = {};
 
     switch (action) {
       case "approve":
         updateData = {
           status: "approved",
           decision: "approved",
-          decision_made_at: now,
-          decision_made_by_user_id: user.id,
+          decisionMadeAt: now,
+          decisionMadeByUserId: user.id,
         };
         profileUpdate = { status: "approved", role: "member" };
         break;
@@ -169,9 +201,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         updateData = {
           status: "rejected",
           decision: "rejected",
-          rejection_reason: rejectionReason,
-          decision_made_at: now,
-          decision_made_by_user_id: user.id,
+          rejectionReason: rejectionReason,
+          decisionMadeAt: now,
+          decisionMadeByUserId: user.id,
         };
         profileUpdate = { status: "rejected" };
         break;
@@ -180,8 +212,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         updateData = {
           status: "waitlisted",
           decision: "waitlisted",
-          decision_made_at: now,
-          decision_made_by_user_id: user.id,
+          decisionMadeAt: now,
+          decisionMadeByUserId: user.id,
         };
         profileUpdate = { status: "waitlisted" };
         break;
@@ -189,7 +221,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       case "send_interview_invite":
         updateData = {
           status: "invite_sent",
-          assigned_interviewer_id: user.id,
+          assignedInterviewerId: user.id,
         };
         profileUpdate = { status: "invite_sent" };
         break;
@@ -197,7 +229,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       case "mark_interviewed":
         updateData = {
           status: "interviewed",
-          interviewed_at: now,
+          interviewedAt: now,
         };
         profileUpdate = { status: "interviewed" };
         break;
@@ -206,13 +238,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         if (!note) {
           return apiError("Note is required", 400);
         }
-        const existingNotes = (application.interviewer_notes as Array<{ note: string; by: string; at: string }>) || [];
+        const existingNotes = (application.interviewerNotes as Array<{ note: string; by: string; at: string }>) || [];
         updateData = {
-          interviewer_notes: [
+          interviewerNotes: [
             ...existingNotes,
             {
               note,
-              by: adminProfile.name || user.id,
+              by: user.name || user.id,
               at: now,
             },
           ],
@@ -222,34 +254,28 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     // Update application
-    const { error: updateError } = await supabase.from("applications").update(updateData).eq("id", id);
-
-    if (updateError) {
-      throw updateError;
-    }
+    await db.update(applications).set(updateData).where(eq(applications.id, id));
 
     // Update profile if needed
     if (Object.keys(profileUpdate).length > 0) {
-      const { error: profileError } = await supabase
-        .from("profiles")
-        .update(profileUpdate)
-        .eq("id", application.user_id);
-
-      if (profileError) {
+      try {
+        await db.update(profiles).set(profileUpdate).where(eq(profiles.id, application.userId));
+      } catch (profileError) {
         logError(profileError, {
           action: "admin/applications.profileUpdate",
-          extra: { applicationId: id, userId: application.user_id },
+          extra: { applicationId: id, userId: application.userId },
         });
       }
 
       // On approval, create a member_camp_years row for the current year
       if (action === "approve") {
         const currentYear = new Date().getFullYear();
-        const { error: campYearError } = await upsertCampYear(supabase, application.user_id, currentYear);
-        if (campYearError) {
+        try {
+          await upsertCampYear(application.userId, currentYear, orgId);
+        } catch (campYearError) {
           logError(campYearError, {
             action: "admin/applications.createCampYear",
-            extra: { applicationId: id, userId: application.user_id, year: currentYear },
+            extra: { applicationId: id, userId: application.userId, year: currentYear },
           });
         }
       }
@@ -257,17 +283,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       // Postcondition: application and profile statuses are in sync
       const appStatus = updateData.status as string;
       const profileStatus = (profileUpdate as { status?: string }).status;
-      if (!profileError && appStatus && profileStatus) {
+      if (appStatus && profileStatus) {
         assertApplicationProfileSync(appStatus, profileStatus);
       }
     }
 
     // Log audit entry
-    await supabase.from("application_audit_logs").insert({
-      application_id: id,
-      actor_user_id: user.id,
+    await db.insert(applicationAuditLogs).values({
+      applicationId: id,
+      actorUserId: user.id,
       action,
       details: { note, rejectionReason },
+      orgId,
     });
 
     return apiSuccess({ success: true, action });

@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { and, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { vendorPayments, vendorQuotes, vendors } from "@/lib/drizzle/schema/schema";
 
 import {
   createPayment,
@@ -57,59 +60,73 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
   }
 
   const { id } = await props.params;
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
-  const { data: vendor, error } = await supabase
-    .from("vendors")
-    .select(`
-      id,
-      name,
-      contact_name,
-      contact_email,
-      contact_phone,
-      service_type,
-      contract_url,
-      notes,
-      year,
-      vendor_type,
-      website,
-      on_playa_address,
-      vendor_quotes(*),
-      vendor_payments(
-        id,
-        amount,
-        description,
-        due_date,
-        paid_date,
-        status
-      )
-    `)
-    .eq("id", id)
-    .single();
+  // Fetch vendor base info using db.select to avoid TypeScript recursion
+  const vendorRows = await db
+    .select()
+    .from(vendors)
+    .where(and(eq(vendors.id, id), eq(vendors.orgId, orgId)))
+    .limit(1);
 
-  if (error || !vendor) {
+  const vendor = vendorRows[0] ?? null;
+
+  if (!vendor) {
     notFound();
   }
 
-  // Find quote for the vendor's year
-  const quotes = vendor.vendor_quotes as
-    | {
-        id: string;
-        quote_amount: number | null;
-        prior_year_amount: number | null;
-        deadline: string | null;
-        estimate_received: boolean;
-        email_sent_at: string | null;
-        notes: string | null;
-      }[]
-    | null;
-  const quote = quotes?.[0] ?? null;
+  // Fetch quotes and payments separately
+  const [quoteRows, paymentRows] = await Promise.all([
+    db
+      .select({
+        id: vendorQuotes.id,
+        quoteAmount: vendorQuotes.quoteAmount,
+        priorYearAmount: vendorQuotes.priorYearAmount,
+        deadline: vendorQuotes.deadline,
+        estimateReceived: vendorQuotes.estimateReceived,
+        emailSentAt: vendorQuotes.emailSentAt,
+        notes: vendorQuotes.notes,
+      })
+      .from(vendorQuotes)
+      .where(and(eq(vendorQuotes.vendorId, id), eq(vendorQuotes.year, vendor.year ?? currentYear))),
+    db
+      .select({
+        id: vendorPayments.id,
+        amount: vendorPayments.amount,
+        description: vendorPayments.description,
+        dueDate: vendorPayments.dueDate,
+        paidDate: vendorPayments.paidDate,
+        status: vendorPayments.status,
+      })
+      .from(vendorPayments)
+      .where(eq(vendorPayments.vendorId, id)),
+  ]);
+
+  const quoteRaw = quoteRows[0] ?? null;
+  const quote = quoteRaw
+    ? {
+        id: quoteRaw.id,
+        quote_amount: quoteRaw.quoteAmount ? Number(quoteRaw.quoteAmount) : null,
+        prior_year_amount: quoteRaw.priorYearAmount ? Number(quoteRaw.priorYearAmount) : null,
+        deadline: quoteRaw.deadline,
+        estimate_received: quoteRaw.estimateReceived ?? false,
+        email_sent_at: quoteRaw.emailSentAt,
+        notes: quoteRaw.notes,
+      }
+    : null;
 
   // Calculate payment stats
-  const payments = vendor.vendor_payments ?? [];
-  const totalPaid = payments.filter((p) => p.status === "paid").reduce((sum, p) => sum + Number(p.amount), 0);
-  const totalAll = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+  const payments = paymentRows.map((p) => ({
+    id: p.id,
+    amount: Number(p.amount),
+    description: p.description,
+    due_date: p.dueDate,
+    paid_date: p.paidDate,
+    status: p.status,
+  }));
+  const totalPaid = payments.filter((p) => p.status === "paid").reduce((sum, p) => sum + p.amount, 0);
+  const totalAll = payments.reduce((sum, p) => sum + p.amount, 0);
   const totalDue = totalAll - totalPaid;
 
   return (
@@ -162,15 +179,15 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
         vendor={{
           id: vendor.id,
           name: vendor.name,
-          contact_name: vendor.contact_name,
-          contact_email: vendor.contact_email,
-          contact_phone: vendor.contact_phone,
-          service_type: vendor.service_type,
-          contract_url: vendor.contract_url,
+          contact_name: vendor.contactName,
+          contact_email: vendor.contactEmail,
+          contact_phone: vendor.contactPhone,
+          service_type: vendor.serviceType,
+          contract_url: vendor.contractUrl,
           notes: vendor.notes,
-          vendor_type: vendor.vendor_type,
+          vendor_type: vendor.vendorType,
           website: vendor.website,
-          on_playa_address: vendor.on_playa_address,
+          on_playa_address: vendor.onPlayaAddress,
         }}
         serviceTypes={SERVICE_TYPES}
         serviceTypeLabels={serviceTypeLabels}

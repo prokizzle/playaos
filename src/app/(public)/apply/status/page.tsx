@@ -1,6 +1,11 @@
+import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
+import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { applications, profiles } from "@/lib/drizzle/schema/schema";
+import { requireAuth } from "@/lib/errors/helpers";
 import {
   APPLY_STATUS_BLOCK_NAMES,
   APPLY_STATUS_DEFAULTS,
@@ -8,7 +13,6 @@ import {
   applyStatusBlokText as blokText,
   getApplyStatusStory,
 } from "@/lib/sanity/apply";
-import { createClient } from "@/lib/supabase/server";
 
 const D = APPLY_STATUS_DEFAULTS.content;
 
@@ -48,27 +52,31 @@ export default async function ApplicationStatusPage({
   const params = await searchParams;
   const isDraft = params.draft === "true";
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  let user: { id: string; email: string | null };
+  try {
+    user = await requireAuth();
+  } catch {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase.from("profiles").select("id, name, status").eq("id", user.id).single();
+  const orgId = await getDefaultOrgId();
+
+  const profile = await db.query.profiles.findFirst({
+    columns: { id: true, name: true, status: true },
+    where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+  });
 
   if (!profile) {
     redirect("/apply");
   }
 
-  const { data: application } = await supabase
-    .from("applications")
-    .select("*")
-    .eq("user_id", profile.id)
-    .eq("year", new Date().getFullYear())
-    .single();
+  const application = await db.query.applications.findFirst({
+    where: and(
+      eq(applications.userId, profile.id),
+      eq(applications.year, new Date().getFullYear()),
+      eq(applications.orgId, orgId),
+    ),
+  });
 
   if (!application) {
     redirect("/apply");
@@ -105,11 +113,11 @@ export default async function ApplicationStatusPage({
           </div>
 
           {/* Interview scheduled info */}
-          {application.interview_scheduled_at && (
+          {application.interviewScheduledAt && (
             <div className="rounded-lg border border-base-300 bg-gray-50 p-4 text-center">
               <p className="text-base-content/60 text-sm">{interviewLabel}</p>
               <p className="font-semibold text-base-content text-lg">
-                {formatDate(application.interview_scheduled_at)}
+                {formatDate(application.interviewScheduledAt)}
               </p>
             </div>
           )}
@@ -121,7 +129,7 @@ export default async function ApplicationStatusPage({
               <div className="flex justify-between">
                 <dt className="text-base-content/60">{appliedLabel}</dt>
                 <dd className="text-base-content">
-                  {application.created_at ? formatDate(application.created_at) : "N/A"}
+                  {application.createdAt ? formatDate(application.createdAt) : "N/A"}
                 </dd>
               </div>
               <div className="flex justify-between">

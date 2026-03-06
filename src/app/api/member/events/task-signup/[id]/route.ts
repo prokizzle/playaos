@@ -1,6 +1,10 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
+
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { summerCampTaskSignups } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 /**
@@ -8,24 +12,18 @@ import { logError } from "@/lib/errors/logger";
  * Cancels a task signup. Only the owner can cancel.
  */
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
     const { id: signupId } = await params;
 
-    const { error: deleteError } = await supabase
-      .from("summer_camp_task_signups")
-      .delete()
-      .eq("id", signupId)
-      .eq("user_id", user.id);
-
-    if (deleteError) {
-      return apiError("Failed to cancel task signup", 500);
-    }
+    await db
+      .delete(summerCampTaskSignups)
+      .where(and(eq(summerCampTaskSignups.id, signupId), eq(summerCampTaskSignups.userId, user.id)));
 
     return apiSuccess({ cancelled: true });
   } catch (error) {

@@ -7,16 +7,16 @@ import { checkoutBike } from "./actions";
 interface Rental {
   id: string;
   member: { name: string | null; email: string | null } | null;
-  bike_type: { name: string } | null;
-  deposit_amount: number | null;
-  created_at: string | null;
+  bikeType: { name: string } | null;
+  depositAmount: string | null;
+  createdAt: string | null;
 }
 
 interface InventoryItem {
   id: string;
-  bike_id: string;
+  bikeId: string;
   status: string;
-  bike_type: { name: string } | null;
+  bikeType: { name: string } | null;
 }
 
 interface RentalQueueProps {
@@ -31,7 +31,7 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
   // Get available bikes for each rental's type
   const getAvailableBikes = (bikeTypeName: string | undefined) => {
     if (!bikeTypeName) return [];
-    return inventory.filter((bike) => bike.status === "available" && bike.bike_type?.name === bikeTypeName);
+    return inventory.filter((bike) => bike.status === "available" && bike.bikeType?.name === bikeTypeName);
   };
 
   async function handleCheckout(rentalId: string) {
@@ -58,7 +58,7 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
         </thead>
         <tbody>
           {rentals.map((rental) => {
-            const availableBikes = getAvailableBikes(rental.bike_type?.name);
+            const availableBikes = getAvailableBikes(rental.bikeType?.name);
             return (
               <tr key={rental.id}>
                 <td>
@@ -67,11 +67,11 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
                     <div className="text-base-content/60 text-xs">{rental.member?.email}</div>
                   </div>
                 </td>
-                <td>{rental.bike_type?.name}</td>
-                <td>${rental.deposit_amount?.toFixed(2) ?? "0.00"}</td>
+                <td>{rental.bikeType?.name}</td>
+                <td>${rental.depositAmount ? Number(rental.depositAmount).toFixed(2) : "0.00"}</td>
                 <td>
-                  {rental.created_at
-                    ? new Date(rental.created_at).toLocaleDateString("en-US", {
+                  {rental.createdAt
+                    ? new Date(rental.createdAt).toLocaleDateString("en-US", {
                         month: "short",
                         day: "numeric",
                       })
@@ -91,7 +91,7 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
                     <option value="">Select bike...</option>
                     {availableBikes.map((bike) => (
                       <option key={bike.id} value={bike.id}>
-                        {bike.bike_id}
+                        {bike.bikeId}
                       </option>
                     ))}
                   </select>

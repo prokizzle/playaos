@@ -3,7 +3,11 @@ import { notFound } from "next/navigation";
 
 import { ArrowLeft, Moon, Sun, Sunrise, UtensilsCrossed } from "lucide-react";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { and, eq, inArray, lte, or, isNull } from "drizzle-orm";
+import { gte } from "drizzle-orm";
+
+import { db } from "@/lib/drizzle";
+import { dailyHeadcount, memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 
 function formatDate(dateStr: string): string {
   const date = new Date(`${dateStr}T12:00:00`);
@@ -25,67 +29,85 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
     notFound();
   }
 
-  const supabase = createServiceClient();
   const currentYear = new Date().getFullYear();
 
   // Get camp year travel data for attending members
-  const { data: campYears } = await supabase
-    .from("member_camp_years")
-    .select("user_id, arrival_date, departure_date, is_build_week, is_strike")
-    .eq("year", currentYear)
-    .or(`arrival_date.is.null,arrival_date.lte.${date}`)
-    .or(`departure_date.is.null,departure_date.gte.${date}`);
+  const campYears = await db
+    .select({
+      userId: memberCampYears.userId,
+      arrivalDate: memberCampYears.arrivalDate,
+      departureDate: memberCampYears.departureDate,
+      isBuildWeek: memberCampYears.isBuildWeek,
+      isStrike: memberCampYears.isStrike,
+    })
+    .from(memberCampYears)
+    .where(
+      and(
+        eq(memberCampYears.year, currentYear),
+        or(isNull(memberCampYears.arrivalDate), lte(memberCampYears.arrivalDate, date)),
+        or(isNull(memberCampYears.departureDate), gte(memberCampYears.departureDate, date)),
+      ),
+    );
 
-  const campYearUserIds = campYears?.map((cy) => cy.user_id) ?? [];
-  const campYearMap = new Map(campYears?.map((cy) => [cy.user_id, cy]) ?? []);
+  const campYearUserIds = campYears.map((cy) => cy.userId);
+  const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
 
   // Get profiles for these members
-  const { data: profiles } =
+  const memberProfiles =
     campYearUserIds.length > 0
-      ? await supabase
-          .from("profiles")
-          .select("id, name, dietary_restrictions")
-          .in("role", ["member", "admin", "super_admin"])
-          .in("id", campYearUserIds)
-          .order("name")
-      : { data: [] };
+      ? await db
+          .select({
+            id: profiles.id,
+            name: profiles.name,
+            dietaryRestrictions: profiles.dietaryRestrictions,
+          })
+          .from(profiles)
+          .where(
+            and(
+              inArray(profiles.role, ["member", "admin", "super_admin"]),
+              inArray(profiles.id, campYearUserIds),
+            ),
+          )
+          .orderBy(profiles.name)
+      : [];
 
-  const presentMembers = (profiles ?? []).map((p) => {
+  const presentMembers = memberProfiles.map((p) => {
     const cy = campYearMap.get(p.id);
     return {
       id: p.id,
       name: p.name,
-      dietary_restrictions: p.dietary_restrictions,
-      arrival_date: cy?.arrival_date ?? null,
-      departure_date: cy?.departure_date ?? null,
-      is_build_week: cy?.is_build_week ?? null,
-      is_strike: cy?.is_strike ?? null,
+      dietaryRestrictions: p.dietaryRestrictions,
+      arrivalDate: cy?.arrivalDate ?? null,
+      departureDate: cy?.departureDate ?? null,
+      isBuildWeek: cy?.isBuildWeek ?? null,
+      isStrike: cy?.isStrike ?? null,
     };
   });
 
   // Get aggregate headcount from the view for this date
-  const { data: dailyData } = await supabase.from("daily_headcount").select("*").eq("date_value", date).single();
+  const dailyDataRows = await db.select().from(dailyHeadcount).where(eq(dailyHeadcount.dateValue, date));
+  const dailyData = dailyDataRows[0] ?? null;
 
   // Dietary breakdown from members present
   const dietaryCounts = {
-    vegan: presentMembers.filter((m) => m.dietary_restrictions?.includes("vegan")).length,
-    vegetarian: presentMembers.filter((m) => m.dietary_restrictions?.includes("vegetarian")).length,
+    vegan: presentMembers.filter((m) => m.dietaryRestrictions?.includes("vegan")).length,
+    vegetarian: presentMembers.filter((m) => m.dietaryRestrictions?.includes("vegetarian")).length,
     gluten_free: presentMembers.filter(
-      (m) => m.dietary_restrictions?.includes("gluten_free") || m.dietary_restrictions?.includes("gluten-free"),
+      (m) => m.dietaryRestrictions?.includes("gluten_free") || m.dietaryRestrictions?.includes("gluten-free"),
     ).length,
     dairy_free: presentMembers.filter(
-      (m) => m.dietary_restrictions?.includes("dairy_free") || m.dietary_restrictions?.includes("dairy-free"),
+      (m) => m.dietaryRestrictions?.includes("dairy_free") || m.dietaryRestrictions?.includes("dairy-free"),
     ).length,
     nut_allergy: presentMembers.filter(
-      (m) => m.dietary_restrictions?.includes("nut_allergy") || m.dietary_restrictions?.includes("nut-allergy"),
+      (m) => m.dietaryRestrictions?.includes("nut_allergy") || m.dietaryRestrictions?.includes("nut-allergy"),
     ).length,
-    shellfish: presentMembers.filter((m) => m.dietary_restrictions?.includes("shellfish")).length,
-    egg_allergy: presentMembers.filter((m) => m.dietary_restrictions?.includes("egg_allergy")).length,
+    shellfish: presentMembers.filter((m) => m.dietaryRestrictions?.includes("shellfish")).length,
+    egg_allergy: presentMembers.filter((m) => m.dietaryRestrictions?.includes("egg_allergy")).length,
   };
 
   // Members with any dietary restriction
   const membersWithRestrictions = presentMembers.filter(
-    (m) => m.dietary_restrictions && m.dietary_restrictions.length > 0 && !m.dietary_restrictions.includes("none"),
+    (m) => m.dietaryRestrictions && m.dietaryRestrictions.length > 0 && !m.dietaryRestrictions.includes("none"),
   );
 
   return (
@@ -116,7 +138,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
                 <span>Breakfast</span>
               </div>
               <p className="mt-1 font-mono font-semibold text-2xl">
-                {dailyData?.total_present ?? presentMembers.length}
+                {dailyData?.totalPresent ?? presentMembers.length}
               </p>
             </div>
             <div className="rounded-lg border p-4">
@@ -125,7 +147,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
                 <span>Lunch</span>
               </div>
               <p className="mt-1 font-mono font-semibold text-2xl">
-                {dailyData?.total_present ?? presentMembers.length}
+                {dailyData?.totalPresent ?? presentMembers.length}
               </p>
             </div>
             <div className="rounded-lg border p-4">
@@ -134,7 +156,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
                 <span>Dinner</span>
               </div>
               <p className="mt-1 font-mono font-semibold text-2xl">
-                {dailyData?.total_present ?? presentMembers.length}
+                {dailyData?.totalPresent ?? presentMembers.length}
               </p>
             </div>
           </div>
@@ -187,7 +209,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
                         <td className="font-medium">{m.name}</td>
                         <td>
                           <div className="flex flex-wrap gap-1">
-                            {m.dietary_restrictions
+                            {m.dietaryRestrictions
                               ?.filter((r) => r !== "none")
                               .map((r) => (
                                 <span key={r} className="badge badge-sm badge-outline">
@@ -229,16 +251,16 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
                       </Link>
                     </td>
                     <td className="text-sm">
-                      {m.arrival_date
-                        ? new Date(`${m.arrival_date}T12:00:00`).toLocaleDateString("en-US", {
+                      {m.arrivalDate
+                        ? new Date(`${m.arrivalDate}T12:00:00`).toLocaleDateString("en-US", {
                             month: "short",
                             day: "numeric",
                           })
                         : "—"}
                     </td>
                     <td className="text-sm">
-                      {m.departure_date
-                        ? new Date(`${m.departure_date}T12:00:00`).toLocaleDateString("en-US", {
+                      {m.departureDate
+                        ? new Date(`${m.departureDate}T12:00:00`).toLocaleDateString("en-US", {
                             month: "short",
                             day: "numeric",
                           })
@@ -246,8 +268,8 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
                     </td>
                     <td>
                       <div className="flex gap-1">
-                        {m.is_build_week && <span className="badge badge-warning badge-sm">Build</span>}
-                        {m.is_strike && <span className="badge badge-info badge-sm">Strike</span>}
+                        {m.isBuildWeek && <span className="badge badge-warning badge-sm">Build</span>}
+                        {m.isStrike && <span className="badge badge-info badge-sm">Strike</span>}
                       </div>
                     </td>
                   </tr>

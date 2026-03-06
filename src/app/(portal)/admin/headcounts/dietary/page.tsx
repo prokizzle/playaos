@@ -3,7 +3,11 @@ import Link from "next/link";
 import { ArrowLeft, UtensilsCrossed } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { and, eq, inArray } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 
 export const metadata: Metadata = {
   title: "Dietary Restrictions Headcount | Admin",
@@ -34,24 +38,37 @@ function labelFor(r: string): string {
 }
 
 export default async function DietaryHeadcountPage() {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
   // Get attending user_ids from member_camp_years
-  const { data: campYears } = await supabase.from("member_camp_years").select("user_id").eq("year", currentYear);
-  const attendingIds = campYears?.map((cy) => cy.user_id) ?? [];
+  const campYears = await db
+    .select({ userId: memberCampYears.userId })
+    .from(memberCampYears)
+    .where(and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)));
+  const attendingIds = campYears.map((cy) => cy.userId);
 
-  const { data: members } =
+  const members =
     attendingIds.length > 0
-      ? await supabase
-          .from("profiles")
-          .select("id, name, email, dietary_restrictions")
-          .in("role", ["member", "admin", "super_admin"])
-          .in("id", attendingIds)
-          .order("name")
-      : { data: [] };
+      ? await db
+          .select({
+            id: profiles.id,
+            name: profiles.name,
+            email: profiles.email,
+            dietaryRestrictions: profiles.dietaryRestrictions,
+          })
+          .from(profiles)
+          .where(
+            and(
+              inArray(profiles.role, ["member", "admin", "super_admin"]),
+              inArray(profiles.id, attendingIds),
+              eq(profiles.orgId, orgId),
+            ),
+          )
+          .orderBy(profiles.name)
+      : [];
 
-  const allMembers = members ?? [];
+  const allMembers = members;
   const total = allMembers.length;
 
   // Aggregate restriction counts (normalize variants)
@@ -59,8 +76,8 @@ export default async function DietaryHeadcountPage() {
   const membersPerRestriction = new Map<string, Array<{ id: string; name: string | null }>>();
 
   for (const m of allMembers) {
-    if (!m.dietary_restrictions || m.dietary_restrictions.length === 0) continue;
-    for (const raw of m.dietary_restrictions) {
+    if (!m.dietaryRestrictions || m.dietaryRestrictions.length === 0) continue;
+    for (const raw of m.dietaryRestrictions) {
       if (raw === "none") continue;
       const key = normalizeRestriction(raw);
       restrictionCounts.set(key, (restrictionCounts.get(key) ?? 0) + 1);
@@ -81,7 +98,7 @@ export default async function DietaryHeadcountPage() {
 
   const membersWithRestrictions = allMembers.filter(
     (m) =>
-      m.dietary_restrictions && m.dietary_restrictions.length > 0 && !m.dietary_restrictions.every((r) => r === "none"),
+      m.dietaryRestrictions && m.dietaryRestrictions.length > 0 && !m.dietaryRestrictions.every((r) => r === "none"),
   );
 
   const noRestrictions = total - membersWithRestrictions.length;
@@ -188,7 +205,7 @@ export default async function DietaryHeadcountPage() {
                       </td>
                       <td>
                         <div className="flex flex-wrap gap-1">
-                          {m.dietary_restrictions
+                          {m.dietaryRestrictions
                             ?.filter((r) => r !== "none")
                             .map((r) => (
                               <span key={r} className="badge badge-sm badge-outline">

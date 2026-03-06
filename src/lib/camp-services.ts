@@ -2,10 +2,17 @@
  * Configurable camp (public) services. Data lives in camp_services table.
  * Services can have shift coverage, inventory, planning tools, and tasks;
  * shift_types, inventory_items, and tasks can optionally link via service_id.
+ *
+ * NOTE: camp_services table does not yet have an org_id column and is not
+ * in the Drizzle schema. Queries use db.execute (raw SQL) until the table
+ * is migrated with multi-tenant support.
  */
 
 import { unstable_cache } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+
+import { sql } from "drizzle-orm";
+
+import { db } from "@/lib/drizzle";
 
 export interface CampService {
   id: string;
@@ -27,24 +34,23 @@ const CACHE_KEY = ["camp_services"] as const;
 const CACHE_TTL = 60;
 
 async function fetchCampServicesUncached(activeOnly = false): Promise<CampService[]> {
-  const supabase = await createClient();
-  let query = (supabase as any)
-    .from("camp_services")
-    .select("id, slug, name, description, sort_order, is_active, has_shifts, has_inventory, has_planning, has_tasks, nav_label, created_at, updated_at")
-    .order("sort_order", { ascending: true });
-  if (activeOnly) query = query.eq("is_active", true);
-  const { data, error } = await query;
-  if (error) return [];
-  return (data ?? []) as CampService[];
+  try {
+    const result = await db.execute(
+      activeOnly
+        ? sql`SELECT id, slug, name, description, sort_order, is_active, has_shifts, has_inventory, has_planning, has_tasks, nav_label, created_at, updated_at FROM camp_services WHERE is_active = true ORDER BY sort_order ASC`
+        : sql`SELECT id, slug, name, description, sort_order, is_active, has_shifts, has_inventory, has_planning, has_tasks, nav_label, created_at, updated_at FROM camp_services ORDER BY sort_order ASC`,
+    );
+    return (result.rows ?? []) as unknown as CampService[];
+  } catch {
+    return [];
+  }
 }
 
 /** Cached list of all camp services (for admin). */
 export async function getCampServices(activeOnly = false): Promise<CampService[]> {
-  return unstable_cache(
-    () => fetchCampServicesUncached(activeOnly),
-    [...CACHE_KEY, activeOnly ? "active" : "all"],
-    { revalidate: CACHE_TTL },
-  )();
+  return unstable_cache(() => fetchCampServicesUncached(activeOnly), [...CACHE_KEY, activeOnly ? "active" : "all"], {
+    revalidate: CACHE_TTL,
+  })();
 }
 
 /** Single service by slug. */

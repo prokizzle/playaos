@@ -1,35 +1,37 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
 import { EVENTS, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { memberChecklistProgress, memberCustomChecklistItems } from "@/lib/drizzle/schema/schema";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { requireAuth } from "@/lib/errors/helpers";
-import { createClient } from "@/lib/supabase/server";
 
 export async function toggleChecklistItem(itemId: string, completed: boolean) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const supabase = await createClient();
+      const { profileId, orgId } = await requireOrgContext();
       const year = new Date().getFullYear();
 
-      const { error } = await supabase.from("member_checklist_progress").upsert(
-        {
-          user_id: user.id,
-          item_id: itemId,
+      await db
+        .insert(memberChecklistProgress)
+        .values({
+          userId: profileId,
+          itemId,
           completed,
           year,
-          updated_at: new Date().toISOString(),
-        },
-        {
-          onConflict: "user_id,item_id,year",
-        },
-      );
-
-      if (error) throw error;
+          updatedAt: new Date().toISOString(),
+          orgId,
+        })
+        .onConflictDoUpdate({
+          target: [memberChecklistProgress.userId, memberChecklistProgress.itemId, memberChecklistProgress.year],
+          set: { completed, updatedAt: new Date().toISOString() },
+        });
 
       invalidate.memberChecklist();
-      track(user.id, EVENTS.CHECKLIST_ITEM_TOGGLED, { itemId, completed });
+      track(profileId, EVENTS.CHECKLIST_ITEM_TOGGLED, { itemId, completed });
     },
     { action: "toggleChecklistItem" },
   );
@@ -38,8 +40,7 @@ export async function toggleChecklistItem(itemId: string, completed: boolean) {
 export async function addCustomChecklistItem(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const supabase = await createClient();
+      const { profileId, orgId } = await requireOrgContext();
 
       const name = formData.get("name") as string;
       const categoryId = formData.get("categoryId") as string;
@@ -47,18 +48,17 @@ export async function addCustomChecklistItem(formData: FormData) {
 
       if (!name?.trim()) throw new Error("Name is required");
 
-      const { error } = await supabase.from("member_custom_checklist_items").insert({
-        user_id: user.id,
-        category_id: categoryId,
+      await db.insert(memberCustomChecklistItems).values({
+        userId: profileId,
+        categoryId,
         name: name.trim(),
         completed: false,
         year,
+        orgId,
       });
 
-      if (error) throw error;
-
       invalidate.memberChecklist();
-      track(user.id, EVENTS.CUSTOM_CHECKLIST_ITEM_ADDED, { categoryId });
+      track(profileId, EVENTS.CUSTOM_CHECKLIST_ITEM_ADDED, { categoryId });
     },
     { action: "addCustomChecklistItem" },
   );
@@ -67,19 +67,20 @@ export async function addCustomChecklistItem(formData: FormData) {
 export async function deleteCustomChecklistItem(itemId: string) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const supabase = await createClient();
+      const { profileId, orgId } = await requireOrgContext();
 
-      const { error } = await supabase
-        .from("member_custom_checklist_items")
-        .delete()
-        .eq("id", itemId)
-        .eq("user_id", user.id);
-
-      if (error) throw error;
+      await db
+        .delete(memberCustomChecklistItems)
+        .where(
+          and(
+            eq(memberCustomChecklistItems.id, itemId),
+            eq(memberCustomChecklistItems.userId, profileId),
+            eq(memberCustomChecklistItems.orgId, orgId),
+          ),
+        );
 
       invalidate.memberChecklist();
-      track(user.id, EVENTS.CUSTOM_CHECKLIST_ITEM_DELETED, { itemId });
+      track(profileId, EVENTS.CUSTOM_CHECKLIST_ITEM_DELETED, { itemId });
     },
     { action: "deleteCustomChecklistItem" },
   );
@@ -88,19 +89,21 @@ export async function deleteCustomChecklistItem(itemId: string) {
 export async function toggleCustomChecklistItem(itemId: string, completed: boolean) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const supabase = await createClient();
+      const { profileId, orgId } = await requireOrgContext();
 
-      const { error } = await supabase
-        .from("member_custom_checklist_items")
-        .update({ completed, updated_at: new Date().toISOString() })
-        .eq("id", itemId)
-        .eq("user_id", user.id);
-
-      if (error) throw error;
+      await db
+        .update(memberCustomChecklistItems)
+        .set({ completed, updatedAt: new Date().toISOString() })
+        .where(
+          and(
+            eq(memberCustomChecklistItems.id, itemId),
+            eq(memberCustomChecklistItems.userId, profileId),
+            eq(memberCustomChecklistItems.orgId, orgId),
+          ),
+        );
 
       invalidate.memberChecklist();
-      track(user.id, EVENTS.CHECKLIST_ITEM_TOGGLED, { itemId, completed, isCustom: true });
+      track(profileId, EVENTS.CHECKLIST_ITEM_TOGGLED, { itemId, completed, isCustom: true });
     },
     { action: "toggleCustomChecklistItem" },
   );

@@ -2,8 +2,12 @@
 
 import { unstable_cache } from "next/cache";
 
+import { and, asc, eq } from "drizzle-orm";
+
+import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { playaResources } from "@/lib/drizzle/schema/schema";
 import { logError, logWarning } from "@/lib/errors/logger";
-import { createClient } from "@/lib/supabase/server";
 
 export interface PlayaResource {
   id: string;
@@ -16,25 +20,38 @@ export interface PlayaResource {
 }
 
 export async function getPlayaResources(isFirstTimer: boolean): Promise<PlayaResource[]> {
-  const supabase = await createClient();
+  const orgId = await getDefaultOrgId();
 
-  let query = supabase
-    .from("playa_resources")
-    .select("id, title, summary, external_url, icon, category, first_timer_only")
-    .order("sort_order");
+  try {
+    const rows = await db.query.playaResources.findMany({
+      columns: {
+        id: true,
+        title: true,
+        summary: true,
+        externalUrl: true,
+        icon: true,
+        category: true,
+        firstTimerOnly: true,
+      },
+      where: isFirstTimer
+        ? eq(playaResources.orgId, orgId)
+        : and(eq(playaResources.orgId, orgId), eq(playaResources.firstTimerOnly, false)),
+      orderBy: [asc(playaResources.sortOrder)],
+    });
 
-  if (!isFirstTimer) {
-    query = query.eq("first_timer_only", false);
-  }
-
-  const { data, error } = await query;
-  if (error) {
+    return rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      summary: r.summary ?? null,
+      external_url: r.externalUrl ?? null,
+      icon: r.icon ?? null,
+      category: r.category,
+      first_timer_only: r.firstTimerOnly ?? false,
+    }));
+  } catch (error) {
     logError(error, { action: "getPlayaResources" });
+    return [];
   }
-  return (data ?? []).map((r) => ({
-    ...r,
-    first_timer_only: r.first_timer_only ?? false,
-  }));
 }
 
 const BURNING_MAN_API_BASE = "https://api.burningman.org/api/v1";

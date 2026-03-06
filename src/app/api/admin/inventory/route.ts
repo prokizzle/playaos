@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
@@ -9,6 +10,8 @@ import {
   INVENTORY_LOCATIONS,
   isValidConditionTransition,
 } from "@/lib/contracts/inventory";
+import { db } from "@/lib/drizzle";
+import { inventoryItems, inventoryTransactions } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 const updateConditionSchema = z.object({
@@ -39,19 +42,18 @@ const inventoryActionSchema = z.discriminatedUnion("action", [updateConditionSch
  *   - offset: pagination offset (default 0)
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
+    const orgId = user.orgId;
     const { searchParams } = new URL(request.url);
     const category = searchParams.get("category");
     const location = searchParams.get("location");
@@ -60,70 +62,63 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(parseInt(searchParams.get("limit") || "50", 10), 100);
     const offset = parseInt(searchParams.get("offset") || "0", 10);
 
-    let query = supabase.from("inventory_items").select(
-      `
-        id,
-        name,
-        category,
-        location,
-        quantity_on_hand,
-        quantity_needed,
-        condition_status,
-        packing_priority,
-        load_last,
-        usage_category,
-        unit_cost,
-        purchase_url,
-        created_at,
-        updated_at
-      `,
-      { count: "exact" },
-    );
+    // Build conditions
+    const conditions = [eq(inventoryItems.orgId, orgId)];
 
     if (category && INVENTORY_CATEGORIES.includes(category as (typeof INVENTORY_CATEGORIES)[number])) {
-      query = query.eq("category", category as (typeof INVENTORY_CATEGORIES)[number]);
+      conditions.push(eq(inventoryItems.category, category as (typeof INVENTORY_CATEGORIES)[number]));
     }
 
     if (location && INVENTORY_LOCATIONS.includes(location as (typeof INVENTORY_LOCATIONS)[number])) {
-      query = query.eq("location", location as (typeof INVENTORY_LOCATIONS)[number]);
+      conditions.push(eq(inventoryItems.location, location as (typeof INVENTORY_LOCATIONS)[number]));
     }
 
     if (condition && INVENTORY_CONDITIONS.includes(condition as (typeof INVENTORY_CONDITIONS)[number])) {
-      query = query.eq("condition_status", condition as (typeof INVENTORY_CONDITIONS)[number]);
+      conditions.push(eq(inventoryItems.conditionStatus, condition as (typeof INVENTORY_CONDITIONS)[number]));
     }
 
-    const sortColumn = sort === "name" ? "name" : sort === "category" ? "category" : "packing_priority";
-    query = query.order(sortColumn, { ascending: true, nullsFirst: false });
+    const sortColumn =
+      sort === "name"
+        ? inventoryItems.name
+        : sort === "category"
+          ? inventoryItems.category
+          : inventoryItems.packingPriority;
 
-    query = query.range(offset, offset + limit - 1);
+    const whereClause = and(...conditions);
 
-    const { data: items, error: queryError, count } = await query;
+    const [items, countResult] = await Promise.all([
+      db.query.inventoryItems.findMany({
+        where: whereClause,
+        orderBy: [asc(sortColumn)],
+        limit,
+        offset,
+      }),
+      db.select({ count: sql<number>`count(*)` }).from(inventoryItems).where(whereClause),
+    ]);
 
-    if (queryError) {
-      throw queryError;
-    }
+    const total = Number(countResult[0]?.count ?? 0);
 
-    const transformedItems = (items || []).map((item) => ({
+    const transformedItems = items.map((item) => ({
       id: item.id,
       name: item.name,
       category: item.category,
       location: item.location,
-      quantityOnHand: item.quantity_on_hand,
-      quantityNeeded: item.quantity_needed,
-      conditionStatus: item.condition_status,
-      packingPriority: item.packing_priority,
-      loadLast: item.load_last,
-      usageCategory: item.usage_category,
-      unitCost: item.unit_cost,
-      purchaseUrl: item.purchase_url,
-      needToPurchase: (item.quantity_needed ?? 0) > item.quantity_on_hand,
-      createdAt: item.created_at,
-      updatedAt: item.updated_at,
+      quantityOnHand: item.quantityOnHand,
+      quantityNeeded: item.quantityNeeded,
+      conditionStatus: item.conditionStatus,
+      packingPriority: item.packingPriority,
+      loadLast: item.loadLast,
+      usageCategory: item.usageCategory,
+      unitCost: item.unitCost,
+      purchaseUrl: item.purchaseUrl,
+      needToPurchase: (item.quantityNeeded ?? 0) > item.quantityOnHand,
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
     }));
 
     return apiSuccess({
       items: transformedItems,
-      total: count || 0,
+      total,
       limit,
       offset,
     });
@@ -141,19 +136,18 @@ export async function GET(request: NextRequest) {
  *   { itemId, action: "update_packing", packingPriority, loadLast? }
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
+    const orgId = user.orgId;
     const body = await request.json();
     const validated = inventoryActionSchema.safeParse(body);
 
@@ -163,47 +157,43 @@ export async function POST(request: NextRequest) {
 
     const { itemId, action } = validated.data;
 
-    const { data: item, error: fetchError } = await supabase
-      .from("inventory_items")
-      .select("id, condition_status, packing_priority, load_last, quantity_on_hand")
-      .eq("id", itemId)
-      .single();
+    const item = await db.query.inventoryItems.findFirst({
+      columns: { id: true, conditionStatus: true, packingPriority: true, loadLast: true, quantityOnHand: true },
+      where: and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)),
+    });
 
-    if (fetchError || !item) {
+    if (!item) {
       return apiError("Item not found", 404);
     }
 
     if (action === "update_condition") {
       const { conditionStatus, notes } = validated.data;
 
-      if (item.condition_status && !isValidConditionTransition(item.condition_status, conditionStatus)) {
+      if (item.conditionStatus && !isValidConditionTransition(item.conditionStatus, conditionStatus)) {
         return apiError(
-          `Invalid condition transition from '${item.condition_status}' to '${conditionStatus}'. Broken items must go through repair.`,
+          `Invalid condition transition from '${item.conditionStatus}' to '${conditionStatus}'. Broken items must go through repair.`,
           400,
         );
       }
 
-      const { error: updateError } = await supabase
-        .from("inventory_items")
-        .update({ condition_status: conditionStatus, updated_at: new Date().toISOString() })
-        .eq("id", itemId);
-
-      if (updateError) {
-        throw updateError;
-      }
+      await db
+        .update(inventoryItems)
+        .set({ conditionStatus, updatedAt: new Date().toISOString() })
+        .where(eq(inventoryItems.id, itemId));
 
       // Log the condition change as a transaction
-      const { error: txError } = await supabase.from("inventory_transactions").insert({
-        item_id: itemId,
-        transaction_type: "adjustment",
-        quantity: 0,
-        previous_quantity: item.quantity_on_hand,
-        new_quantity: item.quantity_on_hand,
-        notes: notes || `Condition changed from ${item.condition_status} to ${conditionStatus}`,
-        performed_by: user.id,
-      });
-
-      if (txError) {
+      try {
+        await db.insert(inventoryTransactions).values({
+          itemId,
+          transactionType: "adjustment",
+          quantity: 0,
+          previousQuantity: item.quantityOnHand,
+          newQuantity: item.quantityOnHand,
+          notes: notes || `Condition changed from ${item.conditionStatus} to ${conditionStatus}`,
+          performedBy: user.id,
+          orgId,
+        });
+      } catch (txError) {
         logError(txError, { action: "admin/inventory", extra: { step: "transaction_insert" } });
       }
 
@@ -213,21 +203,17 @@ export async function POST(request: NextRequest) {
     if (action === "update_packing") {
       const { packingPriority, loadLast } = validated.data;
 
-      const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      const updates: Partial<typeof inventoryItems.$inferInsert> = { updatedAt: new Date().toISOString() };
 
       if (packingPriority !== undefined) {
-        updates.packing_priority = packingPriority;
+        updates.packingPriority = packingPriority;
       }
 
       if (loadLast !== undefined) {
-        updates.load_last = loadLast;
+        updates.loadLast = loadLast;
       }
 
-      const { error: updateError } = await supabase.from("inventory_items").update(updates).eq("id", itemId);
-
-      if (updateError) {
-        throw updateError;
-      }
+      await db.update(inventoryItems).set(updates).where(eq(inventoryItems.id, itemId));
 
       return apiSuccess({ success: true, action: "update_packing" });
     }

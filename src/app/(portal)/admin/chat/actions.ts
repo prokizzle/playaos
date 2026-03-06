@@ -1,9 +1,13 @@
 "use server";
 
+import { and, eq, inArray } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { chatGroupInvitations, chatGroups, memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { sendPush } from "@/lib/notifications/push";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 interface ChatGroupData {
   platform: string;
@@ -17,43 +21,55 @@ interface ChatGroupData {
   display_order: number;
 }
 
-export async function createChatGroup(data: ChatGroupData) {
-  const supabase = createServiceClient();
+export async function createChatGroup(data: ChatGroupData): Promise<{ success: boolean; error?: string }> {
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("chat_groups").insert(data);
-
-  if (error) {
-    logError(error, { action: "createChatGroup" });
-    return { error: error.message };
-  }
+  await db.insert(chatGroups).values({
+    platform: data.platform,
+    name: data.name,
+    description: data.description,
+    inviteLink: data.invite_link,
+    roleRequired: data.role_required,
+    requiresBuildCrew: data.requires_build_crew,
+    requiresAttending: data.requires_attending,
+    isActive: data.is_active,
+    displayOrder: data.display_order,
+    orgId,
+  });
 
   invalidate.adminChat();
   return { success: true };
 }
 
-export async function updateChatGroup(id: string, data: Partial<ChatGroupData>) {
-  const supabase = createServiceClient();
+export async function updateChatGroup(id: string, data: Partial<ChatGroupData>): Promise<{ success: boolean; error?: string }> {
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("chat_groups").update(data).eq("id", id);
+  const setData: Record<string, unknown> = {};
+  if (data.platform !== undefined) setData.platform = data.platform;
+  if (data.name !== undefined) setData.name = data.name;
+  if (data.description !== undefined) setData.description = data.description;
+  if (data.invite_link !== undefined) setData.inviteLink = data.invite_link;
+  if (data.role_required !== undefined) setData.roleRequired = data.role_required;
+  if (data.requires_build_crew !== undefined) setData.requiresBuildCrew = data.requires_build_crew;
+  if (data.requires_attending !== undefined) setData.requiresAttending = data.requires_attending;
+  if (data.is_active !== undefined) setData.isActive = data.is_active;
+  if (data.display_order !== undefined) setData.displayOrder = data.display_order;
 
-  if (error) {
-    logError(error, { action: "updateChatGroup" });
-    return { error: error.message };
-  }
+  await db
+    .update(chatGroups)
+    .set(setData)
+    .where(and(eq(chatGroups.id, id), eq(chatGroups.orgId, orgId)));
 
   invalidate.adminChat();
   return { success: true };
 }
 
 export async function deleteChatGroup(id: string): Promise<void> {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("chat_groups").delete().eq("id", id);
-
-  if (error) {
-    logError(error, { action: "deleteChatGroup" });
-    return;
-  }
+  await db
+    .delete(chatGroups)
+    .where(and(eq(chatGroups.id, id), eq(chatGroups.orgId, orgId)));
 
   invalidate.adminChat();
 }
@@ -70,65 +86,51 @@ interface InviteMembersInput {
 }
 
 export async function inviteMembersToChatGroup(input: InviteMembersInput) {
-  const supabase = createServiceClient();
-  const userSupabase = await createClient();
-
-  // Get current user (the inviter)
-  const {
-    data: { user },
-  } = await userSupabase.auth.getUser();
-  if (!user) {
-    return { error: "Not authenticated" };
-  }
+  const { orgId, profileId } = await requireOrgContext();
 
   // Get chat group details
-  const { data: chatGroup, error: groupError } = await supabase
-    .from("chat_groups")
-    .select("id, name, platform, description, invite_link")
-    .eq("id", input.chatGroupId)
-    .single();
+  const chatGroup = await db.query.chatGroups.findFirst({
+    where: and(eq(chatGroups.id, input.chatGroupId), eq(chatGroups.orgId, orgId)),
+    columns: { id: true, name: true, platform: true, description: true, inviteLink: true },
+  });
 
-  if (groupError || !chatGroup) {
-    logError(groupError, { action: "inviteMembersToChatGroup.fetchGroup" });
+  if (!chatGroup) {
+    logError(new Error("Chat group not found"), { action: "inviteMembersToChatGroup.fetchGroup" });
     return { error: "Chat group not found" };
   }
 
-  // Get inviter's name
-  const { data: inviterProfile } = await supabase.from("profiles").select("name").eq("id", user.id).single();
-
   // Get member details for notifications
-  const { data: members, error: membersError } = await supabase
-    .from("profiles")
-    .select("id, name, email, onesignal_subscription_id")
-    .in("id", input.userIds);
+  const members = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+    .from(profiles)
+    .where(inArray(profiles.id, input.userIds));
 
-  if (membersError) {
-    logError(membersError, { action: "inviteMembersToChatGroup.fetchMembers" });
-    return { error: "Failed to fetch member details" };
-  }
-
-  // Insert invitations
-  const invitations = input.userIds.map((userId) => ({
-    chat_group_id: input.chatGroupId,
-    user_id: userId,
-    invited_by_user_id: user.id,
-    notification_sent_email: input.sendEmail,
-    notification_sent_push: input.sendPush,
-  }));
-
-  const { error: insertError } = await supabase
-    .from("chat_group_invitations")
-    .upsert(invitations, { onConflict: "chat_group_id,user_id" });
-
-  if (insertError) {
-    logError(insertError, { action: "inviteMembersToChatGroup.createInvitations" });
-    return { error: insertError.message };
+  // Insert invitations (upsert)
+  for (const userId of input.userIds) {
+    await db
+      .insert(chatGroupInvitations)
+      .values({
+        chatGroupId: input.chatGroupId,
+        userId,
+        invitedByUserId: profileId,
+        notificationSentEmail: input.sendEmail,
+        notificationSentPush: input.sendPush,
+        orgId,
+      })
+      .onConflictDoUpdate({
+        target: [chatGroupInvitations.chatGroupId, chatGroupInvitations.userId],
+        set: {
+          invitedByUserId: profileId,
+          notificationSentEmail: input.sendEmail,
+          notificationSentPush: input.sendPush,
+        },
+      });
   }
 
   // Chat group invitation emails are handled by a third-party service.
 
   // Send push notifications
-  if (input.sendPush && members) {
+  if (input.sendPush && members.length > 0) {
     const userIdsForPush = members.map((m) => m.id);
 
     if (userIdsForPush.length > 0) {
@@ -147,113 +149,100 @@ export async function inviteMembersToChatGroup(input: InviteMembersInput) {
 }
 
 export async function removeInvitation(chatGroupId: string, userId: string) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase
-    .from("chat_group_invitations")
-    .delete()
-    .eq("chat_group_id", chatGroupId)
-    .eq("user_id", userId);
-
-  if (error) {
-    logError(error, { action: "removeInvitation" });
-    return { error: error.message };
-  }
+  await db
+    .delete(chatGroupInvitations)
+    .where(
+      and(
+        eq(chatGroupInvitations.chatGroupId, chatGroupId),
+        eq(chatGroupInvitations.userId, userId),
+        eq(chatGroupInvitations.orgId, orgId),
+      ),
+    );
 
   invalidate.adminChat();
   return { success: true };
 }
 
 export async function fetchAvailableMembersForChat(chatGroupId: string, onlyAttending = false) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
   // Get already invited user IDs
-  const { data: existingInvitations } = await supabase
-    .from("chat_group_invitations")
-    .select("user_id")
-    .eq("chat_group_id", chatGroupId);
+  const existingInvitations = await db
+    .select({ userId: chatGroupInvitations.userId })
+    .from(chatGroupInvitations)
+    .where(and(eq(chatGroupInvitations.chatGroupId, chatGroupId), eq(chatGroupInvitations.orgId, orgId)));
 
-  const excludeIds = existingInvitations?.map((i) => i.user_id) || [];
+  const excludeIds = existingInvitations.map((i) => i.userId);
 
   // If filtering by attending, get attending user_ids first
   let attendingIds: string[] | null = null;
   if (onlyAttending) {
-    const { data: campYears } = await supabase.from("member_camp_years").select("user_id").eq("year", currentYear);
-    attendingIds = campYears?.map((cy) => cy.user_id) ?? [];
+    const campYears = await db
+      .select({ userId: memberCampYears.userId })
+      .from(memberCampYears)
+      .where(and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)));
+    attendingIds = campYears.map((cy) => cy.userId);
   }
 
   // Query profiles
-  let query = supabase
-    .from("profiles")
-    .select("id, name, email, status")
-    .in("status", ["active", "approved"])
-    .order("name");
-
-  if (attendingIds !== null) {
-    if (attendingIds.length === 0) {
-      return { members: [] };
-    }
-    query = query.in("id", attendingIds);
+  const filterIds = attendingIds !== null ? attendingIds : undefined;
+  if (attendingIds !== null && attendingIds.length === 0) {
+    return { members: [] };
   }
 
-  const { data: members, error } = await query;
-
-  if (error) {
-    logError(error, { action: "fetchAvailableMembersForChat" });
-    return { error: error.message };
-  }
+  const allMembers = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
+    .from(profiles)
+    .where(
+      and(
+        eq(profiles.orgId, orgId),
+        inArray(profiles.status, ["active", "approved"]),
+        ...(filterIds ? [inArray(profiles.id, filterIds)] : []),
+      ),
+    )
+    .orderBy(profiles.name);
 
   // Build attending set for the response
   const attendingSet = attendingIds ? new Set(attendingIds) : null;
 
   // Filter out already invited members
-  const available =
-    members
-      ?.filter((m) => !excludeIds.includes(m.id))
-      .map((m) => ({
-        ...m,
-        name: m.name ?? "Unknown",
-        is_attending: attendingSet ? attendingSet.has(m.id) : null,
-      })) || [];
+  const available = allMembers
+    .filter((m) => !excludeIds.includes(m.id))
+    .map((m) => ({
+      ...m,
+      name: m.name ?? "Unknown",
+      is_attending: attendingSet ? attendingSet.has(m.id) : null,
+    }));
 
   return { members: available };
 }
 
 export async function fetchInvitedMembers(chatGroupId: string) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  const { data: invitations, error } = await supabase
-    .from("chat_group_invitations")
-    .select(
-      `
-      id,
-      user_id,
-      invited_at,
-      notification_sent_email,
-      notification_sent_push,
-      joined_at,
-      user:profiles!user_id(id, name, email),
-      invited_by:profiles!invited_by_user_id(name)
-    `,
-    )
-    .eq("chat_group_id", chatGroupId)
-    .order("invited_at", { ascending: false });
+  const invitations = await db.query.chatGroupInvitations.findMany({
+    where: and(eq(chatGroupInvitations.chatGroupId, chatGroupId), eq(chatGroupInvitations.orgId, orgId)),
+    with: {
+      profile_userId: { columns: { id: true, name: true, email: true } },
+      profile_invitedByUserId: { columns: { name: true } },
+    },
+    orderBy: (inv, { desc }) => [desc(inv.invitedAt)],
+  });
 
-  if (error) {
-    logError(error, { action: "fetchInvitedMembers" });
-    return { error: error.message };
-  }
+  // Remap relation names for backward compatibility with the UI
+  const mapped = invitations.map((inv) => ({
+    id: inv.id,
+    user_id: inv.userId,
+    invited_at: inv.invitedAt,
+    notification_sent_email: inv.notificationSentEmail,
+    notification_sent_push: inv.notificationSentPush,
+    joined_at: inv.joinedAt,
+    user: inv.profile_userId,
+    invited_by: inv.profile_invitedByUserId,
+  }));
 
-  return { invitations };
-}
-
-function getPlatformLabel(platform: string): string {
-  const labels: Record<string, string> = {
-    whatsapp: "WhatsApp",
-    telegram: "Telegram",
-    discord: "Discord",
-    signal: "Signal",
-  };
-  return labels[platform] || platform;
+  return { invitations: mapped };
 }
