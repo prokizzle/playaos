@@ -192,7 +192,7 @@ describe("createShelter", () => {
   it("creates shelter successfully for tent type", async () => {
     // No existing shelter
     mockFindFirst
-      .mockResolvedValueOnce(null)      // existing shelter check
+      .mockResolvedValueOnce(null) // existing shelter check
       .mockResolvedValueOnce({ name: "Test User" }); // profile lookup
 
     const result = await createShelter(makeShelterFormData());
@@ -218,7 +218,7 @@ describe("createShelter", () => {
 
   it("calculates RV fees when creating an RV shelter with amperage", async () => {
     mockFindFirst
-      .mockResolvedValueOnce(null)      // no existing shelter
+      .mockResolvedValueOnce(null) // no existing shelter
       .mockResolvedValueOnce({ name: "RV Owner" }); // profile
 
     const result = await createShelter(

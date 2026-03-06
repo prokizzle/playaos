@@ -27,13 +27,7 @@ export default async function MemberMeetingsPage() {
       targetGroup: meetings.targetGroup,
     })
     .from(meetings)
-    .where(
-      and(
-        eq(meetings.year, currentYear),
-        eq(meetings.isActive, true),
-        eq(meetings.orgId, orgId),
-      ),
-    )
+    .where(and(eq(meetings.year, currentYear), eq(meetings.isActive, true), eq(meetings.orgId, orgId)))
     .orderBy(desc(meetings.createdAt));
 
   const meetingIds = meetingsRows.map((m) => m.id);
@@ -107,13 +101,7 @@ export default async function MemberMeetingsPage() {
   const application = await db
     .select({ burningManBefore: applications.burningManBefore })
     .from(applications)
-    .where(
-      and(
-        eq(applications.userId, profileId),
-        eq(applications.status, "approved"),
-        eq(applications.orgId, orgId),
-      ),
-    )
+    .where(and(eq(applications.userId, profileId), eq(applications.status, "approved"), eq(applications.orgId, orgId)))
     .limit(1);
 
   const isVirginBurner = application[0]?.burningManBefore === false;

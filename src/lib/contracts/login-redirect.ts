@@ -10,6 +10,7 @@
  */
 
 import { getCampBranding } from "@/config/camp";
+
 import { requires } from "./index";
 
 // ---------------------------------------------------------------------------
@@ -133,7 +134,9 @@ const DEV_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"];
 function getAllowedExternalOrigins(): string[] {
   const appUrl = getCampBranding().appUrl;
   const extra = process.env.ALLOWED_REDIRECT_ORIGINS
-    ? process.env.ALLOWED_REDIRECT_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean)
+    ? process.env.ALLOWED_REDIRECT_ORIGINS.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
     : [];
   const fromApp = appUrl ? [appUrl, appUrl.replace(/^https:/, "http:")] : [];
   return [...DEV_ORIGINS, ...fromApp, ...extra];

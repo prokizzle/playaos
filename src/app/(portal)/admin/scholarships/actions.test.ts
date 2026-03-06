@@ -137,10 +137,10 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
+import { hasAdminRole } from "@/lib/auth/roles";
 import { invalidate } from "@/lib/cache";
 import { assertValidScholarshipTransition } from "@/lib/contracts";
-import { hasAdminRole } from "@/lib/auth/roles";
-import { syncDiscountCodeUsage, deactivateDiscountCode, reactivateDiscountCode } from "@/lib/services/scholarship-sync";
+import { deactivateDiscountCode, reactivateDiscountCode, syncDiscountCodeUsage } from "@/lib/services/scholarship-sync";
 
 import { createScholarship, deleteScholarship, getScholarshipStats, updateScholarshipStatus } from "./actions";
 
@@ -156,9 +156,8 @@ describe("createScholarship", () => {
 
   it("creates discount code and scholarship, then invalidates caches", async () => {
     // First insert: discount code, second insert: scholarship
-    mockInsertReturning
-      .mockResolvedValueOnce([{ id: "dc-1", code: "CAMPSHIP" }])
-      .mockResolvedValueOnce([{
+    mockInsertReturning.mockResolvedValueOnce([{ id: "dc-1", code: "CAMPSHIP" }]).mockResolvedValueOnce([
+      {
         id: "sch-1",
         userId: "u1",
         promoCode: "CAMPSHIP",
@@ -166,7 +165,8 @@ describe("createScholarship", () => {
         discountCodeId: "dc-1",
         status: "assigned",
         year: 2025,
-      }]);
+      },
+    ]);
 
     const result = await createScholarship({
       userId: "u1",
@@ -214,13 +214,13 @@ describe("createScholarship", () => {
   });
 
   it("uppercases promo code", async () => {
-    mockInsertReturning
-      .mockResolvedValueOnce([{ id: "dc-2", code: "LOWER" }])
-      .mockResolvedValueOnce([{
+    mockInsertReturning.mockResolvedValueOnce([{ id: "dc-2", code: "LOWER" }]).mockResolvedValueOnce([
+      {
         id: "sch-2",
         promoCode: "LOWER",
         status: "assigned",
-      }]);
+      },
+    ]);
 
     await createScholarship({
       userId: "u1",
@@ -229,9 +229,7 @@ describe("createScholarship", () => {
     });
 
     // The inserted values should have uppercased code
-    expect(mockInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({ code: "LOWER" }),
-    );
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ code: "LOWER" }));
   });
 
   it("requires scholarship admin role", async () => {

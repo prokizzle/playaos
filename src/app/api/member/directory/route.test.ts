@@ -42,7 +42,14 @@ function makeRequest(params: Record<string, string> = {}) {
 
 function mockAuth(userId = "u1") {
   (getAuthenticatedUser as ReturnType<typeof vi.fn>).mockResolvedValue({
-    user: { id: userId, role: "member", orgId: "org-1", email: "member@example.com", name: "Test Member", clerkUserId: "clerk-1" },
+    user: {
+      id: userId,
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    },
     error: null,
   });
 }

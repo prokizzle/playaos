@@ -52,7 +52,11 @@ export async function GET(request: NextRequest) {
 
       db.query.memberCampYears.findFirst({
         columns: { arrivalDate: true, departureDate: true, transportMode: true },
-        where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
+        where: and(
+          eq(memberCampYears.userId, userId),
+          eq(memberCampYears.year, year),
+          eq(memberCampYears.orgId, orgId),
+        ),
       }),
 
       db

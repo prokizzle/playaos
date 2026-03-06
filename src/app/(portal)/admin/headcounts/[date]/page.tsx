@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { ArrowLeft, Moon, Sun, Sunrise, UtensilsCrossed } from "lucide-react";
-
-import { and, eq, inArray, lte, or, isNull } from "drizzle-orm";
-import { gte } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import { dailyHeadcount, memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
@@ -62,12 +60,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
             dietaryRestrictions: profiles.dietaryRestrictions,
           })
           .from(profiles)
-          .where(
-            and(
-              inArray(profiles.role, ["member", "admin", "super_admin"]),
-              inArray(profiles.id, campYearUserIds),
-            ),
-          )
+          .where(and(inArray(profiles.role, ["member", "admin", "super_admin"]), inArray(profiles.id, campYearUserIds)))
           .orderBy(profiles.name)
       : [];
 

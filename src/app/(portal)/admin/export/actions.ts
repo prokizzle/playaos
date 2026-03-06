@@ -46,7 +46,11 @@ export async function exportMasterPacket(): Promise<ExportResult> {
 
   // Get attending user_ids from member_camp_years with travel dates
   const campYears = await db
-    .select({ userId: memberCampYears.userId, arrivalDate: memberCampYears.arrivalDate, departureDate: memberCampYears.departureDate })
+    .select({
+      userId: memberCampYears.userId,
+      arrivalDate: memberCampYears.arrivalDate,
+      departureDate: memberCampYears.departureDate,
+    })
     .from(memberCampYears)
     .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)));
 
@@ -317,13 +321,7 @@ export async function exportBuildStrikePacket(): Promise<ExportResult> {
       isSafetyCritical: tasks.isSafetyCritical,
     })
     .from(tasks)
-    .where(
-      and(
-        eq(tasks.year, year),
-        eq(tasks.orgId, orgId),
-        inArray(tasks.phase, ["build_week", "strike"]),
-      ),
-    )
+    .where(and(eq(tasks.year, year), eq(tasks.orgId, orgId), inArray(tasks.phase, ["build_week", "strike"])))
     .orderBy(tasks.dueDate, tasks.phase);
 
   // Fetch inventory by location (for container manifests)

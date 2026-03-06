@@ -50,9 +50,7 @@ export function assertValidAttendanceResponse(value: string): asserts value is A
  * - unanswered: response is null/undefined
  * - answered: any of attending / not_attending / undecided
  */
-export function hasAnsweredAttendance(
-  response: AttendanceResponse | null | undefined,
-): response is AttendanceResponse {
+export function hasAnsweredAttendance(response: AttendanceResponse | null | undefined): response is AttendanceResponse {
   return response !== null && response !== undefined;
 }
 

@@ -24,13 +24,12 @@ vi.mock("@/lib/email/templates/application-received", () => ({
 
 // Mock Sanity email content (full mock — Sanity client errors without env vars)
 vi.mock("@/lib/sanity/email-content", () => ({
-  getEmailSendProps: vi.fn(
-    (_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
-      Promise.resolve({
-        subject: options.defaultSubject,
-        baseContent: null,
-        templateContent: null,
-      }),
+  getEmailSendProps: vi.fn((_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
+    Promise.resolve({
+      subject: options.defaultSubject,
+      baseContent: null,
+      templateContent: null,
+    }),
   ),
 }));
 
@@ -342,7 +341,14 @@ describe("getDraft", () => {
   it("returns null draft when no draft application exists", async () => {
     // Profile exists, then no application
     mockFindFirst
-      .mockResolvedValueOnce({ id: "user-1", firstName: "Test", lastName: "User", phone: "123", birthday: null, homeCity: null })
+      .mockResolvedValueOnce({
+        id: "user-1",
+        firstName: "Test",
+        lastName: "User",
+        phone: "123",
+        birthday: null,
+        homeCity: null,
+      })
       .mockResolvedValueOnce(null); // no application
 
     const result = await getDraft("user@example.com");
@@ -425,7 +431,14 @@ describe("getCurrentUserApplication", () => {
     vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
 
     mockFindFirst
-      .mockResolvedValueOnce({ id: "user-1", firstName: "Test", lastName: "User", phone: "123", birthday: null, homeCity: null }) // profile
+      .mockResolvedValueOnce({
+        id: "user-1",
+        firstName: "Test",
+        lastName: "User",
+        phone: "123",
+        birthday: null,
+        homeCity: null,
+      }) // profile
       .mockResolvedValueOnce(null); // no application
 
     const result = await getCurrentUserApplication();
@@ -438,7 +451,14 @@ describe("getCurrentUserApplication", () => {
     vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
 
     mockFindFirst
-      .mockResolvedValueOnce({ id: "user-1", firstName: "Test", lastName: "User", phone: "123", birthday: null, homeCity: null })
+      .mockResolvedValueOnce({
+        id: "user-1",
+        firstName: "Test",
+        lastName: "User",
+        phone: "123",
+        birthday: null,
+        homeCity: null,
+      })
       .mockResolvedValueOnce({ status: "pending" });
 
     const result = await getCurrentUserApplication();

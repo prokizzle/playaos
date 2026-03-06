@@ -33,9 +33,7 @@ export default async function AdminChatPage() {
   });
 
   // Get invitation counts per group
-  const invitationStats = await db
-    .select({ chatGroupId: chatGroupInvitations.chatGroupId })
-    .from(chatGroupInvitations);
+  const invitationStats = await db.select({ chatGroupId: chatGroupInvitations.chatGroupId }).from(chatGroupInvitations);
 
   const invitationCounts = new Map<string, number>();
   invitationStats.forEach((inv) => {

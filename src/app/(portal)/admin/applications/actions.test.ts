@@ -35,13 +35,12 @@ vi.mock("@/lib/analytics/destinations/brevo", () => ({
 
 // Mock Sanity email content (source imports getEmailSendProps)
 vi.mock("@/lib/sanity/email-content", () => ({
-  getEmailSendProps: vi.fn(
-    (_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
-      Promise.resolve({
-        subject: options.defaultSubject,
-        baseContent: null,
-        templateContent: null,
-      }),
+  getEmailSendProps: vi.fn((_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
+    Promise.resolve({
+      subject: options.defaultSubject,
+      baseContent: null,
+      templateContent: null,
+    }),
   ),
   fetchEmailBaseContent: vi.fn(() => Promise.resolve(null)),
   interpolateVariables: vi.fn((_template: string, _vars: Record<string, string>) => ""),

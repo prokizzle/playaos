@@ -265,9 +265,7 @@ describe("assignFeeTier", () => {
   it("passes fee_type through to upsert", async () => {
     await assignFeeTier("user-1", "tier-1", "admin-1", "addon");
 
-    expect(mockInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({ feeType: "addon" }),
-    );
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ feeType: "addon" }));
   });
 });
 

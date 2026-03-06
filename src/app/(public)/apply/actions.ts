@@ -1,9 +1,9 @@
 "use server";
 
+import { clerkClient } from "@clerk/nextjs/server";
 import { and, eq, inArray } from "drizzle-orm";
 
-import { clerkClient } from "@clerk/nextjs/server";
-
+import { getCampBranding } from "@/config/camp";
 import { EVENTS, track } from "@/lib/analytics";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { assertApplicationProfileSync } from "@/lib/contracts/application-profile-sync";
@@ -11,10 +11,9 @@ import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
 import { ApplicationReceivedEmail } from "@/lib/email/templates/application-received";
-import { logError } from "@/lib/errors/logger";
 import { requireAuth } from "@/lib/errors/helpers";
+import { logError } from "@/lib/errors/logger";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getCampBranding } from "@/config/camp";
 import { getEmailSendProps } from "@/lib/sanity/email-content";
 
 import { type ApplicationFormData, applicationSchema } from "./schemas";
@@ -49,18 +48,21 @@ async function getOrCreateUserForEmail(
     // Create profile in DB (Clerk webhook is async; do it synchronously here)
     const profileId = crypto.randomUUID();
     const referralCode = crypto.randomUUID().slice(0, 8);
-    await db.insert(profiles).values({
-      id: profileId,
-      clerkUserId: clerkUser.id,
-      email,
-      firstName,
-      lastName,
-      phone,
-      referralCode,
-      orgId,
-      role: "applicant",
-      status: "applicant",
-    }).onConflictDoNothing();
+    await db
+      .insert(profiles)
+      .values({
+        id: profileId,
+        clerkUserId: clerkUser.id,
+        email,
+        firstName,
+        lastName,
+        phone,
+        referralCode,
+        orgId,
+        role: "applicant",
+        status: "applicant",
+      })
+      .onConflictDoNothing();
 
     return { userId: profileId };
   } catch (err: unknown) {
@@ -80,18 +82,21 @@ async function getOrCreateUserForEmail(
         // Create profile in DB linked to this Clerk user
         const newProfileId = crypto.randomUUID();
         const newReferralCode = crypto.randomUUID().slice(0, 8);
-        await db.insert(profiles).values({
-          id: newProfileId,
-          clerkUserId: existing.id,
-          email,
-          firstName,
-          lastName,
-          phone,
-          referralCode: newReferralCode,
-          orgId,
-          role: "applicant",
-          status: "applicant",
-        }).onConflictDoNothing();
+        await db
+          .insert(profiles)
+          .values({
+            id: newProfileId,
+            clerkUserId: existing.id,
+            email,
+            firstName,
+            lastName,
+            phone,
+            referralCode: newReferralCode,
+            orgId,
+            role: "applicant",
+            status: "applicant",
+          })
+          .onConflictDoNothing();
         return { userId: newProfileId };
       }
     }
@@ -260,11 +265,7 @@ export async function getReferrerByCode(code: string) {
 
   const referrer = await db.query.profiles.findFirst({
     columns: { id: true, name: true },
-    where: and(
-      eq(profiles.referralCode, code),
-      inArray(profiles.role, ["member", "admin"]),
-      eq(profiles.orgId, orgId),
-    ),
+    where: and(eq(profiles.referralCode, code), inArray(profiles.role, ["member", "admin"]), eq(profiles.orgId, orgId)),
   });
 
   if (referrer) {
@@ -449,11 +450,7 @@ export async function getCurrentUserApplication() {
     // Check for any application this year
     const currentYear = new Date().getFullYear();
     const application = await db.query.applications.findFirst({
-      where: and(
-        eq(applications.userId, user.id),
-        eq(applications.year, currentYear),
-        eq(applications.orgId, orgId),
-      ),
+      where: and(eq(applications.userId, user.id), eq(applications.year, currentYear), eq(applications.orgId, orgId)),
     });
 
     if (!application) {

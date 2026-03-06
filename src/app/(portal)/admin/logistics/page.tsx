@@ -1,8 +1,7 @@
 import Link from "next/link";
 
-import { Calendar, CalendarX, Home, Shirt, Truck, Users, Utensils, Wrench } from "lucide-react";
-
 import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { Calendar, CalendarX, Home, Shirt, Truck, Users, Utensils, Wrench } from "lucide-react";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
@@ -86,9 +85,7 @@ export default async function LogisticsPage() {
               <Home className="h-5 w-5" />
               <h3 className="font-semibold">Shelters</h3>
             </div>
-            <p className="font-bold text-3xl">
-              {shelterTypes.reduce((sum, s) => sum + (s.shelterCount ?? 0), 0)}
-            </p>
+            <p className="font-bold text-3xl">{shelterTypes.reduce((sum, s) => sum + (s.shelterCount ?? 0), 0)}</p>
             <p className="text-base-content/60 text-sm">
               {shelterTypes.reduce((sum, s) => sum + (s.currentOccupants ?? 0), 0)} people housed
             </p>
@@ -102,7 +99,11 @@ export default async function LogisticsPage() {
               <h3 className="font-semibold">Peak Attendance</h3>
             </div>
             <p className="font-bold text-3xl">
-              {Math.max(...(dailyHeadcountData.map((d) => d.totalPresent ?? 0).length > 0 ? dailyHeadcountData.map((d) => d.totalPresent ?? 0) : [0]))}
+              {Math.max(
+                ...(dailyHeadcountData.map((d) => d.totalPresent ?? 0).length > 0
+                  ? dailyHeadcountData.map((d) => d.totalPresent ?? 0)
+                  : [0]),
+              )}
             </p>
             <p className="text-base-content/60 text-sm">Max daily headcount</p>
           </div>
@@ -201,10 +202,7 @@ export default async function LogisticsPage() {
             </div>
             <div className="space-y-3">
               {shelterTypes.map((shelter) => (
-                <div
-                  key={shelter.shelterType}
-                  className="flex items-center justify-between rounded-lg bg-base-200 p-3"
-                >
+                <div key={shelter.shelterType} className="flex items-center justify-between rounded-lg bg-base-200 p-3">
                   <div>
                     <span className="font-medium capitalize">{shelter.shelterType?.replace("_", " ")}</span>
                     <span className="ml-2 text-base-content/60 text-sm">
@@ -214,9 +212,7 @@ export default async function LogisticsPage() {
                   <span className="badge badge-secondary">{shelter.shelterCount}</span>
                 </div>
               ))}
-              {shelterTypes.length === 0 && (
-                <p className="text-base-content/60">No shelters registered</p>
-              )}
+              {shelterTypes.length === 0 && <p className="text-base-content/60">No shelters registered</p>}
             </div>
           </div>
         </div>
@@ -235,9 +231,7 @@ export default async function LogisticsPage() {
                   <span className="badge">{size.count}</span>
                 </div>
               ))}
-              {tshirtSizes.length === 0 && (
-                <p className="col-span-2 text-base-content/60">No sizes recorded</p>
-              )}
+              {tshirtSizes.length === 0 && <p className="col-span-2 text-base-content/60">No sizes recorded</p>}
             </div>
           </div>
         </div>
@@ -252,30 +246,52 @@ export default async function LogisticsPage() {
             <div className="space-y-2">
               <div className="flex justify-between">
                 <span>Peak Vegans:</span>
-                <span className="font-medium">{Math.max(...(dailyHeadcountData.map((d) => d.vegans ?? 0).length > 0 ? dailyHeadcountData.map((d) => d.vegans ?? 0) : [0]))}</span>
+                <span className="font-medium">
+                  {Math.max(
+                    ...(dailyHeadcountData.map((d) => d.vegans ?? 0).length > 0
+                      ? dailyHeadcountData.map((d) => d.vegans ?? 0)
+                      : [0]),
+                  )}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>Peak Vegetarians:</span>
                 <span className="font-medium">
-                  {Math.max(...(dailyHeadcountData.map((d) => d.vegetarians ?? 0).length > 0 ? dailyHeadcountData.map((d) => d.vegetarians ?? 0) : [0]))}
+                  {Math.max(
+                    ...(dailyHeadcountData.map((d) => d.vegetarians ?? 0).length > 0
+                      ? dailyHeadcountData.map((d) => d.vegetarians ?? 0)
+                      : [0]),
+                  )}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span>Peak Gluten-Free:</span>
                 <span className="font-medium">
-                  {Math.max(...(dailyHeadcountData.map((d) => d.glutenFree ?? 0).length > 0 ? dailyHeadcountData.map((d) => d.glutenFree ?? 0) : [0]))}
+                  {Math.max(
+                    ...(dailyHeadcountData.map((d) => d.glutenFree ?? 0).length > 0
+                      ? dailyHeadcountData.map((d) => d.glutenFree ?? 0)
+                      : [0]),
+                  )}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span>Peak Dairy-Free:</span>
                 <span className="font-medium">
-                  {Math.max(...(dailyHeadcountData.map((d) => d.dairyFree ?? 0).length > 0 ? dailyHeadcountData.map((d) => d.dairyFree ?? 0) : [0]))}
+                  {Math.max(
+                    ...(dailyHeadcountData.map((d) => d.dairyFree ?? 0).length > 0
+                      ? dailyHeadcountData.map((d) => d.dairyFree ?? 0)
+                      : [0]),
+                  )}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span>Nut Allergies:</span>
                 <span className="font-medium">
-                  {Math.max(...(dailyHeadcountData.map((d) => d.nutAllergies ?? 0).length > 0 ? dailyHeadcountData.map((d) => d.nutAllergies ?? 0) : [0]))}
+                  {Math.max(
+                    ...(dailyHeadcountData.map((d) => d.nutAllergies ?? 0).length > 0
+                      ? dailyHeadcountData.map((d) => d.nutAllergies ?? 0)
+                      : [0]),
+                  )}
                 </span>
               </div>
             </div>

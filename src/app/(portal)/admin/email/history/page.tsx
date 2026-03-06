@@ -1,11 +1,10 @@
 import Link from "next/link";
 
+import { eq } from "drizzle-orm";
 import { ArrowLeft, BarChart3, Eye, MousePointer, Send } from "lucide-react";
 
-import { eq } from "drizzle-orm";
-
 import { db } from "@/lib/drizzle";
-import { emailBroadcasts, emailBroadcastStats, profiles } from "@/lib/drizzle/schema/schema";
+import { emailBroadcastStats, emailBroadcasts, profiles } from "@/lib/drizzle/schema/schema";
 
 export default async function EmailHistoryPage() {
   const year = new Date().getFullYear();
@@ -41,9 +40,7 @@ export default async function EmailHistoryPage() {
         </div>
         <div className="card border bg-base-100">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">
-              {broadcasts.reduce((sum, b) => sum + (b.recipientCount || 0), 0)}
-            </div>
+            <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.recipientCount || 0), 0)}</div>
             <div className="text-base-content/60 text-sm">Total Sent</div>
           </div>
         </div>

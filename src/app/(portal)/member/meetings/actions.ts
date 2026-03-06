@@ -43,11 +43,7 @@ export async function cancelRsvp(meetingId: string) {
     await db
       .delete(meetingRsvps)
       .where(
-        and(
-          eq(meetingRsvps.meetingId, meetingId),
-          eq(meetingRsvps.userId, profileId),
-          eq(meetingRsvps.orgId, orgId),
-        ),
+        and(eq(meetingRsvps.meetingId, meetingId), eq(meetingRsvps.userId, profileId), eq(meetingRsvps.orgId, orgId)),
       );
   } catch (err) {
     logError(err, { action: "cancelRsvp" });

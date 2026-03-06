@@ -289,12 +289,7 @@ describe("updateProfile", () => {
 
     // The update is called via Drizzle; verify mockUpdateWhere was called
     expect(mockUpdateWhere).toHaveBeenCalled();
-    expect(mockUpsertCampYear).toHaveBeenCalledWith(
-      "user-123",
-      new Date().getFullYear(),
-      "org-1",
-      expect.any(Object),
-    );
+    expect(mockUpsertCampYear).toHaveBeenCalledWith("user-123", new Date().getFullYear(), "org-1", expect.any(Object));
   });
 });
 

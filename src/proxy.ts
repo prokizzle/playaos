@@ -1,5 +1,6 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+
+import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
 const ROLE_LEVELS: Record<string, number> = {
   applicant: 1,
@@ -55,7 +56,5 @@ export const proxy = clerkMiddleware(async (auth, request) => {
 });
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$|monitoring).*)",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$|monitoring).*)"],
 };

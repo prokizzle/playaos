@@ -467,9 +467,7 @@ describe("POST /api/webhooks/resend", () => {
     expect(res.status).toBe(500);
     const json = await res.json();
     expect(json.error).toContain("DB query failed");
-    expect(mockWebhookLogUpdateSet).toHaveBeenCalledWith(
-      expect.objectContaining({ processingStatus: "failed" }),
-    );
+    expect(mockWebhookLogUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ processingStatus: "failed" }));
   });
 
   it("returns generic message when thrown value is not an Error", async () => {

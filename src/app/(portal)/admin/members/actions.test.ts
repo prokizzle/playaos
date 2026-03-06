@@ -492,9 +492,7 @@ describe("getProfileEditHistory", () => {
     const mockEditors = [{ id: "editor-1", name: "Editor One" }];
 
     // First call returns logs, second returns editors
-    mockFindMany
-      .mockResolvedValueOnce(mockLogs)
-      .mockResolvedValueOnce(mockEditors);
+    mockFindMany.mockResolvedValueOnce(mockLogs).mockResolvedValueOnce(mockEditors);
 
     const result = await getProfileEditHistory("profile-1");
 

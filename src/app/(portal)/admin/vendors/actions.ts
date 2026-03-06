@@ -71,9 +71,7 @@ export async function deleteVendor(formData: FormData) {
       const { orgId } = await requireOrgContext();
       const vendorId = formData.get("vendorId") as string;
 
-      await db
-        .delete(vendors)
-        .where(and(eq(vendors.id, vendorId), eq(vendors.orgId, orgId)));
+      await db.delete(vendors).where(and(eq(vendors.id, vendorId), eq(vendors.orgId, orgId)));
 
       invalidate.adminVendors();
     },
@@ -88,7 +86,7 @@ export async function createPayment(formData: FormData) {
 
       await db.insert(vendorPayments).values({
         vendorId: formData.get("vendorId") as string,
-        amount: (Number.parseFloat(formData.get("amount") as string)).toString(),
+        amount: Number.parseFloat(formData.get("amount") as string).toString(),
         description: (formData.get("description") as string) || null,
         dueDate: (formData.get("dueDate") as string) || null,
         status: "pending",
@@ -110,7 +108,7 @@ export async function updatePayment(formData: FormData) {
       await db
         .update(vendorPayments)
         .set({
-          amount: (Number.parseFloat(formData.get("amount") as string)).toString(),
+          amount: Number.parseFloat(formData.get("amount") as string).toString(),
           description: (formData.get("description") as string) || null,
           dueDate: (formData.get("dueDate") as string) || null,
         })

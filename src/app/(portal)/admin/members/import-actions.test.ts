@@ -71,8 +71,8 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-import type { ImportRow } from "@/lib/csv/parse";
 import { invalidate } from "@/lib/cache";
+import type { ImportRow } from "@/lib/csv/parse";
 
 import { bulkCreateUsers, sendWelcomeBroadcast, validateImportEmails } from "./import-actions";
 
@@ -191,9 +191,7 @@ describe("bulkCreateUsers", () => {
 
 describe("sendWelcomeBroadcast", () => {
   it("returns error that broadcasts are handled by third party", async () => {
-    const rows: ImportRow[] = [
-      { name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" },
-    ];
+    const rows: ImportRow[] = [{ name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" }];
     const result = await sendWelcomeBroadcast(rows);
     expect(result).toEqual({ error: "Broadcasts and bulk email are handled by a third-party service." });
   });

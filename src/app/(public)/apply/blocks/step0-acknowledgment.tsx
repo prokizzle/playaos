@@ -3,7 +3,7 @@
 import { useStore } from "@tanstack/react-store";
 
 import { RichText } from "@/components/richtext-html";
-import { APPLY_STEP0_DEFAULTS, applyStep0BlokText as blokText, type ApplyStep0Blok } from "@/lib/sanity/apply";
+import { APPLY_STEP0_DEFAULTS, type ApplyStep0Blok, applyStep0BlokText as blokText } from "@/lib/sanity/apply";
 import { blokRichText } from "@/lib/sanity/richtext";
 
 import type { ApplicationWizardForm } from "../application-wizard";

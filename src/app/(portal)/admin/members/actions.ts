@@ -1,7 +1,7 @@
 "use server";
 
-import { and, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
 import { clerkClient } from "@clerk/nextjs/server";
+import { and, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
 
 import type { ProfileFormData } from "@/app/(portal)/member/profile/actions";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
@@ -14,6 +14,7 @@ import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError, logInfo } from "@/lib/errors/logger";
 import { upsertCampYear } from "@/lib/queries/camp-years";
+
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
 
 export async function getProfiles(filters?: {
@@ -230,19 +231,22 @@ export async function inviteUser(formData: FormData) {
   // Create profile in DB (Clerk webhook is async; create synchronously here)
   const profileId = crypto.randomUUID();
   try {
-    await db.insert(profiles).values({
-      id: profileId,
-      clerkUserId,
-      email,
-      firstName,
-      lastName,
-      phone: phone || null,
-      role,
-      status,
-      burningManBefore: !virginBurner,
-      orgId,
-      referralCode: crypto.randomUUID().slice(0, 8),
-    }).onConflictDoNothing();
+    await db
+      .insert(profiles)
+      .values({
+        id: profileId,
+        clerkUserId,
+        email,
+        firstName,
+        lastName,
+        phone: phone || null,
+        role,
+        status,
+        burningManBefore: !virginBurner,
+        orgId,
+        referralCode: crypto.randomUUID().slice(0, 8),
+      })
+      .onConflictDoNothing();
   } catch (insertError) {
     logError(insertError, { action: "inviteUser.insertProfile" });
   }

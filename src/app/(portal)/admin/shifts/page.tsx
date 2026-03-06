@@ -17,8 +17,8 @@ import {
   memberTags,
   profiles,
   shiftSignups,
-  shiftTypes,
   shifts,
+  shiftTypes,
 } from "@/lib/drizzle/schema/schema";
 import { getShiftRoles } from "@/lib/shifts/roles";
 
@@ -84,7 +84,14 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
     .where(eq(shiftTypes.orgId, orgId))
     .orderBy(asc(shiftTypes.name));
 
-  type ShiftTypeRow = { id: string; name: string; description: string | null; duration_hours: number | null; quota_category?: string | null; service_id: string | null };
+  type ShiftTypeRow = {
+    id: string;
+    name: string;
+    description: string | null;
+    duration_hours: number | null;
+    quota_category?: string | null;
+    service_id: string | null;
+  };
   const shiftTypesList = (shiftTypesRaw as unknown as ShiftTypeRow[]).map((t) => ({
     ...t,
     duration_hours: t.duration_hours ? Number(t.duration_hours) : 2,

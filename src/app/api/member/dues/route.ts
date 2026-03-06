@@ -5,9 +5,9 @@ import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { isTierAllowedForTransport } from "@/lib/content";
-import { getDuesTiers } from "@/lib/dues-tiers";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
+import { getDuesTiers } from "@/lib/dues-tiers";
 import { logError } from "@/lib/errors/logger";
 
 const selectTierSchema = z.object({

@@ -29,10 +29,10 @@ import {
   memberDuesStatus,
   profiles,
   shelterAssignments,
-  shiftSignups,
-  shiftTypes,
-  shifts,
   shelters,
+  shiftSignups,
+  shifts,
+  shiftTypes,
 } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { getGateStatuses } from "@/lib/gates/server";
@@ -186,7 +186,13 @@ export default async function DashboardPage() {
   >();
   for (const row of upcomingMeetingsRaw ?? []) {
     if (!meetingMap.has(row.id)) {
-      meetingMap.set(row.id, { id: row.id, title: row.title, isMandatory: row.isMandatory, targetGroup: row.targetGroup, startsAts: [] });
+      meetingMap.set(row.id, {
+        id: row.id,
+        title: row.title,
+        isMandatory: row.isMandatory,
+        targetGroup: row.targetGroup,
+        startsAts: [],
+      });
     }
     if (row.startsAt) {
       meetingMap.get(row.id)?.startsAts.push(row.startsAt);

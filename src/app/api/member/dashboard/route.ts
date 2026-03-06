@@ -11,8 +11,8 @@ import {
   shelterAssignments,
   shelters,
   shiftSignups,
-  shiftTypes,
   shifts,
+  shiftTypes,
   userPaymentStatus,
 } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
@@ -78,24 +78,14 @@ export async function GET(request: NextRequest) {
           .from(shiftSignups)
           .leftJoin(shifts, eq(shiftSignups.shiftId, shifts.id))
           .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
-          .where(
-            and(
-              eq(shiftSignups.userId, user.id),
-              eq(shiftSignups.orgId, orgId),
-              gte(shifts.shiftDate, today),
-            ),
-          )
+          .where(and(eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId), gte(shifts.shiftDate, today)))
           .orderBy(asc(shifts.shiftDate))
           .limit(5),
 
         // Unsigned required documents count
         db.query.documents.findMany({
           columns: { id: true },
-          where: and(
-            eq(documents.documentType, "required"),
-            eq(documents.isActive, true),
-            eq(documents.orgId, orgId),
-          ),
+          where: and(eq(documents.documentType, "required"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
         }),
 
         // Important dates

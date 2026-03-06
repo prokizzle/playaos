@@ -64,7 +64,14 @@ function makePostRequest(body: Record<string, unknown>): NextRequest {
 function mockAdminAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "admin-1", role: "admin", orgId: "org-1", email: "admin@example.com", name: "Admin User", clerkUserId: "clerk-admin-1" } as any,
+    user: {
+      id: "admin-1",
+      role: "admin",
+      orgId: "org-1",
+      email: "admin@example.com",
+      name: "Admin User",
+      clerkUserId: "clerk-admin-1",
+    } as any,
     error: null,
   });
 }

@@ -99,11 +99,9 @@ async function fetchLandingFromSanity(useDraft: boolean): Promise<LandingStory |
   }
 }
 
-const getCachedLandingStory = unstable_cache(
-  () => fetchLandingFromSanity(false),
-  ["sanity", "landing"],
-  { revalidate: 3600 },
-);
+const getCachedLandingStory = unstable_cache(() => fetchLandingFromSanity(false), ["sanity", "landing"], {
+  revalidate: 3600,
+});
 
 export async function getLandingStory(version: "draft" | "published"): Promise<LandingStory | null> {
   if (version === "draft") return fetchLandingFromSanity(true);

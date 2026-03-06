@@ -101,7 +101,9 @@ describe("GET /api/cron/webhook-alerts", () => {
     }));
 
     // Aggregated: 8 failures but only 5 recent_events (SQL LIMIT 5)
-    mockExecute.mockResolvedValueOnce({ rows: [{ provider: "givebutter", failure_count: 8, recent_events: recentEvents }] });
+    mockExecute.mockResolvedValueOnce({
+      rows: [{ provider: "givebutter", failure_count: 8, recent_events: recentEvents }],
+    });
 
     const res = await GET(makeRequest("Bearer test-secret"));
     const body = await res.json();

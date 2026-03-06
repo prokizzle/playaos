@@ -114,11 +114,9 @@ async function fetchVerifyFromSanity(useDraft: boolean): Promise<VerifyStory | n
   }
 }
 
-const getCachedVerifyStory = unstable_cache(
-  () => fetchVerifyFromSanity(false),
-  ["sanity", "verify"],
-  { revalidate: 3600 },
-);
+const getCachedVerifyStory = unstable_cache(() => fetchVerifyFromSanity(false), ["sanity", "verify"], {
+  revalidate: 3600,
+});
 
 export async function getVerifyStory(version: "draft" | "published"): Promise<VerifyStory | null> {
   if (version === "draft") return fetchVerifyFromSanity(true);
