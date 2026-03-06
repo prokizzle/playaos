@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 
-import { getCampFeatures } from "@/config/camp";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, HelpCircle, MessageSquare, Users } from "lucide-react";
+
+import { getCampFeatures } from "@/config/camp";
 
 /**
  * Interview Instructions Panel

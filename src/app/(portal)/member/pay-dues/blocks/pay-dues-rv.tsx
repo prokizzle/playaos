@@ -1,6 +1,5 @@
 "use client";
 
-
 import { RichText } from "@/components/richtext-html";
 import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
 import { blokRichText } from "@/lib/sanity/richtext";

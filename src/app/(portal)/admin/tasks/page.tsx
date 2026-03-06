@@ -1,12 +1,11 @@
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { invalidate } from "@/lib/cache";
 import { requireOrgContext } from "@/lib/auth/clerk";
-import { logError } from "@/lib/errors/logger";
+import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { profiles, tasks } from "@/lib/drizzle/schema/schema";
-
+import { logError } from "@/lib/errors/logger";
 import {
   getTaskPhases,
   getTaskPriorities,
@@ -34,8 +33,19 @@ async function createTask(formData: FormData) {
       description: (formData.get("description") as string) || null,
       phase: formData.get("phase") as "pre_event" | "build_week" | "burn_week" | "strike",
       priority: formData.get("priority") as "low" | "medium" | "high" | "urgent",
-      team: formData.get("team") as "infrastructure" | "kitchen" | "power" | "water" | "entertainment" | "logistics" | "placement" | "general" | "lounge",
-      estimatedDurationHours: formData.get("estimatedHours") ? String(parseFloat(formData.get("estimatedHours") as string)) : null,
+      team: formData.get("team") as
+        | "infrastructure"
+        | "kitchen"
+        | "power"
+        | "water"
+        | "entertainment"
+        | "logistics"
+        | "placement"
+        | "general"
+        | "lounge",
+      estimatedDurationHours: formData.get("estimatedHours")
+        ? String(parseFloat(formData.get("estimatedHours") as string))
+        : null,
       dueDate: (formData.get("dueDate") as string) || null,
       assigneeId: (formData.get("assigneeId") as string) || null,
       year,
@@ -62,7 +72,10 @@ async function updateTaskStatus(formData: FormData) {
   try {
     const context = await loadTaskStatusGuardContext(taskId);
     assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
-    await db.update(tasks).set({ status: nextStatus as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled" }).where(eq(tasks.id, taskId));
+    await db
+      .update(tasks)
+      .set({ status: nextStatus as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled" })
+      .where(eq(tasks.id, taskId));
     invalidate.adminTasks();
   } catch (err) {
     logError(err, { action: "updateTaskStatus", extra: { taskId, nextStatus } });
@@ -76,7 +89,10 @@ async function updateTaskAssignee(formData: FormData) {
   const assigneeId = formData.get("assigneeId") as string;
 
   try {
-    await db.update(tasks).set({ assigneeId: assigneeId || null }).where(eq(tasks.id, taskId));
+    await db
+      .update(tasks)
+      .set({ assigneeId: assigneeId || null })
+      .where(eq(tasks.id, taskId));
   } catch (err) {
     logError(err, { action: "updateTaskAssignee" });
   }
@@ -111,18 +127,32 @@ async function updateTask(formData: FormData) {
     const context = await loadTaskStatusGuardContext(taskId);
     assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
 
-    await db.update(tasks).set({
-      title: formData.get("title") as string,
-      description: (formData.get("description") as string) || null,
-      notes: (formData.get("notes") as string) || null,
-      phase: formData.get("phase") as "pre_event" | "build_week" | "burn_week" | "strike",
-      priority: formData.get("priority") as "low" | "medium" | "high" | "urgent",
-      status: nextStatus as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled",
-      team: formData.get("team") as "infrastructure" | "kitchen" | "power" | "water" | "entertainment" | "logistics" | "placement" | "general" | "lounge",
-      estimatedDurationHours: formData.get("estimatedHours") ? String(parseFloat(formData.get("estimatedHours") as string)) : null,
-      dueDate: (formData.get("dueDate") as string) || null,
-      assigneeId: (formData.get("assigneeId") as string) || null,
-    }).where(eq(tasks.id, taskId));
+    await db
+      .update(tasks)
+      .set({
+        title: formData.get("title") as string,
+        description: (formData.get("description") as string) || null,
+        notes: (formData.get("notes") as string) || null,
+        phase: formData.get("phase") as "pre_event" | "build_week" | "burn_week" | "strike",
+        priority: formData.get("priority") as "low" | "medium" | "high" | "urgent",
+        status: nextStatus as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled",
+        team: formData.get("team") as
+          | "infrastructure"
+          | "kitchen"
+          | "power"
+          | "water"
+          | "entertainment"
+          | "logistics"
+          | "placement"
+          | "general"
+          | "lounge",
+        estimatedDurationHours: formData.get("estimatedHours")
+          ? String(parseFloat(formData.get("estimatedHours") as string))
+          : null,
+        dueDate: (formData.get("dueDate") as string) || null,
+        assigneeId: (formData.get("assigneeId") as string) || null,
+      })
+      .where(eq(tasks.id, taskId));
 
     invalidate.adminTasks();
   } catch (err) {
@@ -150,7 +180,10 @@ async function toggleTaskComplete(formData: FormData) {
     if (completed) {
       if (context.task.status === completedSlug) return;
       assertTaskStatusTransitionContract(context, completedSlug, contractOptions);
-      await db.update(tasks).set({ status: completedSlug as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled" }).where(eq(tasks.id, taskId));
+      await db
+        .update(tasks)
+        .set({ status: completedSlug as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled" })
+        .where(eq(tasks.id, taskId));
     } else {
       if (context.task.status !== completedSlug) return;
       assertTaskStatusTransitionContract(context, "in_progress", contractOptions);
@@ -198,10 +231,26 @@ export default async function AdminTasksPage(props: {
     whereConditions.push(eq(tasks.phase, searchParams.phase as "pre_event" | "build_week" | "burn_week" | "strike"));
   }
   if (searchParams.status && searchParams.status !== "all") {
-    whereConditions.push(eq(tasks.status, searchParams.status as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled"));
+    whereConditions.push(
+      eq(tasks.status, searchParams.status as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled"),
+    );
   }
   if (searchParams.team && searchParams.team !== "all" && TEAMS.includes(searchParams.team)) {
-    whereConditions.push(eq(tasks.team, searchParams.team as "infrastructure" | "kitchen" | "power" | "water" | "entertainment" | "logistics" | "placement" | "general" | "lounge"));
+    whereConditions.push(
+      eq(
+        tasks.team,
+        searchParams.team as
+          | "infrastructure"
+          | "kitchen"
+          | "power"
+          | "water"
+          | "entertainment"
+          | "logistics"
+          | "placement"
+          | "general"
+          | "lounge",
+      ),
+    );
   }
 
   const assigneeProfiles = alias(profiles, "assignee_profiles");

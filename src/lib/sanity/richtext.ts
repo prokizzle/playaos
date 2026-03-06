@@ -27,10 +27,6 @@ export function richTextToHtml(
 }
 
 /** Alias for compatibility when replacing Storyblok; same signature as blokRichText. */
-export function blokRichText(
-  blok: Record<string, unknown>,
-  field: string,
-  fallback: string,
-): string {
+export function blokRichText(blok: Record<string, unknown>, field: string, fallback: string): string {
   return richTextToHtml(blok, field, fallback);
 }

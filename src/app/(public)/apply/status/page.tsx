@@ -1,5 +1,6 @@
-import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
+
+import { and, eq } from "drizzle-orm";
 
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
@@ -100,7 +101,7 @@ export default async function ApplicationStatusPage({
   const inviteHelp = blok ? blokText(blok, "invite_help", D.invite_help) : D.invite_help;
 
   return (
-    <div className="w-full max-w-md sm:max-w-lg md:max-w-2xl" >
+    <div className="w-full max-w-md sm:max-w-lg md:max-w-2xl">
       <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
         <div className="space-y-6 bg-white px-6 py-8">
           {/* Header */}
@@ -116,9 +117,7 @@ export default async function ApplicationStatusPage({
           {application.interviewScheduledAt && (
             <div className="rounded-lg border border-base-300 bg-gray-50 p-4 text-center">
               <p className="text-base-content/60 text-sm">{interviewLabel}</p>
-              <p className="font-semibold text-base-content text-lg">
-                {formatDate(application.interviewScheduledAt)}
-              </p>
+              <p className="font-semibold text-base-content text-lg">{formatDate(application.interviewScheduledAt)}</p>
             </div>
           )}
 

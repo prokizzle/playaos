@@ -72,7 +72,13 @@ export default async function MemberSummerCampPage() {
   const tasksRaw = await db
     .select()
     .from(summerCampTasks)
-    .where(and(eq(summerCampTasks.eventId, eventRow.id), eq(summerCampTasks.isActive, true), eq(summerCampTasks.orgId, orgId)))
+    .where(
+      and(
+        eq(summerCampTasks.eventId, eventRow.id),
+        eq(summerCampTasks.isActive, true),
+        eq(summerCampTasks.orgId, orgId),
+      ),
+    )
     .orderBy(asc(summerCampTasks.category));
 
   const taskIds = tasksRaw.map((t) => t.id);

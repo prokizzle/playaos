@@ -3,10 +3,10 @@
 import { and, eq, notInArray } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { bikeRentals, bikeTypes, documentSignatures, documents } from "@/lib/drizzle/schema/schema";
-import { requireOrgContext } from "@/lib/auth/clerk";
 import { logError } from "@/lib/errors/logger";
 
 export async function reserveBike(userId: string, bikeTypeId: string) {
@@ -41,11 +41,7 @@ export async function reserveBike(userId: string, bikeTypeId: string) {
 
   // Check if user has signed the bike waiver
   const waiverDoc = await db.query.documents.findFirst({
-    where: and(
-      eq(documents.documentType, "bike_waiver"),
-      eq(documents.isActive, true),
-      eq(documents.orgId, orgId),
-    ),
+    where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
     columns: { id: true },
   });
 

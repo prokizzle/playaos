@@ -82,9 +82,7 @@ export async function addVehicleToCaravan(caravanId: string, offerId: string) {
 export async function removeVehicleFromCaravan(vehicleId: string) {
   const { orgId } = await requireOrgContext();
 
-  await db
-    .delete(caravanVehicles)
-    .where(and(eq(caravanVehicles.id, vehicleId), eq(caravanVehicles.orgId, orgId)));
+  await db.delete(caravanVehicles).where(and(eq(caravanVehicles.id, vehicleId), eq(caravanVehicles.orgId, orgId)));
 
   invalidate.adminCaravans();
   return { success: true };

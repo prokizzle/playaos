@@ -1,6 +1,6 @@
 "use server";
 
-import { type SQL, and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { getCampBranding } from "@/config/camp";
@@ -53,13 +53,7 @@ export async function getApprovedCount() {
   const result = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(applications)
-    .where(
-      and(
-        eq(applications.orgId, orgId),
-        eq(applications.year, currentYear),
-        eq(applications.status, "approved"),
-      ),
-    );
+    .where(and(eq(applications.orgId, orgId), eq(applications.year, currentYear), eq(applications.status, "approved")));
 
   return result[0]?.count ?? 0;
 }
@@ -88,10 +82,7 @@ export async function getApplications(statusOrFilters?: string | ApplicationFilt
 
   const referredByProfile = alias(profiles, "referred_by_profile");
 
-  const conditions: SQL[] = [
-    eq(applications.orgId, orgId),
-    eq(applications.year, currentYear),
-  ];
+  const conditions: SQL[] = [eq(applications.orgId, orgId), eq(applications.year, currentYear)];
 
   if (filters.status && filters.status !== "all") {
     conditions.push(eq(applications.status, filters.status));
@@ -812,10 +803,7 @@ export async function getInterviewerWorkload() {
 
   // Note: the interviewer_workload view does not include org_id in its SQL projection,
   // so we cannot filter by orgId here. The view already scopes to current year.
-  const workload = await db
-    .select()
-    .from(interviewerWorkload)
-    .orderBy(interviewerWorkload.pendingInterviews);
+  const workload = await db.select().from(interviewerWorkload).orderBy(interviewerWorkload.pendingInterviews);
 
   return workload;
 }

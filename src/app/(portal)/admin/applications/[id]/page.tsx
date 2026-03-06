@@ -74,7 +74,9 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
 
   // notFound() throws so row is defined beyond this point
   const { application, profile: profileRow, referredBy: referredByRow } = row!;
-  const profile = profileRow?.id ? (profileRow as { id: string; name: string | null; email: string; phone: string | null }) : null;
+  const profile = profileRow?.id
+    ? (profileRow as { id: string; name: string | null; email: string; phone: string | null })
+    : null;
   const referredBy = referredByRow?.id ? (referredByRow as { id: string; name: string | null }) : null;
   const applicationSocials = application.socials;
   const notes = (application.interviewerNotes as { interviewer: string; date: string; note: string }[]) || [];
@@ -100,9 +102,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         </div>
         <div className="flex items-center gap-2">
           {referredBy && <span className="badge badge-success text-sm">Referred by {referredBy.name}</span>}
-          {application.burningManBefore === false && (
-            <span className="badge badge-warning text-sm">Virgin Burner</span>
-          )}
+          {application.burningManBefore === false && <span className="badge badge-warning text-sm">Virgin Burner</span>}
           <span className={`badge text-sm ${statusColors[application.status ?? "pending"]}`}>
             {(application.status ?? "pending").replace("_", " ")}
           </span>

@@ -72,8 +72,8 @@ export function AuthSignInToggles({ settings }: AuthSignInTogglesProps) {
         <span className="label-text">Apple Sign-In</span>
       </label>
       <p className="text-base-content/60 text-sm">
-        When disabled, the corresponding button is hidden on the login page. Both are off by default; enable only if
-        you have configured the provider in Supabase Dashboard.
+        When disabled, the corresponding button is hidden on the login page. Both are off by default; enable only if you
+        have configured the provider in Supabase Dashboard.
       </p>
     </div>
   );

@@ -72,7 +72,12 @@ export default async function AdminVendorsPage({
             .from(vendorQuotes)
             .where(and(inArray(vendorQuotes.vendorId, vendorIds), eq(vendorQuotes.year, currentYear))),
           db
-            .select({ vendorId: vendorPayments.vendorId, id: vendorPayments.id, amount: vendorPayments.amount, status: vendorPayments.status })
+            .select({
+              vendorId: vendorPayments.vendorId,
+              id: vendorPayments.id,
+              amount: vendorPayments.amount,
+              status: vendorPayments.status,
+            })
             .from(vendorPayments)
             .where(inArray(vendorPayments.vendorId, vendorIds)),
         ])

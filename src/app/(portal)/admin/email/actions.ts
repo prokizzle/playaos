@@ -1,6 +1,7 @@
 "use server";
 
 import { render } from "@react-email/components";
+import { eq } from "drizzle-orm";
 
 import { requires } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
@@ -11,8 +12,6 @@ import { setupResendContactSync, syncAllContacts } from "@/lib/email/resend-cont
 import { syncTemplatesToResend } from "@/lib/email/sync-templates";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
-
-import { eq } from "drizzle-orm";
 
 /**
  * Admin bulk sync all contacts to Resend. Requires super_admin.

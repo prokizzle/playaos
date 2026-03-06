@@ -38,7 +38,9 @@ export default async function MemberShelterPage() {
       .select({ shelterId: shelterAssignments.shelterId })
       .from(shelterAssignments)
       .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
-      .where(and(eq(shelterAssignments.userId, profileId), eq(shelterAssignments.orgId, orgId), eq(shelters.year, year)))
+      .where(
+        and(eq(shelterAssignments.userId, profileId), eq(shelterAssignments.orgId, orgId), eq(shelters.year, year)),
+      )
       .limit(1)
       .then((rows) => rows[0] ?? null);
     myShelterId = myAssignmentRow?.shelterId ?? null;
@@ -114,7 +116,11 @@ export default async function MemberShelterPage() {
     .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
     .leftJoin(ownerProfiles, eq(shelters.ownerUserId, ownerProfiles.id))
     .where(
-      and(eq(shelterAssignments.userId, profileId), eq(shelterAssignments.status, "invited"), eq(shelterAssignments.orgId, orgId)),
+      and(
+        eq(shelterAssignments.userId, profileId),
+        eq(shelterAssignments.status, "invited"),
+        eq(shelterAssignments.orgId, orgId),
+      ),
     );
 
   // Transform shelter data for cards

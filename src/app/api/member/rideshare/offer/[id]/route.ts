@@ -24,7 +24,13 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     await db
       .update(rideshareOffers)
       .set({ isActive: false })
-      .where(and(eq(rideshareOffers.id, offerId), eq(rideshareOffers.driverId, user.id), eq(rideshareOffers.orgId, user.orgId)));
+      .where(
+        and(
+          eq(rideshareOffers.id, offerId),
+          eq(rideshareOffers.driverId, user.id),
+          eq(rideshareOffers.orgId, user.orgId),
+        ),
+      );
 
     return apiSuccess({ cancelled: true });
   } catch (error) {

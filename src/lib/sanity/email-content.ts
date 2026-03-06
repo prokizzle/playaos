@@ -55,7 +55,15 @@ export function getEmailBaseDefaults(): EmailBaseContent {
     logoText: c.name,
     footerText: `${c.name} \u2022 Burning Man`,
     footerUrl: c.siteUrl || c.appUrl,
-    footerUrlText: c.siteUrl ? (() => { try { return new URL(c.siteUrl).hostname; } catch { return ""; } })() : "",
+    footerUrlText: c.siteUrl
+      ? (() => {
+          try {
+            return new URL(c.siteUrl).hostname;
+          } catch {
+            return "";
+          }
+        })()
+      : "",
     noreplyText: `This email was sent from a no-reply address. Please do not reply directly to this message. If you have questions, reach out to ${c.contactEmail}.`,
     contactEmail: c.contactEmail,
   };
@@ -138,11 +146,9 @@ async function fetchEmailBaseFromSanity(useDraft: boolean): Promise<EmailBaseCon
   }
 }
 
-const getCachedEmailBase = unstable_cache(
-  () => fetchEmailBaseFromSanity(false),
-  ["sanity", "emailBase"],
-  { revalidate: 300 },
-);
+const getCachedEmailBase = unstable_cache(() => fetchEmailBaseFromSanity(false), ["sanity", "emailBase"], {
+  revalidate: 300,
+});
 
 export async function fetchEmailBaseContent(version: "draft" | "published" = "published"): Promise<EmailBaseContent> {
   if (version === "draft") return (await fetchEmailBaseFromSanity(true)) ?? { ...getEmailBaseDefaults() };

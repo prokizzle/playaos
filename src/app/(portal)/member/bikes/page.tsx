@@ -45,18 +45,16 @@ export default async function MemberBikesPage() {
   const currentRental = rentalRow
     ? {
         ...rentalRow,
-        bike_type: rentalRow.bikeTypeName ? { name: rentalRow.bikeTypeName, description: rentalRow.bikeTypeDescription } : null,
+        bike_type: rentalRow.bikeTypeName
+          ? { name: rentalRow.bikeTypeName, description: rentalRow.bikeTypeDescription }
+          : null,
         bike: rentalRow.inventoryBikeId ? { bikeId: rentalRow.inventoryBikeId } : null,
       }
     : null;
 
   // Check if user has signed bike waiver
   const waiverDoc = await db.query.documents.findFirst({
-    where: and(
-      eq(documents.documentType, "bike_waiver"),
-      eq(documents.isActive, true),
-      eq(documents.orgId, orgId),
-    ),
+    where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
     columns: { id: true },
   });
 

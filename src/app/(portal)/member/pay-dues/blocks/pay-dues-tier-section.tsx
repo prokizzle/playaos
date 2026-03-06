@@ -1,6 +1,5 @@
 "use client";
 
-
 import type { DuesTier } from "@/lib/content";
 import { getTierLabelsFromBlok, type PayDuesBlok } from "@/lib/sanity/pay-dues";
 import { blokRichText } from "@/lib/sanity/richtext";

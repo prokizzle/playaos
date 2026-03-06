@@ -1,7 +1,6 @@
+import { eq } from "drizzle-orm";
 import { ShoppingCart, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
-
-import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import { budgetTotals, inventoryShoppingList } from "@/lib/drizzle/schema/schema";
@@ -73,26 +72,28 @@ export default async function SmartShoppingListPage() {
           <p className="text-base-content/60 text-sm">
             Let AI organize your shopping list by vendor, priority, and budget constraints
           </p>
-          {await (async () => {
-            const { ShoppingListGenerator } = await import("./shopping-list-generator");
-            return (
-              <ShoppingListGenerator
-                items={shoppingItems
-                  .filter((item): item is typeof item & { name: string; category: string } =>
-                    Boolean(item.name && item.category),
-                  )
-                  .map((item) => ({
-                    name: item.name,
-                    category: item.category,
-                    quantity_needed: item.quantityNeeded ?? 0,
-                    quantity_on_hand: item.quantityOnHand ?? 0,
-                    unit_cost: item.unitCost != null ? Number(item.unitCost) : null,
-                    purchase_url: item.purchaseUrl,
-                  }))}
-                budgetRemaining={budgetRemaining}
-              />
-            );
-          })()}
+          {
+            await (async () => {
+              const { ShoppingListGenerator } = await import("./shopping-list-generator");
+              return (
+                <ShoppingListGenerator
+                  items={shoppingItems
+                    .filter((item): item is typeof item & { name: string; category: string } =>
+                      Boolean(item.name && item.category),
+                    )
+                    .map((item) => ({
+                      name: item.name,
+                      category: item.category,
+                      quantity_needed: item.quantityNeeded ?? 0,
+                      quantity_on_hand: item.quantityOnHand ?? 0,
+                      unit_cost: item.unitCost != null ? Number(item.unitCost) : null,
+                      purchase_url: item.purchaseUrl,
+                    }))}
+                  budgetRemaining={budgetRemaining}
+                />
+              );
+            })()
+          }
         </div>
       </div>
 

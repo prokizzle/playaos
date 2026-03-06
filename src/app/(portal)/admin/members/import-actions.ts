@@ -1,7 +1,7 @@
 "use server";
 
-import { and, eq, inArray, isNull } from "drizzle-orm";
 import { clerkClient } from "@clerk/nextjs/server";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
@@ -82,19 +82,22 @@ export async function bulkCreateUsers(
     // Create/upsert the profile in DB
     const profileId = crypto.randomUUID();
     try {
-      await db.insert(profiles).values({
-        id: profileId,
-        clerkUserId,
-        email: row.email,
-        firstName,
-        lastName,
-        phone: row.phone ?? null,
-        playaName: row.playa_name ?? null,
-        role: row.role,
-        status: row.status,
-        orgId,
-        referralCode: crypto.randomUUID().slice(0, 8),
-      }).onConflictDoNothing();
+      await db
+        .insert(profiles)
+        .values({
+          id: profileId,
+          clerkUserId,
+          email: row.email,
+          firstName,
+          lastName,
+          phone: row.phone ?? null,
+          playaName: row.playa_name ?? null,
+          role: row.role,
+          status: row.status,
+          orgId,
+          referralCode: crypto.randomUUID().slice(0, 8),
+        })
+        .onConflictDoNothing();
     } catch (insertError) {
       logError((insertError as Error).message, {
         action: "bulkCreateUsers.insertProfile",

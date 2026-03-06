@@ -1,8 +1,7 @@
 import Link from "next/link";
 
-import { Sparkles } from "lucide-react";
-
 import { and, eq } from "drizzle-orm";
+import { Sparkles } from "lucide-react";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
@@ -41,7 +40,7 @@ async function createItem(formData: FormData): Promise<{ error?: string }> {
       quantityOnHand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
       quantityNeeded: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
       location,
-      unitCost: formData.get("unitCost") ? (Number.parseFloat(formData.get("unitCost") as string)).toString() : null,
+      unitCost: formData.get("unitCost") ? Number.parseFloat(formData.get("unitCost") as string).toString() : null,
       purchaseUrl: (formData.get("purchaseUrl") as string) || null,
       notes: (formData.get("notes") as string) || null,
       orgId,
@@ -79,7 +78,7 @@ async function updateItem(formData: FormData) {
         location,
         quantityOnHand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
         quantityNeeded: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
-        unitCost: formData.get("unitCost") ? (Number.parseFloat(formData.get("unitCost") as string)).toString() : null,
+        unitCost: formData.get("unitCost") ? Number.parseFloat(formData.get("unitCost") as string).toString() : null,
         purchaseUrl: (formData.get("purchaseUrl") as string) || null,
         notes: (formData.get("notes") as string) || null,
       })

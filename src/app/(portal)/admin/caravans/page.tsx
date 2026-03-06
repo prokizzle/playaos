@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
-import { Car, Users } from "lucide-react";
 import { alias } from "drizzle-orm/pg-core";
+import { Car, Users } from "lucide-react";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";

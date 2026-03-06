@@ -85,10 +85,10 @@ export function PreviewClient({ templateId, meta, preview, variables }: PreviewC
             ) : (
               <div className="rounded-lg border border-base-200 p-4">
                 <h3 className="mb-2 font-semibold text-sm">CMS Content</h3>
-              <p className="text-base-content/50 text-sm">
-                No Sanity document found for this template. Create it in Sanity Studio, or the template will use
-                hardcoded content.
-              </p>
+                <p className="text-base-content/50 text-sm">
+                  No Sanity document found for this template. Create it in Sanity Studio, or the template will use
+                  hardcoded content.
+                </p>
               </div>
             )}
 

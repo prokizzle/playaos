@@ -142,7 +142,8 @@ export function TaskScheduleGrid({ tasks, toggleAction }: TaskScheduleGridProps)
 
       {dates.length === 0 && undatedTasks.length === 0 ? (
         <div className="py-12 text-center text-base-content/60">
-          No tasks {activePhase !== "all" ? `for ${DEFAULT_PHASE_TABS.find((t) => t.value === activePhase)?.label}` : ""}
+          No tasks{" "}
+          {activePhase !== "all" ? `for ${DEFAULT_PHASE_TABS.find((t) => t.value === activePhase)?.label}` : ""}
         </div>
       ) : (
         <>

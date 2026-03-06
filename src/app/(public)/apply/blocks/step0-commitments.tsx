@@ -2,7 +2,12 @@
 
 import { CheckCircle, Utensils } from "lucide-react";
 
-import { APPLY_STEP0_DEFAULTS, applyStep0BlokText as blokText, getRequirements, type ApplyStep0Blok } from "@/lib/sanity/apply";
+import {
+  APPLY_STEP0_DEFAULTS,
+  type ApplyStep0Blok,
+  applyStep0BlokText as blokText,
+  getRequirements,
+} from "@/lib/sanity/apply";
 
 export function Step0Commitments({ blok }: { blok: ApplyStep0Blok }) {
   const title = blokText(blok, "title", APPLY_STEP0_DEFAULTS.commitments.title);

@@ -100,9 +100,7 @@ export async function updateItem(formData: FormData) {
 export async function deleteItem(itemId: string) {
   const { orgId } = await requireOrgContext();
 
-  await db
-    .delete(packingListItems)
-    .where(and(eq(packingListItems.id, itemId), eq(packingListItems.orgId, orgId)));
+  await db.delete(packingListItems).where(and(eq(packingListItems.id, itemId), eq(packingListItems.orgId, orgId)));
 
   invalidate.adminPackingList();
   return { success: true };

@@ -110,9 +110,10 @@ export function ApplicationTable({ applications }: { applications: Application[]
                   )}
                 </td>
                 <td>
-                  {app.createdAt && formatDistanceToNow(new Date(app.createdAt), {
-                    addSuffix: true,
-                  })}
+                  {app.createdAt &&
+                    formatDistanceToNow(new Date(app.createdAt), {
+                      addSuffix: true,
+                    })}
                 </td>
                 <td>
                   <span className={`badge ${statusColors[app.status] || ""}`}>{app.status.replace("_", " ")}</span>

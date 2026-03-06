@@ -73,7 +73,7 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-import { updateRequiredFields, setAttendanceResponse } from "./actions";
+import { setAttendanceResponse, updateRequiredFields } from "./actions";
 
 describe("updateRequiredFields", () => {
   beforeEach(() => {

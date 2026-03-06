@@ -1,8 +1,9 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
 import { clerkClient } from "@clerk/nextjs/server";
+import { and, eq } from "drizzle-orm";
 
+import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { applications, profiles, shiftSignups } from "@/lib/drizzle/schema/schema";
@@ -10,7 +11,6 @@ import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
 import type { Result } from "@/lib/errors/result";
-import { getDefaultOrgId } from "@/lib/auth/clerk";
 
 export async function deleteAccountAction(): Promise<Result<void>> {
   return withErrorHandling(
@@ -27,8 +27,16 @@ export async function deleteAccountAction(): Promise<Result<void>> {
 
       // Clean up related data -- log failures but still proceed with account deletion
       const cleanupOps = [
-        { table: "applications" as const, fn: () => db.delete(applications).where(and(eq(applications.userId, profileId), eq(applications.orgId, orgId))) },
-        { table: "shift_signups" as const, fn: () => db.delete(shiftSignups).where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, orgId))) },
+        {
+          table: "applications" as const,
+          fn: () =>
+            db.delete(applications).where(and(eq(applications.userId, profileId), eq(applications.orgId, orgId))),
+        },
+        {
+          table: "shift_signups" as const,
+          fn: () =>
+            db.delete(shiftSignups).where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, orgId))),
+        },
       ];
       for (const { table, fn } of cleanupOps) {
         try {

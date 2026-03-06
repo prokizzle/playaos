@@ -11,7 +11,10 @@ import { logInfo, logWarning } from "@/lib/errors/logger";
  * Resolve post-auth redirect path.
  * Checks for external redirect cookie, falls back to role-based redirect.
  */
-export async function resolvePostAuthRedirect(profile: { role: string | null; status: string | null }): Promise<string> {
+export async function resolvePostAuthRedirect(profile: {
+  role: string | null;
+  status: string | null;
+}): Promise<string> {
   const cookieStore = await cookies();
   const redirectCookie = cookieStore.get(AUTH_REDIRECT_COOKIE_NAME)?.value;
 

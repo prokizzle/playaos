@@ -1,9 +1,8 @@
 import Link from "next/link";
 
+import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, UtensilsCrossed } from "lucide-react";
 import type { Metadata } from "next";
-
-import { and, eq, inArray } from "drizzle-orm";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
