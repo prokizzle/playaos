@@ -22,6 +22,7 @@ vi.mock("@/lib/drizzle/schema/schema", () => ({
 }));
 
 import { auth } from "@clerk/nextjs/server";
+
 import { db } from "@/lib/drizzle";
 
 describe("helpers", () => {

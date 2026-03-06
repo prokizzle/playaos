@@ -32,10 +32,7 @@ export default async function MemberChatPage() {
 
   // Get phone verification status
   const phoneVerification = await db.query.phoneVerifications.findFirst({
-    where: and(
-      eq(phoneVerifications.userId, profileId),
-      eq(phoneVerifications.orgId, orgId),
-    ),
+    where: and(eq(phoneVerifications.userId, profileId), eq(phoneVerifications.orgId, orgId)),
   });
 
   const isPhoneVerified = !!phoneVerification?.verifiedAt;

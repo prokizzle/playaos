@@ -73,9 +73,7 @@ describe("GET /api/cron/application-audit", () => {
   });
 
   it("returns zero desync when all applications have valid bookings", async () => {
-    mockQueryApplicationsFindMany.mockResolvedValue([
-      { id: "app-1", userId: "user-1" },
-    ]);
+    mockQueryApplicationsFindMany.mockResolvedValue([{ id: "app-1", userId: "user-1" }]);
     mockQueryInterviewBookingsFindMany.mockResolvedValue([{ applicationId: "app-1" }]);
 
     const res = await GET(makeRequest("Bearer test-secret"));

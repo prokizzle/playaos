@@ -121,7 +121,16 @@ async function resolveTierDues(
   return { duesType, feeTierId: null };
 }
 
-type DuesType = "base_dues" | "rv_30amp" | "rv_50amp" | "donation" | "other" | "standard_dues" | "supporter_dues" | "patron_dues" | "tier_dues";
+type DuesType =
+  | "base_dues"
+  | "rv_30amp"
+  | "rv_50amp"
+  | "donation"
+  | "other"
+  | "standard_dues"
+  | "supporter_dues"
+  | "patron_dues"
+  | "tier_dues";
 
 /**
  * Determines the specific dues_type enum value from ticket title
@@ -631,7 +640,9 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
             const { subject, baseContent, templateContent } = await getEmailSendProps(
               "donation_thanks",
               { firstName, amount: formattedAmount },
-              { defaultSubject: `Thank you for your donation! - ${(await import("@/config/camp")).getCampBranding().name}` },
+              {
+                defaultSubject: `Thank you for your donation! - ${(await import("@/config/camp")).getCampBranding().name}`,
+              },
             );
             await sendEmail({
               to: recipientProfile.email,

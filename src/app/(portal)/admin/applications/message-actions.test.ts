@@ -47,6 +47,7 @@ function makeSelectChain(result: unknown[] = []) {
   chain.leftJoin = vi.fn(() => chain);
   chain.inArray = vi.fn(() => chain);
   // Make chain itself awaitable (for queries ending with .where())
+  // biome-ignore lint/suspicious/noThenProperty: Drizzle mock chain must be thenable
   chain.then = (resolve: (val: unknown) => unknown, reject: (err: unknown) => unknown) =>
     resolved.then(resolve, reject);
   return chain;

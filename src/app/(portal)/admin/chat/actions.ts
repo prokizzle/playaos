@@ -41,7 +41,10 @@ export async function createChatGroup(data: ChatGroupData): Promise<{ success: b
   return { success: true };
 }
 
-export async function updateChatGroup(id: string, data: Partial<ChatGroupData>): Promise<{ success: boolean; error?: string }> {
+export async function updateChatGroup(
+  id: string,
+  data: Partial<ChatGroupData>,
+): Promise<{ success: boolean; error?: string }> {
   const { orgId } = await requireOrgContext();
 
   const setData: Record<string, unknown> = {};
@@ -67,9 +70,7 @@ export async function updateChatGroup(id: string, data: Partial<ChatGroupData>):
 export async function deleteChatGroup(id: string): Promise<void> {
   const { orgId } = await requireOrgContext();
 
-  await db
-    .delete(chatGroups)
-    .where(and(eq(chatGroups.id, id), eq(chatGroups.orgId, orgId)));
+  await db.delete(chatGroups).where(and(eq(chatGroups.id, id), eq(chatGroups.orgId, orgId)));
 
   invalidate.adminChat();
 }

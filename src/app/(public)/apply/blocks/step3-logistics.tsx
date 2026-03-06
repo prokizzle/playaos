@@ -2,7 +2,7 @@
 
 import { useStore } from "@tanstack/react-store";
 
-import { APPLY_STEP3_DEFAULTS, applyStep3BlokText as blokText, type ApplyStep3Blok } from "@/lib/sanity/apply";
+import { APPLY_STEP3_DEFAULTS, type ApplyStep3Blok, applyStep3BlokText as blokText } from "@/lib/sanity/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 
@@ -43,7 +43,7 @@ export function Step3LogisticsBlok({ blok, form, errors }: Step3LogisticsBlokPro
   const showShelterMates = shelterType && shelterType !== "car" && shelterType !== "truck" && shelterType !== "van";
 
   return (
-    <div className="space-y-6" >
+    <div className="space-y-6">
       {/* Step header */}
       <div className="text-center">
         <span className="text-4xl">{headerEmoji}</span>

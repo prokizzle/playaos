@@ -4,12 +4,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
-import {
-  applicationAuditLogs,
-  applicationMessages,
-  applications,
-  profiles,
-} from "@/lib/drizzle/schema/schema";
+import { applicationAuditLogs, applicationMessages, applications, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 export async function sendApplicationMessage(applicationId: string, subject: string, body: string) {

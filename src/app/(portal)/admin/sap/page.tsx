@@ -1,11 +1,17 @@
 import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { invalidate } from "@/lib/cache";
 import { requireOrgContext } from "@/lib/auth/clerk";
-import { logError } from "@/lib/errors/logger";
+import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
-import { memberCampYears, profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@/lib/drizzle/schema/schema";
+import {
+  memberCampYears,
+  profiles,
+  sapAllocations,
+  sapAssignments,
+  sapDayAllocations,
+} from "@/lib/drizzle/schema/schema";
+import { logError } from "@/lib/errors/logger";
 
 import { SapArrivalGrid, type SapGridMember } from "./sap-arrival-grid";
 import { SapAssignmentForm } from "./sap-assignment-form";
@@ -130,13 +136,16 @@ async function updateAssignment(formData: FormData) {
   const notes = formData.get("notes") as string;
 
   try {
-    await db.update(sapAssignments).set({
-      sapNumber: sapNumber || null,
-      vehicleDescription: vehicleDescription || null,
-      licensePlate: licensePlate || null,
-      arrivalDate: arrivalDate || null,
-      notes: notes || null,
-    }).where(eq(sapAssignments.id, assignmentId));
+    await db
+      .update(sapAssignments)
+      .set({
+        sapNumber: sapNumber || null,
+        vehicleDescription: vehicleDescription || null,
+        licensePlate: licensePlate || null,
+        arrivalDate: arrivalDate || null,
+        notes: notes || null,
+      })
+      .where(eq(sapAssignments.id, assignmentId));
   } catch (err) {
     logError(err, { action: "updateAssignment" });
   }
@@ -280,7 +289,12 @@ export default async function AdminSapPage() {
   const availableMembers = await db
     .select({ id: profiles.id, name: profiles.name, email: profiles.email })
     .from(profiles)
-    .where(and(eq(profiles.orgId, orgId), or(eq(profiles.status, "active"), eq(profiles.role, "member"), eq(profiles.role, "admin"))))
+    .where(
+      and(
+        eq(profiles.orgId, orgId),
+        or(eq(profiles.status, "active"), eq(profiles.role, "member"), eq(profiles.role, "admin")),
+      ),
+    )
     .orderBy(asc(profiles.name));
 
   const unassignedMembers = availableMembers

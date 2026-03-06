@@ -4,12 +4,7 @@ import { Calendar, Hammer, Moon, Shirt, Sunrise, Users } from "lucide-react";
 import type { Metadata } from "next";
 
 import { db } from "@/lib/drizzle";
-import {
-  buildWeekHeadcount,
-  dailyHeadcount,
-  strikeCrewHeadcount,
-  tshirtSizeTotals,
-} from "@/lib/drizzle/schema/schema";
+import { buildWeekHeadcount, dailyHeadcount, strikeCrewHeadcount, tshirtSizeTotals } from "@/lib/drizzle/schema/schema";
 
 import { MealsSection } from "./meals-section";
 
@@ -42,9 +37,7 @@ export default async function HeadcountsPage() {
   const totalShirts = tshirtSizes.reduce((sum, r) => sum + (r.count ?? 0), 0);
 
   const eventDays =
-    dailyHeadcountData.filter(
-      (d) => d.dateValue && d.dateValue >= EVENT_START && d.dateValue <= EVENT_END,
-    ) ?? [];
+    dailyHeadcountData.filter((d) => d.dateValue && d.dateValue >= EVENT_START && d.dateValue <= EVENT_END) ?? [];
 
   const peakCount = eventDays.length > 0 ? Math.max(...eventDays.map((d) => d.totalPresent ?? 0)) : null;
   const peakDay = peakCount != null ? eventDays.find((d) => (d.totalPresent ?? 0) === peakCount) : null;

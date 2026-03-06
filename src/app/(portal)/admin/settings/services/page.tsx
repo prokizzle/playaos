@@ -6,7 +6,7 @@ import { Settings } from "lucide-react";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { getCampServices } from "@/lib/camp-services";
 
-import { createCampService, updateCampService, deleteCampService } from "./actions";
+import { createCampService, deleteCampService, updateCampService } from "./actions";
 import { ManageCampServicesClient } from "./manage-services-client";
 
 export default async function CampServicesSettingsPage() {

@@ -1,5 +1,6 @@
-import { and, asc, eq } from "drizzle-orm";
 import Image from "next/image";
+
+import { and, asc, eq } from "drizzle-orm";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";

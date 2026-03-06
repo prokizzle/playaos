@@ -1,5 +1,5 @@
-import { alias } from "drizzle-orm/pg-core";
 import { and, asc, eq, notInArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Bike, CheckCircle, Package, Users } from "lucide-react";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
@@ -131,13 +131,15 @@ export default async function AdminBikesPage() {
           </div>
           <div className="p-6">
             <RentalQueue
-              rentals={rentals.filter((r) => r.status === "reserved").map((r) => ({
-                id: r.id,
-                member: r.memberName != null ? { name: r.memberName, email: r.memberEmail } : null,
-                bikeType: r.typeId ? { name: bikeTypeMap.get(r.typeId) ?? "Unknown" } : null,
-                depositAmount: r.depositAmount,
-                createdAt: r.createdAt,
-              }))}
+              rentals={rentals
+                .filter((r) => r.status === "reserved")
+                .map((r) => ({
+                  id: r.id,
+                  member: r.memberName != null ? { name: r.memberName, email: r.memberEmail } : null,
+                  bikeType: r.typeId ? { name: bikeTypeMap.get(r.typeId) ?? "Unknown" } : null,
+                  depositAmount: r.depositAmount,
+                  createdAt: r.createdAt,
+                }))}
               inventory={inventory.map((b) => ({
                 id: b.id,
                 bikeId: b.bikeId,
@@ -189,7 +191,9 @@ export default async function AdminBikesPage() {
                   .filter((r) => r.status === "checked_out")
                   .map((rental) => (
                     <tr key={rental.id}>
-                      <td className="font-bold font-mono">{inventory.find((b) => b.id === rental.bikeId)?.bikeId ?? "—"}</td>
+                      <td className="font-bold font-mono">
+                        {inventory.find((b) => b.id === rental.bikeId)?.bikeId ?? "—"}
+                      </td>
                       <td>{rental.typeId ? bikeTypeMap.get(rental.typeId) : "—"}</td>
                       <td>{rental.memberName}</td>
                       <td>{rental.checkedOutAt ? new Date(rental.checkedOutAt).toLocaleDateString() : "—"}</td>

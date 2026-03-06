@@ -1,6 +1,6 @@
-import { and, asc, eq, ilike, inArray } from "drizzle-orm";
 import Link from "next/link";
 
+import { and, asc, eq, ilike, inArray } from "drizzle-orm";
 import { MapPin, Plane } from "lucide-react";
 
 import { Avatar } from "@/components/ui/avatar";
@@ -89,10 +89,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
   }
 
   // Build query conditions
-  const conditions = [
-    inArray(profiles.role, ["member", "admin", "super_admin"]),
-    eq(profiles.orgId, orgId),
-  ];
+  const conditions = [inArray(profiles.role, ["member", "admin", "super_admin"]), eq(profiles.orgId, orgId)];
 
   // Apply search filter
   if (searchParams.q) {
@@ -146,12 +143,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
                 return (
                   <li key={admin.id}>
                     <Link href={`/member/directory/${admin.id}`} className="flex items-center gap-4 hover:opacity-80">
-                      <Avatar
-                        name={admin.name}
-                        photoUrl={admin.profilePhotoPath}
-                        gravatarUrl={gravatarUrl}
-                        size="md"
-                      />
+                      <Avatar name={admin.name} photoUrl={admin.profilePhotoPath} gravatarUrl={gravatarUrl} size="md" />
                       <div>
                         <div className="flex items-center gap-2">
                           <h3 className="font-semibold">{displayName}</h3>
@@ -270,9 +262,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
         })}
       </div>
 
-      {members.length === 0 && (
-        <div className="py-12 text-center text-base-content/60">No members found</div>
-      )}
+      {members.length === 0 && <div className="py-12 text-center text-base-content/60">No members found</div>}
     </div>
   );
 }

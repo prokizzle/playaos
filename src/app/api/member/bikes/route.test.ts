@@ -33,7 +33,10 @@ const mockInsertChain = vi.fn();
 vi.mock("@/lib/drizzle", () => ({
   db: {
     query: {
-      bikeTypes: { findMany: (...args: unknown[]) => mockFindManyBikeTypes(...args), findFirst: (...args: unknown[]) => mockFindFirstBikeType(...args) },
+      bikeTypes: {
+        findMany: (...args: unknown[]) => mockFindManyBikeTypes(...args),
+        findFirst: (...args: unknown[]) => mockFindFirstBikeType(...args),
+      },
       documents: { findFirst: (...args: unknown[]) => mockFindFirstDocument(...args) },
       documentSignatures: { findFirst: (...args: unknown[]) => mockFindFirstDocumentSignature(...args) },
       bikeRentals: { findFirst: (...args: unknown[]) => mockFindFirstBikeRental(...args) },
@@ -66,7 +69,14 @@ function makePostRequest(body: Record<string, unknown>): NextRequest {
 function mockMemberAuth(userId = "user-1") {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: userId, role: "member", orgId: "org-1", email: "member@example.com", name: "Test Member", clerkUserId: "clerk-1" } as any,
+    user: {
+      id: userId,
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    } as any,
     error: null,
   });
 }

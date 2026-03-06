@@ -47,7 +47,9 @@ export async function GET(request: NextRequest) {
         })
         .from(rideshareOffers)
         .leftJoin(driverProfile, eq(rideshareOffers.driverId, driverProfile.id))
-        .where(and(eq(rideshareOffers.year, year), eq(rideshareOffers.isActive, true), eq(rideshareOffers.orgId, orgId)))
+        .where(
+          and(eq(rideshareOffers.year, year), eq(rideshareOffers.isActive, true), eq(rideshareOffers.orgId, orgId)),
+        )
         .orderBy(asc(rideshareOffers.departureDate)),
 
       db
@@ -67,7 +69,11 @@ export async function GET(request: NextRequest) {
         .from(rideshareRequests)
         .leftJoin(passengerProfile, eq(rideshareRequests.passengerId, passengerProfile.id))
         .where(
-          and(eq(rideshareRequests.year, year), eq(rideshareRequests.isActive, true), eq(rideshareRequests.orgId, orgId)),
+          and(
+            eq(rideshareRequests.year, year),
+            eq(rideshareRequests.isActive, true),
+            eq(rideshareRequests.orgId, orgId),
+          ),
         )
         .orderBy(asc(rideshareRequests.preferredDate)),
     ]);

@@ -234,9 +234,7 @@ describe("createSigningRequestForDocument", () => {
   });
 
   it("throws error when profile not found", async () => {
-    mockFindFirst
-      .mockResolvedValueOnce({ id: "doc-1", documensoTemplateId: "tmpl-42" })
-      .mockResolvedValueOnce(null);
+    mockFindFirst.mockResolvedValueOnce({ id: "doc-1", documensoTemplateId: "tmpl-42" }).mockResolvedValueOnce(null);
 
     await expect(createSigningRequestForDocument("doc-1")).rejects.toThrow("Profile not found");
   });
@@ -268,9 +266,7 @@ describe("getDocumentDownloadUrl", () => {
   });
 
   it("returns signed URL successfully", async () => {
-    mockGetPresignedDownloadUrl.mockResolvedValueOnce(
-      "https://storage.example.com/documents/file.pdf?token=abc",
-    );
+    mockGetPresignedDownloadUrl.mockResolvedValueOnce("https://storage.example.com/documents/file.pdf?token=abc");
 
     const result = await getDocumentDownloadUrl("path/to/file.pdf");
 

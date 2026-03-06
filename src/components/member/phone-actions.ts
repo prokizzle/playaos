@@ -82,10 +82,7 @@ export async function verifyPhoneOTP(userId: string, otp: string) {
 
   // Get verification record
   const verification = await db.query.phoneVerifications.findFirst({
-    where: and(
-      eq(phoneVerifications.userId, userId),
-      eq(phoneVerifications.orgId, orgId),
-    ),
+    where: and(eq(phoneVerifications.userId, userId), eq(phoneVerifications.orgId, orgId)),
   });
 
   if (!verification) {

@@ -20,9 +20,9 @@ export function usePaymentSuccess(userId: string, year: number) {
   useEffect(() => {
     if (detectedRef.current || !payments) return;
 
-    const hasPayment = Array.isArray(payments) && payments.some(
-      (p: { userId?: string; year?: number }) => p.userId === userId && p.year === year,
-    );
+    const hasPayment =
+      Array.isArray(payments) &&
+      payments.some((p: { userId?: string; year?: number }) => p.userId === userId && p.year === year);
 
     if (hasPayment) {
       detectedRef.current = true;

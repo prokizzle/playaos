@@ -1,7 +1,6 @@
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { Calendar, CalendarCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
-
-import { and, desc, eq, inArray } from "drizzle-orm";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";

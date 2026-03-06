@@ -52,15 +52,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const [availabilities, overridesList] = await Promise.all([
     db.query.interviewerAvailability.findMany({
-      where: and(
-        eq(interviewerAvailability.orgId, orgId),
-      ),
+      where: and(eq(interviewerAvailability.orgId, orgId)),
       columns: { interviewerId: true, dayOfWeek: true, startTime: true, endTime: true, timezone: true },
     }),
     db.query.availabilityOverrides.findMany({
-      where: and(
-        eq(availabilityOverrides.orgId, orgId),
-      ),
+      where: and(eq(availabilityOverrides.orgId, orgId)),
       columns: { interviewerId: true, overrideDate: true, overrideType: true, startTime: true, endTime: true },
     }),
   ]);

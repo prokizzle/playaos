@@ -1,6 +1,6 @@
+import { getDefaultOrgId } from "@/lib/auth/clerk";
 import type { EmailType } from "@/lib/contracts/emails";
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "@/lib/contracts/emails";
-import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { emailLogs } from "@/lib/drizzle/schema/schema";
 import { logError, logInfo } from "@/lib/errors/logger";

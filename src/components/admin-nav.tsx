@@ -157,7 +157,7 @@ const settingsItems: SettingsItem[] = [
   { href: "/admin/settings/google-data", label: "Google Data" },
   { href: "/admin/settings/years", label: "Camp Years" },
   { href: "/admin/settings/teams", label: "Admin Teams" },
-  ];
+];
 
 interface AdminNavProps {
   adminRoles: string[];

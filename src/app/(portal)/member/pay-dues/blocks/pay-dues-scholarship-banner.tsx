@@ -1,6 +1,5 @@
 "use client";
 
-
 import { CopyPromoCodeButton } from "@/components/payments/copy-promo-code-button";
 import { RichText } from "@/components/richtext-html";
 import type { PayDuesBlok } from "@/lib/sanity/pay-dues";

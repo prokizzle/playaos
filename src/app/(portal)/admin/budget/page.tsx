@@ -2,8 +2,8 @@ import { redirect } from "next/navigation";
 
 import { and, eq } from "drizzle-orm";
 
-import { hasAdminRole } from "@/lib/auth/roles";
 import { requireOrgContext } from "@/lib/auth/clerk";
+import { hasAdminRole } from "@/lib/auth/roles";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { budgetItems, budgetSummary, budgetTotals, vendors } from "@/lib/drizzle/schema/schema";
@@ -48,9 +48,9 @@ async function createBudgetItem(formData: FormData) {
     await db.insert(budgetItems).values({
       category: formData.get("category") as BudgetCategory,
       description: formData.get("description") as string,
-      estimatedAmount: (Number.parseFloat(formData.get("estimatedAmount") as string)).toString(),
+      estimatedAmount: Number.parseFloat(formData.get("estimatedAmount") as string).toString(),
       actualAmount: formData.get("actualAmount")
-        ? (Number.parseFloat(formData.get("actualAmount") as string)).toString()
+        ? Number.parseFloat(formData.get("actualAmount") as string).toString()
         : null,
       vendorId: (formData.get("vendorId") as string) || null,
       notes: (formData.get("notes") as string) || null,
@@ -74,7 +74,7 @@ async function updateBudgetItem(formData: FormData) {
       .update(budgetItems)
       .set({
         actualAmount: formData.get("actualAmount")
-          ? (Number.parseFloat(formData.get("actualAmount") as string)).toString()
+          ? Number.parseFloat(formData.get("actualAmount") as string).toString()
           : null,
       })
       .where(and(eq(budgetItems.id, itemId), eq(budgetItems.orgId, orgId)));
@@ -272,9 +272,7 @@ export default async function AdminBudgetPage() {
                     <span className="badge badge-outline">{categoryLabels[item.category as BudgetCategory]}</span>
                   </td>
                   <td>{item.description}</td>
-                  <td className="text-base-content/60 text-sm">
-                    {item.vendor?.name || "-"}
-                  </td>
+                  <td className="text-base-content/60 text-sm">{item.vendor?.name || "-"}</td>
                   <td className="text-right font-mono">${Number(item.estimatedAmount).toLocaleString()}</td>
                   <td className="text-right">
                     <form action={updateBudgetItem} className="inline-flex items-center gap-1">

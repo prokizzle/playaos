@@ -63,7 +63,14 @@ function makeRequest(method: string, body?: Record<string, unknown>): NextReques
 function mockAdminAuth(adminId = "admin-1") {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: adminId, role: "admin", orgId: "org-1", email: "admin@example.com", name: "Admin User", clerkUserId: "clerk-admin-1" } as any,
+    user: {
+      id: adminId,
+      role: "admin",
+      orgId: "org-1",
+      email: "admin@example.com",
+      name: "Admin User",
+      clerkUserId: "clerk-admin-1",
+    } as any,
     error: null,
   });
 }
@@ -71,7 +78,14 @@ function mockAdminAuth(adminId = "admin-1") {
 function mockSuperAdminAuth(adminId = "super-admin-1") {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: adminId, role: "super_admin", orgId: "org-1", email: "super@example.com", name: "Super Admin", clerkUserId: "clerk-super-1" } as any,
+    user: {
+      id: adminId,
+      role: "super_admin",
+      orgId: "org-1",
+      email: "super@example.com",
+      name: "Super Admin",
+      clerkUserId: "clerk-super-1",
+    } as any,
     error: null,
   });
 }

@@ -114,11 +114,9 @@ async function fetchLoginFromSanity(useDraft: boolean): Promise<LoginStory | nul
   }
 }
 
-const getCachedLoginStory = unstable_cache(
-  () => fetchLoginFromSanity(false),
-  ["sanity", "login"],
-  { revalidate: 3600 },
-);
+const getCachedLoginStory = unstable_cache(() => fetchLoginFromSanity(false), ["sanity", "login"], {
+  revalidate: 3600,
+});
 
 export async function getLoginStory(version: "draft" | "published"): Promise<LoginStory | null> {
   if (version === "draft") return fetchLoginFromSanity(true);
@@ -132,8 +130,7 @@ function getLoginDefaults(): LoginContent {
     brand_heading: "Hello again",
     brand_subtitle: "Sign in to your account to continue",
     sign_in_title: "Sign in",
-    sign_in_subtitle:
-      "Choose how you'd like to sign in. Magic link required for first-time applicants.",
+    sign_in_subtitle: "Choose how you'd like to sign in. Magic link required for first-time applicants.",
     google_button_text: "Continue with Google",
     apple_button_text: "Sign in with Apple",
     apple_note: "",

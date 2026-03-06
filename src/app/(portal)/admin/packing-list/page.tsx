@@ -26,7 +26,11 @@ export default async function AdminPackingListPage() {
 
   // Get all categories
   const categoriesData = await db
-    .select({ id: packingListCategories.id, name: packingListCategories.name, sort_order: packingListCategories.sortOrder })
+    .select({
+      id: packingListCategories.id,
+      name: packingListCategories.name,
+      sort_order: packingListCategories.sortOrder,
+    })
     .from(packingListCategories)
     .where(eq(packingListCategories.orgId, orgId))
     .orderBy(asc(packingListCategories.sortOrder));

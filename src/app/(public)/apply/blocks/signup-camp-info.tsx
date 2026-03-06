@@ -72,7 +72,7 @@ export function SignupCampInfo({ blok }: { blok: ApplySignupBlok }) {
   const tiers = getTiers(blok);
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100" >
+    <div className="rounded-lg border border-base-300 bg-base-100">
       <button
         type="button"
         onClick={() => setIsExpanded(!isExpanded)}

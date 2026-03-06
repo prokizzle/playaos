@@ -53,9 +53,7 @@ export default async function AdminScholarshipsPage() {
     .orderBy(asc(profiles.name));
 
   // Filter out members who already have a scholarship this year
-  const membersWithScholarship = new Set(
-    scholarshipRows.map((s) => s.profileId).filter(Boolean),
-  );
+  const membersWithScholarship = new Set(scholarshipRows.map((s) => s.profileId).filter(Boolean));
   const availableMembers = memberRows.filter((m) => !membersWithScholarship.has(m.id));
 
   // Get discounts applied from dues_payments (where discount > 0) using db.select
@@ -71,13 +69,7 @@ export default async function AdminScholarshipsPage() {
     })
     .from(duesPayments)
     .leftJoin(discountProfiles, eq(duesPayments.userId, discountProfiles.id))
-    .where(
-      and(
-        eq(duesPayments.year, year),
-        eq(duesPayments.orgId, orgId),
-        gt(duesPayments.discount, "0"),
-      ),
-    )
+    .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId), gt(duesPayments.discount, "0")))
     .orderBy(desc(duesPayments.createdAt));
 
   // Calculate stats
@@ -215,7 +207,9 @@ export default async function AdminScholarshipsPage() {
                 {scholarshipRows.map((scholarship) => {
                   return (
                     <tr key={scholarship.id}>
-                      <td className="font-medium">{scholarship.profileName || scholarship.profileEmail || "Unknown"}</td>
+                      <td className="font-medium">
+                        {scholarship.profileName || scholarship.profileEmail || "Unknown"}
+                      </td>
                       <td className="font-mono">{scholarship.promoCode}</td>
                       <td>${Number(scholarship.discountAmount).toFixed(2)}</td>
                       <td className="max-w-xs truncate">{scholarship.reason || "-"}</td>

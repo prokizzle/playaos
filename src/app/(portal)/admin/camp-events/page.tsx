@@ -41,11 +41,7 @@ export default async function CampEventsPage() {
     })
     .from(campGamesTeams)
     .where(
-      and(
-        eq(campGamesTeams.orgId, orgId),
-        eq(campGamesTeams.year, currentYear),
-        eq(campGamesTeams.isActive, true),
-      ),
+      and(eq(campGamesTeams.orgId, orgId), eq(campGamesTeams.year, currentYear), eq(campGamesTeams.isActive, true)),
     )
     .orderBy(asc(campGamesTeams.name));
 

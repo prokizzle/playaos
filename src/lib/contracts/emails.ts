@@ -12,6 +12,7 @@
  */
 
 import { getCampBranding } from "@/config/camp";
+
 import { requires } from "./index";
 
 // ---------------------------------------------------------------------------

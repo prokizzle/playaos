@@ -40,10 +40,7 @@ async function updateTag(tagId: string, formData: FormData): Promise<{ error?: s
   const color = (formData.get("color") as TagColor) || "neutral";
 
   try {
-    await db
-      .update(memberTags)
-      .set({ name, description, color })
-      .where(eq(memberTags.id, tagId));
+    await db.update(memberTags).set({ name, description, color }).where(eq(memberTags.id, tagId));
   } catch (error: unknown) {
     return { error: (error as Error).message };
   }
@@ -90,11 +87,7 @@ async function removeTag(userId: string, tagId: string): Promise<{ error?: strin
   "use server";
 
   try {
-    await db
-      .delete(memberTagAssignments)
-      .where(
-        eq(memberTagAssignments.userId, userId),
-      );
+    await db.delete(memberTagAssignments).where(eq(memberTagAssignments.userId, userId));
     // Actually delete the specific assignment
     // We need both conditions; let's use a different approach
   } catch (error: unknown) {

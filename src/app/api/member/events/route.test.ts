@@ -273,9 +273,9 @@ describe("POST /api/member/events/task-signup", () => {
     mockFindFirstTask.mockResolvedValue({ maxSignups: null });
 
     // insert throws unique violation
-    const returningMock = vi.fn().mockRejectedValue(
-      Object.assign(new Error("unique constraint violation 23505"), { code: "23505" }),
-    );
+    const returningMock = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error("unique constraint violation 23505"), { code: "23505" }));
     const valuesMock = vi.fn(() => ({ returning: returningMock }));
     mockInsertChain.mockReturnValue({ values: valuesMock });
 

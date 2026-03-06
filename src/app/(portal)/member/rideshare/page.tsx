@@ -1,12 +1,18 @@
 import Link from "next/link";
 
-import { alias } from "drizzle-orm/pg-core";
 import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { AlertTriangle, Car, Search, Users } from "lucide-react";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
-import { memberCampYears, profiles, rideshareOffers, ridesharePassengers, rideshareRequests } from "@/lib/drizzle/schema/schema";
+import {
+  memberCampYears,
+  profiles,
+  rideshareOffers,
+  ridesharePassengers,
+  rideshareRequests,
+} from "@/lib/drizzle/schema/schema";
 
 import { CreateOfferDialog } from "./create-offer-dialog";
 import { CreateRequestDialog } from "./create-request-dialog";
@@ -103,13 +109,27 @@ export default async function MemberRidesharePage() {
   const myOffers = await db
     .select()
     .from(rideshareOffers)
-    .where(and(eq(rideshareOffers.driverId, profileId), eq(rideshareOffers.year, year), eq(rideshareOffers.isActive, true), eq(rideshareOffers.orgId, orgId)));
+    .where(
+      and(
+        eq(rideshareOffers.driverId, profileId),
+        eq(rideshareOffers.year, year),
+        eq(rideshareOffers.isActive, true),
+        eq(rideshareOffers.orgId, orgId),
+      ),
+    );
 
   // Get user's own active requests
   const myRequests = await db
     .select()
     .from(rideshareRequests)
-    .where(and(eq(rideshareRequests.passengerId, profileId), eq(rideshareRequests.year, year), eq(rideshareRequests.isActive, true), eq(rideshareRequests.orgId, orgId)));
+    .where(
+      and(
+        eq(rideshareRequests.passengerId, profileId),
+        eq(rideshareRequests.year, year),
+        eq(rideshareRequests.isActive, true),
+        eq(rideshareRequests.orgId, orgId),
+      ),
+    );
 
   if (!hasTicket) {
     return (

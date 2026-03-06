@@ -1,11 +1,11 @@
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
-import { invalidate } from "@/lib/cache";
-import { logError } from "@/lib/errors/logger";
-import { upsertCampYear } from "@/lib/queries/camp-years";
 import { requireOrgContext } from "@/lib/auth/clerk";
+import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
+import { logError } from "@/lib/errors/logger";
+import { upsertCampYear } from "@/lib/queries/camp-years";
 
 import { TicketStatusSelect } from "./ticket-status-select";
 
@@ -93,9 +93,7 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
   if (searchParams.search) {
     const search = searchParams.search.toLowerCase();
     rows = rows.filter(
-      (r) =>
-        r.profileName?.toLowerCase().includes(search) ||
-        r.profileEmail?.toLowerCase().includes(search),
+      (r) => r.profileName?.toLowerCase().includes(search) || r.profileEmail?.toLowerCase().includes(search),
     );
   }
 
