@@ -1,6 +1,6 @@
 "use client";
 
-import { APPLY_STEP3_BLOCK_NAMES, type ApplyStep3Blok } from "@/lib/sanity/apply";
+import { APPLY_STEP3_BLOCK_NAMES, type ApplyStep3Blok } from "@/lib/cms/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 import { Step3LogisticsBlok } from "./step3-logistics";

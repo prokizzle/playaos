@@ -2,8 +2,8 @@
 
 import { CopyPromoCodeButton } from "@/components/payments/copy-promo-code-button";
 import { RichText } from "@/components/richtext-html";
-import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
-import { blokRichText } from "@/lib/sanity/richtext";
+import type { PayDuesBlok } from "@/lib/cms/pay-dues";
+import { blokRichText } from "@/lib/cms/richtext";
 
 const DEFAULT_TITLE = "Scholarship Applied!";
 // {{amount}} is replaced by the app with the scholarship amount

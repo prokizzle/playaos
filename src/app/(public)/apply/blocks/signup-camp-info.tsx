@@ -26,8 +26,8 @@ import {
   getEvents,
   getShifts,
   getTiers,
-} from "@/lib/sanity/apply";
-import { blokRichText } from "@/lib/sanity/richtext";
+} from "@/lib/cms/apply";
+import { blokRichText } from "@/lib/cms/richtext";
 
 function AmenityIcon({ name }: { name: string }) {
   const className = "h-4 w-4 text-base-content/40";

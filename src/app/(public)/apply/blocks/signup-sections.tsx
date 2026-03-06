@@ -1,6 +1,6 @@
 "use client";
 
-import { APPLY_SIGNUP_BLOCK_NAMES, type ApplySignupBlok } from "@/lib/sanity/apply";
+import { APPLY_SIGNUP_BLOCK_NAMES, type ApplySignupBlok } from "@/lib/cms/apply";
 
 import { SignupCampInfo } from "./signup-camp-info";
 import { SignupEmailForm } from "./signup-email-form";

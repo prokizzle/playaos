@@ -1,4 +1,3 @@
-import { draftMode } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { auth } from "@clerk/nextjs/server";
@@ -9,8 +8,8 @@ import { LandingView } from "@/components/landing/landing-view";
 import { getCampBranding } from "@/config/camp";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
-import { getLandingDefaults, getLandingStory } from "@/lib/sanity/landing";
-import { getHeroProps, getLogoProps } from "@/lib/sanity/site-settings";
+import { getLandingDefaults } from "@/lib/cms/landing";
+import { getHeroProps, getLogoProps } from "@/lib/cms/site-settings";
 
 function getLandingDescription(): string {
   return "Join our participatory pickleball community at Burning Man — games, community, and play.";
@@ -29,47 +28,21 @@ export default async function HomePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = await searchParams;
-  const isDraft = params.draft === "true" || (await draftMode()).isEnabled;
-  const version = isDraft ? ("draft" as const) : ("published" as const);
+  const [{ userId: clerkUserId }, logo, heroImage] = await Promise.all([auth(), getLogoProps(), getHeroProps()]);
 
-  const [{ userId: clerkUserId }, landingStory, logo, heroImage] = await Promise.all([
-    auth(),
-    getLandingStory(version),
-    getLogoProps(),
-    getHeroProps(),
-  ]);
-
-  const sections = landingStory?.content.sections;
-  const hero = sections?.[0];
-
-  if (!clerkUserId || isDraft) {
+  if (!clerkUserId) {
     const d = getLandingDefaults().hero;
-    const title = (hero?.title ?? d.title) as string;
-    const subtitle = (hero?.subtitle ?? d.subtitle) as string;
-    const description = (hero?.description ?? d.description) as string;
-    const perks: string[] = hero
-      ? [
-          (hero.perk_1 ?? d.perks[0]) as string,
-          (hero.perk_2 ?? d.perks[1]) as string,
-          (hero.perk_3 ?? d.perks[2]) as string,
-        ]
-      : d.perks;
-    const applyButtonText = (hero?.apply_button_text ?? d.apply_button_text) as string;
-    const loginButtonText = (hero?.login_button_text ?? d.login_button_text) as string;
-    const statusText = (hero?.status_text ?? d.status_text) as string;
-    const statusLinkText = (hero?.status_link_text ?? d.status_link_text) as string;
 
     return (
       <LandingView
-        title={title}
-        subtitle={subtitle}
-        description={description}
-        perks={perks}
-        applyButtonText={applyButtonText}
-        loginButtonText={loginButtonText}
-        statusText={statusText}
-        statusLinkText={statusLinkText}
+        title={d.title}
+        subtitle={d.subtitle}
+        description={d.description}
+        perks={d.perks}
+        applyButtonText={d.apply_button_text}
+        loginButtonText={d.login_button_text}
+        statusText={d.status_text}
+        statusLinkText={d.status_link_text}
         logoSrc={logo.src}
         heroSrc={heroImage.src}
       />

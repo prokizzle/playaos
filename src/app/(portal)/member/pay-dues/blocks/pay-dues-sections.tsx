@@ -1,6 +1,6 @@
 "use client";
 
-import { getTierLabelsFromBlok, PAY_DUES_BLOCK_NAMES, type PayDuesBlok } from "@/lib/sanity/pay-dues";
+import { getTierLabelsFromBlok, PAY_DUES_BLOCK_NAMES, type PayDuesBlok } from "@/lib/cms/pay-dues";
 
 import { usePayDuesTier } from "../pay-dues-tier-store";
 import type { PayDuesBlocksAppData } from "./pay-dues-blocks-data";

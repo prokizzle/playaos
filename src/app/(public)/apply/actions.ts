@@ -14,7 +14,7 @@ import { ApplicationReceivedEmail } from "@/lib/email/templates/application-rece
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/sanity/email-content";
+import { getEmailSendProps } from "@/lib/cms/email-content";
 
 import { type ApplicationFormData, applicationSchema } from "./schemas";
 

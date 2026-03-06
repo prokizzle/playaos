@@ -2,7 +2,7 @@
 
 import { useStore } from "@tanstack/react-store";
 
-import { APPLY_STEP4_DEFAULTS, type ApplyStep4Blok, applyStep4BlokText as blokText } from "@/lib/sanity/apply";
+import { APPLY_STEP4_DEFAULTS, type ApplyStep4Blok, applyStep4BlokText as blokText } from "@/lib/cms/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 

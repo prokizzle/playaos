@@ -8,8 +8,8 @@ import type { Metadata } from "next";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
-import { getLandingDefaults, getLandingStory } from "@/lib/sanity/landing";
-import { getHeroProps, getLogoProps } from "@/lib/sanity/site-settings";
+import { getLandingDefaults, getLandingStory } from "@/lib/cms/landing";
+import { getHeroProps, getLogoProps } from "@/lib/cms/site-settings";
 
 import { LandingSections } from "./blocks";
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 
 import { SignOutButton } from "@/components/sign-out-button";
-import { getLogoProps } from "@/lib/sanity/site-settings";
+import { getLogoProps } from "@/lib/cms/site-settings";
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
   const [{ userId }, logo] = await Promise.all([auth(), getLogoProps()]);

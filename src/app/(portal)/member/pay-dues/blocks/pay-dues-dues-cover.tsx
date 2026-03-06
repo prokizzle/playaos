@@ -1,8 +1,8 @@
 "use client";
 
 import { RichText } from "@/components/richtext-html";
-import { type DuesCoverItemEntry, getDuesCoverItems, type PayDuesBlok } from "@/lib/sanity/pay-dues";
-import { blokRichText } from "@/lib/sanity/richtext";
+import { type DuesCoverItemEntry, getDuesCoverItems, type PayDuesBlok } from "@/lib/cms/pay-dues";
+import { blokRichText } from "@/lib/cms/richtext";
 
 import { getDuesCoverIcon } from "./dues-cover-icons";
 

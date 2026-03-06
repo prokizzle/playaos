@@ -20,8 +20,8 @@ import {
   getApplyStep3Story,
   getApplyStep4Story,
   getApplyStep5Story,
-} from "@/lib/sanity/apply";
-import { getHeroProps } from "@/lib/sanity/site-settings";
+} from "@/lib/cms/apply";
+import { getHeroProps } from "@/lib/cms/site-settings";
 
 import { ApplicationWizard } from "./application-wizard";
 import { SignupSections } from "./blocks";

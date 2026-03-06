@@ -11,7 +11,7 @@ import {
   memberCustomChecklistItems,
   profiles,
 } from "@/lib/drizzle/schema/schema";
-import { getLogoProps } from "@/lib/sanity/site-settings";
+import { getLogoProps } from "@/lib/cms/site-settings";
 
 import { Checklist } from "./checklist";
 
