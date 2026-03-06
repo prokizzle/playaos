@@ -9,10 +9,10 @@ const mockItem: InventoryItem = {
   description: "A test item",
   category: "tools",
   location: "container_b1",
-  quantity_on_hand: 5,
-  quantity_needed: 10,
-  unit_cost: 12.5,
-  purchase_url: "https://example.com",
+  quantityOnHand: 5,
+  quantityNeeded: 10,
+  unitCost: "12.50",
+  purchaseUrl: "https://example.com",
   notes: "Some notes",
 };
 

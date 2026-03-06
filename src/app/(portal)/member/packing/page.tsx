@@ -1,6 +1,13 @@
-import { redirect } from "next/navigation";
+import { and, asc, eq } from "drizzle-orm";
 
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import {
+  memberCustomPackingItems,
+  memberPackingItems,
+  packingListCategories,
+  packingListItems,
+} from "@/lib/drizzle/schema/schema";
 
 import { PackingList } from "./packing-list";
 
@@ -20,53 +27,87 @@ interface Item {
 }
 
 export default async function MemberPackingPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const { profileId, orgId } = await requireOrgContext();
 
   const year = new Date().getFullYear();
 
   // Get all categories
-  const { data: categoriesData } = await supabase
-    .from("packing_list_categories")
-    .select("id, name, sort_order")
-    .order("sort_order");
-  const categories: Category[] = (categoriesData ?? []).map((c) => ({
-    ...c,
-    sort_order: c.sort_order ?? 0,
+  const categoriesRaw = await db
+    .select({
+      id: packingListCategories.id,
+      name: packingListCategories.name,
+      sortOrder: packingListCategories.sortOrder,
+    })
+    .from(packingListCategories)
+    .where(eq(packingListCategories.orgId, orgId))
+    .orderBy(asc(packingListCategories.sortOrder));
+
+  const categories: Category[] = categoriesRaw.map((c) => ({
+    id: c.id,
+    name: c.name,
+    sort_order: c.sortOrder ?? 0,
   }));
 
   // Get all default items
-  const { data: itemsData } = await supabase
-    .from("packing_list_items")
-    .select("id, category_id, name, priority, notes, sort_order")
-    .order("sort_order");
-  const items: Item[] = (itemsData ?? []).map((i) => ({
-    ...i,
-    sort_order: i.sort_order ?? 0,
+  const itemsRaw = await db
+    .select({
+      id: packingListItems.id,
+      categoryId: packingListItems.categoryId,
+      name: packingListItems.name,
+      priority: packingListItems.priority,
+      notes: packingListItems.notes,
+      sortOrder: packingListItems.sortOrder,
+    })
+    .from(packingListItems)
+    .where(eq(packingListItems.orgId, orgId))
+    .orderBy(asc(packingListItems.sortOrder));
+
+  const items: Item[] = itemsRaw.map((i) => ({
+    id: i.id,
+    category_id: i.categoryId,
+    name: i.name,
+    priority: i.priority,
+    notes: i.notes,
+    sort_order: i.sortOrder ?? 0,
   }));
 
   // Get member's progress on items
-  const { data: memberItemsData } = await supabase
-    .from("member_packing_items")
-    .select("item_id, status, member_notes")
-    .eq("user_id", user.id)
-    .eq("year", year);
-  const memberItems = memberItemsData ?? [];
+  const memberItemsRaw = await db
+    .select({
+      itemId: memberPackingItems.itemId,
+      status: memberPackingItems.status,
+      memberNotes: memberPackingItems.memberNotes,
+    })
+    .from(memberPackingItems)
+    .where(
+      and(
+        eq(memberPackingItems.userId, profileId),
+        eq(memberPackingItems.year, year),
+        eq(memberPackingItems.orgId, orgId),
+      ),
+    );
 
   // Get member's custom items
-  const { data: customItemsData } = await supabase
-    .from("member_custom_packing_items")
-    .select("id, category_id, name, priority, status, notes")
-    .eq("user_id", user.id)
-    .eq("year", year);
-  const customItems = customItemsData ?? [];
+  const customItemsRaw = await db
+    .select({
+      id: memberCustomPackingItems.id,
+      categoryId: memberCustomPackingItems.categoryId,
+      name: memberCustomPackingItems.name,
+      priority: memberCustomPackingItems.priority,
+      status: memberCustomPackingItems.status,
+      notes: memberCustomPackingItems.notes,
+    })
+    .from(memberCustomPackingItems)
+    .where(
+      and(
+        eq(memberCustomPackingItems.userId, profileId),
+        eq(memberCustomPackingItems.year, year),
+        eq(memberCustomPackingItems.orgId, orgId),
+      ),
+    );
 
   // Build status map for quick lookup
-  const statusMap = new Map(memberItems.map((mi) => [mi.item_id, mi.status]));
+  const statusMap = new Map(memberItemsRaw.map((mi) => [mi.itemId, mi.status]));
 
   // Transform items with their status
   const itemsWithStatus = items.map((item) => ({
@@ -76,9 +117,9 @@ export default async function MemberPackingPage() {
   }));
 
   // Add custom items
-  const customItemsWithFlag = customItems.map((item) => ({
+  const customItemsWithFlag = customItemsRaw.map((item) => ({
     id: item.id,
-    category_id: item.category_id,
+    category_id: item.categoryId,
     name: item.name,
     priority: item.priority,
     notes: item.notes,

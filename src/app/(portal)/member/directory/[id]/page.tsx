@@ -1,43 +1,41 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
 import { DirectoryProfileCard } from "@/components/member/directory-profile-card";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { getGravatarUrl } from "@/lib/gravatar";
 import { getCampYear, getYearsAttended } from "@/lib/queries/camp-years";
-import { createClient } from "@/lib/supabase/server";
 
 export default async function MemberDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
+  const { profileId, orgId } = await requireOrgContext();
 
   // Don't allow viewing your own profile here - redirect to profile page
-  if (user.id === id) {
+  if (profileId === id) {
     redirect("/member/profile");
   }
 
   const currentYear = new Date().getFullYear();
 
   // Fetch profile and camp year data in parallel
-  const [profileResult, campYearResult, yearsAttended] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", id).in("role", ["member", "admin", "super_admin"]).single(),
-    getCampYear(supabase, id, currentYear),
-    getYearsAttended(supabase, id),
+  const [member, campYear, yearsAttended] = await Promise.all([
+    db.query.profiles.findFirst({
+      where: and(
+        eq(profiles.id, id),
+        inArray(profiles.role, ["member", "admin", "super_admin"]),
+        eq(profiles.orgId, orgId),
+      ),
+    }),
+    getCampYear(id, currentYear, orgId),
+    getYearsAttended(id, orgId),
   ]);
 
-  const member = profileResult.data;
-  const campYear = campYearResult.data;
-
-  if (profileResult.error || !member) {
+  if (!member) {
     notFound();
   }
 
@@ -45,23 +43,23 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
   const nameParts = (member.name || "").trim().split(/\s+/);
   const shortName =
     nameParts.length <= 1 ? nameParts[0] || "Unknown" : `${nameParts[0]} ${nameParts[nameParts.length - 1][0]}.`;
-  const preference = member.directory_name_display ?? "name";
+  const preference = member.directoryNameDisplay ?? "name";
   const displayName =
     preference === "playa_name"
-      ? member.playa_name?.trim() || shortName
+      ? member.playaName?.trim() || shortName
       : preference === "both"
-        ? member.playa_name?.trim()
-          ? `${shortName} "${member.playa_name.trim()}"`
+        ? member.playaName?.trim()
+          ? `${shortName} "${member.playaName.trim()}"`
           : shortName
         : shortName;
 
-  const socialMedia = (member.social_media ?? {}) as {
+  const socialMedia = (member.socialMedia ?? {}) as {
     instagram?: string;
     twitter?: string;
     tiktok?: string;
     facebook?: string;
   };
-  const showSocials = member.show_socials_in_directory === true;
+  const showSocials = member.showSocialsInDirectory === true;
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -73,18 +71,18 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
 
       <DirectoryProfileCard
         name={displayName}
-        profilePhotoPath={member.profile_photo_path}
+        profilePhotoPath={member.profilePhotoPath}
         gravatarUrl={gravatarUrl}
         bio={member.bio}
-        homeCity={member.home_city}
-        adminTitle={member.admin_title}
+        homeCity={member.homeCity}
+        adminTitle={member.adminTitle}
         role={member.role}
-        is747Alumni={member.is_747_alumni}
-        isAttendingThisYear={campYear !== null}
-        yearJoined={member.year_joined}
+        is747Alumni={member.is747Alumni}
+        isAttendingThisYear={campYear !== null && campYear !== undefined}
+        yearJoined={member.yearJoined}
         yearsAttended={yearsAttended}
-        arrivalDate={campYear?.arrival_date ?? null}
-        departureDate={campYear?.departure_date ?? null}
+        arrivalDate={campYear?.arrivalDate ?? null}
+        departureDate={campYear?.departureDate ?? null}
         socialMedia={socialMedia}
         showSocialsInDirectory={showSocials}
       />

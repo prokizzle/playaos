@@ -1,9 +1,11 @@
+import { getDefaultOrgId } from "@/lib/auth/clerk";
 import type { NotificationCategory } from "@/lib/contracts/notifications";
-import { logError, logInfo } from "@/lib/errors/logger";
-import { getSupabaseServiceRoleKey, getSupabaseUrl } from "@/lib/supabase/env";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { notificationLog } from "@/lib/drizzle/schema/schema";
+import { logError } from "@/lib/errors/logger";
 
 import { broadcastNotification, getBroadcastRole, getLinkForCategory } from "./broadcast";
+import { sendOneSignalNotification } from "./onesignal";
 
 /** No-op catch handler for fire-and-forget push calls. Import as: `.catch(pushNoop)` */
 export function pushNoop() {
@@ -28,7 +30,7 @@ interface SendPushOptions {
 }
 
 /**
- * Send a push notification via the OneSignal Edge Function.
+ * Send a push notification via OneSignal.
  * All push is delivered through OneSignal (mobile app uses OneSignal SDK and login(userId)).
  *
  * Fire-and-forget: never throws, catches all errors internally,
@@ -38,48 +40,33 @@ export async function sendPush(options: SendPushOptions): Promise<void> {
   const { userIds, role, segments, title, body, category, data } = options;
 
   try {
-    const supabaseUrl = getSupabaseUrl();
-    const supabaseServiceKey = getSupabaseServiceRoleKey();
-
-    if (!supabaseUrl || !supabaseServiceKey) {
-      logInfo("Push skipped: missing Supabase env vars", {
-        action: "sendPush",
-        extra: { category },
-      });
-      return;
-    }
-
-    const response = await fetch(`${supabaseUrl}/functions/v1/send-onesignal-notification`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${supabaseServiceKey}`,
-      },
-      body: JSON.stringify({
-        user_ids: userIds,
-        role,
-        segments,
-        title,
-        body,
-        category,
-        data,
-      }),
-    });
-
-    const result = await response.json();
-
-    // Log to notification_log for audit/debugging
-    const serviceClient = createServiceClient();
-    await serviceClient.from("notification_log").insert({
-      user_ids: userIds ?? [],
-      category,
+    const result = await sendOneSignalNotification({
+      userIds,
+      role,
+      segments,
       title,
       body,
-      data: data ?? {},
-      status: result.success ? "sent" : "failed",
-      sent_at: result.success ? new Date().toISOString() : null,
-      error: result.success ? null : (result.error ?? "Unknown error"),
+      category,
+      data,
     });
+
+    // Log to notification_log for audit/debugging
+    try {
+      const orgId = await getDefaultOrgId();
+      await db.insert(notificationLog).values({
+        userIds: userIds ?? [],
+        category,
+        title,
+        body,
+        data: data ?? {},
+        status: result.success ? "sent" : "failed",
+        sentAt: result.success ? new Date().toISOString() : null,
+        error: result.success ? null : (result.error ?? "Unknown error"),
+        orgId,
+      });
+    } catch {
+      // Non-critical — notification was already sent
+    }
 
     if (!result.success) {
       logError(new Error(result.error ?? "Push notification failed"), {
@@ -109,15 +96,16 @@ export async function sendPush(options: SendPushOptions): Promise<void> {
 
     // Best-effort log even on fetch failure
     try {
-      const serviceClient = createServiceClient();
-      await serviceClient.from("notification_log").insert({
-        user_ids: userIds ?? [],
+      const orgId = await getDefaultOrgId();
+      await db.insert(notificationLog).values({
+        userIds: userIds ?? [],
         category,
         title,
         body,
         data: data ?? {},
         status: "failed",
         error: err instanceof Error ? err.message : "Unknown error",
+        orgId,
       });
     } catch {
       // Truly silenced — logging already happened above

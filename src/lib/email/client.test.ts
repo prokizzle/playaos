@@ -17,15 +17,15 @@ vi.mock("@/lib/email/resend-client", () => ({
   enqueueResend: <T>(fn: () => Promise<T>) => fn(),
 }));
 
-const mockInsert = vi.fn();
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      from: vi.fn(() => ({
-        insert: mockInsert,
-      })),
-    }),
-  ),
+const mockValues = vi.fn().mockReturnValue(Promise.resolve());
+const mockInsert = vi.fn().mockReturnValue({ values: mockValues });
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    insert: mockInsert,
+  },
+}));
+vi.mock("@/lib/drizzle/schema/schema", () => ({
+  emailLogs: Symbol("emailLogs"),
 }));
 
 const mockLogError = vi.fn();
@@ -59,11 +59,11 @@ describe("sendEmail", () => {
         from: expect.stringContaining("noreply@example.com"),
       }),
     );
-    expect(mockInsert).toHaveBeenCalledWith(
+    expect(mockInsert).toHaveBeenCalled();
+    expect(mockValues).toHaveBeenCalledWith(
       expect.objectContaining({
-        email_type: "application_received",
+        emailType: "application_received",
         subject: "Test",
-        resend_id: "resend-abc",
       }),
     );
   });

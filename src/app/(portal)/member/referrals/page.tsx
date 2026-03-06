@@ -1,49 +1,54 @@
-import { redirect } from "next/navigation";
-
+import { alias } from "drizzle-orm/pg-core";
+import { and, desc, eq } from "drizzle-orm";
 import { Users } from "lucide-react";
 
 import { getCampBranding } from "@/config/camp";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { applications, profiles } from "@/lib/drizzle/schema/schema";
 
 import { CopyLinkButton } from "./copy-link-button";
 
 export default async function MemberReferralsPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const { profileId, orgId } = await requireOrgContext();
 
   // Get the current user's referral code
-  const { data: profile } = await supabase.from("profiles").select("referral_code").eq("id", user.id).single();
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    columns: { referralCode: true },
+  });
 
-  if (!profile) redirect("/login");
+  if (!profile) {
+    throw new Error("Profile not found");
+  }
 
-  const referralLink = `${getCampBranding().appUrl}/apply?ref=${profile.referral_code}`;
+  const referralLink = `${getCampBranding().appUrl}/apply?ref=${profile.referralCode}`;
 
-  // Get applications referred by this user (use service client to bypass RLS)
-  const serviceClient = createServiceClient();
+  // Get applications referred by this user
   const currentYear = new Date().getFullYear();
 
-  const { data: referrals } = await serviceClient
-    .from("applications")
-    .select(
-      `
-      id,
-      status,
-      created_at,
-      profile:profiles!applications_user_id_fkey(name)
-    `,
+  const applicantProfiles = alias(profiles, "applicant_profile");
+  const referrals = await db
+    .select({
+      id: applications.id,
+      status: applications.status,
+      createdAt: applications.createdAt,
+      applicantName: applicantProfiles.name,
+    })
+    .from(applications)
+    .leftJoin(applicantProfiles, eq(applications.userId, applicantProfiles.id))
+    .where(
+      and(
+        eq(applications.referredByUserId, profileId),
+        eq(applications.year, currentYear),
+        eq(applications.orgId, orgId),
+      ),
     )
-    .eq("referred_by_user_id", user.id)
-    .eq("year", currentYear)
-    .order("created_at", { ascending: false });
+    .orderBy(desc(applications.createdAt));
 
   // Format names for privacy: "Jane D."
-  const formattedReferrals = (referrals || []).map((r) => {
-    const profileData = r.profile as { name?: string } | null;
-    const fullName = profileData?.name || "Unknown";
+  const formattedReferrals = referrals.map((r) => {
+    const fullName = r.applicantName || "Unknown";
     const parts = fullName.split(" ");
     const displayName = parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0];
 
@@ -51,7 +56,7 @@ export default async function MemberReferralsPage() {
       id: r.id,
       displayName,
       status: r.status ?? "pending",
-      createdAt: r.created_at,
+      createdAt: r.createdAt,
     };
   });
 
@@ -108,7 +113,7 @@ export default async function MemberReferralsPage() {
                         <StatusBadge status={r.status} />
                       </td>
                       <td className="text-base-content/60">
-                        {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "—"}
+                        {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "---"}
                       </td>
                     </tr>
                   ))}

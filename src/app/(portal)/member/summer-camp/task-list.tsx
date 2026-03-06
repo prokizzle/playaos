@@ -11,8 +11,8 @@ interface Task {
   title: string;
   description: string | null;
   category: string | null;
-  max_signups: number | null;
-  estimated_hours: number | null;
+  maxSignups: number | null;
+  estimatedHours: string | null;
   signups: { count: number }[] | null;
 }
 
@@ -56,7 +56,7 @@ export function TaskList({ tasks, signedUpTaskIds, userId }: TaskListProps) {
           <div className="space-y-3">
             {categoryTasks.map((task) => {
               const signupCount = task.signups?.[0]?.count ?? 0;
-              const isFull = task.max_signups ? signupCount >= task.max_signups : false;
+              const isFull = task.maxSignups ? signupCount >= task.maxSignups : false;
               const isSignedUp = signedUpTaskIds.has(task.id);
 
               return (
@@ -72,16 +72,16 @@ export function TaskList({ tasks, signedUpTaskIds, userId }: TaskListProps) {
                       </div>
                       {task.description && <p className="mt-1 text-base-content/60 text-sm">{task.description}</p>}
                       <div className="mt-2 flex items-center gap-4 text-base-content/60 text-sm">
-                        {task.estimated_hours && (
+                        {task.estimatedHours && (
                           <span className="flex items-center gap-1">
                             <Clock className="h-3 w-3" />
-                            {task.estimated_hours}h
+                            {task.estimatedHours}h
                           </span>
                         )}
                         <span className="flex items-center gap-1">
                           <Users className="h-3 w-3" />
                           {signupCount}
-                          {task.max_signups && ` / ${task.max_signups}`} signed up
+                          {task.maxSignups && ` / ${task.maxSignups}`} signed up
                         </span>
                       </div>
                     </div>

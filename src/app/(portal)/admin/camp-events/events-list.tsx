@@ -10,9 +10,9 @@ interface Event {
   id: string;
   name: string;
   description: string | null;
-  scoring_type: string | null;
-  max_score: number | null;
-  scheduled_time: string | null;
+  scoringType: string | null;
+  maxScore: number | null;
+  scheduledTime: string | null;
   location: string | null;
 }
 
@@ -161,11 +161,11 @@ export function EventsList({ events }: EventsListProps) {
                   <div>
                     <h3 className="card-title text-lg">{event.name}</h3>
                     <div className="mt-1 flex flex-wrap gap-2 text-base-content/60 text-sm">
-                      <span className="badge badge-ghost badge-sm">{event.scoring_type}</span>
-                      {event.scheduled_time && (
+                      <span className="badge badge-ghost badge-sm">{event.scoringType}</span>
+                      {event.scheduledTime && (
                         <span className="flex items-center gap-1">
                           <Clock className="h-3 w-3" />
-                          {new Date(event.scheduled_time).toLocaleString()}
+                          {new Date(event.scheduledTime).toLocaleString()}
                         </span>
                       )}
                       {event.location && (

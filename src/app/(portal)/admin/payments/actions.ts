@@ -1,14 +1,27 @@
 "use server";
 
+import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
+
 import { EVENTS, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { invalidate } from "@/lib/cache";
 import { assertApplicationProfileSync, assertValidProfileTransition, type ProfileStatus } from "@/lib/contracts";
+import { db } from "@/lib/drizzle";
+import {
+  discountsApplied,
+  duesPayments,
+  feeAssignments,
+  feeTiers,
+  payments,
+  profiles,
+  userPaymentStatus,
+} from "@/lib/drizzle/schema/schema";
+import { ForbiddenError } from "@/lib/errors/errors";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 export async function recordManualPayment(formData: FormData) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   const payerId = formData.get("user_id") as string;
   const paidForUserId = formData.get("paid_for_user_id") as string | null;
@@ -20,52 +33,58 @@ export async function recordManualPayment(formData: FormData) {
   const recipientId = paidForUserId || payerId;
 
   // Record the payment (user_id = payer)
-  const { data: payment, error: paymentError } = await supabase
-    .from("payments")
-    .insert({
-      user_id: payerId,
-      amount,
-      payment_method: method,
-      payment_status: "succeeded",
-      payment_date: new Date().toISOString(),
-      raw_webhook_data: { manual: true, notes, paid_for_user_id: paidForUserId },
+  const [payment] = await db
+    .insert(payments)
+    .values({
+      userId: payerId,
+      amount: amount.toString(),
+      paymentMethod: method,
+      paymentStatus: "succeeded",
+      paymentDate: new Date().toISOString(),
+      rawWebhookData: { manual: true, notes, paid_for_user_id: paidForUserId },
+      orgId,
     })
-    .select("id")
-    .single();
+    .returning({ id: payments.id });
 
-  if (paymentError) return { error: paymentError.message };
+  if (!payment) {
+    return { error: "Failed to record payment" };
+  }
 
   // If paying for someone else, create a dues_payment with paid_by tracking
-  if (paidForUserId && paidForUserId !== payerId && payment) {
+  if (paidForUserId && paidForUserId !== payerId) {
     const currentYear = new Date().getFullYear();
-    await supabase.from("dues_payments").insert({
-      payment_id: payment.id,
-      user_id: paidForUserId,
-      paid_by_user_id: payerId,
+    await db.insert(duesPayments).values({
+      paymentId: payment.id,
+      userId: paidForUserId,
+      paidByUserId: payerId,
       description: notes || "Manual payment",
-      item_type: "manual",
-      price: amount,
-      discount: 0,
-      total: amount,
+      itemType: "manual",
+      price: amount.toString(),
+      discount: "0",
+      total: amount.toString(),
       quantity: 1,
       category: "base_dues",
-      dues_type: "base_dues",
+      duesType: "base_dues",
       year: currentYear,
+      orgId,
     });
   }
 
   // Check if recipient should be activated
-  const { data: profile } = await supabase.from("profiles").select("status").eq("id", recipientId).single();
-
-  const { data: paymentStatus } = await supabase.rpc("get_payment_status", {
-    p_user_id: recipientId,
-    p_year: new Date().getFullYear(),
+  const profile = await db.query.profiles.findFirst({
+    where: eq(profiles.id, recipientId),
+    columns: { status: true },
   });
 
-  if (profile?.status === "approved" && paymentStatus === "paid") {
-    // Contract: Validate profile status transition (approved → active)
+  const paymentStatusRows = await db.execute<{ get_payment_status: string }>(
+    sql`SELECT get_payment_status(${recipientId}::uuid, ${new Date().getFullYear()}::int) AS get_payment_status`,
+  );
+  const paymentStatusResult = paymentStatusRows.rows[0];
+
+  if (profile?.status === "approved" && paymentStatusResult?.get_payment_status === "paid") {
+    // Contract: Validate profile status transition (approved -> active)
     assertValidProfileTransition(profile.status as ProfileStatus, "active");
-    await supabase.from("profiles").update({ status: "active", role: "member" }).eq("id", recipientId);
+    await db.update(profiles).set({ status: "active", role: "member" }).where(eq(profiles.id, recipientId));
 
     // Postcondition: application stays approved while profile becomes active
     assertApplicationProfileSync("approved", "active");
@@ -78,26 +97,25 @@ export async function recordManualPayment(formData: FormData) {
 }
 
 export async function getPaymentSummary() {
-  const supabase = createServiceClient();
   const _year = new Date().getFullYear();
 
   // Get all payment statuses for the current year
-  const { data, error } = await supabase.from("user_payment_status").select("*");
+  const data = await db.select().from(userPaymentStatus);
 
-  if (error) {
-    logError(error, { action: "getPaymentSummary" });
+  if (!data) {
+    logError(new Error("Failed to query user_payment_status"), { action: "getPaymentSummary" });
     return null;
   }
 
   // Aggregate the data
   const summary = {
     totalUsers: data.length,
-    totalOwed: data.reduce((sum, row) => sum + (row.amount_owed || 0), 0),
-    totalPaid: data.reduce((sum, row) => sum + (row.amount_paid || 0), 0),
-    totalBalance: data.reduce((sum, row) => sum + (row.balance || 0), 0),
-    paidCount: data.filter((row) => row.payment_status === "paid").length,
-    partialCount: data.filter((row) => row.payment_status === "partial").length,
-    unpaidCount: data.filter((row) => row.payment_status === "unpaid").length,
+    totalOwed: data.reduce((sum, row) => sum + Number(row.amountOwed || 0), 0),
+    totalPaid: data.reduce((sum, row) => sum + Number(row.amountPaid || 0), 0),
+    totalBalance: data.reduce((sum, row) => sum + Number(row.balance || 0), 0),
+    paidCount: data.filter((row) => row.paymentStatus === "paid").length,
+    partialCount: data.filter((row) => row.paymentStatus === "partial").length,
+    unpaidCount: data.filter((row) => row.paymentStatus === "unpaid").length,
   };
 
   return summary;
@@ -109,24 +127,32 @@ export async function assignFeeTier(
   adminUserId: string,
   feeType: "base" | "addon" = "base",
 ) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Constraint changed in migration 00057: UNIQUE(user_id, fee_type, year)
-  const { error } = await supabase.from("fee_assignments").upsert(
-    {
-      user_id: userId,
-      year,
-      fee_tier_id: feeTierId,
-      fee_type: feeType,
-      assigned_by: adminUserId,
-    },
-    {
-      onConflict: "user_id,fee_type,year",
-    },
-  );
-
-  if (error) return { error: error.message };
+  try {
+    await db
+      .insert(feeAssignments)
+      .values({
+        userId,
+        year,
+        feeTierId,
+        feeType,
+        assignedBy: adminUserId,
+        orgId,
+      })
+      .onConflictDoUpdate({
+        target: [feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
+        set: {
+          feeTierId,
+          assignedBy: adminUserId,
+        },
+      });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    return { error: message };
+  }
 
   invalidate.adminPayments();
   track(adminUserId, EVENTS.FEE_TIER_ASSIGNED, { userId, feeTierId, feeType });
@@ -134,21 +160,23 @@ export async function assignFeeTier(
 }
 
 export async function applyDiscount(userId: string, discountCodeId: string, adminUserId: string) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const { error } = await supabase.from("discounts_applied").insert({
-    user_id: userId,
-    year,
-    discount_code_id: discountCodeId,
-    applied_by: adminUserId,
-  });
-
-  if (error) {
-    if (error.code === "23505") {
+  try {
+    await db.insert(discountsApplied).values({
+      userId,
+      year,
+      discountCodeId,
+      appliedBy: adminUserId,
+      orgId,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    if (message.includes("23505") || message.includes("duplicate") || message.includes("unique")) {
       return { error: "This discount has already been applied" };
     }
-    return { error: error.message };
+    return { error: message };
   }
 
   invalidate.adminPayments();
@@ -169,10 +197,9 @@ export async function exportForMonarch(options: ExportOptions = {}): Promise<str
   // Verify finance role
   const hasFinance = await hasAdminRole("finance");
   if (!hasFinance) {
-    throw new Error("Finance role required");
+    throw new ForbiddenError("Finance role required");
   }
 
-  const supabase = await createServiceClient();
   const year = new Date().getFullYear();
 
   // Default to current year if no dates provided
@@ -180,50 +207,47 @@ export async function exportForMonarch(options: ExportOptions = {}): Promise<str
   const endDate = options.endDate || new Date().toISOString().split("T")[0];
 
   // Get all payments with user details
-  const query = supabase
-    .from("payments")
-    .select(`
-      id,
-      user_id,
-      amount,
-      payment_date,
-      payment_method,
-      profile:profiles!payments_user_id_fkey(name, email)
-    `)
-    .eq("payment_status", "succeeded")
-    .gte("payment_date", startDate)
-    .lte("payment_date", endDate)
-    .order("payment_date", { ascending: true });
-
-  const { data: payments, error } = await query;
-
-  if (error) {
-    logError(error, { action: "exportForMonarch" });
-    throw new Error("Failed to fetch payments");
-  }
+  const paymentRows = await db
+    .select({
+      id: payments.id,
+      userId: payments.userId,
+      amount: payments.amount,
+      paymentDate: payments.paymentDate,
+      paymentMethod: payments.paymentMethod,
+      profileName: profiles.name,
+      profileEmail: profiles.email,
+    })
+    .from(payments)
+    .leftJoin(profiles, eq(payments.userId, profiles.id))
+    .where(
+      and(
+        eq(payments.paymentStatus, "succeeded"),
+        gte(payments.paymentDate, startDate),
+        lte(payments.paymentDate, endDate),
+      ),
+    )
+    .orderBy(asc(payments.paymentDate));
 
   // Get fee assignments to determine category
-  const { data: feeAssignments } = await supabase
-    .from("fee_assignments")
-    .select(`
-      user_id,
-      fee_tier:fee_tiers(name)
-    `)
-    .eq("year", year);
+  const feeAssignmentRows = await db
+    .select({
+      userId: feeAssignments.userId,
+      tierName: feeTiers.name,
+    })
+    .from(feeAssignments)
+    .leftJoin(feeTiers, eq(feeAssignments.feeTierId, feeTiers.id))
+    .where(eq(feeAssignments.year, year));
 
-  const feeMap = new Map(
-    feeAssignments?.map((fa) => [fa.user_id, (fa.fee_tier as { name: string } | null)?.name || "Camp Dues"]) || [],
-  );
+  const feeMap = new Map(feeAssignmentRows.map((fa) => [fa.userId, fa.tierName || "Camp Dues"]));
 
   // Build CSV
   const rows: string[] = ["Date,Merchant,Category,Amount"];
 
-  for (const payment of payments || []) {
-    const profile = payment.profile as { name: string | null; email: string | null } | null;
-    const date = payment.payment_date ? new Date(payment.payment_date).toISOString().split("T")[0] : "";
-    const merchant = profile?.name || profile?.email || "Unknown Member";
-    const category = (payment.user_id && feeMap.get(payment.user_id)) || "Camp Dues";
-    const amount = (payment.amount || 0).toFixed(2);
+  for (const payment of paymentRows) {
+    const date = payment.paymentDate ? new Date(payment.paymentDate).toISOString().split("T")[0] : "";
+    const merchant = payment.profileName || payment.profileEmail || "Unknown Member";
+    const category = (payment.userId && feeMap.get(payment.userId)) || "Camp Dues";
+    const amount = (Number(payment.amount) || 0).toFixed(2);
 
     // Escape fields with commas or quotes
     const escapeCsv = (value: string) => {

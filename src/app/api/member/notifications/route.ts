@@ -1,10 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const NOTIFICATION_TOPICS = [
   "shift_reminders",
@@ -41,19 +43,16 @@ export async function GET(request: NextRequest) {
   if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
-    const serviceClient = createServiceClient();
+    const profile = await db.query.profiles.findFirst({
+      columns: { pushNotificationPrefs: true },
+      where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
+    });
 
-    const { data: profile, error: queryError } = await serviceClient
-      .from("profiles")
-      .select("push_notification_prefs")
-      .eq("id", user.id)
-      .single();
-
-    if (queryError || !profile) {
+    if (!profile) {
       return apiError("Profile not found", 404);
     }
 
-    const stored = (profile.push_notification_prefs as Record<string, boolean>) ?? {};
+    const stored = (profile.pushNotificationPrefs as Record<string, boolean>) ?? {};
     const prefs = { ...DEFAULT_PREFS, ...stored };
 
     return apiSuccess({
@@ -91,24 +90,19 @@ export async function PATCH(request: NextRequest) {
       return apiError("No preferences to update", 400);
     }
 
-    const serviceClient = createServiceClient();
-
     // Read current prefs, merge updates
-    const { data: profile } = await serviceClient
-      .from("profiles")
-      .select("push_notification_prefs")
-      .eq("id", user.id)
-      .single();
+    const profile = await db.query.profiles.findFirst({
+      columns: { pushNotificationPrefs: true },
+      where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
+    });
 
-    const current = (profile?.push_notification_prefs as Record<string, boolean>) ?? {};
+    const current = (profile?.pushNotificationPrefs as Record<string, boolean>) ?? {};
     const merged = { ...DEFAULT_PREFS, ...current, ...updates };
 
-    const { error: updateError } = await serviceClient
-      .from("profiles")
-      .update({ push_notification_prefs: merged } as never)
-      .eq("id", user.id);
-
-    if (updateError) throw updateError;
+    await db
+      .update(profiles)
+      .set({ pushNotificationPrefs: merged })
+      .where(and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)));
 
     return apiSuccess({
       success: true,

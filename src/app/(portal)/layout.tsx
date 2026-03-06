@@ -1,8 +1,10 @@
+import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 
 import { UserbackProvider } from "@/components/userback-provider";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   // Storyblok Visual Editor preview: skip auth (third-party cookies blocked in iframe)
@@ -11,23 +13,19 @@ export default async function PortalLayout({ children }: { children: React.React
     return <div className="min-h-screen bg-base-200">{children}</div>;
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { profileId, orgId } = await requireOrgContext();
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  const { data: profile } = await supabase.from("profiles").select("role, name, email").eq("id", user.id).single();
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    columns: { role: true, name: true, email: true },
+  });
 
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
 
   return (
     <div className="min-h-screen bg-base-200">
       {isAdmin && profile && (
-        <UserbackProvider user={{ id: user.id, name: profile.name ?? "", email: profile.email ?? user.email ?? "" }} />
+        <UserbackProvider user={{ id: profileId, name: profile.name ?? "", email: profile.email ?? "" }} />
       )}
       {children}
     </div>

@@ -1,8 +1,11 @@
+import { desc } from "drizzle-orm";
 import { History, Mail, Webhook } from "lucide-react";
 import type { Metadata } from "next";
 
 import { AuditTimeline } from "@/components/admin/audit-timeline";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { emailLogs, webhookLogs } from "@/lib/drizzle/schema/schema";
 
 export const metadata: Metadata = {
   title: "Audit Log | Admin",
@@ -10,34 +13,57 @@ export const metadata: Metadata = {
 };
 
 export default async function AuditPage() {
-  const supabase = await createClient();
+  await requireOrgContext();
 
   // Fetch recent email logs
-  const { data: emailLogs } = await supabase
-    .from("email_logs")
-    .select(`
-      id,
-      email_type,
-      subject,
-      sent_at,
-      opened_at,
-      clicked_at,
-      user:profiles!email_logs_user_id_fkey(name)
-    `)
-    .order("sent_at", { ascending: false })
-    .limit(100);
+  const emailLogsData = await db.query.emailLogs.findMany({
+    orderBy: [desc(emailLogs.sentAt)],
+    limit: 100,
+    with: {
+      user: {
+        columns: { name: true },
+      },
+    },
+  });
 
   // Fetch recent webhook logs
-  const { data: webhookLogs } = await supabase
-    .from("webhook_logs")
-    .select("id, provider, event_type, processing_status, error_message, created_at")
-    .order("created_at", { ascending: false })
+  const webhookLogsData = await db
+    .select({
+      id: webhookLogs.id,
+      provider: webhookLogs.provider,
+      eventType: webhookLogs.eventType,
+      processingStatus: webhookLogs.processingStatus,
+      errorMessage: webhookLogs.errorMessage,
+      createdAt: webhookLogs.createdAt,
+    })
+    .from(webhookLogs)
+    .orderBy(desc(webhookLogs.createdAt))
     .limit(100);
 
   // Stats
-  const emailCount = emailLogs?.length ?? 0;
-  const webhookCount = webhookLogs?.length ?? 0;
-  const failedWebhooks = webhookLogs?.filter((w) => w.processing_status === "failed").length ?? 0;
+  const emailCount = emailLogsData.length;
+  const webhookCount = webhookLogsData.length;
+  const failedWebhooks = webhookLogsData.filter((w) => w.processingStatus === "failed").length;
+
+  // Map to expected shape for AuditTimeline
+  const mappedEmailLogs = emailLogsData.map((e) => ({
+    id: e.id,
+    email_type: e.emailType,
+    subject: e.subject,
+    sent_at: e.sentAt,
+    opened_at: e.openedAt,
+    clicked_at: e.clickedAt,
+    user: e.user as { name: string } | null,
+  }));
+
+  const mappedWebhookLogs = webhookLogsData.map((w) => ({
+    id: w.id,
+    provider: w.provider,
+    event_type: w.eventType,
+    processing_status: w.processingStatus,
+    error_message: w.errorMessage,
+    created_at: w.createdAt,
+  }));
 
   return (
     <div className="space-y-8">
@@ -96,15 +122,7 @@ export default async function AuditPage() {
       <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">Activity Timeline</h2>
-          <AuditTimeline
-            emailLogs={
-              emailLogs?.map((e) => ({
-                ...e,
-                user: e.user as { name: string } | null,
-              })) ?? []
-            }
-            webhookLogs={webhookLogs ?? []}
-          />
+          <AuditTimeline emailLogs={mappedEmailLogs} webhookLogs={mappedWebhookLogs} />
         </div>
       </div>
     </div>

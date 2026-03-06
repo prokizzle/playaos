@@ -1,34 +1,36 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { vendorPayments, vendorQuotes, vendors } from "@/lib/drizzle/schema/schema";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { requireAuth, unwrapMutation } from "@/lib/errors/helpers";
-import { createServiceClient } from "@/lib/supabase/server";
 
 import type { ServiceType } from "./types";
 
 export async function createVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = await createServiceClient();
+      const { orgId } = await requireOrgContext();
       const year = new Date().getFullYear();
 
-      const result = await supabase.from("vendors").insert({
+      await db.insert(vendors).values({
         name: formData.get("name") as string,
-        contact_name: (formData.get("contactName") as string) || null,
-        contact_email: (formData.get("contactEmail") as string) || null,
-        contact_phone: (formData.get("contactPhone") as string) || null,
-        service_type: formData.get("serviceType") as ServiceType,
-        contract_url: (formData.get("contractUrl") as string) || null,
+        contactName: (formData.get("contactName") as string) || null,
+        contactEmail: (formData.get("contactEmail") as string) || null,
+        contactPhone: (formData.get("contactPhone") as string) || null,
+        serviceType: formData.get("serviceType") as ServiceType,
+        contractUrl: (formData.get("contractUrl") as string) || null,
         notes: (formData.get("notes") as string) || null,
-        vendor_type: (formData.get("vendorType") as string) || "contractor",
+        vendorType: (formData.get("vendorType") as string) || "contractor",
         website: (formData.get("website") as string) || null,
-        on_playa_address: (formData.get("onPlayaAddress") as string) || null,
+        onPlayaAddress: (formData.get("onPlayaAddress") as string) || null,
         year,
+        orgId,
       });
 
-      unwrapMutation(result);
       invalidate.adminVendors();
     },
     { action: "createVendor" },
@@ -38,27 +40,25 @@ export async function createVendor(formData: FormData) {
 export async function updateVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = await createServiceClient();
+      const { orgId } = await requireOrgContext();
       const vendorId = formData.get("vendorId") as string;
 
-      const result = await supabase
-        .from("vendors")
-        .update({
+      await db
+        .update(vendors)
+        .set({
           name: formData.get("name") as string,
-          contact_name: (formData.get("contactName") as string) || null,
-          contact_email: (formData.get("contactEmail") as string) || null,
-          contact_phone: (formData.get("contactPhone") as string) || null,
-          service_type: formData.get("serviceType") as ServiceType,
-          contract_url: (formData.get("contractUrl") as string) || null,
+          contactName: (formData.get("contactName") as string) || null,
+          contactEmail: (formData.get("contactEmail") as string) || null,
+          contactPhone: (formData.get("contactPhone") as string) || null,
+          serviceType: formData.get("serviceType") as ServiceType,
+          contractUrl: (formData.get("contractUrl") as string) || null,
           notes: (formData.get("notes") as string) || null,
-          vendor_type: (formData.get("vendorType") as string) || "contractor",
+          vendorType: (formData.get("vendorType") as string) || "contractor",
           website: (formData.get("website") as string) || null,
-          on_playa_address: (formData.get("onPlayaAddress") as string) || null,
+          onPlayaAddress: (formData.get("onPlayaAddress") as string) || null,
         })
-        .eq("id", vendorId);
+        .where(and(eq(vendors.id, vendorId), eq(vendors.orgId, orgId)));
 
-      unwrapMutation(result);
       invalidate.adminVendors();
     },
     { action: "updateVendor" },
@@ -68,12 +68,13 @@ export async function updateVendor(formData: FormData) {
 export async function deleteVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = await createServiceClient();
+      const { orgId } = await requireOrgContext();
       const vendorId = formData.get("vendorId") as string;
 
-      const result = await supabase.from("vendors").delete().eq("id", vendorId);
-      unwrapMutation(result);
+      await db
+        .delete(vendors)
+        .where(and(eq(vendors.id, vendorId), eq(vendors.orgId, orgId)));
+
       invalidate.adminVendors();
     },
     { action: "deleteVendor" },
@@ -83,18 +84,17 @@ export async function deleteVendor(formData: FormData) {
 export async function createPayment(formData: FormData) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = await createServiceClient();
+      const { orgId } = await requireOrgContext();
 
-      const result = await supabase.from("vendor_payments").insert({
-        vendor_id: formData.get("vendorId") as string,
-        amount: Number.parseFloat(formData.get("amount") as string),
+      await db.insert(vendorPayments).values({
+        vendorId: formData.get("vendorId") as string,
+        amount: (Number.parseFloat(formData.get("amount") as string)).toString(),
         description: (formData.get("description") as string) || null,
-        due_date: (formData.get("dueDate") as string) || null,
+        dueDate: (formData.get("dueDate") as string) || null,
         status: "pending",
+        orgId,
       });
 
-      unwrapMutation(result);
       invalidate.adminVendors();
     },
     { action: "createPayment" },
@@ -104,20 +104,18 @@ export async function createPayment(formData: FormData) {
 export async function updatePayment(formData: FormData) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = await createServiceClient();
+      const { orgId } = await requireOrgContext();
       const paymentId = formData.get("paymentId") as string;
 
-      const result = await supabase
-        .from("vendor_payments")
-        .update({
-          amount: Number.parseFloat(formData.get("amount") as string),
+      await db
+        .update(vendorPayments)
+        .set({
+          amount: (Number.parseFloat(formData.get("amount") as string)).toString(),
           description: (formData.get("description") as string) || null,
-          due_date: (formData.get("dueDate") as string) || null,
+          dueDate: (formData.get("dueDate") as string) || null,
         })
-        .eq("id", paymentId);
+        .where(and(eq(vendorPayments.id, paymentId), eq(vendorPayments.orgId, orgId)));
 
-      unwrapMutation(result);
       invalidate.adminVendors();
     },
     { action: "updatePayment" },
@@ -127,18 +125,20 @@ export async function updatePayment(formData: FormData) {
 export async function updatePaymentStatus(formData: FormData) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = await createServiceClient();
+      const { orgId } = await requireOrgContext();
       const paymentId = formData.get("paymentId") as string;
       const status = formData.get("status") as string;
 
-      const updateData: Record<string, string | null> = { status };
+      const setData: Record<string, unknown> = { status };
       if (status === "paid") {
-        updateData.paid_date = new Date().toISOString().split("T")[0];
+        setData.paidDate = new Date().toISOString().split("T")[0];
       }
 
-      const result = await supabase.from("vendor_payments").update(updateData).eq("id", paymentId);
-      unwrapMutation(result);
+      await db
+        .update(vendorPayments)
+        .set(setData)
+        .where(and(eq(vendorPayments.id, paymentId), eq(vendorPayments.orgId, orgId)));
+
       invalidate.adminVendors();
     },
     { action: "updatePaymentStatus" },
@@ -148,8 +148,7 @@ export async function updatePaymentStatus(formData: FormData) {
 export async function upsertVendorQuote(formData: FormData) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = await createServiceClient();
+      const { orgId } = await requireOrgContext();
 
       const vendorId = formData.get("vendorId") as string;
       const year = Number.parseInt(formData.get("year") as string, 10);
@@ -160,21 +159,31 @@ export async function upsertVendorQuote(formData: FormData) {
       const emailSentAt = formData.get("emailSentAt") as string;
       const notes = formData.get("notes") as string;
 
-      const result = await supabase.from("vendor_quotes").upsert(
-        {
-          vendor_id: vendorId,
+      await db
+        .insert(vendorQuotes)
+        .values({
+          vendorId,
           year,
-          quote_amount: quoteAmount ? Number.parseFloat(quoteAmount) : null,
-          prior_year_amount: priorYearAmount ? Number.parseFloat(priorYearAmount) : null,
+          quoteAmount: quoteAmount ? Number.parseFloat(quoteAmount).toString() : null,
+          priorYearAmount: priorYearAmount ? Number.parseFloat(priorYearAmount).toString() : null,
           deadline: deadline || null,
-          estimate_received: estimateReceived,
-          email_sent_at: emailSentAt || null,
+          estimateReceived,
+          emailSentAt: emailSentAt || null,
           notes: notes || null,
-        },
-        { onConflict: "vendor_id,year" },
-      );
+          orgId,
+        })
+        .onConflictDoUpdate({
+          target: [vendorQuotes.vendorId, vendorQuotes.year],
+          set: {
+            quoteAmount: quoteAmount ? Number.parseFloat(quoteAmount).toString() : null,
+            priorYearAmount: priorYearAmount ? Number.parseFloat(priorYearAmount).toString() : null,
+            deadline: deadline || null,
+            estimateReceived,
+            emailSentAt: emailSentAt || null,
+            notes: notes || null,
+          },
+        });
 
-      unwrapMutation(result);
       invalidate.adminVendors();
     },
     { action: "upsertVendorQuote" },

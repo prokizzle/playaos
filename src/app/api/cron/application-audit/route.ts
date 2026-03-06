@@ -1,7 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { and, eq, gt, inArray } from "drizzle-orm";
+
+import { db } from "@/lib/drizzle";
+import { applications, interviewBookings } from "@/lib/drizzle/schema/schema";
 import { logError, logWarning } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 /**
  * Application Status Audit Cron
@@ -25,30 +28,29 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const supabase = createServiceClient();
     const now = new Date().toISOString();
 
-    const { data: scheduledApps, error: appError } = await supabase
-      .from("applications")
-      .select("id, user_id, profiles!applications_user_id_fkey(first_name, last_name, email)")
-      .eq("status", "interview_scheduled");
+    const scheduledApps = await db.query.applications.findMany({
+      columns: { id: true, userId: true },
+      where: eq(applications.status, "interview_scheduled"),
+    });
 
-    if (appError) throw appError;
     if (!scheduledApps || scheduledApps.length === 0) {
       return NextResponse.json({ success: true, desyncCount: 0 });
     }
 
     const appIds = scheduledApps.map((a) => a.id);
-    const { data: validBookings, error: bookingError } = await supabase
-      .from("interview_bookings")
-      .select("application_id")
-      .in("application_id", appIds)
-      .eq("status", "confirmed")
-      .gt("starts_at", now);
 
-    if (bookingError) throw bookingError;
+    const validBookings = await db.query.interviewBookings.findMany({
+      columns: { applicationId: true },
+      where: and(
+        inArray(interviewBookings.applicationId, appIds),
+        eq(interviewBookings.status, "confirmed"),
+        gt(interviewBookings.startsAt, now),
+      ),
+    });
 
-    const bookedAppIds = new Set((validBookings ?? []).map((b) => b.application_id));
+    const bookedAppIds = new Set(validBookings.map((b) => b.applicationId));
     const desyncApps = scheduledApps.filter((a) => !bookedAppIds.has(a.id));
 
     if (desyncApps.length === 0) {

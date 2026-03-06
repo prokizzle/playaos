@@ -1,53 +1,57 @@
 "use server";
 
+import { and, count, eq } from "drizzle-orm";
+
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { summerCampRsvps, summerCampTaskSignups, summerCampTasks } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createClient } from "@/lib/supabase/server";
 
 export async function submitRSVP(userId: string, eventId: string, formData: FormData) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   const nightsAttending = JSON.parse(formData.get("nights_attending") as string) as string[];
   const isDayTripOnly = formData.get("is_day_trip_only") === "true";
   const dietaryRestrictions = formData.get("dietary_restrictions") as string;
   const notes = formData.get("notes") as string;
 
-  const data = {
-    user_id: userId,
-    event_id: eventId,
+  const values = {
+    userId,
+    eventId,
     status: "confirmed",
-    nights_attending: nightsAttending,
-    is_day_trip_only: isDayTripOnly,
-    dietary_restrictions: dietaryRestrictions || null,
+    nightsAttending,
+    isDayTripOnly,
+    dietaryRestrictions: dietaryRestrictions || null,
     notes: notes || null,
-    owes_food: true,
-    updated_at: new Date().toISOString(),
-  } as Record<string, unknown>;
+    owesFood: true,
+    updatedAt: new Date().toISOString(),
+    orgId,
+  };
 
-  // Check if RSVP exists
-  const { data: existing } = await supabase
-    .from("summer_camp_rsvps")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("event_id", eventId)
-    .single();
+  try {
+    // Check if RSVP exists
+    const existing = await db.query.summerCampRsvps.findFirst({
+      where: and(
+        eq(summerCampRsvps.userId, userId),
+        eq(summerCampRsvps.eventId, eventId),
+        eq(summerCampRsvps.orgId, orgId),
+      ),
+      columns: { id: true },
+    });
 
-  let error: { message: string } | null = null;
-  if (existing) {
-    const result = await supabase
-      .from("summer_camp_rsvps")
-      .update(data as never)
-      .eq("id", existing.id);
-    error = result.error;
-  } else {
-    const result = await supabase.from("summer_camp_rsvps").insert(data as never);
-    error = result.error;
-  }
-
-  if (error) {
-    logError(error, { action: "submitRSVP" });
-    return { error: error.message };
+    if (existing) {
+      await db
+        .update(summerCampRsvps)
+        .set(values)
+        .where(and(eq(summerCampRsvps.id, existing.id), eq(summerCampRsvps.orgId, orgId)));
+    } else {
+      await db.insert(summerCampRsvps).values(values);
+    }
+  } catch (err) {
+    logError(err, { action: "submitRSVP" });
+    return { error: String(err) };
   }
 
   invalidate.memberSummerCamp();
@@ -57,62 +61,61 @@ export async function submitRSVP(userId: string, eventId: string, formData: Form
 }
 
 export async function cancelRSVP(rsvpId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // Fetch user_id before updating so we can sync contact properties
-  const { data: rsvp, error: fetchError } = await supabase
-    .from("summer_camp_rsvps")
-    .select("user_id")
-    .eq("id", rsvpId)
-    .single();
+  const rsvp = await db.query.summerCampRsvps.findFirst({
+    where: and(eq(summerCampRsvps.id, rsvpId), eq(summerCampRsvps.orgId, orgId)),
+    columns: { userId: true },
+  });
 
-  if (fetchError || !rsvp) {
+  if (!rsvp) {
     return { error: "RSVP not found" };
   }
 
-  const { error } = await supabase
-    .from("summer_camp_rsvps")
-    .update({ status: "cancelled", updated_at: new Date().toISOString() })
-    .eq("id", rsvpId);
-
-  if (error) {
-    logError(error, { action: "cancelRSVP" });
-    return { error: error.message };
+  try {
+    await db
+      .update(summerCampRsvps)
+      .set({ status: "cancelled", updatedAt: new Date().toISOString() })
+      .where(and(eq(summerCampRsvps.id, rsvpId), eq(summerCampRsvps.orgId, orgId)));
+  } catch (err) {
+    logError(err, { action: "cancelRSVP" });
+    return { error: String(err) };
   }
 
   invalidate.memberSummerCamp();
-  identifyFromDb(rsvp.user_id);
+  identifyFromDb(rsvp.userId);
   return { success: true };
 }
 
 export async function signUpForTask(userId: string, taskId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // Check if task is full
-  const { data: task } = await supabase
-    .from("summer_camp_tasks")
-    .select(`
-      max_signups,
-      signups:summer_camp_task_signups(count)
-    `)
-    .eq("id", taskId)
-    .single();
+  const task = await db.query.summerCampTasks.findFirst({
+    where: and(eq(summerCampTasks.id, taskId), eq(summerCampTasks.orgId, orgId)),
+    columns: { maxSignups: true },
+  });
 
-  if (task?.max_signups) {
-    const signupCount = task.signups?.[0]?.count ?? 0;
-    if (signupCount >= task.max_signups) {
+  if (task?.maxSignups) {
+    const [{ signupCount }] = await db
+      .select({ signupCount: count() })
+      .from(summerCampTaskSignups)
+      .where(eq(summerCampTaskSignups.taskId, taskId));
+    if (signupCount >= task.maxSignups) {
       return { error: "This task is full" };
     }
   }
 
-  const { error } = await supabase.from("summer_camp_task_signups").insert({
-    task_id: taskId,
-    user_id: userId,
-  });
-
-  if (error) {
-    logError(error, { action: "signUpForTask" });
-    return { error: error.message };
+  try {
+    await db.insert(summerCampTaskSignups).values({
+      taskId,
+      userId,
+      orgId,
+    });
+  } catch (err) {
+    logError(err, { action: "signUpForTask" });
+    return { error: String(err) };
   }
 
   invalidate.memberSummerCamp();
@@ -121,17 +124,21 @@ export async function signUpForTask(userId: string, taskId: string) {
 }
 
 export async function cancelTaskSignup(userId: string, taskId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase
-    .from("summer_camp_task_signups")
-    .delete()
-    .eq("user_id", userId)
-    .eq("task_id", taskId);
-
-  if (error) {
-    logError(error, { action: "cancelTaskSignup" });
-    return { error: error.message };
+  try {
+    await db
+      .delete(summerCampTaskSignups)
+      .where(
+        and(
+          eq(summerCampTaskSignups.userId, userId),
+          eq(summerCampTaskSignups.taskId, taskId),
+          eq(summerCampTaskSignups.orgId, orgId),
+        ),
+      );
+  } catch (err) {
+    logError(err, { action: "cancelTaskSignup" });
+    return { error: String(err) };
   }
 
   invalidate.memberSummerCamp();

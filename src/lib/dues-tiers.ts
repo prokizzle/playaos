@@ -3,8 +3,12 @@
  * Use for pay-dues flow and admin; falls back to static DUES_TIERS when no tiers exist for the year.
  */
 
-import { createClient } from "@/lib/supabase/server";
+import { and, asc, eq } from "drizzle-orm";
+
+import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { DUES_TIERS, type DuesTierInfo } from "@/lib/content";
+import { db } from "@/lib/drizzle";
+import { feeTiers } from "@/lib/drizzle/schema/schema";
 
 const RV_TIER_NAMES = ["rv_30amp", "rv_50amp"];
 
@@ -13,23 +17,23 @@ const RV_TIER_NAMES = ["rv_30amp", "rv_50amp"];
  * Returns fallback DUES_TIERS when DB has no dues tiers for the year.
  */
 export async function getDuesTiers(year: number): Promise<DuesTierInfo[]> {
-  const supabase = await createClient();
-  const { data: raw } = await (supabase as any)
-    .from("fee_tiers")
-    .select("id, name, display_name, amount, guideline, description")
-    .eq("year", year)
-    .eq("is_active", true)
-    .order("amount", { ascending: true });
+  const orgId = await getDefaultOrgId();
 
-  type FeeTierRow = { name: string; display_name: string | null; amount: number; guideline?: string | null; description?: string | null };
-  const rows = (raw as FeeTierRow[] | null)?.filter((r) => !RV_TIER_NAMES.includes(r.name)) ?? [];
-  if (!rows.length) {
+  const rows = await db.query.feeTiers.findMany({
+    columns: { name: true, displayName: true, amount: true, guideline: true, description: true },
+    where: and(eq(feeTiers.year, year), eq(feeTiers.isActive, true), eq(feeTiers.orgId, orgId)),
+    orderBy: [asc(feeTiers.amount)],
+  });
+
+  const filtered = rows.filter((r) => !RV_TIER_NAMES.includes(r.name));
+
+  if (!filtered.length) {
     return [...DUES_TIERS];
   }
 
-  return rows.map((r) => ({
+  return filtered.map((r) => ({
     id: r.name,
-    name: r.display_name ?? r.name,
+    name: r.displayName ?? r.name,
     amount: Number(r.amount),
     guideline: r.guideline ?? "",
     description: r.description ?? "",

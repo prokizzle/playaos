@@ -23,9 +23,9 @@ interface Meeting {
   id: string;
   title: string;
   description: string | null;
-  is_mandatory: boolean;
-  target_group: string;
-  created_at: string;
+  isMandatory: boolean;
+  targetGroup: string;
+  createdAt: string;
   date_options: DateOption[];
 }
 
@@ -50,11 +50,11 @@ export function MeetingCard({ meeting }: { meeting: Meeting }) {
           <div>
             <h3 className="card-title text-lg">{meeting.title}</h3>
             <div className="mt-1 flex gap-2">
-              {meeting.is_mandatory && <span className="badge badge-error badge-sm">Mandatory</span>}
+              {meeting.isMandatory && <span className="badge badge-error badge-sm">Mandatory</span>}
               <span className="badge badge-outline badge-sm">
-                {meeting.target_group === "virgin_burners"
+                {meeting.targetGroup === "virgin_burners"
                   ? "Virgin Burners"
-                  : meeting.target_group === "admins"
+                  : meeting.targetGroup === "admins"
                     ? "Admins"
                     : "All Members"}
               </span>

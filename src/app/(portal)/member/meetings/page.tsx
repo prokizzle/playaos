@@ -1,9 +1,10 @@
-import { redirect } from "next/navigation";
-
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { Calendar } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { applications, meetingDateOptions, meetingRsvps, meetings, profiles } from "@/lib/drizzle/schema/schema";
 
 import { MeetingRsvpCard } from "./meeting-rsvp-card";
 
@@ -13,85 +14,139 @@ export const metadata: Metadata = {
 };
 
 export default async function MemberMeetingsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
+  const { profileId, orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
-  // Fetch all active meetings with date options and RSVP counts
-  const { data: meetingsRaw } = await supabase
-    .from("meetings")
-    .select(
-      `
-      id,
-      title,
-      description,
-      is_mandatory,
-      target_group,
-      date_options:meeting_date_options(
-        id,
-        starts_at,
-        ends_at,
-        location,
-        rsvps:meeting_rsvps(id)
-      )
-    `,
+  // Fetch all active meetings using db.select to avoid TypeScript recursion with deep with clauses
+  const meetingsRows = await db
+    .select({
+      id: meetings.id,
+      title: meetings.title,
+      description: meetings.description,
+      isMandatory: meetings.isMandatory,
+      targetGroup: meetings.targetGroup,
+    })
+    .from(meetings)
+    .where(
+      and(
+        eq(meetings.year, currentYear),
+        eq(meetings.isActive, true),
+        eq(meetings.orgId, orgId),
+      ),
     )
-    .eq("year", currentYear)
-    .eq("is_active", true)
-    .order("created_at", { ascending: false });
+    .orderBy(desc(meetings.createdAt));
+
+  const meetingIds = meetingsRows.map((m) => m.id);
+
+  // Fetch date options with RSVP counts
+  const dateOptionsRows =
+    meetingIds.length > 0
+      ? await db
+          .select({
+            id: meetingDateOptions.id,
+            meetingId: meetingDateOptions.meetingId,
+            startsAt: meetingDateOptions.startsAt,
+            endsAt: meetingDateOptions.endsAt,
+            location: meetingDateOptions.location,
+          })
+          .from(meetingDateOptions)
+          .where(inArray(meetingDateOptions.meetingId, meetingIds))
+      : [];
+
+  const dateOptionIds = dateOptionsRows.map((o) => o.id);
+
+  // Fetch RSVP counts per date option
+  const rsvpCountRows =
+    dateOptionIds.length > 0
+      ? await db
+          .select({
+            dateOptionId: meetingRsvps.dateOptionId,
+            id: meetingRsvps.id,
+          })
+          .from(meetingRsvps)
+          .where(inArray(meetingRsvps.dateOptionId, dateOptionIds))
+      : [];
+
+  const rsvpCountByOption = new Map<string, number>();
+  for (const r of rsvpCountRows) {
+    rsvpCountByOption.set(r.dateOptionId, (rsvpCountByOption.get(r.dateOptionId) ?? 0) + 1);
+  }
+
+  // Group date options by meetingId
+  const optionsByMeeting = new Map<
+    string,
+    Array<{ id: string; starts_at: string; ends_at: string | null; location: string | null; rsvp_count: number }>
+  >();
+  for (const opt of dateOptionsRows) {
+    const list = optionsByMeeting.get(opt.meetingId) ?? [];
+    list.push({
+      id: opt.id,
+      starts_at: opt.startsAt,
+      ends_at: opt.endsAt ?? null,
+      location: opt.location ?? null,
+      rsvp_count: rsvpCountByOption.get(opt.id) ?? 0,
+    });
+    optionsByMeeting.set(opt.meetingId, list);
+  }
 
   // Fetch user's RSVPs to know which option they picked per meeting
-  const { data: myRsvps } = await supabase
-    .from("meeting_rsvps")
-    .select("meeting_id, date_option_id")
-    .eq("user_id", user.id);
+  const myRsvps = await db
+    .select({
+      meetingId: meetingRsvps.meetingId,
+      dateOptionId: meetingRsvps.dateOptionId,
+    })
+    .from(meetingRsvps)
+    .where(and(eq(meetingRsvps.userId, profileId), eq(meetingRsvps.orgId, orgId)));
 
   const rsvpMap = new Map<string, string>();
-  for (const rsvp of myRsvps ?? []) {
-    rsvpMap.set(rsvp.meeting_id, rsvp.date_option_id);
+  for (const rsvp of myRsvps) {
+    rsvpMap.set(rsvp.meetingId, rsvp.dateOptionId);
   }
 
   // Determine if user is a virgin burner for filtering
-  const { data: application } = await supabase
-    .from("applications")
-    .select("burning_man_before")
-    .eq("user_id", user.id)
-    .eq("status", "approved")
-    .maybeSingle();
+  const application = await db
+    .select({ burningManBefore: applications.burningManBefore })
+    .from(applications)
+    .where(
+      and(
+        eq(applications.userId, profileId),
+        eq(applications.status, "approved"),
+        eq(applications.orgId, orgId),
+      ),
+    )
+    .limit(1);
 
-  const isVirginBurner = application?.burning_man_before === false;
+  const isVirginBurner = application[0]?.burningManBefore === false;
 
   // Fetch user's role for admin meeting filtering
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
+  const profileRow = await db
+    .select({ role: profiles.role })
+    .from(profiles)
+    .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)))
+    .limit(1);
+  const isAdmin = profileRow[0]?.role === "admin" || profileRow[0]?.role === "super_admin";
 
-  // Filter meetings by target group eligibility
-  const meetings = (meetingsRaw ?? [])
+  // Build meeting data and filter by target group
+  const meetingsData = meetingsRows
     .filter((m) => {
-      if (m.target_group === "all_members") return true;
-      if (m.target_group === "virgin_burners") return isVirginBurner;
-      if (m.target_group === "admins") return isAdmin;
+      if (m.targetGroup === "all_members") return true;
+      if (m.targetGroup === "virgin_burners") return isVirginBurner;
+      if (m.targetGroup === "admins") return isAdmin;
       return true;
     })
     .map((m) => ({
-      ...m,
-      date_options: m.date_options.map((opt) => ({
-        ...opt,
-        rsvp_count: opt.rsvps.length,
-      })),
+      id: m.id,
+      title: m.title,
+      description: m.description,
+      is_mandatory: m.isMandatory,
+      target_group: m.targetGroup,
+      date_options: optionsByMeeting.get(m.id) ?? [],
     }));
 
   // Split into upcoming (has future date options) and past
   const now = new Date();
-  const upcoming = meetings.filter((m) => m.date_options.some((opt) => new Date(opt.starts_at) >= now));
-  const past = meetings.filter((m) => m.date_options.every((opt) => new Date(opt.starts_at) < now));
+  const upcoming = meetingsData.filter((m) => m.date_options.some((opt) => new Date(opt.starts_at) >= now));
+  const past = meetingsData.filter((m) => m.date_options.every((opt) => new Date(opt.starts_at) < now));
 
   return (
     <div className="space-y-8">

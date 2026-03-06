@@ -2,8 +2,8 @@ import { redirect } from "next/navigation";
 
 import type { Metadata } from "next";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { LOGIN_PATH } from "@/lib/contracts/login-redirect";
-import { createClient } from "@/lib/supabase/server";
 
 import { DeleteAccountForm } from "./delete-account-form";
 
@@ -13,12 +13,9 @@ export const metadata: Metadata = {
 };
 
 export default async function AccountDeletePage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  try {
+    await requireOrgContext();
+  } catch {
     redirect(`${LOGIN_PATH}?redirect=${encodeURIComponent("/account/delete")}`);
   }
 

@@ -1,9 +1,12 @@
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
 
+import { eq } from "drizzle-orm";
+
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { verifyUnsubscribeToken } from "@/lib/email/unsubscribe";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token");
@@ -18,17 +21,15 @@ export async function GET(request: NextRequest) {
     redirect("/unsubscribed?error=invalid_token");
   }
 
-  const supabase = createServiceClient();
-
-  const { error } = await supabase
-    .from("profiles")
-    .update({
-      email_marketing_opt_in: false,
-      marketing_opt_out_at: new Date().toISOString(),
-    })
-    .eq("id", userId);
-
-  if (error) {
+  try {
+    await db
+      .update(profiles)
+      .set({
+        emailMarketingOptIn: false,
+        marketingOptOutAt: new Date().toISOString(),
+      })
+      .where(eq(profiles.id, userId));
+  } catch (error) {
     logError(error, { action: "unsubscribe" });
     redirect("/unsubscribed?error=update_failed");
   }

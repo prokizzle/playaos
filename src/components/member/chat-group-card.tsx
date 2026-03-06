@@ -11,8 +11,8 @@ interface ChatGroup {
   platform: string;
   name: string;
   description: string | null;
-  invite_link: string;
-  requires_build_crew: boolean | null;
+  inviteLink: string;
+  requiresBuildCrew: boolean | null;
 }
 
 interface ChatGroupCardProps {
@@ -36,7 +36,7 @@ export function ChatGroupCard({ group, userId }: ChatGroupCardProps) {
     setClicked(true);
 
     // Open link in new tab
-    window.open(group.invite_link, "_blank", "noopener,noreferrer");
+    window.open(group.inviteLink, "_blank", "noopener,noreferrer");
   }
 
   return (
@@ -49,7 +49,7 @@ export function ChatGroupCard({ group, userId }: ChatGroupCardProps) {
               <span className="text-base-content/60 text-xs">{platformLabels[group.platform] || group.platform}</span>
             </div>
           </div>
-          {group.requires_build_crew && <span className="badge badge-warning badge-sm">Build Crew</span>}
+          {group.requiresBuildCrew && <span className="badge badge-warning badge-sm">Build Crew</span>}
         </div>
 
         {group.description && <p className="text-base-content/60 text-sm">{group.description}</p>}

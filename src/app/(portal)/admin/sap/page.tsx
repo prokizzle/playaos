@@ -1,6 +1,11 @@
+import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+
 import { invalidate } from "@/lib/cache";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles, sapAllocations, sapAssignments } from "@/lib/drizzle/schema/schema";
 import type { Database } from "@/types/database";
 
 import { SapArrivalGrid, type SapGridMember } from "./sap-arrival-grid";
@@ -9,10 +14,11 @@ import { SapAssignmentsTable } from "./sap-assignments-table";
 import { SapDayAllocations } from "./sap-day-allocations";
 
 // --- Day Allocation Actions ---
+// sap_day_allocations is not yet in generated Drizzle schema; use supabase service client
 
 async function addDayAllocation(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
+  const supabase = await (await import("@/lib/supabase/server")).createServiceClient();
   const year = parseInt(formData.get("year") as string, 10);
   const accessDate = formData.get("accessDate") as string;
   const slotsAvailable = parseInt(formData.get("slotsAvailable") as string, 10);
@@ -35,7 +41,7 @@ async function addDayAllocation(formData: FormData) {
 
 async function updateDayAllocation(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
+  const supabase = await (await import("@/lib/supabase/server")).createServiceClient();
   const allocationId = formData.get("allocationId") as string;
   const slotsAvailable = parseInt(formData.get("slotsAvailable") as string, 10);
   const notes = formData.get("notes") as string;
@@ -58,7 +64,7 @@ async function updateDayAllocation(formData: FormData) {
 
 async function deleteDayAllocation(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
+  const supabase = await (await import("@/lib/supabase/server")).createServiceClient();
   const allocationId = formData.get("allocationId") as string;
 
   // biome-ignore lint/suspicious/noExplicitAny: sap_day_allocations not yet in generated types
@@ -75,19 +81,18 @@ async function deleteDayAllocation(formData: FormData) {
 
 async function updateAllocation(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const year = parseInt(formData.get("year") as string, 10);
   const totalAllocated = parseInt(formData.get("totalAllocated") as string, 10);
   const notes = formData.get("notes") as string;
 
-  const { error } = await supabase.from("sap_allocations").upsert({
-    year,
-    total_allocated: totalAllocated,
-    notes: notes || null,
-  });
-
-  if (error) {
-    logError(error, { action: "updateAllocation" });
+  try {
+    await db
+      .insert(sapAllocations)
+      .values({ year, totalAllocated, notes: notes || null, orgId })
+      .onConflictDoUpdate({ target: sapAllocations.year, set: { totalAllocated, notes: notes || null } });
+  } catch (err) {
+    logError(err, { action: "updateAllocation" });
   }
 
   invalidate.adminSap();
@@ -97,7 +102,7 @@ async function updateAllocation(formData: FormData) {
 
 async function createAssignment(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const userId = formData.get("userId") as string;
   const year = parseInt(formData.get("year") as string, 10);
   const sapNumber = formData.get("sapNumber") as string;
@@ -106,22 +111,19 @@ async function createAssignment(formData: FormData) {
   const arrivalDate = formData.get("arrivalDate") as string;
   const notes = formData.get("notes") as string;
 
-  type SapAssignmentInsert = Database["public"]["Tables"]["sap_assignments"]["Insert"] & {
-    sap_number?: string | null;
-  };
-  const payload: SapAssignmentInsert = {
-    user_id: userId,
-    year,
-    sap_number: sapNumber || null,
-    vehicle_description: vehicleDescription || null,
-    license_plate: licensePlate || null,
-    arrival_date: arrivalDate || null,
-    notes: notes || null,
-  };
-  const { error } = await supabase.from("sap_assignments").insert(payload);
-
-  if (error) {
-    logError(error, { action: "createAssignment" });
+  try {
+    await db.insert(sapAssignments).values({
+      userId,
+      year,
+      sapNumber: sapNumber || null,
+      vehicleDescription: vehicleDescription || null,
+      licensePlate: licensePlate || null,
+      arrivalDate: arrivalDate || null,
+      notes: notes || null,
+      orgId,
+    });
+  } catch (err) {
+    logError(err, { action: "createAssignment" });
   }
 
   invalidate.adminSap();
@@ -129,7 +131,6 @@ async function createAssignment(formData: FormData) {
 
 async function updateAssignment(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
   const assignmentId = formData.get("assignmentId") as string;
   const sapNumber = formData.get("sapNumber") as string;
   const vehicleDescription = formData.get("vehicleDescription") as string;
@@ -137,20 +138,16 @@ async function updateAssignment(formData: FormData) {
   const arrivalDate = formData.get("arrivalDate") as string;
   const notes = formData.get("notes") as string;
 
-  type SapAssignmentUpdate = Database["public"]["Tables"]["sap_assignments"]["Update"] & {
-    sap_number?: string | null;
-  };
-  const updatePayload: SapAssignmentUpdate = {
-    sap_number: sapNumber || null,
-    vehicle_description: vehicleDescription || null,
-    license_plate: licensePlate || null,
-    arrival_date: arrivalDate || null,
-    notes: notes || null,
-  };
-  const { error } = await supabase.from("sap_assignments").update(updatePayload).eq("id", assignmentId);
-
-  if (error) {
-    logError(error, { action: "updateAssignment" });
+  try {
+    await db.update(sapAssignments).set({
+      sapNumber: sapNumber || null,
+      vehicleDescription: vehicleDescription || null,
+      licensePlate: licensePlate || null,
+      arrivalDate: arrivalDate || null,
+      notes: notes || null,
+    }).where(eq(sapAssignments.id, assignmentId));
+  } catch (err) {
+    logError(err, { action: "updateAssignment" });
   }
 
   invalidate.adminSap();
@@ -158,13 +155,12 @@ async function updateAssignment(formData: FormData) {
 
 async function deleteAssignment(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
   const assignmentId = formData.get("assignmentId") as string;
 
-  const { error } = await supabase.from("sap_assignments").delete().eq("id", assignmentId);
-
-  if (error) {
-    logError(error, { action: "deleteAssignment" });
+  try {
+    await db.delete(sapAssignments).where(eq(sapAssignments.id, assignmentId));
+  } catch (err) {
+    logError(err, { action: "deleteAssignment" });
   }
 
   invalidate.adminSap();
@@ -173,13 +169,16 @@ async function deleteAssignment(formData: FormData) {
 // --- Page ---
 
 export default async function AdminSapPage() {
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
-  // Get SAP allocation for current year (overall total)
-  const { data: allocation } = await supabase.from("sap_allocations").select("*").eq("year", currentYear).single();
+  // Get SAP allocation for current year (overall total) via Drizzle
+  const allocation = await db.query.sapAllocations.findFirst({
+    where: and(eq(sapAllocations.year, currentYear), eq(sapAllocations.orgId, orgId)),
+  });
 
-  // Get day-level allocations (not yet in generated types)
+  // Get day-level allocations (not yet in generated types) via supabase
+  const supabase = await (await import("@/lib/supabase/server")).createServiceClient();
   // biome-ignore lint/suspicious/noExplicitAny: sap_day_allocations not yet in generated types
   const { data: rawDayAllocations } = await (supabase as any)
     .from("sap_day_allocations")
@@ -196,43 +195,55 @@ export default async function AdminSapPage() {
       notes: string | null;
     }>) ?? [];
 
-  // Get SAP assignments with member info
-  const { data: rawAssignments } = await supabase
-    .from("sap_assignments")
-    .select(`
-      id,
-      user_id,
-      year,
-      vehicle_description,
-      license_plate,
-      arrival_date,
-      notes,
-      profile:profiles!user_id(id, name, email)
-    `)
-    .eq("year", currentYear)
-    .order("created_at");
+  // Get SAP assignments with member info via db.select to avoid TypeScript recursion
+  const sapProfileAlias = alias(profiles, "sap_profiles");
+  const rawAssignments = await db
+    .select({
+      id: sapAssignments.id,
+      userId: sapAssignments.userId,
+      year: sapAssignments.year,
+      vehicleDescription: sapAssignments.vehicleDescription,
+      licensePlate: sapAssignments.licensePlate,
+      arrivalDate: sapAssignments.arrivalDate,
+      notes: sapAssignments.notes,
+      sapNumber: sapAssignments.sapNumber,
+      profileId: sapProfileAlias.id,
+      profileName: sapProfileAlias.name,
+      profileEmail: sapProfileAlias.email,
+    })
+    .from(sapAssignments)
+    .leftJoin(sapProfileAlias, eq(sapAssignments.userId, sapProfileAlias.id))
+    .where(and(eq(sapAssignments.year, currentYear), eq(sapAssignments.orgId, orgId)))
+    .orderBy(asc(sapAssignments.createdAt));
 
-  const rawAssignmentsCast =
-    (rawAssignments as unknown as Array<{
-      id: string;
-      user_id: string;
-      year: number;
-      vehicle_description: string | null;
-      license_plate: string | null;
-      arrival_date: string | null;
-      notes: string | null;
-      sap_number: string | null;
-      profile: { id: string; name: string | null; email: string } | null;
-    }>) ?? [];
+  const rawAssignmentsCast = rawAssignments.map((a) => ({
+    id: a.id,
+    user_id: a.userId,
+    year: a.year,
+    vehicle_description: a.vehicleDescription,
+    license_plate: a.licensePlate,
+    arrival_date: a.arrivalDate,
+    notes: a.notes,
+    sap_number: a.sapNumber,
+    profile: a.profileId ? { id: a.profileId, name: a.profileName, email: a.profileEmail ?? "" } : null,
+  }));
 
   // Get build_arrival_date from member_camp_years for assignment members
   const assignmentUserIds = rawAssignmentsCast.map((a) => a.profile?.id ?? a.user_id);
-  const { data: assignmentCampYears } = await supabase
-    .from("member_camp_years")
-    .select("user_id, build_arrival_date")
-    .eq("year", currentYear)
-    .in("user_id", assignmentUserIds.length > 0 ? assignmentUserIds : ["00000000-0000-0000-0000-000000000000"]);
-  const buildArrivalMap = new Map((assignmentCampYears ?? []).map((cy) => [cy.user_id, cy.build_arrival_date]));
+  let assignmentCampYears: { userId: string; buildArrivalDate: string | null }[] = [];
+  if (assignmentUserIds.length > 0) {
+    assignmentCampYears = await db
+      .select({ userId: memberCampYears.userId, buildArrivalDate: memberCampYears.buildArrivalDate })
+      .from(memberCampYears)
+      .where(
+        and(
+          eq(memberCampYears.year, currentYear),
+          eq(memberCampYears.orgId, orgId),
+          inArray(memberCampYears.userId, assignmentUserIds),
+        ),
+      );
+  }
+  const buildArrivalMap = new Map(assignmentCampYears.map((cy) => [cy.userId, cy.buildArrivalDate]));
 
   const assignments = rawAssignmentsCast.map((a) => ({
     ...a,
@@ -260,7 +271,7 @@ export default async function AdminSapPage() {
   // Compute totals from day allocations (if any exist, use them; otherwise fall back to sap_allocations)
   const hasDayAllocations = dayAllocations.length > 0;
   const totalFromDays = dayAllocations.reduce((sum, da) => sum + da.slots_available, 0);
-  const totalAllocated = hasDayAllocations ? totalFromDays : (allocation?.total_allocated ?? 0);
+  const totalAllocated = hasDayAllocations ? totalFromDays : (allocation?.totalAllocated ?? 0);
   const assignedCount = assignments.length;
   const remaining = totalAllocated - assignedCount;
 
@@ -271,39 +282,42 @@ export default async function AdminSapPage() {
 
   // Get members who could be assigned
   const assignedUserIds = assignments.map((a) => a.user_id);
-  const { data: availableMembers } = await supabase
-    .from("profiles")
-    .select("id, name, email")
-    .or("status.eq.active,role.eq.member,role.eq.admin")
-    .order("name");
+  const availableMembers = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), or(eq(profiles.status, "active"), eq(profiles.role, "member"), eq(profiles.role, "admin"))))
+    .orderBy(asc(profiles.name));
 
-  const unassignedMembers = (availableMembers?.filter((m) => !assignedUserIds.includes(m.id)) ?? []).map((m) => ({
-    ...m,
-    name: m.name ?? "Unknown",
-  }));
+  const unassignedMembers = availableMembers
+    .filter((m) => !assignedUserIds.includes(m.id))
+    .map((m) => ({ ...m, name: m.name ?? "Unknown" }));
 
   // Get members arriving during build week from member_camp_years
-  const { data: buildCampYears } = await supabase
-    .from("member_camp_years")
-    .select("user_id, build_arrival_date")
-    .eq("year", currentYear)
-    .not("build_arrival_date", "is", null)
-    .order("build_arrival_date");
+  const buildCampYears = await db
+    .select({ userId: memberCampYears.userId, buildArrivalDate: memberCampYears.buildArrivalDate })
+    .from(memberCampYears)
+    .where(
+      and(
+        eq(memberCampYears.year, currentYear),
+        eq(memberCampYears.orgId, orgId),
+        isNotNull(memberCampYears.buildArrivalDate),
+      ),
+    )
+    .orderBy(asc(memberCampYears.buildArrivalDate));
 
-  const buildUserIds = buildCampYears?.map((cy) => cy.user_id) ?? [];
-  const buildDateMap = new Map((buildCampYears ?? []).map((cy) => [cy.user_id, cy.build_arrival_date]));
+  const buildUserIds = buildCampYears.map((cy) => cy.userId);
+  const buildDateMap = new Map(buildCampYears.map((cy) => [cy.userId, cy.buildArrivalDate]));
 
-  const { data: buildProfiles } =
-    buildUserIds.length > 0
-      ? await supabase
-          .from("profiles")
-          .select("id, name, email")
-          .eq("status", "active")
-          .in("id", buildUserIds)
-          .order("name")
-      : { data: [] };
+  let buildProfiles: { id: string; name: string | null; email: string }[] = [];
+  if (buildUserIds.length > 0) {
+    buildProfiles = await db
+      .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+      .from(profiles)
+      .where(and(eq(profiles.status, "active"), eq(profiles.orgId, orgId), inArray(profiles.id, buildUserIds)))
+      .orderBy(asc(profiles.name));
+  }
 
-  const buildWeekMembers = (buildProfiles ?? [])
+  const buildWeekMembers = buildProfiles
     .map((p) => ({
       ...p,
       build_arrival_date: buildDateMap.get(p.id) ?? null,
@@ -319,7 +333,7 @@ export default async function AdminSapPage() {
 
   const gridMembersMap = new Map<string, SapGridMember>();
 
-  for (const m of buildWeekMembers ?? []) {
+  for (const m of buildWeekMembers) {
     const sap = sapAssignmentMap.get(m.id);
     gridMembersMap.set(m.id, {
       id: m.id,
@@ -441,7 +455,7 @@ export default async function AdminSapPage() {
                   id="sap-total-allocated"
                   type="number"
                   name="totalAllocated"
-                  defaultValue={allocation?.total_allocated ?? 0}
+                  defaultValue={allocation?.totalAllocated ?? 0}
                   min="0"
                   className="input input-bordered w-24"
                 />

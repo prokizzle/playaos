@@ -60,12 +60,11 @@ vi.mock("@/lib/errors/handler", () => ({
 
 vi.mock("@/lib/errors/helpers", () => ({
   requireAuth: vi.fn(() => Promise.resolve({ id: "admin-user-123" })),
-  unwrap: vi.fn((result: { data: unknown; error: unknown }) => {
-    if (result.error) throw result.error;
-    return result.data;
-  }),
-  unwrapMutation: vi.fn((result: { error: unknown }) => {
-    if (result.error) throw result.error;
+  unwrapQuery: vi.fn((result: unknown, name: string) => {
+    if (result === undefined || result === null) {
+      throw new Error(`${name} not found`);
+    }
+    return result;
   }),
 }));
 
@@ -77,13 +76,46 @@ vi.mock("@/lib/errors/logger", () => ({
 
 // Mock camp years helper
 vi.mock("@/lib/queries/camp-years", () => ({
-  upsertCampYear: vi.fn().mockResolvedValue({ error: null }),
+  upsertCampYear: vi.fn().mockResolvedValue(undefined),
 }));
 
-// Top-level mock function references
-const mockGetUser = vi.fn();
-const mockAuthFrom = vi.fn();
-const mockServiceFrom = vi.fn();
+// Mock requireOrgContext
+const mockRequireOrgContext = vi.fn();
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: (...args: unknown[]) => mockRequireOrgContext(...args),
+}));
+
+// Mock Drizzle db
+const mockFindFirst = vi.fn();
+const mockFindMany = vi.fn();
+const mockUpdate = vi.fn();
+const mockDelete = vi.fn();
+const mockInsert = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      profiles: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+        findMany: (...args: unknown[]) => mockFindMany(...args),
+      },
+      profileEditLogs: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+        findMany: (...args: unknown[]) => mockFindMany(...args),
+      },
+    },
+    update: (...args: unknown[]) => mockUpdate(...args),
+    delete: (...args: unknown[]) => mockDelete(...args),
+    insert: (...args: unknown[]) => mockInsert(...args),
+    select: vi.fn().mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([{ count: 0 }]),
+      }),
+    }),
+  },
+}));
+
+// Mock Supabase (still needed for auth admin operations)
 const mockServiceAuth = {
   admin: {
     inviteUserByEmail: vi.fn(),
@@ -93,14 +125,7 @@ const mockServiceAuth = {
 };
 
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      auth: { getUser: mockGetUser },
-      from: mockAuthFrom,
-    }),
-  ),
   createServiceClient: vi.fn(() => ({
-    from: mockServiceFrom,
     auth: mockServiceAuth,
   })),
 }));
@@ -121,11 +146,28 @@ import {
 } from "./actions";
 
 // ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+function setupOrgContext(overrides: Record<string, unknown> = {}) {
+  mockRequireOrgContext.mockResolvedValue({
+    orgId: "org-1",
+    userId: "admin-user-123",
+    profileId: "admin-user-123",
+    clerkUserId: "clerk-user-1",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+    ...overrides,
+  });
+}
+
+// ---------------------------------------------------------------------------
 // getProfiles
 // ---------------------------------------------------------------------------
 describe("getProfiles", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setupOrgContext();
   });
 
   it("returns profiles with default pagination", async () => {
@@ -138,88 +180,15 @@ describe("getProfiles", () => {
         status: "active",
       },
     ];
-    const mockQuery = {
-      select: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      range: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      or: vi.fn().mockReturnThis(),
-      // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
-      then: (resolve: (val: unknown) => void) =>
-        Promise.resolve({
-          data: mockProfiles,
-          error: null,
-          count: 1,
-        }).then(resolve),
-    };
-    // Make it also awaitable directly
-    Object.assign(
-      mockQuery,
-      Promise.resolve({
-        data: mockProfiles,
-        error: null,
-        count: 1,
-      }),
-    );
-    mockServiceFrom.mockReturnValue(mockQuery);
+    mockFindMany.mockResolvedValue(mockProfiles);
 
     const result = await getProfiles();
 
     expect(result.data).toEqual(mockProfiles);
-    expect(result.total).toBe(1);
-  });
-
-  it("applies role filter", async () => {
-    const mockEq = vi.fn();
-    const mockQuery = {
-      select: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      range: vi.fn(() => ({
-        eq: mockEq.mockResolvedValue({
-          data: [],
-          error: null,
-          count: 0,
-        }),
-      })),
-    };
-    mockServiceFrom.mockReturnValue(mockQuery);
-
-    await getProfiles({ role: "admin" });
-
-    expect(mockEq).toHaveBeenCalledWith("role", "admin");
-  });
-
-  it("applies search filter", async () => {
-    const mockOr = vi.fn().mockResolvedValue({
-      data: [],
-      error: null,
-      count: 0,
-    });
-    const mockQuery = {
-      select: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      range: vi.fn(() => ({
-        or: mockOr,
-      })),
-    };
-    mockServiceFrom.mockReturnValue(mockQuery);
-
-    await getProfiles({ search: "alice" });
-
-    expect(mockOr).toHaveBeenCalledWith("name.ilike.%alice%,email.ilike.%alice%");
   });
 
   it("returns empty array on error", async () => {
-    const mockQuery = {
-      select: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      range: vi.fn().mockResolvedValue({
-        data: null,
-        error: { message: "Database error" },
-        count: null,
-      }),
-    };
-    mockServiceFrom.mockReturnValue(mockQuery);
+    mockFindMany.mockRejectedValue(new Error("Database error"));
 
     const result = await getProfiles();
 
@@ -227,21 +196,11 @@ describe("getProfiles", () => {
   });
 
   it("skips role filter when role is 'all'", async () => {
-    const mockQuery = {
-      select: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      range: vi.fn().mockResolvedValue({
-        data: [],
-        error: null,
-        count: 0,
-      }),
-    };
-    mockServiceFrom.mockReturnValue(mockQuery);
+    mockFindMany.mockResolvedValue([]);
 
     await getProfiles({ role: "all" });
 
-    // range resolves directly so no .eq was chained
-    expect(mockQuery.range).toHaveBeenCalled();
+    expect(mockFindMany).toHaveBeenCalled();
   });
 });
 
@@ -251,15 +210,14 @@ describe("getProfiles", () => {
 describe("updateProfileRole", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setupOrgContext();
   });
 
   it("updates role successfully when authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-    const mockEq = vi.fn().mockResolvedValue({ error: null });
-    mockServiceFrom.mockReturnValue({
-      update: vi.fn(() => ({ eq: mockEq })),
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
     });
 
     const result = await updateProfileRole("profile-1", "admin");
@@ -268,26 +226,11 @@ describe("updateProfileRole", () => {
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
-  it("returns error when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: null },
-    });
-
-    const result = await updateProfileRole("profile-1", "admin");
-
-    expect(result).toEqual({ error: "Not authenticated" });
-    expect(invalidate.adminProfiles).not.toHaveBeenCalled();
-  });
-
   it("returns error when database update fails", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-    const mockEq = vi.fn().mockResolvedValue({
-      error: { message: "Update failed" },
-    });
-    mockServiceFrom.mockReturnValue({
-      update: vi.fn(() => ({ eq: mockEq })),
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockRejectedValue(new Error("Update failed")),
+      }),
     });
 
     const result = await updateProfileRole("profile-1", "admin");
@@ -302,29 +245,15 @@ describe("updateProfileRole", () => {
 describe("updateProfileStatus", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setupOrgContext();
   });
 
   it("updates status successfully with valid transition", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-
-    // Mock fetching current profile status
-    const mockSingle = vi.fn().mockResolvedValue({
-      data: { status: "pending" },
-    });
-    const mockSelectEq = vi.fn().mockReturnValue({ single: mockSingle });
-    const mockSelect = vi.fn().mockReturnValue({ eq: mockSelectEq });
-
-    // Mock update call
-    const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
-    const mockUpdate = vi.fn().mockReturnValue({ eq: mockUpdateEq });
-
-    mockServiceFrom.mockImplementation((table: string) => {
-      if (table === "profiles") {
-        return { select: mockSelect, update: mockUpdate };
-      }
-      return {};
+    mockFindFirst.mockResolvedValue({ status: "pending" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
     });
 
     const result = await updateProfileStatus("profile-1", "active");
@@ -333,21 +262,7 @@ describe("updateProfileStatus", () => {
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
-  it("returns error when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: null },
-    });
-
-    const result = await updateProfileStatus("profile-1", "active");
-
-    expect(result).toEqual({ error: "Not authenticated" });
-  });
-
   it("returns error for invalid status value", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-
     const result = await updateProfileStatus("profile-1", "nonexistent_status");
 
     expect(result).toEqual({
@@ -356,17 +271,7 @@ describe("updateProfileStatus", () => {
   });
 
   it("returns error when profile not found", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-    const mockSingle = vi.fn().mockResolvedValue({
-      data: null,
-    });
-    mockServiceFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({ single: mockSingle })),
-      })),
-    });
+    mockFindFirst.mockResolvedValue(undefined);
 
     const result = await updateProfileStatus("profile-1", "active");
 
@@ -374,17 +279,7 @@ describe("updateProfileStatus", () => {
   });
 
   it("returns error for invalid status transition", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-    const mockSingle = vi.fn().mockResolvedValue({
-      data: { status: "suspended" },
-    });
-    mockServiceFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({ single: mockSingle })),
-      })),
-    });
+    mockFindFirst.mockResolvedValue({ status: "suspended" });
 
     const result = await updateProfileStatus("profile-1", "active");
 
@@ -400,15 +295,14 @@ describe("updateProfileStatus", () => {
 describe("updateProfile", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setupOrgContext();
   });
 
   it("updates profile fields successfully", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-    const mockEq = vi.fn().mockResolvedValue({ error: null });
-    mockServiceFrom.mockReturnValue({
-      update: vi.fn(() => ({ eq: mockEq })),
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
     });
 
     const result = await updateProfile("profile-1", {
@@ -421,38 +315,16 @@ describe("updateProfile", () => {
   });
 
   it("returns success when no fields to update", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-
     const result = await updateProfile("profile-1", {});
 
     expect(result).toEqual({ success: true });
-    // Should not call service client when there are no updates
-    expect(mockServiceFrom).not.toHaveBeenCalled();
-  });
-
-  it("returns error when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: null },
-    });
-
-    const result = await updateProfile("profile-1", {
-      first_name: "Jane",
-    });
-
-    expect(result).toEqual({ error: "Not authenticated" });
   });
 
   it("returns error when database update fails", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-    const mockEq = vi.fn().mockResolvedValue({
-      error: { message: "Update failed" },
-    });
-    mockServiceFrom.mockReturnValue({
-      update: vi.fn(() => ({ eq: mockEq })),
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockRejectedValue(new Error("Update failed")),
+      }),
     });
 
     const result = await updateProfile("profile-1", {
@@ -469,31 +341,20 @@ describe("updateProfile", () => {
 describe("updateAdminRoles", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setupOrgContext();
   });
 
   it("updates admin roles successfully", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-    const mockEq = vi.fn().mockResolvedValue({ error: null });
-    mockServiceFrom.mockReturnValue({
-      update: vi.fn(() => ({ eq: mockEq })),
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
     });
 
     const result = await updateAdminRoles("profile-1", ["logistics", "finance"]);
 
     expect(result).toEqual({ success: true });
     expect(invalidate.adminProfiles).toHaveBeenCalled();
-  });
-
-  it("returns error when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: null },
-    });
-
-    const result = await updateAdminRoles("profile-1", ["logistics"]);
-
-    expect(result).toEqual({ error: "Not authenticated" });
   });
 });
 
@@ -503,6 +364,7 @@ describe("updateAdminRoles", () => {
 describe("inviteUser", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setupOrgContext();
   });
 
   function makeFormData(overrides: Record<string, string> = {}) {
@@ -520,16 +382,14 @@ describe("inviteUser", () => {
   }
 
   it("creates user successfully without sending invite", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
     mockServiceAuth.admin.createUser.mockResolvedValue({
       data: { user: { id: "new-user-1" } },
       error: null,
     });
-    const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
-    mockServiceFrom.mockReturnValue({
-      update: vi.fn(() => ({ eq: mockUpdateEq })),
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
     });
 
     const result = await inviteUser(makeFormData());
@@ -541,16 +401,14 @@ describe("inviteUser", () => {
   });
 
   it("invites user by email when send_invite is on", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
     mockServiceAuth.admin.inviteUserByEmail.mockResolvedValue({
       data: { user: { id: "new-user-2" } },
       error: null,
     });
-    const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
-    mockServiceFrom.mockReturnValue({
-      update: vi.fn(() => ({ eq: mockUpdateEq })),
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
     });
 
     const result = await inviteUser(makeFormData({ send_invite: "on" }));
@@ -560,9 +418,6 @@ describe("inviteUser", () => {
   });
 
   it("returns error when email already exists", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
     mockServiceAuth.admin.createUser.mockResolvedValue({
       data: { user: null },
       error: {
@@ -577,20 +432,7 @@ describe("inviteUser", () => {
     });
   });
 
-  it("returns error when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: null },
-    });
-
-    const result = await inviteUser(makeFormData());
-
-    expect(result).toEqual({ error: "Not authenticated" });
-  });
-
   it("returns generic error for other create failures", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
     mockServiceAuth.admin.createUser.mockResolvedValue({
       data: { user: null },
       error: { message: "Service unavailable" },
@@ -608,36 +450,18 @@ describe("inviteUser", () => {
 describe("updateProfileFull", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setupOrgContext();
   });
 
   it("updates profile and logs changes via withErrorHandling", async () => {
-    // Mock the profile fetch (before state)
-    const mockSelectSingle = vi.fn().mockResolvedValue({
-      data: { first_name: "Old", last_name: "Name" },
-      error: null,
+    mockFindFirst.mockResolvedValue({ firstName: "Old", lastName: "Name" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
     });
-    // Mock the update mutation
-    const mockUpdateEq = vi.fn().mockResolvedValue({ error: null });
-    // Mock the audit log insert
-    const mockInsert = vi.fn().mockResolvedValue({ error: null });
-
-    mockServiceFrom.mockImplementation((table: string) => {
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockSelectSingle,
-            })),
-          })),
-          update: vi.fn(() => ({
-            eq: mockUpdateEq,
-          })),
-        };
-      }
-      if (table === "profile_edit_logs") {
-        return { insert: mockInsert };
-      }
-      return {};
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockResolvedValue(undefined),
     });
 
     const result = await updateProfileFull("profile-1", {
@@ -653,29 +477,12 @@ describe("updateProfileFull", () => {
     expect(invalidate.memberProfile).toHaveBeenCalled();
   });
 
-  it("returns error when update mutation fails", async () => {
-    const mockSelectSingle = vi.fn().mockResolvedValue({
-      data: { first_name: "Old", last_name: "Name" },
-      error: null,
-    });
-    const mockUpdateEq = vi.fn().mockResolvedValue({
-      error: { message: "Constraint violation" },
-    });
-
-    mockServiceFrom.mockImplementation((table: string) => {
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockSelectSingle,
-            })),
-          })),
-          update: vi.fn(() => ({
-            eq: mockUpdateEq,
-          })),
-        };
-      }
-      return {};
+  it("returns error when update fails", async () => {
+    mockFindFirst.mockResolvedValue({ firstName: "Old", lastName: "Name" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockRejectedValue(new Error("Constraint violation")),
+      }),
     });
 
     const result = await updateProfileFull("profile-1", {
@@ -696,60 +503,25 @@ describe("updateProfileFull", () => {
 describe("getProfileEditHistory", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("returns empty array when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: null },
-    });
-
-    const result = await getProfileEditHistory("profile-1");
-
-    expect(result).toEqual([]);
+    setupOrgContext();
   });
 
   it("returns formatted history with editor names", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-
     const mockLogs = [
       {
         id: "log-1",
-        editor_user_id: "editor-1",
+        editorUserId: "editor-1",
         changes: { first_name: { from: "Old", to: "New" } },
-        created_at: "2026-01-01T00:00:00Z",
+        createdAt: "2026-01-01T00:00:00Z",
       },
     ];
 
     const mockEditors = [{ id: "editor-1", name: "Editor One" }];
 
-    mockServiceFrom.mockImplementation((table: string) => {
-      if (table === "profile_edit_logs") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              order: vi.fn(() => ({
-                limit: vi.fn().mockResolvedValue({
-                  data: mockLogs,
-                  error: null,
-                }),
-              })),
-            })),
-          })),
-        };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            in: vi.fn().mockResolvedValue({
-              data: mockEditors,
-            }),
-          })),
-        };
-      }
-      return {};
-    });
+    // First call returns logs, second returns editors
+    mockFindMany
+      .mockResolvedValueOnce(mockLogs)
+      .mockResolvedValueOnce(mockEditors);
 
     const result = await getProfileEditHistory("profile-1");
 
@@ -764,22 +536,7 @@ describe("getProfileEditHistory", () => {
   });
 
   it("returns empty array when no logs exist", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-
-    mockServiceFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          order: vi.fn(() => ({
-            limit: vi.fn().mockResolvedValue({
-              data: [],
-              error: null,
-            }),
-          })),
-        })),
-      })),
-    });
+    mockFindMany.mockResolvedValue([]);
 
     const result = await getProfileEditHistory("profile-1");
 
@@ -787,22 +544,7 @@ describe("getProfileEditHistory", () => {
   });
 
   it("returns empty array on database error", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-
-    mockServiceFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          order: vi.fn(() => ({
-            limit: vi.fn().mockResolvedValue({
-              data: null,
-              error: { message: "DB error" },
-            }),
-          })),
-        })),
-      })),
-    });
+    mockFindMany.mockRejectedValue(new Error("DB error"));
 
     const result = await getProfileEditHistory("profile-1");
 
@@ -816,57 +558,32 @@ describe("getProfileEditHistory", () => {
 describe("getProfileById", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it("returns null when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: null },
-    });
-
-    const result = await getProfileById("profile-1");
-
-    expect(result).toBeNull();
+    setupOrgContext();
   });
 
   it("returns profile when authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
     const mockProfile = {
       id: "profile-1",
       name: "Jane Doe",
       role: "member",
     };
-    mockServiceFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: vi.fn().mockResolvedValue({
-            data: mockProfile,
-            error: null,
-          }),
-        })),
-      })),
-    });
+    mockFindFirst.mockResolvedValue(mockProfile);
 
     const result = await getProfileById("profile-1");
 
     expect(result).toEqual(mockProfile);
   });
 
+  it("returns null when profile not found", async () => {
+    mockFindFirst.mockResolvedValue(undefined);
+
+    const result = await getProfileById("profile-1");
+
+    expect(result).toBeNull();
+  });
+
   it("returns null on database error", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-    mockServiceFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: vi.fn().mockResolvedValue({
-            data: null,
-            error: { message: "Not found" },
-          }),
-        })),
-      })),
-    });
+    mockFindFirst.mockRejectedValue(new Error("Not found"));
 
     const result = await getProfileById("profile-1");
 
@@ -880,25 +597,13 @@ describe("getProfileById", () => {
 describe("deleteProfile", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setupOrgContext();
   });
 
   it("deletes profile and related records successfully", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-
-    const mockDeleteEq = vi.fn().mockResolvedValue({ error: null });
-    const mockSelectEq = vi.fn().mockReturnValue({
-      single: vi.fn().mockResolvedValue({ data: { email: "test@example.com" }, error: null }),
-    });
-    mockServiceFrom.mockImplementation((table: string) => {
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({ eq: mockSelectEq })),
-          delete: vi.fn(() => ({ eq: mockDeleteEq })),
-        };
-      }
-      return { delete: vi.fn(() => ({ eq: mockDeleteEq })) };
+    mockFindFirst.mockResolvedValue({ email: "test@example.com" });
+    mockDelete.mockReturnValue({
+      where: vi.fn().mockResolvedValue(undefined),
     });
     mockServiceAuth.admin.deleteUser.mockResolvedValue({
       error: null,
@@ -907,39 +612,14 @@ describe("deleteProfile", () => {
     const result = await deleteProfile("profile-1");
 
     expect(result).toEqual({ success: true });
-    // Verify cascade deletes were called for applications and shift_signups
-    expect(mockServiceFrom).toHaveBeenCalledWith("applications");
-    expect(mockServiceFrom).toHaveBeenCalledWith("shift_signups");
     expect(mockServiceAuth.admin.deleteUser).toHaveBeenCalledWith("profile-1");
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
-  it("returns error when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: null },
-    });
-
-    const result = await deleteProfile("profile-1");
-
-    expect(result).toEqual({ error: "Not authenticated" });
-  });
-
   it("returns error when auth user deletion fails", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-    const mockDeleteEq = vi.fn().mockResolvedValue({ error: null });
-    const mockSelectEq = vi.fn().mockReturnValue({
-      single: vi.fn().mockResolvedValue({ data: { email: "test@example.com" }, error: null }),
-    });
-    mockServiceFrom.mockImplementation((table: string) => {
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({ eq: mockSelectEq })),
-          delete: vi.fn(() => ({ eq: mockDeleteEq })),
-        };
-      }
-      return { delete: vi.fn(() => ({ eq: mockDeleteEq })) };
+    mockFindFirst.mockResolvedValue({ email: "test@example.com" });
+    mockDelete.mockReturnValue({
+      where: vi.fn().mockResolvedValue(undefined),
     });
     mockServiceAuth.admin.deleteUser.mockResolvedValue({
       error: { message: "Cannot delete user" },

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 
 import { EmbedUpdateTemplateV1 } from "@documenso/embed-react";
 
-import { type FileWithPreview, useSupabaseUpload } from "@/hooks/use-supabase-upload";
+import { type FileWithPreview, useR2Upload } from "@/hooks/use-r2-upload";
 
 export interface UploadDocumentDialogActions {
   create: (data: {
@@ -37,7 +37,7 @@ export function UploadDocumentDialog({ actions }: UploadDocumentDialogProps) {
   const formRef = useRef<HTMLFormElement>(null);
 
   const year = new Date().getFullYear();
-  const upload = useSupabaseUpload({
+  const upload = useR2Upload({
     bucketName: "documents",
     path: `${year}`,
     allowedMimeTypes: [

@@ -2,6 +2,7 @@ import { and, eq, ne, sql } from "drizzle-orm";
 
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
 import { getAppUrl } from "@/lib/app-url";
+import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { assertValidPaymentStatus } from "@/lib/contracts";
 import { assertApplicationProfileSync } from "@/lib/contracts/application-profile-sync";
 import { db } from "@/lib/drizzle";
@@ -146,10 +147,13 @@ function determineDuesType(title: string): DuesType {
 }
 
 export async function processGivebutterTicket(payload: GivebutterTicketPayload, rawPayload: string) {
+  const orgId = await getDefaultOrgId();
+
   // 1. Log the raw webhook OUTSIDE transaction — persists even on rollback
   const [log] = await db
     .insert(webhookLogs)
     .values({
+      orgId,
       provider: "givebutter",
       eventType: payload.event,
       payload: JSON.parse(rawPayload),
@@ -174,6 +178,7 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
       const [payment] = await tx
         .insert(payments)
         .values({
+          orgId,
           userId: attendee.id,
           givebutterTransactionId: payload.data.transaction_id,
           amount: "0", // Will be updated by transaction.succeeded
@@ -193,11 +198,12 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
       const currentYear = new Date().getFullYear();
       const { duesType, feeTierId } = await resolveTierDues(tx, rawDuesType, currentYear);
 
-      const existingByTicket = await tx.execute<{ id: string }>(sql`
+      const existingByTicketResult = await tx.execute<{ id: string }>(sql`
         SELECT id FROM dues_payments
         WHERE givebutter_ticket_id = ${payload.data.id}
         FOR UPDATE SKIP LOCKED
       `);
+      const existingByTicket = [...existingByTicketResult.rows];
 
       if (existingByTicket.length > 0) {
         // Already recorded by ticket_id — update attendee in case it was a placeholder
@@ -208,7 +214,7 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
       } else {
         // Look for an UNLINKED placeholder: same payment_id + description but no ticket_id yet
         // FOR UPDATE SKIP LOCKED prevents concurrent ticket webhooks from claiming the same row
-        const unlinked = await tx.execute<{ id: string }>(sql`
+        const unlinkedResult = await tx.execute<{ id: string }>(sql`
           SELECT id FROM dues_payments
           WHERE payment_id = ${payment.id}
             AND description = ${payload.data.title}
@@ -217,6 +223,7 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
           LIMIT 1
           FOR UPDATE SKIP LOCKED
         `);
+        const unlinked = [...unlinkedResult.rows];
 
         if (unlinked.length > 0) {
           // Claim the placeholder: set attendee, ticket_id, and quantity=1
@@ -234,6 +241,7 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
         } else {
           // No placeholder exists — create a new record (ticket arrived before transaction)
           await tx.insert(duesPayments).values({
+            orgId,
             paymentId: payment.id,
             userId: attendee.id,
             description: payload.data.title,
@@ -306,10 +314,13 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
 }
 
 export async function processGivebutterPayment(payload: GivebutterPayload, rawPayload: string) {
+  const orgId = await getDefaultOrgId();
+
   // 1. Log the raw webhook OUTSIDE transaction
   const [log] = await db
     .insert(webhookLogs)
     .values({
+      orgId,
       provider: "givebutter",
       eventType: payload.event,
       payload: JSON.parse(rawPayload),
@@ -350,6 +361,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
         .where(eq(profiles.email, payload.data.email.toLowerCase()));
 
       await db.insert(payments).values({
+        orgId,
         userId: payer?.id,
         givebutterTransactionId: payload.data.id,
         amount: String(payload.data.amount),
@@ -384,6 +396,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
       const [payment] = await tx
         .insert(payments)
         .values({
+          orgId,
           userId: payer.id,
           givebutterTransactionId: payload.data.id,
           amount: String(payload.data.amount),
@@ -437,6 +450,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
             currentYear,
           );
           await tx.insert(duesPayments).values({
+            orgId,
             paymentId: payment.id,
             userId: payer.id,
             description: item.description,
@@ -498,6 +512,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
             await tx
               .insert(discountsApplied)
               .values({
+                orgId,
                 userId: payer.id,
                 year: currentYear,
                 discountCodeId: scholarship.discountCodeId,
@@ -713,11 +728,12 @@ async function processRefund(
   // All refund mutations in one atomic transaction
   const result = await db.transaction(async (tx) => {
     // Idempotency: check if already refunded (with row lock)
-    const [payment] = await tx.execute<{ payment_status: string }>(sql`
+    const paymentResult = await tx.execute<{ payment_status: string }>(sql`
       SELECT payment_status FROM payments
       WHERE id = ${paymentId}
       FOR UPDATE
     `);
+    const [payment] = [...paymentResult.rows];
 
     if (payment?.payment_status === "refunded") {
       logInfo(`Payment ${paymentId} already refunded, skipping`, { action: "processRefund" });

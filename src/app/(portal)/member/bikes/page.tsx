@@ -1,55 +1,77 @@
+import { and, eq, notInArray } from "drizzle-orm";
 import { AlertTriangle, Bike, CheckCircle, Clock } from "lucide-react";
 
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents } from "@/lib/drizzle/schema/schema";
 
 import { BikeTypeCard } from "./bike-type-card";
 
 export default async function MemberBikesPage() {
-  const supabase = await createClient();
+  const { profileId, orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return <div>Please log in to access bike rentals.</div>;
-  }
-
   // Get bike types
-  const { data: bikeTypes } = await supabase.from("bike_types").select("*").eq("is_active", true).order("name");
+  const bikeTypesData = await db.query.bikeTypes.findMany({
+    where: and(eq(bikeTypes.isActive, true), eq(bikeTypes.orgId, orgId)),
+    orderBy: (t, { asc }) => [asc(t.name)],
+  });
 
-  // Get user's current rental (if any)
-  const { data: currentRental } = await supabase
-    .from("bike_rentals")
-    .select(`
-      *,
-      bike_type:bike_types(name, description),
-      bike:bike_inventory(bike_id)
-    `)
-    .eq("member_id", user.id)
-    .eq("year", year)
-    .not("status", "in", '("returned","cancelled")')
-    .single();
+  // Get user's current rental (if any) with related data using db.select to avoid TypeScript recursion
+  const rentalRows = await db
+    .select({
+      id: bikeRentals.id,
+      memberId: bikeRentals.memberId,
+      status: bikeRentals.status,
+      depositAmount: bikeRentals.depositAmount,
+      bikeTypeName: bikeTypes.name,
+      bikeTypeDescription: bikeTypes.description,
+      inventoryBikeId: bikeInventory.bikeId,
+    })
+    .from(bikeRentals)
+    .leftJoin(bikeTypes, eq(bikeRentals.typeId, bikeTypes.id))
+    .leftJoin(bikeInventory, eq(bikeRentals.bikeId, bikeInventory.id))
+    .where(
+      and(
+        eq(bikeRentals.memberId, profileId),
+        eq(bikeRentals.year, year),
+        notInArray(bikeRentals.status, ["returned", "cancelled"]),
+        eq(bikeRentals.orgId, orgId),
+      ),
+    )
+    .limit(1);
+
+  const rentalRow = rentalRows[0] ?? null;
+  const currentRental = rentalRow
+    ? {
+        ...rentalRow,
+        bike_type: rentalRow.bikeTypeName ? { name: rentalRow.bikeTypeName, description: rentalRow.bikeTypeDescription } : null,
+        bike: rentalRow.inventoryBikeId ? { bikeId: rentalRow.inventoryBikeId } : null,
+      }
+    : null;
 
   // Check if user has signed bike waiver
-  const { data: waiverDoc } = await supabase
-    .from("documents")
-    .select("id")
-    .eq("type", "bike_waiver")
-    .eq("is_active", true)
-    .single();
+  const waiverDoc = await db.query.documents.findFirst({
+    where: and(
+      eq(documents.documentType, "bike_waiver"),
+      eq(documents.isActive, true),
+      eq(documents.orgId, orgId),
+    ),
+    columns: { id: true },
+  });
 
-  const { data: signedWaiver } = waiverDoc
-    ? await supabase
-        .from("document_signatures")
-        .select("id")
-        .eq("document_id", waiverDoc.id)
-        .eq("user_id", user.id)
-        .single()
-    : { data: null };
-
-  const hasSignedWaiver = !!signedWaiver;
+  let hasSignedWaiver = false;
+  if (waiverDoc) {
+    const signedWaiver = await db.query.documentSignatures.findFirst({
+      where: and(
+        eq(documentSignatures.documentId, waiverDoc.id),
+        eq(documentSignatures.userId, profileId),
+        eq(documentSignatures.orgId, orgId),
+      ),
+      columns: { id: true },
+    });
+    hasSignedWaiver = !!signedWaiver;
+  }
 
   const statusColors: Record<string, string> = {
     pending_waiver: "badge-warning",
@@ -102,12 +124,12 @@ export default async function MemberBikesPage() {
                   </div>
                   {process.env.NEXT_PUBLIC_GIVEBUTTER_BIKE_URL && (
                     <a
-                      href={`${process.env.NEXT_PUBLIC_GIVEBUTTER_BIKE_URL}?amount=${currentRental.deposit_amount}&custom_rental_id=${currentRental.id}`}
+                      href={`${process.env.NEXT_PUBLIC_GIVEBUTTER_BIKE_URL}?amount=${currentRental.depositAmount}&custom_rental_id=${currentRental.id}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn btn-primary btn-block"
                     >
-                      Pay ${currentRental.deposit_amount?.toFixed(2)} Deposit
+                      Pay ${Number(currentRental.depositAmount ?? 0).toFixed(2)} Deposit
                     </a>
                   )}
                 </div>
@@ -124,14 +146,14 @@ export default async function MemberBikesPage() {
                 <div className="flex items-center gap-2 text-success">
                   <Bike className="h-5 w-5" />
                   <span>
-                    Bike <strong>{currentRental.bike.bike_id}</strong> checked out to you
+                    Bike <strong>{currentRental.bike.bikeId}</strong> checked out to you
                   </span>
                 </div>
               )}
 
-              {currentRental.deposit_amount && (
+              {currentRental.depositAmount && (
                 <p className="text-base-content/60 text-sm">
-                  Deposit: ${currentRental.deposit_amount.toFixed(2)} (refundable upon return)
+                  Deposit: ${Number(currentRental.depositAmount).toFixed(2)} (refundable upon return)
                 </p>
               )}
             </div>
@@ -162,12 +184,23 @@ export default async function MemberBikesPage() {
         <div>
           <h2 className="mb-4 font-semibold text-lg">Available Bike Types</h2>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {bikeTypes?.map((type) => (
-              <BikeTypeCard key={type.id} bikeType={type} userId={user.id} hasSignedWaiver={hasSignedWaiver} />
+            {bikeTypesData.map((type) => (
+              <BikeTypeCard
+                key={type.id}
+                bikeType={{
+                  id: type.id,
+                  name: type.name,
+                  description: type.description,
+                  daily_rate: Number(type.dailyRate),
+                  deposit_amount: Number(type.depositAmount),
+                }}
+                userId={profileId}
+                hasSignedWaiver={hasSignedWaiver}
+              />
             ))}
           </div>
 
-          {(!bikeTypes || bikeTypes.length === 0) && (
+          {bikeTypesData.length === 0 && (
             <div className="rounded-lg border py-12 text-center text-base-content/60">
               <Bike className="mx-auto mb-4 h-12 w-12 opacity-50" />
               <p>No bike types available at this time.</p>

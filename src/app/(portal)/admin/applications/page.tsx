@@ -38,18 +38,8 @@ export default async function ApplicationsPage(props: { searchParams: Promise<Se
 
   // Filter to only applications with valid profiles
   const validApplications = allApplications.filter(
-    (
-      app,
-    ): app is typeof app & {
-      profile: {
-        id: string;
-        name: string;
-        email: string;
-        phone: string | null;
-        arrival_date: string | null;
-        departure_date: string | null;
-      };
-    } => app.profile !== null && typeof app.profile === "object" && "id" in app.profile,
+    (app): app is typeof app & { profile: NonNullable<(typeof app)["profile"]> } =>
+      app.profile !== null && typeof app.profile === "object" && "id" in app.profile,
   );
 
   // Group applications by status

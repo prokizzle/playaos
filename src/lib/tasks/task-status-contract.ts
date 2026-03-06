@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { eq, inArray } from "drizzle-orm";
 
 import { ContractError } from "@/lib/contracts";
 import {
@@ -10,7 +10,8 @@ import {
   type TaskDependency,
   type TaskStatus,
 } from "@/lib/contracts/tasks";
-import type { Database } from "@/types/database";
+import { db } from "@/lib/drizzle";
+import { tasks } from "@/lib/drizzle/schema/schema";
 
 interface TaskForStatusGuard {
   id: string;
@@ -26,42 +27,30 @@ export interface TaskStatusGuardContext {
   dependencies: TaskDependency[];
 }
 
-function toTaskDependencyRows(
-  rows: Database["public"]["Functions"]["check_task_dependencies"]["Returns"],
-): TaskDependency[] {
-  return rows.map((row) => ({
-    id: row.dependency_id,
-    status: row.dependency_status as TaskStatus | null,
-    title: row.dependency_title,
-  }));
-}
-
-export async function loadTaskStatusGuardContext(
-  supabase: SupabaseClient<Database>,
-  taskId: string,
-): Promise<TaskStatusGuardContext> {
-  const { data: task, error: fetchError } = await supabase
-    .from("tasks")
-    .select("id, title, status, is_safety_critical, assignee_id, dependencies")
-    .eq("id", taskId)
-    .single();
-
-  if (fetchError) {
-    // PGRST116 = "no rows returned" from .single() — that's a legitimate not-found
-    if (fetchError.code === "PGRST116") {
-      throw new ContractError("Task not found", "precondition");
-    }
-    // Any other DB error is infrastructure, not a contract violation — rethrow as-is
-    throw fetchError;
-  }
+export async function loadTaskStatusGuardContext(taskId: string): Promise<TaskStatusGuardContext> {
+  const task = await db.query.tasks.findFirst({
+    columns: {
+      id: true,
+      title: true,
+      status: true,
+      isSafetyCritical: true,
+      assigneeId: true,
+      dependencies: true,
+    },
+    where: eq(tasks.id, taskId),
+  });
 
   if (!task) {
     throw new ContractError("Task not found", "precondition");
   }
 
   const typedTask: TaskForStatusGuard = {
-    ...task,
+    id: task.id,
+    title: task.title,
     status: task.status as TaskStatus,
+    is_safety_critical: task.isSafetyCritical ?? null,
+    assignee_id: task.assigneeId ?? null,
+    dependencies: (task.dependencies as string[] | null) ?? null,
   };
 
   const dependencyIds = typedTask.dependencies ?? [];
@@ -70,23 +59,27 @@ export async function loadTaskStatusGuardContext(
     return { task: typedTask, dependencies: [] };
   }
 
-  const { data: dependencyRows, error: depsError } = await supabase.rpc("check_task_dependencies", { task_id: taskId });
-  if (depsError) {
-    throw depsError;
-  }
+  // Fetch dependency tasks directly via Drizzle instead of the Supabase RPC
+  const depRows = await db.query.tasks.findMany({
+    columns: { id: true, status: true, title: true },
+    where: inArray(tasks.id, dependencyIds),
+  });
 
-  const dependencies = toTaskDependencyRows(dependencyRows ?? []);
-  const returnedIds = new Set(dependencies.map((d) => d.id));
+  const returnedIds = new Set(depRows.map((d) => d.id));
+  const dependencies: TaskDependency[] = depRows.map((row) => ({
+    id: row.id,
+    status: row.status as TaskStatus | null,
+    title: row.title,
+  }));
+
+  // Add placeholder entries for any dependency IDs that were not found
   const missing = dependencyIds.filter((id) => !returnedIds.has(id));
-
-  if (missing.length > 0) {
-    for (const id of missing) {
-      dependencies.push({
-        id,
-        status: null,
-        title: `Missing dependency (${id})`,
-      });
-    }
+  for (const id of missing) {
+    dependencies.push({
+      id,
+      status: null,
+      title: `Missing dependency (${id})`,
+    });
   }
 
   return { task: typedTask, dependencies };

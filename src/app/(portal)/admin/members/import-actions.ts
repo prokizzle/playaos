@@ -1,39 +1,37 @@
 "use server";
 
+import { and, eq, inArray, isNull } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import type { ImportRow } from "@/lib/csv/parse";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 
 export async function validateImportEmails(emails: string[]): Promise<{ duplicates: string[] } | { error: string }> {
-  const authClient = await createClient();
-  const {
-    data: { user },
-  } = await authClient.auth.getUser();
+  const { orgId } = await requireOrgContext();
 
-  if (!user) return { error: "Not authenticated" };
+  try {
+    const existing = await db.query.profiles.findMany({
+      where: and(eq(profiles.orgId, orgId), inArray(profiles.email, emails)),
+      columns: { email: true },
+    });
 
-  const supabase = createServiceClient();
-
-  const { data, error } = await supabase.from("profiles").select("email").in("email", emails);
-
-  if (error) return { error: error.message };
-
-  const duplicates = (data ?? []).map((row) => row.email as string);
-
-  return { duplicates };
+    const duplicates = existing.map((row) => row.email);
+    return { duplicates };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
 }
 
 export async function bulkCreateUsers(
   rows: ImportRow[],
 ): Promise<{ created: number; failed: number; errors: string[] } | { error: string }> {
-  const authClient = await createClient();
-  const {
-    data: { user },
-  } = await authClient.auth.getUser();
+  const { orgId } = await requireOrgContext();
 
-  if (!user) return { error: "Not authenticated" };
-
+  // Supabase auth admin is still needed for user creation
   const supabase = createServiceClient();
 
   let created = 0;
@@ -54,20 +52,27 @@ export async function bulkCreateUsers(
     }
 
     // Update the auto-created profile with extra fields
-    const { error: updateError } = await supabase
-      .from("profiles")
-      .update({
-        name: row.name,
-        phone: row.phone ?? null,
-        playa_name: row.playa_name ?? null,
-        attending_this_year: row.attending_this_year ?? null,
-        role: row.role,
-        status: row.status,
-      })
-      .eq("id", newUser.user.id);
-
-    if (updateError) {
-      logError(updateError.message, { action: "bulkCreateUsers.updateProfile", extra: { email: row.email } });
+    // Split name into first/last since `name` is a generated column
+    const nameParts = (row.name ?? "").trim().split(/\s+/);
+    const firstName = nameParts[0] ?? "";
+    const lastName = nameParts.slice(1).join(" ");
+    try {
+      await db
+        .update(profiles)
+        .set({
+          firstName,
+          lastName,
+          phone: row.phone ?? null,
+          playaName: row.playa_name ?? null,
+          role: row.role,
+          status: row.status,
+        })
+        .where(and(eq(profiles.id, newUser.user.id), eq(profiles.orgId, orgId)));
+    } catch (updateError) {
+      logError((updateError as Error).message, {
+        action: "bulkCreateUsers.updateProfile",
+        extra: { email: row.email },
+      });
     }
 
     created++;
@@ -88,112 +93,90 @@ export async function sendWelcomeBroadcast(
 const INVITABLE_STATUSES = ["active", "approved", "registered"];
 
 export async function getUninvitedCount(): Promise<number> {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  const { count, error } = await supabase
-    .from("profiles")
-    .select("id", { count: "exact", head: true })
-    .is("invited_at", null)
-    .in("status", INVITABLE_STATUSES);
+  try {
+    const result = await db.query.profiles.findMany({
+      where: and(eq(profiles.orgId, orgId), isNull(profiles.invitedAt), inArray(profiles.status, INVITABLE_STATUSES)),
+      columns: { id: true },
+    });
 
-  if (error) {
+    return result.length;
+  } catch (error) {
     logError(error, { action: "getUninvitedCount" });
     return 0;
   }
-
-  return count ?? 0;
 }
 
 export async function getUninvitedMembers(): Promise<{ id: string; name: string; email: string }[]> {
-  const authClient = await createClient();
-  const {
-    data: { user },
-  } = await authClient.auth.getUser();
+  const { orgId } = await requireOrgContext();
 
-  if (!user) return [];
+  try {
+    const data = await db.query.profiles.findMany({
+      where: and(eq(profiles.orgId, orgId), isNull(profiles.invitedAt), inArray(profiles.status, INVITABLE_STATUSES)),
+      columns: { id: true, name: true, email: true },
+      orderBy: [profiles.name],
+    });
 
-  const supabase = createServiceClient();
-
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, name, email")
-    .is("invited_at", null)
-    .in("status", INVITABLE_STATUSES)
-    .order("name");
-
-  if (error) {
+    return data.map((row) => ({
+      id: row.id,
+      name: (row.name as string) ?? "Unknown",
+      email: row.email,
+    }));
+  } catch (error) {
     logError(error, { action: "getUninvitedMembers" });
     return [];
   }
-
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    name: (row.name as string) ?? "Unknown",
-    email: row.email as string,
-  }));
 }
 
 export async function sendInviteBroadcast(): Promise<{ sent: number; failed: number; error?: string }> {
-  const authClient = await createClient();
-  const {
-    data: { user },
-  } = await authClient.auth.getUser();
+  const { orgId } = await requireOrgContext();
 
-  if (!user) return { sent: 0, failed: 0, error: "Not authenticated" };
+  try {
+    const members = await db.query.profiles.findMany({
+      where: and(eq(profiles.orgId, orgId), isNull(profiles.invitedAt), inArray(profiles.status, INVITABLE_STATUSES)),
+      columns: { id: true, name: true, email: true },
+    });
 
-  const supabase = createServiceClient();
+    if (members.length === 0) return { sent: 0, failed: 0, error: "No uninvited members found" };
 
-  const { data: members, error: queryError } = await supabase
-    .from("profiles")
-    .select("id, name, email")
-    .is("invited_at", null)
-    .in("status", INVITABLE_STATUSES);
+    // Bulk email is handled by a third-party service; we only mark as invited.
+    const ids = members.map((m) => m.id);
+    try {
+      await db
+        .update(profiles)
+        .set({ invitedAt: new Date().toISOString() })
+        .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, ids)));
+    } catch (updateError) {
+      logError(updateError, { action: "sendInviteBroadcast.updateInvitedAt" });
+    }
 
-  if (queryError) return { sent: 0, failed: 0, error: queryError.message };
-  if (!members || members.length === 0) return { sent: 0, failed: 0, error: "No uninvited members found" };
+    invalidate.adminProfiles();
 
-  // Bulk email is handled by a third-party service; we only mark as invited.
-  const ids = members.map((m) => m.id);
-  const { error: updateError } = await supabase
-    .from("profiles")
-    .update({ invited_at: new Date().toISOString() } as never)
-    .in("id", ids);
-
-  if (updateError) {
-    logError(updateError, { action: "sendInviteBroadcast.updateInvitedAt" });
+    return { sent: members.length, failed: 0 };
+  } catch (error) {
+    return { sent: 0, failed: 0, error: (error as Error).message };
   }
-
-  invalidate.adminProfiles();
-
-  return { sent: members.length, failed: 0 };
 }
 
 export async function sendInviteToMember(userId: string): Promise<{ success: boolean; error?: string }> {
-  const authClient = await createClient();
-  const {
-    data: { user },
-  } = await authClient.auth.getUser();
+  const { orgId } = await requireOrgContext();
 
-  if (!user) return { success: false, error: "Not authenticated" };
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+    columns: { id: true, name: true, email: true, invitedAt: true },
+  });
 
-  const supabase = createServiceClient();
-
-  const { data: profile, error: fetchError } = await supabase
-    .from("profiles")
-    .select("id, name, email, invited_at")
-    .eq("id", userId)
-    .single();
-
-  if (fetchError || !profile) return { success: false, error: "Profile not found" };
-  if (profile.invited_at) return { success: false, error: "Member has already been invited" };
+  if (!profile) return { success: false, error: "Profile not found" };
+  if (profile.invitedAt) return { success: false, error: "Member has already been invited" };
 
   // Invite/welcome email is handled by a third-party service; we only mark as invited.
-  const { error: updateError } = await supabase
-    .from("profiles")
-    .update({ invited_at: new Date().toISOString() } as never)
-    .eq("id", userId);
-
-  if (updateError) {
+  try {
+    await db
+      .update(profiles)
+      .set({ invitedAt: new Date().toISOString() })
+      .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
+  } catch (updateError) {
     logError(updateError, { action: "sendInviteToMember.updateInvitedAt" });
   }
 

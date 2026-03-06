@@ -1,6 +1,10 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
+
 import { identifyFromDbAsync } from "@/lib/analytics";
+import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError, logInfo } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 import { enqueueResend, getResend } from "./resend-client";
 
@@ -8,20 +12,20 @@ import { enqueueResend, getResend } from "./resend-client";
  * Bulk sync all active/approved members to all analytics destinations. Admin-triggered.
  */
 export async function syncAllContacts(): Promise<{ synced: number; failed: number }> {
-  const supabase = await createServiceClient();
+  const orgId = await getDefaultOrgId();
 
-  const { data: profiles } = await supabase
-    .from("profiles")
-    .select("id")
-    .in("status", ["active", "approved"])
-    .order("created_at");
+  const profileRows = await db.query.profiles.findMany({
+    columns: { id: true },
+    where: and(eq(profiles.orgId, orgId), inArray(profiles.status, ["active", "approved"])),
+    orderBy: [asc(profiles.createdAt)],
+  });
 
-  if (!profiles?.length) return { synced: 0, failed: 0 };
+  if (!profileRows.length) return { synced: 0, failed: 0 };
 
   let synced = 0;
   let failed = 0;
 
-  for (const profile of profiles) {
+  for (const profile of profileRows) {
     try {
       await identifyFromDbAsync(profile.id);
       synced++;

@@ -1,31 +1,34 @@
 "use server";
 
+import { and, desc, eq, inArray } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import {
+  applicationAuditLogs,
+  applicationMessages,
+  applications,
+  profiles,
+} from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 export async function sendApplicationMessage(applicationId: string, subject: string, body: string) {
-  const authClient = await createClient();
-  const {
-    data: { user },
-  } = await authClient.auth.getUser();
+  const { orgId } = await requireOrgContext();
 
-  if (!user) {
-    return { error: "Not authenticated" };
-  }
+  const application = await db.query.applications.findFirst({
+    columns: { id: true, userId: true },
+    where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
+  });
 
-  const supabase = createServiceClient();
-
-  const { data: application, error: appError } = await supabase
-    .from("applications")
-    .select("id, user_id, profile:profiles!applications_user_id_fkey(name, email)")
-    .eq("id", applicationId)
-    .single();
-
-  if (appError || !application) {
+  if (!application) {
     return { error: "Application not found" };
   }
 
-  const profile = application.profile as { name: string; email: string } | null;
+  const profile = await db.query.profiles.findFirst({
+    columns: { name: true, email: true },
+    where: and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)),
+  });
+
   if (!profile?.email) {
     return { error: "Applicant email not found" };
   }
@@ -48,45 +51,78 @@ export type ActivityItem = {
 };
 
 export async function getApplicationActivity(applicationId: string): Promise<ActivityItem[]> {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   // Fetch audit logs
-  const { data: auditLogs, error: auditError } = await supabase
-    .from("application_audit_logs")
-    .select("id, action, details, created_at, actor_user_id")
-    .eq("application_id", applicationId)
-    .order("created_at", { ascending: false });
-
-  if (auditError) {
-    logError(auditError, { action: "getApplicationActivity" });
+  let auditLogs: {
+    id: string;
+    action: string;
+    details: unknown;
+    createdAt: string | null;
+    actorUserId: string | null;
+  }[] = [];
+  try {
+    auditLogs = await db
+      .select({
+        id: applicationAuditLogs.id,
+        action: applicationAuditLogs.action,
+        details: applicationAuditLogs.details,
+        createdAt: applicationAuditLogs.createdAt,
+        actorUserId: applicationAuditLogs.actorUserId,
+      })
+      .from(applicationAuditLogs)
+      .where(and(eq(applicationAuditLogs.applicationId, applicationId), eq(applicationAuditLogs.orgId, orgId)))
+      .orderBy(desc(applicationAuditLogs.createdAt));
+  } catch (err) {
+    logError(err, { action: "getApplicationActivity" });
   }
 
   // Fetch messages
-  const { data: messages, error: msgError } = await supabase
-    .from("application_messages")
-    .select("id, direction, subject, body, from_email, sent_at, sender_user_id")
-    .eq("application_id", applicationId)
-    .order("sent_at", { ascending: false });
-
-  if (msgError) {
-    logError(msgError, { action: "getApplicationActivity" });
+  let messages: {
+    id: string;
+    direction: string;
+    subject: string;
+    body: string;
+    fromEmail: string;
+    sentAt: string | null;
+    senderUserId: string | null;
+  }[] = [];
+  try {
+    messages = await db
+      .select({
+        id: applicationMessages.id,
+        direction: applicationMessages.direction,
+        subject: applicationMessages.subject,
+        body: applicationMessages.body,
+        fromEmail: applicationMessages.fromEmail,
+        sentAt: applicationMessages.sentAt,
+        senderUserId: applicationMessages.senderUserId,
+      })
+      .from(applicationMessages)
+      .where(and(eq(applicationMessages.applicationId, applicationId), eq(applicationMessages.orgId, orgId)))
+      .orderBy(desc(applicationMessages.sentAt));
+  } catch (err) {
+    logError(err, { action: "getApplicationActivity" });
   }
 
   // Collect all user IDs to fetch profile names
   const userIds = new Set<string>();
-  for (const log of auditLogs || []) {
-    if (log.actor_user_id) userIds.add(log.actor_user_id);
+  for (const log of auditLogs) {
+    if (log.actorUserId) userIds.add(log.actorUserId);
   }
-  for (const msg of messages || []) {
-    if (msg.sender_user_id) userIds.add(msg.sender_user_id);
+  for (const msg of messages) {
+    if (msg.senderUserId) userIds.add(msg.senderUserId);
   }
 
   // Fetch profile names for all actors
   const profileMap = new Map<string, string>();
   if (userIds.size > 0) {
-    const { data: profiles } = await supabase.from("profiles").select("id, name").in("id", Array.from(userIds));
+    const profileRows = await db
+      .select({ id: profiles.id, name: profiles.name })
+      .from(profiles)
+      .where(and(inArray(profiles.id, Array.from(userIds)), eq(profiles.orgId, orgId)));
 
-    for (const profile of profiles || []) {
+    for (const profile of profileRows) {
       profileMap.set(profile.id, profile.name || "Unknown");
     }
   }
@@ -94,27 +130,27 @@ export async function getApplicationActivity(applicationId: string): Promise<Act
   // Combine and sort by timestamp
   const items: ActivityItem[] = [];
 
-  for (const log of auditLogs || []) {
+  for (const log of auditLogs) {
     items.push({
       id: log.id,
       type: "audit",
-      timestamp: log.created_at ?? new Date().toISOString(),
+      timestamp: log.createdAt ?? new Date().toISOString(),
       action: log.action,
       details: log.details as Record<string, unknown>,
-      actor_name: log.actor_user_id ? profileMap.get(log.actor_user_id) || "Unknown" : "System",
+      actor_name: log.actorUserId ? profileMap.get(log.actorUserId) || "Unknown" : "System",
     });
   }
 
-  for (const msg of messages || []) {
+  for (const msg of messages) {
     items.push({
       id: msg.id,
       type: "message",
-      timestamp: msg.sent_at ?? new Date().toISOString(),
+      timestamp: msg.sentAt ?? new Date().toISOString(),
       direction: msg.direction as "inbound" | "outbound",
       subject: msg.subject,
       body: msg.body,
-      from_email: msg.from_email,
-      actor_name: msg.sender_user_id ? profileMap.get(msg.sender_user_id) || msg.from_email : msg.from_email,
+      from_email: msg.fromEmail,
+      actor_name: msg.senderUserId ? profileMap.get(msg.senderUserId) || msg.fromEmail : msg.fromEmail,
     });
   }
 

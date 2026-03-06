@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { AlertTriangle, Calendar, Clock, Database, Key, Shield, Users } from "lucide-react";
 
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
 
 /**
  * Advanced Settings Page - Super Admin Only
@@ -12,20 +12,10 @@ import { createClient } from "@/lib/supabase/server";
  * only be accessible to super administrators.
  */
 export default async function AdvancedSettingsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
-
-  // Get profile to verify super_admin role
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  const { role } = await requireOrgContext();
 
   // Only super_admin can access this page
-  if (!profile || profile.role !== "super_admin") {
+  if (role !== "super_admin") {
     redirect("/admin/dashboard");
   }
 

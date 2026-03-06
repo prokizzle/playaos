@@ -3,8 +3,12 @@
  * Disabled by default. Super admins enable in Admin → Settings → Sign-in options.
  */
 
+import { inArray } from "drizzle-orm";
+
+import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { campSettings } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 const KEY_GOOGLE = "auth_google_sign_in_enabled";
 const KEY_APPLE = "auth_apple_sign_in_enabled";
@@ -15,42 +19,55 @@ export interface AuthSignInSettings {
 }
 
 /**
- * Read sign-in provider toggles. Uses service client so login page can read
- * without a user session. Missing key = disabled (default).
+ * Read sign-in provider toggles. No auth required so login page can read.
+ * Missing key = disabled (default).
  */
 export async function getAuthSignInSettings(): Promise<AuthSignInSettings> {
-  const supabase = createServiceClient();
-  const { data: rows, error } = await supabase
-    .from("camp_settings")
-    .select("key, value")
-    .in("key", [KEY_GOOGLE, KEY_APPLE]);
+  try {
+    const rows = await db
+      .select({ key: campSettings.key, value: campSettings.value })
+      .from(campSettings)
+      .where(inArray(campSettings.key, [KEY_GOOGLE, KEY_APPLE]));
 
-  if (error) {
+    const map = new Map(rows.map((r) => [r.key, r.value]));
+    return {
+      googleEnabled: map.get(KEY_GOOGLE) === "true",
+      appleEnabled: map.get(KEY_APPLE) === "true",
+    };
+  } catch (error) {
     logError(error, { action: "getAuthSignInSettings" });
     return { googleEnabled: false, appleEnabled: false };
   }
-
-  const map = new Map((rows ?? []).map((r) => [r.key, r.value]));
-  return {
-    googleEnabled: map.get(KEY_GOOGLE) === "true",
-    appleEnabled: map.get(KEY_APPLE) === "true",
-  };
 }
 
 /**
  * Update sign-in provider toggles. Call from super_admin-only server action.
  */
-export async function setAuthSignInSettings(
-  settings: AuthSignInSettings,
-): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const { error } = await supabase.from("camp_settings").upsert(
-    [
-      { key: KEY_GOOGLE, value: settings.googleEnabled ? "true" : "false" },
-      { key: KEY_APPLE, value: settings.appleEnabled ? "true" : "false" },
-    ],
-    { onConflict: "key" },
-  );
-  if (error) return { error: error.message };
-  return {};
+export async function setAuthSignInSettings(settings: AuthSignInSettings): Promise<{ error?: string }> {
+  try {
+    const orgId = await getDefaultOrgId();
+    // Upsert each setting individually — Drizzle's onConflictDoUpdate set
+    // clause applies the same value to all rows in a batch insert, so we
+    // run them separately to ensure each key gets its own value.
+    await Promise.all([
+      db
+        .insert(campSettings)
+        .values({ orgId, key: KEY_GOOGLE, value: settings.googleEnabled ? "true" : "false" })
+        .onConflictDoUpdate({
+          target: campSettings.key,
+          set: { value: settings.googleEnabled ? "true" : "false" },
+        }),
+      db
+        .insert(campSettings)
+        .values({ orgId, key: KEY_APPLE, value: settings.appleEnabled ? "true" : "false" })
+        .onConflictDoUpdate({
+          target: campSettings.key,
+          set: { value: settings.appleEnabled ? "true" : "false" },
+        }),
+    ]);
+
+    return {};
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Unknown error" };
+  }
 }

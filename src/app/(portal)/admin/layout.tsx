@@ -2,13 +2,16 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { and, eq } from "drizzle-orm";
 import { Clock, Menu, Settings, Shield, User } from "lucide-react";
 
 import { AdminNav } from "@/components/admin-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ToastProvider } from "@/components/ui/toast";
-import { createClient } from "@/lib/supabase/server";
+import { requireClerkAuth } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { organizations, profiles } from "@/lib/drizzle/schema/schema";
 
 // Roles with admin access (hierarchy: super_admin > admin)
 const ADMIN_ROLES = ["admin", "super_admin"];
@@ -21,37 +24,42 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     return <main className="flex-1 p-4 md:p-8">{children}</main>;
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  let clerkUserId: string;
+  let clerkOrgId: string;
+  try {
+    const auth = await requireClerkAuth();
+    clerkUserId = auth.clerkUserId;
+    clerkOrgId = auth.clerkOrgId;
+  } catch {
     redirect("/login");
   }
 
-  // Profile id = auth user id (1:1 relationship)
-  // Note: admin_roles column added in migration 00055, is_developer in 00072
-  const { data: profileData } = await supabase
-    .from("profiles")
-    .select("name, email, role, admin_roles, is_developer")
-    .eq("id", user.id)
-    .single();
+  const org = await db.query.organizations.findFirst({
+    where: eq(organizations.clerkOrgId, clerkOrgId),
+  });
 
-  // Cast to include is_developer (may not exist until migration 00072 runs)
-  const profile = profileData as {
-    name: string | null;
-    email: string;
-    role: string | null;
-    admin_roles: string[] | null;
-    is_developer?: boolean | null;
-  } | null;
+  if (!org) {
+    redirect("/login");
+  }
+
+  const profileData = await db.query.profiles.findFirst({
+    where: and(eq(profiles.clerkUserId, clerkUserId), eq(profiles.orgId, org.id)),
+    columns: {
+      name: true,
+      email: true,
+      role: true,
+      adminRoles: true,
+      isDeveloper: true,
+    },
+  });
+
+  const profile = profileData ?? null;
 
   // Get admin roles (finance, operations, membership)
-  const adminRoles = (profile?.admin_roles as string[] | null) ?? [];
+  const adminRoles = (profile?.adminRoles as string[] | null) ?? [];
 
   // Developers get super_admin-equivalent access (all roles)
-  const isDeveloper = profile?.is_developer === true;
+  const isDeveloper = profile?.isDeveloper === true;
 
   // Super admins and developers have all roles
   const effectiveRoles =

@@ -1,52 +1,60 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
 import { EVENTS, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { meetingRsvps } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createClient } from "@/lib/supabase/server";
 
 export async function rsvpToMeeting(meetingId: string, dateOptionId: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return;
+  const { profileId, orgId } = await requireOrgContext();
 
   // Upsert: if they already RSVPed to this meeting, update their choice
-  const { error } = await supabase.from("meeting_rsvps").upsert(
-    {
-      meeting_id: meetingId,
-      date_option_id: dateOptionId,
-      user_id: user.id,
-    },
-    { onConflict: "meeting_id,user_id" },
-  );
-
-  if (error) {
-    logError(error, { action: "rsvpToMeeting" });
+  try {
+    await db
+      .insert(meetingRsvps)
+      .values({
+        meetingId,
+        dateOptionId,
+        userId: profileId,
+        orgId,
+      })
+      .onConflictDoUpdate({
+        target: [meetingRsvps.meetingId, meetingRsvps.userId],
+        set: { dateOptionId },
+      });
+  } catch (err) {
+    logError(err, { action: "rsvpToMeeting" });
     return;
   }
 
   invalidate.memberMeetings();
   invalidate.adminMeetings();
-  track(user.id, EVENTS.MEETING_RSVP_CREATED, { meetingId, dateOptionId });
+  track(profileId, EVENTS.MEETING_RSVP_CREATED, { meetingId, dateOptionId });
 }
 
 export async function cancelRsvp(meetingId: string) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return;
+  const { profileId, orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("meeting_rsvps").delete().eq("meeting_id", meetingId).eq("user_id", user.id);
-
-  if (error) {
-    logError(error, { action: "cancelRsvp" });
+  try {
+    await db
+      .delete(meetingRsvps)
+      .where(
+        and(
+          eq(meetingRsvps.meetingId, meetingId),
+          eq(meetingRsvps.userId, profileId),
+          eq(meetingRsvps.orgId, orgId),
+        ),
+      );
+  } catch (err) {
+    logError(err, { action: "cancelRsvp" });
     return;
   }
 
   invalidate.memberMeetings();
   invalidate.adminMeetings();
-  track(user.id, EVENTS.MEETING_RSVP_CANCELLED, { meetingId });
+  track(profileId, EVENTS.MEETING_RSVP_CANCELLED, { meetingId });
 }

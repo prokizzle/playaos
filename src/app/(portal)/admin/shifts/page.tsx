@@ -1,3 +1,5 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
+
 import { BulkCreateShiftsDialog } from "@/components/admin/bulk-create-shifts-dialog";
 import { BulkEditShiftsDialog } from "@/components/admin/bulk-edit-shifts-dialog";
 import { CreateShiftDialog, type CreateShiftDialogActions } from "@/components/admin/create-shift-dialog";
@@ -6,9 +8,19 @@ import { ManageShiftTypesDialog } from "@/components/admin/manage-shift-types-di
 import { PublishShiftsButton } from "@/components/admin/publish-shifts-button";
 import { ShiftDayPlannerView } from "@/components/admin/shift-day-planner-view";
 import { ShiftSpreadsheetView } from "@/components/admin/shift-spreadsheet-view";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { getCampServices } from "@/lib/camp-services";
+import { db } from "@/lib/drizzle";
+import {
+  importantDates,
+  memberTagAssignments,
+  memberTags,
+  profiles,
+  shiftSignups,
+  shiftTypes,
+  shifts,
+} from "@/lib/drizzle/schema/schema";
 import { getShiftRoles } from "@/lib/shifts/roles";
-import { createClient } from "@/lib/supabase/server";
 
 import {
   assignShelterToShift,
@@ -33,24 +45,20 @@ import {
 export default async function AdminShiftsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const params = await searchParams;
   const view = params.view ?? "planner";
-  const supabase = await createClient();
+  const { orgId, userId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const allImportantDates = await db
+    .select({ date: importantDates.date, title: importantDates.title, category: importantDates.category })
+    .from(importantDates)
+    .where(and(eq(importantDates.year, year), eq(importantDates.orgId, orgId)))
+    .orderBy(asc(importantDates.date));
 
-  const { data: allImportantDates } = await supabase
-    .from("important_dates")
-    .select("date, title, category")
-    .eq("year", year)
-    .order("date", { ascending: true });
-
-  const eventDates = allImportantDates?.filter((d) => d.category === "event") || [];
+  const eventDates = allImportantDates.filter((d) => d.category === "event");
   const eventStartDate = eventDates?.[0]?.date || null;
   const eventEndDate = eventDates?.[eventDates.length - 1]?.date || null;
 
-  const importantDates = (allImportantDates || []).map((d) => ({
+  const importantDatesList = allImportantDates.map((d) => ({
     date: d.date,
     title: d.title,
     category: d.category,
@@ -64,75 +72,107 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
   }));
 
   const campServices = await getCampServices(false);
-  const { data: shiftTypesRaw } = await supabase
-    .from("shift_types")
-    .select("id, name, description, duration_hours, quota_category, service_id")
-    .order("name");
+
+  const shiftTypesRaw = await db
+    .select({
+      id: shiftTypes.id,
+      name: shiftTypes.name,
+      description: shiftTypes.description,
+      duration_hours: shiftTypes.durationHours,
+    })
+    .from(shiftTypes)
+    .where(eq(shiftTypes.orgId, orgId))
+    .orderBy(asc(shiftTypes.name));
 
   type ShiftTypeRow = { id: string; name: string; description: string | null; duration_hours: number | null; quota_category?: string | null; service_id: string | null };
-  const shiftTypes = ((shiftTypesRaw || []) as unknown as ShiftTypeRow[]).map((t) => ({
+  const shiftTypesList = (shiftTypesRaw as unknown as ShiftTypeRow[]).map((t) => ({
     ...t,
-    duration_hours: t.duration_hours ?? 2,
-    service_id: t.service_id ?? undefined,
-    quota_category: (t.quota_category === "waffle" || t.quota_category === "dinner" ? t.quota_category : null) as "waffle" | "dinner" | null | undefined,
+    duration_hours: t.duration_hours ? Number(t.duration_hours) : 2,
+    service_id: undefined,
+    quota_category: null as "waffle" | "dinner" | null | undefined,
   }));
 
-  const { data: shifts } = await supabase
-    .from("shifts")
-    .select(`
-      id,
-      shift_date,
-      start_time,
-      end_time,
-      max_slots,
-      notes,
-      is_published,
-      shift_type:shift_types(name),
-      shift_signups(
-        id,
-        user_id,
-        status,
-        role,
-        force_assigned,
-        profile:profiles!shift_signups_user_id_fkey(name, dietary_restrictions)
-      )
-    `)
-    .eq("year", year)
-    .order("shift_date", { ascending: true });
+  // Get shifts with shift type names
+  const shiftsData = await db
+    .select({
+      id: shifts.id,
+      shiftDate: shifts.shiftDate,
+      startTime: shifts.startTime,
+      endTime: shifts.endTime,
+      maxSlots: shifts.maxSlots,
+      notes: shifts.notes,
+      isPublished: shifts.isPublished,
+      shiftTypeName: shiftTypes.name,
+    })
+    .from(shifts)
+    .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
+    .where(and(eq(shifts.year, year), eq(shifts.orgId, orgId)))
+    .orderBy(asc(shifts.shiftDate));
 
-  // Fetch member tags for grouping in shift detail view
-  const { data: tagAssignments } = await supabase
-    .from("member_tag_assignments")
-    .select("user_id, tag:member_tags(name, color)");
+  const shiftIds = shiftsData.map((s) => s.id);
 
-  const memberTagsMap: Record<string, { name: string; color: string }[]> = {};
-  for (const ta of tagAssignments || []) {
-    const tag = ta.tag as { name: string; color: string | null } | null;
-    if (!tag) continue;
-    if (!memberTagsMap[ta.user_id]) memberTagsMap[ta.user_id] = [];
-    memberTagsMap[ta.user_id].push({ name: tag.name, color: tag.color ?? "neutral" });
+  // Get all signups with profile info
+  const signupsData =
+    shiftIds.length > 0
+      ? await db
+          .select({
+            id: shiftSignups.id,
+            shiftId: shiftSignups.shiftId,
+            userId: shiftSignups.userId,
+            status: shiftSignups.status,
+            role: shiftSignups.role,
+            forceAssigned: shiftSignups.forceAssigned,
+            profileName: profiles.name,
+            profileDietaryRestrictions: profiles.dietaryRestrictions,
+          })
+          .from(shiftSignups)
+          .leftJoin(profiles, eq(shiftSignups.userId, profiles.id))
+          .where(inArray(shiftSignups.shiftId, shiftIds))
+      : [];
+
+  const signupsByShiftId = new Map<string, typeof signupsData>();
+  for (const su of signupsData) {
+    if (!signupsByShiftId.has(su.shiftId)) signupsByShiftId.set(su.shiftId, []);
+    signupsByShiftId.get(su.shiftId)!.push(su);
   }
 
-  const transformedShifts =
-    shifts?.map((s) => ({
-      id: s.id,
-      shift_date: s.shift_date,
-      start_time: s.start_time ?? "09:00",
-      end_time: s.end_time ?? "11:00",
-      max_slots: s.max_slots ?? 2,
-      notes: s.notes ?? undefined,
-      is_published: s.is_published ?? false,
-      shift_type_name: s.shift_type?.name || "Unknown",
-      signups: s.shift_signups.map((su) => ({
-        id: su.id,
-        user_id: su.user_id,
-        member_name: su.profile?.name || "Unknown",
-        status: su.status ?? "signed_up",
-        role: su.role ?? "volunteer",
-        force_assigned: su.force_assigned ?? false,
-        dietary_restrictions: su.profile?.dietary_restrictions ?? null,
-      })),
-    })) || [];
+  // Fetch member tags for grouping in shift detail view
+  const tagData = await db
+    .select({
+      userId: memberTagAssignments.userId,
+      tagName: memberTags.name,
+      tagColor: memberTags.color,
+    })
+    .from(memberTagAssignments)
+    .leftJoin(memberTags, eq(memberTagAssignments.tagId, memberTags.id))
+    .where(eq(memberTagAssignments.orgId, orgId));
+
+  const memberTagsMap: Record<string, { name: string; color: string }[]> = {};
+  for (const ta of tagData) {
+    if (!ta.tagName) continue;
+    if (!memberTagsMap[ta.userId]) memberTagsMap[ta.userId] = [];
+    memberTagsMap[ta.userId].push({ name: ta.tagName, color: ta.tagColor ?? "neutral" });
+  }
+
+  const transformedShifts = shiftsData.map((s) => ({
+    id: s.id,
+    shift_date: s.shiftDate,
+    start_time: s.startTime ?? "09:00",
+    end_time: s.endTime ?? "11:00",
+    max_slots: s.maxSlots ?? 2,
+    notes: s.notes ?? undefined,
+    is_published: s.isPublished ?? false,
+    shift_type_name: s.shiftTypeName || "Unknown",
+    signups: (signupsByShiftId.get(s.id) ?? []).map((su) => ({
+      id: su.id,
+      user_id: su.userId,
+      member_name: su.profileName || "Unknown",
+      status: su.status ?? "signed_up",
+      role: su.role ?? "volunteer",
+      force_assigned: su.forceAssigned ?? false,
+      dietary_restrictions: su.profileDietaryRestrictions ?? null,
+    })),
+  }));
 
   const shiftDialogActions: CreateShiftDialogActions = {
     create: createShift,
@@ -148,7 +188,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
           <PublishShiftsButton onPublish={publishShiftAssignments} />
           <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
           <ManageShiftTypesDialog
-            shiftTypes={shiftTypes}
+            shiftTypes={shiftTypesList}
             campServices={campServices}
             onCreate={createShiftType}
             onUpdate={updateShiftType}
@@ -161,13 +201,13 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
             onCopyDay={copyShiftDay}
           />
           <BulkCreateShiftsDialog
-            shiftTypes={shiftTypes}
+            shiftTypes={shiftTypesList}
             eventStartDate={eventStartDate ?? undefined}
             eventEndDate={eventEndDate ?? undefined}
             onBulkCreate={bulkCreateShifts}
           />
           <CreateShiftDialog
-            shiftTypes={shiftTypes}
+            shiftTypes={shiftTypesList}
             eventStartDate={eventStartDate ?? undefined}
             eventEndDate={eventEndDate ?? undefined}
             actions={shiftDialogActions}
@@ -183,7 +223,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
             <PublishShiftsButton onPublish={publishShiftAssignments} />
             <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
             <ManageShiftTypesDialog
-              shiftTypes={shiftTypes}
+              shiftTypes={shiftTypesList}
               campServices={campServices}
               onCreate={createShiftType}
               onUpdate={updateShiftType}
@@ -196,13 +236,13 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
               onCopyDay={copyShiftDay}
             />
             <BulkCreateShiftsDialog
-              shiftTypes={shiftTypes}
+              shiftTypes={shiftTypesList}
               eventStartDate={eventStartDate ?? undefined}
               eventEndDate={eventEndDate ?? undefined}
               onBulkCreate={bulkCreateShifts}
             />
             <CreateShiftDialog
-              shiftTypes={shiftTypes}
+              shiftTypes={shiftTypesList}
               eventStartDate={eventStartDate ?? undefined}
               eventEndDate={eventEndDate ?? undefined}
               actions={shiftDialogActions}
@@ -243,7 +283,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
           onUpdateRole={updateSignupRole}
           fetchAvailableMembers={getAvailableMembersForShift}
           memberTags={memberTagsMap}
-          currentUserId={user?.id}
+          currentUserId={userId}
         />
       ) : (
         <ShiftSpreadsheetView
@@ -251,7 +291,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
           shiftRoles={shiftRolesForUI}
           eventStartDate={eventStartDate ?? undefined}
           eventEndDate={eventEndDate ?? undefined}
-          importantDates={importantDates}
+          importantDates={importantDatesList}
           onRemoveSignup={removeShiftSignup}
           onAssignMember={assignUserToShift}
           onDeleteShift={deleteShift}
@@ -262,7 +302,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
           onAssignShelter={assignShelterToShift}
           fetchRoster={fetchRosterWithQuotas}
           memberTags={memberTagsMap}
-          currentUserId={user?.id}
+          currentUserId={userId}
         />
       )}
     </div>

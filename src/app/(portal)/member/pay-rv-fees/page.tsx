@@ -1,61 +1,77 @@
-import { redirect } from "next/navigation";
-
+import { and, eq, inArray } from "drizzle-orm";
 import { BatteryCharging, CheckCircle, Droplet, Info, PlugZap, Waves } from "lucide-react";
 
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
 import { getCampBranding } from "@/config/camp";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { getCampInfo } from "@/lib/cms";
 import { formatCurrency, GIVEBUTTER_CHECKOUT_HELP, RV_FEES } from "@/lib/content";
 import { ensureResolvedWidgetId, getRvAddonTierKey, resolveWidgetId, type WidgetConfig } from "@/lib/contracts";
 import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { givebutterWidgets, memberDuesStatus, shelters } from "@/lib/drizzle/schema/schema";
 
 export default async function PayRvFeesPage() {
   const camp = getCampBranding();
-  const [supabase, campInfo] = await Promise.all([createClient(), getCampInfo()]);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
+  const { profileId, orgId } = await requireOrgContext();
+  const [campInfo] = await Promise.all([getCampInfo()]);
 
   const year = new Date().getFullYear();
 
   // Get dues payment status
-  const { data: duesStatus } = await supabase
-    .from("member_dues_status")
-    .select("has_paid_rv_dues")
-    .eq("user_id", user.id)
-    .single();
+  const [duesStatusRow] = await db
+    .select({ hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
+    .from(memberDuesStatus)
+    .where(eq(memberDuesStatus.userId, profileId))
+    .limit(1);
 
-  const hasPaidRvDues = duesStatus?.has_paid_rv_dues === true;
+  const hasPaidRvDues = duesStatusRow?.hasPaidRvDues === true;
 
   // Check if user OWNS an RV shelter (matches gate system logic in src/lib/gates/server.ts)
-  const { data: rvShelter } = await supabase
-    .from("shelters")
-    .select("id, rv_amperage")
-    .eq("owner_user_id", user.id)
-    .in("shelter_type", RV_SHELTER_TYPES)
-    .eq("year", year)
-    .limit(1)
-    .maybeSingle();
+  const rvShelterRow = await db
+    .select({ id: shelters.id, rvAmperage: shelters.rvAmperage })
+    .from(shelters)
+    .where(
+      and(
+        eq(shelters.ownerUserId, profileId),
+        inArray(shelters.shelterType, RV_SHELTER_TYPES),
+        eq(shelters.year, year),
+        eq(shelters.orgId, orgId),
+      ),
+    )
+    .limit(1);
 
+  const rvShelter = rvShelterRow[0] ?? null;
   const hasRV = !!rvShelter;
 
   // Fetch active Givebutter widget configs for the current year
-  const { data: widgetRows } = (await supabase
-    .from("givebutter_widgets" as never)
-    .select("id, category, tier_key, widget_id, label, is_active, year")
-    .eq("year" as never, year as never)
-    .eq("is_active" as never, true as never)) as unknown as {
-    data: WidgetConfig[] | null;
-  };
-  const widgets: WidgetConfig[] = widgetRows ?? [];
+  const widgetRows = await db
+    .select({
+      id: givebutterWidgets.id,
+      category: givebutterWidgets.category,
+      tierKey: givebutterWidgets.tierKey,
+      widgetId: givebutterWidgets.widgetId,
+      label: givebutterWidgets.label,
+      isActive: givebutterWidgets.isActive,
+      year: givebutterWidgets.year,
+    })
+    .from(givebutterWidgets)
+    .where(
+      and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.isActive, true), eq(givebutterWidgets.orgId, orgId)),
+    );
+
+  const widgets: WidgetConfig[] = widgetRows.map((w) => ({
+    id: w.id,
+    category: w.category as WidgetConfig["category"],
+    tier_key: w.tierKey,
+    widget_id: w.widgetId,
+    label: w.label ?? null,
+    is_active: w.isActive,
+    year: w.year,
+  }));
 
   // Resolve the RV add-on widget based on shelter amperage
-  const rvTierKey = getRvAddonTierKey(rvShelter?.rv_amperage ?? null);
+  const rvTierKey = getRvAddonTierKey(rvShelter?.rvAmperage ?? null);
   const rvWidgetId = hasRV ? resolveWidgetId(widgets, "rv_addon", rvTierKey) : null;
   if (rvWidgetId) ensureResolvedWidgetId(rvWidgetId);
 
@@ -137,13 +153,13 @@ export default async function PayRvFeesPage() {
                   <div
                     key={option.amps}
                     className={`rounded-lg border p-4 ${
-                      rvShelter?.rv_amperage === option.amps ? "border-primary bg-primary/5" : "border-base-300"
+                      rvShelter?.rvAmperage === option.amps ? "border-primary bg-primary/5" : "border-base-300"
                     }`}
                   >
                     <div className="flex items-baseline justify-between">
                       <span className="font-semibold">
                         {option.amps} AMP
-                        {rvShelter?.rv_amperage === option.amps && (
+                        {rvShelter?.rvAmperage === option.amps && (
                           <span className="badge badge-primary badge-sm ml-2">Your RV</span>
                         )}
                       </span>

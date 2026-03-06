@@ -1,10 +1,13 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { isTierAllowedForTransport } from "@/lib/content";
 import { getDuesTiers } from "@/lib/dues-tiers";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 const selectTierSchema = z.object({
@@ -17,9 +20,9 @@ const selectTierSchema = z.object({
  * Validates transport_mode restriction against tier eligibility.
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -33,44 +36,43 @@ export async function POST(request: NextRequest) {
 
     const { tier } = validated.data;
     const currentYear = new Date().getFullYear();
+    const orgId = user.orgId;
+
     const tiers = await getDuesTiers(currentYear);
     if (!tiers.some((t) => t.id === tier)) {
       return apiError("Invalid tier", 400);
     }
 
     // Fetch transport mode from member_camp_years to enforce tier restrictions
-    const { data: campYear } = await supabase
-      .from("member_camp_years")
-      .select("transport_mode")
-      .eq("user_id", user.id)
-      .eq("year", currentYear)
-      .maybeSingle();
+    const campYear = await db.query.memberCampYears.findFirst({
+      columns: { transportMode: true },
+      where: and(
+        eq(memberCampYears.userId, user.id),
+        eq(memberCampYears.year, currentYear),
+        eq(memberCampYears.orgId, orgId),
+      ),
+    });
 
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("selected_dues_tier")
-      .eq("id", user.id)
-      .single();
+    const profile = await db.query.profiles.findFirst({
+      columns: { id: true, selectedDuesTier: true },
+      where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+    });
 
-    if (profileError || !profile) {
+    if (!profile) {
       return apiError("Profile not found", 404);
     }
 
-    const transportMode = (campYear as { transport_mode: string | null } | null)?.transport_mode ?? null;
+    const transportMode = campYear?.transportMode ?? null;
 
     if (!isTierAllowedForTransport(tier, transportMode, tiers)) {
       return apiError("Your transport mode requires a minimum Supporter tier", 400);
     }
 
     // Update the selected tier
-    const { error: updateError } = await supabase
-      .from("profiles")
-      .update({ selected_dues_tier: tier } as Record<string, unknown>)
-      .eq("id", user.id);
-
-    if (updateError) {
-      return apiError("Failed to save tier selection", 500);
-    }
+    await db
+      .update(profiles)
+      .set({ selectedDuesTier: tier })
+      .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)));
 
     const tierInfo = tiers.find((t) => t.id === tier);
 

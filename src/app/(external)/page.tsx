@@ -1,12 +1,15 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { auth } from "@clerk/nextjs/server";
+import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { getCampBranding, getCampFeatures } from "@/config/camp";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { getLandingDefaults, getLandingStory } from "@/lib/sanity/landing";
 import { getHeroProps, getLogoProps } from "@/lib/sanity/site-settings";
-import { createClient } from "@/lib/supabase/server";
 
 import { LandingSections } from "./blocks";
 
@@ -33,22 +36,22 @@ export default async function Home({
   const isDraft = params.draft === "true";
   const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const [supabase, landingStory, logo, hero] = await Promise.all([
-    createClient(),
+  const [{ userId: clerkUserId }, landingStory, logo, hero] = await Promise.all([
+    auth(),
     getLandingStory(version),
     getLogoProps(),
     getHeroProps(),
   ]);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
 
   const sections = landingStory?.content.sections;
 
   // Determine dashboard link for authenticated users
   let dashboardHref: string | null = null;
-  if (user) {
-    const { data: profile } = await supabase.from("profiles").select("role, status").eq("id", user.id).single();
+  if (clerkUserId) {
+    const profile = await db.query.profiles.findFirst({
+      where: eq(profiles.clerkUserId, clerkUserId),
+      columns: { role: true, status: true },
+    });
     if (!profile) {
       dashboardHref = "/apply";
     } else if (profile.status === "pending") {

@@ -3,11 +3,11 @@ import Link from "next/link";
 import { ChevronRight, ExternalLink, Eye, FileText, Home, Settings } from "lucide-react";
 import type { Metadata } from "next";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { GOOGLE_DRIVE_SCOPES } from "@/lib/google/constants";
 import { getFilePath, listFiles } from "@/lib/google/drive";
 import { hasAllScopes } from "@/lib/google/scopes";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 import { DriveBrowser } from "./drive-browser";
 
@@ -22,15 +22,9 @@ interface PageProps {
 
 export default async function AdminDrivePage({ searchParams }: PageProps) {
   const params = await searchParams;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { userId } = await requireOrgContext();
 
-  if (!user) return null;
-
-  const serviceClient = createServiceClient();
-  const connected = await hasAllScopes(serviceClient, user.id, GOOGLE_DRIVE_SCOPES);
+  const connected = await hasAllScopes(userId, GOOGLE_DRIVE_SCOPES);
 
   if (!connected) {
     return (
@@ -55,7 +49,7 @@ export default async function AdminDrivePage({ searchParams }: PageProps) {
     );
   }
 
-  const accessToken = await getValidGoogleAccessToken(serviceClient, user.id);
+  const accessToken = await getValidGoogleAccessToken(userId);
   const folderId = params.folder;
 
   const files = await listFiles(accessToken, folderId);

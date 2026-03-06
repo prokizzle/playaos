@@ -1,10 +1,14 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { availabilityOverrides, interviewerAvailability, interviewers } from "@/lib/drizzle/schema/schema";
+import { NotFoundError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { requireAuth, unwrapMutation } from "@/lib/errors/helpers";
-import { logError, logInfo } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
+import { logInfo } from "@/lib/errors/logger";
 
 interface AvailabilityInput {
   day_of_week: number;
@@ -23,33 +27,38 @@ interface OverrideInput {
 export async function updateAvailability(interviewerId: string, input: AvailabilityInput) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const supabase = createServiceClient();
+      const { userId, orgId } = await requireOrgContext();
 
       // Verify interviewer belongs to user
-      const { data: interviewer } = await supabase
-        .from("interviewers")
-        .select("id, user_id")
-        .eq("id", interviewerId)
-        .single();
+      const interviewer = await db.query.interviewers.findFirst({
+        where: and(eq(interviewers.id, interviewerId), eq(interviewers.orgId, orgId)),
+        columns: { id: true, userId: true },
+      });
 
-      if (!interviewer || interviewer.user_id !== user.id) {
+      if (!interviewer || interviewer.userId !== userId) {
         throw new Error("Unauthorized");
       }
 
-      const { data, error } = await supabase
-        .from("interviewer_availability")
-        .insert({
-          interviewer_id: interviewerId,
-          ...input,
+      const [row] = await db
+        .insert(interviewerAvailability)
+        .values({
+          interviewerId,
+          dayOfWeek: input.day_of_week,
+          startTime: input.start_time,
+          endTime: input.end_time,
+          timezone: input.timezone,
+          orgId,
         })
-        .select()
-        .single();
-
-      if (error) throw error;
+        .returning();
 
       invalidate.settingsScheduling();
-      return data;
+      return {
+        id: row.id,
+        day_of_week: row.dayOfWeek,
+        start_time: row.startTime,
+        end_time: row.endTime,
+        timezone: row.timezone,
+      };
     },
     { action: "updateAvailability" },
   );
@@ -58,34 +67,29 @@ export async function updateAvailability(interviewerId: string, input: Availabil
 export async function deleteAvailability(availabilityId: string) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const supabase = createServiceClient();
+      const { userId, orgId } = await requireOrgContext();
 
       // Verify ownership via join
-      const { data: availability } = await supabase
-        .from("interviewer_availability")
-        .select("id, interviewer_id")
-        .eq("id", availabilityId)
-        .single();
+      const availability = await db.query.interviewerAvailability.findFirst({
+        where: and(eq(interviewerAvailability.id, availabilityId), eq(interviewerAvailability.orgId, orgId)),
+        columns: { id: true, interviewerId: true },
+      });
 
       if (!availability) {
-        throw new Error("Availability not found");
+        throw new NotFoundError("Availability");
       }
 
       // Check interviewer ownership
-      const { data: interviewer } = await supabase
-        .from("interviewers")
-        .select("user_id")
-        .eq("id", availability.interviewer_id)
-        .single();
+      const interviewer = await db.query.interviewers.findFirst({
+        where: and(eq(interviewers.id, availability.interviewerId), eq(interviewers.orgId, orgId)),
+        columns: { userId: true },
+      });
 
-      if (!interviewer || interviewer.user_id !== user.id) {
+      if (!interviewer || interviewer.userId !== userId) {
         throw new Error("Unauthorized");
       }
 
-      const result = await supabase.from("interviewer_availability").delete().eq("id", availabilityId);
-
-      unwrapMutation(result);
+      await db.delete(interviewerAvailability).where(eq(interviewerAvailability.id, availabilityId));
 
       invalidate.settingsScheduling();
     },
@@ -96,33 +100,39 @@ export async function deleteAvailability(availabilityId: string) {
 export async function addOverride(interviewerId: string, input: OverrideInput) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const supabase = createServiceClient();
+      const { userId, orgId } = await requireOrgContext();
 
       // Verify interviewer belongs to user
-      const { data: interviewer } = await supabase
-        .from("interviewers")
-        .select("id, user_id")
-        .eq("id", interviewerId)
-        .single();
+      const interviewer = await db.query.interviewers.findFirst({
+        where: and(eq(interviewers.id, interviewerId), eq(interviewers.orgId, orgId)),
+        columns: { id: true, userId: true },
+      });
 
-      if (!interviewer || interviewer.user_id !== user.id) {
+      if (!interviewer || interviewer.userId !== userId) {
         throw new Error("Unauthorized");
       }
 
-      const { data, error } = await supabase
-        .from("availability_overrides")
-        .insert({
-          interviewer_id: interviewerId,
-          ...input,
+      const [row] = await db
+        .insert(availabilityOverrides)
+        .values({
+          interviewerId,
+          overrideDate: input.override_date,
+          overrideType: input.override_type,
+          startTime: input.start_time,
+          endTime: input.end_time,
+          orgId,
         })
-        .select()
-        .single();
-
-      if (error) throw error;
+        .returning();
 
       invalidate.settingsScheduling();
-      return data;
+      return {
+        id: row.id,
+        override_date: row.overrideDate,
+        override_type: row.overrideType,
+        start_time: row.startTime,
+        end_time: row.endTime,
+        reason: row.reason,
+      };
     },
     { action: "addOverride" },
   );
@@ -131,34 +141,29 @@ export async function addOverride(interviewerId: string, input: OverrideInput) {
 export async function deleteOverride(overrideId: string) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const supabase = createServiceClient();
+      const { userId, orgId } = await requireOrgContext();
 
       // Verify ownership via join
-      const { data: override } = await supabase
-        .from("availability_overrides")
-        .select("id, interviewer_id")
-        .eq("id", overrideId)
-        .single();
+      const override = await db.query.availabilityOverrides.findFirst({
+        where: and(eq(availabilityOverrides.id, overrideId), eq(availabilityOverrides.orgId, orgId)),
+        columns: { id: true, interviewerId: true },
+      });
 
       if (!override) {
-        throw new Error("Override not found");
+        throw new NotFoundError("Override");
       }
 
       // Check interviewer ownership
-      const { data: interviewer } = await supabase
-        .from("interviewers")
-        .select("user_id")
-        .eq("id", override.interviewer_id)
-        .single();
+      const interviewer = await db.query.interviewers.findFirst({
+        where: and(eq(interviewers.id, override.interviewerId), eq(interviewers.orgId, orgId)),
+        columns: { userId: true },
+      });
 
-      if (!interviewer || interviewer.user_id !== user.id) {
+      if (!interviewer || interviewer.userId !== userId) {
         throw new Error("Unauthorized");
       }
 
-      const result = await supabase.from("availability_overrides").delete().eq("id", overrideId);
-
-      unwrapMutation(result);
+      await db.delete(availabilityOverrides).where(eq(availabilityOverrides.id, overrideId));
 
       invalidate.settingsScheduling();
     },
@@ -169,8 +174,7 @@ export async function deleteOverride(overrideId: string) {
 export async function updateSchedulingType(schedulingType: "google" | "external" | "manual", externalUrl?: string) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const supabase = createServiceClient();
+      const { userId, orgId } = await requireOrgContext();
 
       // Validate external URL if provided
       if (schedulingType === "external" && externalUrl) {
@@ -182,34 +186,27 @@ export async function updateSchedulingType(schedulingType: "google" | "external"
       }
 
       // Upsert interviewer record
-      const { data, error } = await supabase
-        .from("interviewers")
-        .upsert(
-          {
-            user_id: user.id,
-            scheduling_type: schedulingType,
-            external_scheduling_url: schedulingType === "external" ? (externalUrl ?? null) : null,
-            is_active: true,
-          },
-          { onConflict: "user_id" },
-        )
-        .select()
-        .single();
-
-      if (error) {
-        logError(error, {
-          action: "updateSchedulingType",
-          userId: user.id,
-          extra: {
+      const [data] = await db
+        .insert(interviewers)
+        .values({
+          userId,
+          schedulingType,
+          externalSchedulingUrl: schedulingType === "external" ? (externalUrl ?? null) : null,
+          isActive: true,
+          orgId,
+        })
+        .onConflictDoUpdate({
+          target: [interviewers.userId],
+          set: {
             schedulingType,
-            errorCode: error.code,
-            errorDetails: error.details,
+            externalSchedulingUrl: schedulingType === "external" ? (externalUrl ?? null) : null,
+            isActive: true,
+            updatedAt: new Date().toISOString(),
           },
-        });
-        throw error;
-      }
+        })
+        .returning();
 
-      logInfo("updateSchedulingType success", { userId: user.id, extra: { schedulingType } });
+      logInfo("updateSchedulingType success", { userId, extra: { schedulingType } });
       invalidate.settingsScheduling();
       return data;
     },
