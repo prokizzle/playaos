@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
+import { clerkClient } from "@clerk/nextjs/server";
 
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
@@ -10,7 +11,6 @@ import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
 import type { Result } from "@/lib/errors/result";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
-import { createServiceClient } from "@/lib/supabase/server";
 
 export async function deleteAccountAction(): Promise<Result<void>> {
   return withErrorHandling(
@@ -19,9 +19,9 @@ export async function deleteAccountAction(): Promise<Result<void>> {
       const orgId = await getDefaultOrgId();
       const profileId = user.id;
 
-      // Fetch email before deleting for Resend contact cleanup
+      // Fetch clerkUserId and email before deleting
       const profile = await db.query.profiles.findFirst({
-        columns: { email: true },
+        columns: { clerkUserId: true, email: true },
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
       });
 
@@ -38,10 +38,14 @@ export async function deleteAccountAction(): Promise<Result<void>> {
         }
       }
 
-      // Delete auth user via Supabase admin (auth not migrated yet)
-      const supabase = createServiceClient();
-      const { error } = await supabase.auth.admin.deleteUser(profileId);
-      if (error) throw error;
+      // Delete Clerk user (which will trigger the webhook to clean up the profile)
+      if (profile?.clerkUserId) {
+        const clerk = await clerkClient();
+        await clerk.users.deleteUser(profile.clerkUserId);
+      } else {
+        // No Clerk user linked — delete the profile record directly
+        await db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+      }
 
       if (profile?.email && process.env.RESEND_API_KEY) {
         const { enqueueResendFireAndForget, getResend } = await import("@/lib/email/resend-client");

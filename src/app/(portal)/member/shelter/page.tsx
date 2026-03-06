@@ -14,7 +14,6 @@ import { profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/sch
 import { logError } from "@/lib/errors/logger";
 import { checkShelterGate } from "@/lib/gates";
 import { fetchGateCheckInput } from "@/lib/gates/server";
-import { createClient } from "@/lib/supabase/server";
 
 import {
   createShelter,
@@ -158,9 +157,8 @@ export default async function MemberShelterPage() {
     create: createShelter,
   };
 
-  // Check shelter gate for RV owners (uses centralized gate logic - still uses supabase client)
-  const supabase = await createClient();
-  const gateInput = await fetchGateCheckInput(supabase, profileId);
+  // Check shelter gate for RV owners (uses centralized gate logic)
+  const gateInput = await fetchGateCheckInput(profileId, orgId);
   const shelterGate = checkShelterGate(gateInput);
 
   const hasRvRequirements = shelterGate.status === "locked" && shelterGate.requirements.length > 0;

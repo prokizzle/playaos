@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq, inArray, isNull } from "drizzle-orm";
+import { clerkClient } from "@clerk/nextjs/server";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
@@ -8,7 +9,6 @@ import type { ImportRow } from "@/lib/csv/parse";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 export async function validateImportEmails(emails: string[]): Promise<{ duplicates: string[] } | { error: string }> {
   const { orgId } = await requireOrgContext();
@@ -31,46 +31,73 @@ export async function bulkCreateUsers(
 ): Promise<{ created: number; failed: number; errors: string[] } | { error: string }> {
   const { orgId } = await requireOrgContext();
 
-  // Supabase auth admin is still needed for user creation
-  const supabase = createServiceClient();
+  const clerk = await clerkClient();
 
   let created = 0;
   let failed = 0;
   const errors: string[] = [];
 
   for (const row of rows) {
-    const { data: newUser, error: createError } = await supabase.auth.admin.createUser({
-      email: row.email,
-      email_confirm: true,
-      user_metadata: { name: row.name },
-    });
-
-    if (createError || !newUser?.user) {
-      failed++;
-      errors.push(`${row.email}: ${createError?.message ?? "unknown error"}`);
-      continue;
-    }
-
-    // Update the auto-created profile with extra fields
     // Split name into first/last since `name` is a generated column
     const nameParts = (row.name ?? "").trim().split(/\s+/);
     const firstName = nameParts[0] ?? "";
     const lastName = nameParts.slice(1).join(" ");
+
+    let clerkUserId: string;
     try {
-      await db
-        .update(profiles)
-        .set({
-          firstName,
-          lastName,
-          phone: row.phone ?? null,
-          playaName: row.playa_name ?? null,
-          role: row.role,
-          status: row.status,
-        })
-        .where(and(eq(profiles.id, newUser.user.id), eq(profiles.orgId, orgId)));
-    } catch (updateError) {
-      logError((updateError as Error).message, {
-        action: "bulkCreateUsers.updateProfile",
+      const clerkUser = await clerk.users.createUser({
+        emailAddress: [row.email],
+        firstName: firstName || undefined,
+        lastName: lastName || undefined,
+        skipPasswordRequirement: true,
+      });
+      clerkUserId = clerkUser.id;
+    } catch (err: unknown) {
+      const errObj = err as { errors?: { code: string; message: string }[] };
+      const code = errObj?.errors?.[0]?.code;
+      if (code === "form_identifier_exists") {
+        // Look up the existing Clerk user
+        try {
+          const existing = await clerk.users.getUserList({ emailAddress: [row.email] });
+          const existingUser = existing.data[0];
+          if (existingUser) {
+            clerkUserId = existingUser.id;
+          } else {
+            failed++;
+            errors.push(`${row.email}: user exists in Clerk but could not be retrieved`);
+            continue;
+          }
+        } catch (lookupErr) {
+          failed++;
+          errors.push(`${row.email}: ${(lookupErr as Error).message}`);
+          continue;
+        }
+      } else {
+        failed++;
+        errors.push(`${row.email}: ${errObj?.errors?.[0]?.message ?? (err as Error).message ?? "unknown error"}`);
+        continue;
+      }
+    }
+
+    // Create/upsert the profile in DB
+    const profileId = crypto.randomUUID();
+    try {
+      await db.insert(profiles).values({
+        id: profileId,
+        clerkUserId,
+        email: row.email,
+        firstName,
+        lastName,
+        phone: row.phone ?? null,
+        playaName: row.playa_name ?? null,
+        role: row.role,
+        status: row.status,
+        orgId,
+        referralCode: crypto.randomUUID().slice(0, 8),
+      }).onConflictDoNothing();
+    } catch (insertError) {
+      logError((insertError as Error).message, {
+        action: "bulkCreateUsers.insertProfile",
         extra: { email: row.email },
       });
     }
