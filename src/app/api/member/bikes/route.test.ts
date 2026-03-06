@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockFrom = vi.fn();
-
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -22,6 +20,27 @@ vi.mock("@/lib/api/auth", () => ({
 
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
+}));
+
+const mockFindManyBikeTypes = vi.fn();
+const mockFindFirstDocument = vi.fn();
+const mockFindFirstDocumentSignature = vi.fn();
+const mockFindFirstBikeType = vi.fn();
+const mockFindFirstBikeRental = vi.fn();
+const mockSelectChain = vi.fn();
+const mockInsertChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      bikeTypes: { findMany: (...args: unknown[]) => mockFindManyBikeTypes(...args), findFirst: (...args: unknown[]) => mockFindFirstBikeType(...args) },
+      documents: { findFirst: (...args: unknown[]) => mockFindFirstDocument(...args) },
+      documentSignatures: { findFirst: (...args: unknown[]) => mockFindFirstDocumentSignature(...args) },
+      bikeRentals: { findFirst: (...args: unknown[]) => mockFindFirstBikeRental(...args) },
+    },
+    select: (...args: unknown[]) => mockSelectChain(...args),
+    insert: (...args: unknown[]) => mockInsertChain(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -44,19 +63,12 @@ function makePostRequest(body: Record<string, unknown>): NextRequest {
   }) as unknown as NextRequest;
 }
 
-// Helpers to build mock Supabase chain
-function chainResult(data: unknown, error: unknown = null) {
-  const terminal = { data, error };
-  // Support .single(), .maybeSingle(), and direct result
-  return {
-    ...terminal,
-    single: () => terminal,
-    maybeSingle: () => terminal,
-    eq: () => chainResult(data, error),
-    not: () => chainResult(data, error),
-    order: () => terminal,
-    select: () => chainResult(data, error),
-  };
+function mockMemberAuth(userId = "user-1") {
+  vi.mocked(getAuthenticatedUser).mockResolvedValue({
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    user: { id: userId, role: "member", orgId: "org-1", email: "member@example.com", name: "Test Member", clerkUserId: "clerk-1" } as any,
+    error: null,
+  });
 }
 
 const bikeTypes = [
@@ -64,9 +76,9 @@ const bikeTypes = [
     id: "type-1",
     name: "Standard",
     description: "Basic cruiser",
-    daily_rate: 0,
-    deposit_amount: 50,
-    is_active: true,
+    dailyRate: 0,
+    depositAmount: 50,
+    isActive: true,
   },
 ];
 
@@ -86,36 +98,18 @@ describe("GET /api/member/bikes", () => {
   });
 
   it("returns bike types, no rental, and waiver status", async () => {
-    let callIndex = 0;
-    mockFrom.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        // bike_types
-        return chainResult(bikeTypes);
-      }
-      if (idx === 1) {
-        // bike_rentals (no active rental)
-        return chainResult(null);
-      }
-      if (idx === 2) {
-        // documents (waiver doc)
-        return chainResult({ id: "waiver-1" });
-      }
-      if (idx === 3) {
-        // document_signatures (signed)
-        return chainResult({ id: "sig-1" });
-      }
-      return chainResult(null);
-    });
+    mockMemberAuth();
+    mockFindManyBikeTypes.mockResolvedValue(bikeTypes);
+    mockFindFirstDocument.mockResolvedValue({ id: "waiver-1", documentType: "bike_waiver", isActive: true });
+    mockFindFirstDocumentSignature.mockResolvedValue({ id: "sig-1" });
 
-    const supabase = { from: mockFrom };
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: supabase as any,
-      error: null,
-    });
+    // Mock the .select().from().leftJoin().where().limit() chain for rental query
+    const limitMock = vi.fn().mockResolvedValue([]);
+    const whereMock = vi.fn(() => ({ limit: limitMock }));
+    const leftJoinMock2 = vi.fn(() => ({ where: whereMock }));
+    const leftJoinMock1 = vi.fn(() => ({ leftJoin: leftJoinMock2 }));
+    const fromMock = vi.fn(() => ({ leftJoin: leftJoinMock1 }));
+    mockSelectChain.mockReturnValue({ from: fromMock });
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(200);
@@ -134,28 +128,9 @@ describe("POST /api/member/bikes", () => {
   });
 
   it("returns 409 when user already has active rental", async () => {
-    let callIndex = 0;
-    mockFrom.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        // bike_types
-        return chainResult({ deposit_amount: 50 });
-      }
-      if (idx === 1) {
-        // existing rental check — found one
-        return chainResult({ id: "rental-1" });
-      }
-      return chainResult(null);
-    });
-
-    const supabase = { from: mockFrom };
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: supabase as any,
-      error: null,
-    });
+    mockMemberAuth();
+    mockFindFirstBikeType.mockResolvedValue({ depositAmount: 50 });
+    mockFindFirstBikeRental.mockResolvedValue({ id: "rental-1" });
 
     const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
     expect(res.status).toBe(409);
@@ -164,34 +139,16 @@ describe("POST /api/member/bikes", () => {
   });
 
   it("creates reservation with pending_waiver when waiver not signed", async () => {
-    let callIndex = 0;
-    mockFrom.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) return chainResult({ deposit_amount: 50 }); // bike_types
-      if (idx === 1) return chainResult(null); // no active rental
-      if (idx === 2) return chainResult({ id: "waiver-1" }); // waiver doc
-      if (idx === 3) return chainResult(null); // no signature
-      if (idx === 4) {
-        // insert rental — route calls .insert().select().single()
-        return {
-          insert: () => ({
-            select: () => ({
-              single: () => ({ data: { id: "new-rental-1", status: "pending_waiver" }, error: null }),
-            }),
-          }),
-        };
-      }
-      return chainResult(null);
-    });
+    mockMemberAuth();
+    mockFindFirstBikeType.mockResolvedValue({ depositAmount: 50 });
+    mockFindFirstBikeRental.mockResolvedValue(null);
+    mockFindFirstDocument.mockResolvedValue({ id: "waiver-1" });
+    mockFindFirstDocumentSignature.mockResolvedValue(null);
 
-    const supabase = { from: mockFrom };
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: supabase as any,
-      error: null,
-    });
+    // Mock insert().values().returning()
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-rental-1", status: "pending_waiver" }]);
+    const valuesMock = vi.fn(() => ({ returning: returningMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
     expect(res.status).toBe(201);
@@ -201,33 +158,16 @@ describe("POST /api/member/bikes", () => {
   });
 
   it("creates reservation with pending_payment when waiver is signed", async () => {
-    let callIndex = 0;
-    mockFrom.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) return chainResult({ deposit_amount: 75 }); // bike_types
-      if (idx === 1) return chainResult(null); // no active rental
-      if (idx === 2) return chainResult({ id: "waiver-1" }); // waiver doc
-      if (idx === 3) return chainResult({ id: "sig-1" }); // signed
-      if (idx === 4) {
-        return {
-          insert: () => ({
-            select: () => ({
-              single: () => ({ data: { id: "new-rental-2", status: "pending_payment" }, error: null }),
-            }),
-          }),
-        };
-      }
-      return chainResult(null);
-    });
+    mockMemberAuth();
+    mockFindFirstBikeType.mockResolvedValue({ depositAmount: 75 });
+    mockFindFirstBikeRental.mockResolvedValue(null);
+    mockFindFirstDocument.mockResolvedValue({ id: "waiver-1" });
+    mockFindFirstDocumentSignature.mockResolvedValue({ id: "sig-1" });
 
-    const supabase = { from: mockFrom };
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: supabase as any,
-      error: null,
-    });
+    // Mock insert().values().returning()
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-rental-2", status: "pending_payment" }]);
+    const valuesMock = vi.fn(() => ({ returning: returningMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
     expect(res.status).toBe(201);

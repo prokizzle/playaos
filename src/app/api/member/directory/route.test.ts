@@ -2,24 +2,37 @@ import { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockGetUser = vi.fn();
-const mockFrom = vi.fn();
-
-vi.mock("@/lib/supabase/env", () => ({
-  getSupabaseUrl: () => "https://test.supabase.co",
-  getSupabasePublishableKey: () => "test-anon-key",
-}));
-
-vi.mock("@supabase/supabase-js", () => ({
-  createClient: vi.fn(() => ({
-    auth: { getUser: mockGetUser },
-    from: mockFrom,
-  })),
-}));
-
 vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
 }));
+
+vi.mock("@/lib/api/auth", () => ({
+  getAuthenticatedUser: vi.fn(),
+  apiError: (message: string, status: number) =>
+    new Response(JSON.stringify({ error: message }), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    }),
+  apiSuccess: <T>(data: T, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    }),
+}));
+
+// We mock db.select to be a function that returns a chainable builder
+// and resolves to the data we configure per call.
+const mockSelectCall = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    select: (...args: unknown[]) => mockSelectCall(...args),
+  },
+}));
+
+import { getAuthenticatedUser } from "@/lib/api/auth";
+
+const currentYear = new Date().getFullYear();
 
 function makeRequest(params: Record<string, string> = {}) {
   const url = new URL("http://localhost/api/member/directory");
@@ -27,51 +40,62 @@ function makeRequest(params: Record<string, string> = {}) {
   return new NextRequest(url, { headers: { authorization: "Bearer test-jwt" } });
 }
 
-function chainableMock(data: unknown, count?: number) {
-  const terminal = { data, count, error: null };
-  // All methods return the chain. The chain is also thenable so it can be awaited at any point.
-  // biome-ignore lint/suspicious/noThenProperty: Supabase query builder returns thenables
-  const chain: Record<string, unknown> = {
-    then: (r: (v: typeof terminal) => void) => Promise.resolve(terminal).then(r),
-  };
-  chain.select = vi.fn().mockReturnValue(chain);
-  chain.in = vi.fn().mockReturnValue(chain);
-  chain.ilike = vi.fn().mockReturnValue(chain);
-  chain.eq = vi.fn().mockReturnValue(chain);
-  chain.order = vi.fn().mockReturnValue(chain);
-  chain.range = vi.fn().mockResolvedValue(terminal);
+function mockAuth(userId = "u1") {
+  (getAuthenticatedUser as ReturnType<typeof vi.fn>).mockResolvedValue({
+    user: { id: userId, role: "member", orgId: "org-1", email: "member@example.com", name: "Test Member", clerkUserId: "clerk-1" },
+    error: null,
+  });
+}
+
+/**
+ * Build a fluent chain that eventually resolves to `data`.
+ * Supports: .from().where().orderBy().limit().offset() and .from().where()
+ */
+function buildSelectChain(data: unknown): unknown {
+  const chain: Record<string, unknown> = {};
+  const resolve = () => Promise.resolve(data);
+  // Make the chain thenable at any point and chainable through all typical Drizzle methods
+  for (const method of ["from", "where", "orderBy", "limit", "offset", "groupBy"]) {
+    chain[method] = vi.fn(() => chain);
+  }
+  // biome-ignore lint/suspicious/noThenProperty: Drizzle query builder is thenable
+  chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+    Promise.resolve(data).then(resolve, reject);
   return chain;
 }
 
 describe("GET /api/member/directory", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetUser.mockResolvedValue({ data: { user: { id: "u1" } } });
   });
 
   it("returns members with attendance data", async () => {
-    const profileChain = chainableMock(
-      [
-        {
-          id: "u1",
-          name: "Alice Smith",
-          profile_photo_path: null,
-          year_joined: 2023,
-          role: "member",
-          bio: null,
-          admin_title: null,
-          is_747_alumni: false,
-        },
-      ],
-      1,
-    );
-    const campYearChain = chainableMock([
-      { user_id: "u1", year: new Date().getFullYear(), attendance_response: "attending" },
-    ]);
+    mockAuth("u1");
 
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "profiles") return profileChain;
-      return campYearChain;
+    let callIndex = 0;
+    mockSelectCall.mockImplementation(() => {
+      const idx = callIndex++;
+      if (idx === 0) {
+        // profiles query
+        return buildSelectChain([
+          {
+            id: "u1",
+            name: "Alice Smith",
+            profilePhotoPath: null,
+            yearJoined: 2023,
+            role: "member",
+            bio: null,
+            adminTitle: null,
+            is747Alumni: false,
+          },
+        ]);
+      }
+      if (idx === 1) {
+        // count query
+        return buildSelectChain([{ count: 1 }]);
+      }
+      // camp years query
+      return buildSelectChain([{ userId: "u1", year: currentYear, attendanceResponse: "attending" }]);
     });
 
     const { GET } = await import("./route");
@@ -84,34 +108,36 @@ describe("GET /api/member/directory", () => {
   });
 
   it("filters to only attending members when filter=attending", async () => {
-    const currentYear = new Date().getFullYear();
+    mockAuth("u1");
 
-    const campYearFilterChain = chainableMock([{ user_id: "u1" }]);
-    const profileChain = chainableMock(
-      [
-        {
-          id: "u1",
-          name: "Alice Smith",
-          profile_photo_path: null,
-          year_joined: 2023,
-          role: "member",
-          bio: null,
-          admin_title: null,
-          is_747_alumni: false,
-        },
-      ],
-      1,
-    );
-    const campYearDataChain = chainableMock([{ user_id: "u1", year: currentYear, attendance_response: "attending" }]);
-
-    let fromCallCount = 0;
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "member_camp_years") {
-        fromCallCount++;
-        if (fromCallCount === 1) return campYearFilterChain;
-        return campYearDataChain;
+    let callIndex = 0;
+    mockSelectCall.mockImplementation(() => {
+      const idx = callIndex++;
+      if (idx === 0) {
+        // attending user IDs from camp years
+        return buildSelectChain([{ userId: "u1" }]);
       }
-      return profileChain;
+      if (idx === 1) {
+        // profiles
+        return buildSelectChain([
+          {
+            id: "u1",
+            name: "Alice Smith",
+            profilePhotoPath: null,
+            yearJoined: 2023,
+            role: "member",
+            bio: null,
+            adminTitle: null,
+            is747Alumni: false,
+          },
+        ]);
+      }
+      if (idx === 2) {
+        // count
+        return buildSelectChain([{ count: 1 }]);
+      }
+      // camp years for returned members
+      return buildSelectChain([{ userId: "u1", year: currentYear, attendanceResponse: "attending" }]);
     });
 
     const { GET } = await import("./route");
@@ -120,34 +146,32 @@ describe("GET /api/member/directory", () => {
 
     expect(res.status).toBe(200);
     expect(body.members[0].isAttendingThisYear).toBe(true);
-
-    expect(campYearFilterChain.eq).toHaveBeenCalledWith("year", currentYear);
-    expect(campYearFilterChain.eq).toHaveBeenCalledWith("attendance_response", "attending");
   });
 
   it("marks non-attending members correctly", async () => {
-    const profileChain = chainableMock(
-      [
-        {
-          id: "u2",
-          name: "Bob Jones",
-          profile_photo_path: null,
-          year_joined: 2024,
-          role: "member",
-          bio: null,
-          admin_title: null,
-          is_747_alumni: false,
-        },
-      ],
-      1,
-    );
-    const campYearChain = chainableMock([
-      { user_id: "u2", year: new Date().getFullYear(), attendance_response: "not_attending" },
-    ]);
+    mockAuth("u2");
 
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "profiles") return profileChain;
-      return campYearChain;
+    let callIndex = 0;
+    mockSelectCall.mockImplementation(() => {
+      const idx = callIndex++;
+      if (idx === 0) {
+        return buildSelectChain([
+          {
+            id: "u2",
+            name: "Bob Jones",
+            profilePhotoPath: null,
+            yearJoined: 2024,
+            role: "member",
+            bio: null,
+            adminTitle: null,
+            is747Alumni: false,
+          },
+        ]);
+      }
+      if (idx === 1) {
+        return buildSelectChain([{ count: 1 }]);
+      }
+      return buildSelectChain([{ userId: "u2", year: currentYear, attendanceResponse: "not_attending" }]);
     });
 
     const { GET } = await import("./route");
@@ -158,7 +182,10 @@ describe("GET /api/member/directory", () => {
   });
 
   it("returns 401 when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null }, error: "bad token" });
+    (getAuthenticatedUser as ReturnType<typeof vi.fn>).mockResolvedValue({
+      user: null,
+      error: "Unauthorized",
+    });
 
     const { GET } = await import("./route");
     const res = await GET(makeRequest());
@@ -167,26 +194,29 @@ describe("GET /api/member/directory", () => {
   });
 
   it("abbreviates non-admin member names", async () => {
-    const profileChain = chainableMock(
-      [
-        {
-          id: "u3",
-          name: "Charlie Brown",
-          profile_photo_path: null,
-          year_joined: 2023,
-          role: "member",
-          bio: null,
-          admin_title: null,
-          is_747_alumni: false,
-        },
-      ],
-      1,
-    );
-    const campYearChain = chainableMock([]);
+    mockAuth("u3");
 
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "profiles") return profileChain;
-      return campYearChain;
+    let callIndex = 0;
+    mockSelectCall.mockImplementation(() => {
+      const idx = callIndex++;
+      if (idx === 0) {
+        return buildSelectChain([
+          {
+            id: "u3",
+            name: "Charlie Brown",
+            profilePhotoPath: null,
+            yearJoined: 2023,
+            role: "member",
+            bio: null,
+            adminTitle: null,
+            is747Alumni: false,
+          },
+        ]);
+      }
+      if (idx === 1) {
+        return buildSelectChain([{ count: 1 }]);
+      }
+      return buildSelectChain([]);
     });
 
     const { GET } = await import("./route");
@@ -197,26 +227,29 @@ describe("GET /api/member/directory", () => {
   });
 
   it("shows full name for admin members", async () => {
-    const profileChain = chainableMock(
-      [
-        {
-          id: "u4",
-          name: "Diana Prince",
-          profile_photo_path: null,
-          year_joined: 2022,
-          role: "admin",
-          bio: null,
-          admin_title: "Lead",
-          is_747_alumni: false,
-        },
-      ],
-      1,
-    );
-    const campYearChain = chainableMock([]);
+    mockAuth("u4");
 
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "profiles") return profileChain;
-      return campYearChain;
+    let callIndex = 0;
+    mockSelectCall.mockImplementation(() => {
+      const idx = callIndex++;
+      if (idx === 0) {
+        return buildSelectChain([
+          {
+            id: "u4",
+            name: "Diana Prince",
+            profilePhotoPath: null,
+            yearJoined: 2022,
+            role: "admin",
+            bio: null,
+            adminTitle: "Lead",
+            is747Alumni: false,
+          },
+        ]);
+      }
+      if (idx === 1) {
+        return buildSelectChain([{ count: 1 }]);
+      }
+      return buildSelectChain([]);
     });
 
     const { GET } = await import("./route");

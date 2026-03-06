@@ -6,8 +6,6 @@ vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
 
 // --- Mocks ---
 
-const mockServiceFrom = vi.fn();
-
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -26,13 +24,21 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom }),
-}));
-
 vi.mock("@/lib/documenso/actions", () => ({
   getTemplateRecipientId: vi.fn(),
   createSigningRequest: vi.fn(),
+}));
+
+const mockFindFirstDocument = vi.fn();
+const mockFindFirstProfile = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      documents: { findFirst: (...args: unknown[]) => mockFindFirstDocument(...args) },
+      profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
+    },
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -52,6 +58,14 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
 
 const DOC_ID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
 
+function mockMemberAuth() {
+  vi.mocked(getAuthenticatedUser).mockResolvedValue({
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    user: { id: "user-1", role: "member", orgId: "org-1", email: "member@example.com", name: "Test Member", clerkUserId: "clerk-1" } as any,
+    error: null,
+  });
+}
+
 describe("POST /api/member/documents/signing-url", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -68,70 +82,34 @@ describe("POST /api/member/documents/signing-url", () => {
   });
 
   it("returns 400 if documentId is missing", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    mockMemberAuth();
 
     const res = await POST(makeRequest({}));
     expect(res.status).toBe(400);
   });
 
   it("returns 400 if documentId is not a UUID", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    mockMemberAuth();
 
     const res = await POST(makeRequest({ documentId: "not-a-uuid" }));
     expect(res.status).toBe(400);
   });
 
   it("returns 404 if document not found", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
-
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: null, error: null }),
-        }),
-      }),
-    });
+    mockMemberAuth();
+    mockFindFirstDocument.mockResolvedValue(null);
 
     const res = await POST(makeRequest({ documentId: DOC_ID }));
     expect(res.status).toBe(404);
   });
 
   it("returns 400 if document has no Documenso template", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
-
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({
-            data: { id: DOC_ID, name: "Waiver", documenso_template_id: null, is_active: true },
-            error: null,
-          }),
-        }),
-      }),
+    mockMemberAuth();
+    mockFindFirstDocument.mockResolvedValue({
+      id: DOC_ID,
+      name: "Waiver",
+      documensoTemplateId: null,
+      isActive: true,
     });
 
     const res = await POST(makeRequest({ documentId: DOC_ID }));
@@ -141,35 +119,17 @@ describe("POST /api/member/documents/signing-url", () => {
   });
 
   it("returns signingUrl on success", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
+    mockMemberAuth();
+    mockFindFirstDocument.mockResolvedValue({
+      id: DOC_ID,
+      name: "Waiver",
+      documensoTemplateId: "tmpl-1",
+      isActive: true,
     });
-
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => ({
-      select: () => ({
-        eq: () => ({
-          single: () => {
-            callCount++;
-            if (callCount === 1) {
-              return {
-                data: { id: DOC_ID, name: "Waiver", documenso_template_id: "tmpl-1", is_active: true },
-                error: null,
-              };
-            }
-            // Second call: profile lookup
-            return {
-              data: { email: "member@waffles.local", name: "Test Member" },
-              error: null,
-            };
-          },
-        }),
-      }),
-    }));
+    mockFindFirstProfile.mockResolvedValue({
+      email: "member@waffles.local",
+      name: "Test Member",
+    });
 
     vi.mocked(getTemplateRecipientId).mockResolvedValue(42);
     vi.mocked(createSigningRequest).mockResolvedValue({
@@ -189,34 +149,17 @@ describe("POST /api/member/documents/signing-url", () => {
   });
 
   it("returns 500 with error message when Documenso fails", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
+    mockMemberAuth();
+    mockFindFirstDocument.mockResolvedValue({
+      id: DOC_ID,
+      name: "Waiver",
+      documensoTemplateId: "tmpl-1",
+      isActive: true,
     });
-
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => ({
-      select: () => ({
-        eq: () => ({
-          single: () => {
-            callCount++;
-            if (callCount === 1) {
-              return {
-                data: { id: DOC_ID, name: "Waiver", documenso_template_id: "tmpl-1", is_active: true },
-                error: null,
-              };
-            }
-            return {
-              data: { email: "member@waffles.local", name: "Test Member" },
-              error: null,
-            };
-          },
-        }),
-      }),
-    }));
+    mockFindFirstProfile.mockResolvedValue({
+      email: "member@waffles.local",
+      name: "Test Member",
+    });
 
     vi.mocked(getTemplateRecipientId).mockRejectedValue(new Error("Template has no recipients configured"));
 

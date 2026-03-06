@@ -17,8 +17,11 @@ vi.mock("@/lib/email/resend-client", () => ({
   enqueueResend: <T>(fn: () => Promise<T>) => fn(),
 }));
 
-const mockValues = vi.fn().mockReturnValue(Promise.resolve());
-const mockInsert = vi.fn().mockReturnValue({ values: mockValues });
+const { mockInsert, mockValues } = vi.hoisted(() => {
+  const mockValues = vi.fn().mockReturnValue(Promise.resolve());
+  const mockInsert = vi.fn().mockReturnValue({ values: mockValues });
+  return { mockInsert, mockValues };
+});
 vi.mock("@/lib/drizzle", () => ({
   db: {
     insert: mockInsert,
@@ -26,6 +29,10 @@ vi.mock("@/lib/drizzle", () => ({
 }));
 vi.mock("@/lib/drizzle/schema/schema", () => ({
   emailLogs: Symbol("emailLogs"),
+}));
+
+vi.mock("@/lib/auth/clerk", () => ({
+  getDefaultOrgId: vi.fn().mockResolvedValue("default-org-id"),
 }));
 
 const mockLogError = vi.fn();
@@ -38,7 +45,8 @@ vi.mock("@/lib/errors/logger", () => ({
 describe("sendEmail", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsert.mockResolvedValue({ error: null });
+    mockValues.mockReturnValue(Promise.resolve());
+    mockInsert.mockReturnValue({ values: mockValues });
   });
 
   it("sends email and logs to email_logs on success", async () => {
@@ -134,7 +142,8 @@ describe("sendEmail", () => {
 describe("sendBulkEmails", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsert.mockResolvedValue({ error: null });
+    mockValues.mockReturnValue(Promise.resolve());
+    mockInsert.mockReturnValue({ values: mockValues });
   });
 
   it("returns succeeded and failed counts", async () => {

@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockServiceFrom = vi.fn();
+// --- Mocks ---
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -14,8 +14,20 @@ vi.mock("@/lib/api/auth", () => ({
 
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom }),
+const mockFindFirstShelter = vi.fn();
+const mockFindFirstAssignment = vi.fn();
+const mockSelectChain = vi.fn();
+const mockInsertChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      shelters: { findFirst: (...args: unknown[]) => mockFindFirstShelter(...args) },
+      shelterAssignments: { findFirst: (...args: unknown[]) => mockFindFirstAssignment(...args) },
+    },
+    select: (...args: unknown[]) => mockSelectChain(...args),
+    insert: (...args: unknown[]) => mockInsertChain(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -32,11 +44,24 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
 function mockAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: {} as any,
+    user: { id: "user-1", role: "member", orgId: "org-1", email: "member@example.com", name: "Test Member", clerkUserId: "clerk-1" } as any,
     error: null,
   });
+}
+
+/**
+ * Builds a thenable fluent Drizzle select chain resolving to `data`.
+ */
+function buildSelectChain(data: unknown) {
+  const handler: ProxyHandler<object> = {
+    get(_target, prop) {
+      if (prop === "then") {
+        return (resolve: (v: unknown) => void) => resolve(data);
+      }
+      return () => new Proxy({}, handler);
+    },
+  };
+  return new Proxy({}, handler);
 }
 
 describe("POST /api/member/shelter/join", () => {
@@ -56,94 +81,49 @@ describe("POST /api/member/shelter/join", () => {
 
   it("returns 404 if shelter not found", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: null, error: null }),
-        }),
-      }),
-    });
+    mockFindFirstShelter.mockResolvedValue(null);
+
     const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(404);
   });
 
   it("returns 409 if shelter is at capacity", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({
-            data: { id: "shelter-1", max_occupants: 2, shelter_assignments: [{ count: 2 }] },
-            error: null,
-          }),
-        }),
-      }),
-    });
+    mockFindFirstShelter.mockResolvedValue({ id: "shelter-1", maxOccupants: 2 });
+
+    // 2 existing occupants = at capacity
+    mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }, { id: "a2" }]));
+
     const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(409);
   });
 
   it("returns 409 if already assigned", async () => {
     mockAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({
-                data: { id: "shelter-1", max_occupants: 4, shelter_assignments: [{ count: 1 }] },
-                error: null,
-              }),
-            }),
-          }),
-        };
-      }
-      return {
-        select: () => ({
-          eq: () => ({
-            eq: () => ({
-              single: () => ({ data: { id: "existing" }, error: null }),
-            }),
-          }),
-        }),
-      };
-    });
+    mockFindFirstShelter.mockResolvedValue({ id: "shelter-1", maxOccupants: 4 });
+
+    // 1 existing occupant (not at capacity)
+    mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }]));
+
+    // Already has an assignment
+    mockFindFirstAssignment.mockResolvedValue({ id: "existing-assignment" });
+
     const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(409);
   });
 
   it("joins shelter successfully", async () => {
     mockAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({
-                data: { id: "shelter-1", max_occupants: 4, shelter_assignments: [{ count: 1 }] },
-                error: null,
-              }),
-            }),
-          }),
-        };
-      }
-      if (callCount === 2) {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                single: () => ({ data: null, error: null }),
-              }),
-            }),
-          }),
-        };
-      }
-      return { insert: () => ({ error: null }) };
-    });
+    mockFindFirstShelter.mockResolvedValue({ id: "shelter-1", maxOccupants: 4 });
+
+    // 1 existing occupant (not at capacity)
+    mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }]));
+
+    // No existing assignment
+    mockFindFirstAssignment.mockResolvedValue(null);
+
+    const valuesMock = vi.fn().mockResolvedValue(undefined);
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(201);

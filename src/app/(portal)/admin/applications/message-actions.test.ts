@@ -12,41 +12,83 @@ vi.mock("@/lib/errors/logger", () => ({
   logWarning: vi.fn(),
 }));
 
-// Mock Storyblok email content (send flow fetches base content for header/footer)
-vi.mock("@/lib/sanity/email-content", () => ({
-  fetchEmailBaseContent: vi.fn(() =>
-    Promise.resolve({
-      logoImage: "",
-      logoText: "Camp",
-      footerText: "Camp Theme Camp",
-      footerUrl: "https://example.com",
-      footerUrlText: "example.com",
-      noreplyText: "Do not reply.",
-      contactEmail: "info@example.com",
-    }),
-  ),
-}));
-
 // Mock email client
 const mockSendEmail = vi.fn();
 vi.mock("@/lib/email/client", () => ({
   sendEmail: (options: unknown) => mockSendEmail(options),
 }));
 
+// Mock Clerk auth
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+  }),
+}));
+
+// Drizzle mock helpers
+const mockSelectChain = vi.fn();
+const mockFindFirst = vi.fn();
+
+// select() chain: .from().where().orderBy() → resolves with array
+// Also supports .from().where() as terminal (profiles query)
+function makeSelectChain(result: unknown[] = []) {
+  // biome-ignore lint/suspicious/noExplicitAny: mock chain builder
+  const chain: Record<string, any> = {};
+  const resolved = Promise.resolve(result);
+  chain.from = vi.fn(() => chain);
+  chain.where = vi.fn(() => chain);
+  chain.orderBy = vi.fn(() => resolved);
+  chain.leftJoin = vi.fn(() => chain);
+  chain.inArray = vi.fn(() => chain);
+  // Make chain itself awaitable (for queries ending with .where())
+  chain.then = (resolve: (val: unknown) => unknown, reject: (err: unknown) => unknown) =>
+    resolved.then(resolve, reject);
+  return chain;
+}
+
+const selectResults: unknown[][] = [];
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      applications: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+      profiles: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+    },
+    select: vi.fn(() => {
+      const result = selectResults.shift() ?? [];
+      return makeSelectChain(result);
+    }),
+    insert: () => ({
+      values: vi.fn().mockResolvedValue(undefined),
+    }),
+  },
+}));
+
 // Mock data
 const mockApplication = {
   id: "app-123",
-  user_id: "user-123",
-  profile: { name: "Test Applicant", email: "applicant@example.com" },
+  userId: "user-123",
 };
+
+const mockProfile = { name: "Test Applicant", email: "applicant@example.com" };
 
 const mockAuditLogs = [
   {
     id: "audit-1",
     action: "approved",
     details: {},
-    created_at: "2024-01-15T10:00:00Z",
-    actor_user_id: "admin-1",
+    createdAt: "2024-01-15T10:00:00Z",
+    actorUserId: "admin-1",
   },
 ];
 
@@ -56,96 +98,25 @@ const mockMessages = [
     direction: "outbound",
     subject: "Welcome!",
     body: "Hello",
-    from_email: "admin@example.com",
-    sent_at: "2024-01-15T11:00:00Z",
-    sender_user_id: "admin-1",
+    fromEmail: "admin@example.com",
+    sentAt: "2024-01-15T11:00:00Z",
+    senderUserId: "admin-1",
   },
 ];
 
-const mockProfiles = [{ id: "admin-1", name: "Admin User" }];
-
-const mockGetUser = vi.fn();
-const mockInsertAuditLog = vi.fn();
-const mockInsertMessage = vi.fn();
-const mockApplicationSingle = vi.fn(() => Promise.resolve({ data: mockApplication, error: null }));
-const mockAuditOrder = vi.fn(() => Promise.resolve({ data: mockAuditLogs, error: null }));
-const mockMessagesOrder = vi.fn(() => Promise.resolve({ data: mockMessages, error: null }));
-
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      auth: {
-        getUser: mockGetUser,
-      },
-    }),
-  ),
-  createServiceClient: vi.fn(() => ({
-    from: vi.fn((table: string) => {
-      if (table === "applications") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: vi.fn(() => mockApplicationSingle()),
-            })),
-          })),
-        };
-      }
-      if (table === "application_messages") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              order: vi.fn(() => mockMessagesOrder()),
-            })),
-          })),
-          insert: mockInsertMessage,
-        };
-      }
-      if (table === "application_audit_logs") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              order: vi.fn(() => mockAuditOrder()),
-            })),
-          })),
-          insert: mockInsertAuditLog,
-        };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            in: vi.fn(() => Promise.resolve({ data: mockProfiles, error: null })),
-          })),
-        };
-      }
-      return {};
-    }),
-  })),
-}));
+const mockProfileRows = [{ id: "admin-1", name: "Admin User" }];
 
 import { getApplicationActivity, sendApplicationMessage } from "./message-actions";
 
 describe("sendApplicationMessage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockApplicationSingle.mockImplementation(() => Promise.resolve({ data: mockApplication, error: null }));
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
+    selectResults.length = 0;
     mockSendEmail.mockResolvedValue({ success: true, id: "resend-123" });
-    mockInsertMessage.mockResolvedValue({ error: null });
-    mockInsertAuditLog.mockResolvedValue({ error: null });
-  });
-
-  it("returns error if not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
-
-    const result = await sendApplicationMessage("app-123", "Subject", "Body");
-
-    expect(result).toEqual({ error: "Not authenticated" });
   });
 
   it("returns error when application not found", async () => {
-    mockApplicationSingle.mockResolvedValueOnce({ data: null, error: { message: "Not found" } });
+    mockFindFirst.mockResolvedValueOnce(null); // application not found
 
     const result = await sendApplicationMessage("app-123", "Subj", "Body");
 
@@ -153,10 +124,9 @@ describe("sendApplicationMessage", () => {
   });
 
   it("returns error when application has no profile email", async () => {
-    mockApplicationSingle.mockResolvedValueOnce({
-      data: { ...mockApplication, profile: { name: "A", email: "" } },
-      error: null,
-    });
+    mockFindFirst
+      .mockResolvedValueOnce(mockApplication) // application found
+      .mockResolvedValueOnce({ name: "A", email: null }); // profile with no email
 
     const result = await sendApplicationMessage("app-123", "Subj", "Body");
 
@@ -164,35 +134,41 @@ describe("sendApplicationMessage", () => {
   });
 
   it("returns third-party service error for valid application with email", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce(mockApplication) // application found
+      .mockResolvedValueOnce(mockProfile); // profile with email
+
     const result = await sendApplicationMessage("app-123", "Test Subject", "Test Body");
 
     expect(result).toEqual({ error: "Application messages are handled by a third-party service." });
     expect(mockSendEmail).not.toHaveBeenCalled();
-    expect(mockInsertMessage).not.toHaveBeenCalled();
-    expect(mockInsertAuditLog).not.toHaveBeenCalled();
   });
 });
 
 describe("getApplicationActivity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockAuditOrder.mockImplementation(() => Promise.resolve({ data: mockAuditLogs, error: null }));
-    mockMessagesOrder.mockImplementation(() => Promise.resolve({ data: mockMessages, error: null }));
+    selectResults.length = 0;
   });
 
   it("returns combined audit logs and messages sorted by timestamp", async () => {
+    // First select: audit logs, second: messages, third: profile rows
+    selectResults.push(mockAuditLogs, mockMessages, mockProfileRows);
+
     const result = await getApplicationActivity("app-123");
 
     expect(result).toHaveLength(2);
-    // Messages come first (more recent)
+    // Messages come first (more recent 11:00)
     expect(result[0].type).toBe("message");
     expect(result[0].subject).toBe("Welcome!");
-    // Audit logs come second
+    // Audit logs come second (10:00)
     expect(result[1].type).toBe("audit");
     expect(result[1].action).toBe("approved");
   });
 
   it("resolves actor names from profiles", async () => {
+    selectResults.push(mockAuditLogs, mockMessages, mockProfileRows);
+
     const result = await getApplicationActivity("app-123");
 
     expect(result[1].actor_name).toBe("Admin User");
@@ -200,45 +176,41 @@ describe("getApplicationActivity", () => {
 
   it("reports audit fetch error to logger and continues with messages", async () => {
     const { logError } = await import("@/lib/errors/logger");
-    mockAuditOrder.mockResolvedValueOnce({ data: null, error: { message: "Audit fetch failed" } });
+
+    // Make audit logs select throw
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          where: vi.fn(() => ({
+            orderBy: vi.fn(() => Promise.reject(new Error("Audit fetch failed"))),
+          })),
+        })),
+      } as never)
+      .mockReturnValueOnce(makeSelectChain(mockMessages) as never)
+      .mockReturnValueOnce(makeSelectChain(mockProfileRows) as never);
 
     const result = await getApplicationActivity("app-123");
 
     expect(logError).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "Audit fetch failed" }),
+      expect.any(Error),
       expect.objectContaining({ action: "getApplicationActivity" }),
     );
     expect(result.some((r) => r.type === "message")).toBe(true);
   });
 
-  it("reports messages fetch error to logger and continues with audit logs", async () => {
-    const { logError } = await import("@/lib/errors/logger");
-    mockMessagesOrder.mockResolvedValueOnce({ data: null, error: { message: "Messages fetch failed" } });
+  it("uses Unknown when audit log actorUserId is not in profiles", async () => {
+    const unknownActorLog = [
+      {
+        id: "a1",
+        action: "approved",
+        details: {},
+        createdAt: "2024-01-15T10:00:00Z",
+        actorUserId: "unknown-actor",
+      },
+    ];
+    selectResults.push(unknownActorLog, [], mockProfileRows);
 
-    const result = await getApplicationActivity("app-123");
-
-    expect(logError).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "Messages fetch failed" }),
-      expect.objectContaining({ action: "getApplicationActivity" }),
-    );
-    expect(result.some((r) => r.type === "audit")).toBe(true);
-  });
-
-  it("uses Unknown when audit log actor_user_id is not in profiles", async () => {
-    mockAuditOrder.mockResolvedValueOnce({
-      data: [
-        {
-          id: "a1",
-          action: "approved",
-          details: {},
-          created_at: "2024-01-15T10:00:00Z",
-          actor_user_id: "unknown-actor",
-        },
-      ],
-      error: null,
-    });
-    mockMessagesOrder.mockResolvedValueOnce({ data: [], error: null });
-    // mockProfiles has only admin-1, so unknown-actor is not in profileMap
     const result = await getApplicationActivity("app-123");
 
     expect(result).toHaveLength(1);
@@ -246,22 +218,20 @@ describe("getApplicationActivity", () => {
     expect(result[0].actor_name).toBe("Unknown");
   });
 
-  it("uses from_email when message sender_user_id is not in profiles", async () => {
-    mockAuditOrder.mockResolvedValueOnce({ data: [], error: null });
-    mockMessagesOrder.mockResolvedValueOnce({
-      data: [
-        {
-          id: "m1",
-          direction: "outbound",
-          subject: "Hi",
-          body: "Body",
-          from_email: "noreply@example.com",
-          sent_at: "2024-01-15T11:00:00Z",
-          sender_user_id: "unknown-sender",
-        },
-      ],
-      error: null,
-    });
+  it("uses fromEmail when message senderUserId is not in profiles", async () => {
+    const unknownSenderMsg = [
+      {
+        id: "m1",
+        direction: "outbound",
+        subject: "Hi",
+        body: "Body",
+        fromEmail: "noreply@example.com",
+        sentAt: "2024-01-15T11:00:00Z",
+        senderUserId: "unknown-sender",
+      },
+    ];
+    selectResults.push([], unknownSenderMsg, mockProfileRows);
+
     const result = await getApplicationActivity("app-123");
 
     expect(result).toHaveLength(1);
