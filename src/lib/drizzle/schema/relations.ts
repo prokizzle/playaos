@@ -1584,8 +1584,10 @@ export const orgAbilitiesRelations = relations(orgAbilities, ({ one }) => ({
 
 export const orgContentRelations = relations(orgContent, ({ one }) => ({
   organization: one(organizations, { fields: [orgContent.orgId], references: [organizations.id] }),
+  updatedByProfile: one(profiles, { fields: [orgContent.updatedBy], references: [profiles.id] }),
 }));
 
 export const emailTemplatesRelations = relations(emailTemplates, ({ one }) => ({
   organization: one(organizations, { fields: [emailTemplates.orgId], references: [organizations.id] }),
+  updatedByProfile: one(profiles, { fields: [emailTemplates.updatedBy], references: [profiles.id] }),
 }));
