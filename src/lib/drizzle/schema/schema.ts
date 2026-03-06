@@ -137,10 +137,17 @@ export const organizations = pgTable(
     settings: jsonb().default({}),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
+    preset: text(),
+    customDomain: text("custom_domain"),
+    features: jsonb("features").default({}),
+    plan: text().default("free"),
+    planExpiresAt: timestamp("plan_expires_at", { withTimezone: true, mode: "string" }),
+    ownerClerkUserId: text("owner_clerk_user_id"),
   },
   (table) => [
     uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId),
     uniqueIndex("organizations_slug_key").using("btree", table.slug),
+    uniqueIndex("organizations_custom_domain_key").on(table.customDomain),
   ],
 );
 
@@ -4386,4 +4393,57 @@ export const userShiftEligibility = pgView("user_shift_eligibility", {
   orgId: uuid("org_id"),
 }).as(
   sql`SELECT p.id AS user_id, s.id AS shift_id, s.shift_date, CASE WHEN cy.arrival_date IS NULL OR cy.departure_date IS NULL THEN false WHEN s.shift_date >= cy.arrival_date AND s.shift_date <= cy.departure_date THEN true ELSE false END AS is_eligible, CASE WHEN cy.is_build_week = true AND s.shift_date < '2026-08-25'::date THEN true ELSE false END AS is_build_week_shift FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) CROSS JOIN shifts s WHERE p.status = 'active'::text`,
+);
+
+// New table: org_abilities
+export const orgAbilities = pgTable(
+  "org_abilities",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    role: text().notNull(),
+    action: text().notNull(),
+    subject: text().notNull(),
+    conditions: jsonb(),
+    inverted: boolean().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
+  },
+  (table) => [
+    index("idx_org_abilities_org_role").on(table.orgId, table.role),
+  ],
+);
+
+// New table: org_content
+export const orgContent = pgTable(
+  "org_content",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    key: text().notNull(),
+    valueText: text("value_text"),
+    valueRich: jsonb("value_rich"),
+    updatedBy: uuid("updated_by").references(() => profiles.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("org_content_org_id_key_key").on(table.orgId, table.key),
+  ],
+);
+
+// New table: email_templates
+export const emailTemplates = pgTable(
+  "email_templates",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    templateKey: text("template_key").notNull(),
+    subject: text().notNull(),
+    bodyRich: jsonb("body_rich").notNull(),
+    isActive: boolean("is_active").default(true),
+    updatedBy: uuid("updated_by").references(() => profiles.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("email_templates_org_template_key").on(table.orgId, table.templateKey),
+  ],
 );
