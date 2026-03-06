@@ -12,6 +12,10 @@ vi.mock("@sentry/nextjs", () => ({
   captureMessage: vi.fn(),
 }));
 
+vi.mock("@/lib/auth/clerk", () => ({
+  getDefaultOrgId: vi.fn().mockResolvedValue("default-org-id"),
+}));
+
 // Mock email
 vi.mock("@/lib/email/client", () => ({
   sendEmail: vi.fn().mockResolvedValue(undefined),
@@ -182,7 +186,7 @@ vi.mock("@/lib/drizzle", () => {
     select: vi.fn(() => createSelectChain()),
     insert: vi.fn((tableRef: unknown) => createInsertChain(tableRef)),
     update: vi.fn((tableRef: unknown) => createUpdateChain(tableRef)),
-    execute: vi.fn(async () => drizzleExecuteQueue.shift() ?? []),
+    execute: vi.fn(async () => ({ rows: drizzleExecuteQueue.shift() ?? [] })),
   };
   return { db: mockDb };
 });

@@ -5,10 +5,14 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
-// Mock Sentry
-vi.mock("@sentry/nextjs", () => ({
-  captureException: vi.fn(),
-  captureMessage: vi.fn(),
+// Mock analytics
+vi.mock("@/lib/analytics", () => ({
+  EVENTS: {
+    SIGNING_REQUEST_CREATED: "Signing Request Created",
+    DOCUMENT_SIGNED: "Document Signed",
+  },
+  track: vi.fn(),
+  identifyFromDb: vi.fn(),
 }));
 
 // Mock cache invalidation
@@ -37,27 +41,49 @@ vi.mock("next/headers", () => ({
   ),
 }));
 
-// Supabase mock
-const mockGetUser = vi.fn();
-const mockAuthFrom = vi.fn();
-const mockServiceFrom = vi.fn();
-const mockStorageCreateSignedUrl = vi.fn();
+// Mock Clerk auth
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "user-123",
+    userId: "user-123",
+    clerkUserId: "clerk-user-123",
+    clerkOrgId: "clerk-org-1",
+    role: "member",
+    email: "user@test.com",
+  }),
+}));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      auth: { getUser: mockGetUser },
-      from: mockAuthFrom,
-      storage: {
-        from: vi.fn(() => ({
-          createSignedUrl: mockStorageCreateSignedUrl,
-        })),
+// Mock R2 storage
+const mockGetPresignedDownloadUrl = vi.fn();
+vi.mock("@/lib/storage/client", () => ({
+  getPresignedDownloadUrl: (...args: unknown[]) => mockGetPresignedDownloadUrl(...args),
+}));
+
+// Drizzle mock helpers
+const mockFindFirst = vi.fn();
+const mockInsertValues = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      documents: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+      profiles: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+      documentSignatures: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+    },
+    insert: () => ({
+      values: (...args: unknown[]) => {
+        mockInsertValues(...args);
+        return Promise.resolve();
       },
     }),
-  ),
-  createServiceClient: vi.fn(() => ({
-    from: mockServiceFrom,
-  })),
+  },
 }));
 
 import { invalidate } from "@/lib/cache";
@@ -73,34 +99,9 @@ describe("signDocument", () => {
   });
 
   it("signs document successfully", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-    });
     // No existing signature
-    const mockExistingSingle = vi.fn().mockResolvedValue({
-      data: null,
-      error: { code: "PGRST116" },
-    });
-    // Insert signature
-    const mockInsert = vi.fn().mockResolvedValue({
-      error: null,
-    });
-
-    mockAuthFrom.mockImplementation((table: string) => {
-      if (table === "document_signatures") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: mockExistingSingle,
-              })),
-            })),
-          })),
-          insert: mockInsert,
-        };
-      }
-      return {};
-    });
+    mockFindFirst.mockResolvedValueOnce(null);
+    mockInsertValues.mockResolvedValue(undefined);
 
     mockHeadersGet.mockImplementation((name: string) => {
       if (name === "x-forwarded-for") return "192.168.1.1";
@@ -111,31 +112,18 @@ describe("signDocument", () => {
 
     expect(result).toEqual({ success: true });
     expect(invalidate.memberDocuments).toHaveBeenCalled();
-    expect(mockInsert).toHaveBeenCalledWith({
-      document_id: "doc-1",
-      user_id: "user-123",
-      ip_address: "192.168.1.1",
-    });
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documentId: "doc-1",
+        userId: "user-123",
+        ipAddress: "192.168.1.1",
+      }),
+    );
   });
 
   it("returns error when already signed", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-    });
-    const mockExistingSingle = vi.fn().mockResolvedValue({
-      data: { id: "sig-1" },
-      error: null,
-    });
-
-    mockAuthFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockExistingSingle,
-          })),
-        })),
-      })),
-    });
+    // Existing signature found
+    mockFindFirst.mockResolvedValueOnce({ id: "sig-1" });
 
     const result = await signDocument("doc-1");
 
@@ -143,37 +131,10 @@ describe("signDocument", () => {
     expect(invalidate.memberDocuments).not.toHaveBeenCalled();
   });
 
-  it("returns error when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: null },
-    });
-
-    const result = await signDocument("doc-1");
-
-    expect(result).toEqual({ error: "Not authenticated" });
-  });
-
   it("returns error when insert fails", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-    });
-    const mockExistingSingle = vi.fn().mockResolvedValue({
-      data: null,
-      error: { code: "PGRST116" },
-    });
-    const mockInsert = vi.fn().mockResolvedValue({
-      error: { message: "Insert failed" },
-    });
-
-    mockAuthFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockExistingSingle,
-          })),
-        })),
-      })),
-      insert: mockInsert,
+    mockFindFirst.mockResolvedValueOnce(null);
+    mockInsertValues.mockImplementationOnce(() => {
+      throw new Error("Insert failed");
     });
 
     mockHeadersGet.mockReturnValue(null);
@@ -185,27 +146,8 @@ describe("signDocument", () => {
   });
 
   it("extracts first IP from x-forwarded-for header with multiple values", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-    });
-    const mockExistingSingle = vi.fn().mockResolvedValue({
-      data: null,
-      error: { code: "PGRST116" },
-    });
-    const mockInsert = vi.fn().mockResolvedValue({
-      error: null,
-    });
-
-    mockAuthFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockExistingSingle,
-          })),
-        })),
-      })),
-      insert: mockInsert,
-    });
+    mockFindFirst.mockResolvedValueOnce(null);
+    mockInsertValues.mockResolvedValue(undefined);
 
     mockHeadersGet.mockImplementation((name: string) => {
       if (name === "x-forwarded-for") return "10.0.0.1,192.168.1.1,172.16.0.1";
@@ -214,43 +156,24 @@ describe("signDocument", () => {
 
     await signDocument("doc-1");
 
-    expect(mockInsert).toHaveBeenCalledWith(
+    expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
-        ip_address: "10.0.0.1",
+        ipAddress: "10.0.0.1",
       }),
     );
   });
 
   it("uses 'unknown' when x-forwarded-for header is missing", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-    });
-    const mockExistingSingle = vi.fn().mockResolvedValue({
-      data: null,
-      error: { code: "PGRST116" },
-    });
-    const mockInsert = vi.fn().mockResolvedValue({
-      error: null,
-    });
-
-    mockAuthFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockExistingSingle,
-          })),
-        })),
-      })),
-      insert: mockInsert,
-    });
+    mockFindFirst.mockResolvedValueOnce(null);
+    mockInsertValues.mockResolvedValue(undefined);
 
     mockHeadersGet.mockReturnValue(null);
 
     await signDocument("doc-1");
 
-    expect(mockInsert).toHaveBeenCalledWith(
+    expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
-        ip_address: "unknown",
+        ipAddress: "unknown",
       }),
     );
   });
@@ -265,45 +188,15 @@ describe("createSigningRequestForDocument", () => {
   });
 
   it("creates signing request successfully", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-    });
-
-    // Document lookup via service client
-    const mockDocSingle = vi.fn().mockResolvedValue({
-      data: {
+    // Document lookup
+    mockFindFirst
+      .mockResolvedValueOnce({
         id: "doc-1",
-        documenso_template_id: "tmpl-42",
-      },
-      error: null,
-    });
-    // Profile lookup via service client
-    const mockProfileSingle = vi.fn().mockResolvedValue({
-      data: { email: "jane@test.com", name: "Jane Doe" },
-      error: null,
-    });
-
-    mockServiceFrom.mockImplementation((table: string) => {
-      if (table === "documents") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockDocSingle,
-            })),
-          })),
-        };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockProfileSingle,
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+        documensoTemplateId: "tmpl-42",
+        orgId: "org-1",
+      })
+      // Profile lookup
+      .mockResolvedValueOnce({ email: "jane@test.com", name: "Jane Doe" });
 
     mockGetTemplateRecipientId.mockResolvedValue(99);
     mockCreateSigningRequest.mockResolvedValue({
@@ -323,54 +216,16 @@ describe("createSigningRequestForDocument", () => {
     expect(mockCreateSigningRequest).toHaveBeenCalledWith("tmpl-42", 99, "jane@test.com", "Jane Doe");
   });
 
-  it("throws error when not authenticated", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: null },
-    });
-
-    await expect(createSigningRequestForDocument("doc-1")).rejects.toThrow("Not authenticated");
-  });
-
   it("throws error when document not found", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-    });
-
-    const mockDocSingle = vi.fn().mockResolvedValue({
-      data: null,
-      error: null,
-    });
-
-    mockServiceFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: mockDocSingle,
-        })),
-      })),
-    });
+    mockFindFirst.mockResolvedValueOnce(null);
 
     await expect(createSigningRequestForDocument("doc-1")).rejects.toThrow("Document not found");
   });
 
   it("throws error when document has no Documenso template", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-    });
-
-    const mockDocSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "doc-1",
-        documenso_template_id: null,
-      },
-      error: null,
-    });
-
-    mockServiceFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: mockDocSingle,
-        })),
-      })),
+    mockFindFirst.mockResolvedValueOnce({
+      id: "doc-1",
+      documensoTemplateId: null,
     });
 
     await expect(createSigningRequestForDocument("doc-1")).rejects.toThrow(
@@ -379,85 +234,17 @@ describe("createSigningRequestForDocument", () => {
   });
 
   it("throws error when profile not found", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-    });
-
-    const mockDocSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "doc-1",
-        documenso_template_id: "tmpl-42",
-      },
-      error: null,
-    });
-    const mockProfileSingle = vi.fn().mockResolvedValue({
-      data: null,
-      error: null,
-    });
-
-    mockServiceFrom.mockImplementation((table: string) => {
-      if (table === "documents") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockDocSingle,
-            })),
-          })),
-        };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockProfileSingle,
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "doc-1", documensoTemplateId: "tmpl-42" })
+      .mockResolvedValueOnce(null);
 
     await expect(createSigningRequestForDocument("doc-1")).rejects.toThrow("Profile not found");
   });
 
   it("uses email as name when profile name is null", async () => {
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-123" } },
-    });
-
-    const mockDocSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "doc-1",
-        documenso_template_id: "tmpl-42",
-      },
-      error: null,
-    });
-    const mockProfileSingle = vi.fn().mockResolvedValue({
-      data: { email: "jane@test.com", name: null },
-      error: null,
-    });
-
-    mockServiceFrom.mockImplementation((table: string) => {
-      if (table === "documents") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockDocSingle,
-            })),
-          })),
-        };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockProfileSingle,
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "doc-1", documensoTemplateId: "tmpl-42" })
+      .mockResolvedValueOnce({ email: "jane@test.com", name: null });
 
     mockGetTemplateRecipientId.mockResolvedValue(99);
     mockCreateSigningRequest.mockResolvedValue({
@@ -468,7 +255,6 @@ describe("createSigningRequestForDocument", () => {
 
     await createSigningRequestForDocument("doc-1");
 
-    // When name is null, email should be used as the signer name
     expect(mockCreateSigningRequest).toHaveBeenCalledWith("tmpl-42", 99, "jane@test.com", "jane@test.com");
   });
 });
@@ -482,12 +268,9 @@ describe("getDocumentDownloadUrl", () => {
   });
 
   it("returns signed URL successfully", async () => {
-    mockStorageCreateSignedUrl.mockResolvedValue({
-      data: {
-        signedUrl: "https://storage.example.com/documents/file.pdf?token=abc",
-      },
-      error: null,
-    });
+    mockGetPresignedDownloadUrl.mockResolvedValueOnce(
+      "https://storage.example.com/documents/file.pdf?token=abc",
+    );
 
     const result = await getDocumentDownloadUrl("path/to/file.pdf");
 
@@ -497,10 +280,7 @@ describe("getDocumentDownloadUrl", () => {
   });
 
   it("returns error when storage fails", async () => {
-    mockStorageCreateSignedUrl.mockResolvedValue({
-      data: null,
-      error: { message: "File not found" },
-    });
+    mockGetPresignedDownloadUrl.mockRejectedValueOnce(new Error("File not found"));
 
     const result = await getDocumentDownloadUrl("nonexistent.pdf");
 

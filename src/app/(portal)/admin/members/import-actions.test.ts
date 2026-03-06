@@ -1,16 +1,78 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(),
-  createServiceClient: vi.fn(),
+// Mock next/cache
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
 }));
 
+// Mock logger
+vi.mock("@/lib/errors/logger", () => ({
+  logError: vi.fn(),
+}));
+
+// Mock Clerk auth
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+  }),
+}));
+
+// Mock Clerk client — vi.hoisted() ensures these are initialized before vi.mock hoisting
+const mockCreateUser = vi.hoisted(() => vi.fn().mockResolvedValue({ id: "clerk-new-user" }));
+const mockGetUserList = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
+
+vi.mock("@clerk/nextjs/server", () => ({
+  clerkClient: vi.fn().mockResolvedValue({
+    users: {
+      createUser: mockCreateUser,
+      getUserList: mockGetUserList,
+    },
+  }),
+}));
+
+// Mock cache invalidation
 vi.mock("@/lib/cache", () => ({
   invalidate: { adminProfiles: vi.fn() },
 }));
 
+// Drizzle mock helpers
+const mockFindMany = vi.fn();
+const mockFindFirst = vi.fn();
+const mockInsertValues = vi.fn();
+const mockUpdateSet = vi.fn();
+const mockUpdateWhere = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      profiles: {
+        findMany: (...args: unknown[]) => mockFindMany(...args),
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+    },
+    insert: () => ({
+      values: (...args: unknown[]) => {
+        mockInsertValues(...args);
+        return { onConflictDoNothing: vi.fn() };
+      },
+    }),
+    update: () => ({
+      set: (...args: unknown[]) => {
+        mockUpdateSet(...args);
+        return { where: mockUpdateWhere };
+      },
+    }),
+  },
+}));
+
 import type { ImportRow } from "@/lib/csv/parse";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { invalidate } from "@/lib/cache";
 
 import { bulkCreateUsers, sendWelcomeBroadcast, validateImportEmails } from "./import-actions";
 
@@ -20,15 +82,7 @@ describe("validateImportEmails", () => {
   });
 
   it("returns empty duplicates when no emails exist in DB", async () => {
-    const mockAuth = { auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "admin-1" } } }) } };
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    vi.mocked(createClient).mockResolvedValue(mockAuth as any);
-
-    const mockIn = vi.fn().mockResolvedValue({ data: [], error: null });
-    const mockSelect = vi.fn(() => ({ in: mockIn }));
-    const mockFrom = vi.fn(() => ({ select: mockSelect }));
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    vi.mocked(createServiceClient).mockReturnValue({ from: mockFrom } as any);
+    mockFindMany.mockResolvedValue([]);
 
     const result = await validateImportEmails(["alice@example.com", "bob@example.com"]);
 
@@ -36,22 +90,10 @@ describe("validateImportEmails", () => {
     if ("duplicates" in result) {
       expect(result.duplicates).toEqual([]);
     }
-    expect(mockIn).toHaveBeenCalledWith("email", ["alice@example.com", "bob@example.com"]);
   });
 
   it("returns duplicates when emails already exist", async () => {
-    const mockAuth = { auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: "admin-1" } } }) } };
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    vi.mocked(createClient).mockResolvedValue(mockAuth as any);
-
-    const mockIn = vi.fn().mockResolvedValue({
-      data: [{ email: "alice@example.com" }],
-      error: null,
-    });
-    const mockSelect = vi.fn(() => ({ in: mockIn }));
-    const mockFrom = vi.fn(() => ({ select: mockSelect }));
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    vi.mocked(createServiceClient).mockReturnValue({ from: mockFrom } as any);
+    mockFindMany.mockResolvedValue([{ email: "alice@example.com" }]);
 
     const result = await validateImportEmails(["alice@example.com", "bob@example.com"]);
 
@@ -61,92 +103,63 @@ describe("validateImportEmails", () => {
     }
   });
 
-  it("returns error when not authenticated", async () => {
-    const mockAuth = { auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) } };
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    vi.mocked(createClient).mockResolvedValue(mockAuth as any);
+  it("returns error when database query fails", async () => {
+    mockFindMany.mockRejectedValue(new Error("DB error"));
 
     const result = await validateImportEmails(["alice@example.com"]);
 
-    expect(result).toEqual({ error: "Not authenticated" });
+    expect(result).toHaveProperty("error");
   });
 });
 
 describe("bulkCreateUsers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
+    mockInsertValues.mockResolvedValue(undefined);
   });
 
-  it("creates auth users and updates profiles", async () => {
-    const mockAuth = {
-      auth: {
-        getUser: vi.fn().mockResolvedValue({ data: { user: { id: "admin-1" } } }),
-      },
-    };
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    vi.mocked(createClient).mockResolvedValue(mockAuth as any);
-
-    const mockCreateUser = vi.fn().mockResolvedValue({
-      data: { user: { id: "new-user-1" } },
-      error: null,
-    });
-    const mockEq = vi.fn().mockResolvedValue({ error: null });
-    const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
-    const mockFrom = vi.fn(() => ({ update: mockUpdate }));
-
-    vi.mocked(createServiceClient).mockReturnValue({
-      auth: { admin: { createUser: mockCreateUser } },
-      from: mockFrom,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-    } as any);
-
-    const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
+  it("creates Clerk users and inserts profiles", async () => {
+    const rows: ImportRow[] = [{ name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" }];
 
     const result = await bulkCreateUsers(rows);
 
     expect(result).toEqual({ created: 1, failed: 0, errors: [] });
-    expect(mockCreateUser).toHaveBeenCalledWith({
-      email: "alice@example.com",
-      email_confirm: true,
-      user_metadata: { name: "Alice" },
-    });
-    expect(mockUpdate).toHaveBeenCalledWith({
-      name: "Alice",
-      phone: null,
-      playa_name: null,
-      attending_this_year: null,
-      role: "member",
-      status: "active",
-    });
+    expect(mockCreateUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        emailAddress: ["alice@example.com"],
+        firstName: "Alice",
+        lastName: "Smith",
+        skipPasswordRequirement: true,
+      }),
+    );
+    expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
-  it("tracks failures and continues", async () => {
-    const mockAuth = {
-      auth: {
-        getUser: vi.fn().mockResolvedValue({ data: { user: { id: "admin-1" } } }),
-      },
-    };
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    vi.mocked(createClient).mockResolvedValue(mockAuth as any);
+  it("handles form_identifier_exists by looking up existing Clerk user", async () => {
+    mockCreateUser.mockRejectedValueOnce({
+      errors: [{ code: "form_identifier_exists", message: "already exists" }],
+    });
+    mockGetUserList.mockResolvedValueOnce({ data: [{ id: "existing-clerk-user" }] });
 
-    const mockCreateUser = vi
-      .fn()
-      .mockResolvedValueOnce({ data: null, error: { message: "already registered" } })
-      .mockResolvedValueOnce({ data: { user: { id: "user-2" } }, error: null });
+    const rows: ImportRow[] = [{ name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" }];
 
-    const mockEq = vi.fn().mockResolvedValue({ error: null });
-    const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
-    const mockFrom = vi.fn(() => ({ update: mockUpdate }));
+    const result = await bulkCreateUsers(rows);
 
-    vi.mocked(createServiceClient).mockReturnValue({
-      auth: { admin: { createUser: mockCreateUser } },
-      from: mockFrom,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-    } as any);
+    expect(result).toEqual({ created: 1, failed: 0, errors: [] });
+    expect(mockGetUserList).toHaveBeenCalledWith({ emailAddress: ["alice@example.com"] });
+  });
+
+  it("tracks failures and continues when Clerk user creation fails with non-exists error", async () => {
+    mockCreateUser
+      .mockRejectedValueOnce({
+        errors: [{ code: "some_other_error", message: "Service unavailable" }],
+      })
+      .mockResolvedValueOnce({ id: "clerk-user-2" });
 
     const rows: ImportRow[] = [
-      { name: "Alice", email: "alice@example.com", role: "member", status: "active" },
-      { name: "Bob", email: "bob@example.com", role: "member", status: "active" },
+      { name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" },
+      { name: "Bob Jones", email: "bob@example.com", role: "member", status: "active" },
     ];
 
     const result = await bulkCreateUsers(rows);
@@ -155,6 +168,22 @@ describe("bulkCreateUsers", () => {
       expect(result.created).toBe(1);
       expect(result.failed).toBe(1);
       expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toContain("alice@example.com");
+    }
+  });
+
+  it("tracks failure when form_identifier_exists but no user found in Clerk", async () => {
+    mockCreateUser.mockRejectedValueOnce({
+      errors: [{ code: "form_identifier_exists", message: "already exists" }],
+    });
+    mockGetUserList.mockResolvedValueOnce({ data: [] }); // no user found
+
+    const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
+
+    const result = await bulkCreateUsers(rows);
+
+    if (!("error" in result)) {
+      expect(result.failed).toBe(1);
       expect(result.errors[0]).toContain("alice@example.com");
     }
   });

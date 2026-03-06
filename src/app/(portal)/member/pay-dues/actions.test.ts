@@ -4,30 +4,55 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
-const mockUpdate = vi.fn();
-const mockUpdateEq = vi.fn();
-const mockCampYearMaybeSingle = vi.fn();
+// Mock analytics
+vi.mock("@/lib/analytics", () => ({
+  EVENTS: { DUES_TIER_SELECTED: "Dues Tier Selected" },
+  track: vi.fn(),
+}));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: vi.fn(() => ({
-    from: vi.fn((table: string) => {
-      if (table === "member_camp_years") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                maybeSingle: mockCampYearMaybeSingle,
-              })),
-            })),
-          })),
-        };
-      }
-      // profiles table
-      return {
-        update: mockUpdate,
-      };
+// Mock Clerk auth - saveDuesTier uses getDefaultOrgId
+vi.mock("@/lib/auth/clerk", () => ({
+  getDefaultOrgId: vi.fn().mockResolvedValue("org-1"),
+}));
+
+// Mock isTierAllowedForTransport
+const mockIsTierAllowedForTransport = vi.fn().mockReturnValue(true);
+vi.mock("@/lib/content", () => ({
+  isTierAllowedForTransport: (...args: unknown[]) => mockIsTierAllowedForTransport(...args),
+}));
+
+// Mock logger
+vi.mock("@/lib/errors/logger", () => ({
+  logError: vi.fn(),
+}));
+
+// Mock cache
+vi.mock("@/lib/cache", () => ({
+  invalidate: {
+    memberPayDues: vi.fn(),
+  },
+}));
+
+// Drizzle mock helpers
+const mockFindFirst = vi.fn();
+const mockUpdateWhere = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      memberCampYears: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+    },
+    update: () => ({
+      set: () => ({
+        where: (...args: unknown[]) => {
+          mockUpdateWhere(...args);
+          return Promise.resolve();
+        },
+      }),
     }),
-  })),
+  },
 }));
 
 import { saveDuesTier } from "./actions";
@@ -35,21 +60,21 @@ import { saveDuesTier } from "./actions";
 describe("saveDuesTier", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUpdate.mockReturnValue({ eq: mockUpdateEq });
-    mockUpdateEq.mockResolvedValue({ error: null });
+    mockUpdateWhere.mockResolvedValue(undefined);
+    mockIsTierAllowedForTransport.mockReturnValue(true);
   });
 
   it("saves tier when no transport restriction", async () => {
-    mockCampYearMaybeSingle.mockResolvedValue({ data: { transport_mode: "personal_vehicle" } });
+    mockFindFirst.mockResolvedValueOnce({ transportMode: "personal_vehicle" });
 
     const result = await saveDuesTier("user-123", "base");
 
     expect(result).toEqual({ success: true });
-    expect(mockUpdate).toHaveBeenCalled();
+    expect(mockUpdateWhere).toHaveBeenCalled();
   });
 
   it("allows supporter tier for burner_air", async () => {
-    mockCampYearMaybeSingle.mockResolvedValue({ data: { transport_mode: "burner_air" } });
+    mockFindFirst.mockResolvedValueOnce({ transportMode: "burner_air" });
 
     const result = await saveDuesTier("user-123", "supporter");
 
@@ -57,7 +82,7 @@ describe("saveDuesTier", () => {
   });
 
   it("allows patron tier for burner_air", async () => {
-    mockCampYearMaybeSingle.mockResolvedValue({ data: { transport_mode: "burner_air" } });
+    mockFindFirst.mockResolvedValueOnce({ transportMode: "burner_air" });
 
     const result = await saveDuesTier("user-123", "patron");
 
@@ -65,25 +90,27 @@ describe("saveDuesTier", () => {
   });
 
   it("rejects base tier for burner_air", async () => {
-    mockCampYearMaybeSingle.mockResolvedValue({ data: { transport_mode: "burner_air" } });
+    mockFindFirst.mockResolvedValueOnce({ transportMode: "burner_air" });
+    mockIsTierAllowedForTransport.mockReturnValueOnce(false);
 
     const result = await saveDuesTier("user-123", "base");
 
     expect(result).toEqual({ error: "Your transport mode requires a minimum Supporter tier" });
-    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
   });
 
   it("rejects standard tier for private_plane", async () => {
-    mockCampYearMaybeSingle.mockResolvedValue({ data: { transport_mode: "private_plane" } });
+    mockFindFirst.mockResolvedValueOnce({ transportMode: "private_plane" });
+    mockIsTierAllowedForTransport.mockReturnValueOnce(false);
 
     const result = await saveDuesTier("user-123", "standard");
 
     expect(result).toEqual({ error: "Your transport mode requires a minimum Supporter tier" });
-    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
   });
 
   it("allows base tier when transport_mode is null", async () => {
-    mockCampYearMaybeSingle.mockResolvedValue({ data: { transport_mode: null } });
+    mockFindFirst.mockResolvedValueOnce({ transportMode: null });
 
     const result = await saveDuesTier("user-123", "base");
 

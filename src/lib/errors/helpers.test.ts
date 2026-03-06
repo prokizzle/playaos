@@ -1,105 +1,62 @@
-import { cookies } from "next/headers";
-
-import { createClient } from "@/lib/supabase/server";
+import { describe, expect, it, vi } from "vitest";
 
 import { ActionError, AuthError, NotFoundError } from "./errors";
 import { requireAuth, unwrap, unwrapMutation } from "./helpers";
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(),
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: vi.fn(),
 }));
 
-vi.mock("next/headers", () => ({
-  cookies: vi.fn(),
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      profiles: {
+        findFirst: vi.fn(),
+      },
+    },
+  },
 }));
+
+vi.mock("@/lib/drizzle/schema/schema", () => ({
+  profiles: Symbol("profiles"),
+}));
+
+import { auth } from "@clerk/nextjs/server";
+import { db } from "@/lib/drizzle";
 
 describe("helpers", () => {
   describe("requireAuth", () => {
-    it("returns user when authenticated", async () => {
-      const mockUser = { id: "user-123", email: "test@example.com" };
-      vi.mocked(createClient).mockResolvedValue({
-        auth: {
-          getUser: vi.fn().mockResolvedValue({ data: { user: mockUser } }),
-        },
-      } as Awaited<ReturnType<typeof createClient>>);
+    it("returns user { id, email, role, clerkUserId } when auth succeeds and profile found", async () => {
+      vi.mocked(auth).mockResolvedValue({ userId: "clerk-user-123" } as Awaited<ReturnType<typeof auth>>);
+      vi.mocked(db.query.profiles.findFirst).mockResolvedValue({
+        id: "profile-456",
+        email: "test@example.com",
+        role: "member",
+        clerkUserId: "clerk-user-123",
+      } as Awaited<ReturnType<typeof db.query.profiles.findFirst>>);
 
       const user = await requireAuth();
 
-      expect(user).toEqual(mockUser);
+      expect(user).toEqual({
+        id: "profile-456",
+        email: "test@example.com",
+        role: "member",
+        clerkUserId: "clerk-user-123",
+      });
     });
 
-    it("throws AuthError when not authenticated", async () => {
-      vi.mocked(createClient).mockResolvedValue({
-        auth: {
-          getUser: vi.fn().mockResolvedValue({ data: { user: null } }),
-        },
-      } as Awaited<ReturnType<typeof createClient>>);
+    it("throws AuthError when auth() returns no userId", async () => {
+      vi.mocked(auth).mockResolvedValue({ userId: null } as Awaited<ReturnType<typeof auth>>);
 
       await expect(requireAuth()).rejects.toThrow(AuthError);
-      await expect(requireAuth()).rejects.toThrow("Not authenticated");
     });
 
-    it("clears sb- cookies when error is refresh_token_not_found then throws AuthError", async () => {
-      const set = vi.fn();
-      vi.mocked(cookies).mockResolvedValue({
-        getAll: () => [
-          { name: "sb-foo", value: "x" },
-          { name: "other", value: "y" },
-        ],
-        set: set,
-      } as Awaited<ReturnType<typeof cookies>>);
-
-      vi.mocked(createClient).mockResolvedValue({
-        auth: {
-          getUser: vi.fn().mockResolvedValue({
-            data: { user: null },
-            error: { code: "refresh_token_not_found", message: "Invalid refresh" },
-          }),
-        },
-      } as Awaited<ReturnType<typeof createClient>>);
+    it("throws AuthError('Profile not found') when profile not found in DB", async () => {
+      vi.mocked(auth).mockResolvedValue({ userId: "clerk-user-999" } as Awaited<ReturnType<typeof auth>>);
+      vi.mocked(db.query.profiles.findFirst).mockResolvedValue(undefined);
 
       await expect(requireAuth()).rejects.toThrow(AuthError);
-      expect(set).toHaveBeenCalledWith("sb-foo", "", { maxAge: 0, domain: undefined, path: "/" });
-    });
-
-    it("clears sb- cookies when error is bad_jwt then throws AuthError", async () => {
-      const set = vi.fn();
-      vi.mocked(cookies).mockResolvedValue({
-        getAll: () => [{ name: "sb-token", value: "jwt" }],
-        set: set,
-      } as Awaited<ReturnType<typeof cookies>>);
-
-      vi.mocked(createClient).mockResolvedValue({
-        auth: {
-          getUser: vi.fn().mockResolvedValue({
-            data: { user: null },
-            error: { code: "bad_jwt", message: "Bad JWT" },
-          }),
-        },
-      } as Awaited<ReturnType<typeof createClient>>);
-
-      await expect(requireAuth()).rejects.toThrow(AuthError);
-      expect(set).toHaveBeenCalledWith("sb-token", "", { maxAge: 0, domain: undefined, path: "/" });
-    });
-
-    it("swallows error when cookieStore.set throws (e.g. Server Component)", async () => {
-      vi.mocked(cookies).mockResolvedValue({
-        getAll: () => [{ name: "sb-x", value: "v" }],
-        set: () => {
-          throw new Error("read-only");
-        },
-      } as Awaited<ReturnType<typeof cookies>>);
-
-      vi.mocked(createClient).mockResolvedValue({
-        auth: {
-          getUser: vi.fn().mockResolvedValue({
-            data: { user: null },
-            error: { code: "bad_jwt", message: "Bad JWT" },
-          }),
-        },
-      } as Awaited<ReturnType<typeof createClient>>);
-
-      await expect(requireAuth()).rejects.toThrow(AuthError);
+      await expect(requireAuth()).rejects.toThrow("Profile not found");
     });
   });
 

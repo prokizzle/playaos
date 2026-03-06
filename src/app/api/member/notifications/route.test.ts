@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockServiceFrom = vi.fn();
-
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -24,8 +22,16 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom }),
+const mockFindFirstProfile = vi.fn();
+const mockUpdateChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
+    },
+    update: (...args: unknown[]) => mockUpdateChain(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -52,9 +58,7 @@ function makePatchRequest(body: Record<string, unknown>): NextRequest {
 function mockAuth(userId = "user-1") {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: userId } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: {} as any,
+    user: { id: userId, role: "member", orgId: "org-1", email: "member@example.com", name: "Test Member", clerkUserId: "clerk-1" } as any,
     error: null,
   });
 }
@@ -77,16 +81,7 @@ describe("GET /api/member/notifications", () => {
 
   it("returns default preferences when no prefs stored", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({
-            data: { push_notification_prefs: null },
-            error: null,
-          }),
-        }),
-      }),
-    });
+    mockFindFirstProfile.mockResolvedValue({ pushNotificationPrefs: null });
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(200);
@@ -102,20 +97,11 @@ describe("GET /api/member/notifications", () => {
 
   it("returns stored preferences merged with defaults", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({
-            data: {
-              push_notification_prefs: {
-                shift_reminders: false,
-                payment_reminders: false,
-              },
-            },
-            error: null,
-          }),
-        }),
-      }),
+    mockFindFirstProfile.mockResolvedValue({
+      pushNotificationPrefs: {
+        shift_reminders: false,
+        payment_reminders: false,
+      },
     });
 
     const res = await GET(makeGetRequest());
@@ -135,16 +121,7 @@ describe("GET /api/member/notifications", () => {
 
   it("returns 404 when profile not found", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({
-            data: null,
-            error: { message: "No rows found" },
-          }),
-        }),
-      }),
-    });
+    mockFindFirstProfile.mockResolvedValue(null);
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(404);
@@ -175,37 +152,25 @@ describe("PATCH /api/member/notifications", () => {
 
   it("updates specific topic preferences", async () => {
     mockAuth();
-    let callCount = 0;
-    const mockUpdate = vi.fn().mockReturnValue({
-      eq: () => ({ error: null }),
+
+    // First call: read current prefs
+    mockFindFirstProfile.mockResolvedValue({
+      pushNotificationPrefs: {
+        shift_reminders: true,
+        event_updates: true,
+        camp_announcements: true,
+        payment_reminders: true,
+        document_requests: true,
+      },
     });
 
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        // Read current prefs
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({
-                data: {
-                  push_notification_prefs: {
-                    shift_reminders: true,
-                    event_updates: true,
-                    camp_announcements: true,
-                    payment_reminders: true,
-                    document_requests: true,
-                  },
-                },
-                error: null,
-              }),
-            }),
-          }),
-        };
-      }
-      // Update
-      return { update: mockUpdate };
+    const capturedUpdate: Record<string, unknown> = {};
+    const whereMock = vi.fn().mockResolvedValue(undefined);
+    const setMock = vi.fn((data: Record<string, unknown>) => {
+      Object.assign(capturedUpdate, data);
+      return { where: whereMock };
     });
+    mockUpdateChain.mockReturnValue({ set: setMock });
 
     const res = await PATCH(makePatchRequest({ shift_reminders: false, event_updates: false }));
     expect(res.status).toBe(200);
@@ -223,10 +188,10 @@ describe("PATCH /api/member/notifications", () => {
     expect(campTopic.enabled).toBe(true);
 
     // Verify merged prefs were written
-    const updateArg = mockUpdate.mock.calls[0][0];
-    expect(updateArg.push_notification_prefs.shift_reminders).toBe(false);
-    expect(updateArg.push_notification_prefs.event_updates).toBe(false);
-    expect(updateArg.push_notification_prefs.camp_announcements).toBe(true);
+    const writtenPrefs = capturedUpdate.pushNotificationPrefs as Record<string, boolean>;
+    expect(writtenPrefs.shift_reminders).toBe(false);
+    expect(writtenPrefs.event_updates).toBe(false);
+    expect(writtenPrefs.camp_announcements).toBe(true);
   });
 
   it("rejects invalid topic values", async () => {

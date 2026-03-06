@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockServiceFrom = vi.fn();
-const mockUserFrom = vi.fn();
+const mockQueryBikeInventoryFindMany = vi.fn();
+const mockQueryBikeTypesFindMany = vi.fn();
+const mockSelectFrom = vi.fn();
+const mockInsert = vi.fn();
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -25,8 +27,15 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom }),
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      bikeInventory: { findMany: (...args: unknown[]) => mockQueryBikeInventoryFindMany(...args) },
+      bikeTypes: { findMany: (...args: unknown[]) => mockQueryBikeTypesFindMany(...args) },
+    },
+    select: (...args: unknown[]) => mockSelectFrom(...args),
+    insert: (...args: unknown[]) => mockInsert(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -51,19 +60,9 @@ function makePostRequest(body: Record<string, unknown>): NextRequest {
 }
 
 function mockAdminAuth() {
-  mockUserFrom.mockReturnValue({
-    select: () => ({
-      eq: () => ({
-        single: () => ({ data: { role: "admin" }, error: null }),
-      }),
-    }),
-  });
-
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "admin-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockUserFrom } as any,
+    user: { id: "admin-1", role: "admin", orgId: "org-1", email: "admin@example.com", name: "Admin User", clerkUserId: "clerk-admin-1" } as any,
     error: null,
   });
 }
@@ -85,18 +84,9 @@ describe("GET /api/admin/bikes", () => {
   });
 
   it("returns 403 if not admin", async () => {
-    mockUserFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: { role: "member" }, error: null }),
-        }),
-      }),
-    });
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
+      user: { id: "member-1", role: "member", orgId: "org-1" } as any,
       error: null,
     });
 
@@ -106,81 +96,62 @@ describe("GET /api/admin/bikes", () => {
 
   it("returns fleet status with summary", async () => {
     mockAdminAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        // bike_inventory
-        return {
-          select: () => ({
-            order: () => ({
-              data: [
-                {
-                  id: "inv-1",
-                  bike_id: "B-101",
-                  type_id: "type-1",
-                  status: "available",
-                  current_renter_id: null,
-                  notes: null,
-                  created_at: "2026-01-01",
-                  updated_at: "2026-01-01",
-                },
-                {
-                  id: "inv-2",
-                  bike_id: "B-102",
-                  type_id: "type-1",
-                  status: "rented",
-                  current_renter_id: "user-1",
-                  notes: null,
-                  created_at: "2026-01-01",
-                  updated_at: "2026-01-01",
-                },
-              ],
-              error: null,
-            }),
-          }),
-        };
-      }
-      if (callCount === 2) {
-        // bike_types
-        return {
-          select: () => ({
-            data: [
-              {
-                id: "type-1",
-                name: "Standard",
-                description: "Basic cruiser",
-                daily_rate: 0,
-                deposit_amount: 50,
-                is_active: true,
-              },
-            ],
-            error: null,
-          }),
-        };
-      }
-      // bike_rentals
-      return {
-        select: () => ({
-          not: () => ({
-            eq: () => ({
-              data: [
-                {
-                  id: "rental-1",
-                  member_id: "user-1",
-                  bike_id: "inv-2",
-                  type_id: "type-1",
-                  status: "checked_out",
-                  checked_out_at: "2026-02-08T10:00:00Z",
-                  member: { id: "user-1", name: "Test User", email: "test@example.com" },
-                },
-              ],
-              error: null,
-            }),
-          }),
-        }),
-      };
-    });
+
+    const inventory = [
+      {
+        id: "inv-1",
+        bikeId: "B-101",
+        typeId: "type-1",
+        status: "available",
+        currentRenterId: null,
+        notes: null,
+        createdAt: "2026-01-01",
+        updatedAt: "2026-01-01",
+      },
+      {
+        id: "inv-2",
+        bikeId: "B-102",
+        typeId: "type-1",
+        status: "rented",
+        currentRenterId: "user-1",
+        notes: null,
+        createdAt: "2026-01-01",
+        updatedAt: "2026-01-01",
+      },
+    ];
+
+    const types = [
+      {
+        id: "type-1",
+        name: "Standard",
+        description: "Basic cruiser",
+        dailyRate: 0,
+        depositAmount: 50,
+        isActive: true,
+      },
+    ];
+
+    const rentalsWithMembers = [
+      {
+        id: "rental-1",
+        memberId: "user-1",
+        bikeId: "inv-2",
+        typeId: "type-1",
+        status: "checked_out",
+        checkedOutAt: "2026-02-08T10:00:00Z",
+        memberName: "Test User",
+        memberEmail: "test@example.com",
+      },
+    ];
+
+    mockQueryBikeInventoryFindMany.mockResolvedValue(inventory);
+    mockQueryBikeTypesFindMany.mockResolvedValue(types);
+
+    // Mock the select().from().leftJoin().where() chain for rentals
+    const whereMock = vi.fn().mockResolvedValue(rentalsWithMembers);
+    const leftJoinMock = vi.fn().mockReturnValue({ where: whereMock });
+    const fromMock = vi.fn().mockReturnValue({ leftJoin: leftJoinMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(200);
@@ -217,16 +188,10 @@ describe("POST /api/admin/bikes", () => {
 
   it("returns 409 for duplicate bike ID", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      insert: () => ({
-        select: () => ({
-          single: () => ({
-            data: null,
-            error: { code: "23505", message: "duplicate key" },
-          }),
-        }),
-      }),
-    });
+
+    const returningMock = vi.fn().mockRejectedValue(new Error("unique constraint violation"));
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
 
     const res = await POST(makePostRequest({ bikeId: "B-101", typeId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(409);
@@ -234,16 +199,10 @@ describe("POST /api/admin/bikes", () => {
 
   it("adds bike successfully", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      insert: () => ({
-        select: () => ({
-          single: () => ({
-            data: { id: "new-bike", bike_id: "B-201" },
-            error: null,
-          }),
-        }),
-      }),
-    });
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-bike", bikeId: "B-201" }]);
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
 
     const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(201);

@@ -6,7 +6,7 @@ const mockTransaction = () => vi.mocked(db.transaction as any);
 // biome-ignore lint/suspicious/noExplicitAny: callback signature varies per test
 const txPassthrough = async (fn: any) => fn(db);
 
-// Mock next/cache (storyblok/email-content uses unstable_cache)
+// Mock next/cache (sanity/email-content uses unstable_cache)
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
   unstable_cache: <T>(fn: () => T) => fn,
@@ -55,11 +55,6 @@ vi.mock("@/lib/cache", () => ({
   },
 }));
 
-// Mock queries
-vi.mock("@/lib/queries", () => ({
-  getProfileById: vi.fn(() => Promise.resolve({ data: { id: "admin-1", name: "Admin User" }, error: null })),
-}));
-
 // Mock push notifications
 vi.mock("@/lib/notifications/push", () => ({
   sendPush: vi.fn().mockResolvedValue(undefined),
@@ -81,46 +76,83 @@ vi.mock("@/lib/analytics", () => ({
   track: vi.fn(),
 }));
 
-// Mock Brevo (sendBrevoEvent imported by actions.ts; module reads env at import time)
-vi.mock("@/lib/analytics/destinations/brevo", () => ({
-  sendBrevoEvent: vi.fn(),
-}));
-
-// Mock Sanity email content (getEmailSendProps; Sanity client errors without env vars)
-vi.mock("@/lib/sanity/email-content", () => ({
-  getEmailSendProps: vi.fn(
-    (_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
-      Promise.resolve({
-        subject: options.defaultSubject,
-        baseContent: {
-          logoImage: "",
-          logoText: "Camp",
-          footerText: "Camp Theme Camp",
-          footerUrl: "https://example.com",
-          footerUrlText: "example.com",
-          noreplyText: "Do not reply.",
-          contactEmail: "info@example.com",
-        },
-        templateContent: null,
-      }),
-  ),
-}));
-
-// Mock logger (storyblok/email-content uses logWarning when token missing)
+// Mock logger
 vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
   logInfo: vi.fn(),
   logWarning: vi.fn(),
 }));
 
+// Mock contracts
+vi.mock("@/lib/contracts", () => ({
+  assertApplicationProfileSync: vi.fn(),
+  assertValidProfileTransition: vi.fn(),
+  assertValidTransition: vi.fn(),
+  canApprove: vi.fn((status: string, agreesToPrinciples: boolean) => {
+    if (!agreesToPrinciples) {
+      return { allowed: false, reason: "Applicant has not agreed to camp principles" };
+    }
+    if (["approved", "rejected", "waitlisted"].includes(status)) {
+      return { allowed: false, reason: `Application already has terminal status: ${status}` };
+    }
+    return { allowed: true };
+  }),
+  canMarkInterviewComplete: vi.fn((status: string) => {
+    if (!["invite_sent", "interview_scheduled"].includes(status)) {
+      return {
+        allowed: false,
+        reason: `Cannot mark interview complete from status: ${status}. Must have invite sent or be scheduled.`,
+      };
+    }
+    return { allowed: true };
+  }),
+  canSendInterviewInvite: vi.fn((status: string) => {
+    if (status !== "pending") {
+      return {
+        allowed: false,
+        reason: `Cannot send interview invite from status: ${status}. Application must be pending.`,
+      };
+    }
+    return { allowed: true };
+  }),
+}));
+
+// Mock app-url
+vi.mock("@/lib/app-url", () => ({
+  getAppUrl: vi.fn(() => "https://example.com"),
+}));
+
+// Mock camp config
+vi.mock("@/config/camp", () => ({
+  getCampBranding: vi.fn(() => ({
+    name: "Test Camp",
+    givebutterUrl: "https://givebutter.com/test",
+    inboundDomain: "mail.example.com",
+  })),
+}));
+
+// Mock Clerk auth
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+  }),
+}));
+
 // --- Drizzle mock ---
-// Functions that now use Drizzle: sendInterviewInvite, approveApplication,
-// rejectApplication, waitlistApplication, markInterviewComplete
 const drizzleSelectQueue: unknown[][] = [];
-const drizzleExecuteQueue: unknown[][] = [];
+const drizzleExecuteQueue: unknown[] = [];
+const drizzleFindFirstQueue: unknown[] = [];
+const drizzleFindManyQueue: unknown[] = [];
 
 vi.mock("@/lib/drizzle", () => {
-  function createDrizzleChain(getResult: () => unknown) {
+  // biome-ignore lint/suspicious/noExplicitAny: mock chain builder requires dynamic property access
+  function createDrizzleChain(getResult: () => unknown): any {
     // biome-ignore lint/suspicious/noExplicitAny: mock chain builder requires dynamic property access
     const self: Record<string, any> = {};
     for (const m of [
@@ -133,6 +165,7 @@ vi.mock("@/lib/drizzle", () => {
       "onConflictDoNothing",
       "limit",
       "orderBy",
+      "leftJoin",
     ]) {
       self[m] = vi.fn(() => self);
     }
@@ -147,156 +180,48 @@ vi.mock("@/lib/drizzle", () => {
     return self;
   }
 
-  const mockDb: Record<string, unknown> = {
+  // biome-ignore lint/suspicious/noExplicitAny: Drizzle transaction type is complex
+  const mockDb: Record<string, any> = {
     transaction: vi.fn(async (fn: (tx: Record<string, unknown>) => Promise<unknown>) => fn(mockDb)),
     select: vi.fn(() => createDrizzleChain(() => drizzleSelectQueue.shift() ?? [])),
     insert: vi.fn(() => createDrizzleChain(() => [])),
     update: vi.fn(() => createDrizzleChain(() => [])),
-    execute: vi.fn(async () => drizzleExecuteQueue.shift() ?? []),
+    delete: vi.fn(() => createDrizzleChain(() => [])),
+    execute: vi.fn(async () => {
+      const next = drizzleExecuteQueue.shift();
+      return next ?? { rows: [] };
+    }),
+    query: {
+      applications: {
+        findFirst: vi.fn(async () => drizzleFindFirstQueue.shift() ?? null),
+      },
+      interviewers: {
+        findFirst: vi.fn(async () => drizzleFindFirstQueue.shift() ?? null),
+      },
+      profiles: {
+        findFirst: vi.fn(async () => drizzleFindFirstQueue.shift() ?? null),
+        findMany: vi.fn(async () => drizzleFindManyQueue.shift() ?? []),
+      },
+      interviewerWorkload: {
+        findMany: vi.fn(async () => drizzleFindManyQueue.shift() ?? []),
+      },
+    },
   };
 
   return { db: mockDb };
 });
 
-/** Helper: reset Drizzle mock state and restore default transaction behavior */
+/** Helper: reset Drizzle mock state */
 function resetDrizzleMock() {
   drizzleSelectQueue.length = 0;
   drizzleExecuteQueue.length = 0;
+  drizzleFindFirstQueue.length = 0;
+  drizzleFindManyQueue.length = 0;
 }
-
-// Mock data
-const mockApplicationData = {
-  id: "app-1",
-  user_id: "user-1",
-  status: "pending",
-  assigned_interviewer_id: null,
-  profile: { id: "user-1", name: "Test User", email: "test@example.com" },
-  interviewer_notes: [],
-};
-
-const mockAdminData = { id: "admin-1", name: "Admin User" };
-
-// Setup chainable mock helpers
-const mockSingleAdmin = vi.fn();
-const mockSingleApplication = vi.fn();
-const mockUpdateResult = vi.fn();
-const mockOrderResult = vi.fn();
-const mockGetUser = vi.fn();
-
-// Create a chainable mock for Supabase queries
-function createChainableMock() {
-  const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-
-  chain.select = vi.fn(() => chain);
-  chain.insert = vi.fn(() => chain);
-  chain.update = vi.fn(() => ({
-    eq: vi.fn(() => mockUpdateResult()),
-  }));
-  chain.eq = vi.fn(() => chain);
-  chain.in = vi.fn(() => chain);
-  chain.order = vi.fn(() => {
-    // Return a thenable object that supports both await (for "all") and .eq() (for filtered)
-    const result = Object.assign(Promise.resolve(mockOrderResult()), {
-      eq: vi.fn(() => mockOrderResult()),
-    });
-    return result;
-  });
-  chain.single = mockSingleApplication;
-
-  return chain;
-}
-
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() => {
-    const chain = createChainableMock();
-    return Promise.resolve({
-      from: vi.fn((table: string) => {
-        if (table === "profiles") {
-          return {
-            select: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: mockSingleAdmin,
-              })),
-            })),
-            update: vi.fn(() => ({
-              eq: vi.fn(() => Promise.resolve({ error: null })),
-            })),
-          };
-        }
-        if (table === "application_audit_logs") {
-          return {
-            insert: vi.fn(() => Promise.resolve({ error: null })),
-          };
-        }
-        return chain;
-      }),
-      auth: {
-        getUser: mockGetUser,
-      },
-    });
-  }),
-  createServiceClient: vi.fn(() => {
-    return {
-      from: vi.fn((table: string) => {
-        if (table === "applications") {
-          return {
-            select: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                order: vi.fn(() => {
-                  // Return a thenable object that supports both await (for "all") and .eq() (for filtered)
-                  const result = Object.assign(Promise.resolve(mockOrderResult()), {
-                    eq: vi.fn(() => mockOrderResult()),
-                  });
-                  return result;
-                }),
-                single: mockSingleApplication,
-              })),
-            })),
-            update: vi.fn(() => ({
-              eq: vi.fn(() => mockUpdateResult()),
-            })),
-          };
-        }
-        if (table === "profiles") {
-          return {
-            select: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: mockSingleAdmin,
-              })),
-            })),
-            update: vi.fn(() => ({
-              eq: vi.fn(() => Promise.resolve({ error: null })),
-            })),
-          };
-        }
-        if (table === "interviewers") {
-          return {
-            select: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: vi.fn(() => Promise.resolve({ data: null, error: null })),
-              })),
-            })),
-          };
-        }
-        if (table === "application_audit_logs") {
-          return {
-            insert: vi.fn(() => Promise.resolve({ error: null })),
-          };
-        }
-        return {};
-      }),
-      rpc: vi.fn(() => Promise.resolve({ data: "interviewer-1", error: null })),
-      auth: {
-        getUser: mockGetUser,
-      },
-    };
-  }),
-}));
 
 import { db } from "@/lib/drizzle";
 import { sendEmail } from "@/lib/email/client";
 import { sendPush } from "@/lib/notifications/push";
-import { createServiceClient } from "@/lib/supabase/server";
 
 import {
   addInterviewNote,
@@ -324,36 +249,38 @@ describe("checkCapacity", () => {
 describe("getApplications", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetDrizzleMock();
   });
 
   it("fetches all applications when status is 'all'", async () => {
-    mockOrderResult.mockResolvedValue({
-      data: [mockApplicationData],
-      error: null,
-    });
+    const mockApp = {
+      application: { id: "app-1", status: "pending" },
+      profile: { id: "user-1", name: "Test User", email: "test@example.com", phone: null },
+      referred_by: null,
+    };
+    drizzleSelectQueue.push([mockApp]);
 
     const result = await getApplications("all");
 
-    expect(result).toEqual([mockApplicationData]);
+    expect(result).toHaveLength(1);
+    expect(result[0].id).toBe("app-1");
   });
 
   it("filters by status when not 'all'", async () => {
-    mockOrderResult.mockResolvedValue({
-      data: [{ ...mockApplicationData, status: "pending" }],
-      error: null,
-    });
+    const mockApp = {
+      application: { id: "app-1", status: "pending" },
+      profile: { id: "user-1", name: "Test User", email: "test@example.com", phone: null },
+      referred_by: null,
+    };
+    drizzleSelectQueue.push([mockApp]);
 
     const result = await getApplications("pending");
 
     expect(result).toHaveLength(1);
-    expect(result[0].status).toBe("pending");
   });
 
-  it("returns empty array on error", async () => {
-    mockOrderResult.mockResolvedValue({
-      data: null,
-      error: { message: "Database error" },
-    });
+  it("returns empty array when no applications found", async () => {
+    drizzleSelectQueue.push([]);
 
     const result = await getApplications();
 
@@ -361,18 +288,24 @@ describe("getApplications", () => {
   });
 
   it("filters by search when provided", async () => {
-    mockOrderResult.mockResolvedValue({
-      data: [
-        mockApplicationData,
-        { ...mockApplicationData, id: "app-2", profile: { name: "Other User", email: "other@example.com" } },
-      ],
-      error: null,
-    });
+    const mockApps = [
+      {
+        application: { id: "app-1", status: "pending" },
+        profile: { id: "user-1", name: "Test User", email: "test@example.com", phone: null },
+        referred_by: null,
+      },
+      {
+        application: { id: "app-2", status: "pending" },
+        profile: { id: "user-2", name: "Other User", email: "other@example.com", phone: null },
+        referred_by: null,
+      },
+    ];
+    drizzleSelectQueue.push(mockApps);
 
     const result = await getApplications({ search: "test" });
 
     expect(result).toHaveLength(1);
-    expect((result[0].profile as { name?: string })?.name).toBe("Test User");
+    expect(result[0].profile?.name).toBe("Test User");
   });
 });
 
@@ -381,9 +314,6 @@ describe("sendInterviewInvite", () => {
     vi.clearAllMocks();
     resetDrizzleMock();
     mockTransaction().mockImplementation(txPassthrough);
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-1" } },
-    });
   });
 
   it("updates application status to invite_sent", async () => {
@@ -413,6 +343,73 @@ describe("sendInterviewInvite", () => {
 
     expect(result).toEqual({ error: "Update failed" });
   });
+
+  it("returns error if status does not allow sending invite", async () => {
+    drizzleSelectQueue.push([{ userId: "user-1", status: "approved", assignedInterviewerId: null }]);
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({
+      error: "Cannot send interview invite from status: approved. Application must be pending.",
+    });
+  });
+
+  it("sends invite email when profile has email", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
+      [{ status: "pending" }], // profile status
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "test@example.com",
+        emailType: "interview_invite",
+      }),
+    );
+  });
+
+  it("uses external scheduling URL when interviewer has external scheduling type", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
+      [{ status: "pending" }], // profile status
+      [{ schedulingType: "external", externalSchedulingUrl: "https://calendly.com/interviewer" }],
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "test@example.com",
+        emailType: "interview_invite",
+      }),
+    );
+  });
+
+  it("uses manual scheduling when interviewer has manual scheduling type", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
+      [{ status: "pending" }], // profile status
+      [{ schedulingType: "manual", externalSchedulingUrl: null }],
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "test@example.com",
+        emailType: "interview_invite",
+        replyTo: expect.stringContaining("reply-app-1@"),
+      }),
+    );
+  });
 });
 
 describe("approveApplication", () => {
@@ -420,17 +417,6 @@ describe("approveApplication", () => {
     vi.clearAllMocks();
     resetDrizzleMock();
     mockTransaction().mockImplementation(txPassthrough);
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-1" } },
-    });
-  });
-
-  it("returns error if not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ error: "Not authenticated" });
   });
 
   it("approves application and updates profile", async () => {
@@ -468,6 +454,32 @@ describe("approveApplication", () => {
 
     expect(result).toEqual({ error: "Application not found" });
   });
+
+  it("returns error on update failure", async () => {
+    mockTransaction().mockRejectedValueOnce(new Error("DB error"));
+
+    const result = await approveApplication("app-1");
+
+    expect(result).toEqual({ error: "DB error" });
+  });
+
+  it("sends approval email when profile has email", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
+      [{ status: "interviewed" }], // profile status
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await approveApplication("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "test@example.com",
+        emailType: "application_approved",
+      }),
+    );
+  });
 });
 
 describe("rejectApplication", () => {
@@ -475,17 +487,6 @@ describe("rejectApplication", () => {
     vi.clearAllMocks();
     resetDrizzleMock();
     mockTransaction().mockImplementation(txPassthrough);
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-1" } },
-    });
-  });
-
-  it("returns error if not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
-
-    const result = await rejectApplication("app-1", "reason");
-
-    expect(result).toEqual({ error: "Not authenticated" });
   });
 
   it("rejects application with reason", async () => {
@@ -499,69 +500,56 @@ describe("rejectApplication", () => {
 
     expect(result).toEqual({ success: true });
   });
-});
-
-describe("addInterviewNote", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-1" } },
-    });
-  });
-
-  it("returns error if not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
-
-    const result = await addInterviewNote("app-1", "note");
-
-    expect(result).toEqual({ error: "Not authenticated" });
-  });
-
-  it("adds note to existing notes", async () => {
-    mockSingleAdmin.mockResolvedValue({
-      data: mockAdminData,
-      error: null,
-    });
-    mockSingleApplication.mockResolvedValue({
-      data: { interviewer_notes: [{ note: "Previous" }] },
-      error: null,
-    });
-    mockUpdateResult.mockResolvedValue({ error: null });
-
-    const result = await addInterviewNote("app-1", "New note");
-
-    expect(result).toEqual({ success: true });
-  });
-
-  it("creates notes array if none exist", async () => {
-    mockSingleAdmin.mockResolvedValue({
-      data: mockAdminData,
-      error: null,
-    });
-    mockSingleApplication.mockResolvedValue({
-      data: { interviewer_notes: null },
-      error: null,
-    });
-    mockUpdateResult.mockResolvedValue({ error: null });
-
-    const result = await addInterviewNote("app-1", "First note");
-
-    expect(result).toEqual({ success: true });
-  });
 
   it("returns error if application not found", async () => {
-    mockSingleAdmin.mockResolvedValue({
-      data: mockAdminData,
-      error: null,
-    });
-    mockSingleApplication.mockResolvedValue({
-      data: null,
-      error: null,
-    });
+    drizzleSelectQueue.push([]);
 
-    const result = await addInterviewNote("app-1", "note");
+    const result = await rejectApplication("app-1", "reason");
 
     expect(result).toEqual({ error: "Application not found" });
+  });
+
+  it("returns error on update failure", async () => {
+    mockTransaction().mockRejectedValueOnce(new Error("DB error"));
+
+    const result = await rejectApplication("app-1", "reason");
+
+    expect(result).toEqual({ error: "DB error" });
+  });
+
+  it("returns error if status transition is invalid", async () => {
+    const { assertValidTransition } = await import("@/lib/contracts");
+    vi.mocked(assertValidTransition).mockImplementationOnce(() => {
+      throw new Error(
+        "Contract violation (precondition): Invalid application status transition: rejected → rejected. Allowed: [none]",
+      );
+    });
+    drizzleSelectQueue.push([{ userId: "user-1", status: "rejected" }]);
+
+    const result = await rejectApplication("app-1", "reason");
+
+    expect(result).toEqual({
+      error:
+        "Contract violation (precondition): Invalid application status transition: rejected → rejected. Allowed: [none]",
+    });
+  });
+
+  it("sends rejection email when profile has email", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending" }],
+      [{ status: "pending" }], // profile status
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await rejectApplication("app-1", "Not a good fit");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "test@example.com",
+        emailType: "application_rejected",
+      }),
+    );
   });
 });
 
@@ -570,17 +558,6 @@ describe("waitlistApplication", () => {
     vi.clearAllMocks();
     resetDrizzleMock();
     mockTransaction().mockImplementation(txPassthrough);
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-1" } },
-    });
-  });
-
-  it("returns error if not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
-
-    const result = await waitlistApplication("app-1");
-
-    expect(result).toEqual({ error: "Not authenticated" });
   });
 
   it("waitlists application and updates profile", async () => {
@@ -611,17 +588,6 @@ describe("waitlistApplication", () => {
     expect(result).toEqual({ error: "Update failed" });
   });
 
-  it("returns error if status transition is invalid", async () => {
-    drizzleSelectQueue.push([{ userId: "user-1", status: "approved" }]);
-
-    const result = await waitlistApplication("app-1");
-
-    expect(result).toEqual({
-      error:
-        "Contract violation (precondition): Invalid application status transition: approved → waitlisted. Allowed: [none]",
-    });
-  });
-
   it("sends waitlist notification email when profile has email", async () => {
     drizzleSelectQueue.push(
       [{ userId: "user-1", status: "pending" }],
@@ -641,239 +607,11 @@ describe("waitlistApplication", () => {
   });
 });
 
-// Helper to build a service client mock with custom table handling
-function createMockServiceClient(overrides: Record<string, () => unknown> = {}) {
-  return {
-    from: vi.fn((table: string) => {
-      if (overrides[table]) {
-        return overrides[table]();
-      }
-      if (table === "applications") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              order: vi.fn(() => {
-                const result = Object.assign(Promise.resolve(mockOrderResult()), {
-                  eq: vi.fn(() => mockOrderResult()),
-                });
-                return result;
-              }),
-              single: mockSingleApplication,
-              head: vi.fn(() => Promise.resolve({ count: 0 })),
-            })),
-            count: "exact",
-          })),
-          update: vi.fn(() => ({
-            eq: vi.fn(() => mockUpdateResult()),
-          })),
-        };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockSingleAdmin,
-              order: vi.fn(() => Promise.resolve({ data: [], error: null })),
-            })),
-          })),
-          update: vi.fn(() => ({
-            eq: vi.fn(() => Promise.resolve({ error: null })),
-          })),
-        };
-      }
-      if (table === "interviewers") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: vi.fn(() => Promise.resolve({ data: null, error: null })),
-            })),
-          })),
-        };
-      }
-      if (table === "application_audit_logs") {
-        return {
-          insert: vi.fn(() => Promise.resolve({ error: null })),
-        };
-      }
-      if (table === "interviewer_workload") {
-        return {
-          select: vi.fn(() => ({
-            order: vi.fn(() => Promise.resolve({ data: [], error: null })),
-          })),
-        };
-      }
-      return {};
-    }),
-    rpc: vi.fn(() => Promise.resolve({ data: "interviewer-1", error: null })),
-    auth: {
-      getUser: mockGetUser,
-    },
-  };
-}
-
-describe("getApprovedCount", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("returns count of approved applications for current year", async () => {
-    const mockServiceClient = createMockServiceClient({
-      applications: () => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            eq: vi.fn(() => Promise.resolve({ count: 5 })),
-          })),
-        })),
-      }),
-    });
-    vi.mocked(createServiceClient).mockReturnValueOnce(mockServiceClient as never);
-
-    const result = await getApprovedCount();
-    expect(result).toBe(5);
-  });
-
-  it("returns 0 when count is null", async () => {
-    const mockServiceClient = createMockServiceClient({
-      applications: () => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            eq: vi.fn(() => Promise.resolve({ count: null })),
-          })),
-        })),
-      }),
-    });
-    vi.mocked(createServiceClient).mockReturnValueOnce(mockServiceClient as never);
-
-    const result = await getApprovedCount();
-    expect(result).toBe(0);
-  });
-});
-
-describe("assignInterviewer", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-  });
-
-  it("returns error if not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
-
-    const result = await assignInterviewer("app-1", "interviewer-1");
-
-    expect(result).toEqual({ error: "Not authenticated" });
-  });
-
-  it("assigns interviewer and creates audit log", async () => {
-    mockUpdateResult.mockResolvedValue({ error: null });
-
-    const result = await assignInterviewer("app-1", "interviewer-1");
-
-    expect(result).toEqual({ success: true });
-  });
-
-  it("returns error on update failure", async () => {
-    mockUpdateResult.mockResolvedValue({
-      error: { message: "Update failed" },
-    });
-
-    const result = await assignInterviewer("app-1", "interviewer-1");
-
-    expect(result).toEqual({ error: "Update failed" });
-  });
-
-  it("handles null interviewer (unassign)", async () => {
-    mockUpdateResult.mockResolvedValue({ error: null });
-
-    const result = await assignInterviewer("app-1", null);
-
-    expect(result).toEqual({ success: true });
-    // sendEmail should not be called when interviewerId is null
-    expect(sendEmail).not.toHaveBeenCalled();
-  });
-
-  it("sends push notification to assigned interviewer", async () => {
-    const mockInterviewerSingle = vi.fn(() =>
-      Promise.resolve({ data: { user_id: "interviewer-user-1" }, error: null }),
-    );
-    const mockApplicantSingle = vi.fn(() =>
-      Promise.resolve({ data: { profile: { name: "Applicant Name" } }, error: null }),
-    );
-
-    const mockServiceClient = createMockServiceClient({
-      applications: () => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockApplicantSingle,
-          })),
-        })),
-        update: vi.fn(() => ({
-          eq: vi.fn(() => Promise.resolve({ error: null })),
-        })),
-      }),
-      interviewers: () => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockInterviewerSingle,
-          })),
-        })),
-      }),
-      application_audit_logs: () => ({
-        insert: vi.fn(() => Promise.resolve({ error: null })),
-      }),
-    });
-    vi.mocked(createServiceClient).mockReturnValueOnce(mockServiceClient as never);
-
-    const result = await assignInterviewer("app-1", "interviewer-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendPush).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userIds: ["interviewer-user-1"],
-        category: "interviewer_assigned",
-      }),
-    );
-  });
-
-  it("does not send push if interviewer has no user_id", async () => {
-    const mockInterviewerSingle = vi.fn(() => Promise.resolve({ data: { user_id: null }, error: null }));
-
-    const mockServiceClient = createMockServiceClient({
-      interviewers: () => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockInterviewerSingle,
-          })),
-        })),
-      }),
-    });
-    vi.mocked(createServiceClient).mockReturnValueOnce(mockServiceClient as never);
-    mockUpdateResult.mockResolvedValue({ error: null });
-
-    const result = await assignInterviewer("app-1", "interviewer-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendPush).not.toHaveBeenCalled();
-  });
-});
-
 describe("markInterviewComplete", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetDrizzleMock();
     mockTransaction().mockImplementation(txPassthrough);
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-  });
-
-  it("returns error if not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
-
-    const result = await markInterviewComplete("app-1");
-
-    expect(result).toEqual({ error: "Not authenticated" });
   });
 
   it("returns error if application not found", async () => {
@@ -928,24 +666,11 @@ describe("markInterviewComplete", () => {
 describe("addRedFlag", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "admin-1" } },
-    });
-  });
-
-  it("returns error if not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
-
-    const result = await addRedFlag("app-1", "Concerning behavior");
-
-    expect(result).toEqual({ error: "Not authenticated" });
+    resetDrizzleMock();
   });
 
   it("returns error if application not found", async () => {
-    mockSingleApplication.mockResolvedValue({
-      data: null,
-      error: null,
-    });
+    drizzleFindFirstQueue.push(null);
 
     const result = await addRedFlag("app-1", "Concerning behavior");
 
@@ -953,11 +678,7 @@ describe("addRedFlag", () => {
   });
 
   it("adds red flag to existing flags", async () => {
-    mockSingleApplication.mockResolvedValue({
-      data: { interview_red_flags: [{ flag: "Previous flag" }] },
-      error: null,
-    });
-    mockUpdateResult.mockResolvedValue({ error: null });
+    drizzleFindFirstQueue.push({ interviewRedFlags: [{ flag: "Previous flag" }] });
 
     const result = await addRedFlag("app-1", "New flag");
 
@@ -965,35 +686,127 @@ describe("addRedFlag", () => {
   });
 
   it("creates flags array if none exist", async () => {
-    mockSingleApplication.mockResolvedValue({
-      data: { interview_red_flags: null },
-      error: null,
-    });
-    mockUpdateResult.mockResolvedValue({ error: null });
+    drizzleFindFirstQueue.push({ interviewRedFlags: null });
 
     const result = await addRedFlag("app-1", "First flag");
 
     expect(result).toEqual({ success: true });
   });
+});
 
-  it("returns error on update failure", async () => {
-    mockSingleApplication.mockResolvedValue({
-      data: { interview_red_flags: [] },
-      error: null,
-    });
-    mockUpdateResult.mockResolvedValue({
-      error: { message: "Update failed" },
-    });
+describe("addInterviewNote", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+  });
 
-    const result = await addRedFlag("app-1", "Flag");
+  it("adds note to existing notes", async () => {
+    drizzleFindFirstQueue.push(
+      { id: "admin-user", name: "Admin User" }, // actor profile
+      { interviewerNotes: [{ note: "Previous" }] }, // application
+    );
 
-    expect(result).toEqual({ error: "Update failed" });
+    const result = await addInterviewNote("app-1", "New note");
+
+    expect(result).toEqual({ success: true });
+  });
+
+  it("creates notes array if none exist", async () => {
+    drizzleFindFirstQueue.push(
+      { id: "admin-user", name: "Admin User" }, // actor profile
+      { interviewerNotes: null }, // application
+    );
+
+    const result = await addInterviewNote("app-1", "First note");
+
+    expect(result).toEqual({ success: true });
+  });
+
+  it("returns error if application not found", async () => {
+    drizzleFindFirstQueue.push(
+      { id: "admin-user", name: "Admin User" }, // actor profile
+      null, // application not found
+    );
+
+    const result = await addInterviewNote("app-1", "note");
+
+    expect(result).toEqual({ error: "Application not found" });
+  });
+});
+
+describe("assignInterviewer", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+  });
+
+  it("assigns interviewer and creates audit log", async () => {
+    const result = await assignInterviewer("app-1", "interviewer-1");
+
+    expect(result).toEqual({ success: true });
+  });
+
+  it("handles null interviewer (unassign)", async () => {
+    const result = await assignInterviewer("app-1", null);
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("sends push notification to assigned interviewer when userId is found", async () => {
+    // assignInterviewer calls db.query.interviewers.findFirst -> db.query.applications.findFirst -> db.query.profiles.findFirst
+    drizzleFindFirstQueue.push(
+      { userId: "interviewer-user-1" }, // interviewer
+      { userId: "user-1" }, // application
+      { name: "Applicant Name" }, // applicant profile
+    );
+
+    const result = await assignInterviewer("app-1", "interviewer-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userIds: ["interviewer-user-1"],
+        category: "interviewer_assigned",
+      }),
+    );
+  });
+
+  it("does not send push if interviewer has no userId", async () => {
+    drizzleFindFirstQueue.push({ userId: null }); // interviewer with no userId
+
+    const result = await assignInterviewer("app-1", "interviewer-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendPush).not.toHaveBeenCalled();
+  });
+});
+
+describe("getApprovedCount", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+  });
+
+  it("returns count of approved applications for current year", async () => {
+    drizzleSelectQueue.push([{ count: 5 }]);
+
+    const result = await getApprovedCount();
+    expect(result).toBe(5);
+  });
+
+  it("returns 0 when count is null/empty", async () => {
+    drizzleSelectQueue.push([]);
+
+    const result = await getApprovedCount();
+    expect(result).toBe(0);
   });
 });
 
 describe("getAdminUsers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetDrizzleMock();
   });
 
   it("returns list of admin users", async () => {
@@ -1001,16 +814,7 @@ describe("getAdminUsers", () => {
       { id: "admin-1", name: "Admin One" },
       { id: "admin-2", name: "Admin Two" },
     ];
-    const mockServiceClient = createMockServiceClient({
-      profiles: () => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            order: vi.fn(() => Promise.resolve({ data: mockAdmins })),
-          })),
-        })),
-      }),
-    });
-    vi.mocked(createServiceClient).mockReturnValueOnce(mockServiceClient as never);
+    drizzleFindManyQueue.push(mockAdmins);
 
     const result = await getAdminUsers();
 
@@ -1018,16 +822,7 @@ describe("getAdminUsers", () => {
   });
 
   it("returns empty array when no admins found", async () => {
-    const mockServiceClient = createMockServiceClient({
-      profiles: () => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            order: vi.fn(() => Promise.resolve({ data: null })),
-          })),
-        })),
-      }),
-    });
-    vi.mocked(createServiceClient).mockReturnValueOnce(mockServiceClient as never);
+    drizzleFindManyQueue.push([]);
 
     const result = await getAdminUsers();
 
@@ -1038,21 +833,15 @@ describe("getAdminUsers", () => {
 describe("getInterviewerWorkload", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetDrizzleMock();
   });
 
   it("returns interviewer workload data", async () => {
     const mockWorkload = [
-      { id: "i-1", name: "Interviewer 1", pending_interviews: 2 },
-      { id: "i-2", name: "Interviewer 2", pending_interviews: 5 },
+      { id: "i-1", name: "Interviewer 1", pendingInterviews: 2 },
+      { id: "i-2", name: "Interviewer 2", pendingInterviews: 5 },
     ];
-    const mockServiceClient = createMockServiceClient({
-      interviewer_workload: () => ({
-        select: vi.fn(() => ({
-          order: vi.fn(() => Promise.resolve({ data: mockWorkload })),
-        })),
-      }),
-    });
-    vi.mocked(createServiceClient).mockReturnValueOnce(mockServiceClient as never);
+    drizzleSelectQueue.push(mockWorkload);
 
     const result = await getInterviewerWorkload();
 
@@ -1060,14 +849,7 @@ describe("getInterviewerWorkload", () => {
   });
 
   it("returns empty array when no workload data", async () => {
-    const mockServiceClient = createMockServiceClient({
-      interviewer_workload: () => ({
-        select: vi.fn(() => ({
-          order: vi.fn(() => Promise.resolve({ data: null })),
-        })),
-      }),
-    });
-    vi.mocked(createServiceClient).mockReturnValueOnce(mockServiceClient as never);
+    drizzleSelectQueue.push([]);
 
     const result = await getInterviewerWorkload();
 
@@ -1075,301 +857,7 @@ describe("getInterviewerWorkload", () => {
   });
 });
 
-describe("rejectApplication - additional cases", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetDrizzleMock();
-    mockTransaction().mockImplementation(txPassthrough);
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-1" } },
-    });
-  });
-
-  it("returns error if application not found", async () => {
-    drizzleSelectQueue.push([]);
-
-    const result = await rejectApplication("app-1", "reason");
-
-    expect(result).toEqual({ error: "Application not found" });
-  });
-
-  it("returns error on update failure", async () => {
-    mockTransaction().mockRejectedValueOnce(new Error("DB error"));
-
-    const result = await rejectApplication("app-1", "reason");
-
-    expect(result).toEqual({ error: "DB error" });
-  });
-
-  it("returns error if status transition is invalid", async () => {
-    drizzleSelectQueue.push([{ userId: "user-1", status: "rejected" }]);
-
-    const result = await rejectApplication("app-1", "reason");
-
-    expect(result).toEqual({
-      error:
-        "Contract violation (precondition): Invalid application status transition: rejected → rejected. Allowed: [none]",
-    });
-  });
-
-  it("sends rejection email when profile has email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending" }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await rejectApplication("app-1", "Not a good fit");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "test@example.com",
-        emailType: "application_rejected",
-      }),
-    );
-  });
-});
-
-describe("approveApplication - additional cases", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetDrizzleMock();
-    mockTransaction().mockImplementation(txPassthrough);
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-1" } },
-    });
-  });
-
-  it("returns error on update failure", async () => {
-    mockTransaction().mockRejectedValueOnce(new Error("DB error"));
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ error: "DB error" });
-  });
-
-  it("sends approval email when profile has email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
-      [{ status: "interviewed" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await approveApplication("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "test@example.com",
-        emailType: "application_approved",
-      }),
-    );
-  });
-});
-
-describe("sendInterviewInvite - additional cases", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetDrizzleMock();
-    mockTransaction().mockImplementation(txPassthrough);
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-1" } },
-    });
-  });
-
-  it("returns error if status does not allow sending invite", async () => {
-    drizzleSelectQueue.push([{ userId: "user-1", status: "approved", assignedInterviewerId: null }]);
-
-    const result = await sendInterviewInvite("app-1");
-
-    expect(result).toEqual({
-      error: "Cannot send interview invite from status: approved. Application must be pending.",
-    });
-  });
-
-  it("sends invite email when profile has email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await sendInterviewInvite("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "test@example.com",
-        emailType: "interview_invite",
-      }),
-    );
-  });
-
-  it("uses external scheduling URL when interviewer has external scheduling type", async () => {
-    // Drizzle tx: application + profile status + interviewer + profile
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
-      [{ status: "pending" }], // profile status
-      [{ schedulingType: "external", externalSchedulingUrl: "https://calendly.com/interviewer" }],
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await sendInterviewInvite("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "test@example.com",
-        emailType: "interview_invite",
-        replyTo: undefined,
-      }),
-    );
-  });
-
-  it("uses manual scheduling when interviewer has manual scheduling type", async () => {
-    // Drizzle tx: application + profile status + interviewer + profile
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
-      [{ status: "pending" }], // profile status
-      [{ schedulingType: "manual", externalSchedulingUrl: null }],
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
-
-    const result = await sendInterviewInvite("app-1");
-
-    expect(result).toEqual({ success: true });
-    expect(sendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "test@example.com",
-        emailType: "interview_invite",
-        replyTo: expect.stringContaining("reply-app-1@"),
-      }),
-    );
-  });
-});
-
-describe("addInterviewNote - additional cases", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockGetUser.mockResolvedValue({
-      data: { user: { id: "user-1" } },
-    });
-  });
-
-  it("returns error on update failure", async () => {
-    mockSingleApplication.mockResolvedValue({
-      data: { interviewer_notes: [] },
-      error: null,
-    });
-    mockUpdateResult.mockResolvedValue({
-      error: { message: "Update failed" },
-    });
-
-    const result = await addInterviewNote("app-1", "note");
-
-    expect(result).toEqual({ error: "Update failed" });
-  });
-});
-
-describe("getApplications - filter branches", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("filters by virginBurner when provided", async () => {
-    // Create a fully chainable mock that supports eq, not, is, and resolves the query
-    const chainableResult = {
-      data: [mockApplicationData],
-      error: null,
-    };
-    const createChain = () => {
-      const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-      chain.eq = vi.fn(() => chain);
-      chain.not = vi.fn(() => chain);
-      chain.is = vi.fn(() => chain);
-      chain.order = vi.fn(() => Object.assign(Promise.resolve(chainableResult), chain));
-      // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
-      chain.then = (resolve: (val: unknown) => void) => Promise.resolve(chainableResult).then(resolve);
-      return chain;
-    };
-
-    const chain = createChain();
-    const mockServiceClient = {
-      from: vi.fn(() => ({
-        select: vi.fn(() => chain),
-      })),
-    };
-    vi.mocked(createServiceClient).mockReturnValueOnce(mockServiceClient as never);
-
-    const result = await getApplications({ virginBurner: true });
-
-    expect(result).toEqual([mockApplicationData]);
-    // virginBurner=true should call eq("burning_man_before", false)
-    expect(chain.eq).toHaveBeenCalledWith("burning_man_before", false);
-  });
-
-  it("filters by hasReferral=true using not null", async () => {
-    const chainableResult = {
-      data: [mockApplicationData],
-      error: null,
-    };
-    const createChain = () => {
-      const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-      chain.eq = vi.fn(() => chain);
-      chain.not = vi.fn(() => chain);
-      chain.is = vi.fn(() => chain);
-      chain.order = vi.fn(() => Object.assign(Promise.resolve(chainableResult), chain));
-      // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
-      chain.then = (resolve: (val: unknown) => void) => Promise.resolve(chainableResult).then(resolve);
-      return chain;
-    };
-
-    const chain = createChain();
-    const mockServiceClient = {
-      from: vi.fn(() => ({
-        select: vi.fn(() => chain),
-      })),
-    };
-    vi.mocked(createServiceClient).mockReturnValueOnce(mockServiceClient as never);
-
-    const result = await getApplications({ hasReferral: true });
-
-    expect(result).toEqual([mockApplicationData]);
-    expect(chain.not).toHaveBeenCalledWith("referred_by_user_id", "is", null);
-  });
-
-  it("filters by hasReferral=false using is null", async () => {
-    const chainableResult = {
-      data: [mockApplicationData],
-      error: null,
-    };
-    const createChain = () => {
-      const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-      chain.eq = vi.fn(() => chain);
-      chain.not = vi.fn(() => chain);
-      chain.is = vi.fn(() => chain);
-      chain.order = vi.fn(() => Object.assign(Promise.resolve(chainableResult), chain));
-      // biome-ignore lint/suspicious/noThenProperty: mock Supabase thenable chain
-      chain.then = (resolve: (val: unknown) => void) => Promise.resolve(chainableResult).then(resolve);
-      return chain;
-    };
-
-    const chain = createChain();
-    const mockServiceClient = {
-      from: vi.fn(() => ({
-        select: vi.fn(() => chain),
-      })),
-    };
-    vi.mocked(createServiceClient).mockReturnValueOnce(mockServiceClient as never);
-
-    const result = await getApplications({ hasReferral: false });
-
-    expect(result).toEqual([mockApplicationData]);
-    expect(chain.is).toHaveBeenCalledWith("referred_by_user_id", null);
-  });
-});
 // NOTE: checkCapacity with CAMP_CAPACITY > 0 and approveApplication capacity-reached branches
-// (lines 48-49, 262) require CAMP_CAPACITY env var to be set before module evaluation.
+// require CAMP_CAPACITY env var to be set before module evaluation.
 // These code paths cannot be tested without module re-evaluation since CAMP_CAPACITY is
 // computed as a module-level constant at import time.

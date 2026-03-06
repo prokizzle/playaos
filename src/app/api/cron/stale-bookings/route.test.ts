@@ -59,7 +59,7 @@ describe("GET /api/cron/stale-bookings", () => {
 
   it("returns success with zero counts when no stale bookings exist", async () => {
     // First tx.execute returns no expired bookings
-    mockTxExecute.mockResolvedValueOnce([]);
+    mockTxExecute.mockResolvedValueOnce({ rows: [] });
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
@@ -69,12 +69,14 @@ describe("GET /api/cron/stale-bookings", () => {
 
   it("expires stale bookings and reverts application statuses", async () => {
     // First tx.execute: expire bookings → returns expired rows
-    mockTxExecute.mockResolvedValueOnce([
-      { id: "booking-1", application_id: "app-1" },
-      { id: "booking-2", application_id: "app-2" },
-    ]);
+    mockTxExecute.mockResolvedValueOnce({
+      rows: [
+        { id: "booking-1", application_id: "app-1" },
+        { id: "booking-2", application_id: "app-2" },
+      ],
+    });
     // Second tx.execute: revert applications → returns reverted rows
-    mockTxExecute.mockResolvedValueOnce([{ id: "app-1" }]);
+    mockTxExecute.mockResolvedValueOnce({ rows: [{ id: "app-1" }] });
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
