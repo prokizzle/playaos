@@ -3,9 +3,9 @@ import Link from "next/link";
 import { ExternalLink, Users } from "lucide-react";
 import type { Metadata } from "next";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { GOOGLE_CONTACTS_SCOPES } from "@/lib/google/constants";
 import { hasAllScopes } from "@/lib/google/scopes";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 import { getContactsSyncPreview } from "./actions";
 import { SyncStatus } from "./sync-status";
@@ -16,15 +16,9 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminContactsSyncPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { userId } = await requireOrgContext();
 
-  if (!user) return null;
-
-  const serviceClient = createServiceClient();
-  const connected = await hasAllScopes(serviceClient, user.id, GOOGLE_CONTACTS_SCOPES);
+  const connected = await hasAllScopes(userId, GOOGLE_CONTACTS_SCOPES);
 
   if (!connected) {
     return (

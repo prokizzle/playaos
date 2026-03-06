@@ -4,12 +4,12 @@ import { Calendar, Package, Users } from "lucide-react";
 
 interface RideRequest {
   id: string;
-  pickup_city: string;
-  pickup_state: string | null;
-  preferred_date: string | null;
-  flexible_dates: boolean | null;
-  passengers_count: number | null;
-  cargo_needs: string | null;
+  pickupCity: string;
+  pickupState: string | null;
+  preferredDate: string | null;
+  flexibleDates: boolean | null;
+  passengersCount: number | null;
+  cargoNeeds: string | null;
   notes: string | null;
   passenger: { name: string | null } | null;
 }
@@ -33,25 +33,25 @@ export function RideRequestCard({ request, currentUserId: _currentUserId }: Ride
         <div className="flex items-start justify-between">
           <div>
             <h3 className="font-semibold">
-              {request.pickup_city}
-              {request.pickup_state && `, ${request.pickup_state}`}
+              {request.pickupCity}
+              {request.pickupState && `, ${request.pickupState}`}
             </h3>
             <p className="text-base-content/60 text-sm">→ Black Rock City</p>
           </div>
-          {request.flexible_dates && <span className="badge badge-outline text-xs">Flexible</span>}
+          {request.flexibleDates && <span className="badge badge-outline text-xs">Flexible</span>}
         </div>
 
         <div className="space-y-2 text-sm">
-          {request.preferred_date && (
+          {request.preferredDate && (
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-base-content/60" />
               <span>
-                {new Date(request.preferred_date).toLocaleDateString("en-US", {
+                {new Date(request.preferredDate).toLocaleDateString("en-US", {
                   weekday: "short",
                   month: "short",
                   day: "numeric",
                 })}
-                {request.flexible_dates && " (flexible)"}
+                {request.flexibleDates && " (flexible)"}
               </span>
             </div>
           )}
@@ -59,14 +59,14 @@ export function RideRequestCard({ request, currentUserId: _currentUserId }: Ride
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-base-content/60" />
             <span>
-              {request.passengers_count || 1} {(request.passengers_count || 1) === 1 ? "passenger" : "passengers"}
+              {request.passengersCount || 1} {(request.passengersCount || 1) === 1 ? "passenger" : "passengers"}
             </span>
           </div>
 
-          {request.cargo_needs && request.cargo_needs !== "none" && (
+          {request.cargoNeeds && request.cargoNeeds !== "none" && (
             <div className="flex items-center gap-2">
               <Package className="h-4 w-4 text-base-content/60" />
-              <span>{cargoLabels[request.cargo_needs] || request.cargo_needs}</span>
+              <span>{cargoLabels[request.cargoNeeds] || request.cargoNeeds}</span>
             </div>
           )}
         </div>

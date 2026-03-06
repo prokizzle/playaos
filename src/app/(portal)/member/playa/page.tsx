@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 
-import { redirect } from "next/navigation";
-
+import { and, eq } from "drizzle-orm";
 import { Calendar, ExternalLink, Palette } from "lucide-react";
 
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 
 import { getPlayaArt, getPlayaEvents, getPlayaResources, type PlayaResource } from "./actions";
 import { ArtGrid } from "./art-grid";
@@ -92,16 +93,15 @@ async function ResourceLinks({ isFirstTimer }: { isFirstTimer: boolean }) {
 }
 
 export default async function PlayaResourcesPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const { profileId, orgId } = await requireOrgContext();
 
   // Check if member is a first-timer (never been to Burning Man before)
-  const { data: profile } = await supabase.from("profiles").select("burning_man_before").eq("id", user.id).single();
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    columns: { burningManBefore: true },
+  });
 
-  const isFirstTimer = profile?.burning_man_before === false;
+  const isFirstTimer = profile?.burningManBefore === false;
   const apiKey = process.env.BURNING_MAN_API_KEY;
 
   return (

@@ -1,6 +1,20 @@
 import type { NextRequest } from "next/server";
 
+import { and, asc, eq, gte } from "drizzle-orm";
+
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import {
+  documents,
+  importantDates,
+  profiles,
+  shelterAssignments,
+  shelters,
+  shiftSignups,
+  shiftTypes,
+  shifts,
+  userPaymentStatus,
+} from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 /**
@@ -8,91 +22,103 @@ import { logError } from "@/lib/errors/logger";
  * Returns aggregated dashboard data for the authenticated member.
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
     const year = new Date().getFullYear();
+    const orgId = user.orgId;
+    const today = new Date().toISOString().split("T")[0];
 
-    // Fetch all dashboard data in parallel
-    const [profileResult, paymentResult, shelterResult, shiftsResult, unsignedDocsResult, importantDatesResult] =
+    // Fetch all dashboard data in parallel using Drizzle
+    const [profile, paymentRow, shelterRow, upcomingShiftsRows, unsignedDocsRows, importantDatesRows] =
       await Promise.all([
         // Profile
-        supabase
-          .from("profiles")
-          .select("id, name, email, role, status, referral_code")
-          .eq("id", user.id)
-          .single(),
+        db.query.profiles.findFirst({
+          columns: { id: true, name: true, email: true, role: true, status: true, referralCode: true },
+          where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+        }),
 
-        // Payment status
-        supabase
-          .from("user_payment_status")
-          .select("amount_owed, amount_paid, payment_status")
-          .eq("user_id", user.id)
-          .single(),
+        // Payment status from view
+        db
+          .select({
+            amountOwed: userPaymentStatus.amountOwed,
+            amountPaid: userPaymentStatus.amountPaid,
+            paymentStatus: userPaymentStatus.paymentStatus,
+          })
+          .from(userPaymentStatus)
+          .where(eq(userPaymentStatus.userId, user.id))
+          .limit(1),
 
-        // Shelter assignment
-        supabase
-          .from("shelter_assignments")
-          .select(
-            `
-            shelter:shelters(
-              id,
-              name,
-              shelter_type
-            )
-          `,
-          )
-          .eq("user_id", user.id)
-          .single(),
+        // Shelter assignment with shelter info
+        db
+          .select({
+            shelterId: shelterAssignments.shelterId,
+            shelterName: shelters.name,
+            shelterType: shelters.shelterType,
+          })
+          .from(shelterAssignments)
+          .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+          .where(and(eq(shelterAssignments.userId, user.id), eq(shelterAssignments.orgId, orgId)))
+          .limit(1),
 
         // Upcoming shifts (next 5)
-        supabase
-          .from("shift_signups")
-          .select(
-            `
-            id,
-            shift:shifts(
-              id,
-              shift_date,
-              start_time,
-              end_time,
-              shift_type:shift_types(name)
-            )
-          `,
+        db
+          .select({
+            signupId: shiftSignups.id,
+            shiftId: shifts.id,
+            shiftDate: shifts.shiftDate,
+            startTime: shifts.startTime,
+            endTime: shifts.endTime,
+            shiftTypeName: shiftTypes.name,
+          })
+          .from(shiftSignups)
+          .leftJoin(shifts, eq(shiftSignups.shiftId, shifts.id))
+          .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
+          .where(
+            and(
+              eq(shiftSignups.userId, user.id),
+              eq(shiftSignups.orgId, orgId),
+              gte(shifts.shiftDate, today),
+            ),
           )
-          .eq("user_id", user.id)
-          .gte("shift.shift_date", new Date().toISOString().split("T")[0])
-          .order("shift(shift_date)", { ascending: true })
+          .orderBy(asc(shifts.shiftDate))
           .limit(5),
 
         // Unsigned required documents count
-        supabase
-          .from("documents")
-          .select("id", { count: "exact", head: true })
-          .eq("document_type", "required")
-          .eq("is_active", true),
+        db.query.documents.findMany({
+          columns: { id: true },
+          where: and(
+            eq(documents.documentType, "required"),
+            eq(documents.isActive, true),
+            eq(documents.orgId, orgId),
+          ),
+        }),
 
         // Important dates
-        supabase
-          .from("important_dates")
-          .select("id, title, date, description, category")
-          .eq("year", year)
-          .eq("is_visible", true)
-          .gte("date", new Date().toISOString().split("T")[0])
-          .order("date", { ascending: true })
-          .limit(5),
+        db.query.importantDates.findMany({
+          columns: { id: true, title: true, date: true, description: true, category: true },
+          where: and(
+            eq(importantDates.year, year),
+            eq(importantDates.isVisible, true),
+            eq(importantDates.orgId, orgId),
+            gte(importantDates.date, today),
+          ),
+          orderBy: [asc(importantDates.date)],
+          limit: 5,
+        }),
       ]);
 
-    const profile = profileResult.data;
     if (!profile) {
       return apiError("Profile not found", 404);
     }
 
-    const referralLink = `${process.env.NEXT_PUBLIC_APP_URL || ""}/apply?ref=${profile.referral_code}`;
+    const referralLink = `${process.env.NEXT_PUBLIC_APP_URL || ""}/apply?ref=${profile.referralCode}`;
+    const paymentData = paymentRow[0] ?? null;
+    const shelterData = shelterRow[0] ?? null;
 
     return apiSuccess({
       profile: {
@@ -102,35 +128,35 @@ export async function GET(request: NextRequest) {
         role: profile.role,
         status: profile.status,
       },
-      payment: paymentResult.data
+      payment: paymentData
         ? {
-            status: paymentResult.data.payment_status,
-            amountOwed: paymentResult.data.amount_owed,
-            amountPaid: paymentResult.data.amount_paid,
+            status: paymentData.paymentStatus,
+            amountOwed: paymentData.amountOwed,
+            amountPaid: paymentData.amountPaid,
             remaining:
-              paymentResult.data.payment_status !== "paid"
-                ? (paymentResult.data.amount_owed || 0) - (paymentResult.data.amount_paid || 0)
+              paymentData.paymentStatus !== "paid"
+                ? (Number(paymentData.amountOwed) || 0) - (Number(paymentData.amountPaid) || 0)
                 : 0,
           }
         : null,
-      shelter: shelterResult.data?.shelter
+      shelter: shelterData?.shelterId
         ? {
-            id: (shelterResult.data.shelter as { id: string }).id,
-            name: (shelterResult.data.shelter as { name?: string }).name,
-            type: (shelterResult.data.shelter as { shelter_type: string }).shelter_type,
+            id: shelterData.shelterId,
+            name: shelterData.shelterName,
+            type: shelterData.shelterType,
           }
         : null,
-      upcomingShifts: (shiftsResult.data || [])
-        .filter((s) => s.shift)
+      upcomingShifts: upcomingShiftsRows
+        .filter((s) => s.shiftId)
         .map((s) => ({
-          id: s.id,
-          date: (s.shift as { shift_date: string }).shift_date,
-          startTime: (s.shift as { start_time: string }).start_time,
-          endTime: (s.shift as { end_time: string }).end_time,
-          type: ((s.shift as { shift_type: { name: string } }).shift_type as { name: string })?.name,
+          id: s.signupId,
+          date: s.shiftDate,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          type: s.shiftTypeName,
         })),
-      unsignedDocumentsCount: unsignedDocsResult.count || 0,
-      importantDates: (importantDatesResult.data || []).map((d) => ({
+      unsignedDocumentsCount: unsignedDocsRows.length,
+      importantDates: importantDatesRows.map((d) => ({
         id: d.id,
         title: d.title,
         date: d.date,

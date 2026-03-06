@@ -1,23 +1,23 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
 import { EVENTS, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { bikeInventory, bikeRentals } from "@/lib/drizzle/schema/schema";
+import { NotFoundError } from "@/lib/errors/errors";
 import { logError } from "@/lib/errors/logger";
-import { createClient } from "@/lib/supabase/server";
 
 export async function checkoutBike(rentalId: string, bikeInventoryId: string) {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    logError("Not authenticated", { action: "checkoutBike" });
-    return { error: "Not authenticated" };
-  }
+  const { orgId, profileId } = await requireOrgContext();
 
   // Get the rental
-  const { data: rental } = await supabase.from("bike_rentals").select("member_id").eq("id", rentalId).single();
+  const rental = await db.query.bikeRentals.findFirst({
+    where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)),
+    columns: { memberId: true },
+  });
 
   if (!rental) {
     logError("Rental not found", { action: "checkoutBike" });
@@ -25,136 +25,100 @@ export async function checkoutBike(rentalId: string, bikeInventoryId: string) {
   }
 
   // Update the bike inventory to mark as rented
-  const { error: inventoryError } = await supabase
-    .from("bike_inventory")
-    .update({
+  await db
+    .update(bikeInventory)
+    .set({
       status: "rented",
-      current_renter_id: rental.member_id,
-      updated_at: new Date().toISOString(),
+      currentRenterId: rental.memberId,
+      updatedAt: new Date().toISOString(),
     })
-    .eq("id", bikeInventoryId);
-
-  if (inventoryError) {
-    logError(inventoryError, { action: "checkoutBike.updateInventory" });
-    return { error: inventoryError.message };
-  }
+    .where(and(eq(bikeInventory.id, bikeInventoryId), eq(bikeInventory.orgId, orgId)));
 
   // Update the rental record
-  const { error: rentalError } = await supabase
-    .from("bike_rentals")
-    .update({
-      bike_id: bikeInventoryId,
+  await db
+    .update(bikeRentals)
+    .set({
+      bikeId: bikeInventoryId,
       status: "checked_out",
-      checked_out_at: new Date().toISOString(),
-      checked_out_by: user.id,
-      updated_at: new Date().toISOString(),
+      checkedOutAt: new Date().toISOString(),
+      checkedOutBy: profileId,
+      updatedAt: new Date().toISOString(),
     })
-    .eq("id", rentalId);
-
-  if (rentalError) {
-    logError(rentalError, { action: "checkoutBike.updateRental" });
-    return { error: rentalError.message };
-  }
+    .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)));
 
   invalidate.adminBikes();
-  track(user.id, EVENTS.BIKE_CHECKED_OUT, { rentalId, bikeInventoryId });
+  track(profileId, EVENTS.BIKE_CHECKED_OUT, { rentalId, bikeInventoryId });
   return { success: true };
 }
 
 export async function returnBike(rentalId: string, depositStatus: "refunded" | "forfeited", damageNotes?: string) {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    logError("Not authenticated", { action: "returnBike" });
-    return { error: "Not authenticated" };
-  }
+  const { orgId, profileId } = await requireOrgContext();
 
   // Get the rental with bike info
-  const { data: rental } = await supabase.from("bike_rentals").select("bike_id").eq("id", rentalId).single();
+  const rental = await db.query.bikeRentals.findFirst({
+    where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)),
+    columns: { bikeId: true },
+  });
 
-  if (!rental?.bike_id) {
+  if (!rental?.bikeId) {
     logError("Rental or bike not found", { action: "returnBike" });
     return { error: "Rental or bike not found" };
   }
 
   // Update the bike inventory to mark as available
-  const { error: inventoryError } = await supabase
-    .from("bike_inventory")
-    .update({
+  await db
+    .update(bikeInventory)
+    .set({
       status: "available",
-      current_renter_id: null,
+      currentRenterId: null,
       notes: damageNotes || null,
-      updated_at: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     })
-    .eq("id", rental.bike_id);
-
-  if (inventoryError) {
-    logError(inventoryError, { action: "returnBike.updateInventory" });
-    return { error: inventoryError.message };
-  }
+    .where(and(eq(bikeInventory.id, rental.bikeId), eq(bikeInventory.orgId, orgId)));
 
   // Update the rental record
-  const { error: rentalError } = await supabase
-    .from("bike_rentals")
-    .update({
+  await db
+    .update(bikeRentals)
+    .set({
       status: "returned",
-      returned_at: new Date().toISOString(),
-      returned_to: user.id,
-      deposit_status: depositStatus,
-      damage_notes: damageNotes || null,
-      updated_at: new Date().toISOString(),
+      returnedAt: new Date().toISOString(),
+      returnedTo: profileId,
+      depositStatus,
+      damageNotes: damageNotes || null,
+      updatedAt: new Date().toISOString(),
     })
-    .eq("id", rentalId);
-
-  if (rentalError) {
-    logError(rentalError, { action: "returnBike.updateRental" });
-    return { error: rentalError.message };
-  }
+    .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)));
 
   invalidate.adminBikes();
-  track(user.id, EVENTS.BIKE_RETURNED, { rentalId, depositStatus });
+  track(profileId, EVENTS.BIKE_RETURNED, { rentalId, depositStatus });
   return { success: true };
 }
 
 export async function addBikeToInventory(formData: FormData) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const data = {
-    bike_id: formData.get("bike_id") as string,
-    type_id: formData.get("type_id") as string,
+  await db.insert(bikeInventory).values({
+    bikeId: formData.get("bike_id") as string,
+    typeId: formData.get("type_id") as string,
     notes: (formData.get("notes") as string) || null,
-  };
-
-  const { error } = await supabase.from("bike_inventory").insert(data);
-
-  if (error) {
-    logError(error, { action: "addBikeToInventory" });
-    return { error: error.message };
-  }
+    orgId,
+  });
 
   invalidate.adminBikes();
   return { success: true };
 }
 
 export async function updateBikeStatus(bikeId: string, status: string, notes?: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase
-    .from("bike_inventory")
-    .update({
+  await db
+    .update(bikeInventory)
+    .set({
       status,
       notes: notes || null,
-      updated_at: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     })
-    .eq("id", bikeId);
-
-  if (error) {
-    logError(error, { action: "updateBikeStatus" });
-    return { error: error.message };
-  }
+    .where(and(eq(bikeInventory.id, bikeId), eq(bikeInventory.orgId, orgId)));
 
   invalidate.adminBikes();
   return { success: true };

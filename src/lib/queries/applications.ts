@@ -1,16 +1,7 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { and, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 
-import type { Database } from "@/types/database";
-
-type Client = SupabaseClient<Database>;
-
-/** Common field sets for application queries */
-export const APPLICATION_FIELDS = {
-  summary: "id, user_id, status, created_at",
-  forReview: "id, user_id, status, created_at, referral_source, virgin_burner, about_me",
-  withProfile: "id, user_id, status, created_at, profile:profiles!user_id(id, name, email, phone)",
-  full: "*",
-} as const;
+import { db } from "@/lib/drizzle";
+import { applications } from "@/lib/drizzle/schema/schema";
 
 type ApplicationStatus = "pending" | "invite_sent" | "interview_scheduled" | "approved" | "waitlisted" | "rejected";
 
@@ -24,69 +15,83 @@ type ApplicationFilters = {
 
 /**
  * Get an application by ID.
- * Returns the Supabase query result - caller handles data/error.
  */
-export function getApplicationById(supabase: Client, id: string, fields: string = APPLICATION_FIELDS.withProfile) {
-  return supabase.from("applications").select(fields).eq("id", id).single();
+export async function getApplicationById(id: string, orgId: string) {
+  return db.query.applications.findFirst({
+    where: and(eq(applications.id, id), eq(applications.orgId, orgId)),
+    with: {
+      profile_userId: {
+        columns: { id: true, name: true, email: true, phone: true },
+      },
+    },
+  });
 }
 
 /**
  * Get an application by user ID.
- * Returns the Supabase query result - caller handles data/error.
  */
-export function getApplicationByUserId(
-  supabase: Client,
-  userId: string,
-  year?: number,
-  fields: string = APPLICATION_FIELDS.summary,
-) {
-  let query = supabase.from("applications").select(fields).eq("user_id", userId);
+export async function getApplicationByUserId(userId: string, orgId: string, year?: number) {
+  const conditions: SQL[] = [eq(applications.userId, userId), eq(applications.orgId, orgId)];
+
   if (year) {
-    query = query.eq("year", year);
+    conditions.push(eq(applications.year, year));
   }
-  return query.single();
+
+  return db.query.applications.findFirst({
+    where: and(...conditions),
+  });
 }
 
 /**
  * List applications with optional filters.
- * Returns the Supabase query builder - caller can add .order(), .limit(), etc.
  */
-export function listApplications(
-  supabase: Client,
-  filters: ApplicationFilters = {},
-  fields: string = APPLICATION_FIELDS.withProfile,
-) {
-  let query = supabase.from("applications").select(fields);
+export async function listApplications(orgId: string, filters: ApplicationFilters = {}) {
+  const conditions: SQL[] = [eq(applications.orgId, orgId)];
 
   if (filters.status) {
     if (Array.isArray(filters.status)) {
-      query = query.in("status", filters.status);
+      conditions.push(inArray(applications.status, filters.status));
     } else {
-      query = query.eq("status", filters.status);
+      conditions.push(eq(applications.status, filters.status));
     }
   }
   if (filters.year) {
-    query = query.eq("year", filters.year);
+    conditions.push(eq(applications.year, filters.year));
   }
   if (filters.virginBurner !== undefined) {
-    query = query.eq("virgin_burner", filters.virginBurner);
+    conditions.push(eq(applications.burningManBefore, !filters.virginBurner));
   }
   if (filters.hasReferral !== undefined) {
-    query = filters.hasReferral ? query.not("referral_source", "is", null) : query.is("referral_source", null);
+    if (filters.hasReferral) {
+      conditions.push(isNotNull(applications.referredByUserId));
+    } else {
+      conditions.push(isNull(applications.referredByUserId));
+    }
   }
 
-  return query;
+  return db.query.applications.findMany({
+    where: and(...conditions),
+    with: {
+      profile_userId: {
+        columns: { id: true, name: true, email: true, phone: true },
+      },
+    },
+  });
 }
 
 /**
  * Count applications by status for a given year.
+ * Returns an array of applications with their status; group client-side.
  */
-export function countApplicationsByStatus(supabase: Client, year?: number) {
-  let query = supabase.from("applications").select("status", { count: "exact", head: false });
+export async function countApplicationsByStatus(orgId: string, year?: number) {
+  const conditions: SQL[] = [eq(applications.orgId, orgId)];
 
   if (year) {
-    query = query.eq("year", year);
+    conditions.push(eq(applications.year, year));
   }
 
-  return query;
+  return db.query.applications.findMany({
+    columns: { status: true },
+    where: and(...conditions),
+  });
 }

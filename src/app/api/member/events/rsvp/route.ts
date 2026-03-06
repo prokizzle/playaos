@@ -1,8 +1,11 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { summerCampRsvps } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 const rsvpSchema = z.object({
@@ -18,13 +21,14 @@ const rsvpSchema = z.object({
  * Creates or updates an RSVP for a summer camp event.
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
+    const orgId = user.orgId;
     const body = await request.json();
     const validated = rsvpSchema.safeParse(body);
 
@@ -34,47 +38,49 @@ export async function POST(request: NextRequest) {
 
     const { eventId, nightsAttending, isDayTripOnly, dietaryRestrictions, notes } = validated.data;
 
-    const rsvpData = {
-      user_id: user.id,
-      event_id: eventId,
-      status: "confirmed",
-      nights_attending: nightsAttending,
-      is_day_trip_only: isDayTripOnly,
-      dietary_restrictions: dietaryRestrictions ?? null,
-      notes: notes ?? null,
-      owes_food: true,
-      updated_at: new Date().toISOString(),
-    } as Record<string, unknown>;
-
     // Check for existing RSVP
-    const { data: existing } = await supabase
-      .from("summer_camp_rsvps")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("event_id", eventId)
-      .maybeSingle();
+    const existing = await db.query.summerCampRsvps.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(summerCampRsvps.userId, user.id),
+        eq(summerCampRsvps.eventId, eventId),
+        eq(summerCampRsvps.orgId, orgId),
+      ),
+    });
 
     if (existing) {
-      const { error: updateError } = await supabase.from("summer_camp_rsvps").update(rsvpData).eq("id", existing.id);
-
-      if (updateError) {
-        return apiError("Failed to update RSVP", 500);
-      }
+      await db
+        .update(summerCampRsvps)
+        .set({
+          status: "confirmed",
+          nightsAttending,
+          isDayTripOnly,
+          dietaryRestrictions: dietaryRestrictions ?? null,
+          notes: notes ?? null,
+          owesFood: true,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(summerCampRsvps.id, existing.id));
 
       return apiSuccess({ id: existing.id, updated: true });
     }
 
-    const { data, error: insertError } = await supabase
-      .from("summer_camp_rsvps")
-      .insert(rsvpData as never)
-      .select("id")
-      .single();
+    const [inserted] = await db
+      .insert(summerCampRsvps)
+      .values({
+        userId: user.id,
+        eventId,
+        status: "confirmed",
+        nightsAttending,
+        isDayTripOnly,
+        dietaryRestrictions: dietaryRestrictions ?? null,
+        notes: notes ?? null,
+        owesFood: true,
+        orgId,
+      })
+      .returning({ id: summerCampRsvps.id });
 
-    if (insertError) {
-      return apiError("Failed to create RSVP", 500);
-    }
-
-    return apiSuccess({ id: data.id, updated: false }, 201);
+    return apiSuccess({ id: inserted.id, updated: false }, 201);
   } catch (error) {
     logError(error, { action: "member/events/rsvp" });
     return apiError("Failed to submit RSVP", 500);

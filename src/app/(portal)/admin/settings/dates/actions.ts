@@ -1,12 +1,14 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
-import { requireAuth, unwrapMutation } from "@/lib/errors/helpers";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { importantDates } from "@/lib/drizzle/schema/schema";
 
 export async function createImportantDate(formData: FormData): Promise<void> {
-  await requireAuth();
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   const title = formData.get("title") as string;
   const description = formData.get("description") as string;
@@ -22,23 +24,21 @@ export async function createImportantDate(formData: FormData): Promise<void> {
         .filter((n) => !Number.isNaN(n))
     : [];
 
-  unwrapMutation(
-    await supabase.from("important_dates").insert({
-      title,
-      description,
-      date,
-      category,
-      notify_days_before: notifyDaysBefore,
-      year,
-    }),
-  );
+  await db.insert(importantDates).values({
+    title,
+    description,
+    date,
+    category,
+    notifyDaysBefore: notifyDaysBefore,
+    year,
+    orgId,
+  });
 
   invalidate.settingsDates();
 }
 
 export async function updateImportantDate(id: string, formData: FormData): Promise<void> {
-  await requireAuth();
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   const title = formData.get("title") as string;
   const description = formData.get("description") as string;
@@ -46,21 +46,18 @@ export async function updateImportantDate(id: string, formData: FormData): Promi
   const category = formData.get("category") as string;
   const isVisible = formData.get("is_visible") === "true";
 
-  unwrapMutation(
-    await supabase
-      .from("important_dates")
-      .update({ title, description, date, category, is_visible: isVisible })
-      .eq("id", id),
-  );
+  await db
+    .update(importantDates)
+    .set({ title, description, date, category, isVisible })
+    .where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId)));
 
   invalidate.settingsDates();
 }
 
 export async function deleteImportantDate(id: string): Promise<void> {
-  await requireAuth();
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  unwrapMutation(await supabase.from("important_dates").delete().eq("id", id));
+  await db.delete(importantDates).where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId)));
 
   invalidate.settingsDates();
 }

@@ -8,16 +8,16 @@ import { requestToJoinRide } from "./actions";
 
 interface RideOffer {
   id: string;
-  departure_city: string;
-  departure_state: string | null;
-  departure_date: string;
-  departure_time: string | null;
+  departureCity: string;
+  departureState: string | null;
+  departureDate: string;
+  departureTime: string | null;
   destination: string;
-  seats_available: number;
-  seats_total: number;
-  cargo_space: string | null;
-  vehicle_description: string | null;
-  has_vehicle_pass: boolean | null;
+  seatsAvailable: number;
+  seatsTotal: number;
+  cargoSpace: string | null;
+  vehicleDescription: string | null;
+  hasVehiclePass: boolean | null;
   notes: string | null;
   driver: { name: string | null } | null;
   passengers: { count: number }[] | null;
@@ -40,7 +40,7 @@ export function RideOfferCard({ offer, currentUserId }: RideOfferCardProps) {
   const [requested, setRequested] = useState(false);
 
   const passengerCount = offer.passengers?.[0]?.count || 0;
-  const seatsLeft = offer.seats_available - passengerCount;
+  const seatsLeft = offer.seatsAvailable - passengerCount;
 
   async function handleRequestRide() {
     setLoading(true);
@@ -57,45 +57,45 @@ export function RideOfferCard({ offer, currentUserId }: RideOfferCardProps) {
         <div className="flex items-start justify-between">
           <div>
             <h3 className="font-semibold">
-              {offer.departure_city}
-              {offer.departure_state && `, ${offer.departure_state}`}
+              {offer.departureCity}
+              {offer.departureState && `, ${offer.departureState}`}
             </h3>
             <p className="text-base-content/60 text-sm">→ {offer.destination}</p>
           </div>
-          {offer.has_vehicle_pass && <span className="badge badge-secondary text-xs">VP</span>}
+          {offer.hasVehiclePass && <span className="badge badge-secondary text-xs">VP</span>}
         </div>
 
         <div className="space-y-2 text-sm">
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4 text-base-content/60" />
             <span>
-              {new Date(offer.departure_date).toLocaleDateString("en-US", {
+              {new Date(offer.departureDate).toLocaleDateString("en-US", {
                 weekday: "short",
                 month: "short",
                 day: "numeric",
               })}
-              {offer.departure_time && ` at ${offer.departure_time}`}
+              {offer.departureTime && ` at ${offer.departureTime}`}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-base-content/60" />
             <span>
-              {seatsLeft} of {offer.seats_total} seats available
+              {seatsLeft} of {offer.seatsTotal} seats available
             </span>
           </div>
 
-          {offer.cargo_space && offer.cargo_space !== "none" && (
+          {offer.cargoSpace && offer.cargoSpace !== "none" && (
             <div className="flex items-center gap-2">
               <Package className="h-4 w-4 text-base-content/60" />
-              <span>{cargoLabels[offer.cargo_space] || offer.cargo_space}</span>
+              <span>{cargoLabels[offer.cargoSpace] || offer.cargoSpace}</span>
             </div>
           )}
 
-          {offer.vehicle_description && (
+          {offer.vehicleDescription && (
             <div className="flex items-center gap-2">
               <Car className="h-4 w-4 text-base-content/60" />
-              <span className="truncate">{offer.vehicle_description}</span>
+              <span className="truncate">{offer.vehicleDescription}</span>
             </div>
           )}
         </div>

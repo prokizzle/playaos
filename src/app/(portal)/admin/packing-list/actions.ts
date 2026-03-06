@@ -1,53 +1,57 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { packingListCategories, packingListItems } from "@/lib/drizzle/schema/schema";
 
 export async function createCategory(formData: FormData) {
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   const name = formData.get("name") as string;
   const sortOrder = parseInt(formData.get("sortOrder") as string, 10) || 0;
 
-  const { error } = await supabase.from("packing_list_categories").insert({
+  await db.insert(packingListCategories).values({
     name,
-    sort_order: sortOrder,
+    sortOrder,
+    orgId,
   });
-
-  if (error) return { error: error.message };
 
   invalidate.adminPackingList();
   return { success: true };
 }
 
 export async function updateCategory(formData: FormData) {
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   const id = formData.get("id") as string;
   const name = formData.get("name") as string;
   const sortOrder = parseInt(formData.get("sortOrder") as string, 10) || 0;
 
-  const { error } = await supabase.from("packing_list_categories").update({ name, sort_order: sortOrder }).eq("id", id);
-
-  if (error) return { error: error.message };
+  await db
+    .update(packingListCategories)
+    .set({ name, sortOrder })
+    .where(and(eq(packingListCategories.id, id), eq(packingListCategories.orgId, orgId)));
 
   invalidate.adminPackingList();
   return { success: true };
 }
 
 export async function deleteCategory(categoryId: string) {
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("packing_list_categories").delete().eq("id", categoryId);
-
-  if (error) return { error: error.message };
+  await db
+    .delete(packingListCategories)
+    .where(and(eq(packingListCategories.id, categoryId), eq(packingListCategories.orgId, orgId)));
 
   invalidate.adminPackingList();
   return { success: true };
 }
 
 export async function createItem(formData: FormData) {
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   const categoryId = formData.get("categoryId") as string;
   const name = formData.get("name") as string;
@@ -55,22 +59,21 @@ export async function createItem(formData: FormData) {
   const notes = (formData.get("notes") as string) || null;
   const sortOrder = parseInt(formData.get("sortOrder") as string, 10) || 0;
 
-  const { error } = await supabase.from("packing_list_items").insert({
-    category_id: categoryId,
+  await db.insert(packingListItems).values({
+    categoryId,
     name,
     priority,
     notes,
-    sort_order: sortOrder,
+    sortOrder,
+    orgId,
   });
-
-  if (error) return { error: error.message };
 
   invalidate.adminPackingList();
   return { success: true };
 }
 
 export async function updateItem(formData: FormData) {
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   const id = formData.get("id") as string;
   const categoryId = formData.get("categoryId") as string;
@@ -79,29 +82,27 @@ export async function updateItem(formData: FormData) {
   const notes = (formData.get("notes") as string) || null;
   const sortOrder = parseInt(formData.get("sortOrder") as string, 10) || 0;
 
-  const { error } = await supabase
-    .from("packing_list_items")
-    .update({
-      category_id: categoryId,
+  await db
+    .update(packingListItems)
+    .set({
+      categoryId,
       name,
       priority,
       notes,
-      sort_order: sortOrder,
+      sortOrder,
     })
-    .eq("id", id);
-
-  if (error) return { error: error.message };
+    .where(and(eq(packingListItems.id, id), eq(packingListItems.orgId, orgId)));
 
   invalidate.adminPackingList();
   return { success: true };
 }
 
 export async function deleteItem(itemId: string) {
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("packing_list_items").delete().eq("id", itemId);
-
-  if (error) return { error: error.message };
+  await db
+    .delete(packingListItems)
+    .where(and(eq(packingListItems.id, itemId), eq(packingListItems.orgId, orgId)));
 
   invalidate.adminPackingList();
   return { success: true };

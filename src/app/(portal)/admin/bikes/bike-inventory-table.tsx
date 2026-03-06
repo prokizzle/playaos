@@ -2,11 +2,11 @@
 
 interface BikeInventoryItem {
   id: string;
-  bike_id: string;
+  bikeId: string;
   status: string;
   notes: string | null;
-  bike_type: { name: string } | null;
-  current_renter: { name: string | null } | null;
+  bikeType: { name: string } | null;
+  currentRenter: { name: string | null } | null;
 }
 
 interface BikeInventoryTableProps {
@@ -42,12 +42,12 @@ export function BikeInventoryTable({ inventory }: BikeInventoryTableProps) {
         <tbody>
           {inventory.map((bike) => (
             <tr key={bike.id}>
-              <td className="font-bold font-mono">{bike.bike_id}</td>
-              <td>{bike.bike_type?.name ?? "Unknown"}</td>
+              <td className="font-bold font-mono">{bike.bikeId}</td>
+              <td>{bike.bikeType?.name ?? "Unknown"}</td>
               <td>
                 <span className={`badge ${statusColors[bike.status] || ""}`}>{bike.status}</span>
               </td>
-              <td>{bike.current_renter?.name ?? "—"}</td>
+              <td>{bike.currentRenter?.name ?? "—"}</td>
               <td className="max-w-[200px] truncate text-base-content/60 text-sm">{bike.notes ?? "—"}</td>
             </tr>
           ))}

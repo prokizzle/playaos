@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 
+import { and, asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
-import { requireAuth } from "@/lib/errors/helpers";
-import { createServiceClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { adminTeamMembers, adminTeams, campYears, profiles } from "@/lib/drizzle/schema/schema";
 
 import { TeamCard } from "./team-card";
 import { TeamForm } from "./team-form";
@@ -13,12 +15,9 @@ export const metadata: Metadata = {
 };
 
 export default async function TeamsSettingsPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
-  const user = await requireAuth();
-  const supabase = createServiceClient();
+  const { orgId, role } = await requireOrgContext();
 
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-  if (!profile || !["admin", "super_admin"].includes(profile.role ?? "")) {
+  if (!["admin", "super_admin"].includes(role ?? "")) {
     redirect("/member/dashboard");
   }
 
@@ -27,52 +26,65 @@ export default async function TeamsSettingsPage({ searchParams }: { searchParams
   const selectedYear = params.year ? Number(params.year) : currentYear;
 
   // Fetch available years for the year selector
-  const { data: campYears } = await supabase.from("camp_years").select("year").order("year", { ascending: false });
+  const campYearRows = await db.query.campYears.findMany({
+    where: eq(campYears.orgId, orgId),
+    columns: { year: true },
+    orderBy: (cy, { desc }) => [desc(cy.year)],
+  });
 
-  const yearOptions = campYears?.map((y) => y.year) ?? [currentYear];
+  const yearOptions = campYearRows.map((y) => y.year);
   if (!yearOptions.includes(selectedYear)) {
     yearOptions.unshift(selectedYear);
   }
 
-  // Fetch teams with members for the selected year
-  const { data: teams } = await supabase
-    .from("admin_teams")
-    .select("id, name, description, responsibilities, admin_team_members(id, user_id, role)")
-    .eq("year", selectedYear)
-    .order("name");
+  // Fetch teams for the selected year
+  const teams = await db.query.adminTeams.findMany({
+    where: and(eq(adminTeams.year, selectedYear), eq(adminTeams.orgId, orgId)),
+    orderBy: [asc(adminTeams.name)],
+  });
+
+  // Fetch team members for all teams
+  const teamIds = teams.map((t) => t.id);
+  const teamMemberRows =
+    teamIds.length > 0
+      ? await db.query.adminTeamMembers
+          .findMany({
+            where: and(eq(adminTeamMembers.orgId, orgId)),
+            columns: { id: true, teamId: true, userId: true, role: true },
+          })
+          .then((rows) => rows.filter((r) => teamIds.includes(r.teamId)))
+      : [];
 
   // Fetch active member profiles for the member assignment search
-  const { data: activeMembers } = await supabase
-    .from("profiles")
-    .select("id, name, email")
-    .eq("status", "active")
-    .order("name");
+  const activeMembers = await db.query.profiles.findMany({
+    where: and(eq(profiles.status, "active"), eq(profiles.orgId, orgId)),
+    columns: { id: true, name: true, email: true },
+    orderBy: [asc(profiles.name)],
+  });
 
   // Resolve member names for team member assignments
-  const memberUserIds = new Set(
-    (teams ?? []).flatMap((t) =>
-      (t.admin_team_members as { id: string; user_id: string; role: string }[]).map((m) => m.user_id),
-    ),
-  );
+  const memberUserIds = new Set(teamMemberRows.map((m) => m.userId));
 
-  const memberProfiles = (activeMembers ?? []).filter((p) => memberUserIds.has(p.id));
+  const memberProfiles = activeMembers.filter((p) => memberUserIds.has(p.id));
   const profileMap = new Map(memberProfiles.map((p) => [p.id, p]));
 
-  const teamsWithMembers = (teams ?? []).map((team) => ({
+  const teamsWithMembers = teams.map((team) => ({
     id: team.id,
     name: team.name,
     description: team.description,
     responsibilities: team.responsibilities,
-    members: (team.admin_team_members as { id: string; user_id: string; role: string }[]).map((m) => ({
-      id: m.id,
-      userId: m.user_id,
-      name: profileMap.get(m.user_id)?.name ?? "Unknown",
-      email: profileMap.get(m.user_id)?.email ?? "",
-      role: m.role ?? "member",
-    })),
+    members: teamMemberRows
+      .filter((m) => m.teamId === team.id)
+      .map((m) => ({
+        id: m.id,
+        userId: m.userId,
+        name: profileMap.get(m.userId)?.name ?? "Unknown",
+        email: profileMap.get(m.userId)?.email ?? "",
+        role: m.role ?? "member",
+      })),
   }));
 
-  const activeMemberList = (activeMembers ?? []).map((m) => ({
+  const activeMemberList = activeMembers.map((m) => ({
     id: m.id,
     name: m.name ?? "Unknown",
     email: m.email,

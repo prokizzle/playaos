@@ -1,12 +1,15 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { chatGroupAccessLogs } from "@/lib/drizzle/schema/schema";
 
 export async function logChatAccess(userId: string, chatGroupId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  await supabase.from("chat_group_access_logs").insert({
-    user_id: userId,
-    chat_group_id: chatGroupId,
+  await db.insert(chatGroupAccessLogs).values({
+    userId,
+    chatGroupId,
+    orgId,
   });
 }

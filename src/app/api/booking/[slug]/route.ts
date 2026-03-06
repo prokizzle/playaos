@@ -2,19 +2,28 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { format, parseISO } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { getCampBranding } from "@/config/camp";
 import { assertApplicationProfileSync } from "@/lib/contracts";
+import { db } from "@/lib/drizzle";
+import {
+  applications,
+  bookingLinks,
+  interviewBookings,
+  interviewers,
+  interviewerWorkload,
+  profiles,
+} from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
 import { InterviewConfirmationEmail } from "@/lib/email/templates/interview-confirmation";
 import { logError } from "@/lib/errors/logger";
 import { createCalendarEvent } from "@/lib/google/calendar";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { selectInterviewer } from "@/lib/scheduling/slots";
-import { getCampBranding } from "@/config/camp";
 import { getEmailSendProps } from "@/lib/sanity/email-content";
-import { createServiceClient } from "@/lib/supabase/server";
+import { selectInterviewer } from "@/lib/scheduling/slots";
 
 const bookingSchema = z.object({
   applicationId: z.string().uuid(),
@@ -41,28 +50,23 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   const { applicationId, slotStart, candidateName, candidateEmail, candidateTimezone, interviewerId } = parsed.data;
-  const supabase = createServiceClient();
 
   // Get booking link configuration
-  const { data: bookingLink, error: linkError } = await supabase
-    .from("booking_links")
-    .select("*")
-    .eq("slug", slug)
-    .eq("is_active", true)
-    .single();
+  const bookingLink = await db.query.bookingLinks.findFirst({
+    where: and(eq(bookingLinks.slug, slug), eq(bookingLinks.isActive, true)),
+  });
 
-  if (linkError || !bookingLink) {
+  if (!bookingLink) {
     return NextResponse.json({ error: "Booking link not found" }, { status: 404 });
   }
 
   // Verify application exists and is in correct status
-  const { data: application, error: appError } = await supabase
-    .from("applications")
-    .select("id, user_id, status")
-    .eq("id", applicationId)
-    .single();
+  const application = await db.query.applications.findFirst({
+    columns: { id: true, userId: true, status: true },
+    where: eq(applications.id, applicationId),
+  });
 
-  if (appError || !application) {
+  if (!application) {
     return NextResponse.json({ error: "Application not found" }, { status: 404 });
   }
 
@@ -71,12 +75,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   // Check for existing confirmed booking
-  const { data: existingBooking } = await supabase
-    .from("interview_bookings")
-    .select("id")
-    .eq("application_id", applicationId)
-    .eq("status", "confirmed")
-    .single();
+  const existingBooking = await db.query.interviewBookings.findFirst({
+    columns: { id: true },
+    where: and(eq(interviewBookings.applicationId, applicationId), eq(interviewBookings.status, "confirmed")),
+  });
 
   if (existingBooking) {
     return NextResponse.json({ error: "An interview is already scheduled for this application" }, { status: 409 });
@@ -86,29 +88,43 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   let selectedInterviewerId: string | null | undefined = interviewerId;
 
   if (!selectedInterviewerId) {
-    // Get workload data for round-robin
-    const { data: workloads } = await supabase
-      .from("interviewer_workload")
-      .select("interviewer_id, pending_interviews, last_assigned_at");
+    // Get workload data for round-robin from the view
+    // The view uses snake_case columns; map to what selectInterviewer expects
+    const workloadRows = await db
+      .select({
+        interviewerId: interviewerWorkload.interviewerId,
+        pendingInterviews: interviewerWorkload.pendingInterviews,
+        lastAssignedAt: interviewerWorkload.lastAssignedAt,
+      })
+      .from(interviewerWorkload);
 
-    if (!workloads || workloads.length === 0) {
+    if (!workloadRows || workloadRows.length === 0) {
       return NextResponse.json({ error: "No interviewers available" }, { status: 503 });
     }
 
     // Get interviewers available at this slot
-    const { data: availableInterviewers } = await supabase.from("interviewers").select("id").eq("is_active", true);
+    const availableInterviewers = await db.query.interviewers.findMany({
+      columns: { id: true },
+      where: eq(interviewers.isActive, true),
+    });
 
-    const slots = (availableInterviewers || []).map((i) => ({
+    const slots = availableInterviewers.map((i) => ({
       start: parseISO(slotStart),
       end: parseISO(slotStart),
       interviewerId: i.id,
     }));
 
-    // Filter workloads to only include valid entries
-    const validWorkloads = workloads.filter(
-      (w): w is { interviewer_id: string; pending_interviews: number; last_assigned_at: string | null } =>
-        w.interviewer_id !== null && w.pending_interviews !== null,
-    );
+    // Filter workloads to only include valid entries and map to snake_case for selectInterviewer
+    const validWorkloads = workloadRows
+      .filter(
+        (w): w is { interviewerId: string; pendingInterviews: number; lastAssignedAt: string | null } =>
+          w.interviewerId !== null && w.pendingInterviews !== null,
+      )
+      .map((w) => ({
+        interviewer_id: w.interviewerId,
+        pending_interviews: w.pendingInterviews,
+        last_assigned_at: w.lastAssignedAt,
+      }));
 
     selectedInterviewerId = selectInterviewer(slots, validWorkloads);
 
@@ -117,33 +133,38 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
   }
 
-  // Get interviewer details
-  const { data: interviewer, error: interviewerError } = await supabase
-    .from("interviewers")
-    .select(`
-      *,
-      profile:profiles!user_id(name, email)
-    `)
-    .eq("id", selectedInterviewerId)
-    .single();
+  // Get interviewer details with profile using explicit join to avoid `with:` recursion issue
+  const interviewerRows = await db
+    .select({
+      id: interviewers.id,
+      userId: interviewers.userId,
+      googleCalendarId: interviewers.googleCalendarId,
+      profileName: profiles.name,
+      profileEmail: profiles.email,
+    })
+    .from(interviewers)
+    .leftJoin(profiles, eq(interviewers.userId, profiles.id))
+    .where(eq(interviewers.id, selectedInterviewerId));
 
-  if (interviewerError || !interviewer) {
+  const interviewer = interviewerRows[0];
+
+  if (!interviewer) {
     return NextResponse.json({ error: "Interviewer not found" }, { status: 404 });
   }
 
   // Calculate end time
   const startsAt = parseISO(slotStart);
-  const endsAt = new Date(startsAt.getTime() + bookingLink.duration_minutes * 60 * 1000);
+  const endsAt = new Date(startsAt.getTime() + bookingLink.durationMinutes * 60 * 1000);
 
   // Create Google Calendar event
   let googleEventId: string | undefined;
   let meetLink: string | undefined;
 
-  if (interviewer.google_calendar_id) {
+  if (interviewer.googleCalendarId) {
     try {
-      const accessToken = await getValidGoogleAccessToken(supabase, interviewer.user_id);
+      const accessToken = await getValidGoogleAccessToken(interviewer.userId);
 
-      const event = await createCalendarEvent(accessToken, interviewer.google_calendar_id, {
+      const event = await createCalendarEvent(accessToken, interviewer.googleCalendarId, {
         summary: `Interview: ${candidateName} - ${getCampBranding().name}`,
         description: `Interview with ${candidateName} (${candidateEmail}) for ${getCampBranding().name} membership.\n\nApplication ID: ${applicationId}`,
         start: startsAt,
@@ -161,62 +182,65 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   // Create booking record
-  const { data: booking, error: bookingError } = await supabase
-    .from("interview_bookings")
-    .insert({
-      booking_link_id: bookingLink.id,
-      application_id: applicationId,
-      interviewer_id: selectedInterviewerId,
-      candidate_name: candidateName,
-      candidate_email: candidateEmail,
-      starts_at: startsAt.toISOString(),
-      ends_at: endsAt.toISOString(),
-      candidate_timezone: candidateTimezone,
-      google_event_id: googleEventId,
+  const [booking] = await db
+    .insert(interviewBookings)
+    .values({
+      bookingLinkId: bookingLink.id,
+      applicationId,
+      interviewerId: selectedInterviewerId,
+      candidateName,
+      candidateEmail,
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+      candidateTimezone,
+      googleEventId,
       status: "confirmed",
+      orgId: bookingLink.orgId,
     })
-    .select()
-    .single();
+    .returning();
 
-  if (bookingError) {
-    logError(bookingError, { action: "createBooking" });
+  if (!booking) {
     return NextResponse.json({ error: "Failed to create booking" }, { status: 500 });
   }
 
   // Update application and profile statuses together
-  const { error: appUpdateError } = await supabase
-    .from("applications")
-    .update({
-      status: "interview_scheduled",
-      interview_scheduled_at: startsAt.toISOString(),
-      assigned_interviewer_id: interviewer.user_id,
-    })
-    .eq("id", applicationId);
+  let appUpdateError: Error | null = null;
+  let profileUpdateError: Error | null = null;
 
-  if (appUpdateError) {
+  try {
+    await db
+      .update(applications)
+      .set({
+        status: "interview_scheduled",
+        interviewScheduledAt: startsAt.toISOString(),
+        assignedInterviewerId: interviewer.userId,
+      })
+      .where(eq(applications.id, applicationId));
+  } catch (err) {
+    appUpdateError = err instanceof Error ? err : new Error(String(err));
     logError(appUpdateError, { action: "createBooking.applicationUpdate", extra: { applicationId } });
   }
 
-  // Fix: update profile status to match application status
-  const { error: profileUpdateError } = await supabase
-    .from("profiles")
-    .update({ status: "interview_scheduled" })
-    .eq("id", application.user_id);
-
-  if (profileUpdateError) {
-    logError(profileUpdateError, { action: "createBooking.profileUpdate", extra: { userId: application.user_id } });
+  try {
+    await db.update(profiles).set({ status: "interview_scheduled" }).where(eq(profiles.id, application.userId));
+  } catch (err) {
+    profileUpdateError = err instanceof Error ? err : new Error(String(err));
+    logError(profileUpdateError, {
+      action: "createBooking.profileUpdate",
+      extra: { userId: application.userId },
+    });
   }
 
   // Postcondition: application and profile statuses are in sync
   if (!appUpdateError && !profileUpdateError) {
     assertApplicationProfileSync("interview_scheduled", "interview_scheduled");
   } else if (!!appUpdateError !== !!profileUpdateError) {
-    // One succeeded, one failed → desync state. Log to Sentry but don't crash the booking flow.
+    // One succeeded, one failed - desync state. Log to Sentry but don't crash the booking flow.
     logError(new Error("Application/profile status desync after partial update failure"), {
       action: "createBooking.statusDesync",
       extra: {
         applicationId,
-        userId: application.user_id,
+        userId: application.userId,
         appUpdateFailed: !!appUpdateError,
         profileUpdateFailed: !!profileUpdateError,
       },
@@ -224,7 +248,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   // Send confirmation email to candidate
-  const interviewerName = interviewer.profile?.name || "Our team";
+  const interviewerName = interviewer.profileName || "Our team";
   const candidateLocal = toZonedTime(startsAt, candidateTimezone);
   const candidateVars = {
     candidateName,
@@ -233,7 +257,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     interviewTime: format(candidateLocal, "h:mm a"),
     timezone: candidateTimezone,
     meetLink: meetLink ?? "",
-    duration: String(bookingLink.duration_minutes),
+    duration: String(bookingLink.durationMinutes),
   };
   const candidateEmailProps = await getEmailSendProps("interview_confirmation_candidate", candidateVars, {
     defaultSubject: `Interview Confirmed - ${getCampBranding().name}`,
@@ -247,11 +271,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       startsAt,
       timezone: candidateTimezone,
       meetLink,
-      duration: bookingLink.duration_minutes,
+      duration: bookingLink.durationMinutes,
       content: candidateEmailProps.templateContent,
       baseContent: candidateEmailProps.baseContent,
     }),
-    memberId: application.user_id,
+    memberId: application.userId,
     emailType: "interview_confirmation",
   });
 
@@ -260,7 +284,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   sendPush({
-    userIds: [application.user_id],
+    userIds: [application.userId],
     title: "Interview Confirmed",
     body: `Your ${getCampBranding().name} interview has been scheduled`,
     category: "interview_confirmation",
@@ -268,7 +292,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }).catch(pushNoop);
 
   // Send notification to interviewer
-  if (interviewer.profile?.email) {
+  if (interviewer.profileEmail) {
     const interviewerTz = "America/Los_Angeles";
     const interviewerLocal = toZonedTime(startsAt, interviewerTz);
     const interviewerVars = {
@@ -278,13 +302,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       interviewTime: format(interviewerLocal, "h:mm a"),
       timezone: interviewerTz,
       meetLink: meetLink ?? "",
-      duration: String(bookingLink.duration_minutes),
+      duration: String(bookingLink.durationMinutes),
     };
     const interviewerEmailProps = await getEmailSendProps("interview_confirmation_interviewer", interviewerVars, {
       defaultSubject: `New Interview Scheduled: ${candidateName}`,
     });
     await sendEmail({
-      to: interviewer.profile.email,
+      to: interviewer.profileEmail,
       subject: interviewerEmailProps.subject,
       react: InterviewConfirmationEmail({
         candidateName,
@@ -292,17 +316,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         startsAt,
         timezone: interviewerTz,
         meetLink,
-        duration: bookingLink.duration_minutes,
+        duration: bookingLink.durationMinutes,
         isInterviewerCopy: true,
         content: interviewerEmailProps.templateContent,
         baseContent: interviewerEmailProps.baseContent,
       }),
-      memberId: interviewer.user_id,
+      memberId: interviewer.userId,
       emailType: "interview_notification",
     });
 
     sendPush({
-      userIds: [interviewer.user_id],
+      userIds: [interviewer.userId],
       title: "New Interview Scheduled",
       body: `Interview with ${candidateName} has been booked`,
       category: "interview_notification",
@@ -314,8 +338,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     {
       booking: {
         id: booking.id,
-        startsAt: booking.starts_at,
-        endsAt: booking.ends_at,
+        startsAt: booking.startsAt,
+        endsAt: booking.endsAt,
         meetLink,
       },
     },

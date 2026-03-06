@@ -1,11 +1,17 @@
 import { redirect } from "next/navigation";
 
+import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { FeatureGate } from "@/components/feature-gate";
-import { requireAuth } from "@/lib/errors/helpers";
-import { hasGoogleTokens } from "@/lib/google/tokens";
-import { createServiceClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import {
+  adminGoogleTokens,
+  availabilityOverrides as availabilityOverridesTable,
+  interviewerAvailability as interviewerAvailabilityTable,
+  interviewers,
+} from "@/lib/drizzle/schema/schema";
 
 import { AvailabilityEditor } from "./availability-editor";
 import { ExternalLinkForm } from "./external-link-form";
@@ -22,48 +28,47 @@ interface PageProps {
 
 export default async function SchedulingSettingsPage({ searchParams }: PageProps) {
   const { success, error } = await searchParams;
-  const user = await requireAuth();
-  const supabase = createServiceClient();
+  const { userId, orgId, role } = await requireOrgContext();
 
-  // Check if user is an admin
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-  if (!profile || !["admin", "super_admin"].includes(profile.role ?? "")) {
+  if (!["admin", "super_admin"].includes(role ?? "")) {
     redirect("/member/dashboard");
   }
 
   // Get interviewer record if exists
-  const { data: interviewer } = await supabase
-    .from("interviewers")
-    .select(`
-      *,
-      interviewer_availability (
-        id,
-        day_of_week,
-        start_time,
-        end_time,
-        timezone
-      ),
-      availability_overrides (
-        id,
-        override_date,
-        override_type,
-        start_time,
-        end_time,
-        reason
-      )
-    `)
-    .eq("user_id", user.id)
-    .single();
+  const interviewer = await db.query.interviewers.findFirst({
+    where: and(eq(interviewers.userId, userId), eq(interviewers.orgId, orgId)),
+  });
 
-  const isGoogleConnected = await hasGoogleTokens(supabase, user.id);
-  // Cast to handle new columns not yet in generated types
-  const interviewerData = interviewer as typeof interviewer & {
-    scheduling_type?: "google" | "external" | "manual" | null;
-    external_scheduling_url?: string | null;
-  };
-  const schedulingType = interviewerData?.scheduling_type || "google";
-  const externalUrl = interviewerData?.external_scheduling_url || null;
+  // Fetch availability and overrides separately
+  const interviewerAvailabilities = interviewer
+    ? await db.query.interviewerAvailability.findMany({
+        where: and(
+          eq(interviewerAvailabilityTable.interviewerId, interviewer.id),
+          eq(interviewerAvailabilityTable.orgId, orgId),
+        ),
+        columns: { id: true, dayOfWeek: true, startTime: true, endTime: true, timezone: true },
+      })
+    : [];
+
+  const interviewerOverrides = interviewer
+    ? await db.query.availabilityOverrides.findMany({
+        where: and(
+          eq(availabilityOverridesTable.interviewerId, interviewer.id),
+          eq(availabilityOverridesTable.orgId, orgId),
+        ),
+        columns: { id: true, overrideDate: true, overrideType: true, startTime: true, endTime: true, reason: true },
+      })
+    : [];
+
+  // Check Google connection
+  const googleToken = await db.query.adminGoogleTokens.findFirst({
+    where: and(eq(adminGoogleTokens.userId, userId), eq(adminGoogleTokens.orgId, orgId)),
+    columns: { userId: true },
+  });
+  const isGoogleConnected = !!googleToken;
+
+  const schedulingType = (interviewer?.schedulingType || "google") as "google" | "external" | "manual";
+  const externalUrl = interviewer?.externalSchedulingUrl || null;
   const hasExternalLink = !!externalUrl;
 
   // Determine if the user has completed their scheduling setup
@@ -141,8 +146,21 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
 
                 <AvailabilityEditor
                   interviewerId={interviewer.id}
-                  initialPatterns={interviewer.interviewer_availability || []}
-                  initialOverrides={interviewer.availability_overrides || []}
+                  initialPatterns={interviewerAvailabilities.map((a) => ({
+                    id: a.id,
+                    day_of_week: a.dayOfWeek,
+                    start_time: a.startTime,
+                    end_time: a.endTime,
+                    timezone: a.timezone,
+                  }))}
+                  initialOverrides={interviewerOverrides.map((o) => ({
+                    id: o.id,
+                    override_date: o.overrideDate,
+                    override_type: o.overrideType,
+                    start_time: o.startTime,
+                    end_time: o.endTime,
+                    reason: o.reason,
+                  }))}
                 />
               </section>
             )}

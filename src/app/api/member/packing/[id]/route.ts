@@ -1,8 +1,11 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { memberCustomPackingItems, memberPackingItems } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 const updateStatusSchema = z.object({
@@ -15,9 +18,9 @@ const updateStatusSchema = z.object({
  * Updates the check-off status of a packing item (default or custom).
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -32,32 +35,38 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     const { status, isCustom } = validated.data;
     const year = new Date().getFullYear();
+    const orgId = user.orgId;
 
     if (isCustom) {
-      const { error: updateError } = await supabase
-        .from("member_custom_packing_items")
-        .update({ status, updated_at: new Date().toISOString() })
-        .eq("id", itemId)
-        .eq("user_id", user.id);
-
-      if (updateError) {
-        return apiError("Failed to update custom item", 500);
-      }
+      await db
+        .update(memberCustomPackingItems)
+        .set({ status, updatedAt: new Date().toISOString() })
+        .where(
+          and(
+            eq(memberCustomPackingItems.id, itemId),
+            eq(memberCustomPackingItems.userId, user.id),
+            eq(memberCustomPackingItems.orgId, orgId),
+          ),
+        );
     } else {
-      const { error: upsertError } = await supabase.from("member_packing_items").upsert(
-        {
-          user_id: user.id,
-          item_id: itemId,
+      // Upsert: insert or update on conflict
+      await db
+        .insert(memberPackingItems)
+        .values({
+          userId: user.id,
+          itemId,
           status,
           year,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id,item_id,year" },
-      );
-
-      if (upsertError) {
-        return apiError("Failed to update item status", 500);
-      }
+          updatedAt: new Date().toISOString(),
+          orgId,
+        })
+        .onConflictDoUpdate({
+          target: [memberPackingItems.userId, memberPackingItems.itemId, memberPackingItems.year],
+          set: {
+            status,
+            updatedAt: new Date().toISOString(),
+          },
+        });
     }
 
     return apiSuccess({ id: itemId, status });
@@ -72,24 +81,25 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
  * Deletes a custom packing item. Only custom items can be deleted.
  */
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
     const { id: itemId } = await params;
+    const orgId = user.orgId;
 
-    const { error: deleteError } = await supabase
-      .from("member_custom_packing_items")
-      .delete()
-      .eq("id", itemId)
-      .eq("user_id", user.id);
-
-    if (deleteError) {
-      return apiError("Failed to delete custom item", 500);
-    }
+    await db
+      .delete(memberCustomPackingItems)
+      .where(
+        and(
+          eq(memberCustomPackingItems.id, itemId),
+          eq(memberCustomPackingItems.userId, user.id),
+          eq(memberCustomPackingItems.orgId, orgId),
+        ),
+      );
 
     return apiSuccess({ deleted: true });
   } catch (error) {

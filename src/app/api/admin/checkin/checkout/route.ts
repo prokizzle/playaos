@@ -1,10 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { checkinLog } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const checkOutSchema = z.object({
   checkinId: z.string().uuid(),
@@ -15,13 +17,12 @@ const checkOutSchema = z.object({
  * Checks out a member by setting checked_out_at on their open check-in record.
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
     // Verify admin role
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
@@ -30,25 +31,19 @@ export async function POST(request: NextRequest) {
     if (!validated.success) return apiError(validated.error.errors[0].message, 400);
 
     const { checkinId } = validated.data;
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
 
     // Verify the check-in exists and hasn't been checked out
-    const { data: checkin } = await serviceClient
-      .from("checkin_log")
-      .select("id, checked_out_at")
-      .eq("id", checkinId)
-      .single();
+    const checkin = await db.query.checkinLog.findFirst({
+      columns: { id: true, checkedOutAt: true },
+      where: and(eq(checkinLog.id, checkinId), eq(checkinLog.orgId, orgId)),
+    });
 
     if (!checkin) return apiError("Check-in record not found", 404);
-    if (checkin.checked_out_at) return apiError("Already checked out", 409);
+    if (checkin.checkedOutAt) return apiError("Already checked out", 409);
 
     const checkedOutAt = new Date().toISOString();
-    const { error: updateError } = await serviceClient
-      .from("checkin_log")
-      .update({ checked_out_at: checkedOutAt })
-      .eq("id", checkinId);
-
-    if (updateError) throw updateError;
+    await db.update(checkinLog).set({ checkedOutAt }).where(eq(checkinLog.id, checkinId));
 
     return apiSuccess({ success: true, checkedOutAt });
   } catch (err) {

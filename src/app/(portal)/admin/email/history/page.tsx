@@ -2,27 +2,25 @@ import Link from "next/link";
 
 import { ArrowLeft, BarChart3, Eye, MousePointer, Send } from "lucide-react";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { eq } from "drizzle-orm";
+
+import { db } from "@/lib/drizzle";
+import { emailBroadcasts, emailBroadcastStats, profiles } from "@/lib/drizzle/schema/schema";
 
 export default async function EmailHistoryPage() {
-  const supabase = createServiceClient();
   const year = new Date().getFullYear();
 
   // Use the stats view for aggregated data
-  const { data: broadcasts } = await supabase.from("email_broadcast_stats").select("*");
+  const broadcasts = await db.select().from(emailBroadcastStats);
 
   // Get sender names separately
-  const { data: broadcastDetails } = await supabase
-    .from("email_broadcasts")
-    .select(`
-      id,
-      sent_by_profile:profiles!email_broadcasts_sent_by_fkey(name)
-    `)
-    .eq("year", year);
+  const broadcastDetails = await db
+    .select({ id: emailBroadcasts.id, senderName: profiles.name })
+    .from(emailBroadcasts)
+    .leftJoin(profiles, eq(emailBroadcasts.sentBy, profiles.id))
+    .where(eq(emailBroadcasts.year, year));
 
-  const senderMap = new Map(
-    broadcastDetails?.map((b) => [b.id, (b.sent_by_profile as { name: string } | null)?.name]) || [],
-  );
+  const senderMap = new Map(broadcastDetails.map((b) => [b.id, b.senderName]));
 
   return (
     <div className="space-y-6">
@@ -37,27 +35,27 @@ export default async function EmailHistoryPage() {
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="card border bg-base-100">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">{broadcasts?.length || 0}</div>
+            <div className="font-bold text-2xl">{broadcasts.length}</div>
             <div className="text-base-content/60 text-sm">Total Campaigns</div>
           </div>
         </div>
         <div className="card border bg-base-100">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">
-              {broadcasts?.reduce((sum, b) => sum + (b.recipient_count || 0), 0) || 0}
+              {broadcasts.reduce((sum, b) => sum + (b.recipientCount || 0), 0)}
             </div>
             <div className="text-base-content/60 text-sm">Total Sent</div>
           </div>
         </div>
         <div className="card border bg-base-100">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">{broadcasts?.reduce((sum, b) => sum + (b.opened || 0), 0) || 0}</div>
+            <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.opened || 0), 0)}</div>
             <div className="text-base-content/60 text-sm">Total Opens</div>
           </div>
         </div>
         <div className="card border bg-base-100">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">{broadcasts?.reduce((sum, b) => sum + (b.clicked || 0), 0) || 0}</div>
+            <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.clicked || 0), 0)}</div>
             <div className="text-base-content/60 text-sm">Total Clicks</div>
           </div>
         </div>
@@ -95,12 +93,12 @@ export default async function EmailHistoryPage() {
               </tr>
             </thead>
             <tbody>
-              {broadcasts?.map((b) => (
+              {broadcasts.map((b) => (
                 <tr key={b.id ?? crypto.randomUUID()}>
                   <td className="max-w-xs truncate font-medium">{b.subject}</td>
                   <td className="text-sm">{(b.id && senderMap.get(b.id)) || "Unknown"}</td>
                   <td>
-                    <span className="badge badge-ghost">{b.recipient_count || 0}</span>
+                    <span className="badge badge-ghost">{b.recipientCount || 0}</span>
                   </td>
                   <td>
                     <span className="badge badge-info badge-outline">{b.opened || 0}</span>
@@ -110,16 +108,16 @@ export default async function EmailHistoryPage() {
                   </td>
                   <td className="text-sm">
                     <div className="flex flex-col">
-                      <span>{b.open_rate || 0}% open</span>
-                      <span className="text-base-content/60 text-xs">{b.click_rate || 0}% click</span>
+                      <span>{b.openRate || 0}% open</span>
+                      <span className="text-base-content/60 text-xs">{b.clickRate || 0}% click</span>
                     </div>
                   </td>
                   <td className="text-base-content/60 text-sm">
-                    {b.sent_at ? new Date(b.sent_at).toLocaleDateString() : "Draft"}
+                    {b.sentAt ? new Date(b.sentAt).toLocaleDateString() : "Draft"}
                   </td>
                 </tr>
               ))}
-              {(!broadcasts || broadcasts.length === 0) && (
+              {broadcasts.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-base-content/60">
                     No broadcasts sent yet

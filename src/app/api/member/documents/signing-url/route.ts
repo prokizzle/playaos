@@ -1,11 +1,13 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { createSigningRequest, getTemplateRecipientId } from "@/lib/documenso/actions";
+import { db } from "@/lib/drizzle";
+import { documents, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const requestSchema = z.object({
   documentId: z.string().uuid("documentId must be a valid UUID"),
@@ -33,38 +35,37 @@ export async function POST(request: NextRequest) {
 
     const { documentId } = validated.data;
 
-    // Use service client to check document exists and has a Documenso template
-    const serviceClient = createServiceClient();
-
-    const { data: doc } = await serviceClient
-      .from("documents")
-      .select("id, name, documenso_template_id, is_active")
-      .eq("id", documentId)
-      .single();
+    const doc = await db.query.documents.findFirst({
+      columns: { id: true, name: true, documensoTemplateId: true, isActive: true },
+      where: and(eq(documents.id, documentId), eq(documents.orgId, user.orgId)),
+    });
 
     if (!doc) {
       return apiError("Document not found", 404);
     }
 
-    if (!doc.is_active) {
+    if (!doc.isActive) {
       return apiError("Document is no longer active", 400);
     }
 
-    if (!doc.documenso_template_id) {
+    if (!doc.documensoTemplateId) {
       return apiError("Document does not support e-signature", 400);
     }
 
     // Get the member's profile for name/email
-    const { data: profile } = await serviceClient.from("profiles").select("email, name").eq("id", user.id).single();
+    const profile = await db.query.profiles.findFirst({
+      columns: { email: true, name: true },
+      where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
+    });
 
     if (!profile?.email) {
       return apiError("Profile not found", 404);
     }
 
     // Generate Documenso signing token
-    const recipientId = await getTemplateRecipientId(doc.documenso_template_id);
+    const recipientId = await getTemplateRecipientId(doc.documensoTemplateId);
     const result = await createSigningRequest(
-      doc.documenso_template_id,
+      doc.documensoTemplateId,
       recipientId,
       profile.email,
       profile.name || profile.email,

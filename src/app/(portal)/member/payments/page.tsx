@@ -1,52 +1,52 @@
 import { redirect } from "next/navigation";
 
-import { PaymentHistory } from "@/components/payments/payment-history";
-import { createClient } from "@/lib/supabase/server";
+import { and, desc, eq } from "drizzle-orm";
 
-interface DuesStatusRow {
-  has_paid_base_dues: boolean;
-  has_paid_rv_dues: boolean;
-  rv_type: string | null;
-  total_paid: number;
-  owns_rv_shelter: boolean;
-  rv_amperage: number | null;
-}
+import { PaymentHistory } from "@/components/payments/payment-history";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { memberDuesStatus, payments } from "@/lib/drizzle/schema/schema";
 
 export default async function MemberPaymentsPage() {
-  const supabase = await createClient();
+  const { profileId, orgId } = await requireOrgContext();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  // Get dues status from the member_dues_status view
+  const duesStatusRow = await db
+    .select({
+      hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues,
+      hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
+      rvType: memberDuesStatus.rvType,
+      totalPaid: memberDuesStatus.totalPaid,
+      ownsRvShelter: memberDuesStatus.ownsRvShelter,
+      rvAmperage: memberDuesStatus.rvAmperage,
+    })
+    .from(memberDuesStatus)
+    .where(eq(memberDuesStatus.userId, profileId))
+    .limit(1)
+    .then((rows) => rows[0] ?? null);
 
-  // Get dues status from the binary paid/not-paid view (matches gate system)
-  const { data: duesStatus } = (await (
-    supabase as unknown as {
-      from: (table: string) => {
-        select: (cols: string) => {
-          eq: (
-            col: string,
-            val: unknown,
-          ) => {
-            single: () => Promise<{ data: DuesStatusRow | null }>;
-          };
-        };
-      };
-    }
-  )
-    .from("member_dues_status")
-    .select("has_paid_base_dues, has_paid_rv_dues, rv_type, total_paid, owns_rv_shelter, rv_amperage")
-    .eq("user_id", user.id)
-    .single()) as { data: DuesStatusRow | null };
+  if (!duesStatusRow) redirect("/apply");
 
-  if (!duesStatus) redirect("/apply");
+  const paymentsRaw = await db
+    .select({
+      id: payments.id,
+      amount: payments.amount,
+      paymentMethod: payments.paymentMethod,
+      paymentStatus: payments.paymentStatus,
+      paymentDate: payments.paymentDate,
+    })
+    .from(payments)
+    .where(and(eq(payments.userId, profileId), eq(payments.orgId, orgId)))
+    .orderBy(desc(payments.paymentDate));
 
-  const { data: payments } = await supabase
-    .from("payments")
-    .select("id, amount, payment_method, payment_status, payment_date")
-    .eq("user_id", user.id)
-    .order("payment_date", { ascending: false });
+  const duesStatus = {
+    has_paid_base_dues: duesStatusRow.hasPaidBaseDues ?? false,
+    has_paid_rv_dues: duesStatusRow.hasPaidRvDues ?? false,
+    rv_type: duesStatusRow.rvType ?? null,
+    total_paid: duesStatusRow.totalPaid ? Number(duesStatusRow.totalPaid) : 0,
+    owns_rv_shelter: duesStatusRow.ownsRvShelter ?? false,
+    rv_amperage: duesStatusRow.rvAmperage ?? null,
+  };
 
   return (
     <div className="container space-y-6 py-6">
@@ -97,11 +97,12 @@ export default async function MemberPaymentsPage() {
 
         {/* Payment History */}
         <PaymentHistory
-          payments={(payments || []).map((p) => ({
-            ...p,
-            payment_method: p.payment_method ?? "unknown",
-            payment_status: p.payment_status ?? "completed",
-            payment_date: p.payment_date ?? new Date().toISOString(),
+          payments={paymentsRaw.map((p) => ({
+            id: p.id,
+            amount: Number(p.amount),
+            payment_method: p.paymentMethod ?? "unknown",
+            payment_status: p.paymentStatus ?? "completed",
+            payment_date: p.paymentDate ?? new Date().toISOString(),
           }))}
         />
       </div>

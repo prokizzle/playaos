@@ -1,18 +1,16 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
 import { EVENTS, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { kitchenDailyNotes, menuIngredients, menuItems } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createClient } from "@/lib/supabase/server";
 
 export async function createMenuItem(formData: FormData) {
-  const supabase = await createClient();
-
-  const { data: profile } = await supabase.auth.getUser();
-  if (!profile.user) {
-    logError("Not authenticated", { action: "createMenuItem" });
-    return;
-  }
+  const { orgId, profileId } = await requireOrgContext();
 
   const date = formData.get("date") as string;
   const mealType = formData.get("meal_type") as string;
@@ -22,29 +20,30 @@ export async function createMenuItem(formData: FormData) {
   const isVegetarian = formData.get("is_vegetarian") === "true";
   const isGlutenFree = formData.get("is_gluten_free") === "true";
 
-  const { error } = await supabase.from("menu_items").insert({
-    year: new Date().getFullYear(),
-    date,
-    meal_type: mealType,
-    name,
-    description: description || null,
-    is_vegan: isVegan,
-    is_vegetarian: isVegetarian,
-    is_gluten_free: isGlutenFree,
-    created_by: profile.user.id,
-  });
-
-  if (error) {
+  try {
+    await db.insert(menuItems).values({
+      year: new Date().getFullYear(),
+      date,
+      mealType,
+      name,
+      description: description || null,
+      isVegan,
+      isVegetarian,
+      isGlutenFree,
+      createdBy: profileId,
+      orgId,
+    });
+  } catch (error) {
     logError(error, { action: "createMenuItem" });
     return;
   }
 
   invalidate.adminKitchen();
-  track(profile.user.id, EVENTS.MENU_ITEM_CREATED, { name, mealType, date });
+  track(profileId, EVENTS.MENU_ITEM_CREATED, { name, mealType, date });
 }
 
 export async function updateMenuItem(itemId: string, formData: FormData) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   const name = formData.get("name") as string;
   const description = formData.get("description") as string;
@@ -52,19 +51,19 @@ export async function updateMenuItem(itemId: string, formData: FormData) {
   const isVegetarian = formData.get("is_vegetarian") === "true";
   const isGlutenFree = formData.get("is_gluten_free") === "true";
 
-  const { error } = await supabase
-    .from("menu_items")
-    .update({
-      name,
-      description: description || null,
-      is_vegan: isVegan,
-      is_vegetarian: isVegetarian,
-      is_gluten_free: isGlutenFree,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", itemId);
-
-  if (error) {
+  try {
+    await db
+      .update(menuItems)
+      .set({
+        name,
+        description: description || null,
+        isVegan,
+        isVegetarian,
+        isGlutenFree,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(and(eq(menuItems.id, itemId), eq(menuItems.orgId, orgId)));
+  } catch (error) {
     logError(error, { action: "updateMenuItem" });
     return;
   }
@@ -73,11 +72,14 @@ export async function updateMenuItem(itemId: string, formData: FormData) {
 }
 
 export async function deleteMenuItem(itemId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("menu_items").update({ is_active: false }).eq("id", itemId);
-
-  if (error) {
+  try {
+    await db
+      .update(menuItems)
+      .set({ isActive: false })
+      .where(and(eq(menuItems.id, itemId), eq(menuItems.orgId, orgId)));
+  } catch (error) {
     logError(error, { action: "deleteMenuItem" });
     return;
   }
@@ -86,22 +88,23 @@ export async function deleteMenuItem(itemId: string) {
 }
 
 export async function addIngredient(menuItemId: string, formData: FormData) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   const ingredient = formData.get("ingredient") as string;
   const quantityPerPerson = parseFloat(formData.get("quantity_per_person") as string);
   const unit = formData.get("unit") as string;
   const notes = formData.get("notes") as string;
 
-  const { error } = await supabase.from("menu_ingredients").insert({
-    menu_item_id: menuItemId,
-    ingredient,
-    quantity_per_person: Number.isNaN(quantityPerPerson) ? null : quantityPerPerson,
-    unit: unit || null,
-    notes: notes || null,
-  });
-
-  if (error) {
+  try {
+    await db.insert(menuIngredients).values({
+      menuItemId,
+      ingredient,
+      quantityPerPerson: Number.isNaN(quantityPerPerson) ? null : String(quantityPerPerson),
+      unit: unit || null,
+      notes: notes || null,
+      orgId,
+    });
+  } catch (error) {
     logError(error, { action: "addIngredient" });
     return;
   }
@@ -110,11 +113,11 @@ export async function addIngredient(menuItemId: string, formData: FormData) {
 }
 
 export async function removeIngredient(ingredientId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("menu_ingredients").delete().eq("id", ingredientId);
-
-  if (error) {
+  try {
+    await db.delete(menuIngredients).where(and(eq(menuIngredients.id, ingredientId), eq(menuIngredients.orgId, orgId)));
+  } catch (error) {
     logError(error, { action: "removeIngredient" });
     return;
   }
@@ -123,13 +126,7 @@ export async function removeIngredient(ingredientId: string) {
 }
 
 export async function updateDailyNotes(date: string, formData: FormData) {
-  const supabase = await createClient();
-
-  const { data: profile } = await supabase.auth.getUser();
-  if (!profile.user) {
-    logError("Not authenticated", { action: "updateDailyNotes" });
-    return;
-  }
+  const { orgId, profileId } = await requireOrgContext();
 
   const notes = formData.get("notes") as string;
   const headcountEstimate = parseInt(formData.get("headcount_estimate") as string, 10);
@@ -139,23 +136,34 @@ export async function updateDailyNotes(date: string, formData: FormData) {
 
   const year = new Date().getFullYear();
 
-  // Upsert daily notes
-  const { error } = await supabase.from("kitchen_daily_notes").upsert(
-    {
-      year,
-      date,
-      notes: notes || null,
-      headcount_estimate: Number.isNaN(headcountEstimate) ? null : headcountEstimate,
-      vegan_count: Number.isNaN(veganCount) ? null : veganCount,
-      vegetarian_count: Number.isNaN(vegetarianCount) ? null : vegetarianCount,
-      gluten_free_count: Number.isNaN(glutenFreeCount) ? null : glutenFreeCount,
-      created_by: profile.user.id,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "year,date" },
-  );
-
-  if (error) {
+  try {
+    await db
+      .insert(kitchenDailyNotes)
+      .values({
+        year,
+        date,
+        notes: notes || null,
+        headcountEstimate: Number.isNaN(headcountEstimate) ? null : headcountEstimate,
+        veganCount: Number.isNaN(veganCount) ? null : veganCount,
+        vegetarianCount: Number.isNaN(vegetarianCount) ? null : vegetarianCount,
+        glutenFreeCount: Number.isNaN(glutenFreeCount) ? null : glutenFreeCount,
+        createdBy: profileId,
+        updatedAt: new Date().toISOString(),
+        orgId,
+      })
+      .onConflictDoUpdate({
+        target: [kitchenDailyNotes.year, kitchenDailyNotes.date],
+        set: {
+          notes: notes || null,
+          headcountEstimate: Number.isNaN(headcountEstimate) ? null : headcountEstimate,
+          veganCount: Number.isNaN(veganCount) ? null : veganCount,
+          vegetarianCount: Number.isNaN(vegetarianCount) ? null : vegetarianCount,
+          glutenFreeCount: Number.isNaN(glutenFreeCount) ? null : glutenFreeCount,
+          createdBy: profileId,
+          updatedAt: new Date().toISOString(),
+        },
+      });
+  } catch (error) {
     logError(error, { action: "updateDailyNotes" });
     return;
   }

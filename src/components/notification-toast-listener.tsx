@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback } from "react";
+import { useEffect, useRef } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { useRealtimeNotificationToasts } from "@/hooks/use-realtime-notification-toasts";
+import { usePollNotifications } from "@/hooks/use-poll-notifications";
 
 import { useToast } from "./ui/toast";
 
@@ -12,22 +12,40 @@ interface NotificationToastListenerProps {
   targetRole: "admin" | "member";
 }
 
-export function NotificationToastListener({ targetRole }: NotificationToastListenerProps) {
+export function NotificationToastListener({ targetRole: _targetRole }: NotificationToastListenerProps) {
   const { toast } = useToast();
   const router = useRouter();
+  const seenIds = useRef(new Set<string>());
+  const initialized = useRef(false);
 
-  const handleNotification = useCallback(
-    (payload: { title: string; body: string; category: string; link?: string }) => {
-      toast(`${payload.title}: ${payload.body}`, "info");
+  const { data: notifications } = usePollNotifications();
 
-      if (payload.link) {
-        router.prefetch(payload.link);
+  useEffect(() => {
+    if (!notifications || !Array.isArray(notifications)) return;
+
+    // On first load, just record existing IDs without toasting
+    if (!initialized.current) {
+      for (const n of notifications) {
+        if (n.id) seenIds.current.add(n.id);
       }
-    },
-    [toast, router],
-  );
+      initialized.current = true;
+      return;
+    }
 
-  useRealtimeNotificationToasts({ role: targetRole, onNotification: handleNotification });
+    for (const n of notifications) {
+      if (!n.id || seenIds.current.has(n.id)) continue;
+      seenIds.current.add(n.id);
+
+      const title = n.title ?? "";
+      const body = n.body ?? "";
+      toast(`${title}: ${body}`, "info");
+
+      const link = n.data?.link as string | undefined;
+      if (link) {
+        router.prefetch(link);
+      }
+    }
+  }, [notifications, toast, router]);
 
   return null;
 }

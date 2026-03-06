@@ -1,10 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { shelterAssignments } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const respondSchema = z.object({
   assignmentId: z.string().uuid(),
@@ -25,30 +27,32 @@ export async function POST(request: NextRequest) {
     if (!validated.success) return apiError(validated.error.errors[0].message, 400);
 
     const { assignmentId, accept } = validated.data;
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
 
     // Verify assignment belongs to user and is an invitation
-    const { data: assignment } = await serviceClient
-      .from("shelter_assignments")
-      .select("id, status, user_id")
-      .eq("id", assignmentId)
-      .eq("user_id", user.id)
-      .single();
+    const assignment = await db.query.shelterAssignments.findFirst({
+      columns: { id: true, status: true, userId: true },
+      where: and(
+        eq(shelterAssignments.id, assignmentId),
+        eq(shelterAssignments.userId, user.id),
+        eq(shelterAssignments.orgId, orgId),
+      ),
+    });
 
     if (!assignment) return apiError("Invitation not found", 404);
-    if ((assignment as Record<string, unknown>).status !== "invited") {
+    if (assignment.status !== "invited") {
       return apiError("This is not a pending invitation", 400);
     }
 
     if (accept) {
-      const { error: updateError } = await serviceClient
-        .from("shelter_assignments")
-        .update({ status: "confirmed" })
-        .eq("id", assignmentId);
-      if (updateError) throw updateError;
+      await db
+        .update(shelterAssignments)
+        .set({ status: "confirmed" })
+        .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
     } else {
-      const { error: deleteError } = await serviceClient.from("shelter_assignments").delete().eq("id", assignmentId);
-      if (deleteError) throw deleteError;
+      await db
+        .delete(shelterAssignments)
+        .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
     }
 
     return apiSuccess({ success: true });

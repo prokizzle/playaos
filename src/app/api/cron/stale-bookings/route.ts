@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
         RETURNING id, application_id
       `);
 
-      const expiredRows = [...expired];
+      const expiredRows = expired.rows;
       if (expiredRows.length === 0) {
         return { expired: 0, reverted: 0 };
       }
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
         RETURNING id
       `);
 
-      return { expired: expiredRows.length, reverted: [...reverted].length };
+      return { expired: expiredRows.length, reverted: reverted.rows.length };
     });
 
     if (result.expired > 0) {

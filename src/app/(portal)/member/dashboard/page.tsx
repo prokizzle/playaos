@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
+import { and, asc, eq, gte } from "drizzle-orm";
 import { AlertTriangle, Calendar, Copy, FileText, UtensilsCrossed } from "lucide-react";
 
 import { CampReadinessChecklist } from "@/components/dashboard/camp-readiness-checklist";
@@ -15,7 +15,25 @@ import { ProfileCard } from "@/components/dashboard/profile-card";
 import { UpcomingMeetingsWidget } from "@/components/dashboard/upcoming-meetings-widget";
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { getOnboardingSteps } from "@/lib/cms";
+import { db } from "@/lib/drizzle";
+import {
+  campSettings,
+  documentSignatures,
+  documents,
+  importantDates,
+  meetingDateOptions,
+  meetingRsvps,
+  meetings,
+  memberDuesStatus,
+  profiles,
+  shelterAssignments,
+  shiftSignups,
+  shiftTypes,
+  shifts,
+  shelters,
+} from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { getGateStatuses } from "@/lib/gates/server";
 import { getYearsAttended } from "@/lib/queries/camp-years";
@@ -23,134 +41,174 @@ import { getLogoProps } from "@/lib/sanity/site-settings";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function DashboardPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
+  const { profileId, orgId } = await requireOrgContext();
 
   // Profile id = auth user id
-  const { data: profile } = await supabase.from("profiles").select("*").eq("id", user.id).single();
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+  });
 
   if (!profile) {
+    const { redirect } = await import("next/navigation");
     redirect("/login");
+    return null;
   }
 
   const { offersMeals } = getCampFeatures();
 
-  // Run all independent queries in parallel (all depend on user.id/year but not each other)
+  // Run all independent queries in parallel (all depend on profileId/year but not each other)
   const year = new Date().getFullYear();
   const today = new Date().toISOString().split("T")[0];
 
+  // Note: getGateStatuses and some other features still use supabase client
+  const supabase = await createClient();
+
   const [
-    { data: duesStatus },
-    { data: shifts },
-    { data: allRequiredDocs },
-    { data: signedDocs },
-    { data: importantDates },
-    { data: upcomingMeetingsRaw },
-    { data: myMeetingRsvps },
+    duesStatusRow,
+    shiftsData,
+    allRequiredDocs,
+    signedDocs,
+    importantDatesData,
+    upcomingMeetingsRaw,
+    myMeetingRsvps,
     gateStatuses,
-    { data: shelterAssignment, error: shelterError },
-    campSettingsResult,
+    shelterAssignmentData,
+    campSettingsRows,
     cmsOnboardingSteps,
     yearsAttended,
     logo,
   ] = await Promise.all([
-    supabase.from("member_dues_status").select("has_paid_base_dues, total_paid").eq("user_id", user.id).single(),
-
-    supabase
-      .from("shift_signups")
-      .select(`
-        shift:shifts!inner(
-          shift_date,
-          start_time,
-          end_time,
-          shift_type:shift_types(name)
-        )
-      `)
-      .eq("user_id", user.id)
-      .eq("shift.is_published", true)
-      .gte("shift.shift_date", today)
-      .limit(3),
-
-    supabase.from("documents").select("id, name").eq("document_type", "required").eq("is_active", true),
-
-    supabase.from("document_signatures").select("document_id").eq("user_id", user.id),
-
-    supabase
-      .from("important_dates")
-      .select("*")
-      .eq("year", year)
-      .eq("is_visible", true)
-      .gte("date", today)
-      .order("date", { ascending: true })
-      .limit(5),
-
-    supabase
-      .from("meetings")
-      .select(`
-        id,
-        title,
-        is_mandatory,
-        target_group,
-        date_options:meeting_date_options(starts_at)
-      `)
-      .eq("year", year)
-      .eq("is_active", true)
-      .limit(5),
-
-    supabase.from("meeting_rsvps").select("meeting_id").eq("user_id", user.id),
-
-    getGateStatuses(supabase, user.id),
-
-    supabase
-      .from("shelter_assignments")
-      .select("id, shelters!inner(year)")
-      .eq("user_id", user.id)
-      .eq("shelters.year", year)
+    db
+      .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues, totalPaid: memberDuesStatus.totalPaid })
+      .from(memberDuesStatus)
+      .where(eq(memberDuesStatus.userId, profileId))
       .limit(1)
-      .maybeSingle(),
+      .then((rows) => rows[0] ?? null),
 
-    supabase.from("camp_settings" as "profiles").select("key, value") as unknown as Promise<{
-      data: Array<{ key: string; value: string }> | null;
-    }>,
+    db
+      .select({
+        shiftDate: shifts.shiftDate,
+        startTime: shifts.startTime,
+        endTime: shifts.endTime,
+        isPublished: shifts.isPublished,
+        shiftTypeName: shiftTypes.name,
+      })
+      .from(shiftSignups)
+      .leftJoin(shifts, eq(shiftSignups.shiftId, shifts.id))
+      .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
+      .where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, orgId)))
+      .limit(10),
+
+    db.query.documents.findMany({
+      where: and(eq(documents.documentType, "required"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
+      columns: { id: true, name: true },
+    }),
+
+    db.query.documentSignatures.findMany({
+      where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
+      columns: { documentId: true },
+    }),
+
+    db.query.importantDates.findMany({
+      where: and(
+        eq(importantDates.year, year),
+        eq(importantDates.isVisible, true),
+        gte(importantDates.date, today),
+        eq(importantDates.orgId, orgId),
+      ),
+      orderBy: [asc(importantDates.date)],
+      limit: 5,
+    }),
+
+    db
+      .select({
+        id: meetings.id,
+        title: meetings.title,
+        isMandatory: meetings.isMandatory,
+        targetGroup: meetings.targetGroup,
+        startsAt: meetingDateOptions.startsAt,
+      })
+      .from(meetings)
+      .leftJoin(meetingDateOptions, eq(meetings.id, meetingDateOptions.meetingId))
+      .where(and(eq(meetings.year, year), eq(meetings.isActive, true), eq(meetings.orgId, orgId)))
+      .limit(25),
+
+    db.query.meetingRsvps.findMany({
+      where: and(eq(meetingRsvps.userId, profileId), eq(meetingRsvps.orgId, orgId)),
+      columns: { meetingId: true },
+    }),
+
+    getGateStatuses(supabase, profileId),
+
+    db
+      .select({ id: shelterAssignments.id, shelterYear: shelters.year })
+      .from(shelterAssignments)
+      .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+      .where(and(eq(shelterAssignments.userId, profileId), eq(shelterAssignments.orgId, orgId)))
+      .limit(1)
+      .then((rows) => {
+        const sa = rows[0] ?? null;
+        if (sa && sa.shelterYear === year) return sa;
+        return null;
+      })
+      .catch((err) => {
+        logError(err, { action: "dashboard.shelterAssignment", userId: profileId });
+        return null;
+      }),
+
+    db.query.campSettings.findMany({
+      where: eq(campSettings.orgId, orgId),
+      columns: { key: true, value: true },
+    }),
 
     getOnboardingSteps(),
-    getYearsAttended(supabase, user.id),
+    getYearsAttended(profileId, orgId),
     getLogoProps(),
   ]);
 
-  if (shelterError) {
-    logError(shelterError, { action: "dashboard.shelterAssignment", userId: user.id });
-  }
+  // Filter shifts to published + future
+  const publishedFutureShifts = (shiftsData ?? [])
+    .filter((s) => s.isPublished && s.shiftDate && s.shiftDate >= today)
+    .slice(0, 3);
 
-  const hasPaidDues = duesStatus?.has_paid_base_dues === true;
+  const hasPaidDues = duesStatusRow?.hasPaidBaseDues === true;
 
-  const signedDocIds = new Set((signedDocs || []).map((s) => s.document_id));
-  const pendingDocuments: PendingDocument[] = (allRequiredDocs || [])
+  const signedDocIds = new Set(signedDocs.map((s) => s.documentId));
+  const pendingDocuments: PendingDocument[] = allRequiredDocs
     .filter((d) => !signedDocIds.has(d.id))
     .map((d) => ({ id: d.id, name: d.name }));
   const unsignedDocsCount = pendingDocuments.length;
 
-  const rsvpedMeetingIds = new Set((myMeetingRsvps ?? []).map((r) => r.meeting_id));
+  const rsvpedMeetingIds = new Set(myMeetingRsvps.map((r) => r.meetingId));
   const now = new Date();
   const isAdmin = profile.role === "admin" || profile.role === "super_admin";
-  const upcomingMeetings = (upcomingMeetingsRaw ?? [])
-    .filter((m) => m.date_options.some((opt) => new Date(opt.starts_at) >= now))
+
+  // Group flat meeting rows by meeting id (from the left-joined query)
+  const meetingMap = new Map<
+    string,
+    { id: string; title: string; isMandatory: boolean; targetGroup: string; startsAts: string[] }
+  >();
+  for (const row of upcomingMeetingsRaw ?? []) {
+    if (!meetingMap.has(row.id)) {
+      meetingMap.set(row.id, { id: row.id, title: row.title, isMandatory: row.isMandatory, targetGroup: row.targetGroup, startsAts: [] });
+    }
+    if (row.startsAt) {
+      meetingMap.get(row.id)?.startsAts.push(row.startsAt);
+    }
+  }
+
+  const upcomingMeetings = Array.from(meetingMap.values())
+    .filter((m) => m.startsAts.some((s) => new Date(s) >= now))
     .filter((m) => {
-      if (m.target_group === "all_members") return true;
-      if (m.target_group === "admins") return isAdmin;
+      if (m.targetGroup === "all_members") return true;
+      if (m.targetGroup === "admins") return isAdmin;
       return true;
     })
     .map((m) => ({
       id: m.id,
       title: m.title,
-      is_mandatory: m.is_mandatory,
-      earliest_date: m.date_options.map((opt) => opt.starts_at).sort()[0],
+      is_mandatory: m.isMandatory,
+      earliest_date: m.startsAts.sort()[0] ?? "",
       has_rsvped: rsvpedMeetingIds.has(m.id),
     }))
     .slice(0, 3);
@@ -164,16 +222,15 @@ export default async function DashboardPage() {
     pay_dues: hasPaidDues,
     pay_rv_dues: hasPaidRvDues ?? false,
     owns_rv_shelter: ownsRvShelter,
-    has_shelter: !!shelterAssignment,
+    has_shelter: !!shelterAssignmentData,
   };
 
-  const campSettingsRows = campSettingsResult.data;
-  const campSettings: CampSettings = {};
+  const campSettingsMap: CampSettings = {};
   for (const row of campSettingsRows || []) {
-    campSettings[row.key as keyof CampSettings] = row.value;
+    campSettingsMap[row.key as keyof CampSettings] = row.value;
   }
 
-  const referralLink = `${getCampBranding().appUrl}/apply?ref=${profile.referral_code}`;
+  const referralLink = `${getCampBranding().appUrl}/apply?ref=${profile.referralCode}`;
 
   return (
     <div className="space-y-8">
@@ -213,12 +270,12 @@ export default async function DashboardPage() {
         <div className="md:col-span-2">
           <ProfileCard
             name={profile.name ?? ""}
-            firstName={(profile as { first_name?: string }).first_name || profile.name?.split(" ")[0] || ""}
-            playaName={(profile as { playa_name?: string }).playa_name}
-            homeCity={(profile as { home_city?: string }).home_city}
-            bio={(profile as { bio?: string }).bio}
+            firstName={profile.firstName || profile.name?.split(" ")[0] || ""}
+            playaName={profile.playaName}
+            homeCity={profile.homeCity}
+            bio={profile.bio}
             yearsAttended={yearsAttended}
-            photoUrl={profile.profile_photo_path}
+            photoUrl={profile.profilePhotoPath}
           />
         </div>
 
@@ -229,7 +286,7 @@ export default async function DashboardPage() {
               <h3 className="font-medium text-sm">Shifts</h3>
               <Calendar className="h-4 w-4 text-base-content/60" />
             </div>
-            <div className="font-bold text-2xl">{shifts?.length || 0} upcoming</div>
+            <div className="font-bold text-2xl">{publishedFutureShifts.length} upcoming</div>
             <Link href="/member/shifts" className="link link-primary h-auto p-0 text-sm">
               View shifts
             </Link>
@@ -240,16 +297,16 @@ export default async function DashboardPage() {
         <div className="card bg-base-100 shadow">
           <div className="card-body">
             <h3 className="font-medium text-sm">Next Up</h3>
-            {importantDates && importantDates.length > 0 ? (
+            {importantDatesData && importantDatesData.length > 0 ? (
               <>
                 <div className="font-bold text-lg">
-                  {new Date(`${importantDates[0].date}T00:00:00`).toLocaleDateString("en-US", {
+                  {new Date(`${importantDatesData[0].date}T00:00:00`).toLocaleDateString("en-US", {
                     weekday: "short",
                     month: "short",
                     day: "numeric",
                   })}
                 </div>
-                <p className="text-base-content/60 text-sm">{importantDates[0].title}</p>
+                <p className="text-base-content/60 text-sm">{importantDatesData[0].title}</p>
               </>
             ) : (
               <p className="text-base-content/60 text-sm">No upcoming dates</p>
@@ -264,7 +321,7 @@ export default async function DashboardPage() {
       {/* Getting Started Checklist - shows onboarding items */}
       <GettingStartedChecklist
         status={onboardingStatus}
-        settings={campSettings}
+        settings={campSettingsMap}
         pendingDocuments={pendingDocuments}
         cmsSuggestions={cmsOnboardingSteps}
       />
@@ -275,9 +332,9 @@ export default async function DashboardPage() {
       {/* Dietary Info (only when camp offers meals) */}
       {offersMeals && (
         <DietaryInfoCard
-          restrictions={profile.dietary_restrictions || []}
-          otherAllergies={(profile as Record<string, unknown>).other_allergies as string | null}
-          hasEpipen={profile.has_epipen || false}
+          restrictions={profile.dietaryRestrictions || []}
+          otherAllergies={profile.otherAllergies as string | null}
+          hasEpipen={profile.hasEpipen || false}
         />
       )}
 

@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { Users, X } from "lucide-react";
 
 import type { RosterShelter, ShelterForShift, ShiftRole } from "@/app/(portal)/admin/shifts/actions";
-import { useRealtimeShifts } from "@/hooks/use-realtime-shifts";
 
 import { BatchAssignModal } from "./batch-assign-modal";
 import { ShiftRosterTab } from "./shift-roster-tab";
@@ -102,14 +101,21 @@ export function ShiftSpreadsheetView({
 }: ShiftSpreadsheetViewProps) {
   const [rosterOpen, setRosterOpen] = useState(false);
   const [batchMemberIds, setBatchMemberIds] = useState<string[]>([]);
+  const [localShifts, setLocalShifts] = useState(shifts);
 
-  const {
-    shifts: realtimeShifts,
-    removeSignup,
-    removeShift,
-  } = useRealtimeShifts({
-    initialShifts: shifts,
-  });
+  const removeSignup = useCallback((signupId: string) => {
+    setLocalShifts((prev) =>
+      prev.map((shift) => {
+        const filtered = shift.signups.filter((s) => s.id !== signupId);
+        if (filtered.length === shift.signups.length) return shift;
+        return { ...shift, signups: filtered };
+      }),
+    );
+  }, []);
+
+  const removeShift = useCallback((shiftId: string) => {
+    setLocalShifts((prev) => prev.filter((s) => s.id !== shiftId));
+  }, []);
 
   function handleAssignSelected(memberIds: string[]) {
     setBatchMemberIds(memberIds);
@@ -142,7 +148,7 @@ export function ShiftSpreadsheetView({
 
         <div className="flex-1 overflow-y-auto pr-2">
           <ShiftTableView
-            shifts={realtimeShifts}
+            shifts={localShifts}
             onRemoveSignup={onRemoveSignup}
             onDeleteShift={onDeleteShift}
             onUpdateShift={onUpdateShift}
@@ -177,7 +183,7 @@ export function ShiftSpreadsheetView({
       {onAssignMember && currentUserId && (
         <BatchAssignModal
           memberIds={batchMemberIds}
-          shifts={realtimeShifts}
+          shifts={localShifts}
           onAssign={onAssignMember}
           currentUserId={currentUserId}
           onClose={handleBatchClose}

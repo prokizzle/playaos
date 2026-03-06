@@ -1,13 +1,16 @@
+import { draftMode } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { auth } from "@clerk/nextjs/server";
+import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
-import { draftMode } from "next/headers";
 
 import { LandingView } from "@/components/landing/landing-view";
 import { getCampBranding } from "@/config/camp";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { getLandingDefaults, getLandingStory } from "@/lib/sanity/landing";
 import { getHeroProps, getLogoProps } from "@/lib/sanity/site-settings";
-import { createClient } from "@/lib/supabase/server";
 
 function getLandingDescription(): string {
   return "Join our participatory pickleball community at Burning Man — games, community, and play.";
@@ -30,20 +33,17 @@ export default async function HomePage({
   const isDraft = params.draft === "true" || (await draftMode()).isEnabled;
   const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const [supabase, landingStory, logo, heroImage] = await Promise.all([
-    createClient(),
+  const [{ userId: clerkUserId }, landingStory, logo, heroImage] = await Promise.all([
+    auth(),
     getLandingStory(version),
     getLogoProps(),
     getHeroProps(),
   ]);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
 
   const sections = landingStory?.content.sections;
   const hero = sections?.[0];
 
-  if (!user || isDraft) {
+  if (!clerkUserId || isDraft) {
     const d = getLandingDefaults().hero;
     const title = (hero?.title ?? d.title) as string;
     const subtitle = (hero?.subtitle ?? d.subtitle) as string;
@@ -76,7 +76,10 @@ export default async function HomePage({
     );
   }
 
-  const { data: profile } = await supabase.from("profiles").select("role, status").eq("id", user.id).single();
+  const profile = await db.query.profiles.findFirst({
+    where: eq(profiles.clerkUserId, clerkUserId),
+    columns: { role: true, status: true },
+  });
 
   if (!profile) {
     redirect("/apply");

@@ -11,12 +11,12 @@ interface ChatGroup {
   platform: string;
   name: string;
   description: string | null;
-  invite_link: string;
-  role_required: string | null;
-  requires_build_crew: boolean | null;
-  requires_attending: boolean | null;
-  is_active: boolean | null;
-  display_order: number | null;
+  inviteLink: string;
+  roleRequired: string | null;
+  requiresBuildCrew: boolean | null;
+  requiresAttending: boolean | null;
+  isActive: boolean | null;
+  displayOrder: number | null;
 }
 
 interface ChatGroupFormProps {
@@ -100,7 +100,7 @@ export function ChatGroupForm({ editGroup }: ChatGroupFormProps) {
                   id="display_order"
                   name="display_order"
                   type="number"
-                  defaultValue={editGroup?.display_order ?? 0}
+                  defaultValue={editGroup?.displayOrder ?? 0}
                   className="input input-bordered w-full"
                 />
               </fieldset>
@@ -140,7 +140,7 @@ export function ChatGroupForm({ editGroup }: ChatGroupFormProps) {
                 id="invite_link"
                 name="invite_link"
                 type="url"
-                defaultValue={editGroup?.invite_link || ""}
+                defaultValue={editGroup?.inviteLink || ""}
                 placeholder="https://chat.whatsapp.com/..."
                 required
                 className="input input-bordered w-full"
@@ -153,7 +153,7 @@ export function ChatGroupForm({ editGroup }: ChatGroupFormProps) {
               </label>
               <select
                 name="role_required"
-                defaultValue={editGroup?.role_required || "member"}
+                defaultValue={editGroup?.roleRequired || "member"}
                 className="select select-bordered w-full"
               >
                 <option value="member">Member (Active)</option>
@@ -167,7 +167,7 @@ export function ChatGroupForm({ editGroup }: ChatGroupFormProps) {
                   type="checkbox"
                   id="requires_build_crew"
                   name="requires_build_crew"
-                  defaultChecked={editGroup?.requires_build_crew ?? false}
+                  defaultChecked={editGroup?.requiresBuildCrew ?? false}
                   className="checkbox"
                 />
                 <span className="label-text">Requires Build Crew</span>
@@ -178,7 +178,7 @@ export function ChatGroupForm({ editGroup }: ChatGroupFormProps) {
                   type="checkbox"
                   id="requires_attending"
                   name="requires_attending"
-                  defaultChecked={editGroup?.requires_attending ?? false}
+                  defaultChecked={editGroup?.requiresAttending ?? false}
                   className="checkbox"
                 />
                 <span className="label-text">Requires Attending This Year</span>
@@ -189,7 +189,7 @@ export function ChatGroupForm({ editGroup }: ChatGroupFormProps) {
                   type="checkbox"
                   id="is_active"
                   name="is_active"
-                  defaultChecked={editGroup?.is_active ?? true}
+                  defaultChecked={editGroup?.isActive ?? true}
                   className="checkbox"
                 />
                 <span className="label-text">Active</span>

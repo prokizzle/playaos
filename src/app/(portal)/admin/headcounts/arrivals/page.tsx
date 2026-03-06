@@ -1,9 +1,12 @@
 import Link from "next/link";
 
+import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 
 export const metadata: Metadata = {
   title: "Arrival & Departure Headcount | Admin",
@@ -20,37 +23,47 @@ function formatDate(dateStr: string): string {
 }
 
 export default async function ArrivalsHeadcountPage() {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
   // Get camp year data for attending members
-  const { data: campYears } = await supabase
-    .from("member_camp_years")
-    .select("user_id, arrival_date, departure_date, build_arrival_date")
-    .eq("year", currentYear);
+  const campYears = await db
+    .select({
+      userId: memberCampYears.userId,
+      arrivalDate: memberCampYears.arrivalDate,
+      departureDate: memberCampYears.departureDate,
+      buildArrivalDate: memberCampYears.buildArrivalDate,
+    })
+    .from(memberCampYears)
+    .where(and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, currentYear)));
 
-  const campYearUserIds = campYears?.map((cy) => cy.user_id) ?? [];
-  const campYearMap = new Map(campYears?.map((cy) => [cy.user_id, cy]) ?? []);
+  const campYearUserIds = campYears.map((cy) => cy.userId);
+  const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
 
   // Get profile names for attending members
-  const { data: profiles } =
+  const profilesData =
     campYearUserIds.length > 0
-      ? await supabase
-          .from("profiles")
-          .select("id, name")
-          .in("role", ["member", "admin", "super_admin"])
-          .in("id", campYearUserIds)
-      : { data: [] };
+      ? await db
+          .select({ id: profiles.id, name: profiles.name })
+          .from(profiles)
+          .where(
+            and(
+              eq(profiles.orgId, orgId),
+              inArray(profiles.role, ["member", "admin", "super_admin"]),
+              inArray(profiles.id, campYearUserIds),
+            ),
+          )
+      : [];
 
-  const allMembers = (profiles ?? [])
+  const allMembers = profilesData
     .map((p) => {
       const cy = campYearMap.get(p.id);
       return {
         id: p.id,
         name: p.name,
-        arrival_date: cy?.arrival_date ?? null,
-        departure_date: cy?.departure_date ?? null,
-        build_arrival_date: cy?.build_arrival_date ?? null,
+        arrival_date: cy?.arrivalDate ?? null,
+        departure_date: cy?.departureDate ?? null,
+        build_arrival_date: cy?.buildArrivalDate ?? null,
       };
     })
     .sort((a, b) => (a.arrival_date ?? "").localeCompare(b.arrival_date ?? ""));

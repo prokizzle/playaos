@@ -8,8 +8,8 @@ interface Task {
   priority: string;
   team: string;
   status: string;
-  due_date: string | null;
-  estimated_duration_hours: number | null;
+  dueDate: string | null;
+  estimatedDurationHours: string | null;
 }
 
 interface MyTasksProps {
@@ -63,16 +63,16 @@ export function MyTasks({ tasks, phaseLabels, priorityColors, teamLabels, toggle
                   <span>{phaseLabels[task.phase]}</span>
                   <span>•</span>
                   <span>{teamLabels[task.team]}</span>
-                  {task.due_date && (
+                  {task.dueDate && (
                     <>
                       <span>•</span>
-                      <span>Due: {task.due_date}</span>
+                      <span>Due: {task.dueDate}</span>
                     </>
                   )}
-                  {task.estimated_duration_hours && (
+                  {task.estimatedDurationHours && (
                     <>
                       <span>•</span>
-                      <span>{task.estimated_duration_hours}h</span>
+                      <span>{task.estimatedDurationHours}h</span>
                     </>
                   )}
                 </div>

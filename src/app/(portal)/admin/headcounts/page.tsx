@@ -3,7 +3,13 @@ import Link from "next/link";
 import { Calendar, Hammer, Moon, Shirt, Sunrise, Users } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import {
+  buildWeekHeadcount,
+  dailyHeadcount,
+  strikeCrewHeadcount,
+  tshirtSizeTotals,
+} from "@/lib/drizzle/schema/schema";
 
 import { MealsSection } from "./meals-section";
 
@@ -22,26 +28,26 @@ function formatDate(dateStr: string): string {
 }
 
 export default async function HeadcountsPage() {
-  const supabase = createServiceClient();
-
-  const [dailyRes, buildWeekRes, strikeRes, tshirtRes] = await Promise.all([
-    supabase.from("daily_headcount").select("*").order("date_value"),
-    supabase.from("build_week_headcount").select("*").single(),
-    supabase.from("strike_crew_headcount").select("*").single(),
-    supabase.from("tshirt_size_totals").select("*"),
+  const [dailyRows, buildWeekRows, strikeRows, tshirtRows] = await Promise.all([
+    db.select().from(dailyHeadcount).orderBy(dailyHeadcount.dateValue),
+    db.select().from(buildWeekHeadcount),
+    db.select().from(strikeCrewHeadcount),
+    db.select().from(tshirtSizeTotals),
   ]);
 
-  const dailyHeadcount = dailyRes.data ?? [];
-  const buildWeek = buildWeekRes.data;
-  const strikeCrew = strikeRes.data;
-  const tshirtSizes = tshirtRes.data ?? [];
+  const dailyHeadcountData = dailyRows;
+  const buildWeek = buildWeekRows[0] ?? null;
+  const strikeCrew = strikeRows[0] ?? null;
+  const tshirtSizes = tshirtRows;
   const totalShirts = tshirtSizes.reduce((sum, r) => sum + (r.count ?? 0), 0);
 
   const eventDays =
-    dailyHeadcount.filter((d) => d.date_value && d.date_value >= EVENT_START && d.date_value <= EVENT_END) ?? [];
+    dailyHeadcountData.filter(
+      (d) => d.dateValue && d.dateValue >= EVENT_START && d.dateValue <= EVENT_END,
+    ) ?? [];
 
-  const peakCount = eventDays.length > 0 ? Math.max(...eventDays.map((d) => d.total_present ?? 0)) : null;
-  const peakDay = peakCount != null ? eventDays.find((d) => (d.total_present ?? 0) === peakCount) : null;
+  const peakCount = eventDays.length > 0 ? Math.max(...eventDays.map((d) => d.totalPresent ?? 0)) : null;
+  const peakDay = peakCount != null ? eventDays.find((d) => (d.totalPresent ?? 0) === peakCount) : null;
 
   return (
     <div className="space-y-8">
@@ -58,7 +64,7 @@ export default async function HeadcountsPage() {
             Meals
           </h2>
           <p className="text-base-content/60 text-sm">Headcount and dietary breakdown by selected day</p>
-          <MealsSection days={dailyHeadcount} />
+          <MealsSection days={dailyHeadcountData} />
         </div>
       </section>
 
@@ -73,15 +79,15 @@ export default async function HeadcountsPage() {
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-lg border bg-warning/5 p-4">
               <div className="text-base-content/60 text-sm">SAP count</div>
-              <p className="font-mono font-semibold text-2xl">{buildWeek?.sap_count ?? 0}</p>
+              <p className="font-mono font-semibold text-2xl">{buildWeek?.sapCount ?? 0}</p>
             </div>
             <div className="rounded-lg border bg-warning/5 p-4">
               <div className="text-base-content/60 text-sm">Confirmed build week</div>
-              <p className="font-mono font-semibold text-2xl">{buildWeek?.confirmed_build_week ?? 0}</p>
+              <p className="font-mono font-semibold text-2xl">{buildWeek?.confirmedBuildWeek ?? 0}</p>
             </div>
             <div className="rounded-lg border bg-warning/5 p-4">
               <div className="text-base-content/60 text-sm">With build arrival date</div>
-              <p className="font-mono font-semibold text-2xl">{buildWeek?.has_build_arrival ?? 0}</p>
+              <p className="font-mono font-semibold text-2xl">{buildWeek?.hasBuildArrival ?? 0}</p>
             </div>
           </div>
         </div>
@@ -97,11 +103,11 @@ export default async function HeadcountsPage() {
           <p className="text-base-content/60 text-sm">
             Daily census {formatDate(EVENT_START)} – {formatDate(EVENT_END)}
           </p>
-          {peakCount != null && peakDay?.date_value && (
+          {peakCount != null && peakDay?.dateValue && (
             <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
               <div className="text-base-content/60 text-sm">Peak headcount</div>
               <p className="font-mono font-semibold text-2xl">
-                {peakCount} on {formatDate(peakDay.date_value)}
+                {peakCount} on {formatDate(peakDay.dateValue)}
               </p>
             </div>
           )}
@@ -117,17 +123,17 @@ export default async function HeadcountsPage() {
               <tbody>
                 {eventDays
                   .slice()
-                  .sort((a, b) => (a.date_value ?? "").localeCompare(b.date_value ?? ""))
+                  .sort((a, b) => (a.dateValue ?? "").localeCompare(b.dateValue ?? ""))
                   .map((d) => (
-                    <tr key={d.date_value} className="hover">
+                    <tr key={d.dateValue} className="hover">
                       <td className="font-medium">
-                        <Link href={`/admin/headcounts/${d.date_value}`} className="link">
-                          {formatDate(d.date_value ?? "")}
+                        <Link href={`/admin/headcounts/${d.dateValue}`} className="link">
+                          {formatDate(d.dateValue ?? "")}
                         </Link>
                       </td>
-                      <td className="text-right font-mono">{d.total_present ?? 0}</td>
+                      <td className="text-right font-mono">{d.totalPresent ?? 0}</td>
                       <td className="text-right">
-                        <Link href={`/admin/headcounts/${d.date_value}`} className="btn btn-ghost btn-xs">
+                        <Link href={`/admin/headcounts/${d.dateValue}`} className="btn btn-ghost btn-xs">
                           View
                         </Link>
                       </td>
@@ -155,7 +161,7 @@ export default async function HeadcountsPage() {
               <Users className="h-4 w-4" />
               <span>Strike crew count</span>
             </div>
-            <p className="mt-1 font-mono font-semibold text-2xl">{strikeCrew?.strike_crew_count ?? 0}</p>
+            <p className="mt-1 font-mono font-semibold text-2xl">{strikeCrew?.strikeCrewCount ?? 0}</p>
           </div>
         </div>
       </section>

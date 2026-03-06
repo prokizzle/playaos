@@ -1,7 +1,9 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { sql } from "drizzle-orm";
+
 import { invalidate } from "@/lib/cache/invalidate";
+import { db } from "@/lib/drizzle";
 
 export type CampServiceUpdate = {
   name?: string;
@@ -16,14 +18,15 @@ export type CampServiceUpdate = {
 };
 
 function slugFromName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_|_$/g, "") || "service";
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "") || "service"
+  );
 }
 
 export async function createCampService(formData: FormData): Promise<{ error?: string; success?: boolean }> {
-  const supabase = await createClient();
   const name = (formData.get("name") as string)?.trim();
   if (!name) return { error: "Name is required" };
 
@@ -36,40 +39,55 @@ export async function createCampService(formData: FormData): Promise<{ error?: s
   const has_planning = formData.get("has_planning") === "on";
   const has_tasks = formData.get("has_tasks") === "on";
 
-  const { error } = await (supabase as any).from("camp_services").insert({
-    slug,
-    name,
-    description,
-    sort_order,
-    nav_label,
-    has_shifts,
-    has_inventory,
-    has_planning,
-    has_tasks,
-    is_active: true,
-  });
-
-  if (error) return { error: error.message };
-  invalidate.settingsServices();
-  return { success: true };
+  try {
+    await db.execute(sql`
+      INSERT INTO camp_services (slug, name, description, sort_order, nav_label, has_shifts, has_inventory, has_planning, has_tasks, is_active)
+      VALUES (${slug}, ${name}, ${description}, ${sort_order}, ${nav_label}, ${has_shifts}, ${has_inventory}, ${has_planning}, ${has_tasks}, true)
+    `);
+    invalidate.settingsServices();
+    return { success: true };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
 }
 
 export async function updateCampService(
   id: string,
   updates: CampServiceUpdate,
 ): Promise<{ error?: string; success?: boolean }> {
-  const supabase = await createClient();
-  const { error } = await (supabase as any).from("camp_services").update(updates).eq("id", id);
-  if (error) return { error: error.message };
-  invalidate.settingsServices();
-  return { success: true };
+  // Build update using sql template to safely handle dynamic fields
+  const parts: ReturnType<typeof sql>[] = [];
+
+  if (updates.name !== undefined) parts.push(sql`name = ${updates.name}`);
+  if (updates.description !== undefined) parts.push(sql`description = ${updates.description}`);
+  if (updates.sort_order !== undefined) parts.push(sql`sort_order = ${updates.sort_order}`);
+  if (updates.is_active !== undefined) parts.push(sql`is_active = ${updates.is_active}`);
+  if (updates.has_shifts !== undefined) parts.push(sql`has_shifts = ${updates.has_shifts}`);
+  if (updates.has_inventory !== undefined) parts.push(sql`has_inventory = ${updates.has_inventory}`);
+  if (updates.has_planning !== undefined) parts.push(sql`has_planning = ${updates.has_planning}`);
+  if (updates.has_tasks !== undefined) parts.push(sql`has_tasks = ${updates.has_tasks}`);
+  if (updates.nav_label !== undefined) parts.push(sql`nav_label = ${updates.nav_label}`);
+
+  if (parts.length === 0) return { success: true };
+
+  // Join parts with commas using sql.join
+  const setClause = sql.join(parts, sql`, `);
+
+  try {
+    await db.execute(sql`UPDATE camp_services SET ${setClause}, updated_at = NOW() WHERE id = ${id}`);
+    invalidate.settingsServices();
+    return { success: true };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
 }
 
 export async function deleteCampService(id: string): Promise<{ error?: string; success?: boolean }> {
-  const supabase = await createClient();
-  // Unlink any shift_types, inventory_items, tasks (SET NULL on delete handles this; we just delete)
-  const { error } = await (supabase as any).from("camp_services").delete().eq("id", id);
-  if (error) return { error: error.message };
-  invalidate.settingsServices();
-  return { success: true };
+  try {
+    await db.execute(sql`DELETE FROM camp_services WHERE id = ${id}`);
+    invalidate.settingsServices();
+    return { success: true };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
 }

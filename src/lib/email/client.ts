@@ -1,7 +1,9 @@
 import type { EmailType } from "@/lib/contracts/emails";
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "@/lib/contracts/emails";
+import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { emailLogs } from "@/lib/drizzle/schema/schema";
 import { logError, logInfo } from "@/lib/errors/logger";
-import { createClient } from "@/lib/supabase/server";
 
 import { enqueueResend, getResend } from "./resend-client";
 import { getTemplateOverride } from "./template-overrides";
@@ -45,8 +47,6 @@ export async function sendEmail({
   attachments,
   templateVariables,
 }: SendEmailOptions) {
-  const supabase = await createClient();
-
   // Check for Resend template override
   const override = getTemplateOverride(emailType);
   const useTemplate = override?.enabled === true && !!override.resendTemplateId;
@@ -88,12 +88,13 @@ export async function sendEmail({
     logInfo(`Successfully sent "${emailType}" to ${to}, Resend ID: ${data?.id}`, { action: "sendEmail" });
 
     // Log the email
-    await supabase.from("email_logs").insert({
-      user_id: memberId, // memberId is now userId
-      email_type: emailType,
-      broadcast_id: broadcastId,
+    const orgId = await getDefaultOrgId();
+    await db.insert(emailLogs).values({
+      orgId,
+      userId: memberId,
+      emailType,
+      broadcastId,
       subject,
-      resend_id: data?.id,
     });
 
     return { success: true, id: data?.id };

@@ -1,8 +1,16 @@
+import { and, asc, eq } from "drizzle-orm";
 import Image from "next/image";
-import { redirect } from "next/navigation";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import {
+  checklistCategories,
+  checklistItems,
+  memberChecklistProgress,
+  memberCustomChecklistItems,
+  profiles,
+} from "@/lib/drizzle/schema/schema";
 import { getLogoProps } from "@/lib/sanity/site-settings";
-import { createClient } from "@/lib/supabase/server";
 
 import { Checklist } from "./checklist";
 
@@ -23,61 +31,77 @@ interface Item {
 }
 
 export default async function MemberChecklistPage() {
-  const [supabase, logo] = await Promise.all([createClient(), getLogoProps()]);
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
+  const [{ profileId, orgId }, logo] = await Promise.all([requireOrgContext(), getLogoProps()]);
   const year = new Date().getFullYear();
 
   // Check if member is a first-timer (never been to Burning Man before)
-  const { data: profile } = await supabase.from("profiles").select("burning_man_before").eq("id", user.id).single();
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    columns: { burningManBefore: true },
+  });
 
-  const isFirstTimer = profile?.burning_man_before === false;
+  const isFirstTimer = profile?.burningManBefore === false;
 
   // Get categories
-  const { data: categoriesData } = await supabase
-    .from("checklist_categories")
-    .select("id, name, sort_order")
-    .order("sort_order");
-  const categories: Category[] = (categoriesData ?? []).map((c) => ({
+  const categoriesData = await db.query.checklistCategories.findMany({
+    where: eq(checklistCategories.orgId, orgId),
+    orderBy: [asc(checklistCategories.sortOrder)],
+    columns: { id: true, name: true, sortOrder: true },
+  });
+  const categories: Category[] = categoriesData.map((c) => ({
     ...c,
-    sort_order: c.sort_order ?? 0,
+    sort_order: c.sortOrder ?? 0,
   }));
 
   // Get template items (filter first_timer_only based on profile)
-  let itemsQuery = supabase
-    .from("checklist_items")
-    .select("id, category_id, name, notes, priority, first_timer_only, sort_order")
-    .order("sort_order");
-
+  const itemsConditions = [eq(checklistItems.orgId, orgId)];
   if (!isFirstTimer) {
-    itemsQuery = itemsQuery.eq("first_timer_only", false);
+    itemsConditions.push(eq(checklistItems.firstTimerOnly, false));
   }
 
-  const { data: itemsData } = await itemsQuery;
-  const items: Item[] = (itemsData ?? []).map((i) => ({
-    ...i,
-    sort_order: i.sort_order ?? 0,
-    first_timer_only: i.first_timer_only ?? false,
+  const itemsData = await db.query.checklistItems.findMany({
+    where: and(...itemsConditions),
+    orderBy: [asc(checklistItems.sortOrder)],
+    columns: {
+      id: true,
+      categoryId: true,
+      name: true,
+      notes: true,
+      priority: true,
+      firstTimerOnly: true,
+      sortOrder: true,
+    },
+  });
+  const items: Item[] = itemsData.map((i) => ({
+    id: i.id,
+    category_id: i.categoryId,
+    name: i.name,
+    notes: i.notes,
+    priority: i.priority,
+    first_timer_only: i.firstTimerOnly ?? false,
+    sort_order: i.sortOrder ?? 0,
   }));
 
   // Get member's progress
-  const { data: progressData } = await supabase
-    .from("member_checklist_progress")
-    .select("item_id, completed")
-    .eq("user_id", user.id)
-    .eq("year", year);
-  const progressMap = new Map((progressData ?? []).map((p) => [p.item_id, p.completed]));
+  const progressData = await db.query.memberChecklistProgress.findMany({
+    where: and(
+      eq(memberChecklistProgress.userId, profileId),
+      eq(memberChecklistProgress.year, year),
+      eq(memberChecklistProgress.orgId, orgId),
+    ),
+    columns: { itemId: true, completed: true },
+  });
+  const progressMap = new Map(progressData.map((p) => [p.itemId, p.completed]));
 
   // Get custom items
-  const { data: customItemsData } = await supabase
-    .from("member_custom_checklist_items")
-    .select("id, category_id, name, completed")
-    .eq("user_id", user.id)
-    .eq("year", year);
+  const customItemsData = await db.query.memberCustomChecklistItems.findMany({
+    where: and(
+      eq(memberCustomChecklistItems.userId, profileId),
+      eq(memberCustomChecklistItems.year, year),
+      eq(memberCustomChecklistItems.orgId, orgId),
+    ),
+    columns: { id: true, categoryId: true, name: true, completed: true },
+  });
 
   // Build combined items list
   const templateItems = items.map((item) => ({
@@ -91,9 +115,9 @@ export default async function MemberChecklistPage() {
     isCustom: false,
   }));
 
-  const customItems = (customItemsData ?? []).map((item) => ({
+  const customItems = customItemsData.map((item) => ({
     id: item.id,
-    category_id: item.category_id,
+    category_id: item.categoryId,
     name: item.name,
     notes: null,
     priority: null,

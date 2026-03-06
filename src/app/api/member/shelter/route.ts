@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { and, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
@@ -11,10 +12,11 @@ import {
   SHELTER_TYPES,
   type ShelterType,
 } from "@/lib/contracts/shelters";
+import { db } from "@/lib/drizzle";
+import { feeAssignments, profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { calculateMemberFees, updateMemberFees } from "@/lib/services/fee-calculator";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const createShelterSchema = z.object({
   shelterType: z.enum(SHELTER_TYPES),
@@ -57,63 +59,93 @@ export async function GET(request: NextRequest) {
   if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
     const year = new Date().getFullYear();
 
-    // Get user's shelter assignments
-    const { data: assignments } = await serviceClient
-      .from("shelter_assignments")
-      .select(
-        "id, shelter_id, is_owner, status, shelters(id, name, shelter_type, max_occupants, owner_user_id, rv_length_ft, rv_amperage, shelter_length_ft, shelter_width_ft, shelter_height_ft, needs_power, needs_pumping, shelter_description, year)",
-      )
-      .eq("user_id", user.id);
+    // Get user's shelter assignments with shelter details via explicit join
+    const assignmentRows = await db
+      .select({
+        assignmentId: shelterAssignments.id,
+        shelterId: shelterAssignments.shelterId,
+        isOwner: shelterAssignments.isOwner,
+        status: shelterAssignments.status,
+        shelterYear: shelters.year,
+        shelterId2: shelters.id,
+        shelterName: shelters.name,
+        shelterType: shelters.shelterType,
+        maxOccupants: shelters.maxOccupants,
+        rvLengthFt: shelters.rvLengthFt,
+        rvAmperage: shelters.rvAmperage,
+        shelterLengthFt: shelters.shelterLengthFt,
+        shelterWidthFt: shelters.shelterWidthFt,
+        shelterHeightFt: shelters.shelterHeightFt,
+        needsPower: shelters.needsPower,
+        needsPumping: shelters.needsPumping,
+        shelterDescription: shelters.shelterDescription,
+      })
+      .from(shelterAssignments)
+      .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+      .where(and(eq(shelterAssignments.userId, user.id), eq(shelterAssignments.orgId, orgId)));
 
     // Filter to current year assignments
-    const currentYearAssignments = (assignments || []).filter(
-      (a) => (a.shelters as Record<string, unknown>)?.year === year,
-    );
+    const currentYearAssignmentRows = assignmentRows.filter((a) => a.shelterYear === year);
 
     // Get all shelters for the year (for browsing/joining)
-    const { data: shelters } = await serviceClient
-      .from("shelters")
-      .select("id, name, shelter_type, max_occupants, owner_user_id, year, shelter_assignments(count)")
-      .eq("year", year)
-      .order("name");
+    const allShelterRows = await db
+      .select({
+        id: shelters.id,
+        name: shelters.name,
+        shelterType: shelters.shelterType,
+        maxOccupants: shelters.maxOccupants,
+        ownerUserId: shelters.ownerUserId,
+      })
+      .from(shelters)
+      .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
+      .orderBy(shelters.name);
 
-    const shelterList = (shelters || []).map((s) => ({
+    // Get occupant counts for all shelters
+    const allShelterIds = allShelterRows.map((s) => s.id);
+    const occupantCounts =
+      allShelterIds.length > 0
+        ? await db
+            .select({ shelterId: shelterAssignments.shelterId, cnt: count() })
+            .from(shelterAssignments)
+            .where(and(inArray(shelterAssignments.shelterId, allShelterIds), eq(shelterAssignments.orgId, orgId)))
+            .groupBy(shelterAssignments.shelterId)
+        : [];
+    const occupantCountMap = new Map(occupantCounts.map((r) => [r.shelterId, Number(r.cnt)]));
+
+    const shelterList = allShelterRows.map((s) => ({
       id: s.id,
       name: s.name,
-      shelterType: s.shelter_type,
-      maxOccupants: s.max_occupants,
-      currentOccupants: s.shelter_assignments?.[0]?.count || 0,
-      isOwner: s.owner_user_id === user.id,
+      shelterType: s.shelterType,
+      maxOccupants: s.maxOccupants,
+      currentOccupants: occupantCountMap.get(s.id) ?? 0,
+      isOwner: s.ownerUserId === user.id,
     }));
 
-    const myAssignments = currentYearAssignments.map((a) => {
-      const shelter = a.shelters as Record<string, unknown>;
-      return {
-        assignmentId: a.id,
-        shelterId: a.shelter_id,
-        isOwner: a.is_owner,
-        status: a.status,
-        shelter: shelter
-          ? {
-              id: shelter.id,
-              name: shelter.name,
-              shelterType: shelter.shelter_type,
-              maxOccupants: shelter.max_occupants,
-              rvLengthFt: shelter.rv_length_ft,
-              rvAmperage: shelter.rv_amperage,
-              shelterLengthFt: shelter.shelter_length_ft,
-              shelterWidthFt: shelter.shelter_width_ft,
-              shelterHeightFt: shelter.shelter_height_ft,
-              needsPower: shelter.needs_power,
-              needsPumping: shelter.needs_pumping,
-              shelterDescription: shelter.shelter_description,
-            }
-          : null,
-      };
-    });
+    const myAssignments = currentYearAssignmentRows.map((a) => ({
+      assignmentId: a.assignmentId,
+      shelterId: a.shelterId,
+      isOwner: a.isOwner,
+      status: a.status,
+      shelter: a.shelterId2
+        ? {
+            id: a.shelterId2,
+            name: a.shelterName,
+            shelterType: a.shelterType,
+            maxOccupants: a.maxOccupants,
+            rvLengthFt: a.rvLengthFt,
+            rvAmperage: a.rvAmperage,
+            shelterLengthFt: a.shelterLengthFt,
+            shelterWidthFt: a.shelterWidthFt,
+            shelterHeightFt: a.shelterHeightFt,
+            needsPower: a.needsPower,
+            needsPumping: a.needsPumping,
+            shelterDescription: a.shelterDescription,
+          }
+        : null,
+    }));
 
     return apiSuccess({ shelters: shelterList, myAssignments });
   } catch (err) {
@@ -164,50 +196,49 @@ export async function POST(request: NextRequest) {
       shelter_description: shelterDescription ?? null,
     });
 
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
     const year = new Date().getFullYear();
 
     // Check if user already owns a shelter this year
-    const { data: existingShelter } = await serviceClient
-      .from("shelters")
-      .select("id")
-      .eq("owner_user_id", user.id)
-      .eq("year", year)
-      .single();
+    const existingShelter = await db.query.shelters.findFirst({
+      columns: { id: true },
+      where: and(eq(shelters.ownerUserId, user.id), eq(shelters.year, year), eq(shelters.orgId, orgId)),
+    });
 
     if (existingShelter) {
       return apiError("You already have a shelter registered for this year", 409);
     }
 
     // Create shelter
-    const { data: shelter, error: insertError } = await serviceClient
-      .from("shelters")
-      .insert({
-        owner_user_id: user.id,
+    const [shelter] = await db
+      .insert(shelters)
+      .values({
+        ownerUserId: user.id,
         name: name || null,
-        shelter_type: shelterType,
-        rv_length_ft: rvLengthFt ?? null,
-        rv_amperage: rvAmperage ?? null,
-        shelter_length_ft: shelterLengthFt ?? null,
-        shelter_width_ft: shelterWidthFt ?? null,
-        shelter_height_ft: shelterHeightFt ?? null,
-        needs_power: needsPower,
-        needs_pumping: needsPumping,
-        shelter_description: shelterDescription || null,
-        max_occupants: maxOccupants,
+        shelterType,
+        rvLengthFt: rvLengthFt ?? null,
+        rvAmperage: rvAmperage ?? null,
+        shelterLengthFt: shelterLengthFt ? String(shelterLengthFt) : null,
+        shelterWidthFt: shelterWidthFt ? String(shelterWidthFt) : null,
+        shelterHeightFt: shelterHeightFt ? String(shelterHeightFt) : null,
+        needsPower,
+        needsPumping,
+        shelterDescription: shelterDescription || null,
+        maxOccupants,
         year,
+        orgId,
       })
-      .select()
-      .single();
+      .returning();
 
-    if (insertError || !shelter) throw insertError || new Error("Failed to create shelter");
+    if (!shelter) throw new Error("Failed to create shelter");
 
     // Create owner assignment
-    await serviceClient.from("shelter_assignments").insert({
-      shelter_id: shelter.id,
-      user_id: user.id,
-      is_owner: true,
+    await db.insert(shelterAssignments).values({
+      shelterId: shelter.id,
+      userId: user.id,
+      isOwner: true,
       status: "confirmed",
+      orgId,
     });
 
     // Recalculate fees if RV/trailer
@@ -217,7 +248,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Fire-and-forget admin notification
-    const { data: profile } = await serviceClient.from("profiles").select("name").eq("id", user.id).single();
+    const profile = await db.query.profiles.findFirst({
+      columns: { name: true },
+      where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+    });
     notifyAdminsOfMemberChange({
       memberName: profile?.name || "A member",
       memberId: user.id,
@@ -247,20 +281,19 @@ export async function PATCH(request: NextRequest) {
     if (!validated.success) return apiError(validated.error.errors[0].message, 400);
 
     const { shelterId, ...updateFields } = validated.data;
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
 
     // Verify user owns this shelter
-    const { data: shelter } = await serviceClient
-      .from("shelters")
-      .select("id, owner_user_id, shelter_type")
-      .eq("id", shelterId)
-      .single();
+    const shelter = await db.query.shelters.findFirst({
+      columns: { id: true, ownerUserId: true, shelterType: true },
+      where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    });
 
     if (!shelter) return apiError("Shelter not found", 404);
-    if (shelter.owner_user_id !== user.id) return apiError("You can only edit your own shelter", 403);
+    if (shelter.ownerUserId !== user.id) return apiError("You can only edit your own shelter", 403);
 
     // Validate update via DBC contract
-    const shelterType = shelter.shelter_type as ShelterType;
+    const shelterType = shelter.shelterType as ShelterType;
     assertValidShelterUpdate(shelterType, {
       name: updateFields.name,
       max_occupants: updateFields.maxOccupants,
@@ -274,36 +307,44 @@ export async function PATCH(request: NextRequest) {
       shelter_description: updateFields.shelterDescription,
     });
 
-    // Build snake_case update object
+    // Build camelCase update object for Drizzle
     const updates: Record<string, unknown> = {};
     if (updateFields.name !== undefined) updates.name = updateFields.name || null;
-    if (updateFields.maxOccupants !== undefined) updates.max_occupants = updateFields.maxOccupants;
+    if (updateFields.maxOccupants !== undefined) updates.maxOccupants = updateFields.maxOccupants;
     if (isRvType(shelterType)) {
-      if (updateFields.rvLengthFt !== undefined) updates.rv_length_ft = updateFields.rvLengthFt;
-      if (updateFields.rvAmperage !== undefined) updates.rv_amperage = updateFields.rvAmperage;
+      if (updateFields.rvLengthFt !== undefined) updates.rvLengthFt = updateFields.rvLengthFt;
+      if (updateFields.rvAmperage !== undefined) updates.rvAmperage = updateFields.rvAmperage;
       if (updateFields.rvAmperage) {
         const fees = await calculateMemberFees(user.id, "rv", updateFields.rvAmperage, null);
         await updateMemberFees(user.id, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon");
       }
     }
     if (isDimensionedType(shelterType as ShelterType)) {
-      if (updateFields.shelterLengthFt !== undefined) updates.shelter_length_ft = updateFields.shelterLengthFt;
-      if (updateFields.shelterWidthFt !== undefined) updates.shelter_width_ft = updateFields.shelterWidthFt;
-      if (updateFields.shelterHeightFt !== undefined) updates.shelter_height_ft = updateFields.shelterHeightFt;
+      if (updateFields.shelterLengthFt !== undefined)
+        updates.shelterLengthFt = updateFields.shelterLengthFt ? String(updateFields.shelterLengthFt) : null;
+      if (updateFields.shelterWidthFt !== undefined)
+        updates.shelterWidthFt = updateFields.shelterWidthFt ? String(updateFields.shelterWidthFt) : null;
+      if (updateFields.shelterHeightFt !== undefined)
+        updates.shelterHeightFt = updateFields.shelterHeightFt ? String(updateFields.shelterHeightFt) : null;
     }
     if (["car", "truck", "van"].includes(shelterType)) {
-      if (updateFields.needsPower !== undefined) updates.needs_power = updateFields.needsPower;
-      if (updateFields.needsPumping !== undefined) updates.needs_pumping = updateFields.needsPumping;
+      if (updateFields.needsPower !== undefined) updates.needsPower = updateFields.needsPower;
+      if (updateFields.needsPumping !== undefined) updates.needsPumping = updateFields.needsPumping;
     }
     if (shelterType === "other" && updateFields.shelterDescription !== undefined) {
-      updates.shelter_description = updateFields.shelterDescription ?? null;
+      updates.shelterDescription = updateFields.shelterDescription ?? null;
     }
 
-    const { error: updateError } = await serviceClient.from("shelters").update(updates).eq("id", shelterId);
-    if (updateError) throw updateError;
+    await db
+      .update(shelters)
+      .set(updates as Parameters<ReturnType<typeof db.update>["set"]>[0])
+      .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
     // Fire-and-forget admin notification
-    const { data: profile } = await serviceClient.from("profiles").select("name").eq("id", user.id).single();
+    const profile = await db.query.profiles.findFirst({
+      columns: { name: true },
+      where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+    });
     notifyAdminsOfMemberChange({
       memberName: profile?.name || "A member",
       memberId: user.id,
@@ -334,39 +375,44 @@ export async function DELETE(request: NextRequest) {
     if (!validated.success) return apiError(validated.error.errors[0].message, 400);
 
     const { shelterId } = validated.data;
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
 
     // Verify user owns this shelter
-    const { data: shelter } = await serviceClient
-      .from("shelters")
-      .select("id, owner_user_id, shelter_type, rv_amperage, name")
-      .eq("id", shelterId)
-      .single();
+    const shelter = await db.query.shelters.findFirst({
+      columns: { id: true, ownerUserId: true, shelterType: true, rvAmperage: true, name: true },
+      where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    });
 
     if (!shelter) return apiError("Shelter not found", 404);
-    if (shelter.owner_user_id !== user.id) return apiError("You can only delete your own shelter", 403);
+    if (shelter.ownerUserId !== user.id) return apiError("You can only delete your own shelter", 403);
 
     // Clean up RV/trailer addon fee assignment
-    if (isRvType(shelter.shelter_type as ShelterType)) {
-      await serviceClient
-        .from("fee_assignments")
-        .delete()
-        .eq("user_id", user.id)
-        .eq("fee_type", "addon")
-        .eq("year", new Date().getFullYear());
+    if (isRvType(shelter.shelterType as ShelterType)) {
+      await db
+        .delete(feeAssignments)
+        .where(
+          and(
+            eq(feeAssignments.userId, user.id),
+            eq(feeAssignments.feeType, "addon"),
+            eq(feeAssignments.year, new Date().getFullYear()),
+            eq(feeAssignments.orgId, orgId),
+          ),
+        );
     }
 
     // Delete shelter (assignments cascade)
-    const { error: deleteError } = await serviceClient.from("shelters").delete().eq("id", shelterId);
-    if (deleteError) throw deleteError;
+    await db.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
     // Fire-and-forget admin notification
-    const { data: profile } = await serviceClient.from("profiles").select("name").eq("id", user.id).single();
+    const profile = await db.query.profiles.findFirst({
+      columns: { name: true },
+      where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+    });
     notifyAdminsOfMemberChange({
       memberName: profile?.name || "A member",
       memberId: user.id,
       changeType: "Shelter",
-      changeDetails: [`Deleted their ${shelter.shelter_type} shelter "${shelter.name || "Unnamed"}"`],
+      changeDetails: [`Deleted their ${shelter.shelterType} shelter "${shelter.name || "Unnamed"}"`],
     });
 
     return apiSuccess({ success: true });
