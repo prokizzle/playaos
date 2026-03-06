@@ -7,7 +7,7 @@ import {
   type ApplySignupBlok,
   applySignupBlokText as blokText,
   getPerks,
-} from "@/lib/sanity/apply";
+} from "@/lib/cms/apply";
 
 export function SignupPerks({ blok, heroSrc }: { blok: ApplySignupBlok; heroSrc?: string }) {
   const perks = getPerks(blok);

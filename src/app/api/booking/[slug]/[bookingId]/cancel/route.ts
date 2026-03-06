@@ -15,7 +15,7 @@ import { logError } from "@/lib/errors/logger";
 import { cancelCalendarEvent } from "@/lib/google/calendar";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/sanity/email-content";
+import { getEmailSendProps } from "@/lib/cms/email-content";
 
 export async function POST(
   _request: NextRequest,

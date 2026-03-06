@@ -3,8 +3,8 @@
 import { AlertTriangle } from "lucide-react";
 
 import { RichText } from "@/components/richtext-html";
-import { APPLY_STEP0_DEFAULTS, type ApplyStep0Blok, applyStep0BlokText as blokText } from "@/lib/sanity/apply";
-import { blokRichText } from "@/lib/sanity/richtext";
+import { APPLY_STEP0_DEFAULTS, type ApplyStep0Blok, applyStep0BlokText as blokText } from "@/lib/cms/apply";
+import { blokRichText } from "@/lib/cms/richtext";
 
 export function Step0Warning({ blok }: { blok: ApplyStep0Blok }) {
   const title = blokText(blok, "title", APPLY_STEP0_DEFAULTS.warning.title);

@@ -25,7 +25,7 @@ import { PaymentConfirmationEmail } from "@/lib/email/templates/payment-confirma
 import { logError, logInfo } from "@/lib/errors/logger";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/sanity/email-content";
+import { getEmailSendProps } from "@/lib/cms/email-content";
 
 interface GivebutterLineItem {
   type: string;

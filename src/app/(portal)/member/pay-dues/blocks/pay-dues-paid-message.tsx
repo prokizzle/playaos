@@ -3,7 +3,7 @@
 import { CheckCircle } from "lucide-react";
 
 import type { DuesTierInfo } from "@/lib/content";
-import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
+import type { PayDuesBlok } from "@/lib/cms/pay-dues";
 
 const DEFAULT_PREFIX = "Your camp dues are paid";
 const DEFAULT_SUFFIX = ". Thank you!";

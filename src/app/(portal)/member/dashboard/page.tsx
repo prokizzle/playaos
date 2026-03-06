@@ -37,7 +37,7 @@ import {
 import { logError } from "@/lib/errors/logger";
 import { getGateStatuses } from "@/lib/gates/server";
 import { getYearsAttended } from "@/lib/queries/camp-years";
-import { getLogoProps } from "@/lib/sanity/site-settings";
+import { getLogoProps } from "@/lib/cms/site-settings";
 
 export default async function DashboardPage() {
   const { profileId, orgId } = await requireOrgContext();

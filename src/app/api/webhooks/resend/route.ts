@@ -17,7 +17,7 @@ import {
 import { sendEmail } from "@/lib/email/client";
 import { InterviewReplyForwardEmail } from "@/lib/email/templates/interview-reply-forward";
 import { logError } from "@/lib/errors/logger";
-import { fetchEmailBaseContent } from "@/lib/sanity/email-content";
+import { fetchEmailBaseContent } from "@/lib/cms/email-content";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 

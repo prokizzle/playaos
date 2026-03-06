@@ -47,8 +47,8 @@ import {
   PAY_DUES_STEP_COMPONENT_MAP,
   type PayDuesPageContent,
   parseLines,
-} from "@/lib/sanity/pay-dues";
-import { blokRichText } from "@/lib/sanity/richtext";
+} from "@/lib/cms/pay-dues";
+import { blokRichText } from "@/lib/cms/richtext";
 
 import { PayDuesClient } from "./pay-dues-client";
 import { PayDuesTierState } from "./pay-dues-tier-state";

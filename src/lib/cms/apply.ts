@@ -1,12 +1,7 @@
 /**
- * Sanity-backed apply flow. Re-exports types and defaults from local apply-* modules
- * and provides get*Story() that fetch from Sanity. When Sanity has no doc or is
- * unconfigured, getters return null and the app uses in-code defaults.
+ * Apply flow content types, defaults, and helpers.
+ * Sanity removed — fetch functions return null (no CMS connected).
  */
-
-import { unstable_cache } from "next/cache";
-
-import { logError } from "@/lib/errors/logger";
 
 import type { ApplySignupStory } from "./apply-signup";
 import type { ApplyStatusBlok, ApplyStatusStory } from "./apply-status";
@@ -16,7 +11,6 @@ import type { ApplyStep2Story } from "./apply-step2";
 import type { ApplyStep3Story } from "./apply-step3";
 import type { ApplyStep4Story } from "./apply-step4";
 import type { ApplyStep5Story } from "./apply-step5";
-import { getClient, isSanityConfigured } from "./client";
 
 export {
   type AmenityEntry,
@@ -89,12 +83,10 @@ export {
 } from "./apply-step5";
 
 export async function getApplySignupStory(_version: "draft" | "published"): Promise<ApplySignupStory | null> {
-  if (!isSanityConfigured()) return null;
   return null;
 }
 
 export async function getApplyStep0Story(_version: "draft" | "published"): Promise<ApplyStep0Story | null> {
-  if (!isSanityConfigured()) return null;
   return null;
 }
 
@@ -114,48 +106,6 @@ export async function getApplyStep5Story(_version: "draft" | "published"): Promi
   return null;
 }
 
-const APPLY_STATUS_QUERY = `*[_type == "applyStatus"][0]{
-  _id,
-  content {
-    pending_title, pending_description, pending_badge,
-    invite_sent_title, invite_sent_description, invite_sent_badge, invite_help,
-    interview_scheduled_title, interview_scheduled_description, interview_scheduled_badge, interview_label,
-    interviewed_title, interviewed_description, interviewed_badge,
-    approved_title, approved_description, approved_badge, dashboard_button,
-    rejected_title, rejected_description, rejected_badge,
-    details_heading, applied_label, year_label
-  }
-}`;
-
-async function fetchApplyStatusFromSanity(useDraft: boolean): Promise<ApplyStatusStory | null> {
-  if (!isSanityConfigured()) return null;
-  try {
-    const client = getClient(useDraft);
-    const doc = await client.fetch<{ _id: string; content: Record<string, string | null | undefined> | null } | null>(
-      APPLY_STATUS_QUERY,
-    );
-    if (!doc?.content) return null;
-    const c = doc.content;
-    const contentBlok: ApplyStatusBlok = {
-      _uid: "content",
-      component: "apply_status_content",
-      ...c,
-    };
-    return {
-      id: 0,
-      content: { sections: [contentBlok] },
-    };
-  } catch (err) {
-    logError(err, { action: "getApplyStatusStory", extra: { source: "sanity" } });
-    return null;
-  }
-}
-
-const getCachedApplyStatusStory = unstable_cache(() => fetchApplyStatusFromSanity(false), ["sanity", "applyStatus"], {
-  revalidate: 3600,
-});
-
-export async function getApplyStatusStory(version: "draft" | "published"): Promise<ApplyStatusStory | null> {
-  if (version === "draft") return fetchApplyStatusFromSanity(true);
-  return getCachedApplyStatusStory();
+export async function getApplyStatusStory(_version: "draft" | "published"): Promise<ApplyStatusStory | null> {
+  return null;
 }

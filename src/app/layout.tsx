@@ -1,11 +1,8 @@
 import type { ReactNode } from "react";
 
-import { draftMode } from "next/headers";
-
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { AxiomWebVitals } from "next-axiom";
-import { VisualEditing } from "next-sanity/visual-editing";
 import { Toaster } from "sonner";
 
 import { GlobalErrorHandlers } from "@/components/global-error-handlers";
@@ -101,7 +98,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 <OneSignalInit />
                 <SegmentInit />
                 <VercelToolbarInject />
-                {(await draftMode()).isEnabled && <VisualEditing />}
               </ReactQueryProvider>
             </PreferencesStoreProvider>
           </FeatureFlagProvider>

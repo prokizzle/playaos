@@ -14,7 +14,7 @@ import type {
   ApplyStep3Blok,
   ApplyStep4Blok,
   ApplyStep5Blok,
-} from "@/lib/sanity/apply";
+} from "@/lib/cms/apply";
 
 import { getCurrentUserApplication, getReferrerByCode, saveDraft, submitApplication } from "./actions";
 import { Step0Sections, Step1Sections, Step2Sections, Step3Sections, Step4Sections, Step5Sections } from "./blocks";

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { APPLY_STEP5_DEFAULTS, type ApplyStep5Blok, applyStep5BlokText as blokText } from "@/lib/sanity/apply";
+import { APPLY_STEP5_DEFAULTS, type ApplyStep5Blok, applyStep5BlokText as blokText } from "@/lib/cms/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 

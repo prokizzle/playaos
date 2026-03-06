@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Check, Info } from "lucide-react";
 
 import { DUES_TIERS, type DuesTier, type DuesTierInfo, formatCurrency } from "@/lib/content";
-import type { TierLabelsOverride } from "@/lib/sanity/pay-dues";
+import type { TierLabelsOverride } from "@/lib/cms/pay-dues";
 
 interface DuesTierSelectorProps {
   selectedTier: DuesTier | null;

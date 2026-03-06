@@ -67,8 +67,8 @@ export interface CmsPreviewResult {
   html: string;
   cmsAvailable: boolean;
   storyId: number | null;
-  templateContent: import("@/lib/sanity/email-content").EmailTemplateContent | null;
-  baseContent: import("@/lib/sanity/email-content").EmailBaseContent;
+  templateContent: import("@/lib/cms/email-content").EmailTemplateContent | null;
+  baseContent: import("@/lib/cms/email-content").EmailBaseContent;
 }
 
 /**
@@ -80,7 +80,7 @@ export async function getEmailCmsPreview(templateId: EmailPreviewId): Promise<Cm
   const template = EMAIL_PREVIEW_TEMPLATES.find((t) => t.id === templateId);
   if (!template) return null;
 
-  const { fetchEmailBaseContent, fetchEmailTemplateDraft } = await import("@/lib/sanity/email-content");
+  const { fetchEmailBaseContent, fetchEmailTemplateDraft } = await import("@/lib/cms/email-content");
 
   const [baseContent, templateDraft] = await Promise.all([
     fetchEmailBaseContent("draft"),
