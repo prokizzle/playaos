@@ -1,9 +1,7 @@
 /**
- * Sanity-backed Pay Dues content. Types and helpers; getPayDuesStory and getPayDuesStepStory
- * fetch from Sanity (return null when unconfigured).
+ * Pay Dues content types, helpers, and defaults.
+ * Sanity removed — fetch functions return null (no CMS connected).
  */
-
-import { isSanityConfigured } from "./client";
 
 // ---------------------------------------------------------------------------
 // Types and helpers (CMS-agnostic)
@@ -176,11 +174,10 @@ export function getTierLabelsFromBlok(blok: PayDuesBlok): TierLabelsOverride {
 }
 
 // ---------------------------------------------------------------------------
-// Sanity fetch (return null = use defaults)
+// Fetch (always returns null — no CMS connected)
 // ---------------------------------------------------------------------------
 
-export async function getPayDuesStory(version: "draft" | "published"): Promise<PayDuesStory | null> {
-  if (!isSanityConfigured()) return null;
+export async function getPayDuesStory(_version: "draft" | "published"): Promise<PayDuesStory | null> {
   return null;
 }
 
@@ -188,7 +185,6 @@ export async function getPayDuesStepStory(
   _step: 0 | 1 | 2,
   _version: "draft" | "published",
 ): Promise<PayDuesStory | null> {
-  if (!isSanityConfigured()) return null;
   return null;
 }
 

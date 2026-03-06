@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { Mail } from "lucide-react";
 
-import { APPLY_SIGNUP_DEFAULTS, type ApplySignupBlok, applySignupBlokText as blokText } from "@/lib/sanity/apply";
+import { APPLY_SIGNUP_DEFAULTS, type ApplySignupBlok, applySignupBlokText as blokText } from "@/lib/cms/apply";
 
 import { sendMagicLink } from "../actions";
 

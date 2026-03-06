@@ -8,8 +8,8 @@ import {
   type ApplyStep0Blok,
   applyStep0BlokText as blokText,
   replaceDuesTemplateVars,
-} from "@/lib/sanity/apply";
-import { blokRichText } from "@/lib/sanity/richtext";
+} from "@/lib/cms/apply";
+import { blokRichText } from "@/lib/cms/richtext";
 
 export function Step0Dues({ blok }: { blok: ApplyStep0Blok }) {
   const title = blokText(blok, "title", APPLY_STEP0_DEFAULTS.dues.title);

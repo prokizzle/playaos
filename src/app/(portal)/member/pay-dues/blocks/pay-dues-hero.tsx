@@ -1,6 +1,6 @@
 "use client";
 
-import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
+import type { PayDuesBlok } from "@/lib/cms/pay-dues";
 
 const DEFAULT_TITLE = "Pay Camp Dues";
 const DEFAULT_SUBTITLE = "Complete your payment to secure your spot at camp.";

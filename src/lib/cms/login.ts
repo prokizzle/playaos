@@ -1,14 +1,9 @@
 /**
- * Sanity content for the Login Page (/login).
- * Returns same shape as legacy Storyblok for page/component compatibility.
+ * Login page content types, defaults, and helpers.
+ * Sanity removed — all content is static/config-driven.
  */
 
-import { unstable_cache } from "next/cache";
-
 import { getCampBranding } from "@/config/camp";
-import { logError } from "@/lib/errors/logger";
-
-import { getClient, isSanityConfigured } from "./client";
 
 export const LOGIN_BLOCK_NAMES = {
   hero: "login_hero",
@@ -48,79 +43,8 @@ export interface LoginContent {
   forgot_password_link: string;
 }
 
-const LOGIN_QUERY = `*[_type == "login"][0]{
-  _id,
-  hero {
-    brand_title,
-    brand_heading,
-    brand_subtitle,
-    sign_in_title,
-    sign_in_subtitle,
-    google_button_text,
-    apple_button_text,
-    apple_note,
-    magic_link_legend,
-    magic_link_helper,
-    magic_link_button,
-    magic_link_sending,
-    password_legend,
-    password_button,
-    password_signing_in,
-    forgot_password_link
-  }
-}`;
-
-async function fetchLoginFromSanity(useDraft: boolean): Promise<LoginStory | null> {
-  if (!isSanityConfigured()) return null;
-
-  try {
-    const client = getClient(useDraft);
-    const doc = await client.fetch<{
-      _id: string;
-      hero: Record<string, string | null | undefined> | null;
-    } | null>(LOGIN_QUERY);
-
-    if (!doc?.hero) return null;
-
-    const h = doc.hero;
-    const heroBlok: LoginBlok = {
-      _uid: "hero",
-      component: LOGIN_BLOCK_NAMES.hero,
-      brand_title: h.brand_title ?? undefined,
-      brand_heading: h.brand_heading ?? undefined,
-      brand_subtitle: h.brand_subtitle ?? undefined,
-      sign_in_title: h.sign_in_title ?? undefined,
-      sign_in_subtitle: h.sign_in_subtitle ?? undefined,
-      google_button_text: h.google_button_text ?? undefined,
-      apple_button_text: h.apple_button_text ?? undefined,
-      apple_note: h.apple_note ?? undefined,
-      magic_link_legend: h.magic_link_legend ?? undefined,
-      magic_link_helper: h.magic_link_helper ?? undefined,
-      magic_link_button: h.magic_link_button ?? undefined,
-      magic_link_sending: h.magic_link_sending ?? undefined,
-      password_legend: h.password_legend ?? undefined,
-      password_button: h.password_button ?? undefined,
-      password_signing_in: h.password_signing_in ?? undefined,
-      forgot_password_link: h.forgot_password_link ?? undefined,
-    };
-
-    return {
-      id: 0,
-      content: { sections: [heroBlok] },
-    };
-  } catch (err) {
-    logError(err, { action: "getLoginStory", extra: { source: "sanity" } });
-    return null;
-  }
-}
-
-const getCachedLoginStory = unstable_cache(() => fetchLoginFromSanity(false), ["sanity", "login"], {
-  revalidate: 3600,
-});
-
-export async function getLoginStory(version: "draft" | "published"): Promise<LoginStory | null> {
-  if (version === "draft") return fetchLoginFromSanity(true);
-  return getCachedLoginStory();
+export async function getLoginStory(_version: "draft" | "published"): Promise<LoginStory | null> {
+  return null;
 }
 
 function getLoginDefaults(): LoginContent {

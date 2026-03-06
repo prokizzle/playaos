@@ -13,7 +13,7 @@ import {
   type ApplyStatusBlok,
   applyStatusBlokText as blokText,
   getApplyStatusStory,
-} from "@/lib/sanity/apply";
+} from "@/lib/cms/apply";
 
 const D = APPLY_STATUS_DEFAULTS.content;
 

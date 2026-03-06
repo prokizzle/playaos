@@ -13,7 +13,7 @@ import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { documentSignatures, documents, memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
-import { getLogoProps } from "@/lib/sanity/site-settings";
+import { getLogoProps } from "@/lib/cms/site-settings";
 
 import { createSigningRequestForDocument, signDocument } from "./documents/actions";
 import { setAttendanceResponse, updateRequiredFields } from "./onboarding/actions";

@@ -7,7 +7,7 @@ import {
   type ApplyStep0Blok,
   applyStep0BlokText as blokText,
   getRequirements,
-} from "@/lib/sanity/apply";
+} from "@/lib/cms/apply";
 
 export function Step0Commitments({ blok }: { blok: ApplyStep0Blok }) {
   const title = blokText(blok, "title", APPLY_STEP0_DEFAULTS.commitments.title);

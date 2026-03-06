@@ -32,7 +32,7 @@ import { sendEmail } from "@/lib/email/client";
 import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
 import { logError } from "@/lib/errors/logger";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/sanity/email-content";
+import { getEmailSendProps } from "@/lib/cms/email-content";
 
 const BOOKING_BASE_URL = `${getAppUrl()}/book/interview`;
 const GIVEBUTTER_LINK = getCampBranding().givebutterUrl;

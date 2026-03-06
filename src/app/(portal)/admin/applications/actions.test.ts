@@ -34,7 +34,7 @@ vi.mock("@/lib/analytics/destinations/brevo", () => ({
 }));
 
 // Mock Sanity email content (source imports getEmailSendProps)
-vi.mock("@/lib/sanity/email-content", () => ({
+vi.mock("@/lib/cms/email-content", () => ({
   getEmailSendProps: vi.fn((_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
     Promise.resolve({
       subject: options.defaultSubject,

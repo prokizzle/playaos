@@ -1,13 +1,7 @@
 /**
- * Sanity content for the Verify Page (/auth/verify).
- * Returns same shape as legacy Storyblok for page/component compatibility.
+ * Verify page content types, defaults, and helpers.
+ * Sanity removed — all content is static/config-driven.
  */
-
-import { unstable_cache } from "next/cache";
-
-import { logError } from "@/lib/errors/logger";
-
-import { getClient, isSanityConfigured } from "./client";
 
 export const VERIFY_BLOCK_NAMES = {
   hero: "verify_hero",
@@ -58,69 +52,8 @@ export interface VerifyContent {
   code_error: string;
 }
 
-const VERIFY_QUERY = `*[_type == "verify"][0]{
-  _id,
-  hero {
-    title,
-    subtitle,
-    input_label,
-    verify_button,
-    verifying_button,
-    resent_message,
-    no_code_text,
-    resend_button,
-    resending_button,
-    back_link_text,
-    code_error
-  }
-}`;
-
-async function fetchVerifyFromSanity(useDraft: boolean): Promise<VerifyStory | null> {
-  if (!isSanityConfigured()) return null;
-
-  try {
-    const client = getClient(useDraft);
-    const doc = await client.fetch<{
-      _id: string;
-      hero: Record<string, string | null | undefined> | null;
-    } | null>(VERIFY_QUERY);
-
-    if (!doc?.hero) return null;
-
-    const h = doc.hero;
-    const heroBlok: VerifyBlok = {
-      _uid: "hero",
-      component: VERIFY_BLOCK_NAMES.hero,
-      title: h.title ?? undefined,
-      subtitle: h.subtitle ?? undefined,
-      input_label: h.input_label ?? undefined,
-      verify_button: h.verify_button ?? undefined,
-      verifying_button: h.verifying_button ?? undefined,
-      resent_message: h.resent_message ?? undefined,
-      no_code_text: h.no_code_text ?? undefined,
-      resend_button: h.resend_button ?? undefined,
-      resending_button: h.resending_button ?? undefined,
-      back_link_text: h.back_link_text ?? undefined,
-      code_error: h.code_error ?? undefined,
-    };
-
-    return {
-      id: 0,
-      content: { sections: [heroBlok] },
-    };
-  } catch (err) {
-    logError(err, { action: "getVerifyStory", extra: { source: "sanity" } });
-    return null;
-  }
-}
-
-const getCachedVerifyStory = unstable_cache(() => fetchVerifyFromSanity(false), ["sanity", "verify"], {
-  revalidate: 3600,
-});
-
-export async function getVerifyStory(version: "draft" | "published"): Promise<VerifyStory | null> {
-  if (version === "draft") return fetchVerifyFromSanity(true);
-  return getCachedVerifyStory();
+export async function getVerifyStory(_version: "draft" | "published"): Promise<VerifyStory | null> {
+  return null;
 }
 
 export function resolveVerifyContent(blok: VerifyBlok | null | undefined): VerifyContent {

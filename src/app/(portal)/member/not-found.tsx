@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { Home, Search, User, Users } from "lucide-react";
 
-import { getLogoProps } from "@/lib/sanity/site-settings";
+import { getLogoProps } from "@/lib/cms/site-settings";
 
 export default async function MemberNotFound() {
   const logo = await getLogoProps();

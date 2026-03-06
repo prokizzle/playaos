@@ -2,7 +2,7 @@
 
 import { XMarkIcon } from "@heroicons/react/20/solid";
 
-import { APPLY_STEP1_DEFAULTS, type ApplyStep1Blok, applyStep1BlokText as blokText } from "@/lib/sanity/apply";
+import { APPLY_STEP1_DEFAULTS, type ApplyStep1Blok, applyStep1BlokText as blokText } from "@/lib/cms/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 

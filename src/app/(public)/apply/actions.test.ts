@@ -23,7 +23,7 @@ vi.mock("@/lib/email/templates/application-received", () => ({
 }));
 
 // Mock Sanity email content (full mock — Sanity client errors without env vars)
-vi.mock("@/lib/sanity/email-content", () => ({
+vi.mock("@/lib/cms/email-content", () => ({
   getEmailSendProps: vi.fn((_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
     Promise.resolve({
       subject: options.defaultSubject,
