@@ -1,8 +1,9 @@
 import { auth } from "@clerk/nextjs/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
+import { buildOrgAbility } from "@/lib/casl/build-ability";
 import { db } from "@/lib/drizzle";
-import { organizations, profiles } from "@/lib/drizzle/schema/schema";
+import { orgAbilities, organizations, profiles } from "@/lib/drizzle/schema/schema";
 import { AuthError } from "@/lib/errors/errors";
 
 /**
@@ -33,6 +34,13 @@ export async function requireOrgContext() {
   });
   if (!profile) throw new AuthError("Profile not found");
 
+  // Load role abilities from DB for this user's role
+  const rules = await db.query.orgAbilities.findMany({
+    where: and(eq(orgAbilities.orgId, org.id), eq(orgAbilities.role, profile.role ?? "member")),
+  });
+
+  const ability = buildOrgAbility(profile.role ?? "member", rules);
+
   return {
     orgId: org.id,
     profileId: profile.id,
@@ -41,6 +49,7 @@ export async function requireOrgContext() {
     clerkOrgId,
     role: profile.role,
     email: profile.email,
+    ability,
   };
 }
 
