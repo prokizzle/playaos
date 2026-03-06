@@ -11,7 +11,8 @@ vi.mock("@/lib/drizzle", () => ({
 }));
 
 import { db } from "@/lib/drizzle";
-import { resolveOrgFromHost, extractSubdomain } from "./org-context";
+
+import { extractSubdomain, resolveOrgFromHost } from "./org-context";
 
 describe("extractSubdomain", () => {
   it("extracts subdomain from playaos.com host", () => {
@@ -43,7 +44,16 @@ describe("resolveOrgFromHost", () => {
   });
 
   it("resolves org by slug subdomain", async () => {
-    const mockOrg = { id: "org-1", slug: "waffles", customDomain: null, name: "Waffles Camp", features: {}, preset: "theme_camp", plan: "free" };
+    const mockOrg = {
+      id: "org-1",
+      slug: "waffles",
+      customDomain: null,
+      name: "Waffles Camp",
+      features: {},
+      preset: "theme_camp",
+      plan: "free",
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: mock partial org shape
     vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce(mockOrg as any);
 
     const result = await resolveOrgFromHost("waffles.playaos.com");
@@ -51,7 +61,16 @@ describe("resolveOrgFromHost", () => {
   });
 
   it("resolves org by custom domain", async () => {
-    const mockOrg = { id: "org-2", slug: "waffles", customDomain: "portal.waffles.camp", name: "Waffles Camp", features: {}, preset: "theme_camp", plan: "free" };
+    const mockOrg = {
+      id: "org-2",
+      slug: "waffles",
+      customDomain: "portal.waffles.camp",
+      name: "Waffles Camp",
+      features: {},
+      preset: "theme_camp",
+      plan: "free",
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: mock partial org shape
     vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce(mockOrg as any);
 
     const result = await resolveOrgFromHost("portal.waffles.camp");

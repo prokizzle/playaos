@@ -15,7 +15,7 @@ export function extractSubdomain(host: string): string | null {
 
   // Check if this is a subdomain of the base domain
   if (hostname.endsWith(`.${BASE_DOMAIN}`)) {
-    const subdomain = hostname.slice(0, -(`.${BASE_DOMAIN}`.length));
+    const subdomain = hostname.slice(0, -`.${BASE_DOMAIN}`.length);
     if (!subdomain || RESERVED_SUBDOMAINS.has(subdomain)) return null;
     return subdomain;
   }
@@ -43,11 +43,7 @@ export async function resolveOrgFromHost(host: string): Promise<ResolvedOrg | nu
   const hostname = host.split(":")[0];
 
   // Reserved or base domain — not an org portal
-  if (
-    hostname === BASE_DOMAIN ||
-    hostname === `www.${BASE_DOMAIN}` ||
-    hostname === `app.${BASE_DOMAIN}`
-  ) {
+  if (hostname === BASE_DOMAIN || hostname === `www.${BASE_DOMAIN}` || hostname === `app.${BASE_DOMAIN}`) {
     return null;
   }
 
