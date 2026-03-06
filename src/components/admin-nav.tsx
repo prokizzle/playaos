@@ -35,7 +35,9 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 
+import { FeatureGate } from "@/components/feature-gate";
 import { getCampFeatures } from "@/config/camp";
+import type { OrgFeature } from "@/lib/casl/abilities";
 import { cn } from "@/lib/utils";
 
 type AdminRole = "finance" | "operations" | "membership" | "scholarship";
@@ -45,6 +47,7 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   requiredRole?: AdminRole; // If set, only show to users with this role
+  requiredFeature?: OrgFeature; // If set, only show when org has this feature
 }
 
 interface NavSection {
@@ -60,7 +63,12 @@ const navSections: NavSection[] = [
   {
     title: "Members",
     items: [
-      { href: "/admin/applications", label: "Applications", icon: ClipboardList },
+      {
+        href: "/admin/applications",
+        label: "Applications",
+        icon: ClipboardList,
+        requiredFeature: "ApplicationWorkflow",
+      },
       { href: "/admin/members", label: "Members", icon: Users },
       { href: "/admin/member-tags", label: "Member Tags", icon: Tag },
     ],
@@ -71,14 +79,20 @@ const navSections: NavSection[] = [
       { href: "/admin/payments", label: "Payments", icon: CreditCard, requiredRole: "finance" },
       { href: "/admin/dues", label: "Dues", icon: Receipt, requiredRole: "finance" },
       { href: "/admin/scholarships", label: "Scholarships", icon: GraduationCap, requiredRole: "finance" },
-      { href: "/admin/budget", label: "Budget", icon: PiggyBank, requiredRole: "finance" },
+      {
+        href: "/admin/budget",
+        label: "Budget",
+        icon: PiggyBank,
+        requiredRole: "finance",
+        requiredFeature: "BudgetManagement",
+      },
       { href: "/admin/vendors", label: "Vendors", icon: Building2, requiredRole: "finance" },
     ],
   },
   {
     title: "Camp",
     items: [
-      { href: "/admin/shelters", label: "Shelters", icon: Home },
+      { href: "/admin/shelters", label: "Shelters", icon: Home, requiredFeature: "ShelterManagement" },
       { href: "/admin/inventory", label: "Inventory", icon: Package },
       { href: "/admin/shifts", label: "Shifts", icon: Calendar },
       { href: "/admin/tasks", label: "Tasks", icon: CheckSquare },
@@ -90,12 +104,42 @@ const navSections: NavSection[] = [
         {
           title: "Kitchen",
           items: [
-            { href: "/admin/kitchen", label: "Dashboard", icon: ChefHat },
-            { href: "/admin/kitchen/menu-planning", label: "Menu Planning", icon: UtensilsCrossed },
-            { href: "/admin/kitchen/inventory", label: "Inventory", icon: Package },
-            { href: "/admin/kitchen/shifts", label: "Shifts", icon: Calendar },
-            { href: "/admin/kitchen/procurement", label: "Procurement", icon: Building2 },
-            { href: "/admin/kitchen/briefing", label: "AI Briefing", icon: LayoutDashboard },
+            {
+              href: "/admin/kitchen",
+              label: "Dashboard",
+              icon: ChefHat,
+              requiredFeature: "KitchenManagement" as OrgFeature,
+            },
+            {
+              href: "/admin/kitchen/menu-planning",
+              label: "Menu Planning",
+              icon: UtensilsCrossed,
+              requiredFeature: "KitchenManagement" as OrgFeature,
+            },
+            {
+              href: "/admin/kitchen/inventory",
+              label: "Inventory",
+              icon: Package,
+              requiredFeature: "KitchenManagement" as OrgFeature,
+            },
+            {
+              href: "/admin/kitchen/shifts",
+              label: "Shifts",
+              icon: Calendar,
+              requiredFeature: "KitchenManagement" as OrgFeature,
+            },
+            {
+              href: "/admin/kitchen/procurement",
+              label: "Procurement",
+              icon: Building2,
+              requiredFeature: "KitchenManagement" as OrgFeature,
+            },
+            {
+              href: "/admin/kitchen/briefing",
+              label: "AI Briefing",
+              icon: LayoutDashboard,
+              requiredFeature: "KitchenManagement" as OrgFeature,
+            },
           ],
         },
       ]
@@ -106,7 +150,7 @@ const navSections: NavSection[] = [
       { href: "/admin/tickets", label: "Tickets", icon: Ticket },
       { href: "/admin/sap", label: "Early Arrival", icon: Car },
       { href: "/admin/caravans", label: "Caravans", icon: Truck },
-      { href: "/admin/bikes", label: "Bike Fleet", icon: Bike },
+      { href: "/admin/bikes", label: "Bike Fleet", icon: Bike, requiredFeature: "VehicleRegistration" },
       { href: "/admin/checkin", label: "Check-In", icon: LogIn },
     ],
   },
@@ -206,7 +250,7 @@ export function AdminNav({ adminRoles, isFullAdmin = false }: AdminNavProps) {
               const Icon = item.icon;
               const isActive = pathname.startsWith(item.href);
 
-              return (
+              const link = (
                 <Link
                   key={item.href}
                   href={item.href}
@@ -221,6 +265,16 @@ export function AdminNav({ adminRoles, isFullAdmin = false }: AdminNavProps) {
                   {item.label}
                 </Link>
               );
+
+              if (item.requiredFeature) {
+                return (
+                  <FeatureGate key={item.href} feature={item.requiredFeature}>
+                    {link}
+                  </FeatureGate>
+                );
+              }
+
+              return link;
             })}
           </div>
         </div>

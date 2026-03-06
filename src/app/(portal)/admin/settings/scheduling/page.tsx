@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
-import { FeatureGate } from "@/components/feature-gate";
+import { FeatureFlagGate as FeatureGate } from "@/components/feature-flag-gate";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
