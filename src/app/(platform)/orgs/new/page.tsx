@@ -1,0 +1,185 @@
+"use client";
+
+import { useState } from "react";
+
+import { useRouter } from "next/navigation";
+
+import { createOrg } from "./actions";
+
+const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.com";
+
+const PRESETS = [
+  {
+    id: "theme_camp",
+    label: "Burning Man Theme Camp",
+    description: "Applications, shelters, shifts, kitchen, payments",
+    features: ["Applications", "Shelters", "Shifts", "Kitchen", "Documents", "Payments"],
+  },
+  {
+    id: "art_car",
+    label: "Art Car Collective",
+    description: "Vehicle registration, crew management, shifts",
+    features: ["Vehicle Registration", "Crew Management", "Shifts", "Payments"],
+  },
+  {
+    id: "mutant_vehicle",
+    label: "Mutant Vehicle",
+    description: "Vehicle registration, crew management",
+    features: ["Vehicle Registration", "Crew Management", "Shifts"],
+  },
+  {
+    id: "festival_camp",
+    label: "Festival Camp",
+    description: "Applications, shelters, shifts, payments",
+    features: ["Applications", "Shelters", "Shifts", "Payments", "Documents"],
+  },
+  {
+    id: "other",
+    label: "Other",
+    description: "Customize your feature set",
+    features: ["Shelters", "Shifts", "Payments", "Documents"],
+  },
+] as const;
+
+export default function NewOrgPage() {
+  const router = useRouter();
+  const [step, setStep] = useState(1);
+  const [preset, setPreset] = useState<string>("");
+  const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [error, setError] = useState<string>("");
+  const [loading, setLoading] = useState(false);
+
+  // Auto-generate slug from name
+  const handleNameChange = (v: string) => {
+    setName(v);
+    setSlug(
+      v
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, ""),
+    );
+  };
+
+  const handleSubmit = async () => {
+    setLoading(true);
+    setError("");
+    const fd = new FormData();
+    fd.set("name", name);
+    fd.set("slug", slug);
+    fd.set("preset", preset);
+    const result = await createOrg(fd);
+    setLoading(false);
+    if (!result.success) {
+      setError(typeof result.error === "string" ? result.error : JSON.stringify(result.error));
+      return;
+    }
+    router.push(`https://${result.slug}.${BASE_DOMAIN}/admin`);
+  };
+
+  // Step 1: Preset picker
+  if (step === 1)
+    return (
+      <div className="mx-auto max-w-3xl">
+        <h1 className="mb-2 font-bold text-3xl">Register your camp</h1>
+        <p className="mb-8 text-base-content/60">Choose the type that best fits your organization.</p>
+        <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2">
+          {PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setPreset(p.id)}
+              className={`card border-2 bg-base-100 p-4 text-left shadow transition ${
+                preset === p.id ? "border-primary" : "border-transparent"
+              }`}
+            >
+              <h3 className="font-semibold text-lg">{p.label}</h3>
+              <p className="mt-1 text-base-content/60 text-sm">{p.description}</p>
+              <div className="mt-3 flex flex-wrap gap-1">
+                {p.features.map((f) => (
+                  <span key={f} className="badge badge-neutral badge-sm">
+                    {f}
+                  </span>
+                ))}
+              </div>
+            </button>
+          ))}
+        </div>
+        <button type="button" className="btn btn-primary" disabled={!preset} onClick={() => setStep(2)}>
+          Continue →
+        </button>
+      </div>
+    );
+
+  // Step 2: Name + slug
+  if (step === 2)
+    return (
+      <div className="mx-auto max-w-lg">
+        <h1 className="mb-8 font-bold text-3xl">Name your camp</h1>
+        <fieldset className="fieldset mb-4">
+          <label className="fieldset-legend" htmlFor="org-name">
+            Camp name
+          </label>
+          <input
+            id="org-name"
+            className="input input-bordered w-full"
+            value={name}
+            onChange={(e) => handleNameChange(e.target.value)}
+            placeholder="Waffles Camp"
+          />
+        </fieldset>
+        <fieldset className="fieldset mb-2">
+          <label className="fieldset-legend" htmlFor="org-slug">
+            Subdomain
+          </label>
+          <input
+            id="org-slug"
+            className="input input-bordered w-full"
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+          />
+        </fieldset>
+        <p className="mb-8 text-base-content/60 text-sm">
+          Your portal:{" "}
+          <strong>
+            {slug || "yourcamp"}.{BASE_DOMAIN}
+          </strong>
+        </p>
+        <div className="flex gap-2">
+          <button type="button" className="btn btn-ghost" onClick={() => setStep(1)}>
+            ← Back
+          </button>
+          <button type="button" className="btn btn-primary" disabled={!name || !slug} onClick={() => setStep(3)}>
+            Continue →
+          </button>
+        </div>
+      </div>
+    );
+
+  // Step 3: Confirm + submit
+  return (
+    <div className="mx-auto max-w-lg">
+      <h1 className="mb-4 font-bold text-3xl">Looks good!</h1>
+      <div className="card mb-8 bg-base-100 p-6 shadow">
+        <p>
+          <strong>Name:</strong> {name}
+        </p>
+        <p>
+          <strong>Portal:</strong> {slug}.{BASE_DOMAIN}
+        </p>
+        <p>
+          <strong>Type:</strong> {PRESETS.find((p) => p.id === preset)?.label}
+        </p>
+      </div>
+      {error && <p className="mb-4 text-error">{error}</p>}
+      <div className="flex gap-2">
+        <button type="button" className="btn btn-ghost" onClick={() => setStep(2)}>
+          ← Back
+        </button>
+        <button type="button" className="btn btn-primary" disabled={loading} onClick={handleSubmit}>
+          {loading ? <span className="loading loading-spinner" /> : "Create my camp →"}
+        </button>
+      </div>
+    </div>
+  );
+}
