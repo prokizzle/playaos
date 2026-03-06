@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS org_content (
   key text NOT NULL,
   value_text text,
   value_rich jsonb,
-  updated_by uuid REFERENCES profiles(id),
+  updated_by uuid REFERENCES profiles(id) ON DELETE SET NULL,
+  created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now(),
   UNIQUE (org_id, key)
 );
@@ -41,7 +42,8 @@ CREATE TABLE IF NOT EXISTS email_templates (
   subject text NOT NULL,
   body_rich jsonb NOT NULL,
   is_active boolean DEFAULT true,
-  updated_by uuid REFERENCES profiles(id),
+  updated_by uuid REFERENCES profiles(id) ON DELETE SET NULL,
+  created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now(),
   UNIQUE (org_id, template_key)
 );
