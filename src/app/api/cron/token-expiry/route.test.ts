@@ -61,7 +61,7 @@ describe("GET /api/cron/token-expiry", () => {
   });
 
   it("returns zero expiring when no tokens are expiring", async () => {
-    mockExecute.mockResolvedValueOnce([]);
+    mockExecute.mockResolvedValueOnce({ rows: [] });
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
@@ -80,17 +80,19 @@ describe("GET /api/cron/token-expiry", () => {
 
     mockExecute
       // First call: SELECT expiring tokens
-      .mockResolvedValueOnce([
-        {
-          user_id: "user-1",
-          refresh_token: "rt",
-          token_expires_at: futureDate,
-          first_name: "Alice",
-          email: "alice@test.com",
-        },
-      ])
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            user_id: "user-1",
+            refresh_token: "rt",
+            token_expires_at: futureDate,
+            first_name: "Alice",
+            email: "alice@test.com",
+          },
+        ],
+      })
       // Second call: UPDATE token after refresh
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce({ rows: [] });
 
     mockRefreshAccessToken.mockResolvedValueOnce({
       access_token: "new-at",
@@ -114,16 +116,18 @@ describe("GET /api/cron/token-expiry", () => {
     const pastDate = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
 
     mockExecute
-      .mockResolvedValueOnce([
-        {
-          user_id: "user-2",
-          refresh_token: "rt",
-          token_expires_at: pastDate,
-          first_name: "Bob",
-          email: "bob@test.com",
-        },
-      ])
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            user_id: "user-2",
+            refresh_token: "rt",
+            token_expires_at: pastDate,
+            first_name: "Bob",
+            email: "bob@test.com",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
 
     mockRefreshAccessToken.mockResolvedValueOnce({
       access_token: "new-at",

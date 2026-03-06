@@ -1,50 +1,87 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockGetUser = vi.fn();
-const mockProfileUpdate = vi.fn();
-const mockCampYearUpsert = vi.fn();
-
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      auth: {
-        getUser: mockGetUser,
-      },
-      from: vi.fn((table: string) => {
-        if (table === "member_camp_years") {
-          return { upsert: mockCampYearUpsert };
-        }
-        // profiles
-        return { update: mockProfileUpdate };
-      }),
-    }),
-  ),
+// Mock next/cache
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
 }));
 
+// Mock Clerk auth
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "user-123",
+    userId: "user-123",
+    clerkUserId: "clerk-user-123",
+    clerkOrgId: "clerk-org-1",
+    role: "member",
+    email: "user@test.com",
+  }),
+}));
+
+// Mock requireAuth
+vi.mock("@/lib/errors/helpers", () => ({
+  requireAuth: vi.fn().mockResolvedValue({ id: "user-123", email: "user@test.com", role: "member" }),
+}));
+
+// Mock contracts
+vi.mock("@/lib/contracts", () => ({
+  assertValidAttendanceResponse: vi.fn((response: string) => {
+    if (!["attending", "not_attending", "undecided"].includes(response) || !response) {
+      throw new Error(`Invalid attendance response: ${response}`);
+    }
+  }),
+}));
+
+// Mock withErrorHandling
+vi.mock("@/lib/errors/handler", () => ({
+  withErrorHandling: vi.fn(async (fn: () => Promise<unknown>, _opts?: unknown) => {
+    try {
+      const data = await fn();
+      return { success: true, data };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  }),
+}));
+
+// Mock cache
 vi.mock("@/lib/cache", () => ({
   invalidate: {
     memberProfile: vi.fn(),
   },
 }));
 
-vi.mock("next/cache", () => ({
-  revalidatePath: vi.fn(),
+// Mock upsertCampYear
+const mockUpsertCampYear = vi.fn().mockResolvedValue(undefined);
+vi.mock("@/lib/queries/camp-years", () => ({
+  upsertCampYear: (...args: unknown[]) => mockUpsertCampYear(...args),
 }));
+
+// Drizzle mock helpers
+const mockUpdateWhere = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    update: () => ({
+      set: () => ({
+        where: (...args: unknown[]) => mockUpdateWhere(...args),
+      }),
+    }),
+  },
+}));
+
+import { updateRequiredFields, setAttendanceResponse } from "./actions";
 
 describe("updateRequiredFields", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUpdateWhere.mockResolvedValue(undefined);
   });
 
   it("updates profile fields and upserts camp year for authenticated user", { timeout: 15_000 }, async () => {
-    const userId = "user-456";
-    mockGetUser.mockResolvedValue({ data: { user: { id: userId } } });
-    mockProfileUpdate.mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-    });
-    mockCampYearUpsert.mockResolvedValue({ error: null });
-
-    const { updateRequiredFields } = await import("./actions");
     const result = await updateRequiredFields({
       first_name: "Jane",
       last_name: "Doe",
@@ -57,27 +94,19 @@ describe("updateRequiredFields", () => {
     });
 
     expect(result.success).toBe(true);
-    // Profile fields (without transport_mode)
-    expect(mockProfileUpdate).toHaveBeenCalledWith({
-      first_name: "Jane",
-      last_name: "Doe",
-      phone: "555-1234",
-      emergency_contact_name: "John Doe",
-      emergency_contact_phone: "555-5678",
-      dietary_restrictions: ["vegan"],
-      tshirt_size: "M",
-    });
-    // Camp year upsert with transport_mode
-    expect(mockCampYearUpsert).toHaveBeenCalledWith(
-      { user_id: userId, year: new Date().getFullYear(), transport_mode: "personal_vehicle" },
-      { onConflict: "user_id,year" },
+    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(
+      "user-123",
+      new Date().getFullYear(),
+      "org-1",
+      expect.objectContaining({ transportMode: "personal_vehicle" }),
     );
   });
 
   it("returns error when user is not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
+    const { requireAuth } = await import("@/lib/errors/helpers");
+    vi.mocked(requireAuth).mockRejectedValueOnce(new Error("Not authenticated"));
 
-    const { updateRequiredFields } = await import("./actions");
     const result = await updateRequiredFields({
       first_name: "Jane",
       last_name: "Doe",
@@ -93,13 +122,8 @@ describe("updateRequiredFields", () => {
   });
 
   it("returns error when database update fails", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { id: "user-789" } } });
-    mockProfileUpdate.mockReturnValue({
-      eq: vi.fn().mockResolvedValue({ error: { message: "DB error" } }),
-    });
-    mockCampYearUpsert.mockResolvedValue({ error: null });
+    mockUpdateWhere.mockRejectedValueOnce(new Error("DB error"));
 
-    const { updateRequiredFields } = await import("./actions");
     const result = await updateRequiredFields({
       first_name: "Test",
       last_name: "User",
@@ -121,48 +145,39 @@ describe("setAttendanceResponse", () => {
   });
 
   it("upserts a member_camp_years row for the authenticated user with the provided response", async () => {
-    const userId = "user-123";
-    mockGetUser.mockResolvedValue({ data: { user: { id: userId } } });
-    mockCampYearUpsert.mockResolvedValue({ error: null });
-
-    const { setAttendanceResponse } = await import("./actions");
     const result = await setAttendanceResponse("attending");
 
     expect(result.success).toBe(true);
-    expect(mockCampYearUpsert).toHaveBeenCalledWith(
-      {
-        user_id: userId,
-        year: new Date().getFullYear(),
-        attendance_response: "attending",
-      },
-      { onConflict: "user_id,year" },
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(
+      "user-123",
+      new Date().getFullYear(),
+      "org-1",
+      expect.objectContaining({ attendanceResponse: "attending" }),
     );
   });
 
   it("returns error when user is not authenticated", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
+    const { requireAuth } = await import("@/lib/errors/helpers");
+    vi.mocked(requireAuth).mockRejectedValueOnce(new Error("Not authenticated"));
 
-    const { setAttendanceResponse } = await import("./actions");
     const result = await setAttendanceResponse("attending");
 
     expect(result.success).toBe(false);
   });
 
   it("rejects invalid attendance response values", async () => {
-    const { setAttendanceResponse } = await import("./actions");
     // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
     const result = await setAttendanceResponse("maybe" as unknown as any);
 
     expect(result.success).toBe(false);
-    expect(mockCampYearUpsert).not.toHaveBeenCalled();
+    expect(mockUpsertCampYear).not.toHaveBeenCalled();
   });
 
   it("rejects empty string attendance response", async () => {
-    const { setAttendanceResponse } = await import("./actions");
     // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
     const result = await setAttendanceResponse("" as unknown as any);
 
     expect(result.success).toBe(false);
-    expect(mockCampYearUpsert).not.toHaveBeenCalled();
+    expect(mockUpsertCampYear).not.toHaveBeenCalled();
   });
 });

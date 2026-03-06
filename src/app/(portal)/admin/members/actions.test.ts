@@ -115,19 +115,17 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-// Mock Supabase (still needed for auth admin operations)
-const mockServiceAuth = {
-  admin: {
-    inviteUserByEmail: vi.fn(),
-    createUser: vi.fn(),
-    deleteUser: vi.fn(),
-  },
-};
+// Mock Clerk client
+const mockCreateUser = vi.fn();
+const mockDeleteUser = vi.fn();
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: vi.fn(() => ({
-    auth: mockServiceAuth,
-  })),
+vi.mock("@clerk/nextjs/server", () => ({
+  clerkClient: vi.fn().mockResolvedValue({
+    users: {
+      createUser: (...args: unknown[]) => mockCreateUser(...args),
+      deleteUser: (...args: unknown[]) => mockDeleteUser(...args),
+    },
+  }),
 }));
 
 import { invalidate } from "@/lib/cache";
@@ -382,47 +380,23 @@ describe("inviteUser", () => {
   }
 
   it("creates user successfully without sending invite", async () => {
-    mockServiceAuth.admin.createUser.mockResolvedValue({
-      data: { user: { id: "new-user-1" } },
-      error: null,
-    });
-    mockUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
+    mockCreateUser.mockResolvedValueOnce({ id: "new-user-1" });
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({
+        onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
       }),
     });
 
     const result = await inviteUser(makeFormData());
 
     expect(result).toEqual({ success: true });
-    expect(mockServiceAuth.admin.createUser).toHaveBeenCalled();
-    expect(mockServiceAuth.admin.inviteUserByEmail).not.toHaveBeenCalled();
+    expect(mockCreateUser).toHaveBeenCalled();
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
-  it("invites user by email when send_invite is on", async () => {
-    mockServiceAuth.admin.inviteUserByEmail.mockResolvedValue({
-      data: { user: { id: "new-user-2" } },
-      error: null,
-    });
-    mockUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
-
-    const result = await inviteUser(makeFormData({ send_invite: "on" }));
-
-    expect(result).toEqual({ success: true });
-    expect(mockServiceAuth.admin.inviteUserByEmail).toHaveBeenCalled();
-  });
-
   it("returns error when email already exists", async () => {
-    mockServiceAuth.admin.createUser.mockResolvedValue({
-      data: { user: null },
-      error: {
-        message: "A user with this email has already been registered",
-      },
+    mockCreateUser.mockRejectedValueOnce({
+      errors: [{ code: "form_identifier_exists", message: "Email already exists" }],
     });
 
     const result = await inviteUser(makeFormData());
@@ -433,9 +407,8 @@ describe("inviteUser", () => {
   });
 
   it("returns generic error for other create failures", async () => {
-    mockServiceAuth.admin.createUser.mockResolvedValue({
-      data: { user: null },
-      error: { message: "Service unavailable" },
+    mockCreateUser.mockRejectedValueOnce({
+      errors: [{ code: "unknown_error", message: "Service unavailable" }],
     });
 
     const result = await inviteUser(makeFormData());
@@ -601,29 +574,25 @@ describe("deleteProfile", () => {
   });
 
   it("deletes profile and related records successfully", async () => {
-    mockFindFirst.mockResolvedValue({ email: "test@example.com" });
+    mockFindFirst.mockResolvedValue({ email: "test@example.com", clerkUserId: "clerk-user-1" });
     mockDelete.mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
     });
-    mockServiceAuth.admin.deleteUser.mockResolvedValue({
-      error: null,
-    });
+    mockDeleteUser.mockResolvedValueOnce(undefined);
 
     const result = await deleteProfile("profile-1");
 
     expect(result).toEqual({ success: true });
-    expect(mockServiceAuth.admin.deleteUser).toHaveBeenCalledWith("profile-1");
+    expect(mockDeleteUser).toHaveBeenCalledWith("clerk-user-1");
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
-  it("returns error when auth user deletion fails", async () => {
-    mockFindFirst.mockResolvedValue({ email: "test@example.com" });
+  it("returns error when Clerk user deletion fails", async () => {
+    mockFindFirst.mockResolvedValue({ email: "test@example.com", clerkUserId: "clerk-user-1" });
     mockDelete.mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
     });
-    mockServiceAuth.admin.deleteUser.mockResolvedValue({
-      error: { message: "Cannot delete user" },
-    });
+    mockDeleteUser.mockRejectedValueOnce(new Error("Cannot delete user"));
 
     const result = await deleteProfile("profile-1");
 

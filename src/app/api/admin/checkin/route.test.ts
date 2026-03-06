@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockServiceFrom = vi.fn();
-const mockUserFrom = vi.fn();
+const mockSelectFrom = vi.fn();
+const mockQueryCheckinLogFindFirst = vi.fn();
+const mockInsert = vi.fn();
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -25,8 +26,14 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom }),
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    select: (...args: unknown[]) => mockSelectFrom(...args),
+    query: {
+      checkinLog: { findFirst: (...args: unknown[]) => mockQueryCheckinLogFindFirst(...args) },
+    },
+    insert: (...args: unknown[]) => mockInsert(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -55,42 +62,37 @@ function makePostRequest(body: Record<string, unknown>): NextRequest {
 }
 
 function mockAdminAuth() {
-  mockUserFrom.mockReturnValue({
-    select: () => ({
-      eq: () => ({
-        single: () => ({ data: { role: "admin" }, error: null }),
-      }),
-    }),
-  });
-
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "admin-1" } as any,
-    supabase: { from: mockUserFrom } as unknown as ReturnType<typeof getAuthenticatedUser> extends Promise<infer R>
-      ? R extends { supabase: infer S }
-        ? S
-        : never
-      : never,
+    user: { id: "admin-1", role: "admin", orgId: "org-1", email: "admin@example.com", name: "Admin User", clerkUserId: "clerk-admin-1" } as any,
     error: null,
   });
 }
 
 function mockMemberAuth() {
-  mockUserFrom.mockReturnValue({
-    select: () => ({
-      eq: () => ({
-        single: () => ({ data: { role: "member" }, error: null }),
-      }),
-    }),
-  });
-
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "member-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockUserFrom } as any,
+    user: { id: "member-1", role: "member", orgId: "org-1" } as any,
     error: null,
   });
+}
+
+// Helper to build a chainable select mock
+function makeSelectChain(result: unknown[]) {
+  const limitMock = vi.fn().mockResolvedValue(result);
+  const orderByMock = vi.fn().mockReturnValue({ limit: limitMock });
+  // For queries without limit (active presence returns array directly from where)
+  const whereMock = vi.fn().mockReturnValue({ orderBy: orderByMock, limit: limitMock });
+  // Also make where resolve directly as we do in the active presence case
+  whereMock.mockImplementation(() => {
+    const chain = { orderBy: orderByMock, limit: limitMock };
+    // Return resolved promise for direct await
+    const promiseChain = Object.assign(Promise.resolve(result), chain);
+    return promiseChain;
+  });
+  const leftJoinMock = vi.fn().mockReturnValue({ where: whereMock });
+  const fromMock = vi.fn().mockReturnValue({ leftJoin: leftJoinMock });
+  return fromMock;
 }
 
 // =============================================================================
@@ -117,25 +119,25 @@ describe("GET /api/admin/checkin", () => {
 
   it("returns active presence list", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        is: () => ({
-          order: () => ({
-            data: [
-              {
-                id: "checkin-1",
-                user_id: "user-1",
-                type: "general",
-                checked_in_at: "2026-02-08T10:00:00Z",
-                notes: null,
-                profile: { id: "user-1", name: "Test User", email: "test@example.com" },
-              },
-            ],
-            error: null,
-          }),
-        }),
-      }),
-    });
+
+    const presenceData = [
+      {
+        id: "checkin-1",
+        userId: "user-1",
+        type: "general",
+        checkedInAt: "2026-02-08T10:00:00Z",
+        notes: null,
+        profileName: "Test User",
+        profileEmail: "test@example.com",
+      },
+    ];
+
+    // For active presence: select().from().leftJoin().where().orderBy()
+    const orderByMock = vi.fn().mockResolvedValue(presenceData);
+    const whereMock = vi.fn().mockReturnValue({ orderBy: orderByMock });
+    const leftJoinMock = vi.fn().mockReturnValue({ where: whereMock });
+    const fromMock = vi.fn().mockReturnValue({ leftJoin: leftJoinMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(200);
@@ -147,26 +149,27 @@ describe("GET /api/admin/checkin", () => {
 
   it("returns history when requested", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        order: () => ({
-          limit: () => ({
-            data: [
-              {
-                id: "checkin-1",
-                user_id: "user-1",
-                type: "general",
-                checked_in_at: "2026-02-08T10:00:00Z",
-                checked_out_at: "2026-02-08T18:00:00Z",
-                notes: "Gate duty",
-                profile: { id: "user-1", name: "Test User", email: "test@example.com" },
-              },
-            ],
-            error: null,
-          }),
-        }),
-      }),
-    });
+
+    const historyData = [
+      {
+        id: "checkin-1",
+        userId: "user-1",
+        type: "general",
+        checkedInAt: "2026-02-08T10:00:00Z",
+        checkedOutAt: "2026-02-08T18:00:00Z",
+        notes: "Gate duty",
+        profileName: "Test User",
+        profileEmail: "test@example.com",
+      },
+    ];
+
+    // For history: select().from().leftJoin().where().orderBy().limit()
+    const limitMock = vi.fn().mockResolvedValue(historyData);
+    const orderByMock = vi.fn().mockReturnValue({ limit: limitMock });
+    const whereMock = vi.fn().mockReturnValue({ orderBy: orderByMock });
+    const leftJoinMock = vi.fn().mockReturnValue({ where: whereMock });
+    const fromMock = vi.fn().mockReturnValue({ leftJoin: leftJoinMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
 
     const res = await GET(makeGetRequest({ history: "true" }));
     expect(res.status).toBe(200);
@@ -206,15 +209,7 @@ describe("POST /api/admin/checkin", () => {
 
   it("returns 409 if member already checked in", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          is: () => ({
-            limit: () => ({ data: [{ id: "existing-checkin" }], error: null }),
-          }),
-        }),
-      }),
-    });
+    mockQueryCheckinLogFindFirst.mockResolvedValue({ id: "existing-checkin" });
 
     const res = await POST(
       makePostRequest({
@@ -227,33 +222,11 @@ describe("POST /api/admin/checkin", () => {
 
   it("checks in member successfully", async () => {
     mockAdminAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        // Check existing
-        return {
-          select: () => ({
-            eq: () => ({
-              is: () => ({
-                limit: () => ({ data: [], error: null }),
-              }),
-            }),
-          }),
-        };
-      }
-      // Insert
-      return {
-        insert: () => ({
-          select: () => ({
-            single: () => ({
-              data: { id: "new-checkin", checked_in_at: "2026-02-08T10:00:00Z" },
-              error: null,
-            }),
-          }),
-        }),
-      };
-    });
+    mockQueryCheckinLogFindFirst.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-checkin", checkedInAt: "2026-02-08T10:00:00Z" }]);
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
 
     const res = await POST(
       makePostRequest({

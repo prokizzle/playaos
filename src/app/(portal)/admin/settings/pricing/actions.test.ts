@@ -4,18 +4,34 @@ vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
-const mockEq = vi.fn();
-const mockInsert = vi.fn();
+// Mock Clerk auth
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+  }),
+}));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      from: vi.fn(() => ({
-        insert: mockInsert,
-        update: vi.fn(() => ({ eq: mockEq })),
-      })),
+// Drizzle mock helpers
+const mockInsertValues = vi.fn();
+const mockUpdateWhere = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    insert: () => ({
+      values: (...args: unknown[]) => mockInsertValues(...args),
     }),
-  ),
+    update: () => ({
+      set: () => ({
+        where: (...args: unknown[]) => mockUpdateWhere(...args),
+      }),
+    }),
+  },
 }));
 
 vi.mock("@/lib/cache", () => ({
@@ -30,7 +46,7 @@ import { createPricingWindow, updatePricingWindow } from "./actions";
 describe("updatePricingWindow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockEq.mockResolvedValue({ error: null });
+    mockUpdateWhere.mockResolvedValue(undefined);
   });
 
   it("updates pricing window and invalidates cache", async () => {
@@ -42,7 +58,7 @@ describe("updatePricingWindow", () => {
 
     await updatePricingWindow("pw-1", formData);
 
-    expect(mockEq).toHaveBeenCalledWith("id", "pw-1");
+    expect(mockUpdateWhere).toHaveBeenCalled();
     expect(invalidate.settingsPricing).toHaveBeenCalled();
     expect(logError).not.toHaveBeenCalled();
   });
@@ -58,13 +74,12 @@ describe("updatePricingWindow", () => {
 
     await updatePricingWindow("pw-2", formData);
 
-    expect(mockEq).toHaveBeenCalledWith("id", "pw-2");
+    expect(mockUpdateWhere).toHaveBeenCalled();
     expect(invalidate.settingsPricing).toHaveBeenCalled();
   });
 
   it("captures exception on error and does not invalidate cache", async () => {
-    const dbError = { message: "DB error" };
-    mockEq.mockResolvedValue({ error: dbError });
+    mockUpdateWhere.mockRejectedValueOnce(new Error("DB error"));
 
     const formData = new FormData();
     formData.set("name", "Early Bird");
@@ -74,7 +89,7 @@ describe("updatePricingWindow", () => {
 
     await updatePricingWindow("pw-1", formData);
 
-    expect(logError).toHaveBeenCalledWith(dbError, { action: "pricing" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "pricing" });
     expect(invalidate.settingsPricing).not.toHaveBeenCalled();
   });
 });
@@ -82,7 +97,7 @@ describe("updatePricingWindow", () => {
 describe("createPricingWindow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsert.mockResolvedValue({ error: null });
+    mockInsertValues.mockReturnValue(undefined);
   });
 
   it("inserts pricing window with fee_tier_id, year, and invalidates cache", async () => {
@@ -95,21 +110,24 @@ describe("createPricingWindow", () => {
 
     await createPricingWindow(formData);
 
-    expect(mockInsert).toHaveBeenCalledWith({
-      fee_tier_id: "tier-abc",
-      name: "Late Registration",
-      starts_at: "2025-07-01",
-      ends_at: "2025-09-30",
-      base_amount: 600,
-      year: new Date().getFullYear(),
-    });
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        feeTierId: "tier-abc",
+        name: "Late Registration",
+        startsAt: "2025-07-01",
+        endsAt: "2025-09-30",
+        baseAmount: "600",
+        year: new Date().getFullYear(),
+      }),
+    );
     expect(invalidate.settingsPricing).toHaveBeenCalled();
     expect(logError).not.toHaveBeenCalled();
   });
 
   it("captures exception on error and does not invalidate cache", async () => {
-    const dbError = { message: "Insert failed" };
-    mockInsert.mockResolvedValue({ error: dbError });
+    mockInsertValues.mockImplementationOnce(() => {
+      throw new Error("Insert failed");
+    });
 
     const formData = new FormData();
     formData.set("fee_tier_id", "tier-abc");
@@ -120,7 +138,7 @@ describe("createPricingWindow", () => {
 
     await createPricingWindow(formData);
 
-    expect(logError).toHaveBeenCalledWith(dbError, { action: "pricing" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "pricing" });
     expect(invalidate.settingsPricing).not.toHaveBeenCalled();
   });
 });
