@@ -39,7 +39,15 @@ export async function requireOrgContext() {
     where: and(eq(orgAbilities.orgId, org.id), eq(orgAbilities.role, profile.role ?? "member")),
   });
 
-  const ability = buildOrgAbility(profile.role ?? "member", rules);
+  const ability = buildOrgAbility(
+    profile.role ?? "member",
+    rules.map((r) => ({
+      action: r.action,
+      subject: r.subject,
+      conditions: r.conditions as Record<string, unknown> | null | undefined,
+      inverted: r.inverted ?? undefined,
+    })),
+  );
 
   return {
     orgId: org.id,

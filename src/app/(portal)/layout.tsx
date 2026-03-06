@@ -6,6 +6,9 @@ import { UserbackProvider } from "@/components/userback-provider";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
+import { requireRequestOrg } from "@/lib/org-context.server";
+
+import { PortalAbilityProvider } from "./ability-provider";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   // Storyblok Visual Editor preview: skip auth (third-party cookies blocked in iframe)
@@ -14,7 +17,15 @@ export default async function PortalLayout({ children }: { children: React.React
     return <div className="min-h-screen bg-base-200">{children}</div>;
   }
 
-  const { profileId, orgId } = await requireOrgContext();
+  // Resolve org + build ability in parallel
+  const [_org, { profileId, orgId, ability }] = await Promise.all([requireRequestOrg(), requireOrgContext()]);
+
+  // Serialize rules for client (CASL ability instances aren't serializable)
+  const abilityRules = ability.rules.map((r) => ({
+    action: r.action as string,
+    subject: r.subject as string,
+    inverted: r.inverted ?? false,
+  }));
 
   const profile = await db.query.profiles.findFirst({
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
@@ -24,11 +35,13 @@ export default async function PortalLayout({ children }: { children: React.React
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
 
   return (
-    <div className="min-h-screen bg-base-200">
-      {isAdmin && profile && (
-        <UserbackProvider user={{ id: profileId, name: profile.name ?? "", email: profile.email ?? "" }} />
-      )}
-      {children}
-    </div>
+    <PortalAbilityProvider rules={abilityRules}>
+      <div className="min-h-screen bg-base-200">
+        {isAdmin && profile && (
+          <UserbackProvider user={{ id: profileId, name: profile.name ?? "", email: profile.email ?? "" }} />
+        )}
+        {children}
+      </div>
+    </PortalAbilityProvider>
   );
 }
