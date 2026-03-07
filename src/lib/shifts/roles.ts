@@ -1,10 +1,16 @@
 /**
  * Configurable shift roles. Data lives in shift_roles table; this module
  * provides fetching and formatting so UI and emails use labels from DB.
+ *
+ * NOTE: shift_roles table is not yet in the Drizzle schema. Queries use
+ * db.execute (raw SQL) until the table is migrated with multi-tenant support.
  */
 
 import { unstable_cache } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+
+import { sql } from "drizzle-orm";
+
+import { db } from "@/lib/drizzle";
 
 export interface ShiftRole {
   id: string;
@@ -19,18 +25,16 @@ const CACHE_KEY = ["shift_roles"];
 const CACHE_TTL = 60; // 1 min; roles are edited rarely
 
 async function fetchShiftRolesUncached(): Promise<ShiftRole[]> {
-  const supabase = await createClient();
-  // Table added in migration 00183. Use generic table access until db:types includes shift_roles.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (supabase as any)
-    .from("shift_roles")
-    .select("id, slug, label, role_group, is_lead_role, sort_order")
-    .order("sort_order", { ascending: true });
-
-  if (error) return getFallbackRoles();
-  if (!data?.length) return getFallbackRoles();
-
-  return data;
+  try {
+    const result = await db.execute(
+      sql`SELECT id, slug, label, role_group, is_lead_role, sort_order FROM shift_roles ORDER BY sort_order ASC`,
+    );
+    const rows = (result.rows ?? []) as unknown as ShiftRole[];
+    if (!rows.length) return getFallbackRoles();
+    return rows;
+  } catch {
+    return getFallbackRoles();
+  }
 }
 
 /** Cached list of shift roles for dropdowns and formatting. */
@@ -72,6 +76,13 @@ function getFallbackRoles(): ShiftRole[] {
     { id: "", slug: "placement", label: "Placement", role_group: "camp", is_lead_role: false, sort_order: 12 },
     { id: "", slug: "power_hookup", label: "Power Hookup", role_group: "camp", is_lead_role: false, sort_order: 13 },
     { id: "", slug: "burn_barrel", label: "Burn Barrel", role_group: "camp", is_lead_role: false, sort_order: 14 },
-    { id: "", slug: "compost_recycling", label: "Compost/Recycling", role_group: "camp", is_lead_role: false, sort_order: 15 },
+    {
+      id: "",
+      slug: "compost_recycling",
+      label: "Compost/Recycling",
+      role_group: "camp",
+      is_lead_role: false,
+      sort_order: 15,
+    },
   ];
 }

@@ -8,8 +8,8 @@ import { updateMedals } from "./actions";
 
 interface MedalInventory {
   id: string;
-  medal_type: string;
-  quantity_ordered: number | null;
+  medalType: string;
+  quantityOrdered: number | null;
   notes: string | null;
 }
 
@@ -28,7 +28,7 @@ export function MedalTracker({ medals }: MedalTrackerProps) {
   const [editingType, setEditingType] = useState<string | null>(null);
 
   // Build medal map
-  const medalMap = new Map(medals.map((m) => [m.medal_type, m]));
+  const medalMap = new Map(medals.map((m) => [m.medalType, m]));
 
   async function handleUpdateMedals(medalType: string, formData: FormData) {
     setLoading(true);
@@ -41,7 +41,7 @@ export function MedalTracker({ medals }: MedalTrackerProps) {
     <div className="grid gap-4 md:grid-cols-3">
       {medalTypes.map(({ type, label, icon, color }) => {
         const medal = medalMap.get(type);
-        const ordered = medal?.quantity_ordered ?? 0;
+        const ordered = medal?.quantityOrdered ?? 0;
         const isEditing = editingType === type;
 
         return (

@@ -1,10 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { bikeInventory } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const BIKE_STATUSES = ["available", "rented", "maintenance", "retired"] as const;
 
@@ -18,37 +20,37 @@ const updateBikeSchema = z.object({
  * Updates a bike's status or notes.
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
     const { id } = await params;
+    const orgId = user.orgId;
     const body = await request.json();
     const validated = updateBikeSchema.safeParse(body);
     if (!validated.success) return apiError(validated.error.errors[0].message, 400);
 
-    const serviceClient = createServiceClient();
-
     // Verify bike exists
-    const { data: existing } = await serviceClient.from("bike_inventory").select("id").eq("id", id).single();
+    const existing = await db.query.bikeInventory.findFirst({
+      columns: { id: true },
+      where: and(eq(bikeInventory.id, id), eq(bikeInventory.orgId, orgId)),
+    });
     if (!existing) return apiError("Bike not found", 404);
 
-    const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    const updates: Partial<typeof bikeInventory.$inferInsert> = { updatedAt: new Date().toISOString() };
     if (validated.data.status !== undefined) updates.status = validated.data.status;
     if (validated.data.notes !== undefined) updates.notes = validated.data.notes;
 
     // If marking as available, clear the current renter
     if (validated.data.status === "available") {
-      updates.current_renter_id = null;
+      updates.currentRenterId = null;
     }
 
-    const { error: updateError } = await serviceClient.from("bike_inventory").update(updates).eq("id", id);
-    if (updateError) throw updateError;
+    await db.update(bikeInventory).set(updates).where(eq(bikeInventory.id, id));
 
     return apiSuccess({ success: true });
   } catch (err) {
@@ -63,25 +65,26 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
  * Removes a bike from fleet inventory.
  */
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
     const { id } = await params;
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
 
     // Verify bike exists and isn't rented
-    const { data: bike } = await serviceClient.from("bike_inventory").select("id, status").eq("id", id).single();
+    const bike = await db.query.bikeInventory.findFirst({
+      columns: { id: true, status: true },
+      where: and(eq(bikeInventory.id, id), eq(bikeInventory.orgId, orgId)),
+    });
     if (!bike) return apiError("Bike not found", 404);
     if (bike.status === "rented") return apiError("Cannot remove a bike that is currently rented", 409);
 
-    const { error: deleteError } = await serviceClient.from("bike_inventory").delete().eq("id", id);
-    if (deleteError) throw deleteError;
+    await db.delete(bikeInventory).where(eq(bikeInventory.id, id));
 
     return apiSuccess({ success: true });
   } catch (err) {

@@ -1,6 +1,10 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq, notInArray } from "drizzle-orm";
+
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { bikeRentals } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 /**
@@ -8,26 +12,29 @@ import { logError } from "@/lib/errors/logger";
  * Cancels a bike rental reservation. Only the rental owner can cancel.
  */
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
     const { id: rentalId } = await params;
 
-    // RLS ensures member_id = auth.uid(), but update only non-terminal statuses
-    const { error: updateError } = await supabase
-      .from("bike_rentals")
-      .update({ status: "cancelled" })
-      .eq("id", rentalId)
-      .eq("member_id", user.id)
-      .not("status", "in", '("returned","cancelled","checked_out")')
-      .select("id");
+    const [updated] = await db
+      .update(bikeRentals)
+      .set({ status: "cancelled" })
+      .where(
+        and(
+          eq(bikeRentals.id, rentalId),
+          eq(bikeRentals.memberId, user.id),
+          notInArray(bikeRentals.status, ["returned", "cancelled", "checked_out"]),
+        ),
+      )
+      .returning({ id: bikeRentals.id });
 
-    if (updateError) {
-      return apiError("Failed to cancel reservation", 500);
+    if (!updated) {
+      return apiError("Rental not found or cannot be cancelled", 404);
     }
 
     return apiSuccess({ cancelled: true });

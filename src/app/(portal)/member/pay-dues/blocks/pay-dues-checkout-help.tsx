@@ -6,8 +6,8 @@ import { Check, Copy, Info } from "lucide-react";
 
 import { RichText } from "@/components/richtext-html";
 import { type DuesTierInfo, formatCurrency, GIVEBUTTER_CHECKOUT_HELP } from "@/lib/content";
-import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
-import { blokRichText } from "@/lib/sanity/richtext";
+import type { PayDuesBlok } from "@/lib/cms/pay-dues";
+import { blokRichText } from "@/lib/cms/richtext";
 
 const DEFAULT_TITLE = "Before You Pay: Understanding Your Checkout";
 const DEFAULT_STEPS = GIVEBUTTER_CHECKOUT_HELP.steps.map((s) => `<li>${s}</li>`).join("");

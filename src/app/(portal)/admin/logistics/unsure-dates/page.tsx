@@ -6,7 +6,8 @@ import { getUnsureDateMembers } from "./actions";
 import { UnsureDatesList } from "./unsure-dates-list";
 
 export default async function UnsureDatesPage() {
-  const { members, error } = await getUnsureDateMembers();
+  const { members } = await getUnsureDateMembers();
+  const error: string | undefined = undefined;
 
   return (
     <div className="space-y-6">

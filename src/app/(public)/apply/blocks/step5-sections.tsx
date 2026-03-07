@@ -1,6 +1,6 @@
 "use client";
 
-import { APPLY_STEP5_BLOCK_NAMES, type ApplyStep5Blok } from "@/lib/sanity/apply";
+import { APPLY_STEP5_BLOCK_NAMES, type ApplyStep5Blok } from "@/lib/cms/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 import { Step5AboutBlok } from "./step5-about";

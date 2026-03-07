@@ -25,7 +25,7 @@ export function InventoryTableRow({
   deleteAction,
   showCategory = true,
 }: InventoryTableRowProps) {
-  const needPurchase = (item.quantity_needed ?? 0) > item.quantity_on_hand;
+  const needPurchase = (item.quantityNeeded ?? 0) > item.quantityOnHand;
 
   return (
     <tr>
@@ -41,7 +41,7 @@ export function InventoryTableRow({
         </td>
       )}
       <td className="text-sm">{locationLabels[item.location]}</td>
-      <td className="text-right font-mono">{item.quantity_on_hand}</td>
+      <td className="text-right font-mono">{item.quantityOnHand}</td>
       <td>
         {needPurchase ? (
           <span className="badge badge-warning badge-sm">Yes</span>

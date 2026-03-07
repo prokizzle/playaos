@@ -46,7 +46,7 @@ describe("GET /api/cron/webhook-alerts", () => {
   });
 
   it("returns zero failures when no failures exist", async () => {
-    mockExecute.mockResolvedValueOnce([]);
+    mockExecute.mockResolvedValueOnce({ rows: [] });
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
@@ -62,21 +62,23 @@ describe("GET /api/cron/webhook-alerts", () => {
   it("groups failures by provider and logs warning", async () => {
     const now = new Date().toISOString();
 
-    mockExecute.mockResolvedValueOnce([
-      {
-        provider: "givebutter",
-        failure_count: 2,
-        recent_events: [
-          { event_type: "payment", error_message: "Invalid signature", created_at: now },
-          { event_type: "ticket", error_message: "Missing field", created_at: now },
-        ],
-      },
-      {
-        provider: "resend",
-        failure_count: 1,
-        recent_events: [{ event_type: "email.bounced", error_message: "Hard bounce", created_at: now }],
-      },
-    ]);
+    mockExecute.mockResolvedValueOnce({
+      rows: [
+        {
+          provider: "givebutter",
+          failure_count: 2,
+          recent_events: [
+            { event_type: "payment", error_message: "Invalid signature", created_at: now },
+            { event_type: "ticket", error_message: "Missing field", created_at: now },
+          ],
+        },
+        {
+          provider: "resend",
+          failure_count: 1,
+          recent_events: [{ event_type: "email.bounced", error_message: "Hard bounce", created_at: now }],
+        },
+      ],
+    });
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
@@ -99,7 +101,9 @@ describe("GET /api/cron/webhook-alerts", () => {
     }));
 
     // Aggregated: 8 failures but only 5 recent_events (SQL LIMIT 5)
-    mockExecute.mockResolvedValueOnce([{ provider: "givebutter", failure_count: 8, recent_events: recentEvents }]);
+    mockExecute.mockResolvedValueOnce({
+      rows: [{ provider: "givebutter", failure_count: 8, recent_events: recentEvents }],
+    });
 
     const res = await GET(makeRequest("Bearer test-secret"));
     const body = await res.json();

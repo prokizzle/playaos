@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 
 import { LogIn } from "lucide-react";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
-import { createClient } from "@/lib/supabase/server";
 
 import { AuthSignInToggles } from "./auth-sign-in-toggles";
 
@@ -13,15 +13,9 @@ import { AuthSignInToggles } from "./auth-sign-in-toggles";
  * Enable or disable Google/Apple Sign-In on the login page. Disabled by default.
  */
 export default async function AuthSettingsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { role } = await requireOrgContext();
 
-  if (!user) redirect("/login");
-
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-  if (!profile || profile.role !== "super_admin") redirect("/admin/dashboard");
+  if (role !== "super_admin") redirect("/admin/dashboard");
 
   const settings = await getAuthSignInSettings();
 
@@ -33,8 +27,8 @@ export default async function AuthSettingsPage() {
         </Link>
         <h1 className="mt-2 font-bold text-2xl">Sign-in options</h1>
         <p className="mt-1 text-base-content/60 text-sm">
-          Control which sign-in methods appear on the login page. Both are disabled by default; enable after
-          configuring the provider in Supabase Dashboard (Authentication → Providers).
+          Control which sign-in methods appear on the login page. Both are disabled by default; enable after configuring
+          the provider in Supabase Dashboard (Authentication → Providers).
         </p>
       </div>
 

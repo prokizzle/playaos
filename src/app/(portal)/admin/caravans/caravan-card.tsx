@@ -9,12 +9,12 @@ import { addVehicleToCaravan, deleteCaravan, removeVehicleFromCaravan } from "./
 interface Vehicle {
   id: string;
   position: number | null;
-  rideshare_offer: {
+  rideshareOffer: {
     id: string;
-    departure_city: string;
-    departure_state: string | null;
-    seats_total: number;
-    vehicle_description: string | null;
+    departureCity: string;
+    departureState: string | null;
+    seatsTotal: number;
+    vehicleDescription: string | null;
     driver: { name: string | null } | null;
   } | null;
 }
@@ -22,22 +22,22 @@ interface Vehicle {
 interface Caravan {
   id: string;
   name: string;
-  departure_date: string;
-  departure_time: string | null;
-  meeting_point: string | null;
+  departureDate: string;
+  departureTime: string | null;
+  meetingPoint: string | null;
   notes: string | null;
-  created_by_profile: { name: string | null } | null;
-  vehicles: Vehicle[] | null;
+  createdByProfile: { name: string | null } | null;
+  caravanVehicles: Vehicle[] | null;
 }
 
 interface UnassignedOffer {
   id: string;
-  departure_city: string;
-  departure_state: string | null;
-  departure_date: string;
-  departure_time: string | null;
-  seats_total: number;
-  vehicle_description: string | null;
+  departureCity: string;
+  departureState: string | null;
+  departureDate: string;
+  departureTime: string | null;
+  seatsTotal: number;
+  vehicleDescription: string | null;
   driver: { name: string | null } | null;
 }
 
@@ -50,7 +50,7 @@ export function CaravanCard({ caravan, unassignedOffers }: CaravanCardProps) {
   const [showAddVehicle, setShowAddVehicle] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const totalSeats = caravan.vehicles?.reduce((sum, v) => sum + (v.rideshare_offer?.seats_total ?? 0), 0) ?? 0;
+  const totalSeats = caravan.caravanVehicles?.reduce((sum, v) => sum + (v.rideshareOffer?.seatsTotal ?? 0), 0) ?? 0;
 
   async function handleAddVehicle(offerId: string) {
     setLoading(true);
@@ -78,12 +78,12 @@ export function CaravanCard({ caravan, unassignedOffers }: CaravanCardProps) {
             <div className="mt-1 flex items-center gap-2 text-base-content/60 text-sm">
               <Calendar className="h-4 w-4" />
               <span>
-                {new Date(caravan.departure_date).toLocaleDateString("en-US", {
+                {new Date(caravan.departureDate).toLocaleDateString("en-US", {
                   weekday: "short",
                   month: "short",
                   day: "numeric",
                 })}
-                {caravan.departure_time && ` at ${caravan.departure_time}`}
+                {caravan.departureTime && ` at ${caravan.departureTime}`}
               </span>
             </div>
           </div>
@@ -92,17 +92,17 @@ export function CaravanCard({ caravan, unassignedOffers }: CaravanCardProps) {
           </button>
         </div>
 
-        {caravan.meeting_point && (
+        {caravan.meetingPoint && (
           <div className="flex items-center gap-2 text-sm">
             <MapPin className="h-4 w-4 text-base-content/60" />
-            <span>{caravan.meeting_point}</span>
+            <span>{caravan.meetingPoint}</span>
           </div>
         )}
 
         <div className="flex items-center gap-4 text-sm">
           <div className="flex items-center gap-1">
             <Car className="h-4 w-4 text-base-content/60" />
-            <span>{caravan.vehicles?.length ?? 0} vehicles</span>
+            <span>{caravan.caravanVehicles?.length ?? 0} vehicles</span>
           </div>
           <div className="flex items-center gap-1">
             <Users className="h-4 w-4 text-base-content/60" />
@@ -113,22 +113,22 @@ export function CaravanCard({ caravan, unassignedOffers }: CaravanCardProps) {
         {caravan.notes && <p className="border-t pt-2 text-base-content/60 text-sm">{caravan.notes}</p>}
 
         {/* Vehicles in this caravan */}
-        {caravan.vehicles && caravan.vehicles.length > 0 && (
+        {caravan.caravanVehicles && caravan.caravanVehicles.length > 0 && (
           <div className="mt-4 space-y-2">
             <h4 className="font-medium text-sm">Vehicles</h4>
-            {caravan.vehicles
+            {caravan.caravanVehicles
               .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
               .map((vehicle) => (
                 <div key={vehicle.id} className="flex items-center justify-between rounded bg-base-200 p-2 text-sm">
                   <div>
-                    <span className="font-medium">{vehicle.rideshare_offer?.driver?.name ?? "Unknown"}</span>
+                    <span className="font-medium">{vehicle.rideshareOffer?.driver?.name ?? "Unknown"}</span>
                     <span className="ml-2 text-base-content/60">
-                      {vehicle.rideshare_offer?.departure_city}
-                      {vehicle.rideshare_offer?.departure_state && `, ${vehicle.rideshare_offer.departure_state}`}
+                      {vehicle.rideshareOffer?.departureCity}
+                      {vehicle.rideshareOffer?.departureState && `, ${vehicle.rideshareOffer.departureState}`}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="badge badge-sm">{vehicle.rideshare_offer?.seats_total} seats</span>
+                    <span className="badge badge-sm">{vehicle.rideshareOffer?.seatsTotal} seats</span>
                     <button
                       type="button"
                       className="btn btn-ghost btn-xs h-6 w-6 p-0"
@@ -158,8 +158,8 @@ export function CaravanCard({ caravan, unassignedOffers }: CaravanCardProps) {
                 <option value="">Select a vehicle to add...</option>
                 {unassignedOffers.map((offer) => (
                   <option key={offer.id} value={offer.id}>
-                    {offer.driver?.name ?? "Unknown"} - {offer.departure_city}
-                    {offer.departure_state && `, ${offer.departure_state}`} ({offer.seats_total} seats)
+                    {offer.driver?.name ?? "Unknown"} - {offer.departureCity}
+                    {offer.departureState && `, ${offer.departureState}`} ({offer.seatsTotal} seats)
                   </option>
                 ))}
               </select>

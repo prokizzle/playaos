@@ -1,9 +1,12 @@
 // Centralized Google OAuth token management
 // Reads/writes from admin_google_tokens table (decoupled from interviewers)
 
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { addMinutes, parseISO } from "date-fns";
+import { eq } from "drizzle-orm";
 
+import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { adminGoogleTokens } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 import { refreshAccessToken } from "./config";
@@ -20,23 +23,37 @@ export interface GoogleTokenRecord {
  * Fetch Google OAuth tokens for a user.
  * Returns null if no tokens exist (user hasn't connected Google).
  */
-export async function getGoogleTokens(supabase: SupabaseClient, userId: string): Promise<GoogleTokenRecord | null> {
-  const { data } = await supabase
-    .from("admin_google_tokens")
-    .select("access_token, refresh_token, token_expires_at, granted_scopes")
-    .eq("user_id", userId)
-    .single();
+export async function getGoogleTokens(userId: string): Promise<GoogleTokenRecord | null> {
+  const row = await db.query.adminGoogleTokens.findFirst({
+    where: eq(adminGoogleTokens.userId, userId),
+    columns: {
+      accessToken: true,
+      refreshToken: true,
+      tokenExpiresAt: true,
+      grantedScopes: true,
+    },
+  });
 
-  return data as GoogleTokenRecord | null;
+  if (!row) return null;
+
+  return {
+    access_token: row.accessToken,
+    refresh_token: row.refreshToken,
+    token_expires_at: row.tokenExpiresAt,
+    granted_scopes: row.grantedScopes,
+  };
 }
 
 /**
  * Check if a user has Google OAuth tokens (i.e., has connected Google).
  */
-export async function hasGoogleTokens(supabase: SupabaseClient, userId: string): Promise<boolean> {
-  const { data } = await supabase.from("admin_google_tokens").select("user_id").eq("user_id", userId).single();
+export async function hasGoogleTokens(userId: string): Promise<boolean> {
+  const row = await db.query.adminGoogleTokens.findFirst({
+    where: eq(adminGoogleTokens.userId, userId),
+    columns: { userId: true },
+  });
 
-  return !!data;
+  return !!row;
 }
 
 /**
@@ -44,7 +61,6 @@ export async function hasGoogleTokens(supabase: SupabaseClient, userId: string):
  * Used by the OAuth callback after exchanging an authorization code.
  */
 export async function upsertGoogleTokens(
-  supabase: SupabaseClient,
   userId: string,
   tokens: {
     access_token: string;
@@ -53,27 +69,33 @@ export async function upsertGoogleTokens(
     granted_scopes: string[];
   },
 ): Promise<void> {
-  const { error } = await supabase.from("admin_google_tokens").upsert(
-    {
-      user_id: userId,
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
-      token_expires_at: tokens.token_expires_at.toISOString(),
-      granted_scopes: tokens.granted_scopes,
-    },
-    { onConflict: "user_id" },
-  );
-
-  if (error) throw error;
+  const orgId = await getDefaultOrgId();
+  await db
+    .insert(adminGoogleTokens)
+    .values({
+      orgId,
+      userId,
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token,
+      tokenExpiresAt: tokens.token_expires_at.toISOString(),
+      grantedScopes: tokens.granted_scopes,
+    })
+    .onConflictDoUpdate({
+      target: adminGoogleTokens.userId,
+      set: {
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token,
+        tokenExpiresAt: tokens.token_expires_at.toISOString(),
+        grantedScopes: tokens.granted_scopes,
+      },
+    });
 }
 
 /**
  * Delete Google OAuth tokens for a user (disconnect).
  */
-export async function deleteGoogleTokens(supabase: SupabaseClient, userId: string): Promise<void> {
-  const { error } = await supabase.from("admin_google_tokens").delete().eq("user_id", userId);
-
-  if (error) throw error;
+export async function deleteGoogleTokens(userId: string): Promise<void> {
+  await db.delete(adminGoogleTokens).where(eq(adminGoogleTokens.userId, userId));
 }
 
 /**
@@ -82,8 +104,8 @@ export async function deleteGoogleTokens(supabase: SupabaseClient, userId: strin
  * Throws if no tokens exist. If refresh token is revoked (INVALID_GRANT),
  * stale tokens are deleted and a GoogleAuthError is thrown.
  */
-export async function getValidGoogleAccessToken(supabase: SupabaseClient, userId: string): Promise<string> {
-  const tokens = await getGoogleTokens(supabase, userId);
+export async function getValidGoogleAccessToken(userId: string): Promise<string> {
+  const tokens = await getGoogleTokens(userId);
 
   if (!tokens) {
     throw new GoogleAuthError("User has not connected Google", "NOT_CONNECTED");
@@ -100,23 +122,13 @@ export async function getValidGoogleAccessToken(supabase: SupabaseClient, userId
 
       // Update stored tokens
       const updatePayload: Record<string, string> = {
-        access_token: refreshed.access_token,
-        token_expires_at: newExpiresAt.toISOString(),
+        accessToken: refreshed.access_token,
+        tokenExpiresAt: newExpiresAt.toISOString(),
       };
       if (refreshed.refresh_token) {
-        updatePayload.refresh_token = refreshed.refresh_token;
+        updatePayload.refreshToken = refreshed.refresh_token;
       }
-      const { error: persistError } = await supabase
-        .from("admin_google_tokens")
-        .update(updatePayload)
-        .eq("user_id", userId);
-
-      if (persistError) {
-        logError(persistError, {
-          action: "getValidGoogleAccessToken",
-          extra: { detail: "Failed to persist refreshed token", userId },
-        });
-      }
+      await db.update(adminGoogleTokens).set(updatePayload).where(eq(adminGoogleTokens.userId, userId));
 
       return refreshed.access_token;
     } catch (err) {
@@ -126,7 +138,7 @@ export async function getValidGoogleAccessToken(supabase: SupabaseClient, userId
           action: "getValidGoogleAccessToken",
           extra: { detail: "Refresh token revoked, deleting stale tokens", userId },
         });
-        await deleteGoogleTokens(supabase, userId);
+        await deleteGoogleTokens(userId);
       }
       throw err;
     }

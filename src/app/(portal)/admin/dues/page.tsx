@@ -1,35 +1,38 @@
 import { redirect } from "next/navigation";
 
+import { asc, eq } from "drizzle-orm";
+
 import { UnpaidMembers } from "@/components/admin/unpaid-members";
 import { hasAdminRole } from "@/lib/auth/roles";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { duesSummary, memberDuesStatus } from "@/lib/drizzle/schema/schema";
 
 import { sendBulkPaymentNudge, sendPaymentNudge } from "./actions";
 
 // View types extracted from database.types.ts to avoid recursion depth issues
 interface DuesMember {
-  user_id: string | null;
+  userId: string | null;
   name: string | null;
   email: string | null;
-  member_status: string | null;
-  has_paid_base_dues: boolean | null;
-  has_paid_rv_dues: boolean | null;
-  rv_type: string | null;
-  total_paid: number | null;
-  total_donations: number | null;
+  memberStatus: string | null;
+  hasPaidBaseDues: boolean | null;
+  hasPaidRvDues: boolean | null;
+  rvType: string | null;
+  totalPaid: string | null;
+  totalDonations: string | null;
   year: number | null;
-  owns_rv_shelter: boolean | null;
-  rv_amperage: number | null;
+  ownsRvShelter: boolean | null;
+  rvAmperage: number | null;
 }
 
 interface DuesSummaryRow {
   year: number | null;
-  dues_type: string | null;
-  display_name: string | null;
-  tier_price: number | null;
-  member_count: number | null;
-  total_collected: number | null;
-  payment_count: number | null;
+  duesType: string | null;
+  displayName: string | null;
+  tierPrice: string | null;
+  memberCount: number | null;
+  totalCollected: string | null;
+  paymentCount: number | null;
 }
 
 export default async function AdminDuesPage() {
@@ -39,43 +42,36 @@ export default async function AdminDuesPage() {
     redirect("/admin");
   }
 
-  // Use untyped client to avoid TypeScript recursion depth issues with complex views
-  const supabase = (await createClient()) as unknown as {
-    from: (table: string) => {
-      select: (columns: string) => {
-        order: (column: string) => Promise<{ data: DuesMember[] | null }>;
-        eq: (column: string, value: number) => Promise<{ data: DuesSummaryRow[] | null }>;
-      };
-    };
-  };
-
   // Get member dues status from the view
-  const { data: memberDues } = await supabase.from("member_dues_status").select("*").order("name");
+  const memberDues: DuesMember[] = await db.select().from(memberDuesStatus).orderBy(asc(memberDuesStatus.name));
 
   // Get dues summary by type
-  const { data: duesSummary } = await supabase.from("dues_summary").select("*").eq("year", new Date().getFullYear());
+  const duesSummaryRows: DuesSummaryRow[] = await db
+    .select()
+    .from(duesSummary)
+    .where(eq(duesSummary.year, new Date().getFullYear()));
 
-  const members = (memberDues as DuesMember[]) || [];
-  const summary = (duesSummary as DuesSummaryRow[]) || [];
+  const members = memberDues || [];
+  const summary = duesSummaryRows || [];
 
   // Calculate totals
-  const baseDuesStats = summary.find((s) => s.dues_type === "base_dues");
-  const rv30Stats = summary.find((s) => s.dues_type === "rv_30amp");
-  const rv50Stats = summary.find((s) => s.dues_type === "rv_50amp");
-  const donationStats = summary.find((s) => s.dues_type === "donation");
+  const baseDuesStats = summary.find((s) => s.duesType === "base_dues");
+  const rv30Stats = summary.find((s) => s.duesType === "rv_30amp");
+  const rv50Stats = summary.find((s) => s.duesType === "rv_50amp");
+  const donationStats = summary.find((s) => s.duesType === "donation");
 
-  const totalCollected = summary.reduce((sum, s) => sum + (s.total_collected || 0), 0);
+  const totalCollected = summary.reduce((sum, s) => sum + Number(s.totalCollected || 0), 0);
   const totalMembers = members.length;
-  const paidBaseDues = members.filter((m) => m.has_paid_base_dues).length;
-  const paidRvDues = members.filter((m) => m.has_paid_rv_dues).length;
+  const paidBaseDues = members.filter((m) => m.hasPaidBaseDues).length;
+  const paidRvDues = members.filter((m) => m.hasPaidRvDues).length;
 
   // Separate members by dues status
-  const unpaidBase = members.filter((m) => !m.has_paid_base_dues);
-  const paidBase = members.filter((m) => m.has_paid_base_dues);
-  const rvMembers = members.filter((m) => m.has_paid_rv_dues);
-  const unpaidRv = members.filter((m) => m.owns_rv_shelter && !m.has_paid_rv_dues);
-  const totalRvOwners = members.filter((m) => m.owns_rv_shelter).length;
-  const donors = members.filter((m) => (m.total_donations ?? 0) > 0);
+  const unpaidBase = members.filter((m) => !m.hasPaidBaseDues);
+  const paidBase = members.filter((m) => m.hasPaidBaseDues);
+  const rvMembers = members.filter((m) => m.hasPaidRvDues);
+  const unpaidRv = members.filter((m) => m.ownsRvShelter && !m.hasPaidRvDues);
+  const totalRvOwners = members.filter((m) => m.ownsRvShelter).length;
+  const donors = members.filter((m) => Number(m.totalDonations ?? 0) > 0);
 
   return (
     <div className="container space-y-6 py-6">
@@ -101,7 +97,7 @@ export default async function AdminDuesPage() {
               {paidBaseDues}/{totalMembers}
             </p>
             <p className="text-base-content/60 text-xs">
-              ${(baseDuesStats?.total_collected || 0).toLocaleString()} collected
+              ${Number(baseDuesStats?.totalCollected || 0).toLocaleString()} collected
             </p>
           </div>
         </div>
@@ -112,14 +108,17 @@ export default async function AdminDuesPage() {
               {paidRvDues}/{totalRvOwners}
             </p>
             <p className="text-base-content/60 text-xs">
-              ${((rv30Stats?.total_collected || 0) + (rv50Stats?.total_collected || 0)).toLocaleString()} collected
+              ${(Number(rv30Stats?.totalCollected || 0) + Number(rv50Stats?.totalCollected || 0)).toLocaleString()}{" "}
+              collected
             </p>
           </div>
         </div>
         <div className="card border bg-base-100">
           <div className="card-body p-4">
             <p className="text-base-content/60 text-sm">Donations</p>
-            <p className="font-bold text-2xl text-success">${(donationStats?.total_collected || 0).toLocaleString()}</p>
+            <p className="font-bold text-2xl text-success">
+              ${Number(donationStats?.totalCollected || 0).toLocaleString()}
+            </p>
           </div>
         </div>
       </div>
@@ -141,12 +140,14 @@ export default async function AdminDuesPage() {
               </thead>
               <tbody>
                 {summary.map((row) => (
-                  <tr key={row.dues_type}>
-                    <td>{row.display_name || row.dues_type?.replace(/_/g, " ") || "Unknown"}</td>
-                    <td className="text-right">{row.tier_price ? `$${row.tier_price.toLocaleString()}` : "—"}</td>
-                    <td className="text-right">{row.member_count}</td>
-                    <td className="text-right">{row.payment_count}</td>
-                    <td className="text-right font-medium">${(row.total_collected ?? 0).toLocaleString()}</td>
+                  <tr key={row.duesType}>
+                    <td>{row.displayName || row.duesType?.replace(/_/g, " ") || "Unknown"}</td>
+                    <td className="text-right">
+                      {row.tierPrice ? `$${Number(row.tierPrice).toLocaleString()}` : "\u2014"}
+                    </td>
+                    <td className="text-right">{row.memberCount}</td>
+                    <td className="text-right">{row.paymentCount}</td>
+                    <td className="text-right font-medium">${Number(row.totalCollected ?? 0).toLocaleString()}</td>
                   </tr>
                 ))}
                 {summary.length === 0 && (
@@ -165,11 +166,11 @@ export default async function AdminDuesPage() {
       {/* Unpaid Base Dues */}
       <UnpaidMembers
         members={unpaidBase.map((m) => ({
-          user_id: m.user_id ?? "",
+          user_id: m.userId ?? "",
           name: m.name ?? "Unknown",
           email: m.email ?? "",
-          member_status: m.member_status ?? "pending",
-          total_paid: m.total_paid ?? 0,
+          member_status: m.memberStatus ?? "pending",
+          total_paid: Number(m.totalPaid ?? 0),
           balance: 0,
         }))}
         actions={{
@@ -194,11 +195,11 @@ export default async function AdminDuesPage() {
                 </thead>
                 <tbody>
                   {unpaidRv.map((member) => (
-                    <tr key={member.user_id}>
+                    <tr key={member.userId}>
                       <td className="font-medium">{member.name || "Unknown"}</td>
                       <td>{member.email}</td>
                       <td>
-                        <span className="badge badge-warning badge-sm">{member.rv_amperage ?? "?"} AMP</span>
+                        <span className="badge badge-warning badge-sm">{member.rvAmperage ?? "?"} AMP</span>
                       </td>
                     </tr>
                   ))}
@@ -226,20 +227,20 @@ export default async function AdminDuesPage() {
                 </thead>
                 <tbody>
                   {paidBase.map((member) => (
-                    <tr key={member.user_id}>
+                    <tr key={member.userId}>
                       <td className="font-medium">{member.name || "Unknown"}</td>
                       <td>{member.email}</td>
                       <td>
-                        {member.has_paid_rv_dues ? (
+                        {member.hasPaidRvDues ? (
                           <span className="badge badge-info badge-sm">
-                            {member.rv_type?.replace(/_/g, " ") || "RV/Trailer"}
+                            {member.rvType?.replace(/_/g, " ") || "RV/Trailer"}
                           </span>
                         ) : (
                           "-"
                         )}
                       </td>
                       <td className="text-right font-medium text-success">
-                        ${(member.total_paid ?? 0).toLocaleString()}
+                        ${Number(member.totalPaid ?? 0).toLocaleString()}
                       </td>
                     </tr>
                   ))}
@@ -257,7 +258,7 @@ export default async function AdminDuesPage() {
         <div className="card border border-success/30 bg-success/10">
           <div className="card-body">
             <h3 className="card-title text-base">
-              Donations ({donors.length}) — ${(donationStats?.total_collected || 0).toLocaleString()}
+              Donations ({donors.length}) — ${Number(donationStats?.totalCollected || 0).toLocaleString()}
             </h3>
             <div className="overflow-x-auto">
               <table className="table-sm table">
@@ -270,11 +271,11 @@ export default async function AdminDuesPage() {
                 </thead>
                 <tbody>
                   {donors.map((member) => (
-                    <tr key={member.user_id}>
+                    <tr key={member.userId}>
                       <td className="font-medium">{member.name || "Unknown"}</td>
                       <td>{member.email}</td>
                       <td className="text-right font-medium text-success">
-                        ${(member.total_donations ?? 0).toLocaleString()}
+                        ${Number(member.totalDonations ?? 0).toLocaleString()}
                       </td>
                     </tr>
                   ))}
@@ -301,14 +302,14 @@ export default async function AdminDuesPage() {
                 </thead>
                 <tbody>
                   {rvMembers.map((member) => (
-                    <tr key={member.user_id}>
+                    <tr key={member.userId}>
                       <td className="font-medium">{member.name || "Unknown"}</td>
                       <td>{member.email}</td>
                       <td>
                         <span
-                          className={`badge badge-sm ${member.rv_type === "rv_50amp" ? "badge-warning" : "badge-info"}`}
+                          className={`badge badge-sm ${member.rvType === "rv_50amp" ? "badge-warning" : "badge-info"}`}
                         >
-                          {member.rv_type === "rv_50amp" ? "50 AMP" : "30 AMP"}
+                          {member.rvType === "rv_50amp" ? "50 AMP" : "30 AMP"}
                         </span>
                       </td>
                     </tr>

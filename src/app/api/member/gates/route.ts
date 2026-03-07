@@ -1,22 +1,151 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq, ilike } from "drizzle-orm";
+
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
+import { db } from "@/lib/drizzle";
+import {
+  adminGoogleTokens,
+  documentSignatures,
+  documents,
+  interviewers,
+  memberCampYears,
+  memberDuesStatus,
+  profiles,
+  shelters,
+} from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { getGateStatuses } from "@/lib/gates/server";
+import { checkAllGates, type GateCheckInput } from "@/lib/gates";
 
 /**
  * GET /api/member/gates
  * Returns gate statuses and requirements for the authenticated member.
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
-    const gateStatuses = await getGateStatuses(supabase, user.id);
+    const year = new Date().getFullYear();
+    const orgId = user.orgId;
+    const userId = user.id;
+
+    // Fetch all gate data in parallel
+    const [profile, campYear, duesStatusRows, signedWaiverRows, ownedShelter] = await Promise.all([
+      db.query.profiles.findFirst({
+        columns: {
+          name: true,
+          phone: true,
+          emergencyContactName: true,
+          emergencyContactPhone: true,
+          dietaryRestrictions: true,
+          tshirtSize: true,
+          role: true,
+          adminTitle: true,
+        },
+        where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+      }),
+
+      db.query.memberCampYears.findFirst({
+        columns: { arrivalDate: true, departureDate: true, transportMode: true },
+        where: and(
+          eq(memberCampYears.userId, userId),
+          eq(memberCampYears.year, year),
+          eq(memberCampYears.orgId, orgId),
+        ),
+      }),
+
+      db
+        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues, hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
+        .from(memberDuesStatus)
+        .where(eq(memberDuesStatus.userId, userId))
+        .limit(1),
+
+      // Check for signed required waiver document
+      db
+        .select({ id: documents.id })
+        .from(documents)
+        .innerJoin(
+          documentSignatures,
+          and(eq(documentSignatures.documentId, documents.id), eq(documentSignatures.userId, userId)),
+        )
+        .where(
+          and(
+            eq(documents.year, year),
+            eq(documents.isActive, true),
+            eq(documents.documentType, "required"),
+            ilike(documents.name, "%waiver%"),
+            eq(documents.orgId, orgId),
+          ),
+        )
+        .limit(1),
+
+      // Check if user OWNS any shelter this year (to check RV type)
+      db.query.shelters.findFirst({
+        columns: { id: true, rvLengthFt: true, rvAmperage: true, shelterType: true },
+        where: and(eq(shelters.ownerUserId, userId), eq(shelters.year, year), eq(shelters.orgId, orgId)),
+      }),
+    ]);
+
+    const duesStatus = duesStatusRows[0] ?? null;
+    const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
+
+    // Check interviewer setup for admins
+    let hasInterviewerSetup = false;
+    if (isAdmin) {
+      const interviewer = await db.query.interviewers.findFirst({
+        columns: { externalSchedulingUrl: true, schedulingType: true },
+        where: and(eq(interviewers.userId, userId), eq(interviewers.isActive, true), eq(interviewers.orgId, orgId)),
+      });
+
+      if (interviewer) {
+        const schedulingType = interviewer.schedulingType || "google";
+        const hasExternal = !!interviewer.externalSchedulingUrl;
+
+        if (schedulingType === "google") {
+          const tokens = await db.query.adminGoogleTokens.findFirst({
+            columns: { userId: true },
+            where: and(eq(adminGoogleTokens.userId, userId), eq(adminGoogleTokens.orgId, orgId)),
+          });
+          hasInterviewerSetup = !!tokens;
+        } else if (schedulingType === "manual") {
+          hasInterviewerSetup = true;
+        } else {
+          hasInterviewerSetup = hasExternal;
+        }
+      }
+    }
+
+    const ownsRvShelter = ownedShelter
+      ? (RV_SHELTER_TYPES as readonly string[]).includes(ownedShelter.shelterType ?? "")
+      : false;
+
+    const input: GateCheckInput = {
+      hasPaidBaseDues: duesStatus?.hasPaidBaseDues ?? false,
+      hasPaidRvDues: duesStatus?.hasPaidRvDues ?? false,
+      ownsRvShelter,
+      hasSignedWaiver: signedWaiverRows.length > 0,
+      arrivalDate: campYear?.arrivalDate ?? null,
+      departureDate: campYear?.departureDate ?? null,
+      rvLengthFt: ownedShelter?.rvLengthFt ?? null,
+      rvAmperage: ownedShelter?.rvAmperage ?? null,
+      name: profile?.name ?? null,
+      phone: profile?.phone ?? null,
+      emergencyContactName: profile?.emergencyContactName ?? null,
+      emergencyContactPhone: profile?.emergencyContactPhone ?? null,
+      dietaryRestrictions: profile?.dietaryRestrictions ?? null,
+      tshirtSize: profile?.tshirtSize ?? null,
+      transportMode: campYear?.transportMode ?? null,
+      isAdmin,
+      adminTitle: profile?.adminTitle ?? null,
+      hasInterviewerSetup,
+    };
+
+    const gateStatuses = checkAllGates(input);
 
     // Transform to camelCase for mobile consumption
     const transformRequirements = (

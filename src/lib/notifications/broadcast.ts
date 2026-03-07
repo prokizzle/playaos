@@ -1,9 +1,10 @@
+import { db } from "@/lib/drizzle";
+import { notificationLog } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { getSupabasePublishableKey, getSupabaseServiceRoleKey, getSupabaseUrl } from "@/lib/supabase/env";
 
 /**
  * Categories whose push notifications should also trigger an in-app
- * toast for all online admins via Supabase Realtime Broadcast.
+ * toast for all online admins via the notification_log table.
  */
 const ADMIN_BROADCAST_CATEGORIES = new Set<string>([
   "application_received",
@@ -46,43 +47,33 @@ interface BroadcastOptions {
   body: string;
   category: string;
   link?: string;
+  orgId?: string;
 }
 
 /**
- * Send an in-app notification via Supabase Realtime Broadcast REST API.
+ * Insert an in-app notification into the notification_log table.
+ * The polling endpoint picks these up and delivers them to online users.
  *
  * Fire-and-forget: never throws. Failures are non-critical since
  * OneSignal push still delivers the notification to offline users.
+ *
+ * Note: When called from sendPush, the notification is already logged
+ * via Supabase client insert. This function provides an additional
+ * direct-to-DB path for callers that have orgId available.
  */
 export async function broadcastNotification(options: BroadcastOptions): Promise<void> {
   try {
-    const supabaseUrl = getSupabaseUrl();
-    const anonKey = getSupabasePublishableKey();
-    const serviceKey = getSupabaseServiceRoleKey();
+    if (!options.orgId) return;
 
-    if (!supabaseUrl || !anonKey || !serviceKey) return;
-
-    await fetch(`${supabaseUrl}/realtime/v1/api/broadcast`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: anonKey,
-        Authorization: `Bearer ${serviceKey}`,
-      },
-      body: JSON.stringify({
-        messages: [
-          {
-            topic: `realtime:notifications:${options.role}`,
-            event: "notify",
-            payload: {
-              title: options.title,
-              body: options.body,
-              category: options.category,
-              link: options.link,
-            },
-          },
-        ],
-      }),
+    await db.insert(notificationLog).values({
+      userIds: [],
+      title: options.title,
+      body: options.body,
+      category: options.category,
+      data: { link: options.link, role: options.role },
+      status: "sent",
+      sentAt: new Date().toISOString(),
+      orgId: options.orgId,
     });
   } catch (err) {
     logError(err, { action: "broadcastNotification", extra: { role: options.role, category: options.category } });

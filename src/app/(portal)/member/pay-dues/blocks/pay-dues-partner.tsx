@@ -1,9 +1,8 @@
 "use client";
 
-
 import { RichText } from "@/components/richtext-html";
-import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
-import { blokRichText } from "@/lib/sanity/richtext";
+import type { PayDuesBlok } from "@/lib/cms/pay-dues";
+import { blokRichText } from "@/lib/cms/richtext";
 
 const DEFAULT_TITLE = "Paying for Your Partner?";
 const DEFAULT_BODY =

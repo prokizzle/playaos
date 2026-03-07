@@ -2,20 +2,59 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 
-const mockFrom = vi.fn();
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiSuccess: vi.fn((data: unknown, status = 200) => Response.json({ success: true, data }, { status })),
   apiError: vi.fn((message: string, status = 400) => Response.json({ success: false, error: message }, { status })),
 }));
 
+const mockFindManyEvents = vi.fn();
+const mockFindManyRsvps = vi.fn();
+const mockFindManyTasks = vi.fn();
+const mockFindManySignups = vi.fn();
+const mockFindFirstRsvp = vi.fn();
+const mockFindFirstTask = vi.fn();
+const mockInsertChain = vi.fn();
+const mockUpdateChain = vi.fn();
+const mockDeleteChain = vi.fn();
+const mockSelectChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      summerCampEvents: { findMany: (...args: unknown[]) => mockFindManyEvents(...args) },
+      summerCampRsvps: {
+        findMany: (...args: unknown[]) => mockFindManyRsvps(...args),
+        findFirst: (...args: unknown[]) => mockFindFirstRsvp(...args),
+      },
+      summerCampTasks: {
+        findMany: (...args: unknown[]) => mockFindManyTasks(...args),
+        findFirst: (...args: unknown[]) => mockFindFirstTask(...args),
+      },
+      summerCampTaskSignups: { findMany: (...args: unknown[]) => mockFindManySignups(...args) },
+    },
+    insert: (...args: unknown[]) => mockInsertChain(...args),
+    update: (...args: unknown[]) => mockUpdateChain(...args),
+    delete: (...args: unknown[]) => mockDeleteChain(...args),
+    select: (...args: unknown[]) => mockSelectChain(...args),
+  },
+}));
+
 import { getAuthenticatedUser } from "@/lib/api/auth";
 
 function mockAuth(overrides?: { user?: unknown; error?: string | null }) {
-  const user = overrides?.user ?? { id: "user-1" };
+  const user =
+    overrides?.user ??
+    ({
+      id: "user-1",
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    } as unknown);
   (getAuthenticatedUser as ReturnType<typeof vi.fn>).mockResolvedValue({
     user,
-    supabase: { from: mockFrom },
     error: overrides?.error ?? null,
   });
 }
@@ -34,7 +73,6 @@ describe("GET /api/member/events", () => {
   it("returns 401 when unauthenticated", async () => {
     (getAuthenticatedUser as ReturnType<typeof vi.fn>).mockResolvedValue({
       user: null,
-      supabase: null,
       error: "Unauthorized",
     });
 
@@ -45,63 +83,47 @@ describe("GET /api/member/events", () => {
 
   it("returns events with RSVPs and tasks", async () => {
     mockAuth();
-    let callIndex = 0;
-    mockFrom.mockImplementation(() => {
-      const idx = callIndex++;
-      const chain = {
-        select: () => chain,
-        eq: () => chain,
-        data: null,
-        error: null,
-      };
 
-      if (idx === 0) {
-        // events
-        chain.data = [
-          {
-            id: "evt-1",
-            name: "Camp 2026",
-            start_date: "2026-06-01",
-            end_date: "2026-06-07",
-            location: "Desert",
-            description: "Fun",
-            max_attendees: 50,
-          },
-        ];
-      } else if (idx === 1) {
-        // rsvps
-        chain.data = [
-          {
-            id: "rsvp-1",
-            event_id: "evt-1",
-            status: "confirmed",
-            nights_attending: ["fri", "sat"],
-            is_day_trip_only: false,
-            dietary_restrictions: null,
-            notes: null,
-          },
-        ];
-      } else if (idx === 2) {
-        // tasks
-        chain.data = [
-          {
-            id: "task-1",
-            event_id: "evt-1",
-            title: "Setup tents",
-            description: "Put up tents",
-            category: "setup",
-            max_signups: 5,
-            required_skills: null,
-            estimated_hours: 2,
-          },
-        ];
-      } else if (idx === 3) {
-        // signups
-        chain.data = [{ id: "signup-1", task_id: "task-1" }];
-      }
-
-      return chain;
-    });
+    mockFindManyEvents.mockResolvedValue([
+      {
+        id: "evt-1",
+        name: "Camp 2026",
+        startDate: "2026-06-01",
+        endDate: "2026-06-07",
+        location: "Desert",
+        description: "Fun",
+        maxAttendees: 50,
+        year: 2026,
+        isActive: true,
+        orgId: "org-1",
+      },
+    ]);
+    mockFindManyRsvps.mockResolvedValue([
+      {
+        id: "rsvp-1",
+        eventId: "evt-1",
+        status: "confirmed",
+        nightsAttending: ["fri", "sat"],
+        isDayTripOnly: false,
+        dietaryRestrictions: null,
+        notes: null,
+      },
+    ]);
+    mockFindManyTasks.mockResolvedValue([
+      {
+        id: "task-1",
+        eventId: "evt-1",
+        title: "Setup tents",
+        description: "Put up tents",
+        category: "setup",
+        maxSignups: 5,
+        requiredSkills: null,
+        estimatedHours: 2,
+        isActive: true,
+        orgId: "org-1",
+      },
+    ]);
+    mockFindManySignups.mockResolvedValue([{ id: "signup-1", taskId: "task-1" }]);
 
     const { GET } = await import("./route");
     const res = await GET(new Request("http://localhost/api/member/events"));
@@ -130,33 +152,11 @@ describe("POST /api/member/events/rsvp", () => {
 
   it("creates a new RSVP", async () => {
     mockAuth();
-    let callIndex = 0;
-    mockFrom.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        // check existing — none found
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                maybeSingle: () => ({ data: null, error: null }),
-              }),
-            }),
-          }),
-        };
-      }
-      // insert new
-      return {
-        insert: () => ({
-          select: () => ({
-            single: () => ({
-              data: { id: "rsvp-new" },
-              error: null,
-            }),
-          }),
-        }),
-      };
-    });
+    mockFindFirstRsvp.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "rsvp-new" }]);
+    const valuesMock = vi.fn(() => ({ returning: returningMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const { POST } = await import("./rsvp/route");
     const res = await POST(
@@ -174,31 +174,11 @@ describe("POST /api/member/events/rsvp", () => {
 
   it("updates an existing RSVP", async () => {
     mockAuth();
-    let callIndex = 0;
-    mockFrom.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        // check existing — found
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                maybeSingle: () => ({
-                  data: { id: "rsvp-existing" },
-                  error: null,
-                }),
-              }),
-            }),
-          }),
-        };
-      }
-      // update existing
-      return {
-        update: () => ({
-          eq: () => ({ error: null }),
-        }),
-      };
-    });
+    mockFindFirstRsvp.mockResolvedValue({ id: "rsvp-existing" });
+
+    const whereMock = vi.fn().mockResolvedValue(undefined);
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
 
     const { POST } = await import("./rsvp/route");
     const res = await POST(
@@ -221,13 +201,10 @@ describe("DELETE /api/member/events/rsvp/:id", () => {
 
   it("cancels an RSVP", async () => {
     mockAuth();
-    mockFrom.mockReturnValue({
-      update: () => ({
-        eq: () => ({
-          eq: () => ({ error: null }),
-        }),
-      }),
-    });
+
+    const whereMock = vi.fn().mockResolvedValue(undefined);
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
 
     const { DELETE } = await import("./rsvp/[id]/route");
     const req = new Request("http://localhost/api/member/events/rsvp/rsvp-1", {
@@ -256,27 +233,13 @@ describe("POST /api/member/events/task-signup", () => {
 
   it("returns 409 when task is full", async () => {
     mockAuth();
-    let callIndex = 0;
-    mockFrom.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        // task with max_signups reached
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({
-                data: {
-                  max_signups: 2,
-                  signups: [{ count: 2 }],
-                },
-                error: null,
-              }),
-            }),
-          }),
-        };
-      }
-      return { insert: () => ({ select: () => ({ single: () => ({ data: null, error: null }) }) }) };
-    });
+    // task has maxSignups = 2
+    mockFindFirstTask.mockResolvedValue({ maxSignups: 2 });
+
+    // select count returns 2
+    const whereMock = vi.fn().mockResolvedValue([{ count: 2 }]);
+    const fromMock = vi.fn(() => ({ where: whereMock }));
+    mockSelectChain.mockReturnValue({ from: fromMock });
 
     const { POST } = await import("./task-signup/route");
     const res = await POST(jsonRequest({ taskId: "11111111-1111-1111-1111-111111111111" }));
@@ -285,37 +248,16 @@ describe("POST /api/member/events/task-signup", () => {
 
   it("creates a task signup", async () => {
     mockAuth();
-    let callIndex = 0;
-    mockFrom.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        // task with space available
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({
-                data: {
-                  max_signups: 5,
-                  signups: [{ count: 1 }],
-                },
-                error: null,
-              }),
-            }),
-          }),
-        };
-      }
-      // insert signup
-      return {
-        insert: () => ({
-          select: () => ({
-            single: () => ({
-              data: { id: "signup-new" },
-              error: null,
-            }),
-          }),
-        }),
-      };
-    });
+    // task has maxSignups = 5, count returns 1
+    mockFindFirstTask.mockResolvedValue({ maxSignups: 5 });
+
+    const whereMock = vi.fn().mockResolvedValue([{ count: 1 }]);
+    const fromMock = vi.fn(() => ({ where: whereMock }));
+    mockSelectChain.mockReturnValue({ from: fromMock });
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "signup-new" }]);
+    const valuesMock = vi.fn(() => ({ returning: returningMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const { POST } = await import("./task-signup/route");
     const res = await POST(jsonRequest({ taskId: "11111111-1111-1111-1111-111111111111" }));
@@ -327,33 +269,15 @@ describe("POST /api/member/events/task-signup", () => {
 
   it("returns 409 for duplicate signup", async () => {
     mockAuth();
-    let callIndex = 0;
-    mockFrom.mockImplementation(() => {
-      const idx = callIndex++;
-      if (idx === 0) {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({
-                data: { max_signups: null, signups: [{ count: 0 }] },
-                error: null,
-              }),
-            }),
-          }),
-        };
-      }
-      // insert returns unique violation
-      return {
-        insert: () => ({
-          select: () => ({
-            single: () => ({
-              data: null,
-              error: { code: "23505", message: "duplicate" },
-            }),
-          }),
-        }),
-      };
-    });
+    // task has no maxSignups
+    mockFindFirstTask.mockResolvedValue({ maxSignups: null });
+
+    // insert throws unique violation
+    const returningMock = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error("unique constraint violation 23505"), { code: "23505" }));
+    const valuesMock = vi.fn(() => ({ returning: returningMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const { POST } = await import("./task-signup/route");
     const res = await POST(jsonRequest({ taskId: "11111111-1111-1111-1111-111111111111" }));
@@ -366,13 +290,9 @@ describe("DELETE /api/member/events/task-signup/:id", () => {
 
   it("cancels a task signup", async () => {
     mockAuth();
-    mockFrom.mockReturnValue({
-      delete: () => ({
-        eq: () => ({
-          eq: () => ({ error: null }),
-        }),
-      }),
-    });
+
+    const whereFn = vi.fn().mockResolvedValue(undefined);
+    mockDeleteChain.mockReturnValue({ where: whereFn });
 
     const { DELETE } = await import("./task-signup/[id]/route");
     const req = new Request("http://localhost/api/member/events/task-signup/s-1", { method: "DELETE" });

@@ -1,7 +1,10 @@
+import { and, asc, eq, gte } from "drizzle-orm";
 import { ChefHat, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { dailyHeadcount, menuItems } from "@/lib/drizzle/schema/schema";
 
 import { BriefingGenerator } from "./briefing-generator";
 
@@ -11,30 +14,40 @@ export const metadata: Metadata = {
 };
 
 export default async function KitchenBriefingPage() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Get upcoming dates with menu items
-  const { data: menuItems } = await supabase
-    .from("menu_items")
-    .select("date, meal_type, name, description")
-    .eq("year", year)
-    .gte("date", new Date().toISOString().split("T")[0])
-    .order("date")
-    .order("meal_type");
+  const menuItemRows = await db
+    .select({
+      date: menuItems.date,
+      mealType: menuItems.mealType,
+      name: menuItems.name,
+      description: menuItems.description,
+    })
+    .from(menuItems)
+    .where(
+      and(
+        eq(menuItems.year, year),
+        eq(menuItems.orgId, orgId),
+        gte(menuItems.date, new Date().toISOString().split("T")[0]),
+      ),
+    )
+    .orderBy(asc(menuItems.date), asc(menuItems.mealType));
 
   // Get daily headcount data
-  const { data: headcounts } = await supabase.from("daily_headcount").select("*");
+  const headcountRows = await db.select().from(dailyHeadcount);
 
   // Group menu items by date
-  const menuByDate = (menuItems || []).reduce<
+  const menuByDate = menuItemRows.reduce<
     Record<string, { date: string; meal_type: string; name: string; description: string | null }[]>
   >((acc, item) => {
+    const mapped = { date: item.date, meal_type: item.mealType, name: item.name, description: item.description };
     const existing = acc[item.date];
     if (existing) {
-      existing.push(item);
+      existing.push(mapped);
     } else {
-      acc[item.date] = [item];
+      acc[item.date] = [mapped];
     }
     return acc;
   }, {});
@@ -52,8 +65,18 @@ export default async function KitchenBriefingPage() {
     dairy_free: number | null;
     nut_allergies: number | null;
   };
-  const headcountByDate = (headcounts || []).reduce<Record<string, Headcount>>((acc, h) => {
-    if (h.date_value) acc[h.date_value] = h;
+  const headcountByDate = headcountRows.reduce<Record<string, Headcount>>((acc, h) => {
+    if (h.dateValue) {
+      acc[h.dateValue] = {
+        date_value: h.dateValue,
+        total_present: h.totalPresent,
+        vegans: h.vegans,
+        vegetarians: h.vegetarians,
+        gluten_free: h.glutenFree,
+        dairy_free: h.dairyFree,
+        nut_allergies: h.nutAllergies,
+      };
+    }
     return acc;
   }, {});
 

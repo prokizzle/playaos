@@ -1,6 +1,10 @@
 import type { NextRequest } from "next/server";
 
+import { and, asc, eq, ilike, inArray, sql } from "drizzle-orm";
+
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 /**
@@ -13,9 +17,9 @@ import { logError } from "@/lib/errors/logger";
  *   - offset: pagination offset (default 0)
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -26,66 +30,86 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(parseInt(searchParams.get("limit") || "50", 10), 100);
     const offset = parseInt(searchParams.get("offset") || "0", 10);
     const currentYear = new Date().getFullYear();
+    const orgId = user.orgId;
 
-	    // If filtering by attending, get user IDs from member_camp_years first
-	    let attendingUserIds: string[] | null = null;
-	    if (filter === "attending") {
-	      const { data: campYears } = await supabase
-	        .from("member_camp_years")
-	        .select("user_id")
-	        .eq("year", currentYear)
-	        .eq("attendance_response", "attending");
-	      attendingUserIds = (campYears || []).map((r: { user_id: string }) => r.user_id);
-	    }
+    // If filtering by attending, get user IDs from member_camp_years first
+    let attendingUserIds: string[] | null = null;
+    if (filter === "attending") {
+      const campYears = await db
+        .select({ userId: memberCampYears.userId })
+        .from(memberCampYears)
+        .where(
+          and(
+            eq(memberCampYears.year, currentYear),
+            eq(memberCampYears.attendanceResponse, "attending"),
+            eq(memberCampYears.orgId, orgId),
+          ),
+        );
+      attendingUserIds = campYears.map((r) => r.userId);
+    }
 
-    // Build query - only show members and admins (including super_admins)
-    let query = supabase
-      .from("profiles")
-      .select("id, name, profile_photo_path, year_joined, role, bio, admin_title, is_747_alumni", { count: "exact" })
-      .in("role", ["member", "admin", "super_admin"])
-      .order("name", { ascending: true });
+    // Build conditions for profiles
+    const conditions = [eq(profiles.orgId, orgId), inArray(profiles.role, ["member", "admin", "super_admin"])];
 
-    // Apply search filter
     if (searchQuery) {
-      query = query.ilike("name", `%${searchQuery}%`);
+      conditions.push(ilike(profiles.name, `%${searchQuery}%`));
     }
 
-    // Apply attendance filter
-    if (filter === "attending" && attendingUserIds) {
-      query = query.in("id", attendingUserIds);
+    if (filter === "attending" && attendingUserIds && attendingUserIds.length > 0) {
+      conditions.push(inArray(profiles.id, attendingUserIds));
     }
 
-    // Apply pagination
-    query = query.range(offset, offset + limit - 1);
+    const [members, countResult] = await Promise.all([
+      db
+        .select({
+          id: profiles.id,
+          name: profiles.name,
+          profilePhotoPath: profiles.profilePhotoPath,
+          yearJoined: profiles.yearJoined,
+          role: profiles.role,
+          bio: profiles.bio,
+          adminTitle: profiles.adminTitle,
+          is747Alumni: profiles.is747Alumni,
+        })
+        .from(profiles)
+        .where(and(...conditions))
+        .orderBy(asc(profiles.name))
+        .limit(limit)
+        .offset(offset),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(profiles)
+        .where(and(...conditions)),
+    ]);
 
-    const { data: members, error: queryError, count } = await query;
+    // Fetch camp year data for all returned members to determine attendance
+    const memberIds = members.map((m) => m.id);
+    const campYears =
+      memberIds.length > 0
+        ? await db
+            .select({
+              userId: memberCampYears.userId,
+              year: memberCampYears.year,
+              attendanceResponse: memberCampYears.attendanceResponse,
+            })
+            .from(memberCampYears)
+            .where(inArray(memberCampYears.userId, memberIds))
+        : [];
 
-    if (queryError) {
-      throw queryError;
+    // Build maps: attending set for current year, years attended per user
+    const attendingSet = new Set<string>();
+    const yearsMap = new Map<string, number[]>();
+    for (const cy of campYears) {
+      if (cy.year === currentYear && cy.attendanceResponse === "attending") attendingSet.add(cy.userId);
+      const years = yearsMap.get(cy.userId) || [];
+      years.push(cy.year);
+      yearsMap.set(cy.userId, years);
     }
 
-	    // Fetch camp year data for all returned members to determine attendance
-	    const memberIds = (members || []).map((m) => m.id);
-	    const { data: campYears } =
-	      memberIds.length > 0
-	        ? await supabase
-	            .from("member_camp_years")
-	            .select("user_id, year, attendance_response")
-	            .in("user_id", memberIds)
-	        : { data: [] };
-
-	    // Build maps: attending set for current year, years attended per user
-	    const attendingSet = new Set<string>();
-	    const yearsMap = new Map<string, number[]>();
-	    for (const cy of campYears || []) {
-	      if (cy.year === currentYear && cy.attendance_response === "attending") attendingSet.add(cy.user_id);
-	      const years = yearsMap.get(cy.user_id) || [];
-	      years.push(cy.year);
-	      yearsMap.set(cy.user_id, years);
-	    }
+    const total = Number(countResult[0]?.count ?? 0);
 
     return apiSuccess({
-      members: (members || []).map((m) => {
+      members: members.map((m) => {
         const isAdmin = m.role === "admin" || m.role === "super_admin";
         const parts = (m.name || "").trim().split(/\s+/);
         const abbreviatedName =
@@ -93,17 +117,17 @@ export async function GET(request: NextRequest) {
         return {
           id: m.id,
           name: isAdmin ? m.name : abbreviatedName,
-          profilePhotoUrl: m.profile_photo_path,
-          yearJoined: m.year_joined,
+          profilePhotoUrl: m.profilePhotoPath,
+          yearJoined: m.yearJoined,
           yearsAttended: yearsMap.get(m.id)?.sort((a, b) => a - b) || [],
           isAttendingThisYear: attendingSet.has(m.id),
           role: m.role,
           bio: m.bio,
-          adminTitle: m.admin_title,
-          is747Alumni: m.is_747_alumni,
+          adminTitle: m.adminTitle,
+          is747Alumni: m.is747Alumni,
         };
       }),
-      total: count || 0,
+      total,
       limit,
       offset,
     });

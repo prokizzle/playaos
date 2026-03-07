@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-
-import { APPLY_STEP5_DEFAULTS, applyStep5BlokText as blokText, type ApplyStep5Blok } from "@/lib/sanity/apply";
+import { APPLY_STEP5_DEFAULTS, type ApplyStep5Blok, applyStep5BlokText as blokText } from "@/lib/cms/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 
@@ -71,7 +70,7 @@ export function Step5AboutBlok({ blok, form, errors }: Step5AboutBlokProps) {
     );
 
   return (
-    <div className="space-y-6" >
+    <div className="space-y-6">
       {/* Step header */}
       <div className="text-center">
         <span className="text-4xl">{headerEmoji}</span>

@@ -1,10 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const communicationPrefsSchema = z.object({
   emailMarketingOptIn: z.boolean(),
@@ -29,25 +31,22 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const serviceClient = createServiceClient();
-
-    const { data: profile } = await serviceClient
-      .from("profiles")
-      .select("email_marketing_opt_in, admin_notification_prefs, role")
-      .eq("id", user.id)
-      .single();
+    const profile = await db.query.profiles.findFirst({
+      columns: { emailMarketingOptIn: true, adminNotificationPrefs: true, role: true },
+      where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
+    });
 
     if (!profile) {
       return apiError("Profile not found", 404);
     }
 
     const response: Record<string, unknown> = {
-      emailMarketingOptIn: profile.email_marketing_opt_in ?? false,
+      emailMarketingOptIn: profile.emailMarketingOptIn ?? false,
     };
 
     // Include admin notification prefs only for admins
     if (["admin", "super_admin"].includes(profile.role || "")) {
-      const adminPrefs = (profile.admin_notification_prefs as Record<string, boolean>) ?? {
+      const adminPrefs = (profile.adminNotificationPrefs as Record<string, boolean>) ?? {
         applications: true,
         payments: true,
         shifts: true,
@@ -87,23 +86,25 @@ export async function PATCH(request: NextRequest) {
       return apiError(validated.error.errors[0].message, 400);
     }
 
-    const serviceClient = createServiceClient();
     const { emailMarketingOptIn } = validated.data;
 
     const updateData: Record<string, unknown> = {
-      email_marketing_opt_in: emailMarketingOptIn,
+      emailMarketingOptIn,
     };
 
     // Track opt-in/opt-out timestamps for legal compliance
     if (emailMarketingOptIn) {
-      updateData.marketing_opt_in_at = new Date().toISOString();
+      updateData.marketingOptInAt = new Date().toISOString();
     } else {
-      updateData.marketing_opt_out_at = new Date().toISOString();
+      updateData.marketingOptOutAt = new Date().toISOString();
     }
 
     // Handle admin notification prefs if provided
     if (body.adminNotifications !== undefined) {
-      const { data: profile } = await serviceClient.from("profiles").select("role").eq("id", user.id).single();
+      const profile = await db.query.profiles.findFirst({
+        columns: { role: true },
+        where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
+      });
 
       if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
         return apiError("Admin notification preferences require admin role", 403);
@@ -114,14 +115,13 @@ export async function PATCH(request: NextRequest) {
         return apiError(adminValidated.error.errors[0].message, 400);
       }
 
-      updateData.admin_notification_prefs = adminValidated.data;
+      updateData.adminNotificationPrefs = adminValidated.data;
     }
 
-    const { error: updateError } = await serviceClient.from("profiles").update(updateData).eq("id", user.id);
-
-    if (updateError) {
-      throw updateError;
-    }
+    await db
+      .update(profiles)
+      .set(updateData as Parameters<ReturnType<typeof db.update>["set"]>[0])
+      .where(and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)));
 
     return apiSuccess({ success: true });
   } catch (err) {

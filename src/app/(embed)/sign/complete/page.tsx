@@ -1,6 +1,6 @@
 import Image from "next/image";
 
-import { getLogoProps } from "@/lib/sanity/site-settings";
+import { getLogoProps } from "@/lib/cms/site-settings";
 
 export default async function SignCompletePage() {
   const logo = await getLogoProps();

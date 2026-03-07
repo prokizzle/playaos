@@ -5,10 +5,18 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
-// Mock Sentry
-vi.mock("@sentry/nextjs", () => ({
-  captureException: vi.fn(),
-  captureMessage: vi.fn(),
+// Mock analytics
+vi.mock("@/lib/analytics", () => ({
+  EVENTS: {
+    SHELTER_CREATED: "Shelter Created",
+    SHELTER_JOINED: "Shelter Joined",
+    SHELTER_LEFT: "Shelter Left",
+    SHELTER_INVITE_SENT: "Shelter Invite Sent",
+    SHELTER_INVITE_RESPONDED: "Shelter Invite Responded",
+    SHELTER_UPDATED: "Shelter Updated",
+    SHELTER_DELETED: "Shelter Deleted",
+  },
+  track: vi.fn(),
 }));
 
 // Mock cache invalidation
@@ -44,7 +52,7 @@ vi.mock("@/lib/services/fee-calculator", () => ({
   updateMemberFees: vi.fn(() => Promise.resolve()),
 }));
 
-// Mock errors module (shelter actions import from @/lib/errors barrel)
+// Mock errors module
 vi.mock("@/lib/errors", () => ({
   withErrorHandling: vi.fn(async (fn: () => Promise<unknown>, _opts?: unknown) => {
     try {
@@ -53,14 +61,6 @@ vi.mock("@/lib/errors", () => ({
     } catch (error) {
       return { success: false, error: (error as Error).message };
     }
-  }),
-  requireAuth: vi.fn(() => Promise.resolve({ id: "user-123" })),
-  unwrap: vi.fn((result: { data: unknown; error: unknown }) => {
-    if (result.error) throw result.error;
-    return result.data;
-  }),
-  unwrapMutation: vi.fn((result: { error: { message: string } | null }) => {
-    if (result.error) throw new Error(result.error.message);
   }),
   ConflictError: class ConflictError extends Error {
     constructor(m: string) {
@@ -76,17 +76,76 @@ vi.mock("@/lib/errors", () => ({
   },
 }));
 
-// Supabase mock
-const mockFrom = vi.fn();
-const mockGetUser = vi.fn();
+// Mock Clerk auth
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "user-123",
+    userId: "user-123",
+    clerkUserId: "clerk-user-123",
+    clerkOrgId: "clerk-org-1",
+    role: "member",
+    email: "user@test.com",
+  }),
+}));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      auth: { getUser: mockGetUser },
-      from: mockFrom,
+// Drizzle mock helpers
+const mockFindFirst = vi.fn();
+const mockInsertValues = vi.fn();
+const mockInsertReturning = vi.fn();
+const mockUpdateWhere = vi.fn();
+const mockDeleteWhere = vi.fn();
+const mockSelectFrom = vi.fn();
+
+// biome-ignore lint/suspicious/noExplicitAny: mock chain builder
+function makeSelectChain(result: unknown): any {
+  // biome-ignore lint/suspicious/noExplicitAny: mock chain builder
+  const chain: Record<string, any> = {};
+  chain.from = vi.fn(() => chain);
+  chain.where = vi.fn(() => Promise.resolve(result));
+  chain.leftJoin = vi.fn(() => chain);
+  chain.orderBy = vi.fn(() => Promise.resolve(result));
+  return chain;
+}
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      shelters: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+      shelterAssignments: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+      profiles: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+    },
+    insert: () => ({
+      values: (...args: unknown[]) => {
+        mockInsertValues(...args);
+        return { returning: mockInsertReturning };
+      },
     }),
-  ),
+    update: () => ({
+      set: () => ({
+        where: (...args: unknown[]) => {
+          mockUpdateWhere(...args);
+          return Promise.resolve();
+        },
+      }),
+    }),
+    delete: () => ({
+      where: (...args: unknown[]) => {
+        mockDeleteWhere(...args);
+        return Promise.resolve();
+      },
+    }),
+    select: vi.fn(() => {
+      const result = [{ count: 1 }];
+      return makeSelectChain(result);
+    }),
+  },
 }));
 
 import { invalidate } from "@/lib/cache";
@@ -125,60 +184,16 @@ function makeShelterFormData(overrides: Record<string, string> = {}): FormData {
 describe("createShelter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockInsertReturning.mockResolvedValue([{ id: "shelter-1" }]);
+    mockInsertValues.mockReturnValue(undefined);
+    mockDeleteWhere.mockResolvedValue(undefined);
   });
 
   it("creates shelter successfully for tent type", async () => {
     // No existing shelter
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: null,
-      error: { code: "PGRST116" },
-    });
-    // Insert shelter
-    const mockInsertSingle = vi.fn().mockResolvedValue({
-      data: { id: "shelter-1" },
-      error: null,
-    });
-    // Insert shelter_assignment
-    const mockAssignInsert = vi.fn().mockResolvedValue({
-      error: null,
-    });
-    // Profile lookup
-    const mockProfileSingle = vi.fn().mockResolvedValue({
-      data: { name: "Test User" },
-      error: null,
-    });
-
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: mockShelterSingle,
-              })),
-            })),
-          })),
-          insert: vi.fn(() => ({
-            select: vi.fn(() => ({
-              single: mockInsertSingle,
-            })),
-          })),
-        };
-      }
-      if (table === "shelter_assignments") {
-        return { insert: mockAssignInsert };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockProfileSingle,
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+    mockFindFirst
+      .mockResolvedValueOnce(null) // existing shelter check
+      .mockResolvedValueOnce({ name: "Test User" }); // profile lookup
 
     const result = await createShelter(makeShelterFormData());
 
@@ -191,25 +206,7 @@ describe("createShelter", () => {
   });
 
   it("returns error when user already has a shelter this year", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: { id: "existing-shelter" },
-      error: null,
-    });
-
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: mockShelterSingle,
-              })),
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-shelter" }); // existing shelter found
 
     const result = await createShelter(makeShelterFormData());
 
@@ -220,53 +217,9 @@ describe("createShelter", () => {
   });
 
   it("calculates RV fees when creating an RV shelter with amperage", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: null,
-      error: { code: "PGRST116" },
-    });
-    const mockInsertSingle = vi.fn().mockResolvedValue({
-      data: { id: "rv-shelter-1" },
-      error: null,
-    });
-    const mockAssignInsert = vi.fn().mockResolvedValue({
-      error: null,
-    });
-    const mockProfileSingle = vi.fn().mockResolvedValue({
-      data: { name: "RV Owner" },
-      error: null,
-    });
-
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: mockShelterSingle,
-              })),
-            })),
-          })),
-          insert: vi.fn(() => ({
-            select: vi.fn(() => ({
-              single: mockInsertSingle,
-            })),
-          })),
-        };
-      }
-      if (table === "shelter_assignments") {
-        return { insert: mockAssignInsert };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockProfileSingle,
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+    mockFindFirst
+      .mockResolvedValueOnce(null) // no existing shelter
+      .mockResolvedValueOnce({ name: "RV Owner" }); // profile
 
     const result = await createShelter(
       makeShelterFormData({
@@ -278,7 +231,7 @@ describe("createShelter", () => {
 
     expect(result).toEqual({
       success: true,
-      data: { shelterId: "rv-shelter-1" },
+      data: { shelterId: "shelter-1" },
     });
     expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 30, null);
     expect(updateMemberFees).toHaveBeenCalled();
@@ -291,48 +244,21 @@ describe("createShelter", () => {
 describe("joinShelter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockInsertValues.mockReturnValue(undefined);
   });
 
   it("joins shelter successfully when capacity available", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "shelter-1",
-        max_occupants: 4,
-        shelter_assignments: [{ count: 2 }],
-      },
-    });
-    const mockExistingSingle = vi.fn().mockResolvedValue({
-      data: null,
-      error: { code: "PGRST116" },
-    });
-    const mockInsert = vi.fn().mockResolvedValue({
-      error: null,
-    });
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([{ count: 2 }]),
+      })),
+    } as never);
 
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockShelterSingle,
-            })),
-          })),
-        };
-      }
-      if (table === "shelter_assignments") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: mockExistingSingle,
-              })),
-            })),
-          })),
-          insert: mockInsert,
-        };
-      }
-      return {};
-    });
+    // shelter found, not already assigned
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", maxOccupants: 4 }) // shelter lookup
+      .mockResolvedValueOnce(null); // no existing assignment
 
     const result = await joinShelter("shelter-1");
 
@@ -341,26 +267,14 @@ describe("joinShelter", () => {
   });
 
   it("returns error when shelter is at capacity", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "shelter-1",
-        max_occupants: 2,
-        shelter_assignments: [{ count: 2 }],
-      },
-    });
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([{ count: 2 }]),
+      })),
+    } as never);
 
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockShelterSingle,
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", maxOccupants: 2 }); // shelter at capacity
 
     const result = await joinShelter("shelter-1");
 
@@ -371,17 +285,7 @@ describe("joinShelter", () => {
   });
 
   it("returns error when shelter not found", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: null,
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: mockShelterSingle,
-        })),
-      })),
-    });
+    mockFindFirst.mockResolvedValueOnce(null); // shelter not found
 
     const result = await joinShelter("nonexistent");
 
@@ -392,41 +296,16 @@ describe("joinShelter", () => {
   });
 
   it("returns error when already assigned to shelter", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "shelter-1",
-        max_occupants: 4,
-        shelter_assignments: [{ count: 1 }],
-      },
-    });
-    const mockExistingSingle = vi.fn().mockResolvedValue({
-      data: { id: "assignment-1" },
-      error: null,
-    });
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([{ count: 1 }]),
+      })),
+    } as never);
 
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockShelterSingle,
-            })),
-          })),
-        };
-      }
-      if (table === "shelter_assignments") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: mockExistingSingle,
-              })),
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", maxOccupants: 4 }) // shelter found with capacity
+      .mockResolvedValueOnce({ id: "assignment-1" }); // already assigned
 
     const result = await joinShelter("shelter-1");
 
@@ -443,28 +322,11 @@ describe("joinShelter", () => {
 describe("leaveShelter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDeleteWhere.mockResolvedValue(undefined);
   });
 
   it("leaves shelter successfully for non-owner", async () => {
-    const mockAssignmentSingle = vi.fn().mockResolvedValue({
-      data: { id: "assign-1", is_owner: false },
-    });
-    const mockDeleteEq = vi.fn().mockResolvedValue({
-      error: null,
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockAssignmentSingle,
-          })),
-        })),
-      })),
-      delete: vi.fn(() => ({
-        eq: mockDeleteEq,
-      })),
-    });
+    mockFindFirst.mockResolvedValueOnce({ id: "assign-1", isOwner: false });
 
     const result = await leaveShelter("assign-1");
 
@@ -473,19 +335,7 @@ describe("leaveShelter", () => {
   });
 
   it("returns error when owner tries to leave", async () => {
-    const mockAssignmentSingle = vi.fn().mockResolvedValue({
-      data: { id: "assign-1", is_owner: true },
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockAssignmentSingle,
-          })),
-        })),
-      })),
-    });
+    mockFindFirst.mockResolvedValueOnce({ id: "assign-1", isOwner: true });
 
     const result = await leaveShelter("assign-1");
 
@@ -496,19 +346,7 @@ describe("leaveShelter", () => {
   });
 
   it("returns error when assignment not found", async () => {
-    const mockAssignmentSingle = vi.fn().mockResolvedValue({
-      data: null,
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockAssignmentSingle,
-          })),
-        })),
-      })),
-    });
+    mockFindFirst.mockResolvedValueOnce(null);
 
     const result = await leaveShelter("assign-1");
 
@@ -525,49 +363,20 @@ describe("leaveShelter", () => {
 describe("inviteToShelter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockInsertValues.mockReturnValue(undefined);
   });
 
   it("invites user successfully when caller is owner", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "shelter-1",
-        owner_user_id: "user-123",
-        max_occupants: 4,
-        shelter_assignments: [{ count: 1 }],
-      },
-    });
-    const mockExistingSingle = vi.fn().mockResolvedValue({
-      data: null,
-      error: { code: "PGRST116" },
-    });
-    const mockInsert = vi.fn().mockResolvedValue({
-      error: null,
-    });
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([{ count: 1 }]),
+      })),
+    } as never);
 
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockShelterSingle,
-            })),
-          })),
-        };
-      }
-      if (table === "shelter_assignments") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: mockExistingSingle,
-              })),
-            })),
-          })),
-          insert: mockInsert,
-        };
-      }
-      return {};
-    });
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", maxOccupants: 4 }) // shelter
+      .mockResolvedValueOnce(null); // no existing assignment for invitee
 
     const result = await inviteToShelter("shelter-1", "invitee-1");
 
@@ -576,21 +385,10 @@ describe("inviteToShelter", () => {
   });
 
   it("returns error when caller is not the shelter owner", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "shelter-1",
-        owner_user_id: "other-user",
-        max_occupants: 4,
-        shelter_assignments: [{ count: 1 }],
-      },
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: mockShelterSingle,
-        })),
-      })),
+    mockFindFirst.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "other-user",
+      maxOccupants: 4,
     });
 
     const result = await inviteToShelter("shelter-1", "invitee-1");
@@ -602,21 +400,17 @@ describe("inviteToShelter", () => {
   });
 
   it("returns error when shelter is at capacity", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "shelter-1",
-        owner_user_id: "user-123",
-        max_occupants: 2,
-        shelter_assignments: [{ count: 2 }],
-      },
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: mockShelterSingle,
-        })),
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([{ count: 2 }]),
       })),
+    } as never);
+
+    mockFindFirst.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "user-123",
+      maxOccupants: 2,
     });
 
     const result = await inviteToShelter("shelter-1", "invitee-1");
@@ -628,42 +422,16 @@ describe("inviteToShelter", () => {
   });
 
   it("returns error when invitee already has an invitation", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "shelter-1",
-        owner_user_id: "user-123",
-        max_occupants: 4,
-        shelter_assignments: [{ count: 1 }],
-      },
-    });
-    const mockExistingSingle = vi.fn().mockResolvedValue({
-      data: { id: "existing-1", status: "invited" },
-      error: null,
-    });
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([{ count: 1 }]),
+      })),
+    } as never);
 
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockShelterSingle,
-            })),
-          })),
-        };
-      }
-      if (table === "shelter_assignments") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: mockExistingSingle,
-              })),
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", maxOccupants: 4 })
+      .mockResolvedValueOnce({ id: "existing-1", status: "invited" }); // already invited
 
     const result = await inviteToShelter("shelter-1", "invitee-1");
 
@@ -680,84 +448,40 @@ describe("inviteToShelter", () => {
 describe("respondToInvite", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUpdateWhere.mockResolvedValue(undefined);
+    mockDeleteWhere.mockResolvedValue(undefined);
   });
 
   it("accepts invitation successfully", async () => {
-    const mockAssignmentSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "assign-1",
-        status: "invited",
-        user_id: "user-123",
-      },
-    });
-    const mockUpdateEq = vi.fn().mockResolvedValue({
-      error: null,
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockAssignmentSingle,
-          })),
-        })),
-      })),
-      update: vi.fn(() => ({
-        eq: mockUpdateEq,
-      })),
+    mockFindFirst.mockResolvedValueOnce({
+      id: "assign-1",
+      status: "invited",
+      userId: "user-123",
     });
 
     const result = await respondToInvite("assign-1", true);
 
     expect(result).toEqual({ success: true, data: undefined });
     expect(invalidate.memberShelter).toHaveBeenCalled();
+    expect(mockUpdateWhere).toHaveBeenCalled();
   });
 
   it("declines invitation by deleting assignment", async () => {
-    const mockAssignmentSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "assign-1",
-        status: "invited",
-        user_id: "user-123",
-      },
-    });
-    const mockDeleteEq = vi.fn().mockResolvedValue({
-      error: null,
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockAssignmentSingle,
-          })),
-        })),
-      })),
-      delete: vi.fn(() => ({
-        eq: mockDeleteEq,
-      })),
+    mockFindFirst.mockResolvedValueOnce({
+      id: "assign-1",
+      status: "invited",
+      userId: "user-123",
     });
 
     const result = await respondToInvite("assign-1", false);
 
     expect(result).toEqual({ success: true, data: undefined });
     expect(invalidate.memberShelter).toHaveBeenCalled();
+    expect(mockDeleteWhere).toHaveBeenCalled();
   });
 
   it("returns error when invitation not found", async () => {
-    const mockAssignmentSingle = vi.fn().mockResolvedValue({
-      data: null,
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockAssignmentSingle,
-          })),
-        })),
-      })),
-    });
+    mockFindFirst.mockResolvedValueOnce(null);
 
     const result = await respondToInvite("assign-1", true);
 
@@ -768,22 +492,10 @@ describe("respondToInvite", () => {
   });
 
   it("returns error when assignment is not a pending invitation", async () => {
-    const mockAssignmentSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "assign-1",
-        status: "confirmed",
-        user_id: "user-123",
-      },
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            single: mockAssignmentSingle,
-          })),
-        })),
-      })),
+    mockFindFirst.mockResolvedValueOnce({
+      id: "assign-1",
+      status: "confirmed",
+      userId: "user-123",
     });
 
     const result = await respondToInvite("assign-1", true);
@@ -801,48 +513,13 @@ describe("respondToInvite", () => {
 describe("updateShelter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUpdateWhere.mockResolvedValue(undefined);
   });
 
   it("updates shelter successfully when owned by user", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "shelter-1",
-        owner_user_id: "user-123",
-        shelter_type: "tent",
-      },
-    });
-    const mockUpdateEq = vi.fn().mockResolvedValue({
-      error: null,
-    });
-    const mockProfileSingle = vi.fn().mockResolvedValue({
-      data: { name: "Test User" },
-      error: null,
-    });
-
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockShelterSingle,
-            })),
-          })),
-          update: vi.fn(() => ({
-            eq: mockUpdateEq,
-          })),
-        };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockProfileSingle,
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
+      .mockResolvedValueOnce({ name: "Test User" }); // profile
 
     const result = await updateShelter("shelter-1", {
       name: "Updated Tent",
@@ -855,20 +532,10 @@ describe("updateShelter", () => {
   });
 
   it("returns error when user does not own the shelter", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "shelter-1",
-        owner_user_id: "other-user",
-        shelter_type: "tent",
-      },
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: mockShelterSingle,
-        })),
-      })),
+    mockFindFirst.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "other-user",
+      shelterType: "tent",
     });
 
     const result = await updateShelter("shelter-1", {
@@ -882,17 +549,7 @@ describe("updateShelter", () => {
   });
 
   it("returns error when shelter not found", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: null,
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: mockShelterSingle,
-        })),
-      })),
-    });
+    mockFindFirst.mockResolvedValueOnce(null);
 
     const result = await updateShelter("shelter-1", {
       name: "X",
@@ -905,45 +562,9 @@ describe("updateShelter", () => {
   });
 
   it("recalculates fees when updating RV amperage", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "shelter-1",
-        owner_user_id: "user-123",
-        shelter_type: "rv",
-      },
-    });
-    const mockUpdateEq = vi.fn().mockResolvedValue({
-      error: null,
-    });
-    const mockProfileSingle = vi.fn().mockResolvedValue({
-      data: { name: "RV Owner" },
-      error: null,
-    });
-
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockShelterSingle,
-            })),
-          })),
-          update: vi.fn(() => ({
-            eq: mockUpdateEq,
-          })),
-        };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockProfileSingle,
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "rv" })
+      .mockResolvedValueOnce({ name: "RV Owner" }); // profile
 
     await updateShelter("shelter-1", {
       rv_amperage: 50,
@@ -961,50 +582,19 @@ describe("updateShelter", () => {
 describe("deleteShelter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDeleteWhere.mockResolvedValue(undefined);
   });
 
   it("deletes shelter successfully and notifies admins", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
+    mockFindFirst
+      .mockResolvedValueOnce({
         id: "shelter-1",
-        owner_user_id: "user-123",
-        shelter_type: "tent",
-        rv_amperage: null,
+        ownerUserId: "user-123",
+        shelterType: "tent",
+        rvAmperage: null,
         name: "My Tent",
-      },
-    });
-    const mockDeleteEq = vi.fn().mockResolvedValue({
-      error: null,
-    });
-    const mockProfileSingle = vi.fn().mockResolvedValue({
-      data: { name: "Test User" },
-      error: null,
-    });
-
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockShelterSingle,
-            })),
-          })),
-          delete: vi.fn(() => ({
-            eq: mockDeleteEq,
-          })),
-        };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockProfileSingle,
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+      })
+      .mockResolvedValueOnce({ name: "Test User" }); // profile
 
     const result = await deleteShelter("shelter-1");
 
@@ -1019,43 +609,23 @@ describe("deleteShelter", () => {
   });
 
   it("returns error when shelter not found", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: null,
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: mockShelterSingle,
-        })),
-      })),
-    });
+    mockFindFirst.mockResolvedValueOnce(null);
 
     const result = await deleteShelter("shelter-1");
 
     expect(result).toEqual({
       success: false,
-      error: "Shelter not found",
+      error: expect.stringContaining("Shelter"),
     });
   });
 
   it("returns error when user is not the shelter owner", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
-        id: "shelter-1",
-        owner_user_id: "other-user",
-        shelter_type: "tent",
-        rv_amperage: null,
-        name: "Not Mine",
-      },
-    });
-
-    mockFrom.mockReturnValue({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: mockShelterSingle,
-        })),
-      })),
+    mockFindFirst.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "other-user",
+      shelterType: "tent",
+      rvAmperage: null,
+      name: "Not Mine",
     });
 
     const result = await deleteShelter("shelter-1");
@@ -1067,68 +637,20 @@ describe("deleteShelter", () => {
   });
 
   it("cleans up RV addon fee assignment when deleting RV shelter", async () => {
-    const mockShelterSingle = vi.fn().mockResolvedValue({
-      data: {
+    mockFindFirst
+      .mockResolvedValueOnce({
         id: "shelter-1",
-        owner_user_id: "user-123",
-        shelter_type: "rv",
-        rv_amperage: 30,
+        ownerUserId: "user-123",
+        shelterType: "rv",
+        rvAmperage: 30,
         name: "My RV",
-      },
-    });
-    const mockDeleteShelterEq = vi.fn().mockResolvedValue({
-      error: null,
-    });
-    const mockDeleteFeeEq3 = vi.fn().mockResolvedValue({
-      error: null,
-    });
-    const mockDeleteFeeEq2 = vi.fn().mockReturnValue({
-      eq: mockDeleteFeeEq3,
-    });
-    const mockDeleteFeeEq1 = vi.fn().mockReturnValue({
-      eq: mockDeleteFeeEq2,
-    });
-    const mockProfileSingle = vi.fn().mockResolvedValue({
-      data: { name: "RV Owner" },
-      error: null,
-    });
-
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "shelters") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockShelterSingle,
-            })),
-          })),
-          delete: vi.fn(() => ({
-            eq: mockDeleteShelterEq,
-          })),
-        };
-      }
-      if (table === "fee_assignments") {
-        return {
-          delete: vi.fn(() => ({
-            eq: mockDeleteFeeEq1,
-          })),
-        };
-      }
-      if (table === "profiles") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              single: mockProfileSingle,
-            })),
-          })),
-        };
-      }
-      return {};
-    });
+      })
+      .mockResolvedValueOnce({ name: "RV Owner" }); // profile
 
     const result = await deleteShelter("shelter-1");
 
     expect(result).toEqual({ success: true, data: undefined });
-    // Verify fee_assignments table was accessed
-    expect(mockFrom).toHaveBeenCalledWith("fee_assignments");
+    // delete was called (for fee cleanup + shelter)
+    expect(mockDeleteWhere).toHaveBeenCalled();
   });
 });

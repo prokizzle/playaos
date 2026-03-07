@@ -1,76 +1,83 @@
-import { redirect } from "next/navigation";
-
+import { and, desc, eq, lt } from "drizzle-orm";
 import { ExternalLink } from "lucide-react";
 
 import { DocumentList, type DocumentListActions } from "@/components/documents/document-list";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { documentSignatures, documents } from "@/lib/drizzle/schema/schema";
 
 import { createSigningRequestForDocument, getDocumentDownloadUrl, signDocument } from "./actions";
 
 export default async function MemberDocumentsPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const { profileId, orgId } = await requireOrgContext();
 
   // Profile id = auth user id
   const year = new Date().getFullYear();
 
-  // Get all active documents with signatures
-  const { data: documents } = await supabase
-    .from("documents")
-    .select(`
-      *,
-      document_signatures!left(*)
-    `)
-    .eq("year", year)
-    .eq("is_active", true)
-    .order("document_type", { ascending: false });
+  // Get all active documents with signatures for the current year
+  const activeDocuments = await db.query.documents.findMany({
+    where: and(eq(documents.year, year), eq(documents.isActive, true), eq(documents.orgId, orgId)),
+    orderBy: [desc(documents.documentType)],
+  });
 
-  const transformedDocuments =
-    documents?.map((d) => {
-      const signature = d.document_signatures?.find((s) => s.user_id === user.id);
+  const signedDocsRaw = await db.query.documentSignatures.findMany({
+    where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
+    columns: { documentId: true, signedAt: true, documensoDocumentId: true },
+  });
 
-      return {
-        id: d.id,
-        name: d.name,
-        description: d.description,
-        document_type: d.document_type,
-        deadline: d.deadline,
-        file_path: d.file_path,
-        is_signed: !!signature,
-        signed_at: signature?.signed_at || null,
-        requires_esignature: d.requires_esignature ?? false,
-        documenso_document_id: signature?.documenso_document_id || null,
-      };
-    }) || [];
+  const signaturesMap = new Map(signedDocsRaw.map((s) => [s.documentId, s]));
+
+  const transformedDocuments = activeDocuments.map((d) => {
+    const signature = signaturesMap.get(d.id);
+    return {
+      id: d.id,
+      name: d.name,
+      description: d.description,
+      document_type: d.documentType,
+      deadline: d.deadline,
+      file_path: d.filePath,
+      is_signed: !!signature,
+      signed_at: signature?.signedAt || null,
+      requires_esignature: d.requiresEsignature ?? false,
+      documenso_document_id: signature?.documensoDocumentId || null,
+    };
+  });
 
   const requiredDocuments = transformedDocuments.filter((d) => d.document_type === "required");
   const resourceDocuments = transformedDocuments.filter((d) => d.document_type === "resource");
 
   // Get past year resource documents (read-only, no signatures needed)
-  const { data: pastDocs } = await supabase
-    .from("documents")
-    .select("id, name, description, file_path, year")
-    .eq("document_type", "resource")
-    .eq("is_active", true)
-    .lt("year", year)
-    .order("year", { ascending: false });
+  const pastDocsRaw = await db
+    .select({
+      id: documents.id,
+      name: documents.name,
+      description: documents.description,
+      filePath: documents.filePath,
+      year: documents.year,
+    })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.documentType, "resource"),
+        eq(documents.isActive, true),
+        lt(documents.year, year),
+        eq(documents.orgId, orgId),
+      ),
+    )
+    .orderBy(desc(documents.year));
 
   // Group past docs by year
   const pastYearGroups: {
     year: number;
     documents: { id: string; name: string; description: string | null; file_path: string | null }[];
   }[] = [];
-  for (const doc of pastDocs || []) {
+  for (const doc of pastDocsRaw) {
     let group = pastYearGroups.find((g) => g.year === doc.year);
     if (!group) {
       group = { year: doc.year, documents: [] };
       pastYearGroups.push(group);
     }
-    group.documents.push({ id: doc.id, name: doc.name, description: doc.description, file_path: doc.file_path });
+    group.documents.push({ id: doc.id, name: doc.name, description: doc.description, file_path: doc.filePath });
   }
 
   // Actions passed to DocumentList

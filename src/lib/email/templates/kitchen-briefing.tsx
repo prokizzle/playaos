@@ -1,8 +1,8 @@
 import { Hr, Text } from "@react-email/components";
 
 import { nl2br } from "@/lib/email/nl2br";
-import type { EmailBaseContent, EmailTemplateContent } from "@/lib/sanity/email-content";
-import { interpolateVariables } from "@/lib/sanity/email-content";
+import type { EmailBaseContent, EmailTemplateContent } from "@/lib/cms/email-content";
+import { interpolateVariables } from "@/lib/cms/email-content";
 
 import { BaseTemplate, styles } from "./base-template";
 

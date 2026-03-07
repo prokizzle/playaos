@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { setupContactSync, triggerContactSync } from "@/app/(portal)/admin/email/actions";
-import { requireAuth } from "@/lib/errors/helpers";
-import { getGrantedScopes } from "@/lib/google/scopes";
-import { createServiceClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { adminGoogleTokens } from "@/lib/drizzle/schema/schema";
 
 import { GoogleServicesPanel } from "./google-services-panel";
 import { ResendContactSyncPanel } from "./resend-contact-sync-panel";
@@ -21,17 +22,19 @@ interface PageProps {
 
 export default async function IntegrationsSettingsPage({ searchParams }: PageProps) {
   const { success, error } = await searchParams;
-  const user = await requireAuth();
-  const supabase = createServiceClient();
+  const { userId, orgId, role } = await requireOrgContext();
 
   // Check if user is an admin
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-  if (!profile || !["admin", "super_admin"].includes(profile.role ?? "")) {
+  if (!["admin", "super_admin"].includes(role ?? "")) {
     redirect("/member/dashboard");
   }
 
-  const grantedScopes = await getGrantedScopes(supabase, user.id);
+  // Get granted scopes from google tokens
+  const googleToken = await db.query.adminGoogleTokens.findFirst({
+    where: and(eq(adminGoogleTokens.userId, userId), eq(adminGoogleTokens.orgId, orgId)),
+    columns: { grantedScopes: true },
+  });
+  const grantedScopes = googleToken?.grantedScopes ?? [];
 
   return (
     <div className="space-y-8">

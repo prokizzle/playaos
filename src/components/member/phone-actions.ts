@@ -1,7 +1,11 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { phoneVerifications } from "@/lib/drizzle/schema/schema";
 import { logDebug, logError } from "@/lib/errors/logger";
-import { createClient } from "@/lib/supabase/server";
 
 // Generate a 6-digit OTP
 function generateOTP(): string {
@@ -21,7 +25,7 @@ function normalizePhone(phone: string): string {
 }
 
 export async function requestPhoneVerification(userId: string, phone: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // Normalize phone number
   const normalizedPhone = normalizePhone(phone);
@@ -36,20 +40,30 @@ export async function requestPhoneVerification(userId: string, phone: string) {
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
   // Upsert phone verification record
-  const { error } = await supabase.from("phone_verifications").upsert(
-    {
-      user_id: userId,
-      phone_number: normalizedPhone,
-      otp_code: otp,
-      otp_expires_at: expiresAt.toISOString(),
-      verification_attempts: 0,
-      verified_at: null,
-    },
-    { onConflict: "user_id" },
-  );
-
-  if (error) {
-    logError(error, { action: "requestPhoneVerification" });
+  try {
+    await db
+      .insert(phoneVerifications)
+      .values({
+        userId,
+        phoneNumber: normalizedPhone,
+        otpCode: otp,
+        otpExpiresAt: expiresAt.toISOString(),
+        verificationAttempts: 0,
+        verifiedAt: null,
+        orgId,
+      })
+      .onConflictDoUpdate({
+        target: [phoneVerifications.userId],
+        set: {
+          phoneNumber: normalizedPhone,
+          otpCode: otp,
+          otpExpiresAt: expiresAt.toISOString(),
+          verificationAttempts: 0,
+          verifiedAt: null,
+        },
+      });
+  } catch (err) {
+    logError(err, { action: "requestPhoneVerification" });
     return { error: "Failed to send verification code. Please try again." };
   }
 
@@ -64,56 +78,54 @@ export async function requestPhoneVerification(userId: string, phone: string) {
 }
 
 export async function verifyPhoneOTP(userId: string, otp: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // Get verification record
-  const { data: verification, error: fetchError } = await supabase
-    .from("phone_verifications")
-    .select("*")
-    .eq("user_id", userId)
-    .single();
+  const verification = await db.query.phoneVerifications.findFirst({
+    where: and(eq(phoneVerifications.userId, userId), eq(phoneVerifications.orgId, orgId)),
+  });
 
-  if (fetchError || !verification) {
+  if (!verification) {
     return { error: "Verification not found. Please request a new code." };
   }
 
   // Check if already verified
-  if (verification.verified_at) {
+  if (verification.verifiedAt) {
     return { success: true, alreadyVerified: true };
   }
 
   // Check attempts
-  if ((verification.verification_attempts ?? 0) >= 5) {
+  if ((verification.verificationAttempts ?? 0) >= 5) {
     return { error: "Too many failed attempts. Please request a new code." };
   }
 
   // Check expiration
-  if (!verification.otp_expires_at || new Date(verification.otp_expires_at) < new Date()) {
+  if (!verification.otpExpiresAt || new Date(verification.otpExpiresAt) < new Date()) {
     return { error: "Code expired. Please request a new code." };
   }
 
   // Verify OTP
-  if (verification.otp_code !== otp.trim()) {
+  if (verification.otpCode !== otp.trim()) {
     // Increment attempts
-    await supabase
-      .from("phone_verifications")
-      .update({ verification_attempts: (verification.verification_attempts ?? 0) + 1 })
-      .eq("user_id", userId);
+    await db
+      .update(phoneVerifications)
+      .set({ verificationAttempts: (verification.verificationAttempts ?? 0) + 1 })
+      .where(and(eq(phoneVerifications.userId, userId), eq(phoneVerifications.orgId, orgId)));
 
     return { error: "Invalid verification code. Please try again." };
   }
 
   // Mark as verified
-  const { error: updateError } = await supabase
-    .from("phone_verifications")
-    .update({
-      verified_at: new Date().toISOString(),
-      otp_code: null, // Clear OTP after verification
-    })
-    .eq("user_id", userId);
-
-  if (updateError) {
-    logError(updateError, { action: "verifyPhoneOTP" });
+  try {
+    await db
+      .update(phoneVerifications)
+      .set({
+        verifiedAt: new Date().toISOString(),
+        otpCode: null, // Clear OTP after verification
+      })
+      .where(and(eq(phoneVerifications.userId, userId), eq(phoneVerifications.orgId, orgId)));
+  } catch (err) {
+    logError(err, { action: "verifyPhoneOTP" });
     return { error: "Failed to complete verification. Please try again." };
   }
 

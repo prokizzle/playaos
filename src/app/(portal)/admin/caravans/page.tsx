@@ -1,59 +1,113 @@
+import { and, asc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Car, Users } from "lucide-react";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { caravans, caravanVehicles, profiles, rideshareOffers } from "@/lib/drizzle/schema/schema";
 
 import { CaravanCard } from "./caravan-card";
 import { CreateCaravanDialog } from "./create-caravan-dialog";
 
 export default async function AdminCaravansPage() {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  // Fetch caravans with their vehicles
-  const { data: caravans } = await supabase
-    .from("caravans")
-    .select(`
-      *,
-      created_by_profile:profiles!caravans_created_by_fkey(name),
-      vehicles:caravan_vehicles(
-        id,
-        position,
-        rideshare_offer:rideshare_offers(
-          id,
-          departure_city,
-          departure_state,
-          seats_total,
-          vehicle_description,
-          driver:profiles!rideshare_offers_driver_id_fkey(name)
-        )
-      )
-    `)
-    .eq("year", year)
-    .eq("is_active", true)
-    .order("departure_date");
+  const driverProfiles = alias(profiles, "driver_profiles");
+  const creatorProfiles = alias(profiles, "creator_profiles");
+
+  // Fetch caravans with creator profile
+  const caravansRaw = await db
+    .select({
+      id: caravans.id,
+      name: caravans.name,
+      year: caravans.year,
+      departureDate: caravans.departureDate,
+      departureTime: caravans.departureTime,
+      meetingPoint: caravans.meetingPoint,
+      notes: caravans.notes,
+      isActive: caravans.isActive,
+      orgId: caravans.orgId,
+      createdByName: creatorProfiles.name,
+    })
+    .from(caravans)
+    .leftJoin(creatorProfiles, eq(caravans.createdBy, creatorProfiles.id))
+    .where(and(eq(caravans.orgId, orgId), eq(caravans.year, year), eq(caravans.isActive, true)))
+    .orderBy(asc(caravans.departureDate));
+
+  // Fetch all vehicles for these caravans
+  const caravanIds = caravansRaw.map((c) => c.id);
+  const vehiclesRaw =
+    caravanIds.length > 0
+      ? await db
+          .select({
+            vehicleId: caravanVehicles.id,
+            caravanId: caravanVehicles.caravanId,
+            position: caravanVehicles.position,
+            offerId: rideshareOffers.id,
+            departureCity: rideshareOffers.departureCity,
+            departureState: rideshareOffers.departureState,
+            seatsTotal: rideshareOffers.seatsTotal,
+            vehicleDescription: rideshareOffers.vehicleDescription,
+            driverName: driverProfiles.name,
+          })
+          .from(caravanVehicles)
+          .leftJoin(rideshareOffers, eq(caravanVehicles.rideshareOfferId, rideshareOffers.id))
+          .leftJoin(driverProfiles, eq(rideshareOffers.driverId, driverProfiles.id))
+          .where(eq(caravanVehicles.orgId, orgId))
+      : [];
+
+  const caravansData = caravansRaw.map((c) => ({
+    ...c,
+    createdByProfile: c.createdByName ? { name: c.createdByName } : null,
+    caravanVehicles: vehiclesRaw
+      .filter((v) => v.caravanId === c.id)
+      .map((v) => ({
+        id: v.vehicleId,
+        position: v.position,
+        rideshareOffer: v.offerId
+          ? {
+              id: v.offerId,
+              departureCity: v.departureCity ?? "",
+              departureState: v.departureState,
+              seatsTotal: v.seatsTotal ?? 0,
+              vehicleDescription: v.vehicleDescription,
+              driver: v.driverName ? { name: v.driverName } : null,
+            }
+          : null,
+      })),
+  }));
 
   // Fetch available ride offers not in any caravan
-  const { data: availableOffers } = await supabase
-    .from("rideshare_offers")
-    .select(`
-      id,
-      departure_city,
-      departure_state,
-      departure_date,
-      departure_time,
-      seats_total,
-      vehicle_description,
-      driver:profiles!rideshare_offers_driver_id_fkey(name)
-    `)
-    .eq("year", year)
-    .eq("is_active", true)
-    .order("departure_date");
+  const availableOffersRaw = await db
+    .select({
+      id: rideshareOffers.id,
+      departureCity: rideshareOffers.departureCity,
+      departureState: rideshareOffers.departureState,
+      departureDate: rideshareOffers.departureDate,
+      departureTime: rideshareOffers.departureTime,
+      seatsTotal: rideshareOffers.seatsTotal,
+      vehicleDescription: rideshareOffers.vehicleDescription,
+      driverName: driverProfiles.name,
+    })
+    .from(rideshareOffers)
+    .leftJoin(driverProfiles, eq(rideshareOffers.driverId, driverProfiles.id))
+    .where(and(eq(rideshareOffers.orgId, orgId), eq(rideshareOffers.year, year), eq(rideshareOffers.isActive, true)))
+    .orderBy(asc(rideshareOffers.departureDate));
+
+  const availableOffers = availableOffersRaw.map((o) => ({
+    ...o,
+    driver: o.driverName ? { name: o.driverName } : null,
+  }));
 
   // Get IDs of offers already in caravans
-  const { data: assignedVehicles } = await supabase.from("caravan_vehicles").select("rideshare_offer_id");
+  const assignedVehiclesData = await db
+    .select({ rideshareOfferId: caravanVehicles.rideshareOfferId })
+    .from(caravanVehicles)
+    .where(eq(caravanVehicles.orgId, orgId));
 
-  const assignedOfferIds = new Set(assignedVehicles?.map((v) => v.rideshare_offer_id) ?? []);
-  const unassignedOffers = availableOffers?.filter((o) => !assignedOfferIds.has(o.id)) ?? [];
+  const assignedOfferIds = new Set(assignedVehiclesData.map((v) => v.rideshareOfferId));
+  const unassignedOffers = availableOffers.filter((o) => !assignedOfferIds.has(o.id));
 
   return (
     <div className="space-y-6">
@@ -73,7 +127,7 @@ export default async function AdminCaravansPage() {
               <Car className="h-5 w-5" />
               <h3 className="font-semibold">Active Caravans</h3>
             </div>
-            <p className="font-bold text-3xl">{caravans?.length ?? 0}</p>
+            <p className="font-bold text-3xl">{caravansData.length}</p>
           </div>
         </div>
 
@@ -84,7 +138,7 @@ export default async function AdminCaravansPage() {
               <h3 className="font-semibold">Vehicles in Caravans</h3>
             </div>
             <p className="font-bold text-3xl">
-              {caravans?.reduce((sum, c) => sum + (c.vehicles?.length ?? 0), 0) ?? 0}
+              {caravansData.reduce((sum, c) => sum + (c.caravanVehicles?.length ?? 0), 0)}
             </p>
           </div>
         </div>
@@ -103,9 +157,9 @@ export default async function AdminCaravansPage() {
       {/* Caravans List */}
       <div>
         <h2 className="mb-4 font-semibold text-lg">Active Caravans</h2>
-        {caravans && caravans.length > 0 ? (
+        {caravansData.length > 0 ? (
           <div className="grid gap-4 md:grid-cols-2">
-            {caravans.map((caravan) => (
+            {caravansData.map((caravan) => (
               <CaravanCard key={caravan.id} caravan={caravan} unassignedOffers={unassignedOffers} />
             ))}
           </div>
@@ -140,18 +194,18 @@ export default async function AdminCaravansPage() {
                       <tr key={offer.id}>
                         <td>{offer.driver?.name ?? "Unknown"}</td>
                         <td>
-                          {offer.departure_city}
-                          {offer.departure_state && `, ${offer.departure_state}`}
+                          {offer.departureCity}
+                          {offer.departureState && `, ${offer.departureState}`}
                         </td>
                         <td>
-                          {new Date(offer.departure_date).toLocaleDateString("en-US", {
+                          {new Date(offer.departureDate).toLocaleDateString("en-US", {
                             weekday: "short",
                             month: "short",
                             day: "numeric",
                           })}
                         </td>
-                        <td className="max-w-[150px] truncate">{offer.vehicle_description ?? "—"}</td>
-                        <td>{offer.seats_total}</td>
+                        <td className="max-w-[150px] truncate">{offer.vehicleDescription ?? "—"}</td>
+                        <td>{offer.seatsTotal}</td>
                       </tr>
                     ))}
                   </tbody>

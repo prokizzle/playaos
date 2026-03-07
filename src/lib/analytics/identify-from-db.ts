@@ -1,5 +1,17 @@
+import { and, asc, eq } from "drizzle-orm";
+
+import { db } from "@/lib/drizzle";
+import {
+  documentSignatures,
+  documents,
+  memberCampYears,
+  memberDuesStatus,
+  profiles,
+  shelters,
+  summerCampEvents,
+  summerCampRsvps,
+} from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 import { identify } from "./server";
 
@@ -19,16 +31,27 @@ export function identifyFromDb(userId: string) {
  * Awaitable version — used by bulk sync (syncAllContacts).
  */
 export async function identifyFromDbAsync(userId: string): Promise<void> {
-  const supabase = await createServiceClient();
   const currentYear = new Date().getFullYear();
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select(
-      "email, first_name, last_name, name, status, role, home_city, playa_name, phone, created_at, year_joined, email_marketing_opt_in, selected_dues_tier, referral_code",
-    )
-    .eq("id", userId)
-    .single();
+  const profile = await db.query.profiles.findFirst({
+    where: eq(profiles.id, userId),
+    columns: {
+      email: true,
+      firstName: true,
+      lastName: true,
+      name: true,
+      status: true,
+      role: true,
+      homeCity: true,
+      playaName: true,
+      phone: true,
+      createdAt: true,
+      yearJoined: true,
+      emailMarketingOptIn: true,
+      selectedDuesTier: true,
+      referralCode: true,
+    },
+  });
 
   if (!profile) {
     logError(new Error(`identifyFromDb: profile not found for ${userId}`), {
@@ -38,105 +61,88 @@ export async function identifyFromDbAsync(userId: string): Promise<void> {
   }
 
   // Run independent queries in parallel for lower latency
-  const [campYearResult, yearsResult, duesResult, shelterResult, rsvpResult, requiredDocsResult, signedDocsResult] =
-    await Promise.all([
-      supabase
-        .from("member_camp_years")
-	        .select("ticket_status, is_build_week, attendance_response")
-        .eq("user_id", userId)
-        .eq("year", currentYear)
-        .maybeSingle(),
-      supabase.from("member_camp_years").select("year").eq("user_id", userId).order("year"),
-      supabase
-        .from("member_dues_status")
-        .select("has_paid_base_dues, has_paid_rv_dues, owns_rv_shelter")
-        .eq("user_id", userId)
-        .single(),
-      supabase
-        .from("shelters")
-        .select("shelter_type")
-        .eq("owner_user_id", userId)
-        .eq("year", currentYear)
-        .limit(1)
-        .single(),
-      // Supabase PostgREST supports dot-notation for joined table filters,
-      // but the TS client types don't model it — `as never` is required.
-      supabase
-        .from("summer_camp_rsvps")
-        .select("id, event:summer_camp_events!inner(year)")
-        .eq("user_id", userId)
-        .eq("status", "confirmed")
-        .eq("event.year" as never, currentYear)
-        .limit(1)
-        .maybeSingle(),
-      supabase
-        .from("documents")
-        .select("id")
-        .eq("requires_esignature", true)
-        .eq("is_active", true)
-        .eq("year", currentYear),
-      supabase.from("document_signatures").select("document_id").eq("user_id", userId),
-    ]);
+  const [campYear, yearsRows, duesRows, shelterRows, rsvpRows, requiredDocsRows, signedDocsRows] = await Promise.all([
+    db.query.memberCampYears.findFirst({
+      where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, currentYear)),
+      columns: { ticketStatus: true, isBuildWeek: true, attendanceResponse: true },
+    }),
+    db
+      .select({ year: memberCampYears.year })
+      .from(memberCampYears)
+      .where(eq(memberCampYears.userId, userId))
+      .orderBy(asc(memberCampYears.year)),
+    db
+      .select({
+        hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues,
+        hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
+        ownsRvShelter: memberDuesStatus.ownsRvShelter,
+      })
+      .from(memberDuesStatus)
+      .where(eq(memberDuesStatus.userId, userId))
+      .limit(1),
+    db
+      .select({ shelterType: shelters.shelterType })
+      .from(shelters)
+      .where(and(eq(shelters.ownerUserId, userId), eq(shelters.year, currentYear)))
+      .limit(1),
+    db
+      .select({ id: summerCampRsvps.id })
+      .from(summerCampRsvps)
+      .innerJoin(summerCampEvents, eq(summerCampRsvps.eventId, summerCampEvents.id))
+      .where(
+        and(
+          eq(summerCampRsvps.userId, userId),
+          eq(summerCampRsvps.status, "confirmed"),
+          eq(summerCampEvents.year, currentYear),
+        ),
+      )
+      .limit(1),
+    db
+      .select({ id: documents.id })
+      .from(documents)
+      .where(
+        and(eq(documents.requiresEsignature, true), eq(documents.isActive, true), eq(documents.year, currentYear)),
+      ),
+    db
+      .select({ documentId: documentSignatures.documentId })
+      .from(documentSignatures)
+      .where(eq(documentSignatures.userId, userId)),
+  ]);
 
-  // Log query errors — don't bail, since partial data is better than no sync
-  // PGRST116 = "no rows found" which is expected for optional relations
-  if (campYearResult.error && campYearResult.error.code !== "PGRST116") {
-    logError(campYearResult.error, { action: "identifyFromDb.campYear", extra: { userId } });
-  }
-  if (yearsResult.error) {
-    logError(yearsResult.error, { action: "identifyFromDb.yearsAttended", extra: { userId } });
-  }
-  if (duesResult.error && duesResult.error.code !== "PGRST116") {
-    logError(duesResult.error, { action: "identifyFromDb.duesStatus", extra: { userId } });
-  }
-  if (shelterResult.error && shelterResult.error.code !== "PGRST116") {
-    logError(shelterResult.error, { action: "identifyFromDb.shelter", extra: { userId } });
-  }
-  if (rsvpResult.error) {
-    logError(rsvpResult.error, { action: "identifyFromDb.summerCampRsvp", extra: { userId } });
-  }
-  if (requiredDocsResult.error) {
-    logError(requiredDocsResult.error, { action: "identifyFromDb.requiredDocs", extra: { userId } });
-  }
-  if (signedDocsResult.error) {
-    logError(signedDocsResult.error, { action: "identifyFromDb.signedDocs", extra: { userId } });
-  }
+  const yearsAttended = yearsRows.map((r) => r.year);
+  const duesStatus = duesRows[0] ?? null;
+  const shelter = shelterRows[0] ?? null;
+  const summerCampRsvp = rsvpRows[0] ?? null;
+  const requiredDocs = requiredDocsRows;
+  const signedDocs = signedDocsRows;
 
-  const campYear = campYearResult.data;
-  const yearsAttended = yearsResult.data?.map((r: { year: number }) => r.year) ?? [];
-  const duesStatus = duesResult.data;
-  const shelter = shelterResult.data;
-  const summerCampRsvp = rsvpResult.data;
-  const requiredDocs = requiredDocsResult.data;
-  const signedDocs = signedDocsResult.data;
+  const signedIds = new Set(signedDocs.map((s) => s.documentId));
+  const hasUnsigned = requiredDocs.some((d) => !signedIds.has(d.id));
 
-  const signedIds = new Set(signedDocs?.map((s) => s.document_id) ?? []);
-  const hasUnsigned = (requiredDocs ?? []).some((d) => !signedIds.has(d.id));
-
-	  const traits: Record<string, unknown> = {
+  const traits: Record<string, unknown> = {
     email: profile.email,
-    firstName: profile.first_name ?? "",
-    lastName: profile.last_name ?? "",
+    firstName: profile.firstName ?? "",
+    lastName: profile.lastName ?? "",
     name: profile.name,
     role: profile.role ?? "member",
-	    status: profile.status ?? "unknown",
-	    isAttendingThisYear: campYear?.attendance_response === "attending",
-    homeCity: profile.home_city,
-    playaName: profile.playa_name,
+    status: profile.status ?? "unknown",
+    isAttendingThisYear: campYear?.attendanceResponse === "attending",
+    homeCity: profile.homeCity,
+    playaName: profile.playaName,
     phone: profile.phone,
-    createdAt: profile.created_at,
-    yearJoined: profile.year_joined,
+    createdAt: profile.createdAt,
+    yearJoined: profile.yearJoined,
     yearsAttended,
-    emailMarketingOptIn: profile.email_marketing_opt_in,
-    ticketStatus: campYear?.ticket_status ?? null,
-    selectedDuesTier: profile.selected_dues_tier,
-    referralCode: profile.referral_code,
-    hasPaidBaseDues: duesStatus?.has_paid_base_dues === true,
-    hasPaidRvDues: duesStatus?.has_paid_rv_dues === true,
-    ownsRvShelter: duesStatus?.owns_rv_shelter === true,
-    shelterType: shelter?.shelter_type ?? "none",
+    emailMarketingOptIn: profile.emailMarketingOptIn,
+    ticketStatus: campYear?.ticketStatus ?? null,
+    selectedDuesTier: profile.selectedDuesTier,
+    referralCode: profile.referralCode,
+    hasPaidBaseDues: duesStatus?.hasPaidBaseDues === true,
+    hasPaidRvDues: duesStatus?.hasPaidRvDues === true,
+    ownsRvShelter: duesStatus?.ownsRvShelter === true,
+    shelterType: shelter?.shelterType ?? "none",
     hasLoggedIn: true,
-    isBuildWeek: campYear?.is_build_week ?? false,
+    isBuildWeek: campYear?.isBuildWeek ?? false,
     attendingSummerCamp: summerCampRsvp != null,
     hasUnsignedDocuments: hasUnsigned,
   };

@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 
-import type { PayDuesBlok } from "@/lib/sanity/pay-dues";
+import type { PayDuesBlok } from "@/lib/cms/pay-dues";
 
 import type { PayDuesBlocksAppData } from "./blocks/pay-dues-blocks-data";
 import { PAID_BLOCKS, PayDuesSections } from "./blocks/pay-dues-sections";

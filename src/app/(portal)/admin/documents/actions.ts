@@ -1,8 +1,13 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { createDocumensoTemplate, deleteDocumensoTemplate } from "@/lib/documenso/actions";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { documentReminders, documentSignatures, documents } from "@/lib/drizzle/schema/schema";
+import { deleteFile, getPresignedDownloadUrl } from "@/lib/storage/client";
 
 interface CreateDocumentData {
   name: string;
@@ -14,21 +19,24 @@ interface CreateDocumentData {
 }
 
 export async function createDocument(data: CreateDocumentData) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   let documensoTemplateId: string | null = null;
 
   // Auto-create Documenso template when e-signature is required and a PDF is uploaded
   if (data.requires_esignature && data.file_path) {
-    const { data: fileData, error: downloadError } = await supabase.storage.from("documents").download(data.file_path);
-
-    if (downloadError || !fileData) {
-      return { error: "Failed to download file for e-signature template creation" };
-    }
+    const bucket = process.env.R2_BUCKET_DOCUMENTS ?? "";
 
     try {
-      const fileBuffer = await fileData.arrayBuffer();
+      const downloadUrl = await getPresignedDownloadUrl(bucket, data.file_path);
+      const downloadRes = await fetch(downloadUrl);
+
+      if (!downloadRes.ok) {
+        return { error: "Failed to download file for e-signature template creation" };
+      }
+
+      const fileBuffer = await downloadRes.arrayBuffer();
       const fileName = data.file_path.split("/").pop() || "document.pdf";
       const result = await createDocumensoTemplate(data.name, fileBuffer, fileName);
       documensoTemplateId = String(result.templateId);
@@ -39,18 +47,21 @@ export async function createDocument(data: CreateDocumentData) {
     }
   }
 
-  const { error } = await supabase.from("documents").insert({
-    name: data.name,
-    description: data.description || null,
-    document_type: data.document_type,
-    deadline: data.deadline || null,
-    file_path: data.file_path || null,
-    requires_esignature: data.requires_esignature || false,
-    documenso_template_id: documensoTemplateId,
-    year,
-  });
-
-  if (error) return { error: error.message };
+  try {
+    await db.insert(documents).values({
+      name: data.name,
+      description: data.description || null,
+      documentType: data.document_type,
+      deadline: data.deadline || null,
+      filePath: data.file_path || null,
+      requiresEsignature: data.requires_esignature || false,
+      documensoTemplateId,
+      year,
+      orgId,
+    });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to create document" };
+  }
 
   invalidate.adminDocuments();
   return {
@@ -60,31 +71,42 @@ export async function createDocument(data: CreateDocumentData) {
 }
 
 export async function toggleDocumentActive(id: string, isActive: boolean) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("documents").update({ is_active: isActive }).eq("id", id);
-
-  if (error) return { error: error.message };
+  try {
+    await db
+      .update(documents)
+      .set({ isActive })
+      .where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to toggle document" };
+  }
 
   invalidate.adminDocuments();
   return { success: true };
 }
 
 export async function getDocumentDownloadUrl(filePath: string) {
-  const supabase = createServiceClient();
+  const bucket = process.env.R2_BUCKET_DOCUMENTS ?? "";
 
-  const { data, error } = await supabase.storage.from("documents").createSignedUrl(filePath, 300); // 5 minute expiry for inline viewer
-
-  if (error) return { error: error.message };
-  return { url: data.signedUrl };
+  try {
+    const url = await getPresignedDownloadUrl(bucket, filePath);
+    return { url };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Failed to generate download URL" };
+  }
 }
 
 export async function deleteSignature(signatureId: string) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("document_signatures").delete().eq("id", signatureId);
-
-  if (error) return { error: error.message };
+  try {
+    await db
+      .delete(documentSignatures)
+      .where(and(eq(documentSignatures.id, signatureId), eq(documentSignatures.orgId, orgId)));
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to delete signature" };
+  }
 
   invalidate.adminDocuments();
   invalidate.memberDocuments();
@@ -92,63 +114,73 @@ export async function deleteSignature(signatureId: string) {
 }
 
 export async function deleteDocument(id: string) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   // Get file path and Documenso template ID
-  const { data: doc } = await supabase
-    .from("documents")
-    .select("file_path, documenso_template_id")
-    .eq("id", id)
-    .single();
+  const doc = await db.query.documents.findFirst({
+    where: and(eq(documents.id, id), eq(documents.orgId, orgId)),
+    columns: { filePath: true, documensoTemplateId: true },
+  });
 
-  // Delete from storage if exists
-  if (doc?.file_path) {
-    await supabase.storage.from("documents").remove([doc.file_path]);
+  // Delete from R2 storage if exists
+  if (doc?.filePath) {
+    const bucket = process.env.R2_BUCKET_DOCUMENTS ?? "";
+    await deleteFile(bucket, doc.filePath);
   }
 
   // Delete linked Documenso template if exists
-  if (doc?.documenso_template_id) {
+  if (doc?.documensoTemplateId) {
     try {
-      await deleteDocumensoTemplate(doc.documenso_template_id);
+      await deleteDocumensoTemplate(doc.documensoTemplateId);
     } catch {
       // Non-blocking — template may already be deleted in Documenso
     }
   }
 
   // Delete signatures
-  await supabase.from("document_signatures").delete().eq("document_id", id);
+  await db
+    .delete(documentSignatures)
+    .where(and(eq(documentSignatures.documentId, id), eq(documentSignatures.orgId, orgId)));
 
   // Delete reminders
-  await supabase.from("document_reminders").delete().eq("document_id", id);
+  await db
+    .delete(documentReminders)
+    .where(and(eq(documentReminders.documentId, id), eq(documentReminders.orgId, orgId)));
 
   // Delete document
-  const { error } = await supabase.from("documents").delete().eq("id", id);
-
-  if (error) return { error: error.message };
+  try {
+    await db.delete(documents).where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to delete document" };
+  }
 
   invalidate.adminDocuments();
   return { success: true };
 }
 
 export async function updateDocument(id: string, data: { name: string; description: string | null }) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase
-    .from("documents")
-    .update({ name: data.name, description: data.description })
-    .eq("id", id);
-
-  if (error) return { error: error.message };
+  try {
+    await db
+      .update(documents)
+      .set({ name: data.name, description: data.description })
+      .where(and(eq(documents.id, id), eq(documents.orgId, orgId)));
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to update document" };
+  }
 
   invalidate.adminDocuments();
   return { success: true };
 }
 
 export async function getDocumentById(id: string) {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  const { data, error } = await supabase.from("documents").select("*").eq("id", id).single();
+  const doc = await db.query.documents.findFirst({
+    where: and(eq(documents.id, id), eq(documents.orgId, orgId)),
+  });
 
-  if (error) return { error: error.message };
-  return { document: data };
+  if (!doc) return { error: "Document not found" };
+  return { document: doc };
 }

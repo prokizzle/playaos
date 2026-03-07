@@ -1,15 +1,17 @@
 "use server";
 
 import { render } from "@react-email/components";
+import { eq } from "drizzle-orm";
 
 import { requires } from "@/lib/contracts";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { EMAIL_PREVIEW_TEMPLATES } from "@/lib/email/preview-config";
 import type { EmailPreviewId } from "@/lib/email/preview-metadata";
 import { setupResendContactSync, syncAllContacts } from "@/lib/email/resend-contacts";
 import { syncTemplatesToResend } from "@/lib/email/sync-templates";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
-import { createServiceClient } from "@/lib/supabase/server";
 
 /**
  * Admin bulk sync all contacts to Resend. Requires super_admin.
@@ -19,8 +21,10 @@ export async function triggerContactSync() {
     async () => {
       const user = await requireAuth();
 
-      const supabase = createServiceClient();
-      const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+      const profile = await db.query.profiles.findFirst({
+        where: eq(profiles.id, user.id),
+        columns: { role: true },
+      });
       requires(profile?.role === "super_admin", "Super admin access required");
 
       return await syncAllContacts();
@@ -37,8 +41,10 @@ export async function setupContactSync() {
     async () => {
       const user = await requireAuth();
 
-      const supabase = createServiceClient();
-      const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+      const profile = await db.query.profiles.findFirst({
+        where: eq(profiles.id, user.id),
+        columns: { role: true },
+      });
       requires(profile?.role === "super_admin", "Super admin access required");
 
       return await setupResendContactSync();
@@ -61,8 +67,8 @@ export interface CmsPreviewResult {
   html: string;
   cmsAvailable: boolean;
   storyId: number | null;
-  templateContent: import("@/lib/sanity/email-content").EmailTemplateContent | null;
-  baseContent: import("@/lib/sanity/email-content").EmailBaseContent;
+  templateContent: import("@/lib/cms/email-content").EmailTemplateContent | null;
+  baseContent: import("@/lib/cms/email-content").EmailBaseContent;
 }
 
 /**
@@ -74,7 +80,7 @@ export async function getEmailCmsPreview(templateId: EmailPreviewId): Promise<Cm
   const template = EMAIL_PREVIEW_TEMPLATES.find((t) => t.id === templateId);
   if (!template) return null;
 
-  const { fetchEmailBaseContent, fetchEmailTemplateDraft } = await import("@/lib/sanity/email-content");
+  const { fetchEmailBaseContent, fetchEmailTemplateDraft } = await import("@/lib/cms/email-content");
 
   const [baseContent, templateDraft] = await Promise.all([
     fetchEmailBaseContent("draft"),
@@ -100,8 +106,10 @@ export async function syncEmailTemplates() {
     async () => {
       const user = await requireAuth();
 
-      const supabase = createServiceClient();
-      const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+      const profile = await db.query.profiles.findFirst({
+        where: eq(profiles.id, user.id),
+        columns: { role: true },
+      });
       requires(profile?.role === "super_admin", "Super admin access required");
 
       return await syncTemplatesToResend();

@@ -1,16 +1,20 @@
-import { createClient } from "@/lib/supabase/server";
+import { and, asc, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { importantDates } from "@/lib/drizzle/schema/schema";
 
 import { createImportantDate, deleteImportantDate } from "./actions";
 
 export default async function AdminDatesPage() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const { data: dates } = await supabase
-    .from("important_dates")
-    .select("*")
-    .eq("year", year)
-    .order("date", { ascending: true });
+  const dates = await db
+    .select()
+    .from(importantDates)
+    .where(and(eq(importantDates.year, year), eq(importantDates.orgId, orgId)))
+    .orderBy(asc(importantDates.date));
 
   const categoryColors: Record<string, string> = {
     dues: "badge-primary",
@@ -88,7 +92,7 @@ export default async function AdminDatesPage() {
             </tr>
           </thead>
           <tbody>
-            {dates?.map((d) => (
+            {dates.map((d) => (
               <tr key={d.id}>
                 <td>
                   {new Date(d.date).toLocaleDateString("en-US", {
@@ -108,7 +112,7 @@ export default async function AdminDatesPage() {
                     {d.category ?? "event"}
                   </span>
                 </td>
-                <td className="text-base-content/60 text-sm">{d.notify_days_before?.join(", ") || "-"} days</td>
+                <td className="text-base-content/60 text-sm">{d.notifyDaysBefore?.join(", ") || "-"} days</td>
                 <td>
                   <form action={deleteImportantDate.bind(null, d.id)}>
                     <button type="submit" className="btn btn-error btn-sm">

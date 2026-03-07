@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockServiceFrom = vi.fn();
-const mockUserFrom = vi.fn();
+const mockQueryCheckinLogFindFirst = vi.fn();
+const mockUpdate = vi.fn();
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -25,8 +25,13 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom }),
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      checkinLog: { findFirst: (...args: unknown[]) => mockQueryCheckinLogFindFirst(...args) },
+    },
+    update: (...args: unknown[]) => mockUpdate(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -44,19 +49,16 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
 }
 
 function mockAdminAuth() {
-  mockUserFrom.mockReturnValue({
-    select: () => ({
-      eq: () => ({
-        single: () => ({ data: { role: "admin" }, error: null }),
-      }),
-    }),
-  });
-
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "admin-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockUserFrom } as any,
+    user: {
+      id: "admin-1",
+      role: "admin",
+      orgId: "org-1",
+      email: "admin@example.com",
+      name: "Admin User",
+      clerkUserId: "clerk-admin-1",
+    } as any,
     error: null,
   });
 }
@@ -75,13 +77,7 @@ describe("POST /api/admin/checkin/checkout", () => {
 
   it("returns 404 if check-in not found", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: null, error: null }),
-        }),
-      }),
-    });
+    mockQueryCheckinLogFindFirst.mockResolvedValue(null);
 
     const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(404);
@@ -89,16 +85,7 @@ describe("POST /api/admin/checkin/checkout", () => {
 
   it("returns 409 if already checked out", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({
-            data: { id: "checkin-1", checked_out_at: "2026-02-08T18:00:00Z" },
-            error: null,
-          }),
-        }),
-      }),
-    });
+    mockQueryCheckinLogFindFirst.mockResolvedValue({ id: "checkin-1", checkedOutAt: "2026-02-08T18:00:00Z" });
 
     const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(409);
@@ -106,29 +93,11 @@ describe("POST /api/admin/checkin/checkout", () => {
 
   it("checks out member successfully", async () => {
     mockAdminAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        // Verify check-in exists
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({
-                data: { id: "checkin-1", checked_out_at: null },
-                error: null,
-              }),
-            }),
-          }),
-        };
-      }
-      // Update
-      return {
-        update: () => ({
-          eq: () => ({ error: null }),
-        }),
-      };
-    });
+    mockQueryCheckinLogFindFirst.mockResolvedValue({ id: "checkin-1", checkedOutAt: null });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const setMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockUpdate.mockReturnValue({ set: setMock });
 
     const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(200);

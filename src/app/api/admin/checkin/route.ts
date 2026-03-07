@@ -1,10 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { checkinLog, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const CHECKIN_TYPES = ["placement", "donation", "lnt", "general"] as const;
 
@@ -23,68 +25,77 @@ const checkInSchema = z.object({
  *   limit   - max results for history (default 50)
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
     // Verify admin role
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
     const { searchParams } = new URL(request.url);
     const showHistory = searchParams.get("history") === "true";
     const limit = Math.min(Number.parseInt(searchParams.get("limit") || "50", 10), 200);
 
     if (showHistory) {
-      const { data, error: queryError } = await serviceClient
-        .from("checkin_log")
-        .select("id, user_id, type, checked_in_at, checked_out_at, notes, profile:profiles!user_id(id, name, email)")
-        .order("checked_in_at", { ascending: false })
+      const data = await db
+        .select({
+          id: checkinLog.id,
+          userId: checkinLog.userId,
+          type: checkinLog.type,
+          checkedInAt: checkinLog.checkedInAt,
+          checkedOutAt: checkinLog.checkedOutAt,
+          notes: checkinLog.notes,
+          profileName: profiles.name,
+          profileEmail: profiles.email,
+        })
+        .from(checkinLog)
+        .leftJoin(profiles, eq(checkinLog.userId, profiles.id))
+        .where(eq(checkinLog.orgId, orgId))
+        .orderBy(desc(checkinLog.checkedInAt))
         .limit(limit);
 
-      if (queryError) throw queryError;
-
-      const history = (data || []).map((row) => {
-        const p = row.profile as { id: string; name: string | null; email: string } | null;
-        return {
-          id: row.id,
-          userId: row.user_id,
-          name: p?.name ?? "Unknown",
-          email: p?.email ?? "",
-          type: row.type,
-          checkedInAt: row.checked_in_at,
-          checkedOutAt: row.checked_out_at,
-          notes: row.notes,
-        };
-      });
+      const history = data.map((row) => ({
+        id: row.id,
+        userId: row.userId,
+        name: row.profileName ?? "Unknown",
+        email: row.profileEmail ?? "",
+        type: row.type,
+        checkedInAt: row.checkedInAt,
+        checkedOutAt: row.checkedOutAt,
+        notes: row.notes,
+      }));
 
       return apiSuccess({ history });
     }
 
     // Active presence
-    const { data, error: queryError } = await serviceClient
-      .from("checkin_log")
-      .select("id, user_id, type, checked_in_at, notes, profile:profiles!user_id(id, name, email)")
-      .is("checked_out_at", null)
-      .order("checked_in_at", { ascending: false });
+    const data = await db
+      .select({
+        id: checkinLog.id,
+        userId: checkinLog.userId,
+        type: checkinLog.type,
+        checkedInAt: checkinLog.checkedInAt,
+        notes: checkinLog.notes,
+        profileName: profiles.name,
+        profileEmail: profiles.email,
+      })
+      .from(checkinLog)
+      .leftJoin(profiles, eq(checkinLog.userId, profiles.id))
+      .where(and(eq(checkinLog.orgId, orgId), isNull(checkinLog.checkedOutAt)))
+      .orderBy(desc(checkinLog.checkedInAt));
 
-    if (queryError) throw queryError;
-
-    const presence = (data || []).map((row) => {
-      const p = row.profile as { id: string; name: string | null; email: string } | null;
-      return {
-        checkinId: row.id,
-        userId: row.user_id,
-        name: p?.name ?? "Unknown",
-        email: p?.email ?? "",
-        type: row.type,
-        checkedInAt: row.checked_in_at,
-        notes: row.notes,
-      };
-    });
+    const presence = data.map((row) => ({
+      checkinId: row.id,
+      userId: row.userId,
+      name: row.profileName ?? "Unknown",
+      email: row.profileEmail ?? "",
+      type: row.type,
+      checkedInAt: row.checkedInAt,
+      notes: row.notes,
+    }));
 
     return apiSuccess({ presence });
   } catch (err) {
@@ -98,13 +109,12 @@ export async function GET(request: NextRequest) {
  * Checks in a member. Records the admin who performed the check-in.
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
     // Verify admin role
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
@@ -113,34 +123,30 @@ export async function POST(request: NextRequest) {
     if (!validated.success) return apiError(validated.error.errors[0].message, 400);
 
     const { userId, type, notes } = validated.data;
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
 
     // Check if member is already checked in (has an open check-in without checkout)
-    const { data: existing } = await serviceClient
-      .from("checkin_log")
-      .select("id")
-      .eq("user_id", userId)
-      .is("checked_out_at", null)
-      .limit(1);
+    const existing = await db.query.checkinLog.findFirst({
+      columns: { id: true },
+      where: and(eq(checkinLog.userId, userId), eq(checkinLog.orgId, orgId), isNull(checkinLog.checkedOutAt)),
+    });
 
-    if (existing && existing.length > 0) {
+    if (existing) {
       return apiError("Member is already checked in", 409);
     }
 
     // Insert check-in record
-    const { data: checkin, error: insertError } = await serviceClient
-      .from("checkin_log")
-      .insert({
-        user_id: userId,
+    const [checkin] = await db
+      .insert(checkinLog)
+      .values({
+        userId,
         type: type || "general",
         notes: notes || null,
+        orgId,
       })
-      .select("id, checked_in_at")
-      .single();
+      .returning({ id: checkinLog.id, checkedInAt: checkinLog.checkedInAt });
 
-    if (insertError || !checkin) throw insertError || new Error("Failed to create check-in");
-
-    return apiSuccess({ checkinId: checkin.id, checkedInAt: checkin.checked_in_at }, 201);
+    return apiSuccess({ checkinId: checkin.id, checkedInAt: checkin.checkedInAt }, 201);
   } catch (err) {
     logError(err, { action: "admin/checkin" });
     const message = err instanceof Error ? err.message : "Failed to check in member";

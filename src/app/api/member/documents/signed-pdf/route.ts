@@ -1,9 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
+
 import { apiError, getAuthenticatedUser } from "@/lib/api/auth";
 import { getDocumensoClient } from "@/lib/documenso/client";
+import { db } from "@/lib/drizzle";
+import { documentSignatures } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 /**
  * GET /api/member/documents/signed-pdf?docId=123
@@ -24,13 +27,14 @@ export async function GET(request: NextRequest) {
 
   try {
     // Verify this member has a signature record linked to this Documenso document
-    const serviceClient = createServiceClient();
-    const { data: signature } = await serviceClient
-      .from("document_signatures")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("documenso_document_id", docId)
-      .single();
+    const signature = await db.query.documentSignatures.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(documentSignatures.userId, user.id),
+        eq(documentSignatures.documensoDocumentId, docId),
+        eq(documentSignatures.orgId, user.orgId),
+      ),
+    });
 
     if (!signature) {
       return apiError("You have not signed this document", 403);

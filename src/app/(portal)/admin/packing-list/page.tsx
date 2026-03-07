@@ -1,4 +1,8 @@
-import { createServiceClient } from "@/lib/supabase/server";
+import { and, asc, eq, ne } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { memberPackingItems, packingListCategories, packingListItems } from "@/lib/drizzle/schema/schema";
 
 import { PackingListAdmin } from "./packing-list-admin";
 
@@ -18,36 +22,51 @@ interface Item {
 }
 
 export default async function AdminPackingListPage() {
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   // Get all categories
-  const { data: categoriesData } = await supabase
-    .from("packing_list_categories")
-    .select("id, name, sort_order")
-    .order("sort_order");
-  const categories: Category[] = (categoriesData ?? []).map((c) => ({
+  const categoriesData = await db
+    .select({
+      id: packingListCategories.id,
+      name: packingListCategories.name,
+      sort_order: packingListCategories.sortOrder,
+    })
+    .from(packingListCategories)
+    .where(eq(packingListCategories.orgId, orgId))
+    .orderBy(asc(packingListCategories.sortOrder));
+
+  const categories: Category[] = categoriesData.map((c) => ({
     ...c,
     sort_order: c.sort_order ?? 0,
   }));
 
   // Get all items with category info
-  const { data: itemsData } = await supabase
-    .from("packing_list_items")
-    .select("id, category_id, name, priority, notes, sort_order")
-    .order("sort_order");
-  const items: Item[] = (itemsData ?? []).map((i) => ({
+  const itemsData = await db
+    .select({
+      id: packingListItems.id,
+      category_id: packingListItems.categoryId,
+      name: packingListItems.name,
+      priority: packingListItems.priority,
+      notes: packingListItems.notes,
+      sort_order: packingListItems.sortOrder,
+    })
+    .from(packingListItems)
+    .where(eq(packingListItems.orgId, orgId))
+    .orderBy(asc(packingListItems.sortOrder));
+
+  const items: Item[] = itemsData.map((i) => ({
     ...i,
     sort_order: i.sort_order ?? 0,
   }));
 
   // Count usage per item
-  const { data: usageCountsData } = await supabase
-    .from("member_packing_items")
-    .select("item_id")
-    .neq("status", "review");
+  const usageCountsData = await db
+    .select({ item_id: memberPackingItems.itemId })
+    .from(memberPackingItems)
+    .where(and(eq(memberPackingItems.orgId, orgId), ne(memberPackingItems.status, "review")));
 
   const usageMap = new Map<string, number>();
-  (usageCountsData ?? []).forEach((u) => {
+  usageCountsData.forEach((u) => {
     usageMap.set(u.item_id, (usageMap.get(u.item_id) || 0) + 1);
   });
 

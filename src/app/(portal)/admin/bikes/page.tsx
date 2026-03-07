@@ -1,42 +1,70 @@
+import { and, asc, eq, notInArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Bike, CheckCircle, Package, Users } from "lucide-react";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { bikeInventory, bikeRentals, bikeTypes, profiles } from "@/lib/drizzle/schema/schema";
 
 import { BikeInventoryTable } from "./bike-inventory-table";
 import { RentalQueue } from "./rental-queue";
 
 export default async function AdminBikesPage() {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Fetch all bike inventory
-  const { data: inventory } = await supabase
-    .from("bike_inventory")
-    .select(`
-      *,
-      bike_type:bike_types(name),
-      current_renter:profiles!bike_inventory_current_renter_id_fkey(name)
-    `)
-    .order("bike_id");
+  const inventory = await db.query.bikeInventory.findMany({
+    where: eq(bikeInventory.orgId, orgId),
+    orderBy: [asc(bikeInventory.bikeId)],
+    with: {
+      bikeType: {
+        columns: { name: true },
+      },
+      profile_currentRenterId: {
+        columns: { name: true },
+      },
+    },
+  });
 
-  // Fetch all active rentals for this year
-  const { data: rentals } = await supabase
-    .from("bike_rentals")
-    .select(`
-      *,
-      member:profiles!bike_rentals_member_id_fkey(name, email),
-      bike_type:bike_types(name),
-      bike:bike_inventory(bike_id)
-    `)
-    .eq("year", year)
-    .not("status", "in", '("returned","cancelled")')
-    .order("created_at", { ascending: false });
+  // Fetch bike types for name lookup
+  const allBikeTypes = await db.query.bikeTypes.findMany({
+    where: eq(bikeTypes.orgId, orgId),
+    columns: { id: true, name: true },
+  });
+  const bikeTypeMap = new Map(allBikeTypes.map((t) => [t.id, t.name]));
+
+  // Fetch all active rentals for this year (use select+join to avoid Drizzle relational type issues)
+  const memberProfiles = alias(profiles, "member_profile");
+  const rentals = await db
+    .select({
+      id: bikeRentals.id,
+      memberId: bikeRentals.memberId,
+      bikeId: bikeRentals.bikeId,
+      typeId: bikeRentals.typeId,
+      status: bikeRentals.status,
+      depositAmount: bikeRentals.depositAmount,
+      checkedOutAt: bikeRentals.checkedOutAt,
+      createdAt: bikeRentals.createdAt,
+      memberName: memberProfiles.name,
+      memberEmail: memberProfiles.email,
+    })
+    .from(bikeRentals)
+    .leftJoin(memberProfiles, eq(bikeRentals.memberId, memberProfiles.id))
+    .where(
+      and(
+        eq(bikeRentals.orgId, orgId),
+        eq(bikeRentals.year, year),
+        notInArray(bikeRentals.status, ["returned", "cancelled"]),
+      ),
+    )
+    .orderBy(asc(bikeRentals.createdAt));
 
   // Calculate stats
-  const totalBikes = inventory?.length ?? 0;
-  const availableBikes = inventory?.filter((b) => b.status === "available").length ?? 0;
-  const rentedBikes = inventory?.filter((b) => b.status === "rented").length ?? 0;
-  const pendingCheckouts = rentals?.filter((r) => r.status === "reserved").length ?? 0;
+  const totalBikes = inventory.length;
+  const availableBikes = inventory.filter((b) => b.status === "available").length;
+  const rentedBikes = inventory.filter((b) => b.status === "rented").length;
+  const pendingCheckouts = rentals.filter((r) => r.status === "reserved").length;
 
   const _statusColors: Record<string, string> = {
     available: "badge-success",
@@ -96,13 +124,29 @@ export default async function AdminBikesPage() {
       </div>
 
       {/* Rental Queue - Pending Checkouts */}
-      {rentals && rentals.filter((r) => r.status === "reserved").length > 0 && (
+      {rentals.filter((r) => r.status === "reserved").length > 0 && (
         <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
           <div className="border-base-300 border-b p-6">
             <h2 className="font-semibold text-lg">Pending Check-outs</h2>
           </div>
           <div className="p-6">
-            <RentalQueue rentals={rentals.filter((r) => r.status === "reserved")} inventory={inventory ?? []} />
+            <RentalQueue
+              rentals={rentals
+                .filter((r) => r.status === "reserved")
+                .map((r) => ({
+                  id: r.id,
+                  member: r.memberName != null ? { name: r.memberName, email: r.memberEmail } : null,
+                  bikeType: r.typeId ? { name: bikeTypeMap.get(r.typeId) ?? "Unknown" } : null,
+                  depositAmount: r.depositAmount,
+                  createdAt: r.createdAt,
+                }))}
+              inventory={inventory.map((b) => ({
+                id: b.id,
+                bikeId: b.bikeId,
+                status: b.status,
+                bikeType: b.bikeType ?? null,
+              }))}
+            />
           </div>
         </div>
       )}
@@ -112,11 +156,20 @@ export default async function AdminBikesPage() {
         <div className="border-base-300 border-b p-6">
           <h2 className="font-semibold text-lg">Bike Inventory</h2>
         </div>
-        <BikeInventoryTable inventory={inventory ?? []} />
+        <BikeInventoryTable
+          inventory={inventory.map((b) => ({
+            id: b.id,
+            bikeId: b.bikeId,
+            status: b.status,
+            notes: b.notes,
+            bikeType: b.bikeType ?? null,
+            currentRenter: b.profile_currentRenterId ?? null,
+          }))}
+        />
       </div>
 
       {/* Currently Rented */}
-      {rentals && rentals.filter((r) => r.status === "checked_out").length > 0 && (
+      {rentals.filter((r) => r.status === "checked_out").length > 0 && (
         <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
           <div className="border-base-300 border-b p-6">
             <h2 className="font-semibold text-lg">Currently Rented</h2>
@@ -138,11 +191,13 @@ export default async function AdminBikesPage() {
                   .filter((r) => r.status === "checked_out")
                   .map((rental) => (
                     <tr key={rental.id}>
-                      <td className="font-bold font-mono">{rental.bike?.bike_id ?? "—"}</td>
-                      <td>{rental.bike_type?.name}</td>
-                      <td>{rental.member?.name}</td>
-                      <td>{rental.checked_out_at ? new Date(rental.checked_out_at).toLocaleDateString() : "—"}</td>
-                      <td>${rental.deposit_amount?.toFixed(2) ?? "0.00"}</td>
+                      <td className="font-bold font-mono">
+                        {inventory.find((b) => b.id === rental.bikeId)?.bikeId ?? "—"}
+                      </td>
+                      <td>{rental.typeId ? bikeTypeMap.get(rental.typeId) : "—"}</td>
+                      <td>{rental.memberName}</td>
+                      <td>{rental.checkedOutAt ? new Date(rental.checkedOutAt).toLocaleDateString() : "—"}</td>
+                      <td>${Number(rental.depositAmount ?? 0).toFixed(2)}</td>
                       <td>
                         <button type="button" className="btn btn-sm btn-outline">
                           Return

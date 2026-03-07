@@ -1,6 +1,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { auth } from "@clerk/nextjs/server";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   BatteryCharging,
   CheckCircle,
@@ -27,6 +29,15 @@ import {
 } from "@/lib/content";
 import type { WidgetConfig } from "@/lib/contracts";
 import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
+import { db } from "@/lib/drizzle";
+import {
+  givebutterWidgets,
+  memberCampYears,
+  memberDuesStatus,
+  profiles,
+  scholarships,
+  shelters,
+} from "@/lib/drizzle/schema/schema";
 import { getDuesTiers } from "@/lib/dues-tiers";
 import {
   contentToFlat,
@@ -36,9 +47,8 @@ import {
   PAY_DUES_STEP_COMPONENT_MAP,
   type PayDuesPageContent,
   parseLines,
-} from "@/lib/sanity/pay-dues";
-import { blokRichText } from "@/lib/sanity/richtext";
-import { createClient } from "@/lib/supabase/server";
+} from "@/lib/cms/pay-dues";
+import { blokRichText } from "@/lib/cms/richtext";
 
 import { PayDuesClient } from "./pay-dues-client";
 import { PayDuesTierState } from "./pay-dues-tier-state";
@@ -71,14 +81,6 @@ function getDefaultDuesCoverLabels(): string[] {
   return getCampFeatures().offersMeals ? [...DUES_COVER_LABELS_WITH_MEALS] : [...DUES_COVER_LABELS_WITHOUT_MEALS];
 }
 
-// Interface for scholarship (until migration is applied and types regenerated)
-interface Scholarship {
-  id: string;
-  promo_code: string;
-  discount_amount: number;
-  status: "assigned" | "used" | "expired";
-}
-
 interface PageProps {
   searchParams: Promise<{ _sanity_c?: string; draft?: string }>;
 }
@@ -94,18 +96,26 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
   const previewStep = sanityComponent ? PAY_DUES_STEP_COMPONENT_MAP[sanityComponent] : undefined;
   const isWizardPreview = isSanityPreview && previewStep !== undefined;
 
-  const [supabase, story, step0Story, step1Story, step2Story] = await Promise.all([
-    createClient(),
+  // Get Clerk auth and CMS stories in parallel
+  const [clerkAuth, story, step0Story, step1Story, step2Story] = await Promise.all([
+    auth(),
     getPayDuesStory(version),
     getPayDuesStepStory(0, version),
     getPayDuesStepStory(1, version),
     getPayDuesStepStory(2, version),
   ]);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
 
-  if (!user && !isSanityPreview) {
+  // Look up internal profile from Clerk user ID
+  let userId: string | null = null;
+  if (clerkAuth.userId) {
+    const profile = await db.query.profiles.findFirst({
+      where: eq(profiles.clerkUserId, clerkAuth.userId),
+      columns: { id: true },
+    });
+    userId = profile?.id ?? null;
+  }
+
+  if (!userId && !isSanityPreview) {
     redirect("/login");
   }
 
@@ -113,90 +123,75 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
   const duesTiers = await getDuesTiers(year);
 
   // In Sanity preview without auth, use placeholder data so editors can see the CMS layout
-  const [
-    { data: duesStatus },
-    { data: profile },
-    { data: rvShelter },
-    { data: scholarship },
-    { data: widgetRows },
-    { data: campYearData },
-  ] = user
-    ? await Promise.all([
-        supabase.from("member_dues_status").select("has_paid_base_dues").eq("user_id", user.id).single(),
+  let duesStatusRow: { hasPaidBaseDues: boolean | null } | undefined;
+  let profileRow: { id: string; selectedDuesTier: string | null } | undefined;
+  let rvShelterRow: { id: string } | undefined;
+  let scholarshipRow: { id: string; promoCode: string; discountAmount: string; status: string } | undefined;
+  let widgetRowsList: WidgetConfig[] | null = null;
+  let campYearRow: { transportMode: string | null } | undefined;
 
-        supabase.from("profiles").select("id, selected_dues_tier").eq("id", user.id).single() as unknown as Promise<{
-          data: { id: string; selected_dues_tier: string | null } | null;
-        }>,
+  if (userId) {
+    const [duesResult, profileResult, rvResult, scholarshipResult, widgetResult, campYearResult] = await Promise.all([
+      db
+        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+        .from(memberDuesStatus)
+        .where(eq(memberDuesStatus.userId, userId))
+        .limit(1)
+        .then((rows) => rows[0]),
 
-        supabase
-          .from("shelters")
-          .select("id")
-          .eq("owner_user_id", user.id)
-          .in("shelter_type", RV_SHELTER_TYPES)
-          .eq("year", year)
-          .limit(1)
-          .maybeSingle(),
+      db.query.profiles.findFirst({
+        where: eq(profiles.id, userId),
+        columns: { id: true, selectedDuesTier: true },
+      }),
 
-        (
-          supabase as unknown as {
-            from: (table: string) => {
-              select: (columns: string) => {
-                eq: (
-                  col: string,
-                  val: unknown,
-                ) => {
-                  eq: (
-                    col: string,
-                    val: unknown,
-                  ) => {
-                    eq: (
-                      col: string,
-                      val: unknown,
-                    ) => {
-                      single: () => Promise<{ data: Scholarship | null }>;
-                    };
-                  };
-                };
-              };
-            };
-          }
-        )
-          .from("scholarships")
-          .select("id, promo_code, discount_amount, status")
-          .eq("user_id", user.id)
-          .eq("year", year)
-          .eq("status", "assigned")
-          .single(),
+      db.query.shelters.findFirst({
+        where: and(
+          eq(shelters.ownerUserId, userId),
+          inArray(shelters.shelterType, RV_SHELTER_TYPES),
+          eq(shelters.year, year),
+        ),
+        columns: { id: true },
+      }),
 
-        supabase
-          .from("givebutter_widgets" as never)
-          .select("id, category, tier_key, widget_id, label, is_active, year")
-          .eq("year" as never, year as never)
-          .eq("is_active" as never, true as never) as unknown as Promise<{ data: WidgetConfig[] | null }>,
+      db.query.scholarships.findFirst({
+        where: and(eq(scholarships.userId, userId), eq(scholarships.year, year), eq(scholarships.status, "assigned")),
+        columns: { id: true, promoCode: true, discountAmount: true, status: true },
+      }),
 
-        supabase
-          .from("member_camp_years")
-          .select("transport_mode")
-          .eq("user_id", user.id)
-          .eq("year", year)
-          .maybeSingle() as unknown as Promise<{ data: { transport_mode: string | null } | null }>,
-      ])
-    : [
-        { data: null },
-        { data: null },
-        { data: null },
-        { data: null as Scholarship | null },
-        { data: null as WidgetConfig[] | null },
-        { data: null as { transport_mode: string | null } | null },
-      ];
+      db
+        .select({
+          id: givebutterWidgets.id,
+          category: givebutterWidgets.category,
+          tierKey: givebutterWidgets.tierKey,
+          widgetId: givebutterWidgets.widgetId,
+          label: givebutterWidgets.label,
+          isActive: givebutterWidgets.isActive,
+          year: givebutterWidgets.year,
+        })
+        .from(givebutterWidgets)
+        .where(and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.isActive, true))),
 
-  const hasPaidBaseDues = duesStatus?.has_paid_base_dues === true;
-  const transportMode = campYearData?.transport_mode ?? null;
+      db.query.memberCampYears.findFirst({
+        where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year)),
+        columns: { transportMode: true },
+      }),
+    ]);
+
+    duesStatusRow = duesResult;
+    profileRow = profileResult;
+    rvShelterRow = rvResult;
+    scholarshipRow = scholarshipResult;
+    widgetRowsList = (widgetResult as unknown as WidgetConfig[]) ?? null;
+    campYearRow = campYearResult;
+  }
+
+  const hasPaidBaseDues = duesStatusRow?.hasPaidBaseDues === true;
+  const transportMode = campYearRow?.transportMode ?? null;
   const minTier = getMinimumTierForTransport(transportMode);
-  const hasRV = !!rvShelter;
+  const hasRV = !!rvShelterRow;
   const PREVIEW_WIDGET_ID = "gG3o7g";
   const widgets: WidgetConfig[] =
-    widgetRows ??
+    widgetRowsList ??
     (isSanityPreview
       ? [
           {
@@ -210,8 +205,8 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
           },
         ]
       : []);
-  const selectedTier = profile?.selected_dues_tier
-    ? (duesTiers.find((t) => t.id === profile.selected_dues_tier) ?? null)
+  const selectedTier = profileRow?.selectedDuesTier
+    ? (duesTiers.find((t) => t.id === profileRow.selectedDuesTier) ?? null)
     : null;
 
   // Per-step stories (preferred) or single-story sections (legacy)
@@ -223,17 +218,15 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
   const legacySections = story?.content?.sections;
   const useBlocks = hasStepStories || (Array.isArray(legacySections) && legacySections.length > 0);
 
-  const bridgeStoryId = story?.id ?? 0;
-
   if (useBlocks) {
     const appData = {
-      userId: user?.id ?? "preview",
+      userId: userId ?? "preview",
       hasPaidBaseDues,
-      profile: profile ? { selected_dues_tier: profile.selected_dues_tier, transport_mode: transportMode } : null,
+      profile: profileRow ? { selected_dues_tier: profileRow.selectedDuesTier, transport_mode: transportMode } : null,
       selectedTier: selectedTier ?? null,
       tiers: duesTiers,
-      scholarship: scholarship
-        ? { discount_amount: scholarship.discount_amount, promo_code: scholarship.promo_code }
+      scholarship: scholarshipRow
+        ? { discount_amount: Number(scholarshipRow.discountAmount), promo_code: scholarshipRow.promoCode }
         : null,
       hasRV,
       widgets,
@@ -241,10 +234,10 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
       minTierReason: minTier ? "Your transport mode (air travel) requires a minimum Supporter tier." : undefined,
     };
 
-    const initialTier = (profile?.selected_dues_tier as DuesTier) ?? null;
+    const initialTier = (profileRow?.selectedDuesTier as DuesTier) ?? null;
 
     return (
-      <PayDuesTierState userId={user?.id ?? "preview"} initialTier={initialTier}>
+      <PayDuesTierState userId={userId ?? "preview"} initialTier={initialTier}>
         <PayDuesWizard
           step0Sections={step0Sections ?? null}
           step1Sections={step1Sections ?? null}
@@ -306,7 +299,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
   const partnerBodyHtml = blokRichText(
     sbRecord,
     "partner_body",
-    "Select 2 tickets in the checkout form below. Givebutter will show contact info for both Ticket #1 and Ticket #2 — make sure your partner's email matches the one they use in the portal so their dues are marked as paid.",
+    "Select 2 tickets in the checkout form below. Givebutter will show contact info for both Ticket #1 and Ticket #2 \u2014 make sure your partner's email matches the one they use in the portal so their dues are marked as paid.",
   );
   const checkoutHelpTitle = (sb?.checkout_help_title?.trim() || GIVEBUTTER_CHECKOUT_HELP.title).trim();
   const defaultStepsHtml = `<ol>${GIVEBUTTER_CHECKOUT_HELP.steps.map((s) => `<li>${s}</li>`).join("")}</ol>`;
@@ -320,7 +313,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
   const chooseTierIntroHtml = blokRichText(
     sbRecord,
     "choose_tier_intro",
-    "Dues are sliding scale — pay what you honestly can. If everyone does, it evens out to cover our costs.",
+    "Dues are sliding scale \u2014 pay what you honestly can. If everyone does, it evens out to cover our costs.",
   );
   const completePaymentTitle = (sb?.complete_payment_title?.trim() || "Complete Payment").trim();
 
@@ -331,7 +324,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
         <p className="text-base-content/60">{pageSubtitle}</p>
       </div>
 
-      {scholarship && (
+      {scholarshipRow && (
         <div className="alert alert-success">
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -352,15 +345,15 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
             <RichText
               html={scholarshipBannerBodyHtml.replace(
                 /\{\{amount\}\}/g,
-                Number(scholarship.discount_amount).toFixed(0),
+                Number(scholarshipRow.discountAmount).toFixed(0),
               )}
               className="text-sm"
             />
             <div className="mt-2 flex items-center gap-2">
               <code className="rounded bg-success-content/10 px-3 py-1 font-bold font-mono text-success-content">
-                {scholarship.promo_code}
+                {scholarshipRow.promoCode}
               </code>
-              <CopyPromoCodeButton code={scholarship.promo_code} />
+              <CopyPromoCodeButton code={scholarshipRow.promoCode} />
             </div>
           </div>
         </div>
@@ -403,8 +396,8 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
         </div>
       ) : (
         <PayDuesClient
-          userId={user?.id ?? "preview"}
-          initialTier={(profile?.selected_dues_tier as DuesTier) ?? null}
+          userId={userId ?? "preview"}
+          initialTier={(profileRow?.selectedDuesTier as DuesTier) ?? null}
           widgets={widgets}
           minTier={minTier}
           minTierReason={minTierReason}
@@ -415,7 +408,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
         />
       )}
 
-      {!scholarship && (
+      {!scholarshipRow && (
         <div className="rounded-lg border border-info/30 bg-info/10 p-4">
           <h3 className="font-semibold text-base-content">{financialAssistanceTitle}</h3>
           <RichText
@@ -451,7 +444,9 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
             </p>
           )}
           <RichText html={checkoutHelpStepsHtml} className="[&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5" />
-          {scholarship && <RichText html={checkoutHelpScholarshipReminderHtml} className="font-medium text-success" />}
+          {scholarshipRow && (
+            <RichText html={checkoutHelpScholarshipReminderHtml} className="font-medium text-success" />
+          )}
         </div>
       </div>
     </div>

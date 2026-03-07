@@ -22,9 +22,9 @@ interface TaskRow {
   priority: string;
   status: string;
   team: string;
-  due_date: string | null;
-  estimated_duration_hours: number | null;
-  assignee_id: string | null;
+  dueDate: string | null;
+  estimatedDurationHours: string | null;
+  assigneeId: string | null;
   assignee: { id: string; name: string | null } | null;
 }
 
@@ -77,9 +77,9 @@ export function TaskTable({
       priority: task.priority,
       status: task.status,
       team: task.team,
-      due_date: task.due_date,
-      estimated_duration_hours: task.estimated_duration_hours,
-      assignee_id: task.assignee_id,
+      due_date: task.dueDate,
+      estimated_duration_hours: task.estimatedDurationHours ? Number(task.estimatedDurationHours) : null,
+      assignee_id: task.assigneeId,
       assigneeName: task.assignee?.name ?? null,
     });
   }
@@ -120,8 +120,8 @@ export function TaskTable({
                   {task.description && (
                     <div className="max-w-xs truncate text-base-content/60 text-sm">{task.description}</div>
                   )}
-                  {task.estimated_duration_hours && (
-                    <div className="text-base-content/60 text-xs">Est: {task.estimated_duration_hours}h</div>
+                  {task.estimatedDurationHours && (
+                    <div className="text-base-content/60 text-xs">Est: {task.estimatedDurationHours}h</div>
                   )}
                 </td>
                 <td>
@@ -134,12 +134,12 @@ export function TaskTable({
                 <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                   <TaskAssigneeSelect
                     taskId={task.id}
-                    currentAssigneeId={task.assignee_id}
+                    currentAssigneeId={task.assigneeId}
                     admins={admins}
                     updateAction={updateAssigneeAction}
                   />
                 </td>
-                <td className="text-sm">{task.due_date || "-"}</td>
+                <td className="text-sm">{task.dueDate || "-"}</td>
                 <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                   <TaskStatusSelect
                     taskId={task.id}

@@ -1,7 +1,11 @@
+import { and, eq, isNull, or, sql } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { upsertCampYear } from "@/lib/queries/camp-years";
-import { createServiceClient } from "@/lib/supabase/server";
 
 import { TicketStatusSelect } from "./ticket-status-select";
 
@@ -33,18 +37,20 @@ function ticketLabel(status: string | null): string {
 
 async function updateTicketStatus(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
   const userId = formData.get("userId") as string;
   const status = formData.get("status") as TicketStatus;
   const confirmationNumber = formData.get("confirmationNumber") as string;
   const currentYear = new Date().getFullYear();
 
-  const { error } = await upsertCampYear(supabase, userId, currentYear, {
-    ticket_status: status,
-    ticket_confirmation_number: confirmationNumber || null,
-  });
+  const { requireOrgContext } = await import("@/lib/auth/clerk");
+  const { orgId } = await requireOrgContext();
 
-  if (error) {
+  try {
+    await upsertCampYear(userId, currentYear, orgId, {
+      ticketStatus: status,
+      ticketConfirmationNumber: confirmationNumber || null,
+    });
+  } catch (error) {
     logError(error, { action: "updateTicketStatus" });
   }
 
@@ -53,70 +59,75 @@ async function updateTicketStatus(formData: FormData) {
 
 export default async function AdminTicketsPage(props: { searchParams: Promise<{ status?: string; search?: string }> }) {
   const searchParams = await props.searchParams;
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
-  // Get all attending members with ticket info (row in member_camp_years = attending)
-  let query = supabase
-    .from("member_camp_years")
-    .select(
-      "user_id, ticket_status, ticket_confirmation_number, ticket_notes, profiles!inner(id, name, email, status, role)",
-    )
-    .eq("year", currentYear);
+  // Get all attending members with ticket info
+  const whereConditions = [eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)];
 
   if (searchParams.status && searchParams.status !== "all") {
     if (searchParams.status === "not_set") {
-      query = query.is("ticket_status", null);
+      whereConditions.push(isNull(memberCampYears.ticketStatus));
     } else {
-      query = query.eq("ticket_status", searchParams.status as TicketStatus);
+      whereConditions.push(eq(memberCampYears.ticketStatus, searchParams.status as TicketStatus));
     }
   }
 
-  if (searchParams.search) {
-    query = query.or(`profiles.name.ilike.%${searchParams.search}%,profiles.email.ilike.%${searchParams.search}%`);
-  }
-
-  const { data: rows, error } = await query;
-
-  if (error) {
-    logError(error, { action: "fetchTicketMembers" });
-  }
-
-  // Flatten joined data for rendering
-  const members = rows
-    ?.map((r) => {
-      const profile = r.profiles as unknown as {
-        id: string;
-        name: string;
-        email: string;
-        status: string;
-        role: string;
-      };
-      return {
-        id: profile.id,
-        name: profile.name,
-        email: profile.email,
-        ticket_status: r.ticket_status,
-        ticket_confirmation_number: r.ticket_confirmation_number,
-      };
+  const rowsRaw = await db
+    .select({
+      ticketStatus: memberCampYears.ticketStatus,
+      ticketConfirmationNumber: memberCampYears.ticketConfirmationNumber,
+      profileId: profiles.id,
+      profileName: profiles.name,
+      profileEmail: profiles.email,
+      profileStatus: profiles.status,
+      profileRole: profiles.role,
     })
-    ?.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
+    .from(memberCampYears)
+    .innerJoin(profiles, eq(memberCampYears.userId, profiles.id))
+    .where(and(...whereConditions));
+
+  let rows = rowsRaw.filter((r) => r.profileId !== null);
+
+  // Apply search filter in app code
+  if (searchParams.search) {
+    const search = searchParams.search.toLowerCase();
+    rows = rows.filter(
+      (r) => r.profileName?.toLowerCase().includes(search) || r.profileEmail?.toLowerCase().includes(search),
+    );
+  }
+
+  const members = rows
+    .map((r) => ({
+      id: r.profileId ?? "",
+      name: r.profileName ?? "",
+      email: r.profileEmail ?? "",
+      ticket_status: r.ticketStatus,
+      ticket_confirmation_number: r.ticketConfirmationNumber,
+    }))
+    .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
 
   // Get ticket gap count (need_ticket or not yet set) among attending members
-  const { count: gapCount } = await supabase
-    .from("member_camp_years")
-    .select("id", { count: "exact", head: true })
-    .eq("year", currentYear)
-    .or("ticket_status.eq.need_ticket,ticket_status.is.null");
+  const gapCountResult = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(memberCampYears)
+    .where(
+      and(
+        eq(memberCampYears.year, currentYear),
+        eq(memberCampYears.orgId, orgId),
+        or(eq(memberCampYears.ticketStatus, "need_ticket"), isNull(memberCampYears.ticketStatus)),
+      ),
+    );
+  const gapCount = Number(gapCountResult[0]?.count ?? 0);
 
   // Stats
   const stats = {
-    total: members?.length ?? 0,
-    haveTicket: members?.filter((m) => m.ticket_status === "have_ticket").length ?? 0,
-    needTicket: members?.filter((m) => m.ticket_status === "need_ticket").length ?? 0,
-    step: members?.filter((m) => m.ticket_status === "step_enrolled").length ?? 0,
-    lowIncome: members?.filter((m) => m.ticket_status === "low_income_approved").length ?? 0,
-    notSet: members?.filter((m) => m.ticket_status === null).length ?? 0,
+    total: members.length,
+    haveTicket: members.filter((m) => m.ticket_status === "have_ticket").length,
+    needTicket: members.filter((m) => m.ticket_status === "need_ticket").length,
+    step: members.filter((m) => m.ticket_status === "step_enrolled").length,
+    lowIncome: members.filter((m) => m.ticket_status === "low_income_approved").length,
+    notSet: members.filter((m) => m.ticket_status === null).length,
   };
 
   return (
@@ -167,7 +178,7 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
       </div>
 
       {/* Gap Alert */}
-      {(gapCount ?? 0) > 0 && (
+      {gapCount > 0 && (
         <div className="alert alert-warning">
           <svg
             aria-hidden="true"
@@ -288,7 +299,7 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
         </table>
       </div>
 
-      <p className="text-base-content/60 text-sm">Total: {members?.length ?? 0} members</p>
+      <p className="text-base-content/60 text-sm">Total: {members.length} members</p>
     </div>
   );
 }

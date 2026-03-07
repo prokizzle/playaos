@@ -1,17 +1,19 @@
 import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
+import { and, eq } from "drizzle-orm";
 import { Menu } from "lucide-react";
 
 import { MemberNav } from "@/components/member-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ToastProvider } from "@/components/ui/toast";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { documentSignatures, documents, memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
-import { getLogoProps } from "@/lib/sanity/site-settings";
-import { createClient } from "@/lib/supabase/server";
+import { getLogoProps } from "@/lib/cms/site-settings";
 
 import { createSigningRequestForDocument, signDocument } from "./documents/actions";
 import { setAttendanceResponse, updateRequiredFields } from "./onboarding/actions";
@@ -26,58 +28,61 @@ export default async function MemberLayout({ children }: { children: React.React
     return <main className="flex-1 p-4 md:p-8">{children}</main>;
   }
 
-  const [supabase, logo] = await Promise.all([createClient(), getLogoProps()]);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
+  const [{ profileId, orgId }, logo] = await Promise.all([requireOrgContext(), getLogoProps()]);
 
   // Profile id = auth user id (1:1 relationship)
   // Note: is_developer grants admin portal access without changing role
   const currentYear = new Date().getFullYear();
-  const [{ data: profileData }, { data: campYearData }] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select(
-        "name, email, role, is_developer, first_name, last_name, phone, emergency_contact_name, emergency_contact_phone, dietary_restrictions, tshirt_size",
-      )
-      .eq("id", user.id)
-      .single(),
-    supabase
-      .from("member_camp_years")
-      .select("transport_mode, attendance_response")
-      .eq("user_id", user.id)
-      .eq("year", currentYear)
-      .maybeSingle(),
+  const [profileData, campYearData] = await Promise.all([
+    db.query.profiles.findFirst({
+      where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+      columns: {
+        name: true,
+        email: true,
+        role: true,
+        isDeveloper: true,
+        firstName: true,
+        lastName: true,
+        phone: true,
+        emergencyContactName: true,
+        emergencyContactPhone: true,
+        dietaryRestrictions: true,
+        tshirtSize: true,
+      },
+    }),
+    db.query.memberCampYears.findFirst({
+      where: and(
+        eq(memberCampYears.userId, profileId),
+        eq(memberCampYears.year, currentYear),
+        eq(memberCampYears.orgId, orgId),
+      ),
+      columns: { transportMode: true, attendanceResponse: true },
+    }),
   ]);
 
   const campYear = campYearData as {
-    transport_mode?: string | null;
-    attendance_response?: AttendanceResponse | null;
+    transportMode?: string | null;
+    attendanceResponse?: AttendanceResponse | null;
   } | null;
 
-  const hasAnsweredAttendance = campYear?.attendance_response != null;
-  const isAttendingThisYear = campYear?.attendance_response === "attending";
+  const hasAnsweredAttendance = campYear?.attendanceResponse != null;
+  const isAttendingThisYear = campYear?.attendanceResponse === "attending";
 
-  // Cast to include fields that may not be in generated types yet
   const profile = profileData as {
     name: string | null;
     email: string;
     role: string | null;
-    is_developer?: boolean | null;
-    first_name?: string | null;
-    last_name?: string | null;
+    isDeveloper?: boolean | null;
+    firstName?: string | null;
+    lastName?: string | null;
     phone?: string | null;
-    emergency_contact_name?: string | null;
-    emergency_contact_phone?: string | null;
-    dietary_restrictions?: string[] | null;
-    tshirt_size?: string | null;
+    emergencyContactName?: string | null;
+    emergencyContactPhone?: string | null;
+    dietaryRestrictions?: string[] | null;
+    tshirtSize?: string | null;
   } | null;
 
-  const isAdmin = profile?.role === "admin" || profile?.role === "super_admin" || profile?.is_developer === true;
+  const isAdmin = profile?.role === "admin" || profile?.role === "super_admin" || profile?.isDeveloper === true;
 
   // Onboarding gate: require an attendance response before accessing member portal
   // Skip for applicants (still in application process)
@@ -89,19 +94,25 @@ export default async function MemberLayout({ children }: { children: React.React
   let unsignedDocs: { id: string; name: string; description: string | null; requires_esignature?: boolean }[] = [];
   if (!needsAttendanceConfirmation && profile?.role !== "applicant") {
     const year = new Date().getFullYear();
-    const [{ data: requiredDocs }, { data: signatures }] = await Promise.all([
-      supabase
-        .from("documents")
-        .select("id, name, description, requires_esignature")
-        .eq("year", year)
-        .eq("is_active", true)
-        .eq("document_type", "required")
-        .eq("requires_esignature", true),
-      supabase.from("document_signatures").select("document_id").eq("user_id", user.id),
+    const [requiredDocs, signatures] = await Promise.all([
+      db.query.documents.findMany({
+        where: and(
+          eq(documents.year, year),
+          eq(documents.isActive, true),
+          eq(documents.documentType, "required"),
+          eq(documents.requiresEsignature, true),
+          eq(documents.orgId, orgId),
+        ),
+        columns: { id: true, name: true, description: true, requiresEsignature: true },
+      }),
+      db.query.documentSignatures.findMany({
+        where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
+        columns: { documentId: true },
+      }),
     ]);
 
-    const signedDocIds = new Set((signatures ?? []).map((s) => s.document_id));
-    unsignedDocs = (requiredDocs ?? [])
+    const signedDocIds = new Set(signatures.map((s) => s.documentId));
+    unsignedDocs = requiredDocs
       .filter((d) => !signedDocIds.has(d.id))
       .map((d) => ({
         id: d.id,
@@ -115,14 +126,14 @@ export default async function MemberLayout({ children }: { children: React.React
 
   // Profile completeness gate: check required fields (only after attendance + documents)
   const profileFields = {
-    first_name: profile?.first_name ?? null,
-    last_name: profile?.last_name ?? null,
+    first_name: profile?.firstName ?? null,
+    last_name: profile?.lastName ?? null,
     phone: profile?.phone ?? null,
-    emergency_contact_name: profile?.emergency_contact_name ?? null,
-    emergency_contact_phone: profile?.emergency_contact_phone ?? null,
-    dietary_restrictions: profile?.dietary_restrictions ?? null,
-    tshirt_size: profile?.tshirt_size ?? null,
-    transport_mode: campYear?.transport_mode ?? null,
+    emergency_contact_name: profile?.emergencyContactName ?? null,
+    emergency_contact_phone: profile?.emergencyContactPhone ?? null,
+    dietary_restrictions: profile?.dietaryRestrictions ?? null,
+    tshirt_size: profile?.tshirtSize ?? null,
+    transport_mode: campYear?.transportMode ?? null,
   };
   const hasIncompleteProfile =
     !needsAttendanceConfirmation &&

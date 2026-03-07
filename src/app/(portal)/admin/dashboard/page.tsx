@@ -1,146 +1,196 @@
 import Link from "next/link";
 
+import { and, eq, gte, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
+
 import { LiabilityAlerts } from "@/components/admin/liability-alerts";
 import { ShiftGapMembers } from "@/components/admin/shift-gap-members";
 import { UnpaidMembers } from "@/components/admin/unpaid-members";
 import { AdminStats } from "@/components/dashboard/admin-stats";
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import {
+  applications,
+  documentSignatures,
+  documents,
+  duesSummary,
+  memberCampYears,
+  memberDuesStatus,
+  profiles,
+  shiftSignups,
+  shifts,
+} from "@/lib/drizzle/schema/schema";
 
 import { sendBulkPaymentNudge, sendPaymentNudge } from "../dues/actions";
 
 export default async function AdminDashboardPage() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Get headcount breakdown (active members and admins attending this year)
-  const { count: memberCount } = await supabase
-    .from("profiles")
-    .select("*", { count: "exact", head: true })
-    .eq("status", "active")
-    .eq("role", "member");
+  const [memberCountRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), eq(profiles.role, "member")));
 
-  const { count: adminCount } = await supabase
-    .from("profiles")
-    .select("*", { count: "exact", head: true })
-    .eq("status", "active")
-    .in("role", ["admin", "super_admin"]);
+  const [adminCountRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(profiles)
+    .where(
+      and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), inArray(profiles.role, ["admin", "super_admin"])),
+    );
 
-  const totalHeadcount = (memberCount || 0) + (adminCount || 0);
+  const memberCount = Number(memberCountRow?.count ?? 0);
+  const adminCount = Number(adminCountRow?.count ?? 0);
+  const totalHeadcount = memberCount + adminCount;
 
-  const { count: pendingApplications } = await supabase
-    .from("applications")
-    .select("*", { count: "exact", head: true })
-    .eq("status", "pending")
-    .eq("year", year);
+  const [pendingAppsRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(applications)
+    .where(and(eq(applications.orgId, orgId), eq(applications.status, "pending"), eq(applications.year, year)));
+
+  const pendingApplications = Number(pendingAppsRow?.count ?? 0);
 
   // Get dues stats from summary view
-  const { data: duesSummary } = await supabase.from("dues_summary").select("total_collected").eq("year", year);
+  const duesSummaryRows = await db
+    .select({ totalCollected: duesSummary.totalCollected })
+    .from(duesSummary)
+    .where(eq(duesSummary.year, year));
 
-  const totalCollected = duesSummary?.reduce((sum, s) => sum + (s.total_collected || 0), 0) || 0;
+  const totalCollected = duesSummaryRows.reduce((sum, s) => sum + Number(s.totalCollected ?? 0), 0);
 
   // Get members who haven't paid base dues (full data for nudge component)
-  const { data: unpaidMembers } = await supabase
-    .from("member_dues_status")
-    .select("user_id, name, email, member_status, total_paid")
-    .eq("has_paid_base_dues", false);
+  const unpaidMembers = await db
+    .select({
+      userId: memberDuesStatus.userId,
+      name: memberDuesStatus.name,
+      email: memberDuesStatus.email,
+      memberStatus: memberDuesStatus.memberStatus,
+      totalPaid: memberDuesStatus.totalPaid,
+    })
+    .from(memberDuesStatus)
+    .where(eq(memberDuesStatus.hasPaidBaseDues, false));
 
-  const unpaidCount = unpaidMembers?.length || 0;
+  const unpaidCount = unpaidMembers.length;
 
   // Get document completion
-  const { data: docs } = await supabase
-    .from("documents")
-    .select("id, document_signatures(count)")
-    .eq("document_type", "required")
-    .eq("is_active", true)
-    .eq("year", year);
+  const docsWithSignatureCounts = await db
+    .select({
+      id: documents.id,
+      signedCount: sql<number>`(SELECT COUNT(*) FROM document_signatures ds WHERE ds.document_id = ${documents.id})`,
+    })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.documentType, "required"),
+        eq(documents.isActive, true),
+        eq(documents.year, year),
+      ),
+    );
 
-  const totalSignatures =
-    docs?.reduce((sum, d) => {
-      const sigCount = (d.document_signatures as { count: number }[] | null)?.[0]?.count || 0;
-      return sum + sigCount;
-    }, 0) || 0;
-  const expectedSignatures = (docs?.length || 0) * totalHeadcount;
+  const totalSignatures = docsWithSignatureCounts.reduce((sum, d) => sum + Number(d.signedCount ?? 0), 0);
+  const expectedSignatures = docsWithSignatureCounts.length * totalHeadcount;
   const documentCompletion = expectedSignatures > 0 ? Math.round((totalSignatures / expectedSignatures) * 100) : 0;
 
   // Get upcoming shifts count
-  const { count: upcomingShifts } = await supabase
-    .from("shifts")
-    .select("*", { count: "exact", head: true })
-    .gte("shift_date", new Date().toISOString().split("T")[0])
-    .eq("year", year);
+  const [upcomingShiftsRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(shifts)
+    .where(
+      and(
+        eq(shifts.orgId, orgId),
+        eq(shifts.year, year),
+        gte(shifts.shiftDate, new Date().toISOString().split("T")[0]),
+      ),
+    );
+
+  const upcomingShifts = Number(upcomingShiftsRow?.count ?? 0);
 
   // Get recent applications
-  const { data: recentApps } = await supabase
-    .from("applications")
-    .select(
-      `
-      id,
-      status,
-      submitted_at,
-      profile:profiles!applications_user_id_fkey(name, email)
-    `,
-    )
-    .eq("year", year)
-    .order("submitted_at", { ascending: false })
-    .limit(5);
+  const recentApps = await db.query.applications.findMany({
+    where: and(eq(applications.orgId, orgId), eq(applications.year, year)),
+    orderBy: (a, { desc }) => [desc(a.submittedAt)],
+    limit: 5,
+    with: {
+      profile: {
+        columns: { name: true, email: true },
+      },
+    },
+  });
 
   // Get liability alerts (members arriving soon without signed waivers)
-  // This query manually computes what the liability_alerts view provides
   const today = new Date().toISOString().split("T")[0];
   const twoDaysFromNow = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
   // Get arriving members from member_camp_years joined with profiles
-  const { data: arrivingCampYears } = await supabase
-    .from("member_camp_years")
-    .select("user_id, arrival_date")
-    .eq("year", year)
-    .gte("arrival_date", today)
-    .lte("arrival_date", twoDaysFromNow);
+  const arrivingCampYears = await db
+    .select({ userId: memberCampYears.userId, arrivalDate: memberCampYears.arrivalDate })
+    .from(memberCampYears)
+    .where(
+      and(
+        eq(memberCampYears.orgId, orgId),
+        eq(memberCampYears.year, year),
+        gte(memberCampYears.arrivalDate, today),
+        lte(memberCampYears.arrivalDate, twoDaysFromNow),
+      ),
+    );
 
-  const arrivingUserIds = arrivingCampYears?.map((cy) => cy.user_id) ?? [];
-  const arrivalDateMap = new Map(arrivingCampYears?.map((cy) => [cy.user_id, cy.arrival_date]) ?? []);
+  const arrivingUserIds = arrivingCampYears.map((cy) => cy.userId);
+  const arrivalDateMap = new Map(arrivingCampYears.map((cy) => [cy.userId, cy.arrivalDate]));
 
-  const { data: arrivingProfiles } =
+  const arrivingProfiles =
     arrivingUserIds.length > 0
-      ? await supabase
-          .from("profiles")
-          .select("id, name, email, phone")
-          .in("role", ["member", "admin", "super_admin"])
-          .in("id", arrivingUserIds)
-      : { data: [] };
+      ? await db
+          .select({ id: profiles.id, name: profiles.name, email: profiles.email, phone: profiles.phone })
+          .from(profiles)
+          .where(
+            and(
+              eq(profiles.orgId, orgId),
+              inArray(profiles.role, ["member", "admin", "super_admin"]),
+              inArray(profiles.id, arrivingUserIds),
+            ),
+          )
+      : [];
 
-  const arrivingMembers = (arrivingProfiles ?? []).map((p) => ({
+  const arrivingMembers = arrivingProfiles.map((p) => ({
     ...p,
     arrival_date: arrivalDateMap.get(p.id) ?? null,
   }));
 
   // Get required documents for this year
-  const { data: requiredDocs } = await supabase
-    .from("documents")
-    .select("id, name")
-    .eq("document_type", "required")
-    .eq("is_active", true)
-    .eq("year", year);
+  const requiredDocs = await db
+    .select({ id: documents.id, name: documents.name })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.orgId, orgId),
+        eq(documents.documentType, "required"),
+        eq(documents.isActive, true),
+        eq(documents.year, year),
+      ),
+    );
 
   // Get signatures for arriving members
-  const arrivingIds = arrivingMembers?.map((m) => m.id) || [];
-  const { data: signatures } = await supabase
-    .from("document_signatures")
-    .select("document_id, user_id")
-    .in("user_id", arrivingIds.length > 0 ? arrivingIds : ["00000000-0000-0000-0000-000000000000"]);
+  const arrivingIds = arrivingMembers.map((m) => m.id);
+  const signatures =
+    arrivingIds.length > 0
+      ? await db
+          .select({ documentId: documentSignatures.documentId, userId: documentSignatures.userId })
+          .from(documentSignatures)
+          .where(inArray(documentSignatures.userId, arrivingIds))
+      : [];
 
   // Build liability alerts
-  const signatureSet = new Set(signatures?.map((s) => `${s.user_id}:${s.document_id}`) || []);
-  const liabilityAlerts = (arrivingMembers || [])
+  const signatureSet = new Set(signatures.map((s) => `${s.userId}:${s.documentId}`));
+  const liabilityAlerts = arrivingMembers
     .map((member) => {
-      const unsignedDocs = (requiredDocs || [])
+      const unsignedDocs = requiredDocs
         .filter((doc) => !signatureSet.has(`${member.id}:${doc.id}`))
-        .map((doc) => doc.name);
+        .map((doc) => doc.name ?? "");
 
       if (unsignedDocs.length === 0) return null;
 
-      // arrival_date is guaranteed by the query filter above
       const arrivalDateStr = member.arrival_date;
       if (!arrivalDateStr) return null;
 
@@ -150,7 +200,7 @@ export default async function AdminDashboardPage() {
 
       return {
         user_id: member.id,
-        name: member.name,
+        name: member.name ?? "",
         email: member.email,
         phone: member.phone,
         arrival_date: arrivalDateStr,
@@ -171,51 +221,62 @@ export default async function AdminDashboardPage() {
   }[];
 
   // Get members with no shifts (shift gap members)
-  // First get camp years with both dates set
-  const { data: campYearsWithDates } = await supabase
-    .from("member_camp_years")
-    .select("user_id, arrival_date, departure_date")
-    .eq("year", year)
-    .not("arrival_date", "is", null)
-    .not("departure_date", "is", null);
+  const campYearsWithDates = await db
+    .select({
+      userId: memberCampYears.userId,
+      arrivalDate: memberCampYears.arrivalDate,
+      departureDate: memberCampYears.departureDate,
+    })
+    .from(memberCampYears)
+    .where(
+      and(
+        eq(memberCampYears.orgId, orgId),
+        eq(memberCampYears.year, year),
+        isNotNull(memberCampYears.arrivalDate),
+        isNotNull(memberCampYears.departureDate),
+      ),
+    );
 
-  const campYearUserIds = campYearsWithDates?.map((cy) => cy.user_id) ?? [];
+  const campYearUserIds = campYearsWithDates.map((cy) => cy.userId);
   const campYearDateMap = new Map(
-    campYearsWithDates?.map((cy) => [
-      cy.user_id,
-      { arrival_date: cy.arrival_date, departure_date: cy.departure_date },
-    ]) ?? [],
+    campYearsWithDates.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
   );
 
-  const { data: activeProfilesRaw } =
+  const activeProfilesRaw =
     campYearUserIds.length > 0
-      ? await supabase
-          .from("profiles")
-          .select("id, name, email, phone")
-          .in("role", ["member", "admin", "super_admin"])
-          .eq("status", "active")
-          .in("id", campYearUserIds)
-      : { data: [] };
+      ? await db
+          .select({ id: profiles.id, name: profiles.name, email: profiles.email, phone: profiles.phone })
+          .from(profiles)
+          .where(
+            and(
+              eq(profiles.orgId, orgId),
+              inArray(profiles.role, ["member", "admin", "super_admin"]),
+              eq(profiles.status, "active"),
+              inArray(profiles.id, campYearUserIds),
+            ),
+          )
+      : [];
 
-  const activeMembers2 = (activeProfilesRaw ?? []).map((p) => ({
+  const activeMembers2 = activeProfilesRaw.map((p) => ({
     ...p,
     arrival_date: campYearDateMap.get(p.id)?.arrival_date ?? null,
     departure_date: campYearDateMap.get(p.id)?.departure_date ?? null,
   }));
 
-  const activeIds = activeMembers2?.map((m) => m.id) || [];
-  const { data: shiftSignups } = await supabase
-    .from("shift_signups")
-    .select("user_id")
-    .in("user_id", activeIds.length > 0 ? activeIds : ["00000000-0000-0000-0000-000000000000"])
-    .neq("status", "cancelled");
+  const activeIds = activeMembers2.map((m) => m.id);
+  const memberShiftSignups =
+    activeIds.length > 0
+      ? await db
+          .select({ userId: shiftSignups.userId })
+          .from(shiftSignups)
+          .where(and(inArray(shiftSignups.userId, activeIds), ne(shiftSignups.status, "cancelled")))
+      : [];
 
-  const usersWithShifts = new Set(shiftSignups?.map((s) => s.user_id) || []);
-  const shiftGapMembers = (activeMembers2 || [])
+  const usersWithShifts = new Set(memberShiftSignups.map((s) => s.userId));
+  const shiftGapMembers = activeMembers2
     .filter((m) => !usersWithShifts.has(m.id))
-    .filter((m) => m.arrival_date && m.departure_date) // Already filtered by query, but TypeScript needs this
+    .filter((m) => m.arrival_date && m.departure_date)
     .map((m) => {
-      // Dates are guaranteed non-null by the filter above and the query constraints
       const arrivalDate = m.arrival_date as string;
       const departureDate = m.departure_date as string;
       return {
@@ -233,13 +294,13 @@ export default async function AdminDashboardPage() {
 
   const stats = {
     totalHeadcount,
-    memberCount: memberCount || 0,
-    adminCount: adminCount || 0,
-    pendingApplications: pendingApplications || 0,
+    memberCount,
+    adminCount,
+    pendingApplications,
     totalCollected,
     unpaidMembers: unpaidCount,
     documentCompletion,
-    upcomingShifts: upcomingShifts || 0,
+    upcomingShifts,
   };
 
   const statusBadgeClass: Record<string, string> = {
@@ -263,12 +324,12 @@ export default async function AdminDashboardPage() {
       {/* Unpaid Members */}
       {unpaidCount > 0 && (
         <UnpaidMembers
-          members={(unpaidMembers ?? []).map((m) => ({
-            user_id: m.user_id ?? "",
+          members={unpaidMembers.map((m) => ({
+            user_id: m.userId ?? "",
             name: m.name ?? "Unknown",
             email: m.email ?? "",
-            member_status: m.member_status ?? "pending",
-            total_paid: m.total_paid ?? 0,
+            member_status: m.memberStatus ?? "pending",
+            total_paid: Number(m.totalPaid ?? 0),
             balance: 0,
           }))}
           actions={{
@@ -288,7 +349,7 @@ export default async function AdminDashboardPage() {
             {recentApps?.length ? (
               <div className="space-y-3">
                 {recentApps.map((app) => {
-                  const profile = app.profile as { name: string; email: string } | null;
+                  const profile = app.profile as { name: string | null; email: string } | null;
                   return (
                     <div key={app.id} className="flex items-center justify-between">
                       <div>

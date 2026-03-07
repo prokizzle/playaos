@@ -1,8 +1,16 @@
 import type { NextRequest } from "next/server";
 
+import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import {
+  memberCustomPackingItems,
+  memberPackingItems,
+  packingListCategories,
+  packingListItems,
+} from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 const addCustomItemSchema = z.object({
@@ -17,54 +25,59 @@ const addCustomItemSchema = z.object({
  * Returns the merged packing list: default items (with member status) + custom items.
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
     const year = new Date().getFullYear();
+    const orgId = user.orgId;
 
     // Fetch categories, default items, member progress, and custom items in parallel
-    const [categoriesRes, itemsRes, memberItemsRes, customItemsRes] = await Promise.all([
-      supabase.from("packing_list_categories").select("id, name, sort_order").order("sort_order"),
-      supabase
-        .from("packing_list_items")
-        .select("id, category_id, name, priority, notes, sort_order")
-        .order("sort_order"),
-      supabase
-        .from("member_packing_items")
-        .select("item_id, status, member_notes")
-        .eq("user_id", user.id)
-        .eq("year", year),
-      supabase
-        .from("member_custom_packing_items")
-        .select("id, category_id, name, priority, status, notes")
-        .eq("user_id", user.id)
-        .eq("year", year),
+    const [categoriesData, itemsData, memberItemsData, customItemsData] = await Promise.all([
+      db.query.packingListCategories.findMany({
+        columns: { id: true, name: true, sortOrder: true },
+        where: eq(packingListCategories.orgId, orgId),
+        orderBy: [asc(packingListCategories.sortOrder)],
+      }),
+      db.query.packingListItems.findMany({
+        columns: { id: true, categoryId: true, name: true, priority: true, notes: true, sortOrder: true },
+        where: eq(packingListItems.orgId, orgId),
+        orderBy: [asc(packingListItems.sortOrder)],
+      }),
+      db.query.memberPackingItems.findMany({
+        columns: { itemId: true, status: true, memberNotes: true },
+        where: and(
+          eq(memberPackingItems.userId, user.id),
+          eq(memberPackingItems.year, year),
+          eq(memberPackingItems.orgId, orgId),
+        ),
+      }),
+      db.query.memberCustomPackingItems.findMany({
+        columns: { id: true, categoryId: true, name: true, priority: true, status: true, notes: true },
+        where: and(
+          eq(memberCustomPackingItems.userId, user.id),
+          eq(memberCustomPackingItems.year, year),
+          eq(memberCustomPackingItems.orgId, orgId),
+        ),
+      }),
     ]);
 
-    if (categoriesRes.error) throw categoriesRes.error;
-    if (itemsRes.error) throw itemsRes.error;
-    if (memberItemsRes.error) throw memberItemsRes.error;
-    if (customItemsRes.error) throw customItemsRes.error;
-
     // Build status map
-    const statusMap = new Map(
-      (memberItemsRes.data ?? []).map((mi) => [mi.item_id, { status: mi.status, notes: mi.member_notes }]),
-    );
+    const statusMap = new Map(memberItemsData.map((mi) => [mi.itemId, { status: mi.status, notes: mi.memberNotes }]));
 
     // Merge default items with status
-    const defaultItems = (itemsRes.data ?? []).map((item) => {
+    const defaultItems = itemsData.map((item) => {
       const memberData = statusMap.get(item.id);
       return {
         id: item.id,
-        categoryId: item.category_id,
+        categoryId: item.categoryId,
         name: item.name,
         priority: item.priority,
         notes: item.notes,
-        sortOrder: item.sort_order ?? 0,
+        sortOrder: item.sortOrder ?? 0,
         status: memberData?.status ?? "review",
         memberNotes: memberData?.notes ?? null,
         isCustom: false,
@@ -72,9 +85,9 @@ export async function GET(request: NextRequest) {
     });
 
     // Map custom items
-    const customItems = (customItemsRes.data ?? []).map((item) => ({
+    const customItems = customItemsData.map((item) => ({
       id: item.id,
-      categoryId: item.category_id,
+      categoryId: item.categoryId,
       name: item.name,
       priority: item.priority,
       notes: item.notes,
@@ -84,10 +97,10 @@ export async function GET(request: NextRequest) {
       isCustom: true,
     }));
 
-    const categories = (categoriesRes.data ?? []).map((c) => ({
+    const categories = categoriesData.map((c) => ({
       id: c.id,
       name: c.name,
-      sortOrder: c.sort_order ?? 0,
+      sortOrder: c.sortOrder ?? 0,
     }));
 
     return apiSuccess({
@@ -106,9 +119,9 @@ export async function GET(request: NextRequest) {
  * Adds a custom packing item for the authenticated member.
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -122,26 +135,23 @@ export async function POST(request: NextRequest) {
 
     const { name, categoryId, priority, notes } = validated.data;
     const year = new Date().getFullYear();
+    const orgId = user.orgId;
 
-    const { data, error: insertError } = await supabase
-      .from("member_custom_packing_items")
-      .insert({
-        user_id: user.id,
-        category_id: categoryId,
+    const [inserted] = await db
+      .insert(memberCustomPackingItems)
+      .values({
+        userId: user.id,
+        categoryId,
         name: name.trim(),
         priority,
         status: "need",
         notes: notes ?? null,
         year,
+        orgId,
       })
-      .select("id")
-      .single();
+      .returning({ id: memberCustomPackingItems.id });
 
-    if (insertError) {
-      return apiError("Failed to add custom item", 500);
-    }
-
-    return apiSuccess({ id: data.id, status: "need" }, 201);
+    return apiSuccess({ id: inserted.id, status: "need" }, 201);
   } catch (error) {
     logError(error, { action: "member/packing" });
     return apiError("Failed to add custom item", 500);

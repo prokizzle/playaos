@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 
+import { useClerk } from "@clerk/nextjs";
 import { LogOut } from "lucide-react";
-
-import { createClient } from "@/lib/supabase/client";
 
 interface SignOutButtonProps {
   redirectTo?: string;
@@ -12,17 +11,16 @@ interface SignOutButtonProps {
 }
 
 export function SignOutButton({ redirectTo = "/login", className }: SignOutButtonProps) {
+  const { signOut } = useClerk();
   const [loading, setLoading] = useState(false);
 
   async function handleSignOut() {
     setLoading(true);
     try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
+      await signOut({ redirectUrl: redirectTo });
     } catch {
-      // Redirect regardless — middleware handles stale sessions
+      window.location.href = redirectTo;
     }
-    window.location.href = redirectTo;
   }
 
   return (

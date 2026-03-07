@@ -3,6 +3,8 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { rideshareRequests } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 const createRequestSchema = z.object({
@@ -20,9 +22,9 @@ const createRequestSchema = z.object({
  * Creates a new ride request.
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -36,27 +38,23 @@ export async function POST(request: NextRequest) {
 
     const d = validated.data;
 
-    const { data, error: insertError } = await supabase
-      .from("rideshare_requests")
-      .insert({
-        passenger_id: user.id,
+    const [rideRequest] = await db
+      .insert(rideshareRequests)
+      .values({
+        passengerId: user.id,
         year: new Date().getFullYear(),
-        pickup_city: d.pickupCity,
-        pickup_state: d.pickupState ?? null,
-        preferred_date: d.preferredDate ?? null,
-        flexible_dates: d.flexibleDates,
-        passengers_count: d.passengersCount,
-        cargo_needs: d.cargoNeeds ?? null,
+        pickupCity: d.pickupCity,
+        pickupState: d.pickupState ?? null,
+        preferredDate: d.preferredDate ?? null,
+        flexibleDates: d.flexibleDates,
+        passengersCount: d.passengersCount,
+        cargoNeeds: d.cargoNeeds ?? null,
         notes: d.notes ?? null,
+        orgId: user.orgId,
       })
-      .select("id")
-      .single();
+      .returning({ id: rideshareRequests.id });
 
-    if (insertError) {
-      return apiError("Failed to create ride request", 500);
-    }
-
-    return apiSuccess({ id: data.id }, 201);
+    return apiSuccess({ id: rideRequest.id }, 201);
   } catch (error) {
     logError(error, { action: "member/rideshare/request" });
     return apiError("Failed to create ride request", 500);

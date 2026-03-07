@@ -1,9 +1,9 @@
+import { eq } from "drizzle-orm";
 import { ShoppingCart, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createClient } from "@/lib/supabase/server";
-
-import { ShoppingListGenerator } from "./shopping-list-generator";
+import { db } from "@/lib/drizzle";
+import { budgetTotals, inventoryShoppingList } from "@/lib/drizzle/schema/schema";
 
 export const metadata: Metadata = {
   title: "Smart Shopping List | Admin",
@@ -11,17 +11,17 @@ export const metadata: Metadata = {
 };
 
 export default async function SmartShoppingListPage() {
-  const supabase = await createClient();
   const year = new Date().getFullYear();
 
   // Get shopping list items
-  const { data: shoppingItems } = await supabase.from("inventory_shopping_list").select("*");
+  const shoppingItems = await db.select().from(inventoryShoppingList);
 
   // Get budget totals
-  const { data: budgetTotals } = await supabase.from("budget_totals").select("remaining").eq("year", year).single();
+  const budgetRows = await db.select().from(budgetTotals).where(eq(budgetTotals.year, year));
+  const budgetRow = budgetRows[0] ?? null;
 
-  const budgetRemaining = budgetTotals?.remaining ?? 0;
-  const totalEstimatedCost = shoppingItems?.reduce((sum, item) => sum + (item.estimated_cost ?? 0), 0) ?? 0;
+  const budgetRemaining = Number(budgetRow?.remaining ?? 0);
+  const totalEstimatedCost = shoppingItems.reduce((sum, item) => sum + Number(item.estimatedCost ?? 0), 0);
 
   return (
     <div className="space-y-8">
@@ -39,7 +39,7 @@ export default async function SmartShoppingListPage() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="card border bg-base-100">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">{shoppingItems?.length ?? 0}</div>
+            <div className="font-bold text-2xl">{shoppingItems.length}</div>
             <div className="text-base-content/60 text-sm">Items to Buy</div>
           </div>
         </div>
@@ -72,21 +72,28 @@ export default async function SmartShoppingListPage() {
           <p className="text-base-content/60 text-sm">
             Let AI organize your shopping list by vendor, priority, and budget constraints
           </p>
-          <ShoppingListGenerator
-            items={(shoppingItems ?? [])
-              .filter((item): item is typeof item & { name: string; category: string } =>
-                Boolean(item.name && item.category),
-              )
-              .map((item) => ({
-                name: item.name,
-                category: item.category,
-                quantity_needed: item.quantity_needed ?? 0,
-                quantity_on_hand: item.quantity_on_hand ?? 0,
-                unit_cost: item.unit_cost,
-                purchase_url: item.purchase_url,
-              }))}
-            budgetRemaining={budgetRemaining}
-          />
+          {
+            await (async () => {
+              const { ShoppingListGenerator } = await import("./shopping-list-generator");
+              return (
+                <ShoppingListGenerator
+                  items={shoppingItems
+                    .filter((item): item is typeof item & { name: string; category: string } =>
+                      Boolean(item.name && item.category),
+                    )
+                    .map((item) => ({
+                      name: item.name,
+                      category: item.category,
+                      quantity_needed: item.quantityNeeded ?? 0,
+                      quantity_on_hand: item.quantityOnHand ?? 0,
+                      unit_cost: item.unitCost != null ? Number(item.unitCost) : null,
+                      purchase_url: item.purchaseUrl,
+                    }))}
+                  budgetRemaining={budgetRemaining}
+                />
+              );
+            })()
+          }
         </div>
       </div>
 
@@ -108,19 +115,19 @@ export default async function SmartShoppingListPage() {
                 </tr>
               </thead>
               <tbody>
-                {shoppingItems?.map((item) => (
+                {shoppingItems.map((item) => (
                   <tr key={item.id}>
                     <td className="font-medium">{item.name}</td>
                     <td>
                       <span className="badge badge-outline">{item.category}</span>
                     </td>
-                    <td className="text-right font-mono">{item.quantity_on_hand}</td>
-                    <td className="text-right font-mono">{item.quantity_needed}</td>
-                    <td className="text-right font-bold font-mono text-warning">{item.quantity_to_buy}</td>
-                    <td className="text-right font-mono">${(item.estimated_cost ?? 0).toLocaleString()}</td>
+                    <td className="text-right font-mono">{item.quantityOnHand}</td>
+                    <td className="text-right font-mono">{item.quantityNeeded}</td>
+                    <td className="text-right font-bold font-mono text-warning">{item.quantityToBuy}</td>
+                    <td className="text-right font-mono">${Number(item.estimatedCost ?? 0).toLocaleString()}</td>
                   </tr>
                 ))}
-                {(!shoppingItems || shoppingItems.length === 0) && (
+                {shoppingItems.length === 0 && (
                   <tr>
                     <td colSpan={6} className="py-8 text-center text-base-content/60">
                       No items need purchasing

@@ -1,7 +1,20 @@
 "use server";
 
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { isRvType, type ShelterType } from "@/lib/contracts/shelters";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import {
+  inventoryItems,
+  memberCampYears,
+  menuItems,
+  profiles,
+  shelterAssignments,
+  shelters,
+  tasks,
+  vendors,
+} from "@/lib/drizzle/schema/schema";
 
 interface ExportResult {
   filename: string;
@@ -28,56 +41,67 @@ function toCSV(headers: string[], rows: (string | number | boolean | null | unde
  * Export Master Packet: Roster with emergency contacts and vendor contracts
  */
 export async function exportMasterPacket(): Promise<ExportResult> {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Get attending user_ids from member_camp_years with travel dates
-  const { data: campYears } = await supabase
-    .from("member_camp_years")
-    .select("user_id, arrival_date, departure_date")
-    .eq("year", year);
+  const campYears = await db
+    .select({
+      userId: memberCampYears.userId,
+      arrivalDate: memberCampYears.arrivalDate,
+      departureDate: memberCampYears.departureDate,
+    })
+    .from(memberCampYears)
+    .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)));
 
-  const attendingIds = campYears?.map((cy) => cy.user_id) ?? [];
-  const campYearMap = new Map(campYears?.map((cy) => [cy.user_id, cy]) ?? []);
+  const attendingIds = campYears.map((cy) => cy.userId);
+  const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
 
   // Fetch member profiles for attending members
-  const { data: profiles } =
+  const memberProfiles =
     attendingIds.length > 0
-      ? await supabase
-          .from("profiles")
-          .select("id, name, email, phone, emergency_contact, dietary_restrictions")
-          .in("id", attendingIds)
-          .order("name")
-      : { data: [] };
+      ? await db
+          .select({
+            id: profiles.id,
+            name: profiles.name,
+            email: profiles.email,
+            phone: profiles.phone,
+            emergencyContact: profiles.emergencyContact,
+            dietaryRestrictions: profiles.dietaryRestrictions,
+          })
+          .from(profiles)
+          .where(and(inArray(profiles.id, attendingIds), eq(profiles.orgId, orgId)))
+          .orderBy(profiles.name)
+      : [];
 
   // Fetch vendors
-  const { data: vendors } = await supabase
-    .from("vendors")
-    .select(`
-      name,
-      service_type,
-      contact_name,
-      contact_email,
-      contact_phone,
-      contract_url,
-      notes
-    `)
-    .eq("year", year)
-    .order("name");
+  const vendorList = await db
+    .select({
+      name: vendors.name,
+      serviceType: vendors.serviceType,
+      contactName: vendors.contactName,
+      contactEmail: vendors.contactEmail,
+      contactPhone: vendors.contactPhone,
+      contractUrl: vendors.contractUrl,
+      notes: vendors.notes,
+    })
+    .from(vendors)
+    .where(and(eq(vendors.year, year), eq(vendors.orgId, orgId)))
+    .orderBy(vendors.name);
 
   // Build roster CSV
   const rosterHeaders = ["Name", "Email", "Phone", "Arrival", "Departure", "Emergency Contact", "Dietary Restrictions"];
 
-  const rosterRows = (profiles || []).map((m) => {
+  const rosterRows = memberProfiles.map((m) => {
     const cy = campYearMap.get(m.id);
     return [
       m.name,
       m.email,
       m.phone,
-      cy?.arrival_date,
-      cy?.departure_date,
-      m.emergency_contact,
-      Array.isArray(m.dietary_restrictions) ? m.dietary_restrictions.join(", ") : m.dietary_restrictions,
+      cy?.arrivalDate,
+      cy?.departureDate,
+      m.emergencyContact,
+      Array.isArray(m.dietaryRestrictions) ? m.dietaryRestrictions.join(", ") : m.dietaryRestrictions,
     ];
   });
 
@@ -85,13 +109,13 @@ export async function exportMasterPacket(): Promise<ExportResult> {
 
   // Build vendors CSV
   const vendorHeaders = ["Vendor", "Service Type", "Contact", "Email", "Phone", "Contract URL", "Notes"];
-  const vendorRows = (vendors || []).map((v) => [
+  const vendorRows = vendorList.map((v) => [
     v.name,
-    v.service_type,
-    v.contact_name,
-    v.contact_email,
-    v.contact_phone,
-    v.contract_url,
+    v.serviceType,
+    v.contactName,
+    v.contactEmail,
+    v.contactPhone,
+    v.contractUrl,
     v.notes,
   ]);
   const vendorCSV = toCSV(vendorHeaders, vendorRows);
@@ -110,34 +134,48 @@ export async function exportMasterPacket(): Promise<ExportResult> {
  * Export Kitchen Packet: Daily headcount matrix and dietary reports
  */
 export async function exportKitchenPacket(): Promise<ExportResult> {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  // Fetch daily headcount
-  const { data: headcounts } = await supabase.from("daily_headcount").select("*").order("date_value");
+  // Fetch daily headcount from view
+  const { dailyHeadcount } = await import("@/lib/drizzle/schema/schema");
+  const headcounts = await db.select().from(dailyHeadcount).orderBy(dailyHeadcount.dateValue);
 
   // Get attending user_ids
-  const { data: attendingCampYears } = await supabase.from("member_camp_years").select("user_id").eq("year", year);
-  const attendingUserIds = attendingCampYears?.map((cy) => cy.user_id) ?? [];
+  const attendingCampYears = await db
+    .select({ userId: memberCampYears.userId })
+    .from(memberCampYears)
+    .where(and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)));
+  const attendingUserIds = attendingCampYears.map((cy) => cy.userId);
 
   // Fetch dietary restrictions summary for attending members
-  const { data: members } =
+  const members =
     attendingUserIds.length > 0
-      ? await supabase
-          .from("profiles")
-          .select("name, dietary_restrictions")
-          .in("id", attendingUserIds)
-          .not("dietary_restrictions", "is", null)
-          .order("name")
-      : { data: [] };
+      ? await db
+          .select({ name: profiles.name, dietaryRestrictions: profiles.dietaryRestrictions })
+          .from(profiles)
+          .where(
+            and(
+              inArray(profiles.id, attendingUserIds),
+              eq(profiles.orgId, orgId),
+              isNotNull(profiles.dietaryRestrictions),
+            ),
+          )
+          .orderBy(profiles.name)
+      : [];
 
   // Fetch menu items
-  const { data: menuItems } = await supabase
-    .from("menu_items")
-    .select("date, meal_type, name, description, per_capita_quantity")
-    .eq("year", year)
-    .order("date")
-    .order("meal_type");
+  const menuItemsList = await db
+    .select({
+      date: menuItems.date,
+      mealType: menuItems.mealType,
+      name: menuItems.name,
+      description: menuItems.description,
+      perCapitaQuantity: menuItems.perCapitaQuantity,
+    })
+    .from(menuItems)
+    .where(and(eq(menuItems.year, year), eq(menuItems.orgId, orgId)))
+    .orderBy(menuItems.date, menuItems.mealType);
 
   // Build headcount CSV
   const headcountHeaders = [
@@ -149,28 +187,28 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
     "Dairy-Free",
     "Nut Allergies",
   ];
-  const headcountRows = (headcounts || []).map((h) => [
-    h.date_value,
-    h.total_present,
+  const headcountRows = headcounts.map((h) => [
+    h.dateValue,
+    h.totalPresent,
     h.vegans,
     h.vegetarians,
-    h.gluten_free,
-    h.dairy_free,
-    h.nut_allergies,
+    h.glutenFree,
+    h.dairyFree,
+    h.nutAllergies,
   ]);
   const headcountCSV = toCSV(headcountHeaders, headcountRows);
 
   // Build dietary CSV
   const dietaryHeaders = ["Name", "Dietary Restrictions"];
-  const dietaryRows = (members || []).map((m) => [
+  const dietaryRows = members.map((m) => [
     m.name,
-    Array.isArray(m.dietary_restrictions) ? m.dietary_restrictions.join(", ") : m.dietary_restrictions,
+    Array.isArray(m.dietaryRestrictions) ? m.dietaryRestrictions.join(", ") : m.dietaryRestrictions,
   ]);
   const dietaryCSV = toCSV(dietaryHeaders, dietaryRows);
 
   // Build menu CSV
   const menuHeaders = ["Date", "Meal", "Item", "Description", "Per Capita Qty"];
-  const menuRows = (menuItems || []).map((m) => [m.date, m.meal_type, m.name, m.description, m.per_capita_quantity]);
+  const menuRows = menuItemsList.map((m) => [m.date, m.mealType, m.name, m.description, m.perCapitaQuantity]);
   const menuCSV = toCSV(menuHeaders, menuRows);
 
   const content = `=== DAILY HEADCOUNT ===\n${headcountCSV}\n\n=== DIETARY RESTRICTIONS ===\n${dietaryCSV}\n\n=== MENU ITEMS ===\n${menuCSV}`;
@@ -186,43 +224,59 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
  * Export Infrastructure Packet: Power grid load sheets and shelter/RV maps
  */
 export async function exportInfrastructurePacket(): Promise<ExportResult> {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  // Fetch shelters with members
-  const { data: shelters } = await supabase
-    .from("shelters")
-    .select(`
-      name,
-      shelter_type,
-      rv_length_ft,
-      rv_amperage,
-      max_occupants,
-      shelter_assignments(
-        profile:profiles!shelter_assignments_user_id_fkey(name)
-      )
-    `)
-    .eq("year", year)
-    .order("shelter_type")
-    .order("name");
+  // Fetch shelters
+  const shelterList = await db
+    .select({
+      id: shelters.id,
+      name: shelters.name,
+      shelterType: shelters.shelterType,
+      rvLengthFt: shelters.rvLengthFt,
+      rvAmperage: shelters.rvAmperage,
+      maxOccupants: shelters.maxOccupants,
+    })
+    .from(shelters)
+    .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
+    .orderBy(shelters.shelterType, shelters.name);
+
+  // Get shelter assignments with profile names
+  const shelterIds = shelterList.map((s) => s.id);
+  const assignmentsList =
+    shelterIds.length > 0
+      ? await db
+          .select({
+            shelterId: shelterAssignments.shelterId,
+            profileName: profiles.name,
+          })
+          .from(shelterAssignments)
+          .innerJoin(profiles, eq(shelterAssignments.userId, profiles.id))
+          .where(and(inArray(shelterAssignments.shelterId, shelterIds), eq(shelterAssignments.orgId, orgId)))
+      : [];
+
+  // Group assignments by shelter
+  const assignmentsByShelter = new Map<string, string[]>();
+  for (const a of assignmentsList) {
+    const list = assignmentsByShelter.get(a.shelterId) ?? [];
+    list.push(a.profileName ?? "Unknown");
+    assignmentsByShelter.set(a.shelterId, list);
+  }
 
   // Build shelter list CSV
   const shelterHeaders = ["Name", "Type", "RV Length (ft)", "Amperage", "Max Occupants", "Members"];
-  const shelterRows = (shelters || []).map((s) => {
-    const members =
-      s.shelter_assignments
-        ?.map((a: { profile: { name: string | null } }) => a.profile?.name ?? "Unknown")
-        .join("; ") || "";
-    return [s.name, s.shelter_type, s.rv_length_ft, s.rv_amperage, s.max_occupants, members];
+  const shelterRows = shelterList.map((s) => {
+    const memberNames = assignmentsByShelter.get(s.id)?.join("; ") || "";
+    return [s.name, s.shelterType, s.rvLengthFt, s.rvAmperage, s.maxOccupants, memberNames];
   });
   const shelterCSV = toCSV(shelterHeaders, shelterRows);
 
   // Calculate power grid summary
-  const powerSummary = (shelters || [])
-    .filter((s) => isRvType(s.shelter_type as ShelterType) && s.rv_amperage)
+  const powerSummary = shelterList
+    .filter((s) => isRvType(s.shelterType as ShelterType) && s.rvAmperage)
     .reduce(
       (acc, s) => {
-        const amp = s.rv_amperage as number;
+        const amp = s.rvAmperage as number;
         if (amp <= 30) acc.amp30 += 1;
         else if (amp <= 50) acc.amp50 += 1;
         else acc.amp100 += 1;
@@ -252,49 +306,60 @@ export async function exportInfrastructurePacket(): Promise<ExportResult> {
  * Export Build/Strike Packet: Container loading manifests and task lists
  */
 export async function exportBuildStrikePacket(): Promise<ExportResult> {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Fetch build/strike tasks
-  const { data: tasks } = await supabase
-    .from("tasks")
-    .select("title, description, phase, team, due_date, min_people_required, is_safety_critical")
-    .eq("year", year)
-    .in("phase", ["build_week", "strike"])
-    .order("due_date")
-    .order("phase");
+  const taskList = await db
+    .select({
+      title: tasks.title,
+      description: tasks.description,
+      phase: tasks.phase,
+      team: tasks.team,
+      dueDate: tasks.dueDate,
+      minPeopleRequired: tasks.minPeopleRequired,
+      isSafetyCritical: tasks.isSafetyCritical,
+    })
+    .from(tasks)
+    .where(and(eq(tasks.year, year), eq(tasks.orgId, orgId), inArray(tasks.phase, ["build_week", "strike"])))
+    .orderBy(tasks.dueDate, tasks.phase);
 
   // Fetch inventory by location (for container manifests)
-  const { data: inventory } = await supabase
-    .from("inventory_items")
-    .select("name, category, quantity_on_hand, location, packing_priority, load_last")
-    .eq("year", year)
-    .order("location")
-    .order("packing_priority", { nullsFirst: false })
-    .order("name");
+  const inventory = await db
+    .select({
+      name: inventoryItems.name,
+      category: inventoryItems.category,
+      quantityOnHand: inventoryItems.quantityOnHand,
+      location: inventoryItems.location,
+      packingPriority: inventoryItems.packingPriority,
+      loadLast: inventoryItems.loadLast,
+    })
+    .from(inventoryItems)
+    .where(and(eq(inventoryItems.orgId, orgId)))
+    .orderBy(inventoryItems.location, inventoryItems.packingPriority, inventoryItems.name);
 
   // Build tasks CSV
   const taskHeaders = ["Task", "Description", "Phase", "Team", "Due Date", "Min People", "Safety Critical"];
-  const taskRows = (tasks || []).map((t) => [
+  const taskRows = taskList.map((t) => [
     t.title,
     t.description,
     t.phase,
     t.team,
-    t.due_date,
-    t.min_people_required,
-    t.is_safety_critical ? "YES" : "",
+    t.dueDate,
+    t.minPeopleRequired,
+    t.isSafetyCritical ? "YES" : "",
   ]);
   const taskCSV = toCSV(taskHeaders, taskRows);
 
   // Build inventory manifest CSV
   const inventoryHeaders = ["Item", "Category", "Qty", "Location", "Pack Priority", "Load Last"];
-  const inventoryRows = (inventory || []).map((i) => [
+  const inventoryRows = inventory.map((i) => [
     i.name,
     i.category,
-    i.quantity_on_hand,
+    i.quantityOnHand,
     i.location,
-    i.packing_priority,
-    i.load_last ? "YES" : "",
+    i.packingPriority,
+    i.loadLast ? "YES" : "",
   ]);
   const inventoryCSV = toCSV(inventoryHeaders, inventoryRows);
 

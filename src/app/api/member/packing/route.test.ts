@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockFrom = vi.fn();
-
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -22,6 +20,24 @@ vi.mock("@/lib/api/auth", () => ({
 
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
+}));
+
+const mockFindManyCategories = vi.fn();
+const mockFindManyItems = vi.fn();
+const mockFindManyMemberItems = vi.fn();
+const mockFindManyCustomItems = vi.fn();
+const mockInsertChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      packingListCategories: { findMany: (...args: unknown[]) => mockFindManyCategories(...args) },
+      packingListItems: { findMany: (...args: unknown[]) => mockFindManyItems(...args) },
+      memberPackingItems: { findMany: (...args: unknown[]) => mockFindManyMemberItems(...args) },
+      memberCustomPackingItems: { findMany: (...args: unknown[]) => mockFindManyCustomItems(...args) },
+    },
+    insert: (...args: unknown[]) => mockInsertChain(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -44,22 +60,22 @@ function makePostRequest(body: Record<string, unknown>): NextRequest {
   }) as unknown as NextRequest;
 }
 
-const categories = [{ id: "cat-1", name: "Shelter", sort_order: 1 }];
+const categories = [{ id: "cat-1", name: "Shelter", sortOrder: 1 }];
 const defaultItems = [
   {
     id: "item-1",
-    category_id: "cat-1",
+    categoryId: "cat-1",
     name: "Tent",
     priority: "must",
     notes: "Home for the week",
-    sort_order: 1,
+    sortOrder: 1,
   },
 ];
-const memberItems = [{ item_id: "item-1", status: "packed", member_notes: "Got my tent!" }];
+const memberItems = [{ itemId: "item-1", status: "packed", memberNotes: "Got my tent!" }];
 const customItems = [
   {
     id: "custom-1",
-    category_id: "cat-1",
+    categoryId: "cat-1",
     name: "Extra blanket",
     priority: "nice",
     status: "need",
@@ -67,59 +83,23 @@ const customItems = [
   },
 ];
 
-function mockAuth(queryData?: {
-  categories?: typeof categories;
-  items?: typeof defaultItems;
-  memberItems?: typeof memberItems;
-  customItems?: typeof customItems;
-}) {
-  const data = {
-    categories: queryData?.categories ?? categories,
-    items: queryData?.items ?? defaultItems,
-    memberItems: queryData?.memberItems ?? memberItems,
-    customItems: queryData?.customItems ?? customItems,
-  };
-
-  // Track call order to return different data for each from() call
-  let callIndex = 0;
-  const responses = [
-    // categories
-    { data: data.categories, error: null },
-    // items
-    { data: data.items, error: null },
-    // member_packing_items
-    { data: data.memberItems, error: null },
-    // member_custom_packing_items
-    { data: data.customItems, error: null },
-  ];
-
-  mockFrom.mockImplementation(() => {
-    const idx = callIndex++;
-    const response = responses[idx % responses.length];
-    return {
-      select: () => ({
-        order: () => response,
-        eq: () => ({
-          eq: () => response,
-        }),
-      }),
-      insert: () => ({
-        select: () => ({
-          single: () => ({ data: { id: "new-custom-1" }, error: null }),
-        }),
-      }),
-    };
-  });
-
-  const supabase = { from: mockFrom };
-
+function mockAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: supabase as any,
+    user: {
+      id: "user-1",
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    } as any,
     error: null,
   });
+  mockFindManyCategories.mockResolvedValue(categories);
+  mockFindManyItems.mockResolvedValue(defaultItems);
+  mockFindManyMemberItems.mockResolvedValue(memberItems);
+  mockFindManyCustomItems.mockResolvedValue(customItems);
 }
 
 describe("GET /api/member/packing", () => {
@@ -162,7 +142,8 @@ describe("GET /api/member/packing", () => {
   });
 
   it("returns review status for items without member progress", async () => {
-    mockAuth({ memberItems: [] });
+    mockAuth();
+    mockFindManyMemberItems.mockResolvedValue([]);
 
     const res = await GET(makeGetRequest());
     const body = await res.json();
@@ -186,6 +167,10 @@ describe("POST /api/member/packing", () => {
 
   it("creates custom item and returns id", async () => {
     mockAuth();
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-custom-1" }]);
+    const valuesMock = vi.fn(() => ({ returning: returningMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const res = await POST(
       makePostRequest({

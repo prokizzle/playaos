@@ -1,8 +1,16 @@
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 
+import { and, eq } from "drizzle-orm";
+
+import { EditModeProvider } from "@/components/inline-edit/edit-mode-context";
+import { EditModeToggle } from "@/components/inline-edit/edit-mode-toggle";
 import { UserbackProvider } from "@/components/userback-provider";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
+import { requireRequestOrg } from "@/lib/org-context.server";
+
+import { PortalAbilityProvider } from "./ability-provider";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   // Storyblok Visual Editor preview: skip auth (third-party cookies blocked in iframe)
@@ -11,25 +19,34 @@ export default async function PortalLayout({ children }: { children: React.React
     return <div className="min-h-screen bg-base-200">{children}</div>;
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Resolve org + build ability in parallel
+  const [_org, { profileId, orgId, ability }] = await Promise.all([requireRequestOrg(), requireOrgContext()]);
 
-  if (!user) {
-    redirect("/login");
-  }
+  // Serialize rules for client (CASL ability instances aren't serializable)
+  const abilityRules = ability.rules.map((r) => ({
+    action: r.action as string,
+    subject: r.subject as string,
+    inverted: r.inverted ?? false,
+  }));
 
-  const { data: profile } = await supabase.from("profiles").select("role, name, email").eq("id", user.id).single();
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    columns: { role: true, name: true, email: true },
+  });
 
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
 
   return (
-    <div className="min-h-screen bg-base-200">
-      {isAdmin && profile && (
-        <UserbackProvider user={{ id: user.id, name: profile.name ?? "", email: profile.email ?? user.email ?? "" }} />
-      )}
-      {children}
-    </div>
+    <PortalAbilityProvider rules={abilityRules}>
+      <EditModeProvider>
+        <div className="min-h-screen bg-base-200">
+          {isAdmin && profile && (
+            <UserbackProvider user={{ id: profileId, name: profile.name ?? "", email: profile.email ?? "" }} />
+          )}
+          {children}
+          <EditModeToggle />
+        </div>
+      </EditModeProvider>
+    </PortalAbilityProvider>
   );
 }

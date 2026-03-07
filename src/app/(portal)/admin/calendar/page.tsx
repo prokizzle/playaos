@@ -4,11 +4,11 @@ import { addDays } from "date-fns";
 import { Calendar, ExternalLink, Settings } from "lucide-react";
 import type { Metadata } from "next";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { listCalendars, listEvents } from "@/lib/google/calendar";
 import { GOOGLE_CALENDAR_SCOPES } from "@/lib/google/constants";
 import { hasAllScopes } from "@/lib/google/scopes";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 import { CalendarEventList } from "./calendar-event-list";
 import { CreateEventForm } from "./create-event-form";
@@ -25,15 +25,9 @@ interface PageProps {
 
 export default async function AdminCalendarPage({ searchParams }: PageProps) {
   const params = await searchParams;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { userId } = await requireOrgContext();
 
-  if (!user) return null;
-
-  const serviceClient = createServiceClient();
-  const connected = await hasAllScopes(serviceClient, user.id, GOOGLE_CALENDAR_SCOPES);
+  const connected = await hasAllScopes(userId, GOOGLE_CALENDAR_SCOPES);
 
   if (!connected) {
     return (
@@ -58,7 +52,7 @@ export default async function AdminCalendarPage({ searchParams }: PageProps) {
     );
   }
 
-  const accessToken = await getValidGoogleAccessToken(serviceClient, user.id);
+  const accessToken = await getValidGoogleAccessToken(userId);
   const calendars = await listCalendars(accessToken);
 
   // Use selected calendar or fall back to primary

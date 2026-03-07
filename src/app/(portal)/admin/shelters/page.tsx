@@ -1,88 +1,113 @@
 import Link from "next/link";
 
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Map as MapIcon } from "lucide-react";
 
 import { SheltersTable } from "@/components/admin/shelters-table";
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { memberDuesStatus, profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
 
 export default async function AdminSheltersPage() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const { data: shelters } = await supabase
-    .from("shelters")
-    .select(`
-      id,
-      name,
-      shelter_type,
-      rv_length_ft,
-      rv_amperage,
-      shelter_length_ft,
-      shelter_width_ft,
-      shelter_height_ft,
-      needs_power,
-      needs_pumping,
-      shelter_description,
-      max_occupants,
-      owner_user_id,
-      owner:profiles!shelters_owner_user_id_fkey(name),
-      shelter_assignments(
-        id,
-        is_owner,
-        status,
-        profile:profiles!shelter_assignments_user_id_fkey(id, name)
-      )
-    `)
-    .eq("year", year)
-    .order("created_at", { ascending: false });
+  // Fetch shelters with owner name using explicit join to avoid TypeScript recursion
+  const ownerProfiles = alias(profiles, "owner_profiles");
+
+  const shelterRows = await db
+    .select({
+      id: shelters.id,
+      name: shelters.name,
+      shelterType: shelters.shelterType,
+      rvLengthFt: shelters.rvLengthFt,
+      rvAmperage: shelters.rvAmperage,
+      shelterLengthFt: shelters.shelterLengthFt,
+      shelterWidthFt: shelters.shelterWidthFt,
+      shelterHeightFt: shelters.shelterHeightFt,
+      needsPower: shelters.needsPower,
+      needsPumping: shelters.needsPumping,
+      shelterDescription: shelters.shelterDescription,
+      maxOccupants: shelters.maxOccupants,
+      ownerUserId: shelters.ownerUserId,
+      ownerName: ownerProfiles.name,
+    })
+    .from(shelters)
+    .leftJoin(ownerProfiles, eq(shelters.ownerUserId, ownerProfiles.id))
+    .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
+    .orderBy(desc(shelters.createdAt));
+
+  const shelterIds = shelterRows.map((s) => s.id);
+
+  // Fetch shelter assignments with occupant profile info
+  const assignmentRows =
+    shelterIds.length > 0
+      ? await db
+          .select({
+            id: shelterAssignments.id,
+            shelterId: shelterAssignments.shelterId,
+            userId: shelterAssignments.userId,
+            isOwner: shelterAssignments.isOwner,
+            status: shelterAssignments.status,
+            profileId: profiles.id,
+            profileName: profiles.name,
+          })
+          .from(shelterAssignments)
+          .leftJoin(profiles, eq(shelterAssignments.userId, profiles.id))
+          .where(inArray(shelterAssignments.shelterId, shelterIds))
+      : [];
+
+  // Group assignments by shelterId
+  const assignmentsByShelter = new Map<
+    string,
+    Array<{ assignment_id: string; id: string; name: string; is_owner: boolean; status: string }>
+  >();
+  for (const a of assignmentRows) {
+    const list = assignmentsByShelter.get(a.shelterId) ?? [];
+    list.push({
+      assignment_id: a.id,
+      id: a.profileId ?? a.userId,
+      name: a.profileName ?? "Unknown",
+      is_owner: a.isOwner ?? false,
+      status: a.status ?? "pending",
+    });
+    assignmentsByShelter.set(a.shelterId, list);
+  }
 
   // Fetch RV dues payment status for shelter owners
-  const { data: duesStatus } = await supabase
-    .from("member_dues_status")
-    .select("user_id, has_paid_rv_dues, owns_rv_shelter");
+  const duesStatusRows = await db
+    .select({
+      userId: memberDuesStatus.userId,
+      hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
+      ownsRvShelter: memberDuesStatus.ownsRvShelter,
+    })
+    .from(memberDuesStatus);
+
   const rvDuesMap = new Map(
-    (duesStatus || [])
-      .filter(
-        (d: { user_id: string | null; owns_rv_shelter: boolean | null }) => d.owns_rv_shelter && d.user_id !== null,
-      )
-      .map((d: { user_id: string | null; has_paid_rv_dues: boolean | null }) => [
-        d.user_id as string,
-        d.has_paid_rv_dues ?? false,
-      ]),
+    duesStatusRows
+      .filter((d) => d.ownsRvShelter && d.userId !== null)
+      .map((d) => [d.userId as string, d.hasPaidRvDues ?? false]),
   );
 
-  const transformedShelters =
-    shelters?.map((s) => ({
-      id: s.id,
-      name: s.name,
-      shelter_type: s.shelter_type,
-      rv_length_ft: s.rv_length_ft ?? null,
-      rv_amperage: s.rv_amperage ?? null,
-      shelter_length_ft: s.shelter_length_ft ?? null,
-      shelter_width_ft: s.shelter_width_ft ?? null,
-      shelter_height_ft: s.shelter_height_ft ?? null,
-      needs_power: s.needs_power ?? false,
-      needs_pumping: s.needs_pumping ?? false,
-      shelter_description: s.shelter_description ?? null,
-      max_occupants: s.max_occupants ?? 1,
-      rv_dues_paid:
-        s.shelter_type === "rv" || s.shelter_type === "trailer" ? (rvDuesMap.get(s.owner_user_id) ?? false) : null,
-      owner_name: s.owner?.name || "Unknown",
-      members: s.shelter_assignments.map(
-        (a: {
-          id: string;
-          is_owner: boolean | null;
-          status: string | null;
-          profile: { id: string; name: string | null } | null;
-        }) => ({
-          assignment_id: a.id,
-          id: a.profile?.id ?? "",
-          name: a.profile?.name ?? "Unknown",
-          is_owner: a.is_owner ?? false,
-          status: a.status ?? "pending",
-        }),
-      ),
-    })) || [];
+  const transformedShelters = shelterRows.map((s) => ({
+    id: s.id,
+    name: s.name,
+    shelter_type: s.shelterType,
+    rv_length_ft: s.rvLengthFt ?? null,
+    rv_amperage: s.rvAmperage ?? null,
+    shelter_length_ft: s.shelterLengthFt ? Number(s.shelterLengthFt) : null,
+    shelter_width_ft: s.shelterWidthFt ? Number(s.shelterWidthFt) : null,
+    shelter_height_ft: s.shelterHeightFt ? Number(s.shelterHeightFt) : null,
+    needs_power: s.needsPower ?? false,
+    needs_pumping: s.needsPumping ?? false,
+    shelter_description: s.shelterDescription ?? null,
+    max_occupants: s.maxOccupants ?? 1,
+    rv_dues_paid:
+      s.shelterType === "rv" || s.shelterType === "trailer" ? (rvDuesMap.get(s.ownerUserId) ?? false) : null,
+    owner_name: s.ownerName || "Unknown",
+    members: assignmentsByShelter.get(s.id) ?? [],
+  }));
 
   return (
     <div className="container space-y-6 py-6">

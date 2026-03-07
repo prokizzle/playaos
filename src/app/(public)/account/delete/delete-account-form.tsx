@@ -2,8 +2,9 @@
 
 import { useActionState, useEffect } from "react";
 
+import { useClerk } from "@clerk/nextjs";
+
 import { LOGIN_PATH } from "@/lib/contracts/login-redirect";
-import { createClient } from "@/lib/supabase/client";
 
 import { deleteAccountAction } from "./actions";
 
@@ -53,12 +54,11 @@ export function DeleteAccountForm() {
 }
 
 function SignOutAndRedirect() {
+  const { signOut } = useClerk();
+
   useEffect(() => {
-    const supabase = createClient();
-    supabase.auth.signOut().then(() => {
-      window.location.href = LOGIN_PATH;
-    });
-  }, []);
+    signOut({ redirectUrl: LOGIN_PATH });
+  }, [signOut]);
   return (
     <div className="flex items-center gap-2 text-base-content/60">
       <span className="loading loading-spinner loading-sm" />

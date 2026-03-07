@@ -4,18 +4,34 @@ vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
-const mockEq = vi.fn();
-const mockInsert = vi.fn();
+// Mock Clerk auth
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+  }),
+}));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      from: vi.fn(() => ({
-        insert: mockInsert,
-        update: vi.fn(() => ({ eq: mockEq })),
-      })),
+// Drizzle mock helpers
+const mockInsertValues = vi.fn();
+const mockUpdateWhere = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    insert: () => ({
+      values: (...args: unknown[]) => mockInsertValues(...args),
     }),
-  ),
+    update: () => ({
+      set: () => ({
+        where: (...args: unknown[]) => mockUpdateWhere(...args),
+      }),
+    }),
+  },
 }));
 
 vi.mock("@/lib/cache", () => ({
@@ -30,7 +46,7 @@ import { createDiscountCode, toggleDiscountCode } from "./actions";
 describe("createDiscountCode", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsert.mockResolvedValue({ error: null });
+    mockInsertValues.mockResolvedValue(undefined);
   });
 
   it("inserts discount code with uppercase code and current year", async () => {
@@ -42,12 +58,12 @@ describe("createDiscountCode", () => {
 
     await createDiscountCode(formData);
 
-    expect(mockInsert).toHaveBeenCalledWith(
+    expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         code: "EARLYBIRD",
         description: "Early bird discount",
-        discount_type: "percentage",
-        discount_value: 10,
+        discountType: "percentage",
+        discountValue: "10",
         year: new Date().getFullYear(),
       }),
     );
@@ -64,12 +80,12 @@ describe("createDiscountCode", () => {
 
     await createDiscountCode(formData);
 
-    expect(mockInsert).toHaveBeenCalledWith(
+    expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         code: "SUMMER25",
-        max_uses: null,
-        valid_from: null,
-        valid_until: null,
+        maxUses: null,
+        validFrom: null,
+        validUntil: null,
       }),
     );
   });
@@ -86,18 +102,19 @@ describe("createDiscountCode", () => {
 
     await createDiscountCode(formData);
 
-    expect(mockInsert).toHaveBeenCalledWith(
+    expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
-        max_uses: 100,
-        valid_from: "2025-01-01",
-        valid_until: "2025-12-31",
+        maxUses: 100,
+        validFrom: "2025-01-01",
+        validUntil: "2025-12-31",
       }),
     );
   });
 
   it("captures exception on error and does not invalidate cache", async () => {
-    const dbError = { message: "Duplicate code" };
-    mockInsert.mockResolvedValue({ error: dbError });
+    mockInsertValues.mockImplementationOnce(() => {
+      throw new Error("Duplicate code");
+    });
 
     const formData = new FormData();
     formData.set("code", "dup");
@@ -107,7 +124,7 @@ describe("createDiscountCode", () => {
 
     await createDiscountCode(formData);
 
-    expect(logError).toHaveBeenCalledWith(dbError, { action: "discounts" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "discounts" });
     expect(invalidate.settingsDiscounts).not.toHaveBeenCalled();
   });
 });
@@ -115,24 +132,23 @@ describe("createDiscountCode", () => {
 describe("toggleDiscountCode", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockEq.mockResolvedValue({ error: null });
+    mockUpdateWhere.mockResolvedValue(undefined);
   });
 
   it("updates is_active and invalidates cache", async () => {
     await toggleDiscountCode("disc-1", false);
 
-    expect(mockEq).toHaveBeenCalledWith("id", "disc-1");
+    expect(mockUpdateWhere).toHaveBeenCalled();
     expect(invalidate.settingsDiscounts).toHaveBeenCalled();
     expect(logError).not.toHaveBeenCalled();
   });
 
   it("captures exception on error and does not invalidate cache", async () => {
-    const dbError = { message: "Update failed" };
-    mockEq.mockResolvedValue({ error: dbError });
+    mockUpdateWhere.mockRejectedValueOnce(new Error("Update failed"));
 
     await toggleDiscountCode("disc-1", true);
 
-    expect(logError).toHaveBeenCalledWith(dbError, { action: "discounts" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "discounts" });
     expect(invalidate.settingsDiscounts).not.toHaveBeenCalled();
   });
 });

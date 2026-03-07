@@ -34,8 +34,7 @@ export function Step0Acknowledgment({ form, errors }: Step0AcknowledgmentProps) 
           What We Do
         </h3>
         <p className="text-base-content/80 text-sm">
-          We're a participatory camp —
-          everyone contributes to make the magic happen.
+          We're a participatory camp — everyone contributes to make the magic happen.
         </p>
       </div>
 
