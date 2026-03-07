@@ -20,12 +20,26 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
 ]);
 
+// Routes that belong exclusively to each domain
+const isPortalRoute = createRouteMatcher(["/admin(.*)", "/member(.*)"]);
+const isPlatformRoute = createRouteMatcher([
+  "/dashboard(.*)",
+  "/billing(.*)",
+  "/orgs(.*)",
+  "/settings(.*)",
+  "/team(.*)",
+]);
+
 export default clerkMiddleware(async (auth, request) => {
   const host = request.headers.get("host") ?? "";
   const hostname = host.split(":")[0];
 
   // --- Platform dashboard (app.) ---
   if (hostname === `app.${BASE_DOMAIN}`) {
+    // Portal routes don't belong on the platform domain
+    if (isPortalRoute(request)) {
+      return NextResponse.redirect(new URL("/dashboard", request.url));
+    }
     if (!isPublicRoute(request)) await auth.protect();
     return NextResponse.next();
   }
@@ -36,6 +50,11 @@ export default clerkMiddleware(async (auth, request) => {
   }
 
   // --- Org portal (subdomain or custom domain) ---
+  // Platform routes don't belong on the portal domain
+  if (isPlatformRoute(request)) {
+    return NextResponse.redirect(new URL("/admin/dashboard", request.url));
+  }
+
   // Forward x-org-host as a REQUEST header so server components can read it via headers().
   // Must use NextResponse.next({ request: { headers } }) — setting on response headers
   // sends them to the browser only, not to server components.
