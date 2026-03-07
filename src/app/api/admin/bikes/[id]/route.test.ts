@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockServiceFrom = vi.fn();
-const mockUserFrom = vi.fn();
+const mockQueryBikeInventoryFindFirst = vi.fn();
+const mockUpdate = vi.fn();
+const mockDelete = vi.fn();
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -25,8 +26,14 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom }),
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      bikeInventory: { findFirst: (...args: unknown[]) => mockQueryBikeInventoryFindFirst(...args) },
+    },
+    update: (...args: unknown[]) => mockUpdate(...args),
+    delete: (...args: unknown[]) => mockDelete(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -47,19 +54,16 @@ function makeRequest(method: string, body?: Record<string, unknown>): NextReques
 }
 
 function mockAdminAuth() {
-  mockUserFrom.mockReturnValue({
-    select: () => ({
-      eq: () => ({
-        single: () => ({ data: { role: "admin" }, error: null }),
-      }),
-    }),
-  });
-
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "admin-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockUserFrom } as any,
+    user: {
+      id: "admin-1",
+      role: "admin",
+      orgId: "org-1",
+      email: "admin@example.com",
+      name: "Admin User",
+      clerkUserId: "clerk-admin-1",
+    } as any,
     error: null,
   });
 }
@@ -84,13 +88,7 @@ describe("PATCH /api/admin/bikes/:id", () => {
 
   it("returns 404 if bike not found", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: null, error: null }),
-        }),
-      }),
-    });
+    mockQueryBikeInventoryFindFirst.mockResolvedValue(null);
 
     const res = await PATCH(makeRequest("PATCH", { status: "maintenance" }), { params: promiseParams });
     expect(res.status).toBe(404);
@@ -98,24 +96,11 @@ describe("PATCH /api/admin/bikes/:id", () => {
 
   it("updates bike status successfully", async () => {
     mockAdminAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({ data: { id: BIKE_ID }, error: null }),
-            }),
-          }),
-        };
-      }
-      return {
-        update: () => ({
-          eq: () => ({ error: null }),
-        }),
-      };
-    });
+    mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const setMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockUpdate.mockReturnValue({ set: setMock });
 
     const res = await PATCH(makeRequest("PATCH", { status: "maintenance" }), { params: promiseParams });
     expect(res.status).toBe(200);
@@ -140,13 +125,7 @@ describe("DELETE /api/admin/bikes/:id", () => {
 
   it("returns 404 if bike not found", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: null, error: null }),
-        }),
-      }),
-    });
+    mockQueryBikeInventoryFindFirst.mockResolvedValue(null);
 
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(404);
@@ -154,13 +133,7 @@ describe("DELETE /api/admin/bikes/:id", () => {
 
   it("returns 409 if bike is currently rented", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: { id: BIKE_ID, status: "rented" }, error: null }),
-        }),
-      }),
-    });
+    mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID, status: "rented" });
 
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(409);
@@ -168,24 +141,10 @@ describe("DELETE /api/admin/bikes/:id", () => {
 
   it("deletes bike successfully", async () => {
     mockAdminAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({ data: { id: BIKE_ID, status: "available" }, error: null }),
-            }),
-          }),
-        };
-      }
-      return {
-        delete: () => ({
-          eq: () => ({ error: null }),
-        }),
-      };
-    });
+    mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID, status: "available" });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    mockDelete.mockReturnValue({ where: whereMock });
 
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(200);

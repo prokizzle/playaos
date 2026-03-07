@@ -2,67 +2,72 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
+import { and, eq } from "drizzle-orm";
 
 import { getCampBranding } from "@/config/camp";
 import { getAppUrl } from "@/lib/app-url";
 import { assertBookingIsConfirmed, type InterviewBookingStatus } from "@/lib/contracts/interview-booking";
+import { db } from "@/lib/drizzle";
+import { applications, interviewBookings, interviewers, profiles } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
 import { InterviewCancellationEmail } from "@/lib/email/templates/interview-cancellation";
 import { logError } from "@/lib/errors/logger";
 import { cancelCalendarEvent } from "@/lib/google/calendar";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/sanity/email-content";
-import { createServiceClient } from "@/lib/supabase/server";
+import { getEmailSendProps } from "@/lib/cms/email-content";
 
 export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ slug: string; bookingId: string }> },
 ) {
   const { bookingId } = await params;
-  const supabase = createServiceClient();
 
-  // Get the booking with all related data
-  const { data: booking, error: bookingError } = await supabase
-    .from("interview_bookings")
-    .select(`
-      *,
-      interviewer:interviewers!interviewer_id(
-        id,
-        user_id,
-        google_calendar_id
-      ),
-      application:applications!application_id(
-        id,
-        user_id
-      )
-    `)
-    .eq("id", bookingId)
-    .single();
+  // Get the booking - use explicit query without `with:` to avoid recursion issue
+  const bookingRow = await db.query.interviewBookings.findFirst({
+    where: eq(interviewBookings.id, bookingId),
+  });
 
-  if (bookingError || !booking) {
+  if (!bookingRow) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }
 
   try {
-    assertBookingIsConfirmed(booking.status as InterviewBookingStatus);
+    assertBookingIsConfirmed(bookingRow.status as InterviewBookingStatus);
   } catch {
     return NextResponse.json({ error: "Booking is not confirmed" }, { status: 400 });
   }
 
+  // Get interviewer data
+  const interviewer = bookingRow.interviewerId
+    ? await db.query.interviewers.findFirst({
+        columns: { id: true, userId: true, googleCalendarId: true },
+        where: eq(interviewers.id, bookingRow.interviewerId),
+      })
+    : null;
+
+  // Get application data
+  const application = bookingRow.applicationId
+    ? await db.query.applications.findFirst({
+        columns: { id: true, userId: true },
+        where: eq(applications.id, bookingRow.applicationId),
+      })
+    : null;
+
   // Get interviewer profile for email
-  const { data: interviewerProfile } = await supabase
-    .from("profiles")
-    .select("name, email")
-    .eq("id", booking.interviewer?.user_id)
-    .single();
+  const interviewerProfile = interviewer?.userId
+    ? await db.query.profiles.findFirst({
+        columns: { name: true, email: true },
+        where: eq(profiles.id, interviewer.userId),
+      })
+    : null;
 
   // Cancel Google Calendar event
-  if (booking.google_event_id && booking.interviewer?.google_calendar_id && booking.interviewer?.user_id) {
+  if (bookingRow.googleEventId && interviewer?.googleCalendarId && interviewer?.userId) {
     try {
-      const accessToken = await getValidGoogleAccessToken(supabase, booking.interviewer.user_id);
+      const accessToken = await getValidGoogleAccessToken(interviewer.userId);
 
-      await cancelCalendarEvent(accessToken, booking.interviewer.google_calendar_id, booking.google_event_id);
+      await cancelCalendarEvent(accessToken, interviewer.googleCalendarId, bookingRow.googleEventId);
     } catch (error) {
       logError(error, { action: "cancelBooking.calendarEvent" });
       // Continue - booking cancellation should still proceed
@@ -70,43 +75,39 @@ export async function POST(
   }
 
   // Update booking status
-  const { error: updateError } = await supabase
-    .from("interview_bookings")
-    .update({
+  await db
+    .update(interviewBookings)
+    .set({
       status: "cancelled",
-      cancelled_at: new Date().toISOString(),
-      cancelled_by: "candidate",
+      cancelledAt: new Date().toISOString(),
+      cancelledBy: "candidate",
     })
-    .eq("id", bookingId);
-
-  if (updateError) {
-    return NextResponse.json({ error: "Failed to cancel booking" }, { status: 500 });
-  }
+    .where(eq(interviewBookings.id, bookingId));
 
   // Update application status back to invite_sent
-  if (booking.application?.id) {
-    const { error: appRevertError } = await supabase
-      .from("applications")
-      .update({
-        status: "invite_sent",
-        interview_scheduled_at: null,
-      })
-      .eq("id", booking.application.id);
-
-    if (appRevertError) {
+  if (application?.id) {
+    try {
+      await db
+        .update(applications)
+        .set({
+          status: "invite_sent",
+          interviewScheduledAt: null,
+        })
+        .where(eq(applications.id, application.id));
+    } catch (appRevertError) {
       logError(appRevertError, {
         action: "cancelBooking.applicationRevert",
-        extra: { applicationId: booking.application.id },
+        extra: { applicationId: application.id },
       });
     }
   }
 
   // Send cancellation email to candidate
-  const wasAtDate = booking.starts_at;
-  const candidateTz = booking.candidate_timezone ?? "America/Los_Angeles";
-  const rebookUrl = `${getAppUrl()}/book/interview?applicationId=${booking.application_id}`;
+  const wasAtDate = bookingRow.startsAt;
+  const candidateTz = bookingRow.candidateTimezone ?? "America/Los_Angeles";
+  const rebookUrl = `${getAppUrl()}/book/interview?applicationId=${bookingRow.applicationId}`;
   const candidateCancellationVars = {
-    candidateName: booking.candidate_name,
+    candidateName: bookingRow.candidateName,
     wasAtDate: format(toZonedTime(new Date(wasAtDate), candidateTz), "EEEE, MMMM d 'at' h:mm a"),
     rebookUrl,
   };
@@ -114,34 +115,34 @@ export async function POST(
     defaultSubject: `Interview Cancelled - ${getCampBranding().name}`,
   });
   const emailResult = await sendEmail({
-    to: booking.candidate_email,
+    to: bookingRow.candidateEmail,
     subject: candidateCancelProps.subject,
     react: InterviewCancellationEmail({
-      candidateName: booking.candidate_name,
+      candidateName: bookingRow.candidateName,
       wasAt: new Date(wasAtDate),
       timezone: candidateTz,
       rebookUrl,
       content: candidateCancelProps.templateContent,
       baseContent: candidateCancelProps.baseContent,
     }),
-    memberId: booking.application?.user_id,
+    memberId: application?.userId,
     emailType: "interview_cancellation",
   });
 
   if (!emailResult.success) {
     logError(emailResult.error, {
       action: "cancelBooking.cancellationEmail",
-      extra: { candidateEmail: booking.candidate_email },
+      extra: { candidateEmail: bookingRow.candidateEmail },
     });
   }
 
-  if (booking.application?.user_id) {
+  if (application?.userId) {
     sendPush({
-      userIds: [booking.application.user_id],
+      userIds: [application.userId],
       title: "Interview Cancelled",
       body: `Your ${getCampBranding().name} interview has been cancelled`,
       category: "interview_cancellation",
-      data: { type: "interview", applicationId: booking.application_id, bookingId },
+      data: { type: "interview", applicationId: bookingRow.applicationId, bookingId },
     }).catch(pushNoop);
   }
 
@@ -149,37 +150,37 @@ export async function POST(
   if (interviewerProfile?.email) {
     const interviewerTz = "America/Los_Angeles";
     const interviewerCancellationVars = {
-      candidateName: booking.candidate_name,
+      candidateName: bookingRow.candidateName,
       wasAtDate: format(toZonedTime(new Date(wasAtDate), interviewerTz), "EEEE, MMMM d 'at' h:mm a"),
       rebookUrl: "",
     };
     const interviewerCancelProps = await getEmailSendProps(
       "interview_cancellation_interviewer",
       interviewerCancellationVars,
-      { defaultSubject: `Interview Cancelled: ${booking.candidate_name}` },
+      { defaultSubject: `Interview Cancelled: ${bookingRow.candidateName}` },
     );
     await sendEmail({
       to: interviewerProfile.email,
       subject: interviewerCancelProps.subject,
       react: InterviewCancellationEmail({
-        candidateName: booking.candidate_name,
+        candidateName: bookingRow.candidateName,
         wasAt: new Date(wasAtDate),
         timezone: interviewerTz,
         isInterviewerCopy: true,
         content: interviewerCancelProps.templateContent,
         baseContent: interviewerCancelProps.baseContent,
       }),
-      memberId: booking.interviewer?.user_id,
+      memberId: interviewer?.userId,
       emailType: "interview_cancellation_notification",
     });
 
-    if (booking.interviewer?.user_id) {
+    if (interviewer?.userId) {
       sendPush({
-        userIds: [booking.interviewer.user_id],
+        userIds: [interviewer.userId],
         title: "Interview Cancelled",
-        body: `Interview with ${booking.candidate_name} was cancelled`,
+        body: `Interview with ${bookingRow.candidateName} was cancelled`,
         category: "interview_cancellation_notification",
-        data: { type: "interview", applicationId: booking.application_id, bookingId },
+        data: { type: "interview", applicationId: bookingRow.applicationId, bookingId },
       }).catch(pushNoop);
     }
   }

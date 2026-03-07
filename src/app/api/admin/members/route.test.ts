@@ -4,14 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockServiceFrom = vi.fn();
-const mockServiceAuth = {
-  admin: {
-    inviteUserByEmail: vi.fn(),
-    createUser: vi.fn(),
-  },
-};
-const mockUserFrom = vi.fn();
+const mockQueryProfilesFindMany = vi.fn();
+const mockQueryProfilesFindFirst = vi.fn();
+const mockQueryMemberCampYearsFindMany = vi.fn();
+const mockSelectFrom = vi.fn();
+const mockInsert = vi.fn();
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -31,8 +28,20 @@ vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom, auth: mockServiceAuth }),
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      profiles: {
+        findMany: (...args: unknown[]) => mockQueryProfilesFindMany(...args),
+        findFirst: (...args: unknown[]) => mockQueryProfilesFindFirst(...args),
+      },
+      memberCampYears: {
+        findMany: (...args: unknown[]) => mockQueryMemberCampYearsFindMany(...args),
+      },
+    },
+    select: (...args: unknown[]) => mockSelectFrom(...args),
+    insert: (...args: unknown[]) => mockInsert(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -61,21 +70,24 @@ function makePostRequest(body: Record<string, unknown>): NextRequest {
 }
 
 function mockAdminAuth() {
-  mockUserFrom.mockReturnValue({
-    select: () => ({
-      eq: () => ({
-        single: () => ({ data: { role: "admin" }, error: null }),
-      }),
-    }),
-  });
-
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "admin-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockUserFrom } as any,
+    user: {
+      id: "admin-1",
+      role: "admin",
+      orgId: "org-1",
+      email: "admin@example.com",
+      name: "Admin User",
+      clerkUserId: "clerk-admin-1",
+    } as any,
     error: null,
   });
+}
+
+function mockCountQuery(count: number) {
+  const whereMock = vi.fn().mockResolvedValue([{ count }]);
+  const fromMock = vi.fn().mockReturnValue({ where: whereMock });
+  mockSelectFrom.mockReturnValue({ from: fromMock });
 }
 
 // =============================================================================
@@ -95,18 +107,9 @@ describe("GET /api/admin/members", () => {
   });
 
   it("returns 403 if not admin", async () => {
-    mockUserFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: { role: "member" }, error: null }),
-        }),
-      }),
-    });
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
+      user: { id: "member-1", role: "member", orgId: "org-1" } as any,
       error: null,
     });
 
@@ -116,32 +119,23 @@ describe("GET /api/admin/members", () => {
 
   it("returns paginated member list", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        order: () => ({
-          range: () => ({
-            data: [
-              {
-                id: "user-1",
-                name: "Test User",
-                first_name: "Test",
-                last_name: "User",
-                email: "test@example.com",
-                phone: null,
-                role: "member",
-                status: "active",
-                admin_roles: null,
-                is_attending_this_year: true,
-                invited_at: null,
-                created_at: "2026-01-01",
-              },
-            ],
-            error: null,
-            count: 1,
-          }),
-        }),
-      }),
-    });
+    const members = [
+      {
+        id: "user-1",
+        name: "Test User",
+        firstName: "Test",
+        lastName: "User",
+        email: "test@example.com",
+        phone: null,
+        role: "member",
+        status: "active",
+        adminRoles: null,
+        invitedAt: null,
+        createdAt: "2026-01-01",
+      },
+    ];
+    mockQueryProfilesFindMany.mockResolvedValue(members);
+    mockCountQuery(1);
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(200);
@@ -153,34 +147,23 @@ describe("GET /api/admin/members", () => {
 
   it("supports search by name/email", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        order: () => ({
-          or: () => ({
-            range: () => ({
-              data: [
-                {
-                  id: "user-1",
-                  name: "Jane Smith",
-                  first_name: "Jane",
-                  last_name: "Smith",
-                  email: "jane@example.com",
-                  phone: null,
-                  role: "member",
-                  status: "active",
-                  admin_roles: null,
-                  is_attending_this_year: true,
-                  invited_at: null,
-                  created_at: "2026-01-01",
-                },
-              ],
-              error: null,
-              count: 1,
-            }),
-          }),
-        }),
-      }),
-    });
+    const members = [
+      {
+        id: "user-1",
+        name: "Jane Smith",
+        firstName: "Jane",
+        lastName: "Smith",
+        email: "jane@example.com",
+        phone: null,
+        role: "member",
+        status: "active",
+        adminRoles: null,
+        invitedAt: null,
+        createdAt: "2026-01-01",
+      },
+    ];
+    mockQueryProfilesFindMany.mockResolvedValue(members);
+    mockCountQuery(1);
 
     const res = await GET(makeGetRequest({ q: "jane" }));
     expect(res.status).toBe(200);
@@ -191,44 +174,21 @@ describe("GET /api/admin/members", () => {
 
   it("returns 500 and calls logError when query fails", async () => {
     mockAdminAuth();
-    const postgrestError = { message: "relation does not exist", hint: null, details: "", code: "42P01" };
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        order: () => ({
-          range: () => ({
-            data: null,
-            error: postgrestError,
-            count: null,
-          }),
-        }),
-      }),
-    });
+    mockQueryProfilesFindMany.mockRejectedValue(new Error("relation does not exist"));
+    mockCountQuery(0);
 
     const { logError } = await import("@/lib/errors/logger");
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to fetch members");
-    expect(logError).toHaveBeenCalledWith(postgrestError, { action: "GET /api/admin/members" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "GET /api/admin/members" });
   });
 
   it("supports role and status filters", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        order: () => ({
-          eq: () => ({
-            eq: () => ({
-              range: () => ({
-                data: [],
-                error: null,
-                count: 0,
-              }),
-            }),
-          }),
-        }),
-      }),
-    });
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    mockCountQuery(0);
 
     const res = await GET(makeGetRequest({ role: "admin", status: "active" }));
     expect(res.status).toBe(200);
@@ -268,17 +228,35 @@ describe("POST /api/admin/members", () => {
     expect(res.status).toBe(400);
   });
 
-  it("creates user with invite", async () => {
+  it("creates user successfully", async () => {
     mockAdminAuth();
-    mockServiceAuth.admin.inviteUserByEmail.mockResolvedValue({
-      data: { user: { id: "new-user-1" } },
-      error: null,
-    });
-    mockServiceFrom.mockReturnValue({
-      update: () => ({
-        eq: () => ({ error: null }),
+    // No existing profile with that email
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-1" }]);
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
+
+    const res = await POST(
+      makePostRequest({
+        firstName: "New",
+        lastName: "Member",
+        email: "new@example.com",
       }),
-    });
+    );
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.id).toBe("new-user-1");
+    expect(body.name).toBe("New Member");
+  });
+
+  it("creates user with sendInvite flag", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-1" }]);
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
 
     const res = await POST(
       makePostRequest({
@@ -296,15 +274,11 @@ describe("POST /api/admin/members", () => {
 
   it("creates user without invite", async () => {
     mockAdminAuth();
-    mockServiceAuth.admin.createUser.mockResolvedValue({
-      data: { user: { id: "new-user-2" } },
-      error: null,
-    });
-    mockServiceFrom.mockReturnValue({
-      update: () => ({
-        eq: () => ({ error: null }),
-      }),
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-2" }]);
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
 
     const res = await POST(
       makePostRequest({
@@ -319,10 +293,8 @@ describe("POST /api/admin/members", () => {
 
   it("returns 409 for duplicate email", async () => {
     mockAdminAuth();
-    mockServiceAuth.admin.createUser.mockResolvedValue({
-      data: { user: null },
-      error: { message: "A user with this email address has already been registered" },
-    });
+    // Existing profile with that email
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: "existing-user" });
 
     const res = await POST(makePostRequest({ firstName: "Dupe", lastName: "User", email: "dupe@example.com" }));
     expect(res.status).toBe(409);

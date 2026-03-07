@@ -1,12 +1,17 @@
+import { eq } from "drizzle-orm";
+
 import { requires } from "@/lib/contracts";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { requireAuth } from "@/lib/errors/helpers";
-import { createServiceClient } from "@/lib/supabase/server";
 
 export default async function AdminCmsAccountsPage() {
   const user = await requireAuth();
 
-  const supabase = createServiceClient();
-  const { data: currentProfile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  const currentProfile = await db.query.profiles.findFirst({
+    where: eq(profiles.id, user.id),
+    columns: { role: true },
+  });
 
   requires(currentProfile?.role === "super_admin", "Super admin access required");
 

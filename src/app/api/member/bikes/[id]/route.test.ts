@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockFrom = vi.fn();
-
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -24,6 +22,14 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
+const mockUpdateChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    update: (...args: unknown[]) => mockUpdateChain(...args),
+  },
+}));
+
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
 const { DELETE } = await import("./route");
 
@@ -35,6 +41,21 @@ function makeDeleteRequest(): NextRequest {
 }
 
 const params = Promise.resolve({ id: "rental-1" });
+
+function mockMemberAuth() {
+  vi.mocked(getAuthenticatedUser).mockResolvedValue({
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    user: {
+      id: "user-1",
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    } as any,
+    error: null,
+  });
+}
 
 describe("DELETE /api/member/bikes/:id", () => {
   beforeEach(() => {
@@ -52,26 +73,12 @@ describe("DELETE /api/member/bikes/:id", () => {
   });
 
   it("cancels reservation successfully", async () => {
-    mockFrom.mockImplementation(() => ({
-      update: () => ({
-        eq: () => ({
-          eq: () => ({
-            not: () => ({
-              select: () => ({ data: [{ id: "rental-1" }], error: null, count: 1 }),
-            }),
-          }),
-        }),
-      }),
-    }));
-
-    const supabase = { from: mockFrom };
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: supabase as any,
-      error: null,
-    });
+    mockMemberAuth();
+    // db.update().set().where().returning() => [{ id: "rental-1" }]
+    const returningMock = vi.fn().mockResolvedValue([{ id: "rental-1" }]);
+    const whereMock = vi.fn(() => ({ returning: returningMock }));
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
 
     const res = await DELETE(makeDeleteRequest(), { params });
     expect(res.status).toBe(200);
@@ -80,26 +87,12 @@ describe("DELETE /api/member/bikes/:id", () => {
   });
 
   it("returns 500 when update fails", async () => {
-    mockFrom.mockImplementation(() => ({
-      update: () => ({
-        eq: () => ({
-          eq: () => ({
-            not: () => ({
-              select: () => ({ data: null, error: { message: "Update failed" }, count: 0 }),
-            }),
-          }),
-        }),
-      }),
-    }));
-
-    const supabase = { from: mockFrom };
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: supabase as any,
-      error: null,
-    });
+    mockMemberAuth();
+    // db.update().set().where().returning() throws
+    const returningMock = vi.fn().mockRejectedValue(new Error("Update failed"));
+    const whereMock = vi.fn(() => ({ returning: returningMock }));
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
 
     const res = await DELETE(makeDeleteRequest(), { params });
     expect(res.status).toBe(500);

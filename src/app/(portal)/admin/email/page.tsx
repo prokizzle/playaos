@@ -17,9 +17,9 @@ export default function AdminEmailPage() {
 
       <div className="rounded-lg border border-base-200 bg-base-100 p-6">
         <p className="text-base-content/80">
-          Broadcasts, reminders, and bulk email are handled by a third-party service. This app sends only
-          required transactional emails (e.g. application received, status updates, payment confirmations,
-          booking confirmations) via Resend.
+          Broadcasts, reminders, and bulk email are handled by a third-party service. This app sends only required
+          transactional emails (e.g. application received, status updates, payment confirmations, booking confirmations)
+          via Resend.
         </p>
         <p className="mt-2 text-base-content/60 text-sm">
           Use the links above to preview template content and view sent email history.

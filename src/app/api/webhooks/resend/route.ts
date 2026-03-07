@@ -1,10 +1,23 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { and, eq } from "drizzle-orm";
+
+import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import {
+  applicationAuditLogs,
+  applicationMessages,
+  applications,
+  emailBroadcastRecipients,
+  emailLogs,
+  interviewers,
+  profiles,
+  webhookLogs,
+} from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
 import { InterviewReplyForwardEmail } from "@/lib/email/templates/interview-reply-forward";
 import { logError } from "@/lib/errors/logger";
-import { fetchEmailBaseContent } from "@/lib/sanity/email-content";
-import { createServiceClient } from "@/lib/supabase/server";
+import { fetchEmailBaseContent } from "@/lib/cms/email-content";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -86,22 +99,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
-  const supabase = createServiceClient();
+  const orgId = await getDefaultOrgId();
 
   // Log the webhook for debugging
   let webhookLogId: string | null = null;
   try {
     const payload = JSON.parse(rawPayload);
-    const { data: webhookLog } = await supabase
-      .from("webhook_logs")
-      .insert({
+    const [webhookLog] = await db
+      .insert(webhookLogs)
+      .values({
         provider: "resend",
-        event_type: payload.type || "unknown",
+        eventType: payload.type || "unknown",
         payload,
-        processing_status: "pending",
+        processingStatus: "pending",
+        orgId,
       })
-      .select("id")
-      .single();
+      .returning({ id: webhookLogs.id });
     webhookLogId = webhookLog?.id || null;
   } catch (e) {
     logError(e, { action: "webhook:resend" });
@@ -123,24 +136,25 @@ export async function POST(request: NextRequest) {
 
       // Map event types to database fields
       const eventFieldMap = {
-        "email.delivered": "delivered_at",
-        "email.opened": "opened_at",
-        "email.clicked": "clicked_at",
-        "email.bounced": "bounced_at",
-        "email.complained": "bounced_at",
+        "email.delivered": "deliveredAt",
+        "email.opened": "openedAt",
+        "email.clicked": "clickedAt",
+        "email.bounced": "bouncedAt",
+        "email.complained": "bouncedAt",
       } as const;
       const eventType = payload.type as keyof typeof eventFieldMap;
       const updateField = eventFieldMap[eventType];
 
       if (broadcastId && email && updateField) {
         // Update the email_broadcast_recipients record
-        const { error: recipientUpdateError } = await supabase
-          .from("email_broadcast_recipients")
-          .update({ [updateField]: new Date().toISOString() })
-          .eq("broadcast_id", broadcastId)
-          .eq("email", email);
-
-        if (recipientUpdateError) {
+        try {
+          await db
+            .update(emailBroadcastRecipients)
+            .set({ [updateField]: new Date().toISOString() })
+            .where(
+              and(eq(emailBroadcastRecipients.broadcastId, broadcastId), eq(emailBroadcastRecipients.email, email)),
+            );
+        } catch (recipientUpdateError) {
           logError(recipientUpdateError, {
             action: "webhook:resend",
             extra: { broadcastId, email, eventType },
@@ -151,26 +165,26 @@ export async function POST(request: NextRequest) {
       // Also update email_logs for backward compatibility (only for open/click)
       if (email && broadcastId && (eventType === "email.opened" || eventType === "email.clicked")) {
         const logFieldMap = {
-          "email.opened": "opened_at",
-          "email.clicked": "clicked_at",
+          "email.opened": "openedAt",
+          "email.clicked": "clickedAt",
         } as const;
         const logUpdateField = logFieldMap[eventType];
 
-        const { error: logUpdateError } = await supabase
-          .from("email_logs")
-          .update({ [logUpdateField]: new Date().toISOString() })
-          .eq("broadcast_id", broadcastId);
-
-        if (logUpdateError) {
+        try {
+          await db
+            .update(emailLogs)
+            .set({ [logUpdateField]: new Date().toISOString() })
+            .where(eq(emailLogs.broadcastId, broadcastId));
+        } catch (logUpdateError) {
           logError(logUpdateError, { action: "webhook:resend", extra: { broadcastId, eventType } });
         }
       }
 
       if (webhookLogId) {
-        await supabase
-          .from("webhook_logs")
-          .update({ processing_status: "processed", processed_at: new Date().toISOString() })
-          .eq("id", webhookLogId);
+        await db
+          .update(webhookLogs)
+          .set({ processingStatus: "processed", processedAt: new Date().toISOString() })
+          .where(eq(webhookLogs.id, webhookLogId));
       }
       return NextResponse.json({ received: true, processed: true, type: payload.type });
     }
@@ -178,10 +192,10 @@ export async function POST(request: NextRequest) {
     // Only process inbound emails for the rest
     if (payload.type !== "email.received") {
       if (webhookLogId) {
-        await supabase
-          .from("webhook_logs")
-          .update({ processing_status: "processed", processed_at: new Date().toISOString() })
-          .eq("id", webhookLogId);
+        await db
+          .update(webhookLogs)
+          .set({ processingStatus: "processed", processedAt: new Date().toISOString() })
+          .where(eq(webhookLogs.id, webhookLogId));
       }
       return NextResponse.json({ received: true, processed: false });
     }
@@ -190,75 +204,72 @@ export async function POST(request: NextRequest) {
     const applicationId = extractApplicationId(payload.data.to);
     if (!applicationId) {
       if (webhookLogId) {
-        await supabase
-          .from("webhook_logs")
-          .update({
-            processing_status: "failed",
-            error_message: "No application ID in to address",
-            processed_at: new Date().toISOString(),
+        await db
+          .update(webhookLogs)
+          .set({
+            processingStatus: "failed",
+            errorMessage: "No application ID in to address",
+            processedAt: new Date().toISOString(),
           })
-          .eq("id", webhookLogId);
+          .where(eq(webhookLogs.id, webhookLogId));
       }
       return NextResponse.json({ error: "Invalid reply address" }, { status: 400 });
     }
 
     // Verify the application exists
-    const { data: application } = await supabase
-      .from("applications")
-      .select("id, user_id")
-      .eq("id", applicationId)
-      .single();
+    const application = await db.query.applications.findFirst({
+      columns: { id: true, userId: true },
+      where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
+    });
 
     if (!application) {
       if (webhookLogId) {
-        await supabase
-          .from("webhook_logs")
-          .update({
-            processing_status: "failed",
-            error_message: "Application not found",
-            processed_at: new Date().toISOString(),
+        await db
+          .update(webhookLogs)
+          .set({
+            processingStatus: "failed",
+            errorMessage: "Application not found",
+            processedAt: new Date().toISOString(),
           })
-          .eq("id", webhookLogId);
+          .where(eq(webhookLogs.id, webhookLogId));
       }
       return NextResponse.json({ error: "Application not found" }, { status: 404 });
     }
 
     // Store the inbound message
-    const { error: msgError } = await supabase.from("application_messages").insert({
-      application_id: applicationId,
-      direction: "inbound",
-      from_email: payload.data.from,
-      to_email: payload.data.to[0] || "",
-      subject: payload.data.subject || "(No subject)",
-      body: payload.data.text || payload.data.html || "",
-      resend_id: payload.data.email_id,
-    });
-
-    if (msgError) {
+    try {
+      await db.insert(applicationMessages).values({
+        applicationId,
+        direction: "inbound",
+        fromEmail: payload.data.from,
+        toEmail: payload.data.to[0] || "",
+        subject: payload.data.subject || "(No subject)",
+        body: payload.data.text || payload.data.html || "",
+        resendId: payload.data.email_id,
+        orgId,
+      });
+    } catch (msgError) {
       logError(msgError, { action: "webhook:resend" });
     }
 
     // Forward reply to the assigned interviewer
-    const { data: appWithInterviewer } = await supabase
-      .from("applications")
-      .select("assigned_interviewer_id")
-      .eq("id", applicationId)
-      .single();
+    const appWithInterviewer = await db.query.applications.findFirst({
+      columns: { assignedInterviewerId: true },
+      where: eq(applications.id, applicationId),
+    });
 
-    if (appWithInterviewer?.assigned_interviewer_id) {
+    if (appWithInterviewer?.assignedInterviewerId) {
       // Look up the interviewer's user_id, then get their email
-      const { data: interviewerRecord } = await supabase
-        .from("interviewers")
-        .select("user_id")
-        .eq("id", appWithInterviewer.assigned_interviewer_id)
-        .single();
+      const interviewerRecord = await db.query.interviewers.findFirst({
+        columns: { userId: true },
+        where: eq(interviewers.id, appWithInterviewer.assignedInterviewerId),
+      });
 
       if (interviewerRecord) {
-        const { data: interviewerProfile } = await supabase
-          .from("profiles")
-          .select("email")
-          .eq("id", interviewerRecord.user_id)
-          .single();
+        const interviewerProfile = await db.query.profiles.findFirst({
+          columns: { email: true },
+          where: and(eq(profiles.id, interviewerRecord.userId), eq(profiles.orgId, orgId)),
+        });
 
         if (interviewerProfile?.email) {
           const messageBody = payload.data.text || payload.data.html || "(No content)";
@@ -290,35 +301,36 @@ export async function POST(request: NextRequest) {
     }
 
     // Create audit log entry
-    const { error: auditError } = await supabase.from("application_audit_logs").insert({
-      application_id: applicationId,
-      action: "message_received",
-      details: { from: payload.data.from, subject: payload.data.subject },
-    });
-
-    if (auditError) {
+    try {
+      await db.insert(applicationAuditLogs).values({
+        applicationId,
+        action: "message_received",
+        details: { from: payload.data.from, subject: payload.data.subject },
+        orgId,
+      });
+    } catch (auditError) {
       logError(auditError, { action: "webhook:resend" });
     }
 
     // Update webhook log as processed
     if (webhookLogId) {
-      await supabase
-        .from("webhook_logs")
-        .update({ processing_status: "processed", processed_at: new Date().toISOString() })
-        .eq("id", webhookLogId);
+      await db
+        .update(webhookLogs)
+        .set({ processingStatus: "processed", processedAt: new Date().toISOString() })
+        .where(eq(webhookLogs.id, webhookLogId));
     }
 
     return NextResponse.json({ received: true, processed: true, applicationId });
   } catch (error) {
     if (webhookLogId) {
-      await supabase
-        .from("webhook_logs")
-        .update({
-          processing_status: "failed",
-          error_message: error instanceof Error ? error.message : "Unknown error",
-          processed_at: new Date().toISOString(),
+      await db
+        .update(webhookLogs)
+        .set({
+          processingStatus: "failed",
+          errorMessage: error instanceof Error ? error.message : "Unknown error",
+          processedAt: new Date().toISOString(),
         })
-        .eq("id", webhookLogId);
+        .where(eq(webhookLogs.id, webhookLogId));
     }
     logError(error, { action: "webhook:resend" });
     return NextResponse.json({ error: error instanceof Error ? error.message : "Processing failed" }, { status: 500 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { APPLY_SIGNUP_DEFAULTS, applySignupBlokText as blokText, type ApplySignupBlok } from "@/lib/sanity/apply";
+import { APPLY_SIGNUP_DEFAULTS, type ApplySignupBlok, applySignupBlokText as blokText } from "@/lib/cms/apply";
 
 export function SignupHero({ blok }: { blok: ApplySignupBlok }) {
   const title = blokText(blok, "title", APPLY_SIGNUP_DEFAULTS.hero.title);

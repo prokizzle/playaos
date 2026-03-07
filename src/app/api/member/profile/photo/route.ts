@@ -1,11 +1,16 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
+
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
+import { deleteFile, getPresignedUploadUrl, getPublicUrl } from "@/lib/storage/client";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+const BUCKET = process.env.R2_BUCKET_PHOTOS ?? "";
 
 /**
  * POST /api/member/profile/photo
@@ -39,30 +44,28 @@ export async function POST(request: NextRequest) {
     // Derive extension from MIME type (more reliable than filename, especially from mobile)
     const mimeToExt: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
     const fileExt = mimeToExt[file.type] || "jpg";
-    const fileName = `${user.id}.${fileExt}`;
+    const key = `${user.id}.${fileExt}`;
 
-    // Use service client for storage upload (RLS on storage may restrict user uploads)
-    const serviceClient = createServiceClient();
+    // Get presigned upload URL and upload directly to R2
+    const uploadUrl = await getPresignedUploadUrl(BUCKET, key, file.type);
+    const arrayBuffer = await file.arrayBuffer();
+    const uploadRes = await fetch(uploadUrl, {
+      method: "PUT",
+      body: arrayBuffer,
+      headers: { "Content-Type": file.type },
+    });
 
-    const { error: uploadError } = await serviceClient.storage.from("photos").upload(fileName, file, { upsert: true });
-
-    if (uploadError) {
-      throw uploadError;
+    if (!uploadRes.ok) {
+      throw new Error(`R2 upload failed with status ${uploadRes.status}`);
     }
 
-    const {
-      data: { publicUrl },
-    } = serviceClient.storage.from("photos").getPublicUrl(fileName);
+    const publicUrl = getPublicUrl(key);
 
     // Update profile with the new photo URL
-    const { error: updateError } = await serviceClient
-      .from("profiles")
-      .update({ profile_photo_path: publicUrl })
-      .eq("id", user.id);
-
-    if (updateError) {
-      throw updateError;
-    }
+    await db
+      .update(profiles)
+      .set({ profilePhotoPath: publicUrl })
+      .where(and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)));
 
     return apiSuccess({ avatarUrl: publicUrl });
   } catch (err) {
@@ -84,35 +87,27 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    const serviceClient = createServiceClient();
-
     // Get current photo path to determine filename
-    const { data: profile } = await serviceClient
-      .from("profiles")
-      .select("profile_photo_path")
-      .eq("id", user.id)
-      .single();
+    const profile = await db.query.profiles.findFirst({
+      columns: { profilePhotoPath: true },
+      where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
+    });
 
-    if (profile?.profile_photo_path) {
-      // Extract filename from the public URL
-      const url = new URL(profile.profile_photo_path);
-      const pathParts = url.pathname.split("/");
-      const fileName = pathParts[pathParts.length - 1];
+    if (profile?.profilePhotoPath) {
+      // Extract key from the public URL
+      const publicUrlPrefix = process.env.R2_PUBLIC_URL ?? "";
+      const key = publicUrlPrefix ? profile.profilePhotoPath.replace(`${publicUrlPrefix}/`, "") : null;
 
-      if (fileName) {
-        await serviceClient.storage.from("photos").remove([fileName]);
+      if (key) {
+        await deleteFile(BUCKET, key);
       }
     }
 
     // Clear the profile photo path
-    const { error: updateError } = await serviceClient
-      .from("profiles")
-      .update({ profile_photo_path: null })
-      .eq("id", user.id);
-
-    if (updateError) {
-      throw updateError;
-    }
+    await db
+      .update(profiles)
+      .set({ profilePhotoPath: null })
+      .where(and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)));
 
     return apiSuccess({ success: true });
   } catch (err) {

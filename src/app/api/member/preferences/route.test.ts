@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockServiceFrom = vi.fn();
-
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -24,8 +22,16 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom }),
+const mockFindFirstProfile = vi.fn();
+const mockUpdateChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
+    },
+    update: (...args: unknown[]) => mockUpdateChain(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -52,11 +58,27 @@ function makePatchRequest(body: Record<string, unknown>): NextRequest {
 function mockAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: {} as any,
+    user: {
+      id: "user-1",
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    } as any,
     error: null,
   });
+}
+
+function setupUpdateMock(): ReturnType<typeof vi.fn> {
+  const capturedArgs: Record<string, unknown>[] = [];
+  const whereMock = vi.fn().mockResolvedValue(undefined);
+  const setMock = vi.fn((data: Record<string, unknown>) => {
+    capturedArgs.push(data);
+    return { where: whereMock };
+  });
+  mockUpdateChain.mockReturnValue({ set: setMock });
+  return setMock;
 }
 
 describe("GET /api/member/preferences", () => {
@@ -76,20 +98,10 @@ describe("GET /api/member/preferences", () => {
 
   it("returns preferences for a regular member", async () => {
     mockAuth();
-
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({
-            data: {
-              email_marketing_opt_in: true,
-              admin_notification_prefs: null,
-              role: "member",
-            },
-            error: null,
-          }),
-        }),
-      }),
+    mockFindFirstProfile.mockResolvedValue({
+      emailMarketingOptIn: true,
+      adminNotificationPrefs: null,
+      role: "member",
     });
 
     const res = await GET(makeGetRequest());
@@ -102,20 +114,10 @@ describe("GET /api/member/preferences", () => {
 
   it("includes admin notification prefs for admin users", async () => {
     mockAuth();
-
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({
-            data: {
-              email_marketing_opt_in: false,
-              admin_notification_prefs: { applications: true, payments: false, shifts: true, logistics: true },
-              role: "admin",
-            },
-            error: null,
-          }),
-        }),
-      }),
+    mockFindFirstProfile.mockResolvedValue({
+      emailMarketingOptIn: false,
+      adminNotificationPrefs: { applications: true, payments: false, shifts: true, logistics: true },
+      role: "admin",
     });
 
     const res = await GET(makeGetRequest());
@@ -156,60 +158,36 @@ describe("PATCH /api/member/preferences", () => {
 
   it("updates communication preferences (opt in)", async () => {
     mockAuth();
-
-    const mockUpdate = vi.fn().mockReturnValue({
-      eq: () => ({ error: null }),
-    });
-    mockServiceFrom.mockReturnValue({ update: mockUpdate });
+    const setMock = setupUpdateMock();
 
     const res = await PATCH(makePatchRequest({ emailMarketingOptIn: true }));
     expect(res.status).toBe(200);
 
-    const updateArg = mockUpdate.mock.calls[0][0];
-    expect(updateArg.email_marketing_opt_in).toBe(true);
-    expect(updateArg.marketing_opt_in_at).toBeDefined();
-    expect(updateArg.marketing_opt_out_at).toBeUndefined();
+    const updateArg = setMock.mock.calls[0][0];
+    expect(updateArg.emailMarketingOptIn).toBe(true);
+    expect(updateArg.marketingOptInAt).toBeDefined();
+    expect(updateArg.marketingOptOutAt).toBeUndefined();
   });
 
   it("updates communication preferences (opt out)", async () => {
     mockAuth();
-
-    const mockUpdate = vi.fn().mockReturnValue({
-      eq: () => ({ error: null }),
-    });
-    mockServiceFrom.mockReturnValue({ update: mockUpdate });
+    const setMock = setupUpdateMock();
 
     const res = await PATCH(makePatchRequest({ emailMarketingOptIn: false }));
     expect(res.status).toBe(200);
 
-    const updateArg = mockUpdate.mock.calls[0][0];
-    expect(updateArg.email_marketing_opt_in).toBe(false);
-    expect(updateArg.marketing_opt_out_at).toBeDefined();
-    expect(updateArg.marketing_opt_in_at).toBeUndefined();
+    const updateArg = setMock.mock.calls[0][0];
+    expect(updateArg.emailMarketingOptIn).toBe(false);
+    expect(updateArg.marketingOptOutAt).toBeDefined();
+    expect(updateArg.marketingOptInAt).toBeUndefined();
   });
 
   it("updates admin notification prefs for admin users", async () => {
     mockAuth();
 
-    let callCount = 0;
-    const mockUpdate = vi.fn().mockReturnValue({
-      eq: () => ({ error: null }),
-    });
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        // Role check query
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({ data: { role: "admin" }, error: null }),
-            }),
-          }),
-        };
-      }
-      // Update query
-      return { update: mockUpdate };
-    });
+    // First call: role check (findFirst)
+    mockFindFirstProfile.mockResolvedValue({ role: "admin" });
+    const setMock = setupUpdateMock();
 
     const res = await PATCH(
       makePatchRequest({
@@ -219,8 +197,8 @@ describe("PATCH /api/member/preferences", () => {
     );
     expect(res.status).toBe(200);
 
-    const updateArg = mockUpdate.mock.calls[0][0];
-    expect(updateArg.admin_notification_prefs).toEqual({
+    const updateArg = setMock.mock.calls[0][0];
+    expect(updateArg.adminNotificationPrefs).toEqual({
       applications: true,
       payments: false,
       shifts: true,
@@ -231,13 +209,8 @@ describe("PATCH /api/member/preferences", () => {
   it("returns 403 when non-admin tries to set admin notifications", async () => {
     mockAuth();
 
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: { role: "member" }, error: null }),
-        }),
-      }),
-    });
+    // Role check returns member
+    mockFindFirstProfile.mockResolvedValue({ role: "member" });
 
     const res = await PATCH(
       makePatchRequest({

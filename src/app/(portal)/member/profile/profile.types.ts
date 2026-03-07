@@ -1,11 +1,12 @@
 import type { ReactFormExtendedApi } from "@tanstack/react-form";
+import type { InferSelectModel } from "drizzle-orm";
 
+import type { profiles } from "@/lib/drizzle/schema/schema";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
-import type { Database } from "@/types/database";
 
 import type { ProfileFormData } from "./actions";
 
-type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"];
+type ProfileRow = InferSelectModel<typeof profiles>;
 
 export interface CampYearFields {
   arrival_date?: string | null;

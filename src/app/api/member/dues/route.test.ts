@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockFrom = vi.fn();
-
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -42,6 +40,20 @@ vi.mock("@/lib/dues-tiers", () => ({
   ),
 }));
 
+const mockFindFirstCampYear = vi.fn();
+const mockFindFirstProfile = vi.fn();
+const mockUpdateChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      memberCampYears: { findFirst: (...args: unknown[]) => mockFindFirstCampYear(...args) },
+      profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
+    },
+    update: (...args: unknown[]) => mockUpdateChain(...args),
+  },
+}));
+
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
 const { POST } = await import("./route");
 
@@ -56,45 +68,26 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
   }) as unknown as NextRequest;
 }
 
-function mockAuth(
-  campYearData: { transport_mode: string | null } | null,
-  profileData?: Record<string, unknown>,
-  updateError?: { message: string },
-) {
-  mockFrom.mockImplementation((table: string) => {
-    if (table === "member_camp_years") {
-      return {
-        select: () => ({
-          eq: () => ({
-            eq: () => ({
-              maybeSingle: () => ({ data: campYearData, error: null }),
-            }),
-          }),
-        }),
-      };
-    }
-    // profiles table
-    return {
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: profileData ?? { selected_dues_tier: null }, error: null }),
-        }),
-      }),
-      update: () => ({
-        eq: () => ({ error: updateError ?? null }),
-      }),
-    };
-  });
-
-  const supabase = { from: mockFrom };
-
+function mockAuth(transportMode: string | null, selectedDuesTier: string | null = null) {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: supabase as any,
+    user: {
+      id: "user-1",
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    } as any,
     error: null,
   });
+  mockFindFirstCampYear.mockResolvedValue(transportMode !== null ? { transportMode } : null);
+  mockFindFirstProfile.mockResolvedValue({ id: "user-1", selectedDuesTier });
+
+  // Mock update chain
+  const whereMock = vi.fn().mockResolvedValue(undefined);
+  const setMock = vi.fn(() => ({ where: whereMock }));
+  mockUpdateChain.mockReturnValue({ set: setMock });
 }
 
 describe("POST /api/member/dues", () => {
@@ -113,14 +106,14 @@ describe("POST /api/member/dues", () => {
   });
 
   it("returns 400 when tier is invalid", async () => {
-    mockAuth({ transport_mode: null }, { selected_dues_tier: null });
+    mockAuth(null, null);
 
     const res = await POST(makeRequest({ tier: "invalid_tier" }));
     expect(res.status).toBe(400);
   });
 
   it("selects base tier when transport mode is driving", async () => {
-    mockAuth({ transport_mode: "driving" }, { selected_dues_tier: null });
+    mockAuth("driving", null);
 
     const res = await POST(makeRequest({ tier: "base" }));
     expect(res.status).toBe(200);
@@ -131,7 +124,7 @@ describe("POST /api/member/dues", () => {
   });
 
   it("rejects base tier when transport mode is burner_air", async () => {
-    mockAuth({ transport_mode: "burner_air" }, { selected_dues_tier: null });
+    mockAuth("burner_air", null);
 
     const res = await POST(makeRequest({ tier: "base" }));
     expect(res.status).toBe(400);
@@ -140,7 +133,7 @@ describe("POST /api/member/dues", () => {
   });
 
   it("allows supporter tier when transport mode is burner_air", async () => {
-    mockAuth({ transport_mode: "burner_air" }, { selected_dues_tier: null });
+    mockAuth("burner_air", null);
 
     const res = await POST(makeRequest({ tier: "supporter" }));
     expect(res.status).toBe(200);

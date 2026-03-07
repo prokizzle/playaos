@@ -1,8 +1,11 @@
 import type { NextRequest } from "next/server";
 
+import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const VALID_ROLES = ["applicant", "member", "admin", "super_admin"] as const;
 const SORTABLE_COLUMNS = ["name", "email", "role", "status", "created_at"] as const;
@@ -20,15 +23,15 @@ type SortableColumn = (typeof SORTABLE_COLUMNS)[number];
  *   - offset: pagination offset (default 0)
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
+    const orgId = user.orgId;
     const { searchParams } = new URL(request.url);
     const role = searchParams.get("role");
     const status = searchParams.get("status");
@@ -42,67 +45,94 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(parseInt(searchParams.get("limit") || "50", 10), 100);
     const offset = parseInt(searchParams.get("offset") || "0", 10);
 
-    const serviceClient = createServiceClient();
-
     const currentYear = new Date().getFullYear();
 
     // If filtering by attending, get user IDs from member_camp_years first
     let attendingUserIds: string[] | null = null;
     if (attending === "true" || attending === "false") {
-      const { data: campYears } = await serviceClient
-        .from("member_camp_years")
-	        .select("user_id")
-	        .eq("year", currentYear)
-	        .eq("attendance_response", "attending");
-      attendingUserIds = (campYears || []).map((r: { user_id: string }) => r.user_id);
+      const campYears = await db.query.memberCampYears.findMany({
+        columns: { userId: true },
+        where: and(
+          eq(memberCampYears.year, currentYear),
+          eq(memberCampYears.orgId, orgId),
+          eq(memberCampYears.attendanceResponse, "attending"),
+        ),
+      });
+      attendingUserIds = campYears.map((r) => r.userId);
     }
 
-    let query = serviceClient
-      .from("profiles")
-      .select("id, name, first_name, last_name, email, phone, role, status, admin_roles, invited_at, created_at", {
-        count: "exact",
-      })
-      .order(sortBy, { ascending: sortOrder === "asc" });
+    // Build conditions
+    const conditions = [eq(profiles.orgId, orgId)];
 
     if (role && role !== "all") {
-      query = query.eq("role", role);
+      conditions.push(eq(profiles.role, role));
     }
 
     if (status && status !== "all") {
-      query = query.eq("status", status);
+      conditions.push(eq(profiles.status, status));
     }
 
-    if (attending === "true" && attendingUserIds) {
-      query = query.in("id", attendingUserIds);
-    } else if (attending === "false" && attendingUserIds) {
-      // Client-side exclusion handled below
+    if (attending === "true" && attendingUserIds && attendingUserIds.length > 0) {
+      conditions.push(inArray(profiles.id, attendingUserIds));
     }
 
     if (searchQuery) {
-      query = query.or(`name.ilike.%${searchQuery}%,email.ilike.%${searchQuery}%`);
+      conditions.push(or(ilike(profiles.name, `%${searchQuery}%`), ilike(profiles.email, `%${searchQuery}%`))!);
     }
 
-    query = query.range(offset, offset + limit - 1);
+    const whereClause = and(...conditions);
 
-    const { data: members, error: queryError, count } = await query;
+    // Map sort column
+    const sortColumnMap = {
+      name: profiles.name,
+      email: profiles.email,
+      role: profiles.role,
+      status: profiles.status,
+      created_at: profiles.createdAt,
+    } as const;
 
-    if (queryError) throw queryError;
+    const orderColumn = sortColumnMap[sortBy];
+    const orderFn = sortOrder === "asc" ? asc : desc;
 
+    const [members, countResult] = await Promise.all([
+      db.query.profiles.findMany({
+        columns: {
+          id: true,
+          name: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          phone: true,
+          role: true,
+          status: true,
+          adminRoles: true,
+          invitedAt: true,
+          createdAt: true,
+        },
+        where: whereClause,
+        orderBy: [orderFn(orderColumn)],
+        limit,
+        offset,
+      }),
+      db.select({ count: sql<number>`count(*)` }).from(profiles).where(whereClause),
+    ]);
+
+    const total = Number(countResult[0]?.count ?? 0);
     const attendingSet = attendingUserIds ? new Set(attendingUserIds) : null;
 
-    let transformed = (members || []).map((m) => ({
+    let transformed = members.map((m) => ({
       id: m.id,
       name: m.name,
-      firstName: m.first_name,
-      lastName: m.last_name,
+      firstName: m.firstName,
+      lastName: m.lastName,
       email: m.email,
       phone: m.phone,
       role: m.role,
       status: m.status,
-      adminRoles: m.admin_roles,
+      adminRoles: m.adminRoles,
       isAttendingThisYear: attendingSet ? attendingSet.has(m.id) : null,
-      invitedAt: m.invited_at,
-      createdAt: m.created_at,
+      invitedAt: m.invitedAt,
+      createdAt: m.createdAt,
     }));
 
     // Client-side exclusion for attending=false
@@ -112,7 +142,7 @@ export async function GET(request: NextRequest) {
 
     return apiSuccess({
       members: transformed,
-      total: count || 0,
+      total,
       limit,
       offset,
     });
@@ -124,21 +154,21 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/admin/members
- * Invite a new user to the platform.
- * Body: { firstName, lastName, email, phone?, role?, status?, sendInvite? }
+ * Create a new member profile directly (without Supabase Auth).
+ * Body: { firstName, lastName, email, phone?, role?, status? }
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
+    const orgId = user.orgId;
     const body = await request.json();
-    const { firstName, lastName, email, phone, role, status: memberStatus, sendInvite } = body;
+    const { firstName, lastName, email, phone, role, status: memberStatus } = body;
 
     if (!firstName || !lastName || !email) {
       return apiError("firstName, lastName, and email are required", 400);
@@ -148,52 +178,46 @@ export async function POST(request: NextRequest) {
       return apiError(`Invalid role. Must be one of: ${VALID_ROLES.join(", ")}`, 400);
     }
 
-    const serviceClient = createServiceClient();
+    // Check for existing profile with this email
+    const existing = await db.query.profiles.findFirst({
+      columns: { id: true },
+      where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
+    });
 
-    const userData = {
-      name: `${firstName} ${lastName}`.trim(),
-      phone: phone || null,
-    };
-
-    const { data: newUser, error: createError } = sendInvite
-      ? await serviceClient.auth.admin.inviteUserByEmail(email, { data: userData })
-      : await serviceClient.auth.admin.createUser({
-          email,
-          email_confirm: true,
-          user_metadata: userData,
-        });
-
-    if (createError) {
-      if (createError.message.includes("already been registered")) {
-        return apiError("A user with this email already exists", 409);
-      }
-      throw createError;
+    if (existing) {
+      return apiError("A user with this email already exists", 409);
     }
 
-    if (newUser.user) {
-      await serviceClient
-        .from("profiles")
-        .update({
-          first_name: firstName,
-          last_name: lastName,
-          phone: phone || null,
-          role: role || "member",
-          status: memberStatus || "active",
-        } as never)
-        .eq("id", newUser.user.id);
-    }
+    // Generate a referral code and a UUID for the new profile
+    const referralCode = Math.random().toString(36).substring(2, 10).toUpperCase();
+    const newId = crypto.randomUUID();
+
+    const [newProfile] = await db
+      .insert(profiles)
+      .values({
+        id: newId,
+        firstName,
+        lastName,
+        email,
+        phone: phone || null,
+        role: role || "member",
+        status: memberStatus || "active",
+        referralCode,
+        orgId,
+      })
+      .returning({ id: profiles.id });
 
     return apiSuccess(
       {
-        id: newUser.user?.id,
+        id: newProfile.id,
         email,
-        name: userData.name,
+        name: `${firstName} ${lastName}`.trim(),
       },
       201,
     );
   } catch (err) {
     logError(err, { action: "POST /api/admin/members" });
-    const message = err instanceof Error ? err.message : "Failed to invite user";
+    const message = err instanceof Error ? err.message : "Failed to create member";
     return apiError(message, 500);
   }
 }

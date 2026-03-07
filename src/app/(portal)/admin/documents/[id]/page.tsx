@@ -43,11 +43,11 @@ interface DocumentEditFormProps {
     id: string;
     name: string;
     description: string | null;
-    document_type: string;
+    documentType: string;
     deadline: string | null;
-    is_active: boolean | null;
-    file_path: string | null;
-    requires_esignature: boolean | null;
+    isActive: boolean | null;
+    filePath: string | null;
+    requiresEsignature: boolean | null;
   };
   updateAction: (data: { name: string; description: string | null }) => Promise<{ error?: string; success?: boolean }>;
 }

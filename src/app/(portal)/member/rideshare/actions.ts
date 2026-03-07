@@ -1,34 +1,39 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
 import { EVENTS, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { rideshareOffers, ridesharePassengers, rideshareRequests } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createClient } from "@/lib/supabase/server";
 
 export async function createRideOffer(userId: string, formData: FormData) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   const data = {
-    driver_id: userId,
+    driverId: userId,
     year: new Date().getFullYear(),
-    departure_city: formData.get("departure_city") as string,
-    departure_state: formData.get("departure_state") as string,
-    departure_date: formData.get("departure_date") as string,
-    departure_time: (formData.get("departure_time") as string) || null,
+    departureCity: formData.get("departure_city") as string,
+    departureState: (formData.get("departure_state") as string) || null,
+    departureDate: formData.get("departure_date") as string,
+    departureTime: (formData.get("departure_time") as string) || null,
     destination: (formData.get("destination") as string) || "Black Rock City",
-    seats_available: parseInt(formData.get("seats_available") as string, 10),
-    seats_total: parseInt(formData.get("seats_total") as string, 10),
-    cargo_space: formData.get("cargo_space") as string,
-    vehicle_description: formData.get("vehicle_description") as string,
-    has_vehicle_pass: formData.get("has_vehicle_pass") === "on",
-    notes: formData.get("notes") as string,
+    seatsAvailable: parseInt(formData.get("seats_available") as string, 10),
+    seatsTotal: parseInt(formData.get("seats_total") as string, 10),
+    cargoSpace: (formData.get("cargo_space") as string) || null,
+    vehicleDescription: (formData.get("vehicle_description") as string) || null,
+    hasVehiclePass: formData.get("has_vehicle_pass") === "on",
+    notes: (formData.get("notes") as string) || null,
+    orgId,
   };
 
-  const { error } = await supabase.from("rideshare_offers").insert(data);
-
-  if (error) {
-    logError(error, { action: "createRideOffer" });
-    return { error: error.message };
+  try {
+    await db.insert(rideshareOffers).values(data);
+  } catch (err) {
+    logError(err, { action: "createRideOffer" });
+    return { error: String(err) };
   }
 
   invalidate.memberRideshare();
@@ -37,25 +42,26 @@ export async function createRideOffer(userId: string, formData: FormData) {
 }
 
 export async function createRideRequest(userId: string, formData: FormData) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   const data = {
-    passenger_id: userId,
+    passengerId: userId,
     year: new Date().getFullYear(),
-    pickup_city: formData.get("pickup_city") as string,
-    pickup_state: formData.get("pickup_state") as string,
-    preferred_date: (formData.get("preferred_date") as string) || null,
-    flexible_dates: formData.get("flexible_dates") === "on",
-    passengers_count: parseInt(formData.get("passengers_count") as string, 10) || 1,
-    cargo_needs: formData.get("cargo_needs") as string,
-    notes: formData.get("notes") as string,
+    pickupCity: formData.get("pickup_city") as string,
+    pickupState: (formData.get("pickup_state") as string) || null,
+    preferredDate: (formData.get("preferred_date") as string) || null,
+    flexibleDates: formData.get("flexible_dates") === "on",
+    passengersCount: parseInt(formData.get("passengers_count") as string, 10) || 1,
+    cargoNeeds: (formData.get("cargo_needs") as string) || null,
+    notes: (formData.get("notes") as string) || null,
+    orgId,
   };
 
-  const { error } = await supabase.from("rideshare_requests").insert(data);
-
-  if (error) {
-    logError(error, { action: "createRideRequest" });
-    return { error: error.message };
+  try {
+    await db.insert(rideshareRequests).values(data);
+  } catch (err) {
+    logError(err, { action: "createRideRequest" });
+    return { error: String(err) };
   }
 
   invalidate.memberRideshare();
@@ -64,17 +70,18 @@ export async function createRideRequest(userId: string, formData: FormData) {
 }
 
 export async function requestToJoinRide(offerId: string, passengerId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("rideshare_passengers").insert({
-    offer_id: offerId,
-    passenger_id: passengerId,
-    status: "pending",
-  });
-
-  if (error) {
-    logError(error, { action: "requestToJoinRide" });
-    return { error: error.message };
+  try {
+    await db.insert(ridesharePassengers).values({
+      offerId,
+      passengerId,
+      status: "pending",
+      orgId,
+    });
+  } catch (err) {
+    logError(err, { action: "requestToJoinRide" });
+    return { error: String(err) };
   }
 
   invalidate.memberRideshare();
@@ -83,13 +90,16 @@ export async function requestToJoinRide(offerId: string, passengerId: string) {
 }
 
 export async function cancelRideOffer(offerId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("rideshare_offers").update({ is_active: false }).eq("id", offerId);
-
-  if (error) {
-    logError(error, { action: "cancelRideOffer" });
-    return { error: error.message };
+  try {
+    await db
+      .update(rideshareOffers)
+      .set({ isActive: false })
+      .where(and(eq(rideshareOffers.id, offerId), eq(rideshareOffers.orgId, orgId)));
+  } catch (err) {
+    logError(err, { action: "cancelRideOffer" });
+    return { error: String(err) };
   }
 
   invalidate.memberRideshare();
@@ -97,13 +107,16 @@ export async function cancelRideOffer(offerId: string) {
 }
 
 export async function cancelRideRequest(requestId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("rideshare_requests").update({ is_active: false }).eq("id", requestId);
-
-  if (error) {
-    logError(error, { action: "cancelRideRequest" });
-    return { error: error.message };
+  try {
+    await db
+      .update(rideshareRequests)
+      .set({ isActive: false })
+      .where(and(eq(rideshareRequests.id, requestId), eq(rideshareRequests.orgId, orgId)));
+  } catch (err) {
+    logError(err, { action: "cancelRideRequest" });
+    return { error: String(err) };
   }
 
   invalidate.memberRideshare();

@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
 
+import { and, count, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
-import { requireAuth } from "@/lib/errors/helpers";
-import { createServiceClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { campYears, discountCodes, importantDates, inventoryItems, vendors } from "@/lib/drizzle/schema/schema";
 
 import { YearCards } from "./year-cards";
 
@@ -12,37 +14,51 @@ export const metadata: Metadata = {
 };
 
 export default async function YearsSettingsPage() {
-  const user = await requireAuth();
-  const supabase = createServiceClient();
+  const { orgId, role } = await requireOrgContext();
 
-  // Check if user is an admin
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-  if (!profile || !["admin", "super_admin"].includes(profile.role ?? "")) {
+  if (!["admin", "super_admin"].includes(role ?? "")) {
     redirect("/member/dashboard");
   }
 
   // Fetch all camp years
-  const { data: years } = await supabase.from("camp_years").select("*").order("year", { ascending: false });
+  const yearList = await db.query.campYears.findMany({
+    where: eq(campYears.orgId, orgId),
+    orderBy: [desc(campYears.year)],
+  });
 
-  // Fetch summary counts for each year
-  const yearList = years ?? [];
   const yearNumbers = yearList.map((y) => y.year);
 
+  // Fetch summary counts for each year
   const stats: Record<number, { vendors: number; inventory: number; discounts: number; dates: number }> = {};
 
   for (const yr of yearNumbers) {
-    const [v, i, d, dt] = await Promise.all([
-      supabase.from("vendors").select("id", { count: "exact", head: true }).eq("year", yr),
-      supabase.from("inventory_items").select("id", { count: "exact", head: true }).eq("year", yr),
-      supabase.from("discount_codes").select("id", { count: "exact", head: true }).eq("year", yr),
-      supabase.from("important_dates").select("id", { count: "exact", head: true }).eq("year", yr),
+    const [vendorCount, inventoryCount, discountCount, dateCount] = await Promise.all([
+      db
+        .select({ value: count() })
+        .from(vendors)
+        .where(and(eq(vendors.year, yr), eq(vendors.orgId, orgId)))
+        .then((r) => r[0]?.value ?? 0),
+      db
+        .select({ value: count() })
+        .from(inventoryItems)
+        .where(and(eq(inventoryItems.year, yr), eq(inventoryItems.orgId, orgId)))
+        .then((r) => r[0]?.value ?? 0),
+      db
+        .select({ value: count() })
+        .from(discountCodes)
+        .where(and(eq(discountCodes.year, yr), eq(discountCodes.orgId, orgId)))
+        .then((r) => r[0]?.value ?? 0),
+      db
+        .select({ value: count() })
+        .from(importantDates)
+        .where(and(eq(importantDates.year, yr), eq(importantDates.orgId, orgId)))
+        .then((r) => r[0]?.value ?? 0),
     ]);
     stats[yr] = {
-      vendors: v.count ?? 0,
-      inventory: i.count ?? 0,
-      discounts: d.count ?? 0,
-      dates: dt.count ?? 0,
+      vendors: vendorCount,
+      inventory: inventoryCount,
+      discounts: discountCount,
+      dates: dateCount,
     };
   }
 
@@ -50,7 +66,12 @@ export default async function YearsSettingsPage() {
   const yearSet = new Set(yearNumbers);
 
   const yearsWithContext = yearList.map((y) => ({
-    ...y,
+    year: y.year,
+    status: y.status,
+    started_at: y.startedAt,
+    finalized_at: y.finalizedAt,
+    rolled_from_year: y.rolledFromYear,
+    lessons_learned: y.lessonsLearned,
     hasNextYear: yearSet.has(y.year + 1),
     stats: stats[y.year] ?? { vendors: 0, inventory: 0, discounts: 0, dates: 0 },
   }));

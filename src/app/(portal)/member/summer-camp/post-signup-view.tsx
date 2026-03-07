@@ -13,8 +13,8 @@ interface Task {
   title: string;
   description: string | null;
   category: string | null;
-  max_signups: number | null;
-  estimated_hours: number | null;
+  maxSignups: number | null;
+  estimatedHours: string | null;
   signups: { count: number }[] | null;
 }
 

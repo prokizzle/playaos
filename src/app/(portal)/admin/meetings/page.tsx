@@ -1,7 +1,10 @@
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { Calendar, CalendarCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { meetingDateOptions, meetingRsvps, meetings, profiles } from "@/lib/drizzle/schema/schema";
 
 import { MeetingCard } from "./meeting-card";
 import { MeetingForm } from "./meeting-form";
@@ -12,44 +15,100 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminMeetingsPage() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
-  const { data: meetingsRaw } = await supabase
-    .from("meetings")
-    .select(
-      `
-      *,
-      date_options:meeting_date_options(
-        id,
-        starts_at,
-        ends_at,
-        location,
-        rsvps:meeting_rsvps(
-          id,
-          user:profiles(id, name)
-        )
-      )
-    `,
-    )
-    .eq("year", currentYear)
-    .eq("is_active", true)
-    .order("created_at", { ascending: false });
+  // Fetch meetings using db.select to avoid TypeScript recursion with deep with clauses
+  const meetingsRows = await db
+    .select({
+      id: meetings.id,
+      title: meetings.title,
+      description: meetings.description,
+      isMandatory: meetings.isMandatory,
+      targetGroup: meetings.targetGroup,
+      createdAt: meetings.createdAt,
+    })
+    .from(meetings)
+    .where(and(eq(meetings.year, currentYear), eq(meetings.isActive, true), eq(meetings.orgId, orgId)))
+    .orderBy(desc(meetings.createdAt));
 
-  const meetings = (meetingsRaw ?? []).map((m) => ({
+  const meetingIds = meetingsRows.map((m) => m.id);
+
+  // Fetch date options for all meetings
+  const dateOptionsRows =
+    meetingIds.length > 0
+      ? await db
+          .select({
+            id: meetingDateOptions.id,
+            meetingId: meetingDateOptions.meetingId,
+            startsAt: meetingDateOptions.startsAt,
+            endsAt: meetingDateOptions.endsAt,
+            location: meetingDateOptions.location,
+          })
+          .from(meetingDateOptions)
+          .where(inArray(meetingDateOptions.meetingId, meetingIds))
+      : [];
+
+  const dateOptionIds = dateOptionsRows.map((o) => o.id);
+
+  // Fetch RSVPs with user info
+  const rsvpRows =
+    dateOptionIds.length > 0
+      ? await db
+          .select({
+            id: meetingRsvps.id,
+            dateOptionId: meetingRsvps.dateOptionId,
+            meetingId: meetingRsvps.meetingId,
+            userId: meetingRsvps.userId,
+            userName: profiles.name,
+          })
+          .from(meetingRsvps)
+          .leftJoin(profiles, eq(meetingRsvps.userId, profiles.id))
+          .where(inArray(meetingRsvps.dateOptionId, dateOptionIds))
+      : [];
+
+  // Group rsvps by dateOptionId
+  const rsvpsByOption = new Map<string, Array<{ id: string; user: { id: string; name: string | null } }>>();
+  for (const r of rsvpRows) {
+    const list = rsvpsByOption.get(r.dateOptionId) ?? [];
+    list.push({ id: r.id, user: { id: r.userId, name: r.userName } });
+    rsvpsByOption.set(r.dateOptionId, list);
+  }
+
+  // Group date options by meetingId
+  const optionsByMeeting = new Map<
+    string,
+    Array<{
+      id: string;
+      starts_at: string;
+      ends_at: string | null;
+      location: string | null;
+      rsvps: Array<{ id: string; user: { id: string; name: string | null } }>;
+    }>
+  >();
+  for (const opt of dateOptionsRows) {
+    const list = optionsByMeeting.get(opt.meetingId) ?? [];
+    list.push({
+      id: opt.id,
+      starts_at: opt.startsAt,
+      ends_at: opt.endsAt ?? null,
+      location: opt.location ?? null,
+      rsvps: rsvpsByOption.get(opt.id) ?? [],
+    });
+    optionsByMeeting.set(opt.meetingId, list);
+  }
+
+  const meetingsList = meetingsRows.map((m) => ({
     ...m,
-    date_options: m.date_options.map((opt) => ({
-      ...opt,
-      rsvps: opt.rsvps.map((r) => ({
-        ...r,
-        user: { ...r.user, name: (r.user as { name: string | null }).name ?? "Unknown" },
-      })),
-    })),
+    date_options: optionsByMeeting.get(m.id) ?? [],
   }));
 
-  const totalMeetings = meetings.length;
-  const mandatoryCount = meetings.filter((m) => m.is_mandatory).length;
-  const totalRsvps = meetings.reduce((sum, m) => sum + m.date_options.reduce((s, opt) => s + opt.rsvps.length, 0), 0);
+  const totalMeetings = meetingsList.length;
+  const mandatoryCount = meetingsList.filter((m) => m.isMandatory).length;
+  const totalRsvps = meetingsList.reduce(
+    (sum, m) => sum + m.date_options.reduce((s, opt) => s + opt.rsvps.length, 0),
+    0,
+  );
 
   return (
     <div className="space-y-8">
@@ -104,9 +163,9 @@ export default async function AdminMeetingsPage() {
           Scheduled Meetings
         </h2>
 
-        {meetings.length > 0 ? (
+        {meetingsList.length > 0 ? (
           <div className="space-y-4">
-            {meetings.map((meeting) => (
+            {meetingsList.map((meeting) => (
               <MeetingCard key={meeting.id} meeting={meeting} />
             ))}
           </div>

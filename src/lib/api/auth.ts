@@ -1,12 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { createClient } from "@supabase/supabase-js";
+import { verifyToken } from "@clerk/backend";
+import { eq } from "drizzle-orm";
 
-import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
-import type { Database } from "@/types/database";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 
 /**
- * Validates JWT from Authorization header and returns the authenticated user.
+ * Validates Clerk JWT from Authorization header and returns the authenticated profile.
  * Used by API routes that serve the mobile app.
  */
 export async function getAuthenticatedUser(request: NextRequest) {
@@ -18,31 +19,28 @@ export async function getAuthenticatedUser(request: NextRequest) {
 
   const token = authHeader.substring(7);
 
-  const supabaseUrl = getSupabaseUrl();
-  const supabaseAnonKey = getSupabasePublishableKey();
-  if (!supabaseUrl || !supabaseAnonKey) {
-    return { user: null, error: "Supabase environment variables not configured" };
-  }
+  try {
+    const payload = await verifyToken(token, {
+      secretKey: process.env.CLERK_SECRET_KEY!,
+    });
 
-  // Create a client with the user's JWT to respect RLS
-  const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
-    global: {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    },
-  });
+    const clerkUserId = payload.sub;
+    if (!clerkUserId) {
+      return { user: null, error: "Invalid token: no subject" };
+    }
 
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser(token);
+    const profile = await db.query.profiles.findFirst({
+      where: eq(profiles.clerkUserId, clerkUserId),
+    });
 
-  if (error || !user) {
+    if (!profile) {
+      return { user: null, error: "Profile not found" };
+    }
+
+    return { user: profile, error: null };
+  } catch {
     return { user: null, error: "Invalid or expired token" };
   }
-
-  return { user, supabase, error: null };
 }
 
 /**

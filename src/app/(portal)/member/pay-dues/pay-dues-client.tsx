@@ -7,7 +7,7 @@ import { GivebutterWidget } from "@/components/payments/givebutter-widget";
 import { RichText } from "@/components/richtext-html";
 import type { DuesTier } from "@/lib/content";
 import { getDuesTierKey, resolveWidgetId, type WidgetConfig } from "@/lib/contracts";
-import type { TierLabelsOverride } from "@/lib/sanity/pay-dues";
+import type { TierLabelsOverride } from "@/lib/cms/pay-dues";
 
 import { saveDuesTier } from "./actions";
 

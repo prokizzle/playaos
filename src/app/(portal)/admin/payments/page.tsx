@@ -1,8 +1,13 @@
 import { redirect } from "next/navigation";
 
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+
 import { RecordPaymentDialog, type RecordPaymentDialogActions } from "@/components/admin/record-payment-dialog";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { duesPayments, duesSummary, payments, profiles } from "@/lib/drizzle/schema/schema";
 
 import { recordManualPayment } from "./actions";
 import { MonarchExportButton } from "./monarch-export-button";
@@ -35,77 +40,109 @@ export default async function AdminTransactionsPage() {
   if (!hasFinance) {
     redirect("/admin");
   }
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  // Get transaction records from dues_payments
-  // @ts-expect-error — complex FK join hints cause TS2589 (excessive type depth)
-  const { data: transactionsRaw } = await supabase
-    .from("dues_payments")
-    .select(`
-      id,
-      description,
-      dues_type,
-      total,
-      created_at,
-      year,
-      user_id,
-      paid_by_user_id,
-      profile:profiles!dues_payments_user_id_fkey(name, email),
-      paid_by:profiles!dues_payments_paid_by_user_id_fkey(name),
-      payment:payments!dues_payments_payment_id_fkey(payment_date, payment_method, payment_status)
-    `)
-    .eq("year", year)
-    .order("created_at", { ascending: false });
+  // Get transaction records from dues_payments with explicit joins to avoid TypeScript recursion
+  const memberProfiles = alias(profiles, "member_profiles");
+  const paidByProfiles = alias(profiles, "paid_by_profiles");
 
-  const transactions = (transactionsRaw ?? []) as TransactionRow[];
+  const transactionsRaw = await db
+    .select({
+      id: duesPayments.id,
+      description: duesPayments.description,
+      duesType: duesPayments.duesType,
+      total: duesPayments.total,
+      createdAt: duesPayments.createdAt,
+      year: duesPayments.year,
+      userId: duesPayments.userId,
+      paidByUserId: duesPayments.paidByUserId,
+      profileName: memberProfiles.name,
+      profileEmail: memberProfiles.email,
+      paidByName: paidByProfiles.name,
+      paymentDate: payments.paymentDate,
+      paymentMethod: payments.paymentMethod,
+      paymentStatus: payments.paymentStatus,
+    })
+    .from(duesPayments)
+    .leftJoin(memberProfiles, eq(duesPayments.userId, memberProfiles.id))
+    .leftJoin(paidByProfiles, eq(duesPayments.paidByUserId, paidByProfiles.id))
+    .leftJoin(payments, eq(duesPayments.paymentId, payments.id))
+    .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId)))
+    .orderBy(desc(duesPayments.createdAt));
 
-  // Get summary by dues type
-  const { data: summary } = await supabase
-    .from("dues_summary")
-    .select("*")
-    .eq("year", year)
-    .returns<DuesSummaryRow[]>();
+  const transactions: TransactionRow[] = transactionsRaw.map((t) => ({
+    id: t.id,
+    description: t.description,
+    dues_type: t.duesType ?? null,
+    total: t.total ? Number(t.total) : null,
+    created_at: t.createdAt ?? null,
+    year: t.year ?? null,
+    user_id: t.userId ?? null,
+    paid_by_user_id: t.paidByUserId ?? null,
+    profile: t.profileEmail !== undefined ? { name: t.profileName ?? null, email: t.profileEmail ?? "" } : null,
+    paid_by: t.paidByName !== undefined ? { name: t.paidByName ?? null } : null,
+    payment:
+      t.paymentDate !== undefined || t.paymentMethod !== undefined || t.paymentStatus !== undefined
+        ? {
+            payment_date: t.paymentDate ?? null,
+            payment_method: t.paymentMethod ?? null,
+            payment_status: t.paymentStatus ?? null,
+          }
+        : null,
+  }));
+
+  // Get summary by dues type using the dues_summary view
+  const summaryRaw = await db
+    .select({
+      dues_type: duesSummary.duesType,
+      payment_count: duesSummary.paymentCount,
+      total_collected: duesSummary.totalCollected,
+    })
+    .from(duesSummary)
+    .where(eq(duesSummary.year, year));
+
+  const summary: DuesSummaryRow[] = summaryRaw.map((s) => ({
+    dues_type: s.dues_type,
+    payment_count: s.payment_count ? Number(s.payment_count) : null,
+    total_collected: s.total_collected ? Number(s.total_collected) : null,
+  }));
 
   // Calculate totals
-  const totalCollected = summary?.reduce((sum, s) => sum + (s.total_collected || 0), 0) || 0;
-  const transactionCount = transactions?.length || 0;
+  const totalCollected = summary.reduce((sum, s) => sum + (s.total_collected || 0), 0);
+  const transactionCount = transactions.length;
 
   // Get unique member IDs for realtime tracking
   const memberIds = [...new Set(transactions.map((t) => t.user_id).filter((id): id is string => id !== null))];
   const uniqueMembers = memberIds.length;
 
   // Transform transactions for table
-  const transformedTransactions =
-    transactions?.map((t) => {
-      return {
-        id: t.id,
-        date: t.payment?.payment_date || t.created_at,
-        memberName: t.profile?.name || "Unknown",
-        memberEmail: t.profile?.email || "",
-        description: t.description,
-        duesType: t.dues_type,
-        amount: t.total || 0,
-        paymentMethod: t.payment?.payment_method || "unknown",
-        status: t.payment?.payment_status || "pending",
-        paidByName: t.paid_by?.name || null,
-      };
-    }) || [];
+  const transformedTransactions = transactions.map((t) => ({
+    id: t.id,
+    date: t.payment?.payment_date || t.created_at,
+    memberName: t.profile?.name || "Unknown",
+    memberEmail: t.profile?.email || "",
+    description: t.description,
+    duesType: t.dues_type,
+    amount: t.total || 0,
+    paymentMethod: t.payment?.payment_method || "unknown",
+    status: t.payment?.payment_status || "pending",
+    paidByName: t.paid_by?.name || null,
+  }));
 
   // Get members for manual payment dialog
-  const { data: profiles } = await supabase
-    .from("profiles")
-    .select("id, name, email")
-    .in("status", ["approved", "active"])
-    .order("name");
+  const profileRows = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+    .from(profiles)
+    .where(and(inArray(profiles.status, ["approved", "active"]), eq(profiles.orgId, orgId)))
+    .orderBy(asc(profiles.name));
 
-  const membersForPayment =
-    profiles?.map((p) => ({
-      id: p.id,
-      name: p.name || "",
-      email: p.email,
-      balance: 0, // No longer tracking balance
-    })) || [];
+  const membersForPayment = profileRows.map((p) => ({
+    id: p.id,
+    name: p.name || "",
+    email: p.email,
+    balance: 0, // No longer tracking balance
+  }));
 
   // Actions passed to RecordPaymentDialog
   const paymentActions: RecordPaymentDialogActions = {
@@ -113,12 +150,11 @@ export default async function AdminTransactionsPage() {
   };
 
   // Breakdown by type
-  const typeBreakdown =
-    summary?.map((s) => ({
-      type: s.dues_type?.replace(/_/g, " ") || "Other",
-      count: s.payment_count || 0,
-      total: s.total_collected || 0,
-    })) || [];
+  const typeBreakdown = summary.map((s) => ({
+    type: s.dues_type?.replace(/_/g, " ") || "Other",
+    count: s.payment_count || 0,
+    total: s.total_collected || 0,
+  }));
 
   return (
     <div className="container space-y-6 py-6">
@@ -136,7 +172,6 @@ export default async function AdminTransactionsPage() {
       <PaymentsDashboardWrapper
         initialTransactions={transformedTransactions}
         initialStats={{ totalCollected, transactionCount, uniqueMembers }}
-        initialMemberIds={memberIds}
         typeBreakdown={typeBreakdown}
         year={year}
       />

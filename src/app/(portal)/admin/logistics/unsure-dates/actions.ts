@@ -1,8 +1,12 @@
 "use server";
 
+import { and, eq, isNull, or } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
-import { createServiceClient } from "@/lib/supabase/server";
 
 interface UnsureMember {
   id: string;
@@ -14,41 +18,41 @@ interface UnsureMember {
 }
 
 export async function getUnsureDateMembers() {
-  const supabase = createServiceClient();
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
-  // Get all attending members' camp year data
-  const { data: campYears } = await supabase
-    .from("member_camp_years")
-    .select("user_id, arrival_date, departure_date")
-    .eq("year", currentYear);
+  // Get all attending members' camp year data that are missing arrival or departure date
+  const campYears = await db.query.memberCampYears.findMany({
+    columns: { userId: true, arrivalDate: true, departureDate: true },
+    where: and(
+      eq(memberCampYears.year, currentYear),
+      eq(memberCampYears.orgId, orgId),
+      or(isNull(memberCampYears.arrivalDate), isNull(memberCampYears.departureDate)),
+    ),
+  });
 
-  // Find those missing arrival or departure date
-  const missingDates = (campYears ?? []).filter((cy) => !cy.arrival_date || !cy.departure_date);
-  const missingUserIds = missingDates.map((cy) => cy.user_id);
-  const campYearMap = new Map(missingDates.map((cy) => [cy.user_id, cy]));
+  if (campYears.length === 0) return { members: [] as UnsureMember[] };
 
-  if (missingUserIds.length === 0) return { members: [] as UnsureMember[] };
+  const missingUserIds = campYears.map((cy) => cy.userId);
+  const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
 
-  // Fetch profiles for those users
-  const { data: profiles, error } = await supabase
-    .from("profiles")
-    .select("id, email, first_name, name")
-    .eq("status", "active")
-    .in("id", missingUserIds)
-    .order("name");
+  const profileRows = await db.query.profiles.findMany({
+    columns: { id: true, email: true, firstName: true, name: true },
+    where: and(eq(profiles.orgId, orgId), eq(profiles.status, "active")),
+    orderBy: [profiles.name],
+  });
 
-  if (error) return { error: error.message };
+  const filteredProfiles = profileRows.filter((p) => missingUserIds.includes(p.id));
 
-  const members: UnsureMember[] = (profiles ?? []).map((p) => {
+  const members: UnsureMember[] = filteredProfiles.map((p) => {
     const cy = campYearMap.get(p.id);
     return {
       id: p.id,
       email: p.email,
-      first_name: p.first_name,
-      name: p.name,
-      arrival_date: cy?.arrival_date ?? null,
-      departure_date: cy?.departure_date ?? null,
+      first_name: p.firstName ?? null,
+      name: p.name ?? null,
+      arrival_date: cy?.arrivalDate ?? null,
+      departure_date: cy?.departureDate ?? null,
     };
   });
 
@@ -59,14 +63,12 @@ export async function getUnsureDateMembers() {
 export async function sendDateNudge(userId: string) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = createServiceClient();
-      const { data: member, error: fetchError } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("id", userId)
-        .single();
-      if (fetchError || !member) throw new Error("Member not found");
+      const { orgId } = await requireOrgContext();
+      const member = await db.query.profiles.findFirst({
+        columns: { id: true },
+        where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+      });
+      if (!member) throw new Error("Member not found");
       // Email sending handled by third-party service.
     },
     { action: "sendDateNudge" },

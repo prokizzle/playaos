@@ -1,0 +1,54 @@
+import Link from "next/link";
+
+import { auth } from "@clerk/nextjs/server";
+import { eq } from "drizzle-orm";
+
+import { db } from "@/lib/drizzle";
+import { organizations } from "@/lib/drizzle/schema/schema";
+
+export default async function OrgsPage() {
+  const { userId } = await auth();
+
+  const orgs = userId
+    ? await db.query.organizations.findMany({
+        where: eq(organizations.ownerClerkUserId, userId),
+      })
+    : [];
+
+  return (
+    <div>
+      <div className="mb-6 flex items-center justify-between">
+        <h1 className="text-3xl font-bold">Your Organizations</h1>
+        <Link className="btn btn-primary" href="/orgs/new">
+          Register a camp
+        </Link>
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {orgs.map((org) => (
+          <div key={org.id} className="card bg-base-100 shadow">
+            <div className="card-body">
+              <h2 className="card-title">{org.name}</h2>
+              <p className="text-base-content/60 text-sm">{org.slug}.playaos.com</p>
+              <div className="card-actions justify-end">
+                <a
+                  className="btn btn-sm btn-ghost"
+                  href={`https://${org.slug}.${process.env.NEXT_PUBLIC_BASE_DOMAIN}/admin`}
+                >
+                  Open portal →
+                </a>
+              </div>
+            </div>
+          </div>
+        ))}
+        {orgs.length === 0 && (
+          <div className="col-span-full py-16 text-center text-base-content/60">
+            No organizations yet.{" "}
+            <Link className="link" href="/orgs/new">
+              Register your camp.
+            </Link>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

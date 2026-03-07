@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
@@ -23,16 +23,14 @@ const auditItemSchema = z.object({
  *   - location: required - filter by location
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
@@ -81,7 +79,7 @@ export async function GET(request: NextRequest) {
       ORDER BY i.packing_priority ASC NULLS LAST
     `);
 
-    const items = rows.map((row) => ({
+    const items = rows.rows.map((row) => ({
       id: row.id,
       name: row.name,
       category: row.category,
@@ -115,16 +113,14 @@ export async function GET(request: NextRequest) {
  * Body: { itemId, actualCount, conditionStatus?, notes? }
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
@@ -136,21 +132,21 @@ export async function POST(request: NextRequest) {
     }
 
     const { itemId, actualCount, conditionStatus, notes } = validated.data;
+    const orgId = user.orgId;
 
-    const { data: item, error: fetchError } = await supabase
-      .from("inventory_items")
-      .select("id, quantity_on_hand, condition_status")
-      .eq("id", itemId)
-      .single();
+    const item = await db.query.inventoryItems.findFirst({
+      columns: { id: true, quantityOnHand: true, conditionStatus: true },
+      where: and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)),
+    });
 
-    if (fetchError || !item) {
+    if (!item) {
       return apiError("Item not found", 404);
     }
 
     // Validate condition transition before any writes (enum already validated by Zod)
-    if (conditionStatus && conditionStatus !== item.condition_status) {
-      if (item.condition_status && !isValidConditionTransition(item.condition_status, conditionStatus)) {
-        return apiError(`Invalid condition transition from '${item.condition_status}' to '${conditionStatus}'`, 400);
+    if (conditionStatus && conditionStatus !== item.conditionStatus) {
+      if (item.conditionStatus && !isValidConditionTransition(item.conditionStatus, conditionStatus)) {
+        return apiError(`Invalid condition transition from '${item.conditionStatus}' to '${conditionStatus}'`, 400);
       }
     }
 
@@ -163,27 +159,28 @@ export async function POST(request: NextRequest) {
     };
 
     // Handle quantity adjustment
-    if (actualCount !== item.quantity_on_hand) {
+    if (actualCount !== item.quantityOnHand) {
       updates.quantityOnHand = actualCount;
     }
 
     // Apply validated condition update
-    if (conditionStatus && conditionStatus !== item.condition_status) {
+    if (conditionStatus && conditionStatus !== item.conditionStatus) {
       updates.conditionStatus = conditionStatus;
     }
 
     // Keep inventory item updates + transaction log + audit log atomic.
     await db.transaction(async (tx) => {
-      if (actualCount !== item.quantity_on_hand) {
-        const adjustmentQty = Math.abs(actualCount - item.quantity_on_hand);
+      if (actualCount !== item.quantityOnHand) {
+        const adjustmentQty = Math.abs(actualCount - item.quantityOnHand);
         await tx.insert(inventoryTransactions).values({
           itemId,
           transactionType: "adjustment",
           quantity: adjustmentQty,
-          previousQuantity: item.quantity_on_hand,
+          previousQuantity: item.quantityOnHand,
           newQuantity: actualCount,
-          notes: notes || `Audit adjustment: ${item.quantity_on_hand} → ${actualCount}`,
+          notes: notes || `Audit adjustment: ${item.quantityOnHand} → ${actualCount}`,
           performedBy: user.id,
+          orgId,
         });
       }
 
@@ -194,14 +191,15 @@ export async function POST(request: NextRequest) {
         quantityOnHand: actualCount,
         notes: notes || null,
         auditedBy: user.id,
+        orgId,
       });
     });
 
     return apiSuccess({
       success: true,
       action: "audit_submitted",
-      quantityAdjusted: actualCount !== item.quantity_on_hand,
-      conditionChanged: conditionStatus !== undefined && conditionStatus !== item.condition_status,
+      quantityAdjusted: actualCount !== item.quantityOnHand,
+      conditionChanged: conditionStatus !== undefined && conditionStatus !== item.conditionStatus,
     });
   } catch (err) {
     logError(err, { action: "admin/inventory/audit" });

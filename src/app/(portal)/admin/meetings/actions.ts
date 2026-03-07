@@ -1,12 +1,16 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
 import { EVENTS, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { meetingDateOptions, meetings } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createClient } from "@/lib/supabase/server";
 
 export async function createMeeting(formData: FormData) {
-  const supabase = await createClient();
+  const { orgId, profileId } = await requireOrgContext();
 
   const title = formData.get("title") as string;
   const description = formData.get("description") as string;
@@ -14,27 +18,22 @@ export async function createMeeting(formData: FormData) {
   const targetGroup = (formData.get("target_group") as string) || "all_members";
   const dateOptionsJson = formData.get("date_options") as string;
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return;
-
   // Insert the meeting
-  const { data: meeting, error: meetingError } = await supabase
-    .from("meetings")
-    .insert({
+  const [meeting] = await db
+    .insert(meetings)
+    .values({
       title,
       description: description || null,
-      is_mandatory: isMandatory,
-      target_group: targetGroup,
-      created_by: user.id,
+      isMandatory,
+      targetGroup,
+      createdBy: profileId,
       year: new Date().getFullYear(),
+      orgId,
     })
-    .select("id")
-    .single();
+    .returning({ id: meetings.id });
 
-  if (meetingError || !meeting) {
-    logError(meetingError, { action: "createMeeting" });
+  if (!meeting) {
+    logError(new Error("Failed to create meeting"), { action: "createMeeting" });
     return;
   }
 
@@ -48,36 +47,31 @@ export async function createMeeting(formData: FormData) {
   }
 
   if (dateOptions.length > 0) {
-    const { error: optionsError } = await supabase.from("meeting_date_options").insert(
+    await db.insert(meetingDateOptions).values(
       dateOptions.map((opt) => ({
-        meeting_id: meeting.id,
-        starts_at: opt.starts_at,
-        ends_at: opt.ends_at || null,
+        meetingId: meeting.id,
+        startsAt: opt.starts_at,
+        endsAt: opt.ends_at || null,
         location: opt.location || null,
+        orgId,
       })),
     );
-
-    if (optionsError) {
-      logError(optionsError, { action: "createMeeting.dateOptions" });
-    }
   }
 
   // Meeting invitations / broadcasts are handled by a third-party service.
 
   invalidate.adminMeetings();
   invalidate.memberMeetings();
-  track(user.id, EVENTS.MEETING_CREATED, { meetingId: meeting.id, title });
+  track(profileId, EVENTS.MEETING_CREATED, { meetingId: meeting.id, title });
 }
 
 export async function deleteMeeting(meetingId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("meetings").update({ is_active: false }).eq("id", meetingId);
-
-  if (error) {
-    logError(error, { action: "deleteMeeting" });
-    return;
-  }
+  await db
+    .update(meetings)
+    .set({ isActive: false })
+    .where(and(eq(meetings.id, meetingId), eq(meetings.orgId, orgId)));
 
   invalidate.adminMeetings();
   invalidate.memberMeetings();

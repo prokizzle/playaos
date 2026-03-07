@@ -1,15 +1,17 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { addMinutes } from "date-fns";
+import { eq } from "drizzle-orm";
 
 import { invalidate } from "@/lib/cache/invalidate";
+import { db } from "@/lib/drizzle";
+import { interviewers, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { exchangeCodeForTokens, verifyState } from "@/lib/google/config";
 import { GOOGLE_AUTH_CALLBACK_PATH, GOOGLE_CALENDAR_SCOPES } from "@/lib/google/constants";
 import { GoogleAuthError } from "@/lib/google/errors";
 import { checkRateLimit } from "@/lib/google/rate-limit";
 import { getGoogleTokens, upsertGoogleTokens } from "@/lib/google/tokens";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const DEFAULT_RETURN_URL = "/admin/settings/scheduling";
 
@@ -34,17 +36,18 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL(`${DEFAULT_RETURN_URL}?error=missing_params`, request.url));
   }
 
-  // Verify HMAC-signed state — reject forged/tampered state
+  // Verify HMAC-signed state -- reject forged/tampered state
   const state = verifyState(stateRaw);
   if (!state) {
     return NextResponse.redirect(new URL(`${DEFAULT_RETURN_URL}?error=auth_failed`, request.url));
   }
 
   try {
-    const supabase = createServiceClient();
-
     // Check user exists and is admin
-    const { data: profile } = await supabase.from("profiles").select("id, role").eq("id", state.userId).single();
+    const profile = await db.query.profiles.findFirst({
+      columns: { id: true, role: true, orgId: true },
+      where: eq(profiles.id, state.userId),
+    });
 
     if (!profile || !profile.role || !["admin", "super_admin"].includes(profile.role)) {
       return NextResponse.redirect(new URL(`${state.returnUrl}?error=unauthorized`, request.url));
@@ -59,11 +62,11 @@ export async function GET(request: NextRequest) {
     const grantedScopes = tokens.scope ? tokens.scope.split(" ") : state.requestedScopes;
 
     // Merge with any previously stored scopes
-    const existing = await getGoogleTokens(supabase, state.userId);
+    const existing = await getGoogleTokens(state.userId);
     const mergedScopes = [...new Set([...(existing?.granted_scopes ?? []), ...grantedScopes])];
 
     // Store tokens in dedicated admin_google_tokens table
-    await upsertGoogleTokens(supabase, state.userId, {
+    await upsertGoogleTokens(state.userId, {
       access_token: tokens.access_token,
       refresh_token: tokens.refresh_token ?? existing?.refresh_token ?? "",
       token_expires_at: expiresAt,
@@ -75,15 +78,19 @@ export async function GET(request: NextRequest) {
       GOOGLE_CALENDAR_SCOPES.includes(s as (typeof GOOGLE_CALENDAR_SCOPES)[number]),
     );
     if (hasCalendarScopes) {
-      const { error: interviewerError } = await supabase.from("interviewers").upsert(
-        {
-          user_id: state.userId,
-          is_active: true,
-        },
-        { onConflict: "user_id" },
-      );
-
-      if (interviewerError) {
+      try {
+        await db
+          .insert(interviewers)
+          .values({
+            userId: state.userId,
+            isActive: true,
+            orgId: profile.orgId,
+          })
+          .onConflictDoUpdate({
+            target: interviewers.userId,
+            set: { isActive: true },
+          });
+      } catch (interviewerError) {
         logError(interviewerError, {
           action: "google-oauth-callback",
           extra: { detail: "Failed to upsert interviewer", userId: state.userId },

@@ -9,10 +9,6 @@ vi.mock("@/lib/errors/logger", () => ({
   logWarning: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(),
-}));
-
 import { logError, logWarning } from "@/lib/errors/logger";
 
 import { getPlayaEvents } from "./actions";

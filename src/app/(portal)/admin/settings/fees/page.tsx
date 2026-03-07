@@ -1,7 +1,11 @@
 import { redirect } from "next/navigation";
 
+import { and, asc, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { feeTiers } from "@/lib/drizzle/schema/schema";
 
 import { createFeeTier, updateFeeTier } from "./actions";
 
@@ -11,14 +15,14 @@ export default async function AdminFeesPage() {
     redirect("/admin");
   }
 
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const { data: feeTiers } = await supabase
-    .from("fee_tiers")
-    .select("*")
-    .eq("year", year)
-    .order("amount", { ascending: true });
+  const feeTierRows = await db
+    .select()
+    .from(feeTiers)
+    .where(and(eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)))
+    .orderBy(asc(feeTiers.amount));
 
   return (
     <div className="container space-y-6 py-6">
@@ -29,12 +33,12 @@ export default async function AdminFeesPage() {
       </p>
 
       <div className="grid gap-4 md:grid-cols-3">
-        {feeTiers
-          ?.filter((t) => t.name !== "rv_30amp" && t.name !== "rv_50amp")
+        {feeTierRows
+          .filter((t) => t.name !== "rv_30amp" && t.name !== "rv_50amp")
           .map((tier) => (
             <div key={tier.id} className="card bg-base-100 shadow">
               <div className="card-body">
-                <h2 className="card-title">{tier.display_name}</h2>
+                <h2 className="card-title">{tier.displayName}</h2>
                 <p className="text-base-content/60 text-sm">Slug: {tier.name}</p>
                 <form action={updateFeeTier.bind(null, tier.id)} className="space-y-4">
                   <fieldset className="fieldset">
@@ -44,7 +48,7 @@ export default async function AdminFeesPage() {
                     <input
                       id={`display_name_${tier.id}`}
                       name="display_name"
-                      defaultValue={tier.display_name}
+                      defaultValue={tier.displayName}
                       className="input input-bordered w-full"
                     />
                   </fieldset>
@@ -68,7 +72,7 @@ export default async function AdminFeesPage() {
                     <input
                       id={`guideline_${tier.id}`}
                       name="guideline"
-                      defaultValue={(tier as { guideline?: string | null }).guideline ?? ""}
+                      defaultValue={tier.guideline ?? ""}
                       placeholder="e.g. If you fly economy"
                       className="input input-bordered w-full"
                     />
@@ -80,7 +84,7 @@ export default async function AdminFeesPage() {
                     <textarea
                       id={`description_${tier.id}`}
                       name="description"
-                      defaultValue={(tier as { description?: string | null }).description ?? ""}
+                      defaultValue={tier.description ?? ""}
                       rows={2}
                       className="textarea textarea-bordered w-full"
                     />

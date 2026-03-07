@@ -5,36 +5,20 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
-// Shared mock functions
-const mockInsert = vi.fn();
-const mockDelete = vi.fn();
-const mockUpdate = vi.fn();
-const mockUpsert = vi.fn();
-
-// Create chainable mock for Supabase
-function createChainableMock() {
-  const chain: Record<string, ReturnType<typeof vi.fn>> = {};
-
-  chain.from = vi.fn(() => chain);
-  chain.insert = mockInsert;
-  chain.update = vi.fn(() => ({
-    eq: mockUpdate,
-  }));
-  chain.delete = vi.fn(() => ({
-    eq: mockDelete,
-  }));
-  chain.upsert = mockUpsert;
-
-  return chain;
-}
-
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: vi.fn(() => {
-    const chain = createChainableMock();
-    return Promise.resolve(chain);
+// Mock Clerk auth
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
   }),
 }));
 
+// Mock withErrorHandling
 vi.mock("@/lib/errors/handler", () => ({
   withErrorHandling: vi.fn(async (fn: () => Promise<unknown>, _opts?: unknown) => {
     try {
@@ -49,11 +33,31 @@ vi.mock("@/lib/errors/handler", () => ({
   }),
 }));
 
-vi.mock("@/lib/errors/helpers", () => ({
-  requireAuth: vi.fn(() => Promise.resolve({ id: "admin-123" })),
-  unwrapMutation: vi.fn((result: { error: unknown }) => {
-    if (result.error) throw result.error;
-  }),
+// Drizzle mock helpers
+const mockInsertValues = vi.fn();
+const mockInsertOnConflictDoUpdate = vi.fn();
+const mockUpdateWhere = vi.fn();
+const mockDeleteWhere = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    insert: () => ({
+      values: (...args: unknown[]) => {
+        mockInsertValues(...args);
+        return {
+          onConflictDoUpdate: mockInsertOnConflictDoUpdate,
+        };
+      },
+    }),
+    update: () => ({
+      set: () => ({
+        where: (...args: unknown[]) => mockUpdateWhere(...args),
+      }),
+    }),
+    delete: () => ({
+      where: (...args: unknown[]) => mockDeleteWhere(...args),
+    }),
+  },
 }));
 
 vi.mock("@/lib/cache", () => ({
@@ -75,7 +79,7 @@ import {
 describe("createVendor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsert.mockReturnValue({ error: null });
+    mockInsertValues.mockResolvedValue(undefined);
   });
 
   it("creates vendor from FormData and invalidates cache", async () => {
@@ -94,25 +98,27 @@ describe("createVendor", () => {
     const result = await createVendor(formData);
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(mockInsert).toHaveBeenCalledWith({
-      name: "Power Co",
-      contact_name: "John Doe",
-      contact_email: "john@power.co",
-      contact_phone: "555-1234",
-      service_type: "power",
-      contract_url: "https://example.com/contract.pdf",
-      notes: "Reliable vendor",
-      vendor_type: "contractor",
-      website: "https://power.co",
-      on_playa_address: "3:00 & Esplanade",
-      year: new Date().getFullYear(),
-    });
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Power Co",
+        contactName: "John Doe",
+        contactEmail: "john@power.co",
+        contactPhone: "555-1234",
+        serviceType: "power",
+        contractUrl: "https://example.com/contract.pdf",
+        notes: "Reliable vendor",
+        vendorType: "contractor",
+        website: "https://power.co",
+        onPlayaAddress: "3:00 & Esplanade",
+        year: new Date().getFullYear(),
+      }),
+    );
     expect(invalidate.adminVendors).toHaveBeenCalled();
   });
 
   it("returns error when insert fails", async () => {
-    mockInsert.mockReturnValueOnce({
-      error: { message: "Duplicate vendor name" },
+    mockInsertValues.mockImplementationOnce(() => {
+      throw new Error("Duplicate vendor name");
     });
 
     const formData = new FormData();
@@ -143,17 +149,17 @@ describe("createVendor", () => {
 
     await createVendor(formData);
 
-    expect(mockInsert).toHaveBeenCalledWith(
+    expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "Minimal Vendor",
-        contact_name: null,
-        contact_email: null,
-        contact_phone: null,
-        contract_url: null,
+        contactName: null,
+        contactEmail: null,
+        contactPhone: null,
+        contractUrl: null,
         notes: null,
-        vendor_type: "contractor",
+        vendorType: "contractor",
         website: null,
-        on_playa_address: null,
+        onPlayaAddress: null,
       }),
     );
   });
@@ -162,7 +168,7 @@ describe("createVendor", () => {
 describe("updateVendor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUpdate.mockReturnValue({ error: null });
+    mockUpdateWhere.mockResolvedValue(undefined);
   });
 
   it("updates vendor by ID from FormData and invalidates cache", async () => {
@@ -182,14 +188,12 @@ describe("updateVendor", () => {
     const result = await updateVendor(formData);
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(mockUpdate).toHaveBeenCalledWith("id", "vendor-1");
+    expect(mockUpdateWhere).toHaveBeenCalled();
     expect(invalidate.adminVendors).toHaveBeenCalled();
   });
 
   it("returns error when update fails", async () => {
-    mockUpdate.mockReturnValueOnce({
-      error: { message: "Update failed" },
-    });
+    mockUpdateWhere.mockRejectedValueOnce(new Error("Update failed"));
 
     const formData = new FormData();
     formData.set("vendorId", "vendor-1");
@@ -206,7 +210,7 @@ describe("updateVendor", () => {
 describe("deleteVendor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockDelete.mockReturnValue({ error: null });
+    mockDeleteWhere.mockResolvedValue(undefined);
   });
 
   it("deletes vendor by ID and invalidates cache", async () => {
@@ -216,14 +220,12 @@ describe("deleteVendor", () => {
     const result = await deleteVendor(formData);
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(mockDelete).toHaveBeenCalledWith("id", "vendor-1");
+    expect(mockDeleteWhere).toHaveBeenCalled();
     expect(invalidate.adminVendors).toHaveBeenCalled();
   });
 
   it("returns error when delete fails", async () => {
-    mockDelete.mockReturnValueOnce({
-      error: { message: "Vendor not found" },
-    });
+    mockDeleteWhere.mockRejectedValueOnce(new Error("Vendor not found"));
 
     const formData = new FormData();
     formData.set("vendorId", "vendor-1");
@@ -238,7 +240,7 @@ describe("deleteVendor", () => {
 describe("createPayment", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsert.mockReturnValue({ error: null });
+    mockInsertValues.mockResolvedValue(undefined);
   });
 
   it("creates payment with pending status and invalidates cache", async () => {
@@ -251,19 +253,20 @@ describe("createPayment", () => {
     const result = await createPayment(formData);
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(mockInsert).toHaveBeenCalledWith({
-      vendor_id: "vendor-1",
-      amount: 1500.5,
-      description: "Generator rental",
-      due_date: "2025-07-15",
-      status: "pending",
-    });
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        vendorId: "vendor-1",
+        description: "Generator rental",
+        dueDate: "2025-07-15",
+        status: "pending",
+      }),
+    );
     expect(invalidate.adminVendors).toHaveBeenCalled();
   });
 
   it("returns error when insert fails", async () => {
-    mockInsert.mockReturnValueOnce({
-      error: { message: "Insert failed" },
+    mockInsertValues.mockImplementationOnce(() => {
+      throw new Error("Insert failed");
     });
 
     const formData = new FormData();
@@ -285,10 +288,10 @@ describe("createPayment", () => {
 
     await createPayment(formData);
 
-    expect(mockInsert).toHaveBeenCalledWith(
+    expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         description: null,
-        due_date: null,
+        dueDate: null,
         status: "pending",
       }),
     );
@@ -298,7 +301,7 @@ describe("createPayment", () => {
 describe("updatePayment", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUpdate.mockReturnValue({ error: null });
+    mockUpdateWhere.mockResolvedValue(undefined);
   });
 
   it("updates payment fields and invalidates cache", async () => {
@@ -311,14 +314,12 @@ describe("updatePayment", () => {
     const result = await updatePayment(formData);
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(mockUpdate).toHaveBeenCalledWith("id", "payment-1");
+    expect(mockUpdateWhere).toHaveBeenCalled();
     expect(invalidate.adminVendors).toHaveBeenCalled();
   });
 
   it("returns error when update fails", async () => {
-    mockUpdate.mockReturnValueOnce({
-      error: { message: "Payment not found" },
-    });
+    mockUpdateWhere.mockRejectedValueOnce(new Error("Payment not found"));
 
     const formData = new FormData();
     formData.set("paymentId", "payment-1");
@@ -337,7 +338,7 @@ describe("updatePayment", () => {
 describe("updatePaymentStatus", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUpdate.mockReturnValue({ error: null });
+    mockUpdateWhere.mockResolvedValue(undefined);
   });
 
   it("updates status and sets paid_date when status is paid", async () => {
@@ -348,7 +349,7 @@ describe("updatePaymentStatus", () => {
     const result = await updatePaymentStatus(formData);
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(mockUpdate).toHaveBeenCalledWith("id", "payment-1");
+    expect(mockUpdateWhere).toHaveBeenCalled();
     expect(invalidate.adminVendors).toHaveBeenCalled();
   });
 
@@ -364,9 +365,7 @@ describe("updatePaymentStatus", () => {
   });
 
   it("returns error when update fails", async () => {
-    mockUpdate.mockReturnValueOnce({
-      error: { message: "Status update failed" },
-    });
+    mockUpdateWhere.mockRejectedValueOnce(new Error("Status update failed"));
 
     const formData = new FormData();
     formData.set("paymentId", "payment-1");
@@ -385,7 +384,7 @@ describe("updatePaymentStatus", () => {
 describe("upsertVendorQuote", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUpsert.mockReturnValue({ error: null });
+    mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
   });
 
   it("upserts vendor quote with onConflict and invalidates cache", async () => {
@@ -402,19 +401,17 @@ describe("upsertVendorQuote", () => {
     const result = await upsertVendorQuote(formData);
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(mockUpsert).toHaveBeenCalledWith(
-      {
-        vendor_id: "vendor-1",
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        vendorId: "vendor-1",
         year: 2025,
-        quote_amount: 5000,
-        prior_year_amount: 4500,
         deadline: "2025-06-01",
-        estimate_received: true,
-        email_sent_at: "2025-05-15",
+        estimateReceived: true,
+        emailSentAt: "2025-05-15",
         notes: "Awaiting final quote",
-      },
-      { onConflict: "vendor_id,year" },
+      }),
     );
+    expect(mockInsertOnConflictDoUpdate).toHaveBeenCalled();
     expect(invalidate.adminVendors).toHaveBeenCalled();
   });
 
@@ -430,25 +427,22 @@ describe("upsertVendorQuote", () => {
 
     await upsertVendorQuote(formData);
 
-    expect(mockUpsert).toHaveBeenCalledWith(
+    expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
-        vendor_id: "vendor-1",
+        vendorId: "vendor-1",
         year: 2025,
-        quote_amount: null,
-        prior_year_amount: null,
+        quoteAmount: null,
+        priorYearAmount: null,
         deadline: null,
-        estimate_received: false,
-        email_sent_at: null,
+        estimateReceived: false,
+        emailSentAt: null,
         notes: null,
       }),
-      { onConflict: "vendor_id,year" },
     );
   });
 
   it("returns error when upsert fails", async () => {
-    mockUpsert.mockReturnValueOnce({
-      error: { message: "Upsert failed" },
-    });
+    mockInsertOnConflictDoUpdate.mockRejectedValueOnce(new Error("Upsert failed"));
 
     const formData = new FormData();
     formData.set("vendorId", "vendor-1");

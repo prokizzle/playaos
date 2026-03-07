@@ -1,20 +1,22 @@
 "use server";
 
 import { addDays } from "date-fns";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import { cancelCalendarEvent, createCampEvent, listCalendars, listEvents } from "@/lib/google/calendar";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 export async function getCalendars() {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const supabase = createServiceClient();
-      const accessToken = await getValidGoogleAccessToken(supabase, user.id);
+      const accessToken = await getValidGoogleAccessToken(user.id);
       return await listCalendars(accessToken);
     },
     { action: "getCalendars" },
@@ -25,8 +27,7 @@ export async function getCalendarEvents(calendarId: string, startDate?: string, 
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const supabase = createServiceClient();
-      const accessToken = await getValidGoogleAccessToken(supabase, user.id);
+      const accessToken = await getValidGoogleAccessToken(user.id);
 
       const timeMin = startDate ? new Date(startDate) : new Date();
       const timeMax = endDate ? new Date(endDate) : addDays(new Date(), 30);
@@ -51,8 +52,7 @@ export async function createEvent(
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const supabase = createServiceClient();
-      const accessToken = await getValidGoogleAccessToken(supabase, user.id);
+      const accessToken = await getValidGoogleAccessToken(user.id);
 
       const result = await createCampEvent(accessToken, calendarId, {
         summary: event.summary,
@@ -74,8 +74,7 @@ export async function deleteEvent(calendarId: string, eventId: string) {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const supabase = createServiceClient();
-      const accessToken = await getValidGoogleAccessToken(supabase, user.id);
+      const accessToken = await getValidGoogleAccessToken(user.id);
 
       await cancelCalendarEvent(accessToken, calendarId, eventId);
       invalidate.adminCalendar();
@@ -88,26 +87,34 @@ export async function syncBirthdays(calendarId: string) {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const serviceClient = createServiceClient();
-      const accessToken = await getValidGoogleAccessToken(serviceClient, user.id);
+      const { orgId } = await requireOrgContext();
+      const accessToken = await getValidGoogleAccessToken(user.id);
 
-      const supabase = await createClient();
       const currentYear = new Date().getFullYear();
-      const { data: members } = await supabase
-        .from("profiles")
-        .select("first_name, last_name, name, birthday, member_camp_years!inner(year)")
-        .eq("member_camp_years.year", currentYear)
-        .not("birthday", "is", null);
 
-      if (!members || members.length === 0) return { created: 0 };
+      // Get attending members for this year
+      const attendingYears = await db.query.memberCampYears.findMany({
+        columns: { userId: true },
+        where: and(eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)),
+      });
+
+      if (attendingYears.length === 0) return { created: 0 };
+
+      const attendingUserIds = attendingYears.map((cy) => cy.userId);
+
+      const members = await db.query.profiles.findMany({
+        columns: { firstName: true, lastName: true, name: true, birthday: true },
+        where: and(eq(profiles.orgId, orgId), inArray(profiles.id, attendingUserIds), isNotNull(profiles.birthday)),
+      });
+
+      if (members.length === 0) return { created: 0 };
 
       let created = 0;
-      const year = new Date().getFullYear();
+      const year = currentYear;
 
       for (const member of members) {
-        const displayName = member.name ?? `${member.first_name ?? ""} ${member.last_name ?? ""}`.trim();
+        const displayName = member.name ?? `${member.firstName ?? ""} ${member.lastName ?? ""}`.trim();
         const birthday = new Date(member.birthday as string);
-        // Create birthday on the current year
         const eventDate = new Date(year, birthday.getMonth(), birthday.getDate());
 
         await createCampEvent(accessToken, calendarId, {
@@ -130,51 +137,53 @@ export async function syncTravelDates(calendarId: string) {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const serviceClient = createServiceClient();
-      const accessToken = await getValidGoogleAccessToken(serviceClient, user.id);
+      const { orgId } = await requireOrgContext();
+      const accessToken = await getValidGoogleAccessToken(user.id);
 
-      const supabase = await createClient();
       const currentYear = new Date().getFullYear();
 
-      // Get attending members with travel dates from member_camp_years
-      const { data: campYears } = await supabase
-        .from("member_camp_years")
-        .select("user_id, arrival_date, departure_date")
-        .eq("year", currentYear)
-        .not("arrival_date", "is", null);
+      // Get attending members with travel dates
+      const campYears = await db.query.memberCampYears.findMany({
+        columns: { userId: true, arrivalDate: true, departureDate: true },
+        where: and(
+          eq(memberCampYears.year, currentYear),
+          eq(memberCampYears.orgId, orgId),
+          isNotNull(memberCampYears.arrivalDate),
+        ),
+      });
 
-      if (!campYears || campYears.length === 0) return { created: 0 };
+      if (campYears.length === 0) return { created: 0 };
 
-      const userIds = campYears.map((cy) => cy.user_id);
-      const { data: profiles } = await supabase
-        .from("profiles")
-        .select("id, first_name, last_name, name")
-        .in("id", userIds);
+      const userIds = campYears.map((cy) => cy.userId);
+      const profileRows = await db.query.profiles.findMany({
+        columns: { id: true, firstName: true, lastName: true, name: true },
+        where: and(eq(profiles.orgId, orgId), inArray(profiles.id, userIds)),
+      });
 
-      const profileMap = new Map((profiles ?? []).map((p) => [p.id, p]));
+      const profileMap = new Map(profileRows.map((p) => [p.id, p]));
 
       let created = 0;
 
       for (const cy of campYears) {
-        const profile = profileMap.get(cy.user_id);
+        const profile = profileMap.get(cy.userId);
         if (!profile) continue;
-        const displayName = profile.name ?? `${profile.first_name ?? ""} ${profile.last_name ?? ""}`.trim();
+        const displayName = profile.name ?? `${profile.firstName ?? ""} ${profile.lastName ?? ""}`.trim();
 
-        if (cy.arrival_date) {
+        if (cy.arrivalDate) {
           await createCampEvent(accessToken, calendarId, {
             summary: `🚗 ${displayName} arrives`,
-            start: new Date(cy.arrival_date),
-            end: addDays(new Date(cy.arrival_date), 1),
+            start: new Date(cy.arrivalDate),
+            end: addDays(new Date(cy.arrivalDate), 1),
             allDay: true,
           });
           created++;
         }
 
-        if (cy.departure_date) {
+        if (cy.departureDate) {
           await createCampEvent(accessToken, calendarId, {
             summary: `👋 ${displayName} departs`,
-            start: new Date(cy.departure_date),
-            end: addDays(new Date(cy.departure_date), 1),
+            start: new Date(cy.departureDate),
+            end: addDays(new Date(cy.departureDate), 1),
             allDay: true,
           });
           created++;

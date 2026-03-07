@@ -1,40 +1,45 @@
 import Link from "next/link";
 
+import { desc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
 import { SignaturesTable } from "@/components/admin/signatures-table";
-import { createServiceClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { documentSignatures, documents, profiles } from "@/lib/drizzle/schema/schema";
 
 import { deleteSignature } from "../actions";
 
 export default async function AdminSignaturesPage() {
-  const supabase = createServiceClient();
+  await requireOrgContext();
 
   // Fetch signatures with document name and member profile info
-  // Use service client to bypass RLS and see all member signatures
-  const { data: signatures } = await supabase
-    .from("document_signatures")
-    .select(`
-      id,
-      document_id,
-      user_id,
-      signed_at,
-      documenso_document_id,
-      signed_pdf_path,
-      documents!document_id(name, requires_esignature, documenso_template_id),
-      profiles!user_id(name, email, playa_name)
-    `)
-    .order("signed_at", { ascending: false });
+  const signaturesData = await db
+    .select({
+      id: documentSignatures.id,
+      documentId: documentSignatures.documentId,
+      signedAt: documentSignatures.signedAt,
+      documensoDocumentId: documentSignatures.documensoDocumentId,
+      documentName: documents.name,
+      requiresEsignature: documents.requiresEsignature,
+      profileName: profiles.name,
+      profileEmail: profiles.email,
+      profilePlayaName: profiles.playaName,
+    })
+    .from(documentSignatures)
+    .leftJoin(documents, eq(documentSignatures.documentId, documents.id))
+    .leftJoin(profiles, eq(documentSignatures.userId, profiles.id))
+    .orderBy(desc(documentSignatures.signedAt));
 
-  const transformedSignatures = (signatures || []).map((sig) => ({
+  const transformedSignatures = signaturesData.map((sig) => ({
     id: sig.id,
-    documentId: sig.document_id,
-    documentName: sig.documents?.name || "Unknown Document",
-    memberName: sig.profiles?.name || sig.profiles?.playa_name || "Unknown",
-    memberEmail: sig.profiles?.email || "",
-    signedAt: sig.signed_at ?? "",
-    documensoDocumentId: sig.documenso_document_id,
-    hasEsignature: sig.documents?.requires_esignature ?? false,
+    documentId: sig.documentId,
+    documentName: sig.documentName || "Unknown Document",
+    memberName: sig.profileName || sig.profilePlayaName || "Unknown",
+    memberEmail: sig.profileEmail || "",
+    signedAt: sig.signedAt ?? "",
+    documensoDocumentId: sig.documensoDocumentId,
+    hasEsignature: sig.requiresEsignature ?? false,
   }));
 
   return (

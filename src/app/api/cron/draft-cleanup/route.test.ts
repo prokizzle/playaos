@@ -44,7 +44,7 @@ describe("GET /api/cron/draft-cleanup", () => {
   });
 
   it("returns zero deleted when no stale drafts exist", async () => {
-    mockExecute.mockResolvedValueOnce([]);
+    mockExecute.mockResolvedValueOnce({ rows: [] });
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
@@ -58,7 +58,7 @@ describe("GET /api/cron/draft-cleanup", () => {
       { id: "draft-2", user_id: "user-2" },
     ];
 
-    mockExecute.mockResolvedValueOnce(deletedRows);
+    mockExecute.mockResolvedValueOnce({ rows: deletedRows });
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);

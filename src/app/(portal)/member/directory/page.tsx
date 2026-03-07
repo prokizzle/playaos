@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
+import { and, asc, eq, ilike, inArray } from "drizzle-orm";
 import { MapPin, Plane } from "lucide-react";
 
 import { Avatar } from "@/components/ui/avatar";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, memberDuesStatus, profiles } from "@/lib/drizzle/schema/schema";
 import { getGravatarUrl } from "@/lib/gravatar";
-import { createClient } from "@/lib/supabase/server";
 
 function getDirectoryDisplayName(name: string | null, playaName: string | null, preference: string | null): string {
   const parts = (name || "").trim().split(/\s+/);
@@ -23,28 +25,25 @@ function getDirectoryDisplayName(name: string | null, playaName: string | null, 
 
 export default async function DirectoryPage(props: { searchParams: Promise<{ q?: string; filter?: string }> }) {
   const searchParams = await props.searchParams;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login");
-  }
+  const { profileId, orgId } = await requireOrgContext();
 
   // Check if viewer has paid dues (admins always have access)
-  const { data: viewerProfile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  const viewerProfile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    columns: { role: true },
+  });
 
   const isViewerAdmin = viewerProfile?.role === "admin" || viewerProfile?.role === "super_admin";
 
   if (!isViewerAdmin) {
-    const { data: duesStatus } = await supabase
-      .from("member_dues_status")
-      .select("has_paid_base_dues")
-      .eq("user_id", user.id)
-      .single();
+    const [duesStatusRow] = await db
+      .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+      .from(memberDuesStatus)
+      .where(eq(memberDuesStatus.userId, profileId))
+      .limit(1);
+    const duesStatus = duesStatusRow ?? null;
 
-    if (!duesStatus?.has_paid_base_dues) {
+    if (!duesStatus?.hasPaidBaseDues) {
       return (
         <div className="space-y-8">
           <div>
@@ -73,25 +72,28 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
   const currentYear = new Date().getFullYear();
 
   // Get all camp year data for year badges and attendance filtering
-  const { data: allCampYears } = await supabase.from("member_camp_years").select("user_id, year, attendance_response");
+  const allCampYears = await db.query.memberCampYears.findMany({
+    where: eq(memberCampYears.orgId, orgId),
+    columns: { userId: true, year: true, attendanceResponse: true },
+  });
   const attendingThisYearSet = new Set(
     allCampYears
-      ?.filter((cy) => cy.year === currentYear && cy.attendance_response === "attending")
-      .map((cy) => cy.user_id) ?? [],
+      .filter((cy) => cy.year === currentYear && cy.attendanceResponse === "attending")
+      .map((cy) => cy.userId),
   );
   const yearsAttendedMap = new Map<string, number[]>();
-  for (const cy of allCampYears ?? []) {
-    const arr = yearsAttendedMap.get(cy.user_id) ?? [];
+  for (const cy of allCampYears) {
+    const arr = yearsAttendedMap.get(cy.userId) ?? [];
     arr.push(cy.year);
-    yearsAttendedMap.set(cy.user_id, arr);
+    yearsAttendedMap.set(cy.userId, arr);
   }
 
-  // Build query
-  let query = supabase.from("profiles").select("*").in("role", ["member", "admin", "super_admin"]).order("name");
+  // Build query conditions
+  const conditions = [inArray(profiles.role, ["member", "admin", "super_admin"]), eq(profiles.orgId, orgId)];
 
   // Apply search filter
   if (searchParams.q) {
-    query = query.ilike("name", `%${searchParams.q}%`);
+    conditions.push(ilike(profiles.name, `%${searchParams.q}%`));
   }
 
   // Apply attending filter
@@ -99,17 +101,20 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
     const attendingIds = Array.from(attendingThisYearSet);
     if (attendingIds.length === 0) {
       // No one attending, short-circuit
-      query = query.in("id", ["00000000-0000-0000-0000-000000000000"]);
+      conditions.push(eq(profiles.id, "00000000-0000-0000-0000-000000000000"));
     } else {
-      query = query.in("id", attendingIds);
+      conditions.push(inArray(profiles.id, attendingIds));
     }
   }
 
-  const { data: members } = await query;
+  const members = await db.query.profiles.findMany({
+    where: and(...conditions),
+    orderBy: [asc(profiles.name)],
+  });
 
   // Separate admins and regular members
-  const admins = members?.filter((m) => m.role === "admin" || m.role === "super_admin") || [];
-  const regularMembers = members?.filter((m) => !["admin", "super_admin"].includes(m.role || "")) || [];
+  const admins = members.filter((m) => m.role === "admin" || m.role === "super_admin");
+  const regularMembers = members.filter((m) => !["admin", "super_admin"].includes(m.role || ""));
 
   return (
     <div className="space-y-8">
@@ -131,30 +136,25 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
                 const gravatarUrl = getGravatarUrl(admin.email || "", 128);
                 const displayName = getDirectoryDisplayName(
                   admin.name,
-                  admin.playa_name ?? null,
-                  admin.directory_name_display ?? null,
+                  admin.playaName ?? null,
+                  admin.directoryNameDisplay ?? null,
                 );
 
                 return (
                   <li key={admin.id}>
                     <Link href={`/member/directory/${admin.id}`} className="flex items-center gap-4 hover:opacity-80">
-                      <Avatar
-                        name={admin.name}
-                        photoUrl={admin.profile_photo_path}
-                        gravatarUrl={gravatarUrl}
-                        size="md"
-                      />
+                      <Avatar name={admin.name} photoUrl={admin.profilePhotoPath} gravatarUrl={gravatarUrl} size="md" />
                       <div>
                         <div className="flex items-center gap-2">
                           <h3 className="font-semibold">{displayName}</h3>
-                          {admin.is_747_alumni && (
+                          {admin.is747Alumni && (
                             <span className="badge badge-secondary badge-xs gap-0.5">
                               <Plane className="h-2.5 w-2.5" />
                               747
                             </span>
                           )}
                         </div>
-                        <p className="font-medium text-primary text-sm">{admin.admin_title || "Camp Leadership"}</p>
+                        <p className="font-medium text-primary text-sm">{admin.adminTitle || "Camp Leadership"}</p>
                       </div>
                     </Link>
                   </li>
@@ -207,8 +207,8 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
           const gravatarUrl = getGravatarUrl(member.email, 160);
           const displayName = getDirectoryDisplayName(
             member.name,
-            member.playa_name ?? null,
-            member.directory_name_display ?? null,
+            member.playaName ?? null,
+            member.directoryNameDisplay ?? null,
           );
 
           return (
@@ -221,24 +221,24 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
                 <div className="flex flex-col items-center text-center">
                   <Avatar
                     name={member.name}
-                    photoUrl={member.profile_photo_path}
+                    photoUrl={member.profilePhotoPath}
                     gravatarUrl={gravatarUrl}
                     size="lg"
                     className="mb-4"
                   />
                   <div className="flex items-center gap-2">
                     <h3 className="font-semibold">{displayName}</h3>
-                    {member.is_747_alumni && (
+                    {member.is747Alumni && (
                       <span className="badge badge-secondary badge-xs gap-0.5">
                         <Plane className="h-2.5 w-2.5" />
                         747
                       </span>
                     )}
                   </div>
-                  {member.home_city && (
+                  {member.homeCity && (
                     <p className="mt-1 flex items-center gap-1 text-base-content/60 text-xs">
                       <MapPin className="h-3 w-3" />
-                      {member.home_city}
+                      {member.homeCity}
                     </p>
                   )}
                   {/* Year badges */}
@@ -262,9 +262,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
         })}
       </div>
 
-      {(!members || members.length === 0) && (
-        <div className="py-12 text-center text-base-content/60">No members found</div>
-      )}
+      {members.length === 0 && <div className="py-12 text-center text-base-content/60">No members found</div>}
     </div>
   );
 }

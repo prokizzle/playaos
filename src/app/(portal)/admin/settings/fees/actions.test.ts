@@ -4,18 +4,34 @@ vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
-const mockEq = vi.fn();
-const mockInsert = vi.fn();
+// Mock Clerk auth
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+  }),
+}));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      from: vi.fn(() => ({
-        insert: mockInsert,
-        update: vi.fn(() => ({ eq: mockEq })),
-      })),
+// Drizzle mock helpers
+const mockInsertValues = vi.fn();
+const mockUpdateWhere = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    insert: () => ({
+      values: (...args: unknown[]) => mockInsertValues(...args),
     }),
-  ),
+    update: () => ({
+      set: () => ({
+        where: (...args: unknown[]) => mockUpdateWhere(...args),
+      }),
+    }),
+  },
 }));
 
 vi.mock("@/lib/cache", () => ({
@@ -30,7 +46,7 @@ import { createFeeTier, updateFeeTier } from "./actions";
 describe("updateFeeTier", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockEq.mockResolvedValue({ error: null });
+    mockUpdateWhere.mockResolvedValue(undefined);
   });
 
   it("updates fee tier and invalidates cache", async () => {
@@ -40,14 +56,13 @@ describe("updateFeeTier", () => {
 
     await updateFeeTier("tier-1", formData);
 
-    expect(mockEq).toHaveBeenCalledWith("id", "tier-1");
+    expect(mockUpdateWhere).toHaveBeenCalled();
     expect(invalidate.settingsFees).toHaveBeenCalled();
     expect(logError).not.toHaveBeenCalled();
   });
 
   it("captures exception on error and does not invalidate cache", async () => {
-    const dbError = { message: "DB error" };
-    mockEq.mockResolvedValue({ error: dbError });
+    mockUpdateWhere.mockRejectedValueOnce(new Error("DB error"));
 
     const formData = new FormData();
     formData.set("display_name", "Standard");
@@ -55,7 +70,7 @@ describe("updateFeeTier", () => {
 
     await updateFeeTier("tier-1", formData);
 
-    expect(logError).toHaveBeenCalledWith(dbError, { action: "fees" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "fees" });
     expect(invalidate.settingsFees).not.toHaveBeenCalled();
   });
 });
@@ -63,7 +78,7 @@ describe("updateFeeTier", () => {
 describe("createFeeTier", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsert.mockResolvedValue({ error: null });
+    mockInsertValues.mockReturnValue(undefined);
   });
 
   it("inserts fee tier with current year and invalidates cache", async () => {
@@ -74,21 +89,24 @@ describe("createFeeTier", () => {
 
     await createFeeTier(formData);
 
-    expect(mockInsert).toHaveBeenCalledWith({
-      name: "standard",
-      display_name: "Standard",
-      amount: 750,
-      year: new Date().getFullYear(),
-      guideline: null,
-      description: null,
-    });
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "standard",
+        displayName: "Standard",
+        amount: "750",
+        year: new Date().getFullYear(),
+        guideline: null,
+        description: null,
+      }),
+    );
     expect(invalidate.settingsFees).toHaveBeenCalled();
     expect(logError).not.toHaveBeenCalled();
   });
 
   it("captures exception on error and does not invalidate cache", async () => {
-    const dbError = { message: "Insert failed" };
-    mockInsert.mockResolvedValue({ error: dbError });
+    mockInsertValues.mockImplementationOnce(() => {
+      throw new Error("Insert failed");
+    });
 
     const formData = new FormData();
     formData.set("name", "standard");
@@ -97,7 +115,7 @@ describe("createFeeTier", () => {
 
     await createFeeTier(formData);
 
-    expect(logError).toHaveBeenCalledWith(dbError, { action: "fees" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "fees" });
     expect(invalidate.settingsFees).not.toHaveBeenCalled();
   });
 });

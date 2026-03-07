@@ -3,6 +3,8 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { rideshareOffers } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 const createOfferSchema = z.object({
@@ -24,9 +26,9 @@ const createOfferSchema = z.object({
  * Creates a new ride offer.
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -40,31 +42,27 @@ export async function POST(request: NextRequest) {
 
     const d = validated.data;
 
-    const { data, error: insertError } = await supabase
-      .from("rideshare_offers")
-      .insert({
-        driver_id: user.id,
+    const [offer] = await db
+      .insert(rideshareOffers)
+      .values({
+        driverId: user.id,
         year: new Date().getFullYear(),
-        departure_city: d.departureCity,
-        departure_state: d.departureState ?? null,
-        departure_date: d.departureDate,
-        departure_time: d.departureTime ?? null,
+        departureCity: d.departureCity,
+        departureState: d.departureState ?? null,
+        departureDate: d.departureDate,
+        departureTime: d.departureTime ?? null,
         destination: d.destination,
-        seats_available: d.seatsAvailable,
-        seats_total: d.seatsTotal,
-        cargo_space: d.cargoSpace ?? null,
-        vehicle_description: d.vehicleDescription ?? null,
-        has_vehicle_pass: d.hasVehiclePass,
+        seatsAvailable: d.seatsAvailable,
+        seatsTotal: d.seatsTotal,
+        cargoSpace: d.cargoSpace ?? null,
+        vehicleDescription: d.vehicleDescription ?? null,
+        hasVehiclePass: d.hasVehiclePass,
         notes: d.notes ?? null,
+        orgId: user.orgId,
       })
-      .select("id")
-      .single();
+      .returning({ id: rideshareOffers.id });
 
-    if (insertError) {
-      return apiError("Failed to create ride offer", 500);
-    }
-
-    return apiSuccess({ id: data.id }, 201);
+    return apiSuccess({ id: offer.id }, 201);
   } catch (error) {
     logError(error, { action: "member/rideshare/offer" });
     return apiError("Failed to create ride offer", 500);

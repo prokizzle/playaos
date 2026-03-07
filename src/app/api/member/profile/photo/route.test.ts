@@ -4,11 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockUpload = vi.fn();
-const mockGetPublicUrl = vi.fn();
-const mockRemove = vi.fn();
-const mockServiceFrom = vi.fn();
-
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -27,18 +22,31 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({
-    from: mockServiceFrom,
-    storage: {
-      from: () => ({
-        upload: mockUpload,
-        getPublicUrl: mockGetPublicUrl,
-        remove: mockRemove,
-      }),
-    },
-  }),
+const mockGetPresignedUploadUrl = vi.fn();
+const mockGetPublicUrl = vi.fn();
+const mockDeleteFile = vi.fn();
+
+vi.mock("@/lib/storage/client", () => ({
+  getPresignedUploadUrl: (...args: unknown[]) => mockGetPresignedUploadUrl(...args),
+  getPublicUrl: (...args: unknown[]) => mockGetPublicUrl(...args),
+  deleteFile: (...args: unknown[]) => mockDeleteFile(...args),
 }));
+
+const mockFindFirstProfile = vi.fn();
+const mockUpdateChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
+    },
+    update: (...args: unknown[]) => mockUpdateChain(...args),
+  },
+}));
+
+// Mock global fetch for R2 upload
+const mockFetch = vi.fn();
+vi.stubGlobal("fetch", mockFetch);
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
 const { POST, DELETE } = await import("./route");
@@ -67,6 +75,28 @@ function createTestFile(name: string, type: string, sizeBytes: number): File {
   return new File([buffer], name, { type });
 }
 
+function mockMemberAuth() {
+  vi.mocked(getAuthenticatedUser).mockResolvedValue({
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    user: {
+      id: "user-1",
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    } as any,
+    error: null,
+  });
+}
+
+function setupUpdateMock() {
+  const whereMock = vi.fn().mockResolvedValue(undefined);
+  const setMock = vi.fn(() => ({ where: whereMock }));
+  mockUpdateChain.mockReturnValue({ set: setMock });
+  return setMock;
+}
+
 describe("POST /api/member/profile/photo", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -83,13 +113,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("returns 400 if no file provided", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    mockMemberAuth();
 
     const res = await POST(makeUploadRequest());
     expect(res.status).toBe(400);
@@ -98,13 +122,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("returns 400 for invalid file type", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    mockMemberAuth();
 
     const file = createTestFile("doc.pdf", "application/pdf", 1024);
     const res = await POST(makeUploadRequest(file));
@@ -114,13 +132,7 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("returns 400 for file exceeding 5MB", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    mockMemberAuth();
 
     const file = createTestFile("big.jpg", "image/jpeg", 6 * 1024 * 1024);
     const res = await POST(makeUploadRequest(file));
@@ -130,23 +142,12 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("uploads photo and returns avatarUrl on success", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    mockMemberAuth();
+    setupUpdateMock();
 
-    mockUpload.mockResolvedValue({ error: null });
-    mockGetPublicUrl.mockReturnValue({
-      data: { publicUrl: "https://storage.example.com/photos/user-1.jpg" },
-    });
-    mockServiceFrom.mockReturnValue({
-      update: () => ({
-        eq: () => ({ error: null }),
-      }),
-    });
+    mockGetPresignedUploadUrl.mockResolvedValue("https://r2.example.com/presigned-upload-url");
+    mockGetPublicUrl.mockReturnValue("https://storage.example.com/photos/user-1.jpg");
+    mockFetch.mockResolvedValue({ ok: true, status: 200 });
 
     const file = createTestFile("photo.jpg", "image/jpeg", 2048);
     const res = await POST(makeUploadRequest(file));
@@ -155,27 +156,16 @@ describe("POST /api/member/profile/photo", () => {
     const body = await res.json();
     expect(body.avatarUrl).toBe("https://storage.example.com/photos/user-1.jpg");
 
-    expect(mockUpload).toHaveBeenCalledWith("user-1.jpg", expect.anything(), { upsert: true });
+    expect(mockGetPresignedUploadUrl).toHaveBeenCalledWith(expect.any(String), "user-1.jpg", "image/jpeg");
   });
 
   it("accepts WebP files", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    mockMemberAuth();
+    setupUpdateMock();
 
-    mockUpload.mockResolvedValue({ error: null });
-    mockGetPublicUrl.mockReturnValue({
-      data: { publicUrl: "https://storage.example.com/photos/user-1.webp" },
-    });
-    mockServiceFrom.mockReturnValue({
-      update: () => ({
-        eq: () => ({ error: null }),
-      }),
-    });
+    mockGetPresignedUploadUrl.mockResolvedValue("https://r2.example.com/presigned-upload-url");
+    mockGetPublicUrl.mockReturnValue("https://storage.example.com/photos/user-1.webp");
+    mockFetch.mockResolvedValue({ ok: true, status: 200 });
 
     const file = createTestFile("photo.webp", "image/webp", 1024);
     const res = await POST(makeUploadRequest(file));
@@ -183,21 +173,16 @@ describe("POST /api/member/profile/photo", () => {
   });
 
   it("returns 500 when storage upload fails", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    mockMemberAuth();
 
-    mockUpload.mockResolvedValue({ error: new Error("Storage bucket not found") });
+    mockGetPresignedUploadUrl.mockResolvedValue("https://r2.example.com/presigned-upload-url");
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
 
     const file = createTestFile("photo.png", "image/png", 1024);
     const res = await POST(makeUploadRequest(file));
     expect(res.status).toBe(500);
     const body = await res.json();
-    expect(body.error).toBe("Storage bucket not found");
+    expect(body.error).toContain("R2 upload failed");
   });
 });
 
@@ -217,36 +202,16 @@ describe("DELETE /api/member/profile/photo", () => {
   });
 
   it("removes photo and clears profile_photo_path", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
+    mockMemberAuth();
+    setupUpdateMock();
+
+    mockFindFirstProfile.mockResolvedValue({
+      profilePhotoPath: "https://cdn.example.com/user-1.jpg",
     });
+    mockDeleteFile.mockResolvedValue(undefined);
 
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => ({
-      select: () => ({
-        eq: () => ({
-          single: () => {
-            callCount++;
-            if (callCount === 1) {
-              return {
-                data: { profile_photo_path: "https://storage.example.com/storage/v1/object/public/photos/user-1.jpg" },
-                error: null,
-              };
-            }
-            return { data: null, error: null };
-          },
-        }),
-      }),
-      update: () => ({
-        eq: () => ({ error: null }),
-      }),
-    }));
-
-    mockRemove.mockResolvedValue({ error: null });
+    // Set R2_PUBLIC_URL so key extraction works
+    vi.stubEnv("R2_PUBLIC_URL", "https://cdn.example.com");
 
     const res = await DELETE(makeDeleteRequest());
     expect(res.status).toBe(200);
@@ -254,31 +219,17 @@ describe("DELETE /api/member/profile/photo", () => {
     const body = await res.json();
     expect(body.success).toBe(true);
 
-    expect(mockRemove).toHaveBeenCalledWith(["user-1.jpg"]);
+    expect(mockDeleteFile).toHaveBeenCalledWith(expect.any(String), "user-1.jpg");
   });
 
   it("succeeds even if no photo exists", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
-      error: null,
-    });
+    mockMemberAuth();
+    setupUpdateMock();
 
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: { profile_photo_path: null }, error: null }),
-        }),
-      }),
-      update: () => ({
-        eq: () => ({ error: null }),
-      }),
-    });
+    mockFindFirstProfile.mockResolvedValue({ profilePhotoPath: null });
 
     const res = await DELETE(makeDeleteRequest());
     expect(res.status).toBe(200);
-    expect(mockRemove).not.toHaveBeenCalled();
+    expect(mockDeleteFile).not.toHaveBeenCalled();
   });
 });

@@ -11,14 +11,7 @@ export const CUSTOM_FIELD_DEFINITION_KEYS = [
 
 export type CustomFieldDefinitionKey = (typeof CUSTOM_FIELD_DEFINITION_KEYS)[number];
 
-export type CustomFieldType =
-  | "text"
-  | "textarea"
-  | "select"
-  | "multiselect"
-  | "boolean"
-  | "date"
-  | "url";
+export type CustomFieldType = "text" | "textarea" | "select" | "multiselect" | "boolean" | "date" | "url";
 
 export interface CustomFieldDefinition {
   key: string;

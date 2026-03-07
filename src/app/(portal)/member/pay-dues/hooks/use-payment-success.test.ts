@@ -1,27 +1,13 @@
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePaymentSuccess } from "./use-payment-success";
 
-// Mock Supabase client
-const mockSubscribe = vi.fn();
-const mockRemoveChannel = vi.fn();
+// Mock usePollPayments
+const mockUsePollPayments = vi.fn();
 
-const mockOn = vi.fn().mockImplementation(() => ({
-  on: mockOn,
-  subscribe: mockSubscribe,
-}));
-
-const mockChannel = vi.fn().mockReturnValue({
-  on: mockOn,
-  subscribe: mockSubscribe,
-});
-
-vi.mock("@/lib/supabase/client", () => ({
-  createClient: () => ({
-    channel: mockChannel,
-    removeChannel: mockRemoveChannel,
-  }),
+vi.mock("@/hooks/use-poll-payments", () => ({
+  usePollPayments: (...args: unknown[]) => mockUsePollPayments(...args),
 }));
 
 const YEAR = 2026;
@@ -30,35 +16,57 @@ const VALID_USER_ID = "00000000-0000-0000-0000-000000000000";
 describe("usePaymentSuccess", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Default: no payments
+    mockUsePollPayments.mockReturnValue({ data: [] });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("subscribes to dues_payments for a valid UUID userId", () => {
-    renderHook(() => usePaymentSuccess(VALID_USER_ID, YEAR));
+  it("returns false when no payments exist", () => {
+    mockUsePollPayments.mockReturnValue({ data: [] });
 
-    expect(mockChannel).toHaveBeenCalledWith(`dues-paid-${VALID_USER_ID}`);
-    expect(mockOn).toHaveBeenCalledWith(
-      "postgres_changes",
-      {
-        event: "INSERT",
-        schema: "public",
-        table: "dues_payments",
-        filter: `user_id=eq.${VALID_USER_ID}`,
-      },
-      expect.any(Function),
-    );
-    expect(mockSubscribe).toHaveBeenCalled();
+    const { result } = renderHook(() => usePaymentSuccess(VALID_USER_ID, YEAR));
+
+    expect(result.current).toBe(false);
   });
 
-  it("does not subscribe when userId is not a valid UUID (e.g. Storyblok preview)", () => {
-    renderHook(() => usePaymentSuccess("preview", YEAR));
+  it("returns true when a matching payment exists", () => {
+    mockUsePollPayments.mockReturnValue({
+      data: [{ userId: VALID_USER_ID, year: YEAR }],
+    });
 
-    expect(mockChannel).not.toHaveBeenCalled();
-    expect(mockOn).not.toHaveBeenCalled();
-    expect(mockSubscribe).not.toHaveBeenCalled();
-    expect(mockRemoveChannel).not.toHaveBeenCalled();
+    const { result } = renderHook(() => usePaymentSuccess(VALID_USER_ID, YEAR));
+
+    expect(result.current).toBe(true);
+  });
+
+  it("returns false when payment is for a different user", () => {
+    mockUsePollPayments.mockReturnValue({
+      data: [{ userId: "other-user-id", year: YEAR }],
+    });
+
+    const { result } = renderHook(() => usePaymentSuccess(VALID_USER_ID, YEAR));
+
+    expect(result.current).toBe(false);
+  });
+
+  it("returns false when payment is for a different year", () => {
+    mockUsePollPayments.mockReturnValue({
+      data: [{ userId: VALID_USER_ID, year: 2025 }],
+    });
+
+    const { result } = renderHook(() => usePaymentSuccess(VALID_USER_ID, YEAR));
+
+    expect(result.current).toBe(false);
+  });
+
+  it("passes enabled=true to usePollPayments when not yet paid", () => {
+    mockUsePollPayments.mockReturnValue({ data: [] });
+
+    renderHook(() => usePaymentSuccess(VALID_USER_ID, YEAR));
+
+    expect(mockUsePollPayments).toHaveBeenCalledWith({ enabled: true });
   });
 });

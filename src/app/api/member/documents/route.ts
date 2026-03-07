@@ -1,6 +1,10 @@
 import type { NextRequest } from "next/server";
 
+import { and, asc, eq } from "drizzle-orm";
+
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { documentSignatures, documents } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 /**
@@ -8,45 +12,40 @@ import { logError } from "@/lib/errors/logger";
  * Returns active documents and the user's signature status for each.
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
     const currentYear = new Date().getFullYear();
+    const orgId = user.orgId;
 
     // Get active documents for the current year
-    const { data: documents, error: docsError } = await supabase
-      .from("documents")
-      .select(
-        `
-        id,
-        name,
-        description,
-        document_type,
-        file_path,
-        deadline,
-        year,
-        is_active,
-        document_signatures(id, signed_at, user_id)
-      `,
-      )
-      .eq("is_active", true)
-      .eq("year", currentYear)
-      .order("document_type", { ascending: true })
-      .order("name", { ascending: true });
+    const docsList = await db.query.documents.findMany({
+      where: and(eq(documents.isActive, true), eq(documents.year, currentYear), eq(documents.orgId, orgId)),
+      orderBy: [asc(documents.documentType), asc(documents.name)],
+    });
 
-    if (docsError) {
-      throw docsError;
+    if (docsList.length === 0) {
+      return apiSuccess({ documents: [], unsignedCount: 0 });
     }
+
+    // Get user's signatures for these documents
+    const docIds = docsList.map((d) => d.id);
+    const signatures = await db.query.documentSignatures.findMany({
+      columns: { documentId: true, signedAt: true },
+      where: and(eq(documentSignatures.userId, user.id)),
+    });
+
+    const signatureMap = new Map(signatures.map((s) => [s.documentId, s]));
 
     let unsignedCount = 0;
 
-    const mapped = (documents || []).map((doc) => {
-      const userSignature = doc.document_signatures?.find((sig: { user_id: string }) => sig.user_id === user.id);
-      const isRequired = doc.document_type === "required";
+    const mapped = docsList.map((doc) => {
+      const userSignature = signatureMap.get(doc.id);
+      const isRequired = doc.documentType === "required";
       if (isRequired && !userSignature) {
         unsignedCount++;
       }
@@ -55,10 +54,10 @@ export async function GET(request: NextRequest) {
         id: doc.id,
         title: doc.name,
         description: doc.description,
-        type: doc.document_type === "required" ? "agreement" : "reference",
+        type: doc.documentType === "required" ? "agreement" : "reference",
         status: userSignature ? "signed" : "pending",
-        url: doc.file_path,
-        signedAt: userSignature?.signed_at || null,
+        url: doc.filePath,
+        signedAt: userSignature?.signedAt || null,
         dueDate: doc.deadline,
         isRequired,
       };

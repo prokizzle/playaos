@@ -1,6 +1,11 @@
+import { and, asc, count, desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { profiles, tasks } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 import {
   getTaskPhases,
   getTaskPriorities,
@@ -19,30 +24,41 @@ import { TaskTable } from "./task-table";
 
 async function createTask(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const { error } = await (supabase as any).from("tasks").insert({
-    title: formData.get("title") as string,
-    description: (formData.get("description") as string) || null,
-    phase: formData.get("phase") as string,
-    priority: formData.get("priority") as string,
-    team: formData.get("team") as string,
-    estimated_duration_hours: formData.get("estimatedHours")
-      ? parseFloat(formData.get("estimatedHours") as string)
-      : null,
-    due_date: (formData.get("dueDate") as string) || null,
-    assignee_id: (formData.get("assigneeId") as string) || null,
-    year,
-  });
-
-  if (error) logError(error, { action: "createTask" });
+  try {
+    await db.insert(tasks).values({
+      title: formData.get("title") as string,
+      description: (formData.get("description") as string) || null,
+      phase: formData.get("phase") as "pre_event" | "build_week" | "burn_week" | "strike",
+      priority: formData.get("priority") as "low" | "medium" | "high" | "urgent",
+      team: formData.get("team") as
+        | "infrastructure"
+        | "kitchen"
+        | "power"
+        | "water"
+        | "entertainment"
+        | "logistics"
+        | "placement"
+        | "general"
+        | "lounge",
+      estimatedDurationHours: formData.get("estimatedHours")
+        ? String(parseFloat(formData.get("estimatedHours") as string))
+        : null,
+      dueDate: (formData.get("dueDate") as string) || null,
+      assigneeId: (formData.get("assigneeId") as string) || null,
+      year,
+      orgId,
+    });
+  } catch (err) {
+    logError(err, { action: "createTask" });
+  }
   invalidate.adminTasks();
 }
 
 async function updateTaskStatus(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
   const taskId = formData.get("taskId") as string;
   const nextStatus = formData.get("status") as string;
 
@@ -54,13 +70,12 @@ async function updateTaskStatus(formData: FormData) {
   };
 
   try {
-    const context = await loadTaskStatusGuardContext(supabase, taskId);
+    const context = await loadTaskStatusGuardContext(taskId);
     assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
-    const { error } = await (supabase as any).from("tasks").update({ status: nextStatus }).eq("id", taskId);
-    if (error) {
-      logError(error, { action: "updateTaskStatus" });
-      return;
-    }
+    await db
+      .update(tasks)
+      .set({ status: nextStatus as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled" })
+      .where(eq(tasks.id, taskId));
     invalidate.adminTasks();
   } catch (err) {
     logError(err, { action: "updateTaskStatus", extra: { taskId, nextStatus } });
@@ -70,32 +85,34 @@ async function updateTaskStatus(formData: FormData) {
 
 async function updateTaskAssignee(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
   const taskId = formData.get("taskId") as string;
   const assigneeId = formData.get("assigneeId") as string;
 
-  const { error } = await (supabase as any)
-    .from("tasks")
-    .update({ assignee_id: assigneeId || null })
-    .eq("id", taskId);
-
-  if (error) logError(error, { action: "updateTaskAssignee" });
+  try {
+    await db
+      .update(tasks)
+      .set({ assigneeId: assigneeId || null })
+      .where(eq(tasks.id, taskId));
+  } catch (err) {
+    logError(err, { action: "updateTaskAssignee" });
+  }
   invalidate.adminTasks();
 }
 
 async function deleteTask(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
   const taskId = formData.get("taskId") as string;
 
-  const { error } = await (supabase as any).from("tasks").delete().eq("id", taskId);
-  if (error) logError(error, { action: "deleteTask" });
+  try {
+    await db.delete(tasks).where(eq(tasks.id, taskId));
+  } catch (err) {
+    logError(err, { action: "deleteTask" });
+  }
   invalidate.adminTasks();
 }
 
 async function updateTask(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
   const taskId = formData.get("taskId") as string;
   const nextStatus = formData.get("status") as string;
 
@@ -107,31 +124,36 @@ async function updateTask(formData: FormData) {
   };
 
   try {
-    const context = await loadTaskStatusGuardContext(supabase, taskId);
+    const context = await loadTaskStatusGuardContext(taskId);
     assertTaskStatusTransitionContract(context, nextStatus, contractOptions);
 
-    const { error } = await (supabase as any)
-      .from("tasks")
-      .update({
+    await db
+      .update(tasks)
+      .set({
         title: formData.get("title") as string,
         description: (formData.get("description") as string) || null,
         notes: (formData.get("notes") as string) || null,
-        phase: formData.get("phase") as string,
-        priority: formData.get("priority") as string,
-        status: nextStatus,
-        team: formData.get("team") as string,
-        estimated_duration_hours: formData.get("estimatedHours")
-          ? parseFloat(formData.get("estimatedHours") as string)
+        phase: formData.get("phase") as "pre_event" | "build_week" | "burn_week" | "strike",
+        priority: formData.get("priority") as "low" | "medium" | "high" | "urgent",
+        status: nextStatus as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled",
+        team: formData.get("team") as
+          | "infrastructure"
+          | "kitchen"
+          | "power"
+          | "water"
+          | "entertainment"
+          | "logistics"
+          | "placement"
+          | "general"
+          | "lounge",
+        estimatedDurationHours: formData.get("estimatedHours")
+          ? String(parseFloat(formData.get("estimatedHours") as string))
           : null,
-        due_date: (formData.get("dueDate") as string) || null,
-        assignee_id: (formData.get("assigneeId") as string) || null,
+        dueDate: (formData.get("dueDate") as string) || null,
+        assigneeId: (formData.get("assigneeId") as string) || null,
       })
-      .eq("id", taskId);
+      .where(eq(tasks.id, taskId));
 
-    if (error) {
-      logError(error, { action: "updateTask" });
-      return;
-    }
     invalidate.adminTasks();
   } catch (err) {
     logError(err, { action: "updateTask", extra: { taskId, nextStatus } });
@@ -141,7 +163,6 @@ async function updateTask(formData: FormData) {
 
 async function toggleTaskComplete(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
   const taskId = formData.get("taskId") as string;
   const completed = formData.get("completed") === "true";
 
@@ -154,28 +175,19 @@ async function toggleTaskComplete(formData: FormData) {
   };
 
   try {
-    const context = await loadTaskStatusGuardContext(supabase, taskId);
+    const context = await loadTaskStatusGuardContext(taskId);
 
     if (completed) {
       if (context.task.status === completedSlug) return;
-
       assertTaskStatusTransitionContract(context, completedSlug, contractOptions);
-
-      const { error } = await (supabase as any).from("tasks").update({ status: completedSlug }).eq("id", taskId);
-      if (error) {
-        logError(error, { action: "toggleTaskComplete" });
-        return;
-      }
+      await db
+        .update(tasks)
+        .set({ status: completedSlug as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled" })
+        .where(eq(tasks.id, taskId));
     } else {
       if (context.task.status !== completedSlug) return;
-
       assertTaskStatusTransitionContract(context, "in_progress", contractOptions);
-
-      const { error } = await (supabase as any).from("tasks").update({ status: "in_progress" }).eq("id", taskId);
-      if (error) {
-        logError(error, { action: "toggleTaskComplete" });
-        return;
-      }
+      await db.update(tasks).set({ status: "in_progress" }).where(eq(tasks.id, taskId));
     }
     invalidate.adminTasks();
   } catch (err) {
@@ -188,8 +200,7 @@ export default async function AdminTasksPage(props: {
   searchParams: Promise<{ phase?: string; status?: string; team?: string; view?: string }>;
 }) {
   const searchParams = await props.searchParams;
-  const supabase = await createServiceClient();
-  const authClient = await createClient();
+  const { orgId, userId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
   const [phases, priorities, statusRows, teams] = await Promise.all([
@@ -214,64 +225,89 @@ export default async function AdminTasksPage(props: {
   const inProgressSlug = "in_progress";
   const blockedSlug = "blocked";
 
-  // Get current user
-  const {
-    data: { user },
-  } = await authClient.auth.getUser();
-  const { data: currentProfile } = user
-    ? await supabase.from("profiles").select("id").eq("id", user.id).single()
-    : { data: null };
-
-  // Get all tasks with filters
-  let query = supabase
-    .from("tasks")
-    .select(`
-      *,
-      assignee:profiles!assignee_id(id, name)
-    `)
-    .eq("year", currentYear)
-    .order("phase")
-    .order("priority", { ascending: false })
-    .order("due_date", { nullsFirst: false });
-
+  // Build where conditions
+  const whereConditions = [eq(tasks.year, currentYear), eq(tasks.orgId, orgId)];
   if (searchParams.phase && searchParams.phase !== "all") {
-    query = query.eq("phase", searchParams.phase as "strike" | "pre_event" | "build_week" | "burn_week");
+    whereConditions.push(eq(tasks.phase, searchParams.phase as "pre_event" | "build_week" | "burn_week" | "strike"));
   }
-
   if (searchParams.status && searchParams.status !== "all") {
-    query = query.eq("status", searchParams.status as "cancelled" | "not_started" | "in_progress" | "completed" | "blocked");
+    whereConditions.push(
+      eq(tasks.status, searchParams.status as "not_started" | "in_progress" | "completed" | "blocked" | "cancelled"),
+    );
+  }
+  if (searchParams.team && searchParams.team !== "all" && TEAMS.includes(searchParams.team)) {
+    whereConditions.push(
+      eq(
+        tasks.team,
+        searchParams.team as
+          | "infrastructure"
+          | "kitchen"
+          | "power"
+          | "water"
+          | "entertainment"
+          | "logistics"
+          | "placement"
+          | "general"
+          | "lounge",
+      ),
+    );
   }
 
-  const teamFilter = searchParams.team;
-  if (teamFilter && teamFilter !== "all" && TEAMS.includes(teamFilter)) {
-    query = query.eq("team", teamFilter as "power" | "water" | "entertainment" | "infrastructure" | "kitchen" | "general" | "logistics" | "placement" | "lounge");
-  }
+  const assigneeProfiles = alias(profiles, "assignee_profiles");
 
-  const { data: tasks } = await query;
+  const taskRows = await db
+    .select({
+      id: tasks.id,
+      title: tasks.title,
+      description: tasks.description,
+      phase: tasks.phase,
+      priority: tasks.priority,
+      status: tasks.status,
+      team: tasks.team,
+      estimatedDurationHours: tasks.estimatedDurationHours,
+      dueDate: tasks.dueDate,
+      assigneeId: tasks.assigneeId,
+      notes: tasks.notes,
+      year: tasks.year,
+      assigneeName: assigneeProfiles.name,
+    })
+    .from(tasks)
+    .leftJoin(assigneeProfiles, eq(tasks.assigneeId, assigneeProfiles.id))
+    .where(and(...whereConditions))
+    .orderBy(asc(tasks.phase), desc(tasks.priority), asc(tasks.dueDate));
 
   // Filter tasks assigned to current user
-  const myTasks = currentProfile ? (tasks?.filter((t) => t.assignee_id === currentProfile.id) ?? []) : [];
+  const myTasks = taskRows.filter((t) => t.assigneeId === userId);
 
-  // Get team summary
-  const { data: _teamSummary } = await supabase.from("tasks_by_team").select("*");
+  // Add assignee object to match expected shape for components
+  type TaskWithAssignee = (typeof taskRows)[number] & { assignee: { id: string; name: string | null } | null };
+  const taskRowsWithAssignee: TaskWithAssignee[] = taskRows.map((t) => ({
+    ...t,
+    assignee: t.assigneeId ? { id: t.assigneeId, name: t.assigneeName ?? null } : null,
+  }));
 
   // Get admin members for assignment
-  const { data: adminsRaw } = await supabase.from("profiles").select("id, name").eq("role", "admin").order("name");
-  const admins = (adminsRaw ?? []).map((a) => ({ ...a, name: a.name ?? "Unknown" }));
+  const adminsRaw = await db
+    .select({ id: profiles.id, name: profiles.name })
+    .from(profiles)
+    .where(and(eq(profiles.role, "admin"), eq(profiles.orgId, orgId)))
+    .orderBy(asc(profiles.name));
+  const admins = adminsRaw.map((a) => ({ ...a, name: a.name ?? "Unknown" }));
 
-  // Stats (total is unfiltered so it doesn't change with filters)
-  const { count: totalTasks } = await supabase
-    .from("tasks")
-    .select("*", { count: "exact", head: true })
-    .eq("year", currentYear);
-  const completedTasks = tasks?.filter((t) => t.status === completedSlug).length ?? 0;
-  const inProgressTasks = tasks?.filter((t) => t.status === inProgressSlug).length ?? 0;
-  const blockedTasks = tasks?.filter((t) => t.status === blockedSlug).length ?? 0;
+  // Stats (total is unfiltered)
+  const totalTasksResult = await db
+    .select({ count: count() })
+    .from(tasks)
+    .where(and(eq(tasks.year, currentYear), eq(tasks.orgId, orgId)));
+  const totalTasks = totalTasksResult[0]?.count ?? 0;
+
+  const completedTasks = taskRows.filter((t) => t.status === completedSlug).length;
+  const inProgressTasks = taskRows.filter((t) => t.status === inProgressSlug).length;
+  const blockedTasks = taskRows.filter((t) => t.status === blockedSlug).length;
 
   const isScheduleView = searchParams.view === "schedule";
 
-  // Transform tasks for schedule grid
-  const scheduleTasks: ScheduleTask[] = (tasks ?? []).map((t) => ({
+  const scheduleTasks: ScheduleTask[] = taskRowsWithAssignee.map((t) => ({
     id: t.id,
     title: t.title,
     description: t.description,
@@ -279,9 +315,9 @@ export default async function AdminTasksPage(props: {
     status: t.status,
     team: t.team,
     priority: t.priority,
-    dueDate: t.due_date,
-    assigneeName: (t.assignee as { id: string; name: string | null } | null)?.name ?? null,
-    estimatedHours: t.estimated_duration_hours,
+    dueDate: t.dueDate,
+    assigneeName: t.assignee?.name ?? null,
+    estimatedHours: t.estimatedDurationHours ? Number(t.estimatedDurationHours) : null,
   }));
 
   return (
@@ -311,7 +347,7 @@ export default async function AdminTasksPage(props: {
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="card border bg-base-100">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">{totalTasks ?? 0}</div>
+            <div className="font-bold text-2xl">{totalTasks}</div>
             <div className="text-base-content/60 text-sm">Total Tasks</div>
           </div>
         </div>
@@ -336,9 +372,9 @@ export default async function AdminTasksPage(props: {
       </div>
 
       {/* My Tasks */}
-      {currentProfile && (
+      {userId && myTasks.length > 0 && (
         <MyTasks
-          tasks={myTasks}
+          tasks={taskRowsWithAssignee.filter((t) => t.assigneeId === userId)}
           phaseLabels={phaseLabels}
           priorityColors={priorityColors}
           teamLabels={teamLabels}
@@ -419,10 +455,7 @@ export default async function AdminTasksPage(props: {
 
           {/* Tasks Table */}
           <TaskTable
-            tasks={(tasks ?? []).map((t) => ({
-              ...t,
-              assignee: t.assignee as { id: string; name: string | null } | null,
-            }))}
+            tasks={taskRowsWithAssignee}
             admins={admins}
             phases={PHASES}
             phaseLabels={phaseLabels}

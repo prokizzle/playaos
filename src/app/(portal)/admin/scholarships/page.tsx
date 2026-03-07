@@ -1,7 +1,12 @@
 import { redirect } from "next/navigation";
 
+import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { duesPayments, profiles, scholarships } from "@/lib/drizzle/schema/schema";
 
 import {
   createScholarshipFromForm,
@@ -10,20 +15,6 @@ import {
   markScholarshipUsed,
 } from "./actions";
 
-// Interface for scholarship with profile (until migration is applied and types regenerated)
-interface ScholarshipWithProfile {
-  id: string;
-  promo_code: string;
-  discount_amount: number;
-  discount_code_id: string | null;
-  reason: string | null;
-  status: "assigned" | "used" | "expired";
-  year: number;
-  used_at: string | null;
-  created_at: string;
-  profile: { id: string; name: string | null; email: string } | null;
-}
-
 export default async function AdminScholarshipsPage() {
   // Finance role required for scholarship management
   const hasFinance = await hasAdminRole("finance");
@@ -31,104 +22,65 @@ export default async function AdminScholarshipsPage() {
     redirect("/admin");
   }
 
-  // Use untyped client to avoid TypeScript recursion depth issues with new tables
-  const supabase = (await createClient()) as unknown as {
-    from: (table: string) => {
-      select: (columns: string) => {
-        eq: (
-          col: string,
-          val: unknown,
-        ) => {
-          order: (col: string, opts: { ascending: boolean }) => Promise<{ data: ScholarshipWithProfile[] | null }>;
-        };
-        in: (
-          col: string,
-          vals: unknown[],
-        ) => {
-          order: (col: string) => Promise<{ data: { id: string; name: string | null; email: string }[] | null }>;
-        };
-        gt: (
-          col: string,
-          val: number,
-        ) => {
-          eq: (
-            col: string,
-            val: number,
-          ) => {
-            order: (
-              col: string,
-              opts: { ascending: boolean },
-            ) => Promise<{
-              data:
-                | {
-                    id: string;
-                    discount: number;
-                    description: string;
-                    created_at: string;
-                    profile: { id: string; name: string | null; email: string } | null;
-                  }[]
-                | null;
-            }>;
-          };
-        };
-      };
-    };
-  };
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  // Get all scholarships for the current year with member info
-  const { data: scholarships } = await supabase
-    .from("scholarships")
-    .select(`
-      id,
-      promo_code,
-      discount_amount,
-      discount_code_id,
-      reason,
-      status,
-      year,
-      used_at,
-      created_at,
-      profile:profiles!scholarships_user_id_fkey(id, name, email)
-    `)
-    .eq("year", year)
-    .order("created_at", { ascending: false });
+  // Get all scholarships for the current year with member info using db.select to avoid TypeScript recursion
+  const scholarshipProfiles = alias(profiles, "scholarship_profiles");
+  const scholarshipRows = await db
+    .select({
+      id: scholarships.id,
+      promoCode: scholarships.promoCode,
+      discountAmount: scholarships.discountAmount,
+      reason: scholarships.reason,
+      status: scholarships.status,
+      usedAt: scholarships.usedAt,
+      createdAt: scholarships.createdAt,
+      profileId: scholarshipProfiles.id,
+      profileName: scholarshipProfiles.name,
+      profileEmail: scholarshipProfiles.email,
+    })
+    .from(scholarships)
+    .leftJoin(scholarshipProfiles, eq(scholarships.userId, scholarshipProfiles.id))
+    .where(and(eq(scholarships.year, year), eq(scholarships.orgId, orgId)))
+    .orderBy(desc(scholarships.createdAt));
 
-  // Get members for the dropdown (approved/active members without a scholarship this year)
-  const { data: members } = await supabase
-    .from("profiles")
-    .select("id, name, email")
-    .in("status", ["approved", "active"])
-    .order("name");
+  // Get members for the dropdown (approved/active members)
+  const memberRows = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+    .from(profiles)
+    .where(and(inArray(profiles.status, ["approved", "active"]), eq(profiles.orgId, orgId)))
+    .orderBy(asc(profiles.name));
 
   // Filter out members who already have a scholarship this year
-  const membersWithScholarship = new Set(
-    scholarships?.map((s) => (s.profile as { id: string } | null)?.id).filter(Boolean),
-  );
-  const availableMembers = members?.filter((m) => !membersWithScholarship.has(m.id)) || [];
+  const membersWithScholarship = new Set(scholarshipRows.map((s) => s.profileId).filter(Boolean));
+  const availableMembers = memberRows.filter((m) => !membersWithScholarship.has(m.id));
 
-  // Get discounts applied from dues_payments (where discount > 0)
-  const { data: discountsApplied } = await supabase
-    .from("dues_payments")
-    .select(`
-      id,
-      discount,
-      description,
-      created_at,
-      profile:profiles!dues_payments_user_id_fkey(id, name, email)
-    `)
-    .gt("discount", 0)
-    .eq("year", year)
-    .order("created_at", { ascending: false });
+  // Get discounts applied from dues_payments (where discount > 0) using db.select
+  const discountProfiles = alias(profiles, "discount_profiles");
+  const discountsApplied = await db
+    .select({
+      id: duesPayments.id,
+      description: duesPayments.description,
+      discount: duesPayments.discount,
+      createdAt: duesPayments.createdAt,
+      profileName: discountProfiles.name,
+      profileEmail: discountProfiles.email,
+    })
+    .from(duesPayments)
+    .leftJoin(discountProfiles, eq(duesPayments.userId, discountProfiles.id))
+    .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId), gt(duesPayments.discount, "0")))
+    .orderBy(desc(duesPayments.createdAt));
 
   // Calculate stats
   const stats = {
-    totalAssigned: scholarships?.filter((s) => s.status === "assigned").length || 0,
-    totalUsed: scholarships?.filter((s) => s.status === "used").length || 0,
-    totalExpired: scholarships?.filter((s) => s.status === "expired").length || 0,
-    totalAmount: scholarships?.reduce((sum, s) => sum + Number(s.discount_amount), 0) || 0,
-    usedAmount:
-      scholarships?.filter((s) => s.status === "used").reduce((sum, s) => sum + Number(s.discount_amount), 0) || 0,
+    totalAssigned: scholarshipRows.filter((s) => s.status === "assigned").length,
+    totalUsed: scholarshipRows.filter((s) => s.status === "used").length,
+    totalExpired: scholarshipRows.filter((s) => s.status === "expired").length,
+    totalAmount: scholarshipRows.reduce((sum, s) => sum + Number(s.discountAmount), 0),
+    usedAmount: scholarshipRows
+      .filter((s) => s.status === "used")
+      .reduce((sum, s) => sum + Number(s.discountAmount), 0),
   };
 
   return (
@@ -252,13 +204,14 @@ export default async function AdminScholarshipsPage() {
                 </tr>
               </thead>
               <tbody>
-                {scholarships?.map((scholarship) => {
-                  const profile = scholarship.profile as { id: string; name: string | null; email: string } | null;
+                {scholarshipRows.map((scholarship) => {
                   return (
                     <tr key={scholarship.id}>
-                      <td className="font-medium">{profile?.name || profile?.email || "Unknown"}</td>
-                      <td className="font-mono">{scholarship.promo_code}</td>
-                      <td>${Number(scholarship.discount_amount).toFixed(2)}</td>
+                      <td className="font-medium">
+                        {scholarship.profileName || scholarship.profileEmail || "Unknown"}
+                      </td>
+                      <td className="font-mono">{scholarship.promoCode}</td>
+                      <td>${Number(scholarship.discountAmount).toFixed(2)}</td>
                       <td className="max-w-xs truncate">{scholarship.reason || "-"}</td>
                       <td>
                         <span
@@ -272,14 +225,14 @@ export default async function AdminScholarshipsPage() {
                         >
                           {scholarship.status}
                         </span>
-                        {scholarship.used_at && (
+                        {scholarship.usedAt && (
                           <span className="ml-2 text-base-content/60 text-xs">
-                            {new Date(scholarship.used_at).toLocaleDateString()}
+                            {new Date(scholarship.usedAt).toLocaleDateString()}
                           </span>
                         )}
                       </td>
                       <td className="text-base-content/60 text-sm">
-                        {new Date(scholarship.created_at).toLocaleDateString()}
+                        {scholarship.createdAt ? new Date(scholarship.createdAt).toLocaleDateString() : "-"}
                       </td>
                       <td>
                         <div className="flex gap-2">
@@ -307,7 +260,7 @@ export default async function AdminScholarshipsPage() {
                     </tr>
                   );
                 })}
-                {(!scholarships || scholarships.length === 0) && (
+                {scholarshipRows.length === 0 && (
                   <tr>
                     <td colSpan={7} className="text-center text-base-content/60">
                       No scholarships assigned yet
@@ -338,20 +291,19 @@ export default async function AdminScholarshipsPage() {
                 </tr>
               </thead>
               <tbody>
-                {discountsApplied?.map((discount) => {
-                  const profile = discount.profile as { id: string; name: string | null; email: string } | null;
+                {discountsApplied.map((discount) => {
                   return (
                     <tr key={discount.id}>
-                      <td className="font-medium">{profile?.name || profile?.email || "Unknown"}</td>
+                      <td className="font-medium">{discount.profileName || discount.profileEmail || "Unknown"}</td>
                       <td>{discount.description}</td>
                       <td className="font-medium text-success">${Number(discount.discount).toFixed(2)}</td>
                       <td className="text-base-content/60 text-sm">
-                        {new Date(discount.created_at).toLocaleDateString()}
+                        {discount.createdAt ? new Date(discount.createdAt).toLocaleDateString() : "-"}
                       </td>
                     </tr>
                   );
                 })}
-                {(!discountsApplied || discountsApplied.length === 0) && (
+                {discountsApplied.length === 0 && (
                   <tr>
                     <td colSpan={4} className="text-center text-base-content/60">
                       No discounts applied yet

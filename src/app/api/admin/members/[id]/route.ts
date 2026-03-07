@@ -1,11 +1,13 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { applications, profiles, shiftSignups } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { getCampYear, getYearsAttended } from "@/lib/queries/camp-years";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const VALID_ROLES = ["applicant", "member", "admin", "super_admin"] as const;
 
@@ -46,83 +48,81 @@ const actionSchema = z.discriminatedUnion("action", [
  * Returns full member profile for admin view.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
-    const { data: adminProfile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!adminProfile || !["admin", "super_admin"].includes(adminProfile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
     const { id } = await params;
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
     const currentYear = new Date().getFullYear();
 
-    const [profileResult, campYearResult, yearsAttended] = await Promise.all([
-      serviceClient.from("profiles").select("*").eq("id", id).single(),
-      getCampYear(serviceClient, id, currentYear),
-      getYearsAttended(serviceClient, id),
+    const [member, campYear, yearsAttended] = await Promise.all([
+      db.query.profiles.findFirst({
+        where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
+      }),
+      getCampYear(id, currentYear, orgId),
+      getYearsAttended(id, orgId),
     ]);
 
-    const member = profileResult.data;
-    const campYear = campYearResult.data;
-
-    if (profileResult.error || !member) {
+    if (!member) {
       return apiError("Member not found", 404);
     }
 
     return apiSuccess({
       id: member.id,
       name: member.name,
-      firstName: member.first_name,
-      lastName: member.last_name,
+      firstName: member.firstName,
+      lastName: member.lastName,
       email: member.email,
       phone: member.phone,
       role: member.role,
       status: member.status,
-      adminRoles: member.admin_roles,
-      adminTitle: member.admin_title,
-      playaName: member.playa_name,
+      adminRoles: member.adminRoles,
+      adminTitle: member.adminTitle,
+      playaName: member.playaName,
       bio: member.bio,
-      profilePhotoUrl: member.profile_photo_path,
-      isAttendingThisYear: campYear !== null,
+      profilePhotoUrl: member.profilePhotoPath,
+      isAttendingThisYear: campYear !== null && campYear !== undefined,
       // Travel (from member_camp_years)
-      arrivalDate: campYear?.arrival_date ?? null,
-      departureDate: campYear?.departure_date ?? null,
-      arrivalTime: campYear?.arrival_time ?? null,
-      departureTime: campYear?.departure_time ?? null,
-      transportMode: campYear?.transport_mode ?? null,
-      isBuildWeek: campYear?.is_build_week ?? null,
-      buildArrivalDate: campYear?.build_arrival_date ?? null,
-      isStrike: campYear?.is_strike ?? null,
+      arrivalDate: campYear?.arrivalDate ?? null,
+      departureDate: campYear?.departureDate ?? null,
+      arrivalTime: campYear?.arrivalTime ?? null,
+      departureTime: campYear?.departureTime ?? null,
+      transportMode: campYear?.transportMode ?? null,
+      isBuildWeek: campYear?.isBuildWeek ?? null,
+      buildArrivalDate: campYear?.buildArrivalDate ?? null,
+      isStrike: campYear?.isStrike ?? null,
       // Preferences (profile-level)
-      dietaryRestrictions: member.dietary_restrictions,
-      otherAllergies: member.other_allergies,
-      hasEpipen: member.has_epipen,
+      dietaryRestrictions: member.dietaryRestrictions,
+      otherAllergies: member.otherAllergies,
+      hasEpipen: member.hasEpipen,
       // Preferences (from member_camp_years)
-      wantsBikeRental: campYear?.wants_bike_rental ?? null,
-      bikeTypePreference: campYear?.bike_type_preference ?? null,
-      tshirtSize: member.tshirt_size,
-      cookOrCleanPreference: campYear?.cook_or_clean_preference ?? null,
+      wantsBikeRental: campYear?.wantsBikeRental ?? null,
+      bikeTypePreference: campYear?.bikeTypePreference ?? null,
+      tshirtSize: member.tshirtSize,
+      cookOrCleanPreference: campYear?.cookOrCleanPreference ?? null,
       // Social
-      socialMedia: member.social_media,
-      showSocialsInDirectory: member.show_socials_in_directory,
-      directoryNameDisplay: member.directory_name_display,
+      socialMedia: member.socialMedia,
+      showSocialsInDirectory: member.showSocialsInDirectory,
+      directoryNameDisplay: member.directoryNameDisplay,
       // Emergency
-      emergencyContactName: member.emergency_contact_name,
-      emergencyContactRelationship: member.emergency_contact_relationship,
-      emergencyContactPhone: member.emergency_contact_phone,
+      emergencyContactName: member.emergencyContactName,
+      emergencyContactRelationship: member.emergencyContactRelationship,
+      emergencyContactPhone: member.emergencyContactPhone,
       // Tickets (from member_camp_years)
-      ticketStatus: campYear?.ticket_status ?? null,
-      ticketConfirmationNumber: campYear?.ticket_confirmation_number ?? null,
+      ticketStatus: campYear?.ticketStatus ?? null,
+      ticketConfirmationNumber: campYear?.ticketConfirmationNumber ?? null,
       // Meta
-      homeCity: member.home_city,
+      homeCity: member.homeCity,
       birthday: member.birthday,
       yearsAttended,
-      teamInterests: member.team_interests,
-      invitedAt: member.invited_at,
-      createdAt: member.created_at,
+      teamInterests: member.teamInterests,
+      invitedAt: member.invitedAt,
+      createdAt: member.createdAt,
     });
   } catch (err) {
     logError(err, { action: "admin/members/[id]" });
@@ -136,16 +136,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
  * Body must include "action" discriminator.
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
-    const { data: adminProfile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!adminProfile || !["admin", "super_admin"].includes(adminProfile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
     const { id } = await params;
+    const orgId = user.orgId;
     const body = await request.json();
     const validated = actionSchema.safeParse(body);
 
@@ -153,10 +153,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return apiError(validated.error.errors[0].message, 400);
     }
 
-    const serviceClient = createServiceClient();
-
     // Verify member exists
-    const { data: member } = await serviceClient.from("profiles").select("id, role, status").eq("id", id).single();
+    const member = await db.query.profiles.findFirst({
+      columns: { id: true, role: true, status: true },
+      where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
+    });
     if (!member) return apiError("Member not found", 404);
 
     const action = validated.data;
@@ -164,51 +165,41 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     switch (action.action) {
       case "update_role": {
         // Prevent non-super_admin from promoting to super_admin
-        if (action.role === "super_admin" && adminProfile.role !== "super_admin") {
+        if (action.role === "super_admin" && user.role !== "super_admin") {
           return apiError("Only super admins can promote to super_admin", 403);
         }
 
-        const { error: updateError } = await serviceClient.from("profiles").update({ role: action.role }).eq("id", id);
-        if (updateError) throw updateError;
+        await db.update(profiles).set({ role: action.role }).where(eq(profiles.id, id));
 
         return apiSuccess({ success: true, action: "update_role", role: action.role });
       }
 
       case "update_status": {
-        const { error: updateError } = await serviceClient
-          .from("profiles")
-          .update({ status: action.status })
-          .eq("id", id);
-        if (updateError) throw updateError;
+        await db.update(profiles).set({ status: action.status }).where(eq(profiles.id, id));
 
         return apiSuccess({ success: true, action: "update_status", status: action.status });
       }
 
       case "edit_profile": {
-        const updates: Record<string, unknown> = {};
-        if (action.firstName !== undefined) updates.first_name = action.firstName;
-        if (action.lastName !== undefined) updates.last_name = action.lastName;
+        const updates: Partial<typeof profiles.$inferInsert> = {};
+        if (action.firstName !== undefined) updates.firstName = action.firstName;
+        if (action.lastName !== undefined) updates.lastName = action.lastName;
         if (action.phone !== undefined) updates.phone = action.phone;
-        if (action.playaName !== undefined) updates.playa_name = action.playaName;
+        if (action.playaName !== undefined) updates.playaName = action.playaName;
         if (action.bio !== undefined) updates.bio = action.bio;
-        if (action.adminTitle !== undefined) updates.admin_title = action.adminTitle;
+        if (action.adminTitle !== undefined) updates.adminTitle = action.adminTitle;
 
         if (Object.keys(updates).length === 0) {
           return apiError("No fields to update", 400);
         }
 
-        const { error: updateError } = await serviceClient.from("profiles").update(updates).eq("id", id);
-        if (updateError) throw updateError;
+        await db.update(profiles).set(updates).where(eq(profiles.id, id));
 
         return apiSuccess({ success: true, action: "edit_profile" });
       }
 
       case "update_admin_roles": {
-        const { error: updateError } = await serviceClient
-          .from("profiles")
-          .update({ admin_roles: action.adminRoles })
-          .eq("id", id);
-        if (updateError) throw updateError;
+        await db.update(profiles).set({ adminRoles: action.adminRoles }).where(eq(profiles.id, id));
 
         return apiSuccess({ success: true, action: "update_admin_roles", adminRoles: action.adminRoles });
       }
@@ -222,38 +213,38 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
 /**
  * DELETE /api/admin/members/:id
- * Removes a member and their auth account.
+ * Removes a member and their related records.
  */
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
-  if (error || !user || !supabase) return apiError(error || "Unauthorized", 401);
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
 
   try {
-    const { data: adminProfile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-    if (!adminProfile || !["admin", "super_admin"].includes(adminProfile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
     const { id } = await params;
+    const orgId = user.orgId;
 
     // Prevent self-deletion
     if (id === user.id) {
       return apiError("Cannot delete your own account", 400);
     }
 
-    const serviceClient = createServiceClient();
-
     // Verify member exists
-    const { data: member } = await serviceClient.from("profiles").select("id").eq("id", id).single();
+    const member = await db.query.profiles.findFirst({
+      columns: { id: true },
+      where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
+    });
     if (!member) return apiError("Member not found", 404);
 
     // Delete related records
-    await serviceClient.from("applications").delete().eq("user_id", id);
-    await serviceClient.from("shift_signups").delete().eq("user_id", id);
+    await db.delete(applications).where(eq(applications.userId, id));
+    await db.delete(shiftSignups).where(eq(shiftSignups.userId, id));
 
-    // Delete auth user (cascades to profile)
-    const { error: deleteError } = await serviceClient.auth.admin.deleteUser(id);
-    if (deleteError) throw deleteError;
+    // Delete the profile
+    await db.delete(profiles).where(eq(profiles.id, id));
 
     return apiSuccess({ success: true });
   } catch (err) {

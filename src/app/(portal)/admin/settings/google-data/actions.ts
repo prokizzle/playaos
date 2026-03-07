@@ -9,7 +9,6 @@ import { cancelCalendarEvent, listCalendars, listEvents } from "@/lib/google/cal
 import { GOOGLE_CALENDAR_SCOPES, GOOGLE_CONTACTS_SCOPES, GOOGLE_DRIVE_SCOPES } from "@/lib/google/constants";
 import { getGrantedScopes } from "@/lib/google/scopes";
 import { getGoogleTokens, getValidGoogleAccessToken } from "@/lib/google/tokens";
-import { createServiceClient } from "@/lib/supabase/server";
 
 export interface ServiceSummary {
   id: string;
@@ -28,10 +27,9 @@ export async function getGoogleDataSummary() {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const supabase = createServiceClient();
 
-      const grantedScopes = await getGrantedScopes(supabase, user.id);
-      const tokens = await getGoogleTokens(supabase, user.id);
+      const grantedScopes = await getGrantedScopes(user.id);
+      const tokens = await getGoogleTokens(user.id);
 
       const calendarConnected = GOOGLE_CALENDAR_SCOPES.every((s) => grantedScopes.includes(s));
       const driveConnected = GOOGLE_DRIVE_SCOPES.some((s) => grantedScopes.includes(s));
@@ -82,8 +80,8 @@ export async function deleteCalendarSyncedEvents(calendarId: string) {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const supabase = createServiceClient();
-      const accessToken = await getValidGoogleAccessToken(supabase, user.id);
+
+      const accessToken = await getValidGoogleAccessToken(user.id);
 
       // Fetch events for the next year to find synced ones
       const events = await listEvents(accessToken, calendarId, new Date(), addDays(new Date(), 365));
@@ -111,8 +109,8 @@ export async function getCalendarIds() {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const supabase = createServiceClient();
-      const accessToken = await getValidGoogleAccessToken(supabase, user.id);
+
+      const accessToken = await getValidGoogleAccessToken(user.id);
       return await listCalendars(accessToken);
     },
     { action: "getCalendarIds" },

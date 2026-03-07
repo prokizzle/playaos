@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 
+import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { AxiomWebVitals } from "next-axiom";
-import { draftMode } from "next/headers";
-import { VisualEditing } from "next-sanity/visual-editing";
 import { Toaster } from "sonner";
 
 import { GlobalErrorHandlers } from "@/components/global-error-handlers";
@@ -63,46 +62,47 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const { theme_mode, content_layout, navbar_style, sidebar_variant, sidebar_collapsible, font } = PREFERENCE_DEFAULTS;
   return (
-    <html
-      lang="en"
-      data-theme="lemonade"
-      data-theme-mode="light"
-      data-content-layout={content_layout}
-      data-navbar-style={navbar_style}
-      data-sidebar-variant={sidebar_variant}
-      data-sidebar-collapsible={sidebar_collapsible}
-      data-font={font}
-      suppressHydrationWarning
-    >
-      <head>
-        {/* Applies theme and layout preferences on load to avoid flicker and unnecessary server rerenders. */}
-        <ThemeBootScript />
-        {/* Givebutter donation widget */}
-        <script async src="https://widgets.givebutter.com/latest.umd.cjs?acct=1ITc0Ov3e6ILK2L5&p=other" />
-        {/* OneSignal push notifications SDK */}
-        <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer />
-      </head>
-      <body className={`${fontVars} min-h-screen antialiased`}>
-        <FeatureFlagProvider>
-          <PreferencesStoreProvider
-            themeMode={theme_mode}
-            contentLayout={content_layout}
-            navbarStyle={navbar_style}
-            font={font}
-          >
-            <ReactQueryProvider>
-              {children}
-              <AxiomWebVitals />
-              <Toaster />
-              <GlobalErrorHandlers />
-              <OneSignalInit />
-              <SegmentInit />
-              <VercelToolbarInject />
-              {(await draftMode()).isEnabled && <VisualEditing />}
-            </ReactQueryProvider>
-          </PreferencesStoreProvider>
-        </FeatureFlagProvider>
-      </body>
-    </html>
+    <ClerkProvider>
+      <html
+        lang="en"
+        data-theme="lemonade"
+        data-theme-mode="light"
+        data-content-layout={content_layout}
+        data-navbar-style={navbar_style}
+        data-sidebar-variant={sidebar_variant}
+        data-sidebar-collapsible={sidebar_collapsible}
+        data-font={font}
+        suppressHydrationWarning
+      >
+        <head>
+          {/* Applies theme and layout preferences on load to avoid flicker and unnecessary server rerenders. */}
+          <ThemeBootScript />
+          {/* Givebutter donation widget */}
+          <script async src="https://widgets.givebutter.com/latest.umd.cjs?acct=1ITc0Ov3e6ILK2L5&p=other" />
+          {/* OneSignal push notifications SDK */}
+          <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer />
+        </head>
+        <body className={`${fontVars} min-h-screen antialiased`}>
+          <FeatureFlagProvider>
+            <PreferencesStoreProvider
+              themeMode={theme_mode}
+              contentLayout={content_layout}
+              navbarStyle={navbar_style}
+              font={font}
+            >
+              <ReactQueryProvider>
+                {children}
+                <AxiomWebVitals />
+                <Toaster />
+                <GlobalErrorHandlers />
+                <OneSignalInit />
+                <SegmentInit />
+                <VercelToolbarInject />
+              </ReactQueryProvider>
+            </PreferencesStoreProvider>
+          </FeatureFlagProvider>
+        </body>
+      </html>
+    </ClerkProvider>
   );
 }

@@ -1,25 +1,10 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { and, eq, type SQL } from "drizzle-orm";
 
-import type { Database } from "@/types/database";
-
-type Client = SupabaseClient<Database>;
-
-/** Common field sets for payment queries */
-export const PAYMENT_FIELDS = {
-  summary: "id, user_id, amount, payment_method, created_at",
-  withProfile: "id, user_id, amount, payment_method, created_at, profile:profiles!user_id(id, name, email)",
-  full: "*",
-} as const;
-
-export const FEE_ASSIGNMENT_FIELDS = {
-  summary: "id, user_id, year, fee_tier_id, assigned_at",
-  withTier: "id, user_id, year, assigned_at, fee_tier:fee_tiers!fee_tier_id(id, name, display_name, amount)",
-  full: "*",
-} as const;
+import { db } from "@/lib/drizzle";
+import { feeAssignments, payments, userPaymentStatus } from "@/lib/drizzle/schema/schema";
 
 type PaymentFilters = {
   userId?: string;
-  year?: number;
   paymentMethod?: string;
 };
 
@@ -32,90 +17,93 @@ type FeeAssignmentFilters = {
 /**
  * Get a payment by ID.
  */
-export function getPaymentById(supabase: Client, id: string, fields: string = PAYMENT_FIELDS.summary) {
-  return supabase.from("payments").select(fields).eq("id", id).single();
+export async function getPaymentById(id: string, orgId: string) {
+  return db.query.payments.findFirst({
+    where: and(eq(payments.id, id), eq(payments.orgId, orgId)),
+  });
 }
 
 /**
  * List payments with optional filters.
  */
-export function listPayments(supabase: Client, filters: PaymentFilters = {}, fields: string = PAYMENT_FIELDS.summary) {
-  let query = supabase.from("payments").select(fields);
+export async function listPayments(orgId: string, filters: PaymentFilters = {}) {
+  const conditions: SQL[] = [eq(payments.orgId, orgId)];
 
   if (filters.userId) {
-    query = query.eq("user_id", filters.userId);
-  }
-  if (filters.year) {
-    query = query.eq("year", filters.year);
+    conditions.push(eq(payments.userId, filters.userId));
   }
   if (filters.paymentMethod) {
-    query = query.eq("payment_method", filters.paymentMethod);
+    conditions.push(eq(payments.paymentMethod, filters.paymentMethod));
   }
 
-  return query;
+  return db.query.payments.findMany({
+    where: and(...conditions),
+  });
 }
 
 /**
- * Get total payments for a user in a given year.
+ * Get total payments for a user.
+ * Returns payment rows with amounts; sum client-side.
  */
-export function sumPaymentsForUser(supabase: Client, userId: string, year?: number) {
-  let query = supabase.from("payments").select("amount").eq("user_id", userId);
-
-  if (year) {
-    query = query.eq("year", year);
-  }
-
-  return query;
+export async function sumPaymentsForUser(userId: string, orgId: string) {
+  return db.query.payments.findMany({
+    columns: { amount: true },
+    where: and(eq(payments.userId, userId), eq(payments.orgId, orgId)),
+  });
 }
 
 /**
- * Get fee assignment for a user.
+ * Get fee assignment for a user in a given year.
  */
-export function getFeeAssignment(
-  supabase: Client,
-  userId: string,
-  year: number,
-  fields: string = FEE_ASSIGNMENT_FIELDS.withTier,
-) {
-  return supabase.from("fee_assignments").select(fields).eq("user_id", userId).eq("year", year).single();
+export async function getFeeAssignment(userId: string, year: number, orgId: string) {
+  return db.query.feeAssignments.findFirst({
+    where: and(eq(feeAssignments.userId, userId), eq(feeAssignments.year, year), eq(feeAssignments.orgId, orgId)),
+    with: {
+      feeTier: true,
+    },
+  });
 }
 
 /**
  * List fee assignments with optional filters.
  */
-export function listFeeAssignments(
-  supabase: Client,
-  filters: FeeAssignmentFilters = {},
-  fields: string = FEE_ASSIGNMENT_FIELDS.withTier,
-) {
-  let query = supabase.from("fee_assignments").select(fields);
+export async function listFeeAssignments(orgId: string, filters: FeeAssignmentFilters = {}) {
+  const conditions: SQL[] = [eq(feeAssignments.orgId, orgId)];
 
   if (filters.userId) {
-    query = query.eq("user_id", filters.userId);
+    conditions.push(eq(feeAssignments.userId, filters.userId));
   }
   if (filters.year) {
-    query = query.eq("year", filters.year);
+    conditions.push(eq(feeAssignments.year, filters.year));
   }
   if (filters.feeTierId) {
-    query = query.eq("fee_tier_id", filters.feeTierId);
+    conditions.push(eq(feeAssignments.feeTierId, filters.feeTierId));
   }
 
-  return query;
+  return db.query.feeAssignments.findMany({
+    where: and(...conditions),
+    with: {
+      feeTier: true,
+    },
+  });
 }
 
 /**
  * Get user payment status view data.
  * This view combines fee assignments, payments, and calculates balance.
  */
-export function getUserPaymentStatus(supabase: Client, userId?: string, year?: number) {
-  let query = supabase.from("user_payment_status").select("*");
+export async function getUserPaymentStatus(orgId: string, userId?: string, year?: number) {
+  const conditions: SQL[] = [eq(userPaymentStatus.orgId, orgId)];
 
   if (userId) {
-    query = query.eq("user_id", userId);
+    conditions.push(eq(userPaymentStatus.userId, userId));
   }
   if (year) {
-    query = query.eq("year", year);
+    conditions.push(eq(userPaymentStatus.year, year));
   }
 
-  return query;
+  return db
+    .select()
+    .from(userPaymentStatus)
+    .where(and(...conditions));
 }

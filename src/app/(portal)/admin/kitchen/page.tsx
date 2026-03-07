@@ -1,9 +1,18 @@
 import Link from "next/link";
 
+import { and, asc, eq } from "drizzle-orm";
 import { AlertTriangle, Calendar, ChefHat, Sparkles, Utensils } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import {
+  dailyHeadcount,
+  kitchenAllergyAlerts,
+  kitchenDailyNotes,
+  menuIngredients,
+  menuItems,
+} from "@/lib/drizzle/schema/schema";
 
 import { DailyAlerts } from "./daily-alerts";
 import { IngredientSummary } from "./ingredient-summary";
@@ -15,34 +24,65 @@ export const metadata: Metadata = {
 };
 
 export default async function KitchenPage() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // Get current year
   const currentYear = new Date().getFullYear();
 
-  // Fetch menu items for current year
-  const { data: menuItems } = await supabase
-    .from("menu_items")
-    .select(`
-      *,
-      ingredients:menu_ingredients(*)
-    `)
-    .eq("year", currentYear)
-    .order("date", { ascending: true })
-    .order("meal_type", { ascending: true });
+  // Fetch menu items for current year with ingredients
+  const menuItemRows = await db
+    .select()
+    .from(menuItems)
+    .where(and(eq(menuItems.year, currentYear), eq(menuItems.orgId, orgId)))
+    .orderBy(asc(menuItems.date), asc(menuItems.mealType));
+
+  // Fetch ingredients for all menu items
+  const menuItemIds = menuItemRows.map((item) => item.id);
+  const ingredientRows =
+    menuItemIds.length > 0 ? await db.select().from(menuIngredients).where(eq(menuIngredients.orgId, orgId)) : [];
+
+  // Group ingredients by menu item
+  const ingredientsByItem = ingredientRows.reduce<Record<string, typeof ingredientRows>>((acc, ing) => {
+    const existing = acc[ing.menuItemId];
+    if (existing) {
+      existing.push(ing);
+    } else {
+      acc[ing.menuItemId] = [ing];
+    }
+    return acc;
+  }, {});
+
+  // Combine menu items with their ingredients, mapping to snake_case for client components
+  const menuItemsWithIngredients = menuItemRows.map((item) => ({
+    id: item.id,
+    date: item.date,
+    meal_type: item.mealType,
+    name: item.name,
+    description: item.description,
+    is_vegan: item.isVegan,
+    is_vegetarian: item.isVegetarian,
+    is_gluten_free: item.isGlutenFree,
+    ingredients: (ingredientsByItem[item.id] || []).map((ing) => ({
+      id: ing.id,
+      ingredient: ing.ingredient,
+      quantity_per_person: ing.quantityPerPerson ? Number(ing.quantityPerPerson) : null,
+      unit: ing.unit,
+      notes: ing.notes,
+    })),
+  }));
 
   // Fetch daily notes
-  const { data: dailyNotes } = await supabase
-    .from("kitchen_daily_notes")
-    .select("*")
-    .eq("year", currentYear)
-    .order("date", { ascending: true });
+  const dailyNoteRows = await db
+    .select()
+    .from(kitchenDailyNotes)
+    .where(and(eq(kitchenDailyNotes.year, currentYear), eq(kitchenDailyNotes.orgId, orgId)))
+    .orderBy(asc(kitchenDailyNotes.date));
 
   // Fetch allergy alerts view
-  const { data: allergyAlerts } = await supabase.from("kitchen_allergy_alerts").select("*").eq("year", currentYear);
+  const allergyAlertRows = await db.select().from(kitchenAllergyAlerts);
 
   // Fetch daily headcount from existing view for context
-  const { data: headcounts } = await supabase.from("daily_headcount").select("*");
+  const headcountRows = await db.select().from(dailyHeadcount);
 
   return (
     <div className="space-y-8">
@@ -69,7 +109,7 @@ export default async function KitchenPage() {
               <Calendar className="h-5 w-5 text-primary" />
               <span className="text-base-content/60 text-sm">Menu Items</span>
             </div>
-            <p className="font-bold text-2xl">{menuItems?.length ?? 0}</p>
+            <p className="font-bold text-2xl">{menuItemRows.length}</p>
           </div>
         </div>
 
@@ -79,7 +119,7 @@ export default async function KitchenPage() {
               <Utensils className="h-5 w-5 text-secondary" />
               <span className="text-base-content/60 text-sm">Daily Notes</span>
             </div>
-            <p className="font-bold text-2xl">{dailyNotes?.length ?? 0}</p>
+            <p className="font-bold text-2xl">{dailyNoteRows.length}</p>
           </div>
         </div>
 
@@ -89,7 +129,7 @@ export default async function KitchenPage() {
               <AlertTriangle className="h-5 w-5 text-warning" />
               <span className="text-base-content/60 text-sm">Days with Alerts</span>
             </div>
-            <p className="font-bold text-2xl">{allergyAlerts?.length ?? 0}</p>
+            <p className="font-bold text-2xl">{allergyAlertRows.length}</p>
           </div>
         </div>
       </div>
@@ -100,7 +140,24 @@ export default async function KitchenPage() {
           <AlertTriangle className="h-5 w-5 text-warning" />
           Daily Dietary Alerts
         </h2>
-        <DailyAlerts alerts={allergyAlerts ?? []} headcounts={headcounts ?? []} />
+        <DailyAlerts
+          alerts={allergyAlertRows.map((a) => ({
+            date: a.date,
+            year: a.year ? Number(a.year) : null,
+            dietary_restrictions: a.dietaryRestrictions as string[] | null,
+            epipen_count: a.epipenCount,
+            total_with_restrictions: a.totalWithRestrictions,
+          }))}
+          headcounts={headcountRows.map((h) => ({
+            date_value: h.dateValue,
+            total_present: h.totalPresent,
+            vegans: h.vegans,
+            vegetarians: h.vegetarians,
+            gluten_free: h.glutenFree,
+            dairy_free: h.dairyFree,
+            nut_allergies: h.nutAllergies,
+          }))}
+        />
       </section>
 
       {/* Menu Builder Section */}
@@ -109,7 +166,7 @@ export default async function KitchenPage() {
           <ChefHat className="h-5 w-5 text-primary" />
           Menu Builder
         </h2>
-        <MenuBuilder menuItems={menuItems ?? []} />
+        <MenuBuilder menuItems={menuItemsWithIngredients} />
       </section>
 
       {/* Ingredient Summary Section */}
@@ -118,7 +175,13 @@ export default async function KitchenPage() {
           <Utensils className="h-5 w-5 text-secondary" />
           Ingredient Summary
         </h2>
-        <IngredientSummary menuItems={menuItems ?? []} headcounts={headcounts ?? []} />
+        <IngredientSummary
+          menuItems={menuItemsWithIngredients}
+          headcounts={headcountRows.map((h) => ({
+            date_value: h.dateValue,
+            total_present: h.totalPresent,
+          }))}
+        />
       </section>
     </div>
   );

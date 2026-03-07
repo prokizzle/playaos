@@ -1,61 +1,112 @@
 "use server";
 
+import { clerkClient } from "@clerk/nextjs/server";
+import { and, eq, inArray } from "drizzle-orm";
+
+import { getCampBranding } from "@/config/camp";
 import { EVENTS, track } from "@/lib/analytics";
+import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { assertApplicationProfileSync } from "@/lib/contracts/application-profile-sync";
+import { db } from "@/lib/drizzle";
+import { applications, profiles } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
 import { ApplicationReceivedEmail } from "@/lib/email/templates/application-received";
+import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getCampBranding } from "@/config/camp";
-import { getEmailSendProps } from "@/lib/sanity/email-content";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { getEmailSendProps } from "@/lib/cms/email-content";
 
 import { type ApplicationFormData, applicationSchema } from "./schemas";
 
 async function getOrCreateUserForEmail(
-  supabase: ReturnType<typeof createServiceClient>,
   email: string,
   firstName: string,
   lastName: string,
   phone: string,
+  orgId: string,
 ): Promise<{ userId: string } | { error: string }> {
   // Check if profile already exists for this email
-  const { data: existingProfile } = await supabase.from("profiles").select("id").eq("email", email).single();
+  const existingProfile = await db.query.profiles.findFirst({
+    columns: { id: true },
+    where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
+  });
 
   if (existingProfile) {
     return { userId: existingProfile.id };
   }
 
-  // Create auth user via admin API (triggers auto-profile creation)
-  const { data: authData, error: authError } = await supabase.auth.admin.createUser({
-    email,
-    email_confirm: false,
-    user_metadata: { name: `${firstName} ${lastName}`.trim(), phone },
-  });
+  // Create user in Clerk
+  const clerk = await clerkClient();
+  try {
+    const clerkUser = await clerk.users.createUser({
+      emailAddress: [email],
+      firstName,
+      lastName,
+      skipPasswordRequirement: true,
+    });
 
-  if (authError) {
-    logError(authError, { action: "getOrCreateUserForEmail" });
-    return { error: `Failed to create user: ${authError.message}` };
+    // Create profile in DB (Clerk webhook is async; do it synchronously here)
+    const profileId = crypto.randomUUID();
+    const referralCode = crypto.randomUUID().slice(0, 8);
+    await db
+      .insert(profiles)
+      .values({
+        id: profileId,
+        clerkUserId: clerkUser.id,
+        email,
+        firstName,
+        lastName,
+        phone,
+        referralCode,
+        orgId,
+        role: "applicant",
+        status: "applicant",
+      })
+      .onConflictDoNothing();
+
+    return { userId: profileId };
+  } catch (err: unknown) {
+    const errObj = err as { errors?: { code: string }[] };
+    if (errObj?.errors?.[0]?.code === "form_identifier_exists") {
+      // User already exists in Clerk — find via email in DB or Clerk
+      const existingDbProfile = await db.query.profiles.findFirst({
+        where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
+        columns: { id: true },
+      });
+      if (existingDbProfile) return { userId: existingDbProfile.id };
+
+      // Try looking up in Clerk
+      const users = await clerk.users.getUserList({ emailAddress: [email] });
+      const existing = users.data[0];
+      if (existing) {
+        // Create profile in DB linked to this Clerk user
+        const newProfileId = crypto.randomUUID();
+        const newReferralCode = crypto.randomUUID().slice(0, 8);
+        await db
+          .insert(profiles)
+          .values({
+            id: newProfileId,
+            clerkUserId: existing.id,
+            email,
+            firstName,
+            lastName,
+            phone,
+            referralCode: newReferralCode,
+            orgId,
+            role: "applicant",
+            status: "applicant",
+          })
+          .onConflictDoNothing();
+        return { userId: newProfileId };
+      }
+    }
+    logError(err, { action: "getOrCreateUserForEmail" });
+    return { error: "Failed to create user" };
   }
-
-  // Profile is auto-created by trigger, but we need to update it with full details
-  const referralCode = crypto.randomUUID().slice(0, 8);
-  await supabase
-    .from("profiles")
-    .update({
-      first_name: firstName,
-      last_name: lastName,
-      phone,
-      referral_code: referralCode,
-    } as never)
-    .eq("id", authData.user.id);
-
-  return { userId: authData.user.id };
 }
 
 export async function submitApplication(data: ApplicationFormData) {
-  // Use service client to bypass RLS for anonymous submissions
-  const supabase = createServiceClient();
+  const orgId = await getDefaultOrgId();
 
   try {
     const validated = applicationSchema.safeParse(data);
@@ -66,20 +117,21 @@ export async function submitApplication(data: ApplicationFormData) {
     const currentYear = new Date().getFullYear();
 
     // Check if profile already exists for this email
-    const { data: existingProfile } = await supabase
-      .from("profiles")
-      .select("id, status")
-      .eq("email", validated.data.email)
-      .single();
+    const existingProfile = await db.query.profiles.findFirst({
+      columns: { id: true, status: true },
+      where: and(eq(profiles.email, validated.data.email), eq(profiles.orgId, orgId)),
+    });
 
     if (existingProfile) {
       // Check if there's already a submitted application for this year
-      const { data: existingApp } = await supabase
-        .from("applications")
-        .select("status")
-        .eq("user_id", existingProfile.id)
-        .eq("year", currentYear)
-        .single();
+      const existingApp = await db.query.applications.findFirst({
+        columns: { status: true },
+        where: and(
+          eq(applications.userId, existingProfile.id),
+          eq(applications.year, currentYear),
+          eq(applications.orgId, orgId),
+        ),
+      });
 
       // Block if application exists and is not a draft
       if (existingApp && existingApp.status !== "draft") {
@@ -89,11 +141,11 @@ export async function submitApplication(data: ApplicationFormData) {
 
     // Get or create user/profile
     const userResult = await getOrCreateUserForEmail(
-      supabase,
       validated.data.email,
       validated.data.first_name,
       validated.data.last_name,
       validated.data.phone,
+      orgId,
     );
 
     if ("error" in userResult) {
@@ -103,61 +155,65 @@ export async function submitApplication(data: ApplicationFormData) {
     const userId = userResult.userId;
 
     // Update profile with latest info
-    await supabase
-      .from("profiles")
-      .update({
-        first_name: validated.data.first_name,
-        last_name: validated.data.last_name,
+    await db
+      .update(profiles)
+      .set({
+        firstName: validated.data.first_name,
+        lastName: validated.data.last_name,
         phone: validated.data.phone,
         status: "pending",
         birthday: validated.data.birthday || null,
-        home_city: validated.data.hometown || null,
-      } as never)
-      .eq("id", userId);
+        homeCity: validated.data.hometown || null,
+      })
+      .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
 
     // Create or update application (upsert to handle existing drafts)
-    const { error: appError } = await supabase.from("applications").upsert(
-      {
-        user_id: userId,
+    await db
+      .insert(applications)
+      .values({
+        userId,
         year: currentYear,
-        how_heard: validated.data.how_heard,
-        burning_man_before: validated.data.burning_man_before === "yes",
-        burning_man_experience: validated.data.burning_man_years || null,
-        shelter_type: validated.data.shelter_type,
-        shelter_mates: validated.data.shelter_mates || null,
-        ticket_status: validated.data.ticket_status,
-        build_available: validated.data.build_available,
-        build_skills: validated.data.build_skills || null,
-        strike_available: validated.data.strike_available,
-        strike_help: validated.data.strike_help || null,
-        why_join: validated.data.about_yourself,
+        howHeard: validated.data.how_heard,
+        burningManBefore: validated.data.burning_man_before === "yes",
+        burningManExperience: validated.data.burning_man_years || null,
+        shelterType: validated.data.shelter_type,
+        shelterMates: validated.data.shelter_mates || null,
+        ticketStatus: validated.data.ticket_status,
+        buildAvailable: validated.data.build_available,
+        buildSkills: validated.data.build_skills || null,
+        strikeAvailable: validated.data.strike_available,
+        strikeHelp: validated.data.strike_help || null,
+        whyJoin: validated.data.about_yourself,
         socials: validated.data.socials || null,
-        agrees_to_principles: true,
+        agreesToPrinciples: true,
         status: "pending",
-        draft_step: null,
-        submitted_at: new Date().toISOString(),
-      },
-      {
-        onConflict: "user_id,year",
-      },
-    );
-
-    if (appError) {
-      logError("Failed to create application", {
-        action: "submitApplication",
-        extra: {
-          error_message: appError.message,
-          error_code: appError.code,
-          error_details: appError.details,
-          error_hint: appError.hint,
-          user_id: userId,
-          year: currentYear,
+        draftStep: null,
+        submittedAt: new Date().toISOString(),
+        orgId,
+      })
+      .onConflictDoUpdate({
+        target: [applications.userId, applications.year],
+        set: {
+          howHeard: validated.data.how_heard,
+          burningManBefore: validated.data.burning_man_before === "yes",
+          burningManExperience: validated.data.burning_man_years || null,
+          shelterType: validated.data.shelter_type,
+          shelterMates: validated.data.shelter_mates || null,
+          ticketStatus: validated.data.ticket_status,
+          buildAvailable: validated.data.build_available,
+          buildSkills: validated.data.build_skills || null,
+          strikeAvailable: validated.data.strike_available,
+          strikeHelp: validated.data.strike_help || null,
+          whyJoin: validated.data.about_yourself,
+          socials: validated.data.socials || null,
+          agreesToPrinciples: true,
+          status: "pending",
+          draftStep: null,
+          submittedAt: new Date().toISOString(),
         },
       });
-      return { error: `Failed to create application: ${appError.message}` };
-    }
 
-    // Postcondition: verify application ↔ profile status sync
+    // Postcondition: verify application <-> profile status sync
     assertApplicationProfileSync("pending", "pending");
 
     // Send confirmation email to applicant
@@ -205,14 +261,12 @@ export async function submitApplication(data: ApplicationFormData) {
 }
 
 export async function getReferrerByCode(code: string) {
-  const supabase = await createClient();
+  const orgId = await getDefaultOrgId();
 
-  const { data: referrer } = await supabase
-    .from("profiles")
-    .select("id, name")
-    .eq("referral_code", code)
-    .in("role", ["member", "admin"])
-    .single();
+  const referrer = await db.query.profiles.findFirst({
+    columns: { id: true, name: true },
+    where: and(eq(profiles.referralCode, code), inArray(profiles.role, ["member", "admin"]), eq(profiles.orgId, orgId)),
+  });
 
   if (referrer) {
     return { id: referrer.id, displayName: referrer.name || "Unknown" };
@@ -222,15 +276,14 @@ export async function getReferrerByCode(code: string) {
 }
 
 export async function saveDraft(email: string, formData: Partial<ApplicationFormData>, step: number) {
-  // Use service client to bypass RLS for anonymous draft saves
-  const supabase = createServiceClient();
+  const orgId = await getDefaultOrgId();
 
   try {
     const firstName = formData.first_name || "Draft";
     const lastName = formData.last_name || "Applicant";
 
     // Get or create user/profile
-    const userResult = await getOrCreateUserForEmail(supabase, email, firstName, lastName, formData.phone || "");
+    const userResult = await getOrCreateUserForEmail(email, firstName, lastName, formData.phone || "", orgId);
 
     if ("error" in userResult) {
       logError(`saveDraft user creation failed: ${userResult.error}`, { action: "saveDraft" });
@@ -241,51 +294,69 @@ export async function saveDraft(email: string, formData: Partial<ApplicationForm
     const currentYear = new Date().getFullYear();
 
     // Upsert draft application
-    const { error: appError } = await supabase.from("applications").upsert(
-      {
-        user_id: userId,
-        year: currentYear,
-        status: "draft",
-        draft_step: step,
-        how_heard: formData.how_heard || null,
-        burning_man_before: formData.burning_man_before === "yes",
-        burning_man_experience: formData.burning_man_years || null,
-        shelter_type: formData.shelter_type || null,
-        shelter_mates: formData.shelter_mates || null,
-        ticket_status: formData.ticket_status || null,
-        build_available: formData.build_available ?? null,
-        build_skills: formData.build_skills || null,
-        strike_available: formData.strike_available ?? null,
-        strike_help: formData.strike_help || null,
-        why_join: formData.about_yourself || null,
-        socials: formData.socials || null,
-        agrees_to_principles: formData.agrees_to_principles ?? false,
-      },
-      {
-        onConflict: "user_id,year",
-      },
-    );
-
-    if (appError) {
-      logError(`saveDraft application upsert failed: ${appError.message}`, {
+    try {
+      await db
+        .insert(applications)
+        .values({
+          userId,
+          year: currentYear,
+          status: "draft",
+          draftStep: step,
+          howHeard: formData.how_heard || null,
+          burningManBefore: formData.burning_man_before === "yes",
+          burningManExperience: formData.burning_man_years || null,
+          shelterType: formData.shelter_type || null,
+          shelterMates: formData.shelter_mates || null,
+          ticketStatus: formData.ticket_status || null,
+          buildAvailable: formData.build_available ?? null,
+          buildSkills: formData.build_skills || null,
+          strikeAvailable: formData.strike_available ?? null,
+          strikeHelp: formData.strike_help || null,
+          whyJoin: formData.about_yourself || null,
+          socials: formData.socials || null,
+          agreesToPrinciples: formData.agrees_to_principles ?? false,
+          orgId,
+        })
+        .onConflictDoUpdate({
+          target: [applications.userId, applications.year],
+          set: {
+            status: "draft",
+            draftStep: step,
+            howHeard: formData.how_heard || null,
+            burningManBefore: formData.burning_man_before === "yes",
+            burningManExperience: formData.burning_man_years || null,
+            shelterType: formData.shelter_type || null,
+            shelterMates: formData.shelter_mates || null,
+            ticketStatus: formData.ticket_status || null,
+            buildAvailable: formData.build_available ?? null,
+            buildSkills: formData.build_skills || null,
+            strikeAvailable: formData.strike_available ?? null,
+            strikeHelp: formData.strike_help || null,
+            whyJoin: formData.about_yourself || null,
+            socials: formData.socials || null,
+            agreesToPrinciples: formData.agrees_to_principles ?? false,
+          },
+        });
+    } catch (appErr) {
+      const message = appErr instanceof Error ? appErr.message : "Unknown error";
+      logError(`saveDraft application upsert failed: ${message}`, {
         action: "saveDraft",
-        extra: { code: appError.code, details: appError.details, hint: appError.hint },
       });
-      return { error: `Failed to save draft: ${appError.message}` };
+      return { error: `Failed to save draft: ${message}` };
     }
 
     // Update profile with provided info
     if (formData.first_name && formData.last_name) {
-      await supabase
-        .from("profiles")
-        .update({
-          first_name: formData.first_name,
-          last_name: formData.last_name,
+      await db
+        .update(profiles)
+        .set({
+          firstName: formData.first_name,
+          lastName: formData.last_name,
           phone: formData.phone || undefined,
           birthday: formData.birthday || undefined,
-          home_city: formData.hometown || undefined,
-        } as never)
-        .eq("id", userId);
+          homeCity: formData.hometown || undefined,
+        })
+        .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
     }
 
     track(userId, EVENTS.APPLICATION_DRAFT_SAVED, { step });
@@ -299,38 +370,28 @@ export async function saveDraft(email: string, formData: Partial<ApplicationForm
 }
 
 export async function getDraft(email: string) {
-  // Use service client to bypass RLS for anonymous draft retrieval
-  const supabase = createServiceClient();
+  const orgId = await getDefaultOrgId();
 
   try {
     const currentYear = new Date().getFullYear();
 
-    const { data: profile } = (await supabase
-      .from("profiles")
-      .select("id, first_name, last_name, phone, birthday, home_city")
-      .eq("email", email)
-      .single()) as {
-      data: {
-        id: string;
-        first_name: string;
-        last_name: string;
-        phone: string | null;
-        birthday: string | null;
-        home_city: string | null;
-      } | null;
-    };
+    const profile = await db.query.profiles.findFirst({
+      columns: { id: true, firstName: true, lastName: true, phone: true, birthday: true, homeCity: true },
+      where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
+    });
 
     if (!profile) {
       return { draft: null };
     }
 
-    const { data: application } = await supabase
-      .from("applications")
-      .select("*")
-      .eq("user_id", profile.id)
-      .eq("year", currentYear)
-      .eq("status", "draft")
-      .single();
+    const application = await db.query.applications.findFirst({
+      where: and(
+        eq(applications.userId, profile.id),
+        eq(applications.year, currentYear),
+        eq(applications.status, "draft"),
+        eq(applications.orgId, orgId),
+      ),
+    });
 
     if (!application) {
       return { draft: null };
@@ -338,27 +399,27 @@ export async function getDraft(email: string) {
 
     return {
       draft: {
-        step: application.draft_step || 1,
+        step: application.draftStep || 1,
         formData: {
-          first_name: profile.first_name || "",
-          last_name: profile.last_name || "",
+          first_name: profile.firstName || "",
+          last_name: profile.lastName || "",
           email,
           phone: profile.phone || "",
           birthday: profile.birthday || "",
-          hometown: profile.home_city || "",
-          how_heard: application.how_heard || "",
-          burning_man_before: application.burning_man_before ? "yes" : "no",
-          burning_man_years: application.burning_man_experience || "",
-          shelter_type: application.shelter_type || undefined,
-          shelter_mates: application.shelter_mates || "",
-          ticket_status: application.ticket_status || undefined,
-          build_available: application.build_available ?? false,
-          build_skills: application.build_skills || "",
-          strike_available: application.strike_available ?? false,
-          strike_help: application.strike_help || "",
-          about_yourself: application.why_join || "",
+          hometown: profile.homeCity || "",
+          how_heard: application.howHeard || "",
+          burning_man_before: application.burningManBefore ? "yes" : "no",
+          burning_man_years: application.burningManExperience || "",
+          shelter_type: application.shelterType || undefined,
+          shelter_mates: application.shelterMates || "",
+          ticket_status: application.ticketStatus || undefined,
+          build_available: application.buildAvailable ?? false,
+          build_skills: application.buildSkills || "",
+          strike_available: application.strikeAvailable ?? false,
+          strike_help: application.strikeHelp || "",
+          about_yourself: application.whyJoin || "",
           socials: application.socials || "",
-          agrees_to_principles: application.agrees_to_principles ?? false,
+          agrees_to_principles: application.agreesToPrinciples ?? false,
         } as Partial<ApplicationFormData>,
       },
     };
@@ -369,33 +430,18 @@ export async function getDraft(email: string) {
 }
 
 export async function getCurrentUserApplication() {
-  const supabase = await createClient();
-
   try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await requireAuth();
+    const orgId = await getDefaultOrgId();
 
     if (!user?.email) {
       return { status: "no_user" as const, email: null, draft: null };
     }
 
-    // With 1:1 auth.users <-> profiles, the user.id IS the profile id
-    const serviceClient = createServiceClient();
-    const { data: profile } = (await serviceClient
-      .from("profiles")
-      .select("id, first_name, last_name, phone, birthday, home_city")
-      .eq("id", user.id)
-      .single()) as {
-      data: {
-        id: string;
-        first_name: string;
-        last_name: string;
-        phone: string | null;
-        birthday: string | null;
-        home_city: string | null;
-      } | null;
-    };
+    const profile = await db.query.profiles.findFirst({
+      columns: { id: true, firstName: true, lastName: true, phone: true, birthday: true, homeCity: true },
+      where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+    });
 
     if (!profile) {
       return { status: "no_application" as const, email: user.email, draft: null };
@@ -403,12 +449,9 @@ export async function getCurrentUserApplication() {
 
     // Check for any application this year
     const currentYear = new Date().getFullYear();
-    const { data: application } = await serviceClient
-      .from("applications")
-      .select("*")
-      .eq("user_id", user.id)
-      .eq("year", currentYear)
-      .single();
+    const application = await db.query.applications.findFirst({
+      where: and(eq(applications.userId, user.id), eq(applications.year, currentYear), eq(applications.orgId, orgId)),
+    });
 
     if (!application) {
       return { status: "no_application" as const, email: user.email, draft: null };
@@ -423,27 +466,27 @@ export async function getCurrentUserApplication() {
       status: "draft" as const,
       email: user.email,
       draft: {
-        step: application.draft_step || 1,
+        step: application.draftStep || 1,
         formData: {
-          first_name: profile.first_name || "",
-          last_name: profile.last_name || "",
+          first_name: profile.firstName || "",
+          last_name: profile.lastName || "",
           email: user.email,
           phone: profile.phone || "",
           birthday: profile.birthday || "",
-          hometown: profile.home_city || "",
-          how_heard: application.how_heard || "",
-          burning_man_before: application.burning_man_before ? "yes" : "no",
-          burning_man_years: application.burning_man_experience || "",
-          shelter_type: application.shelter_type || undefined,
-          shelter_mates: application.shelter_mates || "",
-          ticket_status: application.ticket_status || undefined,
-          build_available: application.build_available ?? false,
-          build_skills: application.build_skills || "",
-          strike_available: application.strike_available ?? false,
-          strike_help: application.strike_help || "",
-          about_yourself: application.why_join || "",
+          hometown: profile.homeCity || "",
+          how_heard: application.howHeard || "",
+          burning_man_before: application.burningManBefore ? "yes" : "no",
+          burning_man_years: application.burningManExperience || "",
+          shelter_type: application.shelterType || undefined,
+          shelter_mates: application.shelterMates || "",
+          ticket_status: application.ticketStatus || undefined,
+          build_available: application.buildAvailable ?? false,
+          build_skills: application.buildSkills || "",
+          strike_available: application.strikeAvailable ?? false,
+          strike_help: application.strikeHelp || "",
+          about_yourself: application.whyJoin || "",
           socials: application.socials || "",
-          agrees_to_principles: application.agrees_to_principles ?? false,
+          agrees_to_principles: application.agreesToPrinciples ?? false,
         } as Partial<ApplicationFormData>,
       },
     };
@@ -454,44 +497,31 @@ export async function getCurrentUserApplication() {
 }
 
 export async function sendMagicLink(email: string, marketingOptIn = false) {
-  const supabase = await createClient();
-  const serviceClient = createServiceClient();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+  const orgId = await getDefaultOrgId();
 
   try {
     // Store marketing opt-in preference if user opted in
     if (marketingOptIn) {
       // Check if profile exists
-      const { data: existingProfile } = await serviceClient.from("profiles").select("id").eq("email", email).single();
+      const existingProfile = await db.query.profiles.findFirst({
+        columns: { id: true },
+        where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
+      });
 
       if (existingProfile) {
         // Update existing profile
-        await serviceClient
-          .from("profiles")
-          .update({
-            email_marketing_opt_in: true,
-            marketing_opt_in_at: new Date().toISOString(),
+        await db
+          .update(profiles)
+          .set({
+            emailMarketingOptIn: true,
+            marketingOptInAt: new Date().toISOString(),
           })
-          .eq("id", existingProfile.id);
+          .where(and(eq(profiles.id, existingProfile.id), eq(profiles.orgId, orgId)));
       }
-      // If no profile yet, the opt-in will be stored when profile is created
-      // via user metadata passed to auth
     }
 
-    // Send magic link using Supabase auth
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: {
-        emailRedirectTo: `${appUrl}/auth/callback`,
-        data: marketingOptIn ? { email_marketing_opt_in: true } : undefined,
-      },
-    });
-
-    if (error) {
-      logError(error, { action: "sendMagicLink" });
-      return { error: "Failed to send magic link. Please try again." };
-    }
-
+    // Magic link delivery is handled by Clerk on the frontend (useSignIn / signIn.create).
+    // This server action only handles the marketing opt-in side-effect.
     return { success: true };
   } catch (err) {
     logError(err, { action: "sendMagicLink" });

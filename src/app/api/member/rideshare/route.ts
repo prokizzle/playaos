@@ -1,6 +1,11 @@
 import type { NextRequest } from "next/server";
 
+import { and, asc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { profiles, rideshareOffers, rideshareRequests } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 /**
@@ -8,65 +13,103 @@ import { logError } from "@/lib/errors/logger";
  * Returns active ride offers and requests for the current year.
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
     const year = new Date().getFullYear();
+    const orgId = user.orgId;
 
-    const [offersRes, requestsRes] = await Promise.all([
-      supabase
-        .from("rideshare_offers")
-        .select("*, driver:profiles!driver_id(name, profile_photo_path)")
-        .eq("year", year)
-        .eq("is_active", true)
-        .order("departure_date"),
-      supabase
-        .from("rideshare_requests")
-        .select("*, passenger:profiles!passenger_id(name, profile_photo_path)")
-        .eq("year", year)
-        .eq("is_active", true)
-        .order("preferred_date"),
+    const driverProfile = alias(profiles, "driver_profile");
+    const passengerProfile = alias(profiles, "passenger_profile");
+
+    const [offersRows, requestsRows] = await Promise.all([
+      db
+        .select({
+          id: rideshareOffers.id,
+          driverId: rideshareOffers.driverId,
+          driverName: driverProfile.name,
+          driverPhoto: driverProfile.profilePhotoPath,
+          departureCity: rideshareOffers.departureCity,
+          departureState: rideshareOffers.departureState,
+          departureDate: rideshareOffers.departureDate,
+          departureTime: rideshareOffers.departureTime,
+          destination: rideshareOffers.destination,
+          seatsAvailable: rideshareOffers.seatsAvailable,
+          seatsTotal: rideshareOffers.seatsTotal,
+          cargoSpace: rideshareOffers.cargoSpace,
+          vehicleDescription: rideshareOffers.vehicleDescription,
+          hasVehiclePass: rideshareOffers.hasVehiclePass,
+          notes: rideshareOffers.notes,
+        })
+        .from(rideshareOffers)
+        .leftJoin(driverProfile, eq(rideshareOffers.driverId, driverProfile.id))
+        .where(
+          and(eq(rideshareOffers.year, year), eq(rideshareOffers.isActive, true), eq(rideshareOffers.orgId, orgId)),
+        )
+        .orderBy(asc(rideshareOffers.departureDate)),
+
+      db
+        .select({
+          id: rideshareRequests.id,
+          passengerId: rideshareRequests.passengerId,
+          passengerName: passengerProfile.name,
+          passengerPhoto: passengerProfile.profilePhotoPath,
+          pickupCity: rideshareRequests.pickupCity,
+          pickupState: rideshareRequests.pickupState,
+          preferredDate: rideshareRequests.preferredDate,
+          flexibleDates: rideshareRequests.flexibleDates,
+          passengersCount: rideshareRequests.passengersCount,
+          cargoNeeds: rideshareRequests.cargoNeeds,
+          notes: rideshareRequests.notes,
+        })
+        .from(rideshareRequests)
+        .leftJoin(passengerProfile, eq(rideshareRequests.passengerId, passengerProfile.id))
+        .where(
+          and(
+            eq(rideshareRequests.year, year),
+            eq(rideshareRequests.isActive, true),
+            eq(rideshareRequests.orgId, orgId),
+          ),
+        )
+        .orderBy(asc(rideshareRequests.preferredDate)),
     ]);
 
-    if (offersRes.error) throw offersRes.error;
-    if (requestsRes.error) throw requestsRes.error;
-
-    const offers = (offersRes.data ?? []).map((o) => ({
+    const offers = offersRows.map((o) => ({
       id: o.id,
-      driverId: o.driver_id,
-      driverName: o.driver?.name ?? "Unknown",
-      driverPhoto: o.driver?.profile_photo_path ?? null,
-      departureCity: o.departure_city,
-      departureState: o.departure_state,
-      departureDate: o.departure_date,
-      departureTime: o.departure_time,
+      driverId: o.driverId,
+      driverName: o.driverName ?? "Unknown",
+      driverPhoto: o.driverPhoto ?? null,
+      departureCity: o.departureCity,
+      departureState: o.departureState,
+      departureDate: o.departureDate,
+      departureTime: o.departureTime,
       destination: o.destination,
-      seatsAvailable: o.seats_available,
-      seatsTotal: o.seats_total,
-      cargoSpace: o.cargo_space,
-      vehicleDescription: o.vehicle_description,
-      hasVehiclePass: o.has_vehicle_pass,
+      seatsAvailable: o.seatsAvailable,
+      seatsTotal: o.seatsTotal,
+      cargoSpace: o.cargoSpace,
+      vehicleDescription: o.vehicleDescription,
+      hasVehiclePass: o.hasVehiclePass,
       notes: o.notes,
-      isOwner: o.driver_id === user.id,
+      isOwner: o.driverId === user.id,
     }));
 
-    const requests = (requestsRes.data ?? []).map((r) => ({
+    const requests = requestsRows.map((r) => ({
       id: r.id,
-      passengerId: r.passenger_id,
-      passengerName: r.passenger?.name ?? "Unknown",
-      passengerPhoto: r.passenger?.profile_photo_path ?? null,
-      pickupCity: r.pickup_city,
-      pickupState: r.pickup_state,
-      preferredDate: r.preferred_date,
-      flexibleDates: r.flexible_dates,
-      passengersCount: r.passengers_count,
-      cargoNeeds: r.cargo_needs,
+      passengerId: r.passengerId,
+      passengerName: r.passengerName ?? "Unknown",
+      passengerPhoto: r.passengerPhoto ?? null,
+      pickupCity: r.pickupCity,
+      pickupState: r.pickupState,
+      preferredDate: r.preferredDate,
+      flexibleDates: r.flexibleDates,
+      passengersCount: r.passengersCount,
+      cargoNeeds: r.cargoNeeds,
       notes: r.notes,
-      isOwner: r.passenger_id === user.id,
+      isOwner: r.passengerId === user.id,
     }));
 
     return apiSuccess({ offers, requests, year });

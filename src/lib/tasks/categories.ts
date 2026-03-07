@@ -1,10 +1,16 @@
 /**
  * Configurable task categories (phase, priority, status, team).
  * Data lives in task_phases, task_priorities, task_statuses, task_teams.
+ *
+ * NOTE: These tables are not yet in the Drizzle schema. Queries use
+ * db.execute (raw SQL) until the tables are migrated with multi-tenant support.
  */
 
 import { unstable_cache } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+
+import { sql } from "drizzle-orm";
+
+import { db } from "@/lib/drizzle";
 
 export interface TaskPhase {
   slug: string;
@@ -38,43 +44,43 @@ const CACHE_KEY = ["task_categories"] as const;
 const CACHE_TTL = 60;
 
 async function fetchTaskPhasesUncached(): Promise<TaskPhase[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("task_phases")
-    .select("slug, label, sort_order")
-    .order("sort_order", { ascending: true });
-  if (error) return getFallbackPhases();
-  return (data ?? []) as TaskPhase[];
+  try {
+    const result = await db.execute(sql`SELECT slug, label, sort_order FROM task_phases ORDER BY sort_order ASC`);
+    return (result.rows ?? []) as unknown as TaskPhase[];
+  } catch {
+    return getFallbackPhases();
+  }
 }
 
 async function fetchTaskPrioritiesUncached(): Promise<TaskPriority[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("task_priorities")
-    .select("slug, label, sort_order, badge_color")
-    .order("sort_order", { ascending: true });
-  if (error) return getFallbackPriorities();
-  return (data ?? []) as TaskPriority[];
+  try {
+    const result = await db.execute(
+      sql`SELECT slug, label, sort_order, badge_color FROM task_priorities ORDER BY sort_order ASC`,
+    );
+    return (result.rows ?? []) as unknown as TaskPriority[];
+  } catch {
+    return getFallbackPriorities();
+  }
 }
 
 async function fetchTaskStatusesUncached(): Promise<TaskStatusRow[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("task_statuses")
-    .select("slug, label, sort_order, badge_color, is_completed, is_terminal")
-    .order("sort_order", { ascending: true });
-  if (error) return getFallbackStatuses();
-  return (data ?? []) as TaskStatusRow[];
+  try {
+    const result = await db.execute(
+      sql`SELECT slug, label, sort_order, badge_color, is_completed, is_terminal FROM task_statuses ORDER BY sort_order ASC`,
+    );
+    return (result.rows ?? []) as unknown as TaskStatusRow[];
+  } catch {
+    return getFallbackStatuses();
+  }
 }
 
 async function fetchTaskTeamsUncached(): Promise<TaskTeam[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("task_teams")
-    .select("slug, label, sort_order")
-    .order("sort_order", { ascending: true });
-  if (error) return getFallbackTeams();
-  return (data ?? []) as TaskTeam[];
+  try {
+    const result = await db.execute(sql`SELECT slug, label, sort_order FROM task_teams ORDER BY sort_order ASC`);
+    return (result.rows ?? []) as unknown as TaskTeam[];
+  } catch {
+    return getFallbackTeams();
+  }
 }
 
 export async function getTaskPhases(): Promise<TaskPhase[]> {
@@ -113,9 +119,7 @@ export function toLabelMap<T extends { slug: string; label: string }>(rows: T[])
 
 /** Build badge color map (slug -> DaisyUI badge class). */
 export function toBadgeColorMap(rows: { slug: string; badge_color: string | null }[]): Record<string, string> {
-  return Object.fromEntries(
-    rows.map((r) => [r.slug, r.badge_color && r.badge_color.trim() ? r.badge_color : "badge-ghost"]),
-  );
+  return Object.fromEntries(rows.map((r) => [r.slug, r.badge_color?.trim() ? r.badge_color : "badge-ghost"]));
 }
 
 function getFallbackPhases(): TaskPhase[] {
@@ -138,11 +142,46 @@ function getFallbackPriorities(): TaskPriority[] {
 
 function getFallbackStatuses(): TaskStatusRow[] {
   return [
-    { slug: "not_started", label: "Not Started", sort_order: 10, badge_color: "badge-ghost", is_completed: false, is_terminal: false },
-    { slug: "in_progress", label: "In Progress", sort_order: 20, badge_color: "badge-info", is_completed: false, is_terminal: false },
-    { slug: "completed", label: "Completed", sort_order: 30, badge_color: "badge-success", is_completed: true, is_terminal: true },
-    { slug: "blocked", label: "Blocked", sort_order: 25, badge_color: "badge-error", is_completed: false, is_terminal: false },
-    { slug: "cancelled", label: "Cancelled", sort_order: 50, badge_color: "badge-neutral", is_completed: false, is_terminal: true },
+    {
+      slug: "not_started",
+      label: "Not Started",
+      sort_order: 10,
+      badge_color: "badge-ghost",
+      is_completed: false,
+      is_terminal: false,
+    },
+    {
+      slug: "in_progress",
+      label: "In Progress",
+      sort_order: 20,
+      badge_color: "badge-info",
+      is_completed: false,
+      is_terminal: false,
+    },
+    {
+      slug: "completed",
+      label: "Completed",
+      sort_order: 30,
+      badge_color: "badge-success",
+      is_completed: true,
+      is_terminal: true,
+    },
+    {
+      slug: "blocked",
+      label: "Blocked",
+      sort_order: 25,
+      badge_color: "badge-error",
+      is_completed: false,
+      is_terminal: false,
+    },
+    {
+      slug: "cancelled",
+      label: "Cancelled",
+      sort_order: 50,
+      badge_color: "badge-neutral",
+      is_completed: false,
+      is_terminal: true,
+    },
   ];
 }
 

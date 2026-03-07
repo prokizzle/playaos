@@ -1,61 +1,40 @@
-import { cookies } from "next/headers";
+import { auth } from "@clerk/nextjs/server";
+import { eq } from "drizzle-orm";
 
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 
-import { ActionError, AuthError, NotFoundError } from "./errors";
-
-const cookieDomain = process.env.COOKIE_DOMAIN ?? undefined;
+import { AuthError, NotFoundError } from "./errors";
 
 /**
  * Get authenticated user or throw AuthError.
- * Replaces the repeated auth check pattern.
- * Clears stale cookies if refresh token is invalid (e.g., after domain migration).
+ * Returns profile data for backward compatibility (callers use user.id, user.email).
  */
 export async function requireAuth() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  const { userId: clerkUserId } = await auth();
+  if (!clerkUserId) throw new AuthError();
 
-  // Clear stale cookies from old Supabase domain
-  if (error?.code === "refresh_token_not_found" || error?.code === "bad_jwt") {
-    const cookieStore = await cookies();
-    for (const cookie of cookieStore.getAll()) {
-      if (cookie.name.startsWith("sb-")) {
-        try {
-          cookieStore.set(cookie.name, "", { maxAge: 0, domain: cookieDomain, path: "/" });
-        } catch {
-          // May fail in Server Components (read-only cookies)
-        }
-      }
-    }
-  }
+  const profile = await db.query.profiles.findFirst({
+    where: eq(profiles.clerkUserId, clerkUserId),
+  });
+  if (!profile) throw new AuthError("Profile not found");
 
-  if (!user) throw new AuthError();
-  return user;
+  return {
+    id: profile.id,
+    email: profile.email,
+    role: profile.role,
+    clerkUserId,
+  };
 }
 
 /**
- * Unwrap Supabase query result or throw appropriate error.
- * Handles the { data, error } pattern from Supabase.
+ * Unwrap a query result that might be null/undefined.
+ * For use with Drizzle queries.
  */
-export function unwrap<T>(result: { data: T | null; error: { message: string } | null }, resourceName: string): T {
-  if (result.error) {
-    throw new ActionError(result.error.message, "DATABASE");
-  }
-  if (result.data === null) {
+export function unwrapQuery<T>(result: T | undefined | null, resourceName: string): T {
+  if (result === undefined || result === null) {
     throw new NotFoundError(resourceName);
   }
-  return result.data;
+  return result;
 }
 
-/**
- * Unwrap Supabase mutation (insert/update/delete).
- * Only checks for error, doesn't require data.
- */
-export function unwrapMutation(result: { error: { message: string } | null }): void {
-  if (result.error) {
-    throw new ActionError(result.error.message, "DATABASE");
-  }
-}

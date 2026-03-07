@@ -1,10 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const joinShelterSchema = z.object({
   shelterId: z.string().uuid(),
@@ -24,41 +26,45 @@ export async function POST(request: NextRequest) {
     if (!validated.success) return apiError(validated.error.errors[0].message, 400);
 
     const { shelterId } = validated.data;
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
 
-    // Check shelter exists and has capacity
-    const { data: shelter } = await serviceClient
-      .from("shelters")
-      .select("id, max_occupants, shelter_assignments(count)")
-      .eq("id", shelterId)
-      .single();
+    // Check shelter exists and get occupants
+    const shelter = await db.query.shelters.findFirst({
+      columns: { id: true, maxOccupants: true },
+      where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    });
 
     if (!shelter) return apiError("Shelter not found", 404);
 
-    const currentOccupants = shelter.shelter_assignments?.[0]?.count || 0;
-    const maxOccupants = shelter.max_occupants ?? 1;
+    const occupantRows = await db
+      .select({ id: shelterAssignments.id })
+      .from(shelterAssignments)
+      .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
+    const currentOccupants = occupantRows.length;
+    const maxOccupants = shelter.maxOccupants ?? 1;
     if (currentOccupants >= maxOccupants) {
       return apiError("Shelter is at capacity", 409);
     }
 
     // Check if already assigned
-    const { data: existing } = await serviceClient
-      .from("shelter_assignments")
-      .select("id")
-      .eq("shelter_id", shelterId)
-      .eq("user_id", user.id)
-      .single();
+    const existing = await db.query.shelterAssignments.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(shelterAssignments.shelterId, shelterId),
+        eq(shelterAssignments.userId, user.id),
+        eq(shelterAssignments.orgId, orgId),
+      ),
+    });
 
     if (existing) return apiError("Already assigned to this shelter", 409);
 
-    const { error: insertError } = await serviceClient.from("shelter_assignments").insert({
-      shelter_id: shelterId,
-      user_id: user.id,
-      is_owner: false,
+    await db.insert(shelterAssignments).values({
+      shelterId,
+      userId: user.id,
+      isOwner: false,
       status: "pending",
+      orgId,
     });
-
-    if (insertError) throw insertError;
 
     return apiSuccess({ success: true }, 201);
   } catch (err) {

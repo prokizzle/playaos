@@ -1,10 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { shelterAssignments } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const leaveShelterSchema = z.object({
   assignmentId: z.string().uuid(),
@@ -24,22 +26,24 @@ export async function POST(request: NextRequest) {
     if (!validated.success) return apiError(validated.error.errors[0].message, 400);
 
     const { assignmentId } = validated.data;
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
 
     // Check assignment belongs to user and isn't owner
-    const { data: assignment } = await serviceClient
-      .from("shelter_assignments")
-      .select("id, is_owner")
-      .eq("id", assignmentId)
-      .eq("user_id", user.id)
-      .single();
+    const assignment = await db.query.shelterAssignments.findFirst({
+      columns: { id: true, isOwner: true },
+      where: and(
+        eq(shelterAssignments.id, assignmentId),
+        eq(shelterAssignments.userId, user.id),
+        eq(shelterAssignments.orgId, orgId),
+      ),
+    });
 
     if (!assignment) return apiError("Assignment not found", 404);
-    if (assignment.is_owner) return apiError("Owners cannot leave their shelter", 403);
+    if (assignment.isOwner) return apiError("Owners cannot leave their shelter", 403);
 
-    const { error: deleteError } = await serviceClient.from("shelter_assignments").delete().eq("id", assignmentId);
-
-    if (deleteError) throw deleteError;
+    await db
+      .delete(shelterAssignments)
+      .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
 
     return apiSuccess({ success: true });
   } catch (err) {

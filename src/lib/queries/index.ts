@@ -1,5 +1,4 @@
-// Query builders for type-safe Supabase queries
-// Centralizes common field sets and filter patterns
+// Drizzle-based query helpers with org_id filtering
 
 export * from "./applications";
 export * from "./camp-years";

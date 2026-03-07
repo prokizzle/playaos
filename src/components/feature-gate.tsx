@@ -1,17 +1,18 @@
 "use client";
 
-import { type FeatureFlag, useFeatureFlag } from "@/lib/firebase/feature-flags";
+import { useCan } from "@/hooks/use-ability";
+import type { OrgFeature } from "@/lib/casl/abilities";
 
-interface FeatureGateProps {
-  flag: FeatureFlag;
+export function FeatureGate({
+  feature,
+  children,
+  fallback = null,
+}: {
+  feature: OrgFeature;
   children: React.ReactNode;
   fallback?: React.ReactNode;
-}
-
-/**
- * Conditionally render children based on a feature flag.
- */
-export function FeatureGate({ flag, children, fallback = null }: FeatureGateProps) {
-  const enabled = useFeatureFlag(flag);
-  return <>{enabled ? children : fallback}</>;
+}) {
+  const allowed = useCan("access", feature);
+  // biome-ignore lint/complexity/noUselessFragments: wrapping ReactNode in fragment is intentional for consistent return type
+  return allowed ? <>{children}</> : <>{fallback}</>;
 }

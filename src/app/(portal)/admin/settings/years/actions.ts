@@ -1,36 +1,39 @@
 "use server";
 
+import { and, eq, sql } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { assertValidCampYearTransition, type CampYearStatus, requires } from "@/lib/contracts";
+import { db } from "@/lib/drizzle";
+import { campYears } from "@/lib/drizzle/schema/schema";
 import { NotFoundError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { requireAuth, unwrapMutation } from "@/lib/errors/helpers";
 import type { Result } from "@/lib/errors/result";
-import { createServiceClient } from "@/lib/supabase/server";
 
-async function getYearStatus(supabase: ReturnType<typeof createServiceClient>, year: number) {
-  const { data, error } = await supabase.from("camp_years").select("status").eq("year", year).single();
-  if (error || !data) throw new NotFoundError(`Camp year ${year}`);
-  return data.status;
+async function getYearStatus(orgId: string, year: number) {
+  const row = await db.query.campYears.findFirst({
+    where: and(eq(campYears.year, year), eq(campYears.orgId, orgId)),
+    columns: { status: true },
+  });
+  if (!row) throw new NotFoundError(`Camp year ${year}`);
+  return row.status;
 }
 
 export async function finalizeYear(year: number): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = createServiceClient();
+      const { orgId } = await requireOrgContext();
 
-      const status = await getYearStatus(supabase, year);
+      const status = await getYearStatus(orgId, year);
 
       // Contract: validate transition to finalized
       assertValidCampYearTransition(status as CampYearStatus, "finalized");
 
-      unwrapMutation(
-        await supabase
-          .from("camp_years")
-          .update({ status: "finalized", finalized_at: new Date().toISOString() })
-          .eq("year", year),
-      );
+      await db
+        .update(campYears)
+        .set({ status: "finalized", finalizedAt: new Date().toISOString() })
+        .where(and(eq(campYears.year, year), eq(campYears.orgId, orgId)));
 
       invalidate.settingsYears();
     },
@@ -41,10 +44,9 @@ export async function finalizeYear(year: number): Promise<Result<void>> {
 export async function beginNewYear(currentYear: number): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = createServiceClient();
+      const { orgId } = await requireOrgContext();
 
-      const status = await getYearStatus(supabase, currentYear);
+      const status = await getYearStatus(orgId, currentYear);
 
       // Contract: rollover requires the source year to be finalized
       requires(
@@ -52,16 +54,8 @@ export async function beginNewYear(currentYear: number): Promise<Result<void>> {
         `Camp year ${currentYear} must be finalized before starting a new year`,
       );
 
-      // Cast needed: rollover_year is not yet in generated types (migration 00119)
-      type RpcFn = (fn: string, params: Record<string, number>) => Promise<{ error: { message: string } | null }>;
-      const { error } = await (supabase.rpc as unknown as RpcFn)("rollover_year", {
-        from_year: currentYear,
-        to_year: currentYear + 1,
-      });
-
-      if (error) {
-        throw new Error(error.message);
-      }
+      // Call the rollover_year RPC function via raw SQL
+      await db.execute(sql`SELECT rollover_year(${currentYear}, ${currentYear + 1})`);
 
       invalidate.settingsYears();
     },
@@ -72,10 +66,12 @@ export async function beginNewYear(currentYear: number): Promise<Result<void>> {
 export async function saveLessonsLearned(year: number, text: string): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      const supabase = createServiceClient();
+      const { orgId } = await requireOrgContext();
 
-      unwrapMutation(await supabase.from("camp_years").update({ lessons_learned: text }).eq("year", year));
+      await db
+        .update(campYears)
+        .set({ lessonsLearned: text })
+        .where(and(eq(campYears.year, year), eq(campYears.orgId, orgId)));
 
       invalidate.settingsYears();
     },

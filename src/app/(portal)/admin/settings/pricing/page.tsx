@@ -1,7 +1,11 @@
 import { redirect } from "next/navigation";
 
+import { and, asc, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { feeTiers, pricingWindows } from "@/lib/drizzle/schema/schema";
 
 import { updatePricingWindow } from "./actions";
 
@@ -11,17 +15,27 @@ export default async function AdminPricingPage() {
     redirect("/admin");
   }
 
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const { data: windows } = await supabase
-    .from("pricing_windows")
-    .select(`
-      *,
-      fee_tier:fee_tiers(name, display_name)
-    `)
-    .eq("year", year)
-    .order("starts_at", { ascending: true });
+  const windows = await db
+    .select({
+      id: pricingWindows.id,
+      name: pricingWindows.name,
+      startsAt: pricingWindows.startsAt,
+      endsAt: pricingWindows.endsAt,
+      baseAmount: pricingWindows.baseAmount,
+      minAmount: pricingWindows.minAmount,
+      maxAmount: pricingWindows.maxAmount,
+      feeTier: {
+        name: feeTiers.name,
+        displayName: feeTiers.displayName,
+      },
+    })
+    .from(pricingWindows)
+    .leftJoin(feeTiers, eq(pricingWindows.feeTierId, feeTiers.id))
+    .where(and(eq(pricingWindows.year, year), eq(pricingWindows.orgId, orgId)))
+    .orderBy(asc(pricingWindows.startsAt));
 
   return (
     <div className="container space-y-6 py-6">
@@ -44,40 +58,40 @@ export default async function AdminPricingPage() {
             </tr>
           </thead>
           <tbody>
-            {windows?.map((window) => (
+            {windows.map((window) => (
               <tr key={window.id}>
-                <td>{window.fee_tier?.display_name}</td>
+                <td>{window.feeTier?.displayName}</td>
                 <td>
                   <form action={updatePricingWindow.bind(null, window.id)}>
                     <input name="name" defaultValue={window.name} className="input input-bordered input-sm w-32" />
-                    <input type="hidden" name="starts_at" value={window.starts_at || ""} />
-                    <input type="hidden" name="ends_at" value={window.ends_at || ""} />
-                    <input type="hidden" name="base_amount" value={window.base_amount} />
+                    <input type="hidden" name="starts_at" value={window.startsAt || ""} />
+                    <input type="hidden" name="ends_at" value={window.endsAt || ""} />
+                    <input type="hidden" name="base_amount" value={window.baseAmount} />
                   </form>
                 </td>
                 <td>
                   <input
                     type="date"
-                    defaultValue={window.starts_at?.split("T")[0]}
+                    defaultValue={window.startsAt?.split("T")[0]}
                     className="input input-bordered input-sm w-36"
                   />
                 </td>
                 <td>
                   <input
                     type="date"
-                    defaultValue={window.ends_at?.split("T")[0]}
+                    defaultValue={window.endsAt?.split("T")[0]}
                     className="input input-bordered input-sm w-36"
                   />
                 </td>
                 <td>
                   <input
                     type="number"
-                    defaultValue={window.base_amount}
+                    defaultValue={window.baseAmount}
                     className="input input-bordered input-sm w-24"
                   />
                 </td>
                 <td className="text-base-content/60 text-sm">
-                  {window.min_amount && window.max_amount ? `$${window.min_amount} - $${window.max_amount}` : "-"}
+                  {window.minAmount && window.maxAmount ? `$${window.minAmount} - $${window.maxAmount}` : "-"}
                 </td>
                 <td>
                   <button type="button" className="btn btn-outline btn-sm">

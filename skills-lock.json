@@ -55,6 +55,11 @@
       "source": "dotneet/claude-code-marketplace",
       "sourceType": "github",
       "computedHash": "7f86cd28e11d2b4b120b635d18814b82cd655a2b9d9ba8a105b3ee06c478cf38"
+    },
+    "ui-ux-pro-max": {
+      "source": "sickn33/antigravity-awesome-skills",
+      "sourceType": "github",
+      "computedHash": "22ce8d09066e47d3e12728a2b5e7e147ecff3255e63d652ae5f534b38fa52f14"
     }
   }
 }

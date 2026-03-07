@@ -109,9 +109,7 @@ export function EmailGate() {
             onChange={(e) => setMarketingOptIn(e.target.checked)}
             disabled={isLoading}
           />
-          <span className="text-base-content/80 text-sm">
-            Send me updates about camp events and community news
-          </span>
+          <span className="text-base-content/80 text-sm">Send me updates about camp events and community news</span>
         </label>
 
         <button

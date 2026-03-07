@@ -1,15 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { auth } from "@clerk/nextjs/server";
+
 import { SignOutButton } from "@/components/sign-out-button";
-import { getLogoProps } from "@/lib/sanity/site-settings";
-import { createClient } from "@/lib/supabase/server";
+import { getLogoProps } from "@/lib/cms/site-settings";
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
-  const [supabase, logo] = await Promise.all([createClient(), getLogoProps()]);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [{ userId }, logo] = await Promise.all([auth(), getLogoProps()]);
 
   return (
     <div data-theme="lemonade" className="min-h-screen bg-base-100">
@@ -23,7 +21,7 @@ export default async function PublicLayout({ children }: { children: React.React
         {children}
 
         {/* Sign out link */}
-        {user && (
+        {userId && (
           <div className="mt-8">
             <SignOutButton
               redirectTo="/apply"

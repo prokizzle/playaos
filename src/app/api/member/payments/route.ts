@@ -1,6 +1,10 @@
 import type { NextRequest } from "next/server";
 
+import { and, desc, eq } from "drizzle-orm";
+
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { payments, userPaymentStatus } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 /**
@@ -8,40 +12,41 @@ import { logError } from "@/lib/errors/logger";
  * Returns payment status and history for the authenticated member.
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
-    // Get payment status from calculated view
-    const { data: paymentStatus } = await supabase
-      .from("user_payment_status")
-      .select("amount_owed, amount_paid, payment_status")
-      .eq("user_id", user.id)
-      .single();
+    // Get payment status from calculated view and payment history in parallel
+    const [paymentStatusRows, paymentHistory] = await Promise.all([
+      db
+        .select({
+          amountOwed: userPaymentStatus.amountOwed,
+          amountPaid: userPaymentStatus.amountPaid,
+          paymentStatus: userPaymentStatus.paymentStatus,
+        })
+        .from(userPaymentStatus)
+        .where(eq(userPaymentStatus.userId, user.id))
+        .limit(1),
 
-    // Get payment history
-    const { data: payments, error: paymentsError } = await supabase
-      .from("payments")
-      .select(
-        `
-        id,
-        amount,
-        payment_method,
-        payment_status,
-        givebutter_transaction_id,
-        payment_date,
-        created_at
-      `,
-      )
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+      db
+        .select({
+          id: payments.id,
+          amount: payments.amount,
+          paymentMethod: payments.paymentMethod,
+          paymentStatus: payments.paymentStatus,
+          givebutterTransactionId: payments.givebutterTransactionId,
+          paymentDate: payments.paymentDate,
+          createdAt: payments.createdAt,
+        })
+        .from(payments)
+        .where(and(eq(payments.userId, user.id), eq(payments.orgId, user.orgId)))
+        .orderBy(desc(payments.createdAt)),
+    ]);
 
-    if (paymentsError) {
-      throw paymentsError;
-    }
+    const paymentStatus = paymentStatusRows[0] ?? null;
 
     // Get Givebutter campaign URL if configured
     const givebutterUrl = process.env.GIVEBUTTER_CAMPAIGN_URL;
@@ -49,23 +54,23 @@ export async function GET(request: NextRequest) {
     return apiSuccess({
       status: paymentStatus
         ? {
-            paymentStatus: paymentStatus.payment_status,
-            amountOwed: paymentStatus.amount_owed,
-            amountPaid: paymentStatus.amount_paid,
+            paymentStatus: paymentStatus.paymentStatus,
+            amountOwed: paymentStatus.amountOwed,
+            amountPaid: paymentStatus.amountPaid,
             remaining:
-              paymentStatus.payment_status !== "paid"
-                ? (paymentStatus.amount_owed || 0) - (paymentStatus.amount_paid || 0)
+              paymentStatus.paymentStatus !== "paid"
+                ? (Number(paymentStatus.amountOwed) || 0) - (Number(paymentStatus.amountPaid) || 0)
                 : 0,
           }
         : null,
-      history: (payments || []).map((p) => ({
+      history: paymentHistory.map((p) => ({
         id: p.id,
         amount: p.amount,
-        method: p.payment_method,
-        status: p.payment_status,
-        transactionId: p.givebutter_transaction_id,
-        paymentDate: p.payment_date,
-        createdAt: p.created_at,
+        method: p.paymentMethod,
+        status: p.paymentStatus,
+        transactionId: p.givebutterTransactionId,
+        paymentDate: p.paymentDate,
+        createdAt: p.createdAt,
       })),
       paymentUrl: givebutterUrl || null,
     });
