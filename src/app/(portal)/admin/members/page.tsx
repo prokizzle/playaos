@@ -1,3 +1,5 @@
+import { SectionCard } from "@/components/ui/section-card";
+
 import { InviteUserForm } from "./add-member-form";
 import { ExportMembersButton } from "./export-members-button";
 import { getUninvitedCount, getUninvitedMembers, sendInviteBroadcast, sendInviteToMember } from "./import-actions";
@@ -28,10 +30,14 @@ export default async function AdminMembersPage() {
       <InviteBanner count={uninvitedCount} actions={{ getUninvitedMembers, sendInviteBroadcast, sendInviteToMember }} />
 
       {/* Invite User Form */}
-      <InviteUserForm />
+      <SectionCard title="Add Member">
+        <InviteUserForm />
+      </SectionCard>
 
       {/* Members Table (fully client-driven: fetches data via React Query) */}
-      <MembersTable roles={[...ROLES]} statuses={[...STATUSES]} />
+      <SectionCard noPadding>
+        <MembersTable roles={[...ROLES]} statuses={[...STATUSES]} />
+      </SectionCard>
     </div>
   );
 }

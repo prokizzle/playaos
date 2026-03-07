@@ -94,7 +94,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
   return (
     <div className="space-y-6">
       {/* Admin-only fields */}
-      <div className="card bg-base-100 shadow">
+      <div className="card border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Role & Status</h2>
 
