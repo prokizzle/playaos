@@ -18,10 +18,15 @@ const isPublicRoute = createRouteMatcher([
   "/studio(.*)",
   "/sign-in(.*)",
   "/sign-up(.*)",
+  "/login(.*)",
 ]);
 
 // Routes that belong exclusively to each domain
 const isPortalRoute = createRouteMatcher(["/admin(.*)", "/member(.*)"]);
+// Routes that belong exclusively to the platform console.
+// NOTE: These are root-level paths only. Portal settings live at /admin/settings/*
+// and /member/settings/* — they are already covered by isPortalRoute above.
+// Do NOT add a portal page at /settings or /team without updating this matcher.
 const isPlatformRoute = createRouteMatcher([
   "/dashboard(.*)",
   "/billing(.*)",
