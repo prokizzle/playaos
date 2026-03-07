@@ -3,6 +3,7 @@ import Link from "next/link";
 import { and, eq } from "drizzle-orm";
 import { Sparkles } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { requireUUID } from "@/lib/contracts";
@@ -191,7 +192,7 @@ export default async function AdminInventoryPage(props: {
       </div>
 
       {/* View Toggle & Filters */}
-      <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+      <SectionCard noPadding>
         <div className="border-base-300 border-b p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="font-semibold text-lg">{isShoppingView ? "Shopping List" : "Inventory"}</h2>
@@ -351,7 +352,7 @@ export default async function AdminInventoryPage(props: {
             </table>
           )}
         </div>
-      </div>
+      </SectionCard>
     </div>
   );
 }

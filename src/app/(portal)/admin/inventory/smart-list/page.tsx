@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { ShoppingCart, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { db } from "@/lib/drizzle";
 import { budgetTotals, inventoryShoppingList } from "@/lib/drizzle/schema/schema";
 
@@ -66,79 +67,75 @@ export default async function SmartShoppingListPage() {
       </div>
 
       {/* Shopping List Generator */}
-      <div className="card bg-base-100 shadow">
-        <div className="card-body">
-          <h2 className="card-title">Generate Smart List</h2>
-          <p className="text-base-content/60 text-sm">
-            Let AI organize your shopping list by vendor, priority, and budget constraints
-          </p>
-          {
-            await (async () => {
-              const { ShoppingListGenerator } = await import("./shopping-list-generator");
-              return (
-                <ShoppingListGenerator
-                  items={shoppingItems
-                    .filter((item): item is typeof item & { name: string; category: string } =>
-                      Boolean(item.name && item.category),
-                    )
-                    .map((item) => ({
-                      name: item.name,
-                      category: item.category,
-                      quantity_needed: item.quantityNeeded ?? 0,
-                      quantity_on_hand: item.quantityOnHand ?? 0,
-                      unit_cost: item.unitCost != null ? Number(item.unitCost) : null,
-                      purchase_url: item.purchaseUrl,
-                    }))}
-                  budgetRemaining={budgetRemaining}
-                />
-              );
-            })()
-          }
-        </div>
-      </div>
+      <SectionCard title="Generate Smart List">
+        <p className="text-base-content/60 text-sm">
+          Let AI organize your shopping list by vendor, priority, and budget constraints
+        </p>
+        {
+          await (async () => {
+            const { ShoppingListGenerator } = await import("./shopping-list-generator");
+            return (
+              <ShoppingListGenerator
+                items={shoppingItems
+                  .filter((item): item is typeof item & { name: string; category: string } =>
+                    Boolean(item.name && item.category),
+                  )
+                  .map((item) => ({
+                    name: item.name,
+                    category: item.category,
+                    quantity_needed: item.quantityNeeded ?? 0,
+                    quantity_on_hand: item.quantityOnHand ?? 0,
+                    unit_cost: item.unitCost != null ? Number(item.unitCost) : null,
+                    purchase_url: item.purchaseUrl,
+                  }))}
+                budgetRemaining={budgetRemaining}
+              />
+            );
+          })()
+        }
+      </SectionCard>
 
       {/* Current Shopping Items */}
-      <div className="card bg-base-100 shadow">
-        <div className="card-body">
-          <h2 className="card-title">Items Needed</h2>
+      <SectionCard title="Items Needed" noPadding>
+        <div className="px-6 pt-2 pb-2">
           <p className="text-base-content/60 text-sm">Raw shopping list from inventory needs</p>
-          <div className="overflow-x-auto">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Item</th>
-                  <th>Category</th>
-                  <th className="text-right">Have</th>
-                  <th className="text-right">Need</th>
-                  <th className="text-right">To Buy</th>
-                  <th className="text-right">Est. Cost</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shoppingItems.map((item) => (
-                  <tr key={item.id}>
-                    <td className="font-medium">{item.name}</td>
-                    <td>
-                      <span className="badge badge-outline">{item.category}</span>
-                    </td>
-                    <td className="text-right font-mono">{item.quantityOnHand}</td>
-                    <td className="text-right font-mono">{item.quantityNeeded}</td>
-                    <td className="text-right font-bold font-mono text-warning">{item.quantityToBuy}</td>
-                    <td className="text-right font-mono">${Number(item.estimatedCost ?? 0).toLocaleString()}</td>
-                  </tr>
-                ))}
-                {shoppingItems.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center text-base-content/60">
-                      No items need purchasing
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
         </div>
-      </div>
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Category</th>
+                <th className="text-right">Have</th>
+                <th className="text-right">Need</th>
+                <th className="text-right">To Buy</th>
+                <th className="text-right">Est. Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shoppingItems.map((item) => (
+                <tr key={item.id}>
+                  <td className="font-medium">{item.name}</td>
+                  <td>
+                    <span className="badge badge-outline">{item.category}</span>
+                  </td>
+                  <td className="text-right font-mono">{item.quantityOnHand}</td>
+                  <td className="text-right font-mono">{item.quantityNeeded}</td>
+                  <td className="text-right font-bold font-mono text-warning">{item.quantityToBuy}</td>
+                  <td className="text-right font-mono">${Number(item.estimatedCost ?? 0).toLocaleString()}</td>
+                </tr>
+              ))}
+              {shoppingItems.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-base-content/60">
+                    No items need purchasing
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </SectionCard>
     </div>
   );
 }

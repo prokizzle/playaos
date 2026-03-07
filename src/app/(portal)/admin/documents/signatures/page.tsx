@@ -4,6 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
 import { SignaturesTable } from "@/components/admin/signatures-table";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { documentSignatures, documents, profiles } from "@/lib/drizzle/schema/schema";
@@ -55,7 +56,9 @@ export default async function AdminSignaturesPage() {
         All member signatures across documents. E-signature documents include a downloadable signed PDF.
       </p>
 
-      <SignaturesTable signatures={transformedSignatures} actions={{ deleteSignature }} />
+      <SectionCard noPadding>
+        <SignaturesTable signatures={transformedSignatures} actions={{ deleteSignature }} />
+      </SectionCard>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { and, asc, eq, inArray } from "drizzle-orm";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
@@ -180,11 +181,13 @@ export default async function AdminVendorsPage({
       </div>
 
       {/* Table */}
-      {rows.length > 0 ? (
-        <VendorsTable vendors={rows} />
-      ) : (
-        <div className="py-8 text-center text-base-content/60">No vendors found. Add a vendor to get started.</div>
-      )}
+      <SectionCard noPadding>
+        {rows.length > 0 ? (
+          <VendorsTable vendors={rows} />
+        ) : (
+          <div className="py-8 text-center text-base-content/60">No vendors found. Add a vendor to get started.</div>
+        )}
+      </SectionCard>
     </div>
   );
 }
