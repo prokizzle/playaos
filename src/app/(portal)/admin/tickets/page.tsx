@@ -1,5 +1,6 @@
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
@@ -204,56 +205,51 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
       )}
 
       {/* Filters */}
-      <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-        <div className="border-base-300 border-b p-6">
-          <h2 className="font-semibold text-lg">Filters</h2>
-        </div>
-        <div className="p-6">
-          <form className="flex flex-wrap gap-4">
-            <fieldset className="fieldset">
-              <label className="fieldset-legend sr-only" htmlFor="search">
-                Search
-              </label>
-              <input
-                id="search"
-                name="search"
-                type="text"
-                placeholder="Search name or email..."
-                defaultValue={searchParams.search}
-                className="input input-bordered w-48"
-              />
-            </fieldset>
-            <fieldset className="fieldset">
-              <label className="fieldset-legend sr-only" htmlFor="filter-ticket-status">
-                Status
-              </label>
-              <select
-                id="filter-ticket-status"
-                name="status"
-                defaultValue={searchParams.status || "all"}
-                className="select select-bordered w-44"
-              >
-                <option value="all">All Statuses</option>
-                <option value="not_set">Not Set</option>
-                {TICKET_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {ticketStatusLabels[status]}
-                  </option>
-                ))}
-              </select>
-            </fieldset>
-            <button type="submit" className="btn btn-primary">
-              Filter
-            </button>
-            <a href="/admin/tickets" className="btn btn-outline">
-              Clear
-            </a>
-          </form>
-        </div>
-      </div>
+      <SectionCard title="Filters">
+        <form className="flex flex-wrap gap-4">
+          <fieldset className="fieldset">
+            <label className="fieldset-legend sr-only" htmlFor="search">
+              Search
+            </label>
+            <input
+              id="search"
+              name="search"
+              type="text"
+              placeholder="Search name or email..."
+              defaultValue={searchParams.search}
+              className="input input-bordered w-48"
+            />
+          </fieldset>
+          <fieldset className="fieldset">
+            <label className="fieldset-legend sr-only" htmlFor="filter-ticket-status">
+              Status
+            </label>
+            <select
+              id="filter-ticket-status"
+              name="status"
+              defaultValue={searchParams.status || "all"}
+              className="select select-bordered w-44"
+            >
+              <option value="all">All Statuses</option>
+              <option value="not_set">Not Set</option>
+              {TICKET_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {ticketStatusLabels[status]}
+                </option>
+              ))}
+            </select>
+          </fieldset>
+          <button type="submit" className="btn btn-primary">
+            Filter
+          </button>
+          <a href="/admin/tickets" className="btn btn-outline">
+            Clear
+          </a>
+        </form>
+      </SectionCard>
 
       {/* Members Table */}
-      <div className="overflow-hidden rounded-lg border border-base-300 bg-base-100 shadow-sm">
+      <SectionCard noPadding>
         <table className="table">
           <thead>
             <tr>
@@ -297,7 +293,7 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
             )}
           </tbody>
         </table>
-      </div>
+      </SectionCard>
 
       <p className="text-base-content/60 text-sm">Total: {members.length} members</p>
     </div>
