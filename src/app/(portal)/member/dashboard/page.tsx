@@ -17,6 +17,7 @@ import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { getOnboardingSteps } from "@/lib/cms";
+import { getLogoProps } from "@/lib/cms/site-settings";
 import { db } from "@/lib/drizzle";
 import {
   campSettings,
@@ -37,7 +38,6 @@ import {
 import { logError } from "@/lib/errors/logger";
 import { getGateStatuses } from "@/lib/gates/server";
 import { getYearsAttended } from "@/lib/queries/camp-years";
-import { getLogoProps } from "@/lib/cms/site-settings";
 
 export default async function DashboardPage() {
   const { profileId, orgId } = await requireOrgContext();
@@ -282,7 +282,7 @@ export default async function DashboardPage() {
         </div>
 
         {/* Shifts */}
-        <div className="card bg-base-100 shadow">
+        <div className="card bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex flex-row items-center justify-between pb-2">
               <h3 className="font-medium text-sm">Shifts</h3>
@@ -296,7 +296,7 @@ export default async function DashboardPage() {
         </div>
 
         {/* Important Dates */}
-        <div className="card bg-base-100 shadow">
+        <div className="card bg-base-100 shadow-sm">
           <div className="card-body">
             <h3 className="font-medium text-sm">Next Up</h3>
             {importantDatesData && importantDatesData.length > 0 ? (
@@ -344,7 +344,7 @@ export default async function DashboardPage() {
       <OneSignalSubscribe />
 
       {/* Referral Link */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Your Referral Link</h2>
           <p className="text-base-content/60">Share this link to invite friends to camp</p>
@@ -361,7 +361,7 @@ export default async function DashboardPage() {
 
       {/* To Do */}
       {unsignedDocsCount && unsignedDocsCount > 0 && (
-        <div className="card bg-base-100 shadow">
+        <div className="card bg-base-100 shadow-sm">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <FileText className="h-5 w-5" />
@@ -405,7 +405,7 @@ function DietaryInfoCard({
   if (!hasRestrictions && !hasOther && !hasEpipen) return null;
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
         <div className="flex items-center justify-between">
           <h2 className="card-title flex items-center gap-2">
