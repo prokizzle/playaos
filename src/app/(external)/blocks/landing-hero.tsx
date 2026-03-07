@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { DEFAULT_CAMP_ASSETS } from "@/config/camp";
-import { blokText, getLandingDefaults, type LandingBlok } from "@/lib/sanity/landing";
+import { blokText, getLandingDefaults, type LandingBlok } from "@/lib/cms/landing";
 
 interface LandingHeroBlokProps {
   blok: LandingBlok;

@@ -26,7 +26,7 @@ import { PaymentReminderEmail } from "@/lib/email/templates/payment-reminder";
 import { ShiftAssignmentNotificationEmail } from "@/lib/email/templates/shift-assignment-notification";
 import { ShiftReminderEmail } from "@/lib/email/templates/shift-reminder";
 import { TravelDateNudgeEmail } from "@/lib/email/templates/travel-date-nudge";
-import type { EmailBaseContent } from "@/lib/sanity/email-content";
+import type { EmailBaseContent } from "@/lib/cms/email-content";
 
 import type { EmailPreviewId } from "./preview-metadata";
 

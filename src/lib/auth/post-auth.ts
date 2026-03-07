@@ -1,27 +1,20 @@
 import { cookies } from "next/headers";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
-
-import { identifyFromDb } from "@/lib/analytics";
 import {
   AUTH_REDIRECT_COOKIE_NAME,
   getRedirectPathForProfile,
   isAllowedExternalRedirectUrl,
 } from "@/lib/contracts/login-redirect";
-import { logError, logInfo, logWarning } from "@/lib/errors/logger";
-import type { Database } from "@/types/database";
+import { logInfo, logWarning } from "@/lib/errors/logger";
 
 /**
- * Shared post-auth redirect resolution.
- *
- * After successful authentication (password sign-in or password reset):
- * 1. Check for external redirect cookie (cross-app auth) — if found, return immediately
- * 2. Look up profile for role-based redirect
- * 3. Fire analytics identify (non-blocking — failures won't break auth)
- * 4. Return the redirect path
+ * Resolve post-auth redirect path.
+ * Checks for external redirect cookie, falls back to role-based redirect.
  */
-export async function resolvePostAuthRedirect(supabase: SupabaseClient<Database>, userId: string): Promise<string> {
-  // 1. Check for external redirect cookie
+export async function resolvePostAuthRedirect(profile: {
+  role: string | null;
+  status: string | null;
+}): Promise<string> {
   const cookieStore = await cookies();
   const redirectCookie = cookieStore.get(AUTH_REDIRECT_COOKIE_NAME)?.value;
 
@@ -41,28 +34,5 @@ export async function resolvePostAuthRedirect(supabase: SupabaseClient<Database>
     }
   }
 
-  // 2. Look up profile for role-based redirect
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("role, status")
-    .eq("id", userId)
-    .single();
-
-  if (profileError) {
-    logError(profileError, { action: "postAuth.profileLookup", extra: { userId } });
-  }
-
-  // 3. Fire analytics identify (must not break auth flow)
-  if (profile) {
-    try {
-      identifyFromDb(userId);
-    } catch (err) {
-      logError(err, { action: "postAuth.identify", extra: { userId } });
-    }
-  }
-
-  // 4. Return redirect path
-  const path = getRedirectPathForProfile(profile ?? { role: null, status: null });
-  logInfo("Post-auth redirect resolved", { action: "postAuth", extra: { userId, path } });
-  return path;
+  return getRedirectPathForProfile(profile);
 }

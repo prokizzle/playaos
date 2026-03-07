@@ -1,7 +1,26 @@
 "use client";
 
 import { TransactionsTable } from "@/components/admin/transactions-table";
-import { type PaymentStats, type PaymentTransaction, useRealtimePayments } from "@/hooks/use-realtime-payments";
+import { usePollPayments } from "@/hooks/use-poll-payments";
+
+export interface PaymentTransaction {
+  id: string;
+  date: string | null;
+  memberName: string;
+  memberEmail: string;
+  description: string | null;
+  duesType: string | null;
+  amount: number;
+  paymentMethod: string;
+  status: string;
+  paidByName?: string | null;
+}
+
+export interface PaymentStats {
+  totalCollected: number;
+  transactionCount: number;
+  uniqueMembers: number;
+}
 
 interface TypeBreakdownItem {
   type: string;
@@ -12,7 +31,6 @@ interface TypeBreakdownItem {
 interface PaymentsDashboardWrapperProps {
   initialTransactions: PaymentTransaction[];
   initialStats: PaymentStats;
-  initialMemberIds: string[];
   typeBreakdown: TypeBreakdownItem[];
   year: number;
 }
@@ -20,16 +38,14 @@ interface PaymentsDashboardWrapperProps {
 export function PaymentsDashboardWrapper({
   initialTransactions,
   initialStats,
-  initialMemberIds,
   typeBreakdown,
-  year,
+  year: _year,
 }: PaymentsDashboardWrapperProps) {
-  const { transactions, stats } = useRealtimePayments({
-    initialTransactions,
-    initialStats,
-    initialMemberIds,
-    year,
-  });
+  // Poll for payment changes in the background
+  usePollPayments();
+
+  const transactions = initialTransactions;
+  const stats = initialStats;
 
   return (
     <>

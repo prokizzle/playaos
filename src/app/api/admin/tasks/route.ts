@@ -1,13 +1,15 @@
 import type { NextRequest } from "next/server";
 
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { ContractError } from "@/lib/contracts";
 import { TASK_STATUSES } from "@/lib/contracts/tasks";
+import { db } from "@/lib/drizzle";
+import { tasks } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { assertTaskStatusTransitionContract, loadTaskStatusGuardContext } from "@/lib/tasks/task-status-contract";
-import type { Database } from "@/types/database";
 
 const taskActionSchema = z.object({
   taskId: z.string().min(1, "taskId is required"),
@@ -26,51 +28,29 @@ const taskActionSchema = z.object({
  *   - offset: pagination offset (default 0)
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
+    const orgId = user.orgId;
     const { searchParams } = new URL(request.url);
     const statusParam = searchParams.get("status");
     const category = searchParams.get("category");
-    const showAll = searchParams.get("all") === "true" && profile.role === "super_admin";
+    const showAll = searchParams.get("all") === "true" && user.role === "super_admin";
     const limit = Math.min(parseInt(searchParams.get("limit") || "50", 10), 100);
     const offset = parseInt(searchParams.get("offset") || "0", 10);
 
-    let query = supabase
-      .from("tasks")
-      .select(
-        `
-        id,
-        title,
-        description,
-        status,
-        team,
-        priority,
-        phase,
-        assignee_id,
-        due_date,
-        estimated_duration_hours,
-        is_safety_critical,
-        min_people_required,
-        created_at,
-        updated_at
-      `,
-        { count: "exact" },
-      )
-      .order("due_date", { ascending: true, nullsFirst: false });
+    const conditions = [eq(tasks.orgId, orgId)];
 
     if (!showAll) {
-      query = query.eq("assignee_id", user.id);
+      conditions.push(eq(tasks.assigneeId, user.id));
     }
 
     if (statusParam) {
@@ -78,23 +58,29 @@ export async function GET(request: NextRequest) {
         .split(",")
         .filter((s) => TASK_STATUSES.includes(s as (typeof TASK_STATUSES)[number]));
       if (statuses.length > 0) {
-        query = query.in("status", statuses as (typeof TASK_STATUSES)[number][]);
+        conditions.push(inArray(tasks.status, statuses as (typeof TASK_STATUSES)[number][]));
       }
     }
 
     if (category) {
-      query = query.eq("team", category as Database["public"]["Enums"]["task_team"]);
+      conditions.push(eq(tasks.team, category as (typeof tasks.team.enumValues)[number]));
     }
 
-    query = query.range(offset, offset + limit - 1);
+    const whereClause = and(...conditions);
 
-    const { data: tasks, error: queryError, count } = await query;
+    const [taskResults, countResult] = await Promise.all([
+      db.query.tasks.findMany({
+        where: whereClause,
+        orderBy: [asc(tasks.dueDate)],
+        limit,
+        offset,
+      }),
+      db.select({ count: sql<number>`count(*)` }).from(tasks).where(whereClause),
+    ]);
 
-    if (queryError) {
-      throw queryError;
-    }
+    const total = Number(countResult[0]?.count ?? 0);
 
-    const transformedTasks = (tasks || []).map((task) => ({
+    const transformedTasks = taskResults.map((task) => ({
       id: task.id,
       title: task.title,
       description: task.description,
@@ -102,18 +88,18 @@ export async function GET(request: NextRequest) {
       team: task.team,
       priority: task.priority,
       phase: task.phase,
-      assigneeId: task.assignee_id,
-      dueDate: task.due_date,
-      estimatedHours: task.estimated_duration_hours,
-      isSafetyCritical: task.is_safety_critical,
-      minPeopleRequired: task.min_people_required,
-      createdAt: task.created_at,
-      updatedAt: task.updated_at,
+      assigneeId: task.assigneeId,
+      dueDate: task.dueDate,
+      estimatedHours: task.estimatedDurationHours,
+      isSafetyCritical: task.isSafetyCritical,
+      minPeopleRequired: task.minPeopleRequired,
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt,
     }));
 
     return apiSuccess({
       tasks: transformedTasks,
-      total: count || 0,
+      total,
       limit,
       offset,
     });
@@ -129,16 +115,14 @@ export async function GET(request: NextRequest) {
  * Body: { taskId: string, action: "update_status", status: string }
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
-
-    if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
       return apiError("Admin access required", 403);
     }
 
@@ -154,7 +138,7 @@ export async function POST(request: NextRequest) {
     if (action === "update_status") {
       let context: Awaited<ReturnType<typeof loadTaskStatusGuardContext>>;
       try {
-        context = await loadTaskStatusGuardContext(supabase, taskId);
+        context = await loadTaskStatusGuardContext(taskId);
       } catch (err) {
         if (err instanceof ContractError && err.message.includes("Task not found")) {
           return apiError("Task not found", 404);
@@ -162,7 +146,7 @@ export async function POST(request: NextRequest) {
         throw err;
       }
 
-      if (context.task.assignee_id !== user.id && profile.role !== "super_admin") {
+      if (context.task.assignee_id !== user.id && user.role !== "super_admin") {
         return apiError("You can only update tasks assigned to you", 403);
       }
 
@@ -176,14 +160,7 @@ export async function POST(request: NextRequest) {
         throw err;
       }
 
-      const { error: updateError } = await supabase
-        .from("tasks")
-        .update({ status, updated_at: new Date().toISOString() })
-        .eq("id", taskId);
-
-      if (updateError) {
-        throw updateError;
-      }
+      await db.update(tasks).set({ status, updatedAt: new Date().toISOString() }).where(eq(tasks.id, taskId));
 
       return apiSuccess({ success: true, action: "update_status" });
     }

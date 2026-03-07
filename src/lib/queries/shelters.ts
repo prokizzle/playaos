@@ -1,23 +1,13 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { and, eq, type SQL } from "drizzle-orm";
 
-import type { Database } from "@/types/database";
-
-type Client = SupabaseClient<Database>;
-
-/** Common field sets for shelter queries */
-export const SHELTER_FIELDS = {
-  summary: "id, name, shelter_type, max_occupants, year",
-  withOwner:
-    "id, name, shelter_type, max_occupants, rv_length_ft, rv_amperage, year, owner:profiles!owner_user_id(id, name, email)",
-  full: "*",
-} as const;
-
-export const SHELTER_ASSIGNMENT_FIELDS = {
-  summary: "id, shelter_id, user_id, assigned_at",
-  withShelter: "id, shelter_id, user_id, assigned_at, shelter:shelters!shelter_id(id, name, shelter_type)",
-  withMember: "id, shelter_id, user_id, assigned_at, profile:profiles!user_id(id, name, email)",
-  full: "*",
-} as const;
+import { db } from "@/lib/drizzle";
+import {
+  rvAmperageTotals,
+  shelterAssignments,
+  shelterOccupancy,
+  shelters,
+  shelterTypeDistribution,
+} from "@/lib/drizzle/schema/schema";
 
 type ShelterType = "rv" | "shiftpod" | "tent" | "hexayurt" | "other";
 
@@ -25,124 +15,132 @@ type ShelterFilters = {
   ownerId?: string;
   shelterType?: ShelterType;
   year?: number;
-  hasVacancy?: boolean;
 };
 
 type ShelterAssignmentFilters = {
   shelterId?: string;
   userId?: string;
-  year?: number;
 };
 
 /**
  * Get a shelter by ID.
  */
-export function getShelterById(supabase: Client, id: string, fields: string = SHELTER_FIELDS.withOwner) {
-  return supabase.from("shelters").select(fields).eq("id", id).single();
+export async function getShelterById(id: string, orgId: string) {
+  return db.query.shelters.findFirst({
+    where: and(eq(shelters.id, id), eq(shelters.orgId, orgId)),
+    with: {
+      profile: {
+        columns: { id: true, name: true, email: true },
+      },
+    },
+  });
 }
 
 /**
  * Get a shelter by owner user ID.
  */
-export function getShelterByOwnerId(
-  supabase: Client,
-  ownerId: string,
-  year?: number,
-  fields: string = SHELTER_FIELDS.summary,
-) {
-  let query = supabase.from("shelters").select(fields).eq("owner_user_id", ownerId);
+export async function getShelterByOwnerId(ownerId: string, orgId: string, year?: number) {
+  const conditions: SQL[] = [eq(shelters.ownerUserId, ownerId), eq(shelters.orgId, orgId)];
+
   if (year) {
-    query = query.eq("year", year);
+    conditions.push(eq(shelters.year, year));
   }
-  return query.single();
+
+  return db.query.shelters.findFirst({
+    where: and(...conditions),
+  });
 }
 
 /**
  * List shelters with optional filters.
  */
-export function listShelters(
-  supabase: Client,
-  filters: ShelterFilters = {},
-  fields: string = SHELTER_FIELDS.withOwner,
-) {
-  let query = supabase.from("shelters").select(fields);
+export async function listShelters(orgId: string, filters: ShelterFilters = {}) {
+  const conditions: SQL[] = [eq(shelters.orgId, orgId)];
 
   if (filters.ownerId) {
-    query = query.eq("owner_user_id", filters.ownerId);
+    conditions.push(eq(shelters.ownerUserId, filters.ownerId));
   }
   if (filters.shelterType) {
-    query = query.eq("shelter_type", filters.shelterType);
+    conditions.push(eq(shelters.shelterType, filters.shelterType));
   }
   if (filters.year) {
-    query = query.eq("year", filters.year);
+    conditions.push(eq(shelters.year, filters.year));
   }
 
-  return query;
+  return db.query.shelters.findMany({
+    where: and(...conditions),
+    with: {
+      profile: {
+        columns: { id: true, name: true, email: true },
+      },
+    },
+  });
 }
 
 /**
  * Get shelter assignment for a user.
  */
-export function getShelterAssignment(
-  supabase: Client,
-  userId: string,
-  year?: number,
-  fields: string = SHELTER_ASSIGNMENT_FIELDS.withShelter,
-) {
-  let query = supabase.from("shelter_assignments").select(fields).eq("user_id", userId);
-
-  if (year) {
-    // Need to join through shelter to filter by year
-    query = query.eq("shelter.year", year);
-  }
-
-  return query.single();
+export async function getShelterAssignment(userId: string, orgId: string) {
+  return db.query.shelterAssignments.findFirst({
+    where: and(eq(shelterAssignments.userId, userId), eq(shelterAssignments.orgId, orgId)),
+    with: {
+      shelter: {
+        columns: { id: true, name: true, shelterType: true },
+      },
+    },
+  });
 }
 
 /**
  * List shelter assignments with optional filters.
  */
-export function listShelterAssignments(
-  supabase: Client,
-  filters: ShelterAssignmentFilters = {},
-  fields: string = SHELTER_ASSIGNMENT_FIELDS.withMember,
-) {
-  let query = supabase.from("shelter_assignments").select(fields);
+export async function listShelterAssignments(orgId: string, filters: ShelterAssignmentFilters = {}) {
+  const conditions: SQL[] = [eq(shelterAssignments.orgId, orgId)];
 
   if (filters.shelterId) {
-    query = query.eq("shelter_id", filters.shelterId);
+    conditions.push(eq(shelterAssignments.shelterId, filters.shelterId));
   }
   if (filters.userId) {
-    query = query.eq("user_id", filters.userId);
+    conditions.push(eq(shelterAssignments.userId, filters.userId));
   }
 
-  return query;
+  return db.query.shelterAssignments.findMany({
+    where: and(...conditions),
+    with: {
+      profile: {
+        columns: { id: true, name: true, email: true },
+      },
+    },
+  });
 }
 
 /**
  * Get shelter occupancy view data.
  * This view shows shelters with their occupants.
  */
-export function getShelterOccupancy(supabase: Client, shelterId?: string) {
-  let query = supabase.from("shelter_occupancy").select("*");
+export async function getShelterOccupancy(orgId: string, shelterId?: string) {
+  const conditions: SQL[] = [eq(shelterOccupancy.orgId, orgId)];
 
   if (shelterId) {
-    query = query.eq("shelter_id", shelterId);
+    conditions.push(eq(shelterOccupancy.shelterId, shelterId));
   }
 
-  return query;
+  return db
+    .select()
+    .from(shelterOccupancy)
+    .where(and(...conditions));
 }
 
 /**
  * Get RV amperage totals view data.
  */
-export function getRvAmperageTotals(supabase: Client) {
-  return supabase.from("rv_amperage_totals").select("*");
+export async function getRvAmperageTotals(orgId: string) {
+  return db.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId));
 }
 
 /**
  * Get shelter type distribution view data.
  */
-export function getShelterTypeDistribution(supabase: Client) {
-  return supabase.from("shelter_type_distribution").select("*");
+export async function getShelterTypeDistribution(orgId: string) {
+  return db.select().from(shelterTypeDistribution).where(eq(shelterTypeDistribution.orgId, orgId));
 }

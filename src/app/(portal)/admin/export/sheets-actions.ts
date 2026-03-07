@@ -1,160 +1,149 @@
 "use server";
 
+import { and, asc, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import {
+  inventoryShoppingList,
+  memberCampYears,
+  memberDuesStatus,
+  profiles,
+  shelterAssignments,
+  shiftSignups,
+} from "@/lib/drizzle/schema/schema";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import type { Result } from "@/lib/errors/result";
 import { sheetdb } from "@/lib/sheetdb/client";
-import { createClient } from "@/lib/supabase/server";
 
 /**
  * Sync active camper info to the shared Google Sheet via SheetDB.
- * Clears existing rows and writes current Supabase data (idempotent).
+ * Clears existing rows and writes current data (idempotent).
  */
 export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: number }>> {
   return withErrorHandling(
     async () => {
       await requireAuth();
+      const { orgId } = await requireOrgContext();
 
       const apiId = process.env.SHEETDB_CAMPER_INFO_API_ID;
       if (!apiId) {
         throw new Error("SHEETDB_CAMPER_INFO_API_ID environment variable is not set");
       }
 
-      const supabase = await createClient();
       const year = new Date().getFullYear();
 
-      // Fetch all data in parallel — each query is simple and independent
-      const [campYearsResult, profilesResult, sheltersResult, shiftsResult, duesResult] = await Promise.all([
-        // Year-scoped fields from member_camp_years (row exists = attending)
-        supabase
-          .from("member_camp_years")
-          .select("user_id, ticket_status, arrival_date, departure_date, wants_bike_rental")
-          .eq("year", year),
+      // Fetch all data in parallel
+      const [campYears, allProfiles, allAssignments, allShiftSignups, allDues] = await Promise.all([
+        db.query.memberCampYears.findMany({
+          columns: { userId: true, ticketStatus: true, arrivalDate: true, departureDate: true, wantsBikeRental: true },
+          where: and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
+        }),
 
-        supabase
-          .from("profiles")
-          .select(`
-          id,
-          name,
-          email,
-          phone,
-          emergency_contact_name,
-          emergency_contact_phone,
-          shelter_assignments(
-            shelter_id,
-            is_owner,
-            shelter:shelters!shelter_assignments_shelter_id_fkey(
-              name,
-              shelter_type,
-              rv_length_ft
-            )
-          )
-        `)
-          .order("name"),
+        db.query.profiles.findMany({
+          columns: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            emergencyContactName: true,
+            emergencyContactPhone: true,
+          },
+          where: eq(profiles.orgId, orgId),
+          orderBy: [asc(profiles.name)],
+        }),
 
-        // Get all shelters with their assignments for "shared with" lookup
-        supabase
-          .from("shelter_assignments")
-          .select(`
-          user_id,
-          shelter_id,
-          is_owner,
-          shelter:shelters!shelter_assignments_shelter_id_fkey(name),
-          profile:profiles!shelter_assignments_user_id_fkey(name)
-        `)
-          .eq("status", "confirmed"),
+        db.query.shelterAssignments.findMany({
+          columns: { userId: true, shelterId: true, isOwner: true },
+          where: and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.status, "confirmed")),
+          with: {
+            shelter: { columns: { id: true, name: true, shelterType: true, rvLengthFt: true } },
+            profile: { columns: { name: true } },
+          },
+        }),
 
-        // Get shift signups with shift type names
-        supabase
-          .from("shift_signups")
-          .select(`
-          user_id,
-          shift:shifts!shift_signups_shift_id_fkey(
-            shift_date,
-            shift_type:shift_types!shifts_shift_type_id_fkey(name)
-          )
-        `)
-          .eq("status", "confirmed"),
+        db.query.shiftSignups.findMany({
+          columns: { userId: true },
+          where: and(eq(shiftSignups.orgId, orgId), eq(shiftSignups.status, "confirmed")),
+          with: {
+            shift: {
+              columns: { shiftDate: true },
+              with: { shiftType: { columns: { name: true } } },
+            },
+          },
+        }),
 
-        // Get dues status
-        supabase
-          .from("member_dues_status")
-          .select("user_id, has_paid_base_dues, total_paid")
-          .eq("year", year),
+        db
+          .select({
+            userId: memberDuesStatus.userId,
+            hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues,
+            totalPaid: memberDuesStatus.totalPaid,
+          })
+          .from(memberDuesStatus)
+          .where(eq(memberDuesStatus.orgId, orgId)),
       ]);
 
-      const campYears = campYearsResult.data ?? [];
-      const allProfiles = profilesResult.data ?? [];
-      const allAssignments = sheltersResult.data ?? [];
-      const allShifts = shiftsResult.data ?? [];
-      const allDues = duesResult.data ?? [];
-
       // Build camp year lookup and filter profiles to attending members only
-      const campYearMap = new Map(campYears.map((cy) => [cy.user_id, cy]));
-      const profiles = allProfiles.filter((p) => campYearMap.has(p.id));
+      const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
+      const attendingProfiles = allProfiles.filter((p) => campYearMap.has(p.id));
 
-      // Build lookup maps for O(1) access
-      const duesMap = new Map(allDues.map((d) => [d.user_id, d]));
+      // Build lookup maps
+      const duesMap = new Map(allDues.map((d) => [d.userId, d]));
 
       // Group shift signups by user, then by shift type name
       const shiftsByUser = new Map<string, Map<string, string[]>>();
-      for (const signup of allShifts) {
-        const shift = signup.shift as { shift_date: string; shift_type: { name: string } } | null;
-        if (!shift?.shift_type?.name) continue;
+      for (const signup of allShiftSignups) {
+        const shift = signup.shift as { shiftDate: string; shiftType: { name: string } } | null;
+        if (!shift?.shiftType?.name) continue;
 
-        let userShifts = shiftsByUser.get(signup.user_id);
+        let userShifts = shiftsByUser.get(signup.userId);
         if (!userShifts) {
           userShifts = new Map();
-          shiftsByUser.set(signup.user_id, userShifts);
+          shiftsByUser.set(signup.userId, userShifts);
         }
-        const typeName = shift.shift_type.name;
+        const typeName = shift.shiftType.name;
         let dates = userShifts.get(typeName);
         if (!dates) {
           dates = [];
           userShifts.set(typeName, dates);
         }
-        dates.push(shift.shift_date);
+        dates.push(shift.shiftDate);
       }
 
       // Group shelter assignments by shelter_id for "shared with" lookup
-      const assignmentsByShelter = new Map<string, { user_id: string; name: string | null }[]>();
+      const assignmentsByShelter = new Map<string, { userId: string; name: string | null }[]>();
       for (const a of allAssignments) {
         const profile = a.profile as { name: string | null } | null;
-        let group = assignmentsByShelter.get(a.shelter_id);
+        let group = assignmentsByShelter.get(a.shelterId);
         if (!group) {
           group = [];
-          assignmentsByShelter.set(a.shelter_id, group);
+          assignmentsByShelter.set(a.shelterId, group);
         }
-        group.push({
-          user_id: a.user_id,
-          name: profile?.name ?? null,
-        });
+        group.push({ userId: a.userId, name: profile?.name ?? null });
       }
 
+      // Build shelter assignment map by userId (first assignment)
+      const assignmentByUser = new Map(allAssignments.map((a) => [a.userId, a]));
+
       // Map each profile to a sheet row
-      const rows = profiles.map((p) => {
+      const rows = attendingProfiles.map((p) => {
         const dues = duesMap.get(p.id);
         const userShifts = shiftsByUser.get(p.id);
         const campYear = campYearMap.get(p.id);
 
-        // Get shelter info from the profile's assignment
-        const assignment = p.shelter_assignments?.[0] as
-          | {
-              shelter_id: string;
-              is_owner: boolean | null;
-              shelter: { name: string | null; shelter_type: string | null; rv_length_ft: number | null } | null;
-            }
+        const assignment = assignmentByUser.get(p.id);
+        const shelter = assignment?.shelter as
+          | { name: string | null; shelterType: string | null; rvLengthFt: number | null }
+          | null
           | undefined;
-        const shelter = assignment?.shelter;
 
-        // Find co-occupants (other people assigned to the same shelter)
         let sharedWith = "";
-        if (assignment?.shelter_id) {
-          const coOccupants = assignmentsByShelter.get(assignment.shelter_id)?.filter((a) => a.user_id !== p.id) ?? [];
+        if (assignment?.shelterId) {
+          const coOccupants = assignmentsByShelter.get(assignment.shelterId)?.filter((a) => a.userId !== p.id) ?? [];
           sharedWith = coOccupants.map((a) => a.name ?? "Unknown").join(", ");
         }
 
-        // Format shift info by type
         const formatShifts = (typeName: string) => {
           const dates = userShifts?.get(typeName);
           return dates?.sort().join(", ") ?? "";
@@ -164,15 +153,15 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
           Name: p.name ?? "",
           Email: p.email,
           "Phone Number": p.phone ?? "",
-          "Emergency Contact": [p.emergency_contact_name, p.emergency_contact_phone].filter(Boolean).join(" — "),
-          "BM Tickets Secured": campYear?.ticket_status ?? "",
+          "Emergency Contact": [p.emergencyContactName, p.emergencyContactPhone].filter(Boolean).join(" — "),
+          "BM Tickets Secured": campYear?.ticketStatus ?? "",
           "SAPs Passes": "",
-          "Arrival Date": campYear?.arrival_date ?? "",
-          "Departure Date": campYear?.departure_date ?? "",
-          "Shelter Lead": assignment?.is_owner ? "Yes" : "",
+          "Arrival Date": campYear?.arrivalDate ?? "",
+          "Departure Date": campYear?.departureDate ?? "",
+          "Shelter Lead": assignment?.isOwner ? "Yes" : "",
           "Shelter Map Assignment": "",
-          "Shelter Type": shelter?.shelter_type ?? "",
-          "Shelter Size": shelter?.rv_length_ft ? `${shelter.rv_length_ft} ft` : "",
+          "Shelter Type": shelter?.shelterType ?? "",
+          "Shelter Size": shelter?.rvLengthFt ? `${shelter.rvLengthFt} ft` : "",
           "Shared with": sharedWith,
           "Service Shift": formatShifts("Service"),
           "Cook Shift": formatShifts("Cook"),
@@ -180,8 +169,8 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
           "Clean/Serve Shift": formatShifts("Clean"),
           WAFFOLYMPICS: "",
           "Camp Shift": "",
-          "Bicycle Rental": campYear?.wants_bike_rental ? "Yes" : "",
-          "$ Paid?": dues?.has_paid_base_dues ? "Yes" : "No",
+          "Bicycle Rental": campYear?.wantsBikeRental ? "Yes" : "",
+          "$ Paid?": dues?.hasPaidBaseDues ? "Yes" : "No",
         };
       });
 
@@ -201,33 +190,39 @@ export async function syncPurchaseListToSheets(): Promise<Result<{ rowCount: num
   return withErrorHandling(
     async () => {
       await requireAuth();
+      const { orgId } = await requireOrgContext();
 
       const apiId = process.env.SHEETDB_PURCHASE_LIST_API_ID;
       if (!apiId) {
         throw new Error("SHEETDB_PURCHASE_LIST_API_ID environment variable is not set");
       }
 
-      const supabase = await createClient();
+      const items = await db
+        .select({
+          name: inventoryShoppingList.name,
+          category: inventoryShoppingList.category,
+          quantityOnHand: inventoryShoppingList.quantityOnHand,
+          quantityNeeded: inventoryShoppingList.quantityNeeded,
+          quantityToBuy: inventoryShoppingList.quantityToBuy,
+          unitCost: inventoryShoppingList.unitCost,
+          estimatedCost: inventoryShoppingList.estimatedCost,
+          purchaseUrl: inventoryShoppingList.purchaseUrl,
+          notes: inventoryShoppingList.notes,
+          location: inventoryShoppingList.location,
+        })
+        .from(inventoryShoppingList)
+        .where(eq(inventoryShoppingList.orgId, orgId))
+        .orderBy(asc(inventoryShoppingList.category), asc(inventoryShoppingList.name));
 
-      const { data: items, error } = await supabase
-        .from("inventory_shopping_list")
-        .select(
-          "name, category, quantity_on_hand, quantity_needed, quantity_to_buy, unit_cost, estimated_cost, purchase_url, notes, location",
-        )
-        .order("category")
-        .order("name");
-
-      if (error) throw error;
-
-      const rows = (items ?? []).map((item) => ({
+      const rows = items.map((item) => ({
         Item: item.name ?? "",
         Category: item.category ?? "",
-        "Qty On Hand": item.quantity_on_hand ?? 0,
-        "Qty Needed": item.quantity_needed ?? 0,
-        "Qty to Buy": item.quantity_to_buy ?? 0,
-        "Unit Cost": item.unit_cost ? `$${Number(item.unit_cost).toFixed(2)}` : "",
-        "Est. Total": item.estimated_cost ? `$${Number(item.estimated_cost).toFixed(2)}` : "",
-        "Purchase URL": item.purchase_url ?? "",
+        "Qty On Hand": item.quantityOnHand ?? 0,
+        "Qty Needed": item.quantityNeeded ?? 0,
+        "Qty to Buy": item.quantityToBuy ?? 0,
+        "Unit Cost": item.unitCost ? `$${Number(item.unitCost).toFixed(2)}` : "",
+        "Est. Total": item.estimatedCost ? `$${Number(item.estimatedCost).toFixed(2)}` : "",
+        "Purchase URL": item.purchaseUrl ?? "",
         Location: item.location ?? "",
         Notes: item.notes ?? "",
       }));

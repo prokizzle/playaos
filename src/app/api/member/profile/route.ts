@@ -1,10 +1,13 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { getYearsAttended, upsertCampYear } from "@/lib/queries/camp-years";
+import { getCampYear, getYearsAttended, upsertCampYear } from "@/lib/queries/camp-years";
 
 const updateProfileSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").optional(),
@@ -49,21 +52,24 @@ const updateProfileSchema = z.object({
  * Returns the full profile for the authenticated member.
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
     const currentYear = new Date().getFullYear();
-    const [{ data: profile, error: profileError }, { data: campYear }, yearsAttended] = await Promise.all([
-      supabase.from("profiles").select("*").eq("id", user.id).single(),
-      supabase.from("member_camp_years").select("*").eq("user_id", user.id).eq("year", currentYear).maybeSingle(),
-      getYearsAttended(supabase, user.id),
+    const orgId = user.orgId;
+    const [profile, campYear, yearsAttended] = await Promise.all([
+      db.query.profiles.findFirst({
+        where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+      }),
+      getCampYear(user.id, currentYear, orgId),
+      getYearsAttended(user.id, orgId),
     ]);
 
-    if (profileError || !profile) {
+    if (!profile) {
       return apiError("Profile not found", 404);
     }
 
@@ -77,53 +83,53 @@ export async function GET(request: NextRequest) {
       bio: profile.bio,
       role: profile.role,
       status: profile.status,
-      profilePhotoUrl: profile.profile_photo_path,
-      referralCode: profile.referral_code,
-      isAttendingThisYear: campYear !== null,
-      createdAt: profile.created_at,
+      profilePhotoUrl: profile.profilePhotoPath,
+      referralCode: profile.referralCode,
+      isAttendingThisYear: campYear !== null && campYear !== undefined,
+      createdAt: profile.createdAt,
       // Emergency contact (legacy + new structured fields)
-      emergencyContact: profile.emergency_contact,
-      emergencyContactName: profile.emergency_contact_name,
-      emergencyContactRelationship: profile.emergency_contact_relationship,
-      emergencyContactPhone: profile.emergency_contact_phone,
+      emergencyContact: profile.emergencyContact,
+      emergencyContactName: profile.emergencyContactName,
+      emergencyContactRelationship: profile.emergencyContactRelationship,
+      emergencyContactPhone: profile.emergencyContactPhone,
       // Attendance dates
-      arrivalDate: campYear?.arrival_date ?? null,
-      departureDate: campYear?.departure_date ?? null,
-      isBuildWeek: campYear?.is_build_week ?? null,
-      buildArrivalDate: campYear?.build_arrival_date ?? null,
-      isStrike: campYear?.is_strike ?? null,
+      arrivalDate: campYear?.arrivalDate ?? null,
+      departureDate: campYear?.departureDate ?? null,
+      isBuildWeek: campYear?.isBuildWeek ?? null,
+      buildArrivalDate: campYear?.buildArrivalDate ?? null,
+      isStrike: campYear?.isStrike ?? null,
       // Transport
-      transportMode: campYear?.transport_mode ?? null,
-      burnerBusArrivalDate: campYear?.burner_bus_arrival_date ?? null,
-      burnerBusArrivalTime: campYear?.burner_bus_arrival_time ?? null,
+      transportMode: campYear?.transportMode ?? null,
+      burnerBusArrivalDate: campYear?.burnerBusArrivalDate ?? null,
+      burnerBusArrivalTime: campYear?.burnerBusArrivalTime ?? null,
       // Container shipping
-      containerService: campYear?.container_service ?? null,
-      containerItemCount: campYear?.container_item_count ?? null,
-      containerShippingNotes: campYear?.container_shipping_notes ?? null,
+      containerService: campYear?.containerService ?? null,
+      containerItemCount: campYear?.containerItemCount ?? null,
+      containerShippingNotes: campYear?.containerShippingNotes ?? null,
       // Bike rental
-      wantsBikeRental: campYear?.wants_bike_rental ?? null,
-      bikeTypePreference: campYear?.bike_type_preference ?? null,
+      wantsBikeRental: campYear?.wantsBikeRental ?? null,
+      bikeTypePreference: campYear?.bikeTypePreference ?? null,
       // Food & gear
-      dietaryRestrictions: profile.dietary_restrictions,
-      otherAllergies: (profile as Record<string, unknown>).other_allergies as string | null,
-      hasEpipen: profile.has_epipen,
-      tshirtSize: profile.tshirt_size,
-      cookOrCleanPreference: campYear?.cook_or_clean_preference ?? null,
+      dietaryRestrictions: profile.dietaryRestrictions,
+      otherAllergies: profile.otherAllergies,
+      hasEpipen: profile.hasEpipen,
+      tshirtSize: profile.tshirtSize,
+      cookOrCleanPreference: campYear?.cookOrCleanPreference ?? null,
       // Experience
-      yearJoined: profile.year_joined,
+      yearJoined: profile.yearJoined,
       yearsAttended,
-      is747Alumni: profile.is_747_alumni,
+      is747Alumni: profile.is747Alumni,
       // Admin fields
-      adminTitle: profile.admin_title,
-      adminRoles: profile.admin_roles,
-      shiftCapabilities: profile.shift_capabilities,
+      adminTitle: profile.adminTitle,
+      adminRoles: profile.adminRoles,
+      shiftCapabilities: profile.shiftCapabilities,
       // Tickets
-      ticketStatus: campYear?.ticket_status ?? null,
-      ticketConfirmationNumber: campYear?.ticket_confirmation_number ?? null,
-      ticketNotes: campYear?.ticket_notes ?? null,
-      hasWillCallTicket: campYear?.has_will_call_ticket ?? null,
+      ticketStatus: campYear?.ticketStatus ?? null,
+      ticketConfirmationNumber: campYear?.ticketConfirmationNumber ?? null,
+      ticketNotes: campYear?.ticketNotes ?? null,
+      hasWillCallTicket: campYear?.hasWillCallTicket ?? null,
       // Push notifications
-      onesignalSubscriptionId: profile.onesignal_subscription_id,
+      onesignalSubscriptionId: profile.onesignalSubscriptionId,
     });
   } catch (error) {
     logError(error, { action: "member/profile" });
@@ -136,9 +142,9 @@ export async function GET(request: NextRequest) {
  * Updates the profile for the authenticated member.
  */
 export async function PATCH(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -151,60 +157,63 @@ export async function PATCH(request: NextRequest) {
     }
 
     const data = validated.data;
+    const orgId = user.orgId;
 
     const profileData: Record<string, unknown> = {};
     const campYearData: Record<string, unknown> = {};
 
-    // Profile fields
-    if (data.name !== undefined) profileData.name = data.name;
+    // Profile fields (using camelCase Drizzle column names)
     if (data.phone !== undefined) profileData.phone = data.phone;
     if (data.birthday !== undefined) profileData.birthday = data.birthday;
     if (data.bio !== undefined) profileData.bio = data.bio;
     // Emergency contact (legacy + new)
-    if (data.emergencyContact !== undefined) profileData.emergency_contact = data.emergencyContact;
-    if (data.emergencyContactName !== undefined) profileData.emergency_contact_name = data.emergencyContactName;
+    if (data.emergencyContact !== undefined) profileData.emergencyContact = data.emergencyContact;
+    if (data.emergencyContactName !== undefined) profileData.emergencyContactName = data.emergencyContactName;
     if (data.emergencyContactRelationship !== undefined)
-      profileData.emergency_contact_relationship = data.emergencyContactRelationship;
-    if (data.emergencyContactPhone !== undefined) profileData.emergency_contact_phone = data.emergencyContactPhone;
+      profileData.emergencyContactRelationship = data.emergencyContactRelationship;
+    if (data.emergencyContactPhone !== undefined) profileData.emergencyContactPhone = data.emergencyContactPhone;
     // Food & gear (profile-level)
-    if (data.dietaryRestrictions !== undefined) profileData.dietary_restrictions = data.dietaryRestrictions;
-    if (data.otherAllergies !== undefined) profileData.other_allergies = data.otherAllergies;
-    if (data.hasEpipen !== undefined) profileData.has_epipen = data.hasEpipen;
-    if (data.tshirtSize !== undefined) profileData.tshirt_size = data.tshirtSize;
+    if (data.dietaryRestrictions !== undefined) profileData.dietaryRestrictions = data.dietaryRestrictions;
+    if (data.otherAllergies !== undefined) profileData.otherAllergies = data.otherAllergies;
+    if (data.hasEpipen !== undefined) profileData.hasEpipen = data.hasEpipen;
+    if (data.tshirtSize !== undefined) profileData.tshirtSize = data.tshirtSize;
     // Push notifications
-    if (data.onesignalSubscriptionId !== undefined)
-      profileData.onesignal_subscription_id = data.onesignalSubscriptionId;
+    if (data.onesignalSubscriptionId !== undefined) profileData.onesignalSubscriptionId = data.onesignalSubscriptionId;
 
-    // Camp year fields
-    if (data.arrivalDate !== undefined) campYearData.arrival_date = data.arrivalDate;
-    if (data.departureDate !== undefined) campYearData.departure_date = data.departureDate;
-    if (data.isBuildWeek !== undefined) campYearData.is_build_week = data.isBuildWeek;
-    if (data.buildArrivalDate !== undefined) campYearData.build_arrival_date = data.buildArrivalDate;
-    if (data.isStrike !== undefined) campYearData.is_strike = data.isStrike;
-    if (data.transportMode !== undefined) campYearData.transport_mode = data.transportMode;
-    if (data.burnerBusArrivalDate !== undefined) campYearData.burner_bus_arrival_date = data.burnerBusArrivalDate;
-    if (data.burnerBusArrivalTime !== undefined) campYearData.burner_bus_arrival_time = data.burnerBusArrivalTime;
-    if (data.containerService !== undefined) campYearData.container_service = data.containerService;
-    if (data.containerItemCount !== undefined) campYearData.container_item_count = data.containerItemCount;
-    if (data.containerShippingNotes !== undefined) campYearData.container_shipping_notes = data.containerShippingNotes;
-    if (data.wantsBikeRental !== undefined) campYearData.wants_bike_rental = data.wantsBikeRental;
-    if (data.bikeTypePreference !== undefined) campYearData.bike_type_preference = data.bikeTypePreference;
-    if (data.cookOrCleanPreference !== undefined) campYearData.cook_or_clean_preference = data.cookOrCleanPreference;
+    // Camp year fields (using camelCase Drizzle column names)
+    if (data.arrivalDate !== undefined) campYearData.arrivalDate = data.arrivalDate;
+    if (data.departureDate !== undefined) campYearData.departureDate = data.departureDate;
+    if (data.isBuildWeek !== undefined) campYearData.isBuildWeek = data.isBuildWeek;
+    if (data.buildArrivalDate !== undefined) campYearData.buildArrivalDate = data.buildArrivalDate;
+    if (data.isStrike !== undefined) campYearData.isStrike = data.isStrike;
+    if (data.transportMode !== undefined) campYearData.transportMode = data.transportMode;
+    if (data.burnerBusArrivalDate !== undefined) campYearData.burnerBusArrivalDate = data.burnerBusArrivalDate;
+    if (data.burnerBusArrivalTime !== undefined) campYearData.burnerBusArrivalTime = data.burnerBusArrivalTime;
+    if (data.containerService !== undefined) campYearData.containerService = data.containerService;
+    if (data.containerItemCount !== undefined) campYearData.containerItemCount = data.containerItemCount;
+    if (data.containerShippingNotes !== undefined) campYearData.containerShippingNotes = data.containerShippingNotes;
+    if (data.wantsBikeRental !== undefined) campYearData.wantsBikeRental = data.wantsBikeRental;
+    if (data.bikeTypePreference !== undefined) campYearData.bikeTypePreference = data.bikeTypePreference;
+    if (data.cookOrCleanPreference !== undefined) campYearData.cookOrCleanPreference = data.cookOrCleanPreference;
 
-    const results = await Promise.all([
-      Object.keys(profileData).length > 0
-        ? supabase.from("profiles").update(profileData).eq("id", user.id)
-        : Promise.resolve({ error: null }),
-      Object.keys(campYearData).length > 0
-        ? upsertCampYear(supabase, user.id, new Date().getFullYear(), campYearData)
-        : Promise.resolve({ error: null }),
-    ]);
-
-    const updateError = results[0].error || results[1].error;
-
-    if (updateError) {
-      return apiError(updateError.message, 500);
+    // Handle name → firstName/lastName split (name is a generated column)
+    if (data.name !== undefined) {
+      const nameParts = (data.name ?? "").trim().split(/\s+/);
+      profileData.firstName = nameParts[0] ?? "";
+      profileData.lastName = nameParts.slice(1).join(" ");
     }
+
+    await Promise.all([
+      Object.keys(profileData).length > 0
+        ? db
+            .update(profiles)
+            .set(profileData)
+            .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)))
+        : Promise.resolve(),
+      Object.keys(campYearData).length > 0
+        ? upsertCampYear(user.id, new Date().getFullYear(), orgId, campYearData)
+        : Promise.resolve(),
+    ]);
 
     return apiSuccess({ success: true });
   } catch (error) {

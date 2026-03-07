@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockServiceFrom = vi.fn();
-
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -24,10 +22,6 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom }),
-}));
-
 vi.mock("@/lib/notifications/logistics", () => ({
   notifyAdminsOfMemberChange: vi.fn(),
 }));
@@ -39,6 +33,26 @@ vi.mock("@/lib/services/fee-calculator", () => ({
     discountCodeId: null,
   }),
   updateMemberFees: vi.fn().mockResolvedValue(undefined),
+}));
+
+const mockFindFirstShelter = vi.fn();
+const mockFindFirstProfile = vi.fn();
+const mockSelectChain = vi.fn();
+const mockInsertChain = vi.fn();
+const mockUpdateChain = vi.fn();
+const mockDeleteChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      shelters: { findFirst: (...args: unknown[]) => mockFindFirstShelter(...args) },
+      profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
+    },
+    select: (...args: unknown[]) => mockSelectChain(...args),
+    insert: (...args: unknown[]) => mockInsertChain(...args),
+    update: (...args: unknown[]) => mockUpdateChain(...args),
+    delete: (...args: unknown[]) => mockDeleteChain(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -59,11 +73,31 @@ function makeRequest(method: string, body?: Record<string, unknown>): NextReques
 function mockAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: {} as any,
+    user: {
+      id: "user-1",
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    } as any,
     error: null,
   });
+}
+
+/**
+ * Builds a thenable fluent Drizzle select chain resolving to `data`.
+ */
+function buildSelectChain(data: unknown) {
+  const handler: ProxyHandler<object> = {
+    get(_target, prop) {
+      if (prop === "then") {
+        return (resolve: (v: unknown) => void) => resolve(data);
+      }
+      return () => new Proxy({}, handler);
+    },
+  };
+  return new Proxy({}, handler);
 }
 
 // =============================================================================
@@ -84,63 +118,48 @@ describe("GET /api/member/shelter", () => {
 
   it("returns shelters and user assignments", async () => {
     mockAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        // shelter_assignments query
-        return {
-          select: () => ({
-            eq: () => ({
-              data: [
-                {
-                  id: "assign-1",
-                  shelter_id: "shelter-1",
-                  is_owner: true,
-                  status: "confirmed",
-                  shelters: {
-                    id: "shelter-1",
-                    name: "My RV",
-                    shelter_type: "rv",
-                    max_occupants: 2,
-                    owner_user_id: "user-1",
-                    rv_length_ft: 30,
-                    rv_amperage: 50,
-                    shelter_length_ft: null,
-                    shelter_width_ft: null,
-                    shelter_height_ft: null,
-                    needs_power: true,
-                    needs_pumping: true,
-                    shelter_description: null,
-                    year: new Date().getFullYear(),
-                  },
-                },
-              ],
-              error: null,
-            }),
-          }),
-        };
+
+    let selectCallCount = 0;
+    mockSelectChain.mockImplementation(() => {
+      selectCallCount++;
+      if (selectCallCount === 1) {
+        // Assignment rows join
+        return buildSelectChain([
+          {
+            assignmentId: "assign-1",
+            shelterId: "shelter-1",
+            isOwner: true,
+            status: "confirmed",
+            shelterYear: new Date().getFullYear(),
+            shelterId2: "shelter-1",
+            shelterName: "My RV",
+            shelterType: "rv",
+            maxOccupants: 2,
+            rvLengthFt: 30,
+            rvAmperage: 50,
+            shelterLengthFt: null,
+            shelterWidthFt: null,
+            shelterHeightFt: null,
+            needsPower: true,
+            needsPumping: true,
+            shelterDescription: null,
+          },
+        ]);
       }
-      // shelters query
-      return {
-        select: () => ({
-          eq: () => ({
-            order: () => ({
-              data: [
-                {
-                  id: "shelter-1",
-                  name: "My RV",
-                  shelter_type: "rv",
-                  max_occupants: 2,
-                  owner_user_id: "user-1",
-                  shelter_assignments: [{ count: 1 }],
-                },
-              ],
-              error: null,
-            }),
-          }),
-        }),
-      };
+      if (selectCallCount === 2) {
+        // All shelters
+        return buildSelectChain([
+          {
+            id: "shelter-1",
+            name: "My RV",
+            shelterType: "rv",
+            maxOccupants: 2,
+            ownerUserId: "user-1",
+          },
+        ]);
+      }
+      // Occupant counts
+      return buildSelectChain([{ shelterId: "shelter-1", cnt: 1 }]);
     });
 
     const res = await GET(makeRequest("GET"));
@@ -176,15 +195,9 @@ describe("POST /api/member/shelter", () => {
 
   it("returns 409 if user already has a shelter this year", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            single: () => ({ data: { id: "existing" }, error: null }),
-          }),
-        }),
-      }),
-    });
+
+    // findFirst returns existing shelter
+    mockFindFirstShelter.mockResolvedValue({ id: "existing-shelter" });
 
     const res = await POST(
       makeRequest("POST", {
@@ -200,45 +213,26 @@ describe("POST /api/member/shelter", () => {
 
   it("creates a tent shelter successfully", async () => {
     mockAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        // Check existing shelter
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                single: () => ({ data: null, error: null }),
-              }),
-            }),
-          }),
-        };
+
+    // No existing shelter
+    mockFindFirstShelter.mockResolvedValueOnce(null);
+    // Profile lookup for notification
+    mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
+
+    // Insert shelter
+    const shelterReturningMock = vi.fn().mockResolvedValue([{ id: "new-shelter" }]);
+    const shelterValuesMock = vi.fn(() => ({ returning: shelterReturningMock }));
+
+    // Insert assignment (no returning needed)
+    const assignmentValuesMock = vi.fn().mockResolvedValue(undefined);
+
+    let insertCallCount = 0;
+    mockInsertChain.mockImplementation(() => {
+      insertCallCount++;
+      if (insertCallCount === 1) {
+        return { values: shelterValuesMock };
       }
-      if (callCount === 2) {
-        // Insert shelter
-        return {
-          insert: () => ({
-            select: () => ({
-              single: () => ({ data: { id: "new-shelter" }, error: null }),
-            }),
-          }),
-        };
-      }
-      if (callCount === 3) {
-        // Insert assignment
-        return {
-          insert: () => ({ error: null }),
-        };
-      }
-      // Get profile name for notification
-      return {
-        select: () => ({
-          eq: () => ({
-            single: () => ({ data: { name: "Test User" }, error: null }),
-          }),
-        }),
-      };
+      return { values: assignmentValuesMock };
     });
 
     const res = await POST(
@@ -275,13 +269,7 @@ describe("PATCH /api/member/shelter", () => {
 
   it("returns 404 if shelter not found", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: null, error: null }),
-        }),
-      }),
-    });
+    mockFindFirstShelter.mockResolvedValue(null);
 
     const res = await PATCH(
       makeRequest("PATCH", {
@@ -294,15 +282,10 @@ describe("PATCH /api/member/shelter", () => {
 
   it("returns 403 if not the owner", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({
-            data: { id: "shelter-1", owner_user_id: "other-user", shelter_type: "tent" },
-            error: null,
-          }),
-        }),
-      }),
+    mockFindFirstShelter.mockResolvedValue({
+      id: "shelter-1",
+      ownerUserId: "other-user",
+      shelterType: "tent",
     });
 
     const res = await PATCH(
@@ -316,39 +299,17 @@ describe("PATCH /api/member/shelter", () => {
 
   it("updates shelter name successfully", async () => {
     mockAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        // Verify ownership
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({
-                data: { id: "shelter-1", owner_user_id: "user-1", shelter_type: "tent" },
-                error: null,
-              }),
-            }),
-          }),
-        };
-      }
-      if (callCount === 2) {
-        // Update
-        return {
-          update: () => ({
-            eq: () => ({ error: null }),
-          }),
-        };
-      }
-      // Profile for notification
-      return {
-        select: () => ({
-          eq: () => ({
-            single: () => ({ data: { name: "Test User" }, error: null }),
-          }),
-        }),
-      };
+
+    mockFindFirstShelter.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "user-1",
+      shelterType: "tent",
     });
+    mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
+
+    const whereMock = vi.fn().mockResolvedValue(undefined);
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
 
     const res = await PATCH(
       makeRequest("PATCH", {
@@ -378,13 +339,7 @@ describe("DELETE /api/member/shelter", () => {
 
   it("returns 404 if shelter not found", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: null, error: null }),
-        }),
-      }),
-    });
+    mockFindFirstShelter.mockResolvedValue(null);
 
     const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(404);
@@ -392,21 +347,12 @@ describe("DELETE /api/member/shelter", () => {
 
   it("returns 403 if not the owner", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({
-            data: {
-              id: "shelter-1",
-              owner_user_id: "other-user",
-              shelter_type: "tent",
-              rv_amperage: null,
-              name: "Other Tent",
-            },
-            error: null,
-          }),
-        }),
-      }),
+    mockFindFirstShelter.mockResolvedValue({
+      id: "shelter-1",
+      ownerUserId: "other-user",
+      shelterType: "tent",
+      rvAmperage: null,
+      name: "Other Tent",
     });
 
     const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
@@ -415,45 +361,18 @@ describe("DELETE /api/member/shelter", () => {
 
   it("deletes shelter successfully", async () => {
     mockAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        // Verify ownership
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({
-                data: {
-                  id: "shelter-1",
-                  owner_user_id: "user-1",
-                  shelter_type: "tent",
-                  rv_amperage: null,
-                  name: "My Tent",
-                },
-                error: null,
-              }),
-            }),
-          }),
-        };
-      }
-      if (callCount === 2) {
-        // Delete
-        return {
-          delete: () => ({
-            eq: () => ({ error: null }),
-          }),
-        };
-      }
-      // Profile for notification
-      return {
-        select: () => ({
-          eq: () => ({
-            single: () => ({ data: { name: "Test User" }, error: null }),
-          }),
-        }),
-      };
+
+    mockFindFirstShelter.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "user-1",
+      shelterType: "tent",
+      rvAmperage: null,
+      name: "My Tent",
     });
+    mockFindFirstProfile.mockResolvedValue({ name: "Test User" });
+
+    const whereMock = vi.fn().mockResolvedValue(undefined);
+    mockDeleteChain.mockReturnValue({ where: whereMock });
 
     const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(200);

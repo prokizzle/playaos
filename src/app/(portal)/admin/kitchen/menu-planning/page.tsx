@@ -1,6 +1,16 @@
 import { notFound } from "next/navigation";
 
-import { createClient } from "@/lib/supabase/server";
+import { and, asc, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import {
+  dailyHeadcount,
+  importantDates,
+  kitchenDailyNotes,
+  menuIngredients,
+  menuItems,
+} from "@/lib/drizzle/schema/schema";
 
 import { MenuPlanningClient } from "./menu-planning-client";
 
@@ -33,64 +43,89 @@ interface DailyNoteInput {
 }
 
 export default async function MenuPlanningPage() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  // Fetch all menu items with ingredients
-  const { data: menuItems } = await supabase
-    .from("menu_items")
-    .select(`
-      *,
-      ingredients:menu_ingredients(*)
-    `)
-    .eq("year", year)
-    .order("date", { ascending: true })
-    .order("meal_type", { ascending: true });
+  // Fetch all menu items
+  const menuItemRows = await db
+    .select()
+    .from(menuItems)
+    .where(and(eq(menuItems.year, year), eq(menuItems.orgId, orgId)))
+    .orderBy(asc(menuItems.date), asc(menuItems.mealType));
 
-  // Fetch daily notes
-  const { data: dailyNotes } = await supabase
-    .from("kitchen_daily_notes")
-    .select("*")
-    .eq("year", year)
-    .order("date", { ascending: true });
-
-  // Fetch event dates for reference
-  const { data: eventDates } = await supabase
-    .from("important_dates")
-    .select("date, title")
-    .eq("year", year)
-    .eq("category", "event")
-    .order("date", { ascending: true });
-
-  // Get headcounts for each day
-  const { data: headcounts } = await supabase.from("daily_headcount").select("date_value, total_present");
-
-  if (!menuItems) {
+  if (!menuItemRows) {
     notFound();
   }
 
+  // Fetch ingredients for all menu items
+  const ingredientRows = await db.select().from(menuIngredients).where(eq(menuIngredients.orgId, orgId));
+
+  // Group ingredients by menu item
+  const ingredientsByItem = ingredientRows.reduce<Record<string, typeof ingredientRows>>((acc, ing) => {
+    const existing = acc[ing.menuItemId];
+    if (existing) {
+      existing.push(ing);
+    } else {
+      acc[ing.menuItemId] = [ing];
+    }
+    return acc;
+  }, {});
+
+  // Fetch daily notes
+  const dailyNoteRows = await db
+    .select()
+    .from(kitchenDailyNotes)
+    .where(and(eq(kitchenDailyNotes.year, year), eq(kitchenDailyNotes.orgId, orgId)))
+    .orderBy(asc(kitchenDailyNotes.date));
+
+  // Fetch event dates for reference
+  const eventDateRows = await db
+    .select({ date: importantDates.date, title: importantDates.title })
+    .from(importantDates)
+    .where(and(eq(importantDates.year, year), eq(importantDates.category, "event"), eq(importantDates.orgId, orgId)))
+    .orderBy(asc(importantDates.date));
+
+  // Get headcounts for each day
+  const headcountRows = await db
+    .select({ dateValue: dailyHeadcount.dateValue, totalPresent: dailyHeadcount.totalPresent })
+    .from(dailyHeadcount);
+
   // Transform data
-  const transformedItems: MenuItemInput[] = menuItems.map((item) => ({
-    ...item,
-    prep_notes: item.prep_notes ?? null,
-    station_assignment: item.station_assignment ?? null,
-    lead_assignment: item.lead_assignment ?? null,
-    ingredients: item.ingredients || [],
+  const transformedItems: MenuItemInput[] = menuItemRows.map((item) => ({
+    id: item.id,
+    date: item.date,
+    meal_type: item.mealType,
+    name: item.name,
+    description: item.description ?? null,
+    is_vegan: item.isVegan ?? null,
+    is_vegetarian: item.isVegetarian ?? null,
+    is_gluten_free: item.isGlutenFree ?? null,
+    prep_notes: item.prepNotes ?? null,
+    station_assignment: item.stationAssignment ?? null,
+    lead_assignment: item.leadAssignment ?? null,
+    year: item.year,
+    ingredients: (ingredientsByItem[item.id] || []).map((ing) => ({
+      id: ing.id,
+      ingredient: ing.ingredient,
+      quantity_per_person: ing.quantityPerPerson ? Number(ing.quantityPerPerson) : null,
+      unit: ing.unit,
+      notes: ing.notes,
+    })),
   }));
 
   const transformedNotes: Record<string, DailyNoteInput> = {};
-  for (const note of dailyNotes || []) {
+  for (const note of dailyNoteRows) {
     transformedNotes[note.date] = {
       date: note.date,
       notes: note.notes,
-      headcount_estimate: note.headcount_estimate,
+      headcount_estimate: note.headcountEstimate,
     };
   }
 
   const transformedHeadcounts: Record<string, number> = {};
-  for (const hc of headcounts || []) {
-    if (hc.date_value) {
-      transformedHeadcounts[hc.date_value] = hc.total_present ?? 0;
+  for (const hc of headcountRows) {
+    if (hc.dateValue) {
+      transformedHeadcounts[hc.dateValue] = hc.totalPresent ?? 0;
     }
   }
 
@@ -98,7 +133,7 @@ export default async function MenuPlanningPage() {
     <MenuPlanningClient
       menuItems={transformedItems}
       dailyNotes={transformedNotes}
-      eventDates={eventDates || []}
+      eventDates={eventDateRows}
       headcounts={transformedHeadcounts}
       year={year}
     />

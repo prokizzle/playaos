@@ -4,13 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockServiceFrom = vi.fn();
-const mockServiceAuth = {
-  admin: {
-    deleteUser: vi.fn(),
-  },
-};
-const mockUserFrom = vi.fn();
+const mockQueryProfilesFindFirst = vi.fn();
+const mockUpdate = vi.fn();
+const mockDelete = vi.fn();
+const mockGetCampYear = vi.fn();
+const mockGetYearsAttended = vi.fn();
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -30,8 +28,19 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom, auth: mockServiceAuth }),
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      profiles: { findFirst: (...args: unknown[]) => mockQueryProfilesFindFirst(...args) },
+    },
+    update: (...args: unknown[]) => mockUpdate(...args),
+    delete: (...args: unknown[]) => mockDelete(...args),
+  },
+}));
+
+vi.mock("@/lib/queries/camp-years", () => ({
+  getCampYear: (...args: unknown[]) => mockGetCampYear(...args),
+  getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -52,37 +61,31 @@ function makeRequest(method: string, body?: Record<string, unknown>): NextReques
 }
 
 function mockAdminAuth(adminId = "admin-1") {
-  mockUserFrom.mockReturnValue({
-    select: () => ({
-      eq: () => ({
-        single: () => ({ data: { role: "admin" }, error: null }),
-      }),
-    }),
-  });
-
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: adminId } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockUserFrom } as any,
+    user: {
+      id: adminId,
+      role: "admin",
+      orgId: "org-1",
+      email: "admin@example.com",
+      name: "Admin User",
+      clerkUserId: "clerk-admin-1",
+    } as any,
     error: null,
   });
 }
 
 function mockSuperAdminAuth(adminId = "super-admin-1") {
-  mockUserFrom.mockReturnValue({
-    select: () => ({
-      eq: () => ({
-        single: () => ({ data: { role: "super_admin" }, error: null }),
-      }),
-    }),
-  });
-
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: adminId } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockUserFrom } as any,
+    user: {
+      id: adminId,
+      role: "super_admin",
+      orgId: "org-1",
+      email: "super@example.com",
+      name: "Super Admin",
+      clerkUserId: "clerk-super-1",
+    } as any,
     error: null,
   });
 }
@@ -92,45 +95,48 @@ const promiseParams = Promise.resolve({ id: MEMBER_ID });
 const sampleProfile = {
   id: MEMBER_ID,
   name: "Test User",
-  first_name: "Test",
-  last_name: "User",
+  firstName: "Test",
+  lastName: "User",
   email: "test@example.com",
   phone: "555-1234",
   role: "member",
   status: "active",
-  admin_roles: null,
-  admin_title: null,
-  playa_name: "Waffles",
+  adminRoles: null,
+  adminTitle: null,
+  playaName: "Waffles",
   bio: "Test bio",
-  profile_photo_path: null,
-  is_attending_this_year: true,
-  arrival_date: "2026-08-25",
-  departure_date: "2026-09-02",
-  arrival_time: null,
-  departure_time: null,
-  transport_mode: "personal_vehicle",
-  is_build_week: false,
-  build_arrival_date: null,
-  is_strike: false,
-  dietary_restrictions: [],
-  other_allergies: null,
-  has_epipen: false,
-  wants_bike_rental: false,
-  bike_type_preference: null,
-  tshirt_size: "M",
-  cook_or_clean_preference: null,
-  social_media: null,
-  show_socials_in_directory: false,
-  directory_name_display: "name",
-  emergency_contact_name: "Jane User",
-  emergency_contact_relationship: "Spouse",
-  emergency_contact_phone: "555-5678",
-  home_city: "San Francisco",
+  profilePhotoPath: null,
+  dietaryRestrictions: [],
+  otherAllergies: null,
+  hasEpipen: false,
+  tshirtSize: "M",
+  socialMedia: null,
+  showSocialsInDirectory: false,
+  directoryNameDisplay: "name",
+  emergencyContactName: "Jane User",
+  emergencyContactRelationship: "Spouse",
+  emergencyContactPhone: "555-5678",
+  homeCity: "San Francisco",
   birthday: "1990-01-15",
-  years_attended: [2024, 2025],
-  team_interests: ["kitchen"],
-  invited_at: null,
-  created_at: "2026-01-01",
+  teamInterests: ["kitchen"],
+  invitedAt: null,
+  createdAt: "2026-01-01",
+};
+
+const sampleCampYear = {
+  arrivalDate: "2026-08-25",
+  departureDate: "2026-09-02",
+  arrivalTime: null,
+  departureTime: null,
+  transportMode: "personal_vehicle",
+  isBuildWeek: false,
+  buildArrivalDate: null,
+  isStrike: false,
+  wantsBikeRental: false,
+  bikeTypePreference: null,
+  cookOrCleanPreference: null,
+  ticketStatus: null,
+  ticketConfirmationNumber: null,
 };
 
 // =============================================================================
@@ -150,18 +156,9 @@ describe("GET /api/admin/members/:id", () => {
   });
 
   it("returns 403 if not admin", async () => {
-    mockUserFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: { role: "member" }, error: null }),
-        }),
-      }),
-    });
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
+      user: { id: "member-1", role: "member", orgId: "org-1" } as any,
       error: null,
     });
     const res = await GET(makeRequest("GET"), { params: promiseParams });
@@ -170,75 +167,19 @@ describe("GET /api/admin/members/:id", () => {
 
   it("returns 404 if member not found", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockImplementation((table: string) => {
-      if (table === "profiles") {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({ data: null, error: null }),
-            }),
-          }),
-        };
-      }
-      if (table === "member_camp_years") {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                maybeSingle: () => ({ data: null, error: null }),
-              }),
-              order: () => ({ data: [], error: null }),
-            }),
-          }),
-        };
-      }
-      return {};
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+    mockGetCampYear.mockResolvedValue(null);
+    mockGetYearsAttended.mockResolvedValue([]);
+
     const res = await GET(makeRequest("GET"), { params: promiseParams });
     expect(res.status).toBe(404);
   });
 
   it("returns full member profile", async () => {
     mockAdminAuth();
-    const sampleCampYear = {
-      arrival_date: "2026-08-25",
-      departure_date: "2026-09-02",
-      arrival_time: null,
-      departure_time: null,
-      transport_mode: "personal_vehicle",
-      is_build_week: false,
-      build_arrival_date: null,
-      is_strike: false,
-      wants_bike_rental: false,
-      bike_type_preference: null,
-      cook_or_clean_preference: null,
-      ticket_status: null,
-      ticket_confirmation_number: null,
-    };
-    mockServiceFrom.mockImplementation((table: string) => {
-      if (table === "profiles") {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({ data: sampleProfile, error: null }),
-            }),
-          }),
-        };
-      }
-      if (table === "member_camp_years") {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                maybeSingle: () => ({ data: sampleCampYear, error: null }),
-              }),
-              order: () => ({ data: [{ year: 2024 }, { year: 2025 }], error: null }),
-            }),
-          }),
-        };
-      }
-      return {};
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue(sampleProfile);
+    mockGetCampYear.mockResolvedValue(sampleCampYear);
+    mockGetYearsAttended.mockResolvedValue([2024, 2025]);
 
     const res = await GET(makeRequest("GET"), { params: promiseParams });
     expect(res.status).toBe(200);
@@ -277,13 +218,7 @@ describe("PATCH /api/admin/members/:id", () => {
 
   it("returns 404 if member not found", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: null, error: null }),
-        }),
-      }),
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
     const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "admin" }), {
       params: promiseParams,
     });
@@ -292,24 +227,11 @@ describe("PATCH /api/admin/members/:id", () => {
 
   it("updates role successfully", async () => {
     mockAdminAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({ data: { id: MEMBER_ID, role: "member", status: "active" }, error: null }),
-            }),
-          }),
-        };
-      }
-      return {
-        update: () => ({
-          eq: () => ({ error: null }),
-        }),
-      };
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const setMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockUpdate.mockReturnValue({ set: setMock });
 
     const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "admin" }), {
       params: promiseParams,
@@ -322,13 +244,7 @@ describe("PATCH /api/admin/members/:id", () => {
 
   it("prevents non-super_admin from promoting to super_admin", async () => {
     mockAdminAuth(); // regular admin
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: { id: MEMBER_ID, role: "member", status: "active" }, error: null }),
-        }),
-      }),
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
 
     const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "super_admin" }), {
       params: promiseParams,
@@ -338,24 +254,11 @@ describe("PATCH /api/admin/members/:id", () => {
 
   it("allows super_admin to promote to super_admin", async () => {
     mockSuperAdminAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({ data: { id: MEMBER_ID, role: "admin", status: "active" }, error: null }),
-            }),
-          }),
-        };
-      }
-      return {
-        update: () => ({
-          eq: () => ({ error: null }),
-        }),
-      };
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "admin", status: "active" });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const setMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockUpdate.mockReturnValue({ set: setMock });
 
     const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "super_admin" }), {
       params: promiseParams,
@@ -365,24 +268,11 @@ describe("PATCH /api/admin/members/:id", () => {
 
   it("updates status successfully", async () => {
     mockAdminAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({ data: { id: MEMBER_ID, role: "member", status: "active" }, error: null }),
-            }),
-          }),
-        };
-      }
-      return {
-        update: () => ({
-          eq: () => ({ error: null }),
-        }),
-      };
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const setMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockUpdate.mockReturnValue({ set: setMock });
 
     const res = await PATCH(makeRequest("PATCH", { action: "update_status", status: "inactive" }), {
       params: promiseParams,
@@ -394,24 +284,11 @@ describe("PATCH /api/admin/members/:id", () => {
 
   it("edits profile fields", async () => {
     mockAdminAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({ data: { id: MEMBER_ID, role: "member", status: "active" }, error: null }),
-            }),
-          }),
-        };
-      }
-      return {
-        update: () => ({
-          eq: () => ({ error: null }),
-        }),
-      };
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const setMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockUpdate.mockReturnValue({ set: setMock });
 
     const res = await PATCH(
       makeRequest("PATCH", { action: "edit_profile", firstName: "Updated", playaName: "NewName" }),
@@ -424,13 +301,7 @@ describe("PATCH /api/admin/members/:id", () => {
 
   it("returns 400 for edit_profile with no fields", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: { id: MEMBER_ID, role: "member", status: "active" }, error: null }),
-        }),
-      }),
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
 
     const res = await PATCH(makeRequest("PATCH", { action: "edit_profile" }), { params: promiseParams });
     expect(res.status).toBe(400);
@@ -438,24 +309,11 @@ describe("PATCH /api/admin/members/:id", () => {
 
   it("updates admin roles", async () => {
     mockAdminAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({ data: { id: MEMBER_ID, role: "admin", status: "active" }, error: null }),
-            }),
-          }),
-        };
-      }
-      return {
-        update: () => ({
-          eq: () => ({ error: null }),
-        }),
-      };
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "admin", status: "active" });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const setMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockUpdate.mockReturnValue({ set: setMock });
 
     const res = await PATCH(
       makeRequest("PATCH", { action: "update_admin_roles", adminRoles: ["kitchen", "placement"] }),
@@ -485,13 +343,7 @@ describe("DELETE /api/admin/members/:id", () => {
 
   it("returns 404 if member not found", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: null, error: null }),
-        }),
-      }),
-    });
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(404);
   });
@@ -504,27 +356,10 @@ describe("DELETE /api/admin/members/:id", () => {
 
   it("deletes member successfully", async () => {
     mockAdminAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        // select profiles
-        return {
-          select: () => ({
-            eq: () => ({
-              single: () => ({ data: { id: MEMBER_ID }, error: null }),
-            }),
-          }),
-        };
-      }
-      // delete applications, delete shift_signups
-      return {
-        delete: () => ({
-          eq: () => ({ error: null }),
-        }),
-      };
-    });
-    mockServiceAuth.admin.deleteUser.mockResolvedValue({ error: null });
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    mockDelete.mockReturnValue({ where: whereMock });
 
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(200);

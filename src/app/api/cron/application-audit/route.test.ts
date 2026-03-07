@@ -4,10 +4,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockFrom = vi.fn();
+const mockQueryApplicationsFindMany = vi.fn();
+const mockQueryInterviewBookingsFindMany = vi.fn();
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockFrom }),
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      applications: { findMany: (...args: unknown[]) => mockQueryApplicationsFindMany(...args) },
+      interviewBookings: { findMany: (...args: unknown[]) => mockQueryInterviewBookingsFindMany(...args) },
+    },
+  },
 }));
 
 vi.mock("@sentry/nextjs", () => ({
@@ -43,11 +49,7 @@ describe("GET /api/cron/application-audit", () => {
   });
 
   it("returns zero desync when no applications are in interview_scheduled", async () => {
-    mockFrom.mockImplementation(() => ({
-      select: () => ({
-        eq: () => ({ data: [], error: null }),
-      }),
-    }));
+    mockQueryApplicationsFindMany.mockResolvedValue([]);
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
@@ -56,45 +58,12 @@ describe("GET /api/cron/application-audit", () => {
   });
 
   it("detects desync'd applications and logs warning", async () => {
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "applications") {
-        return {
-          select: () => ({
-            eq: () => ({
-              data: [
-                {
-                  id: "app-1",
-                  user_id: "user-1",
-                  profiles: { first_name: "Jane", last_name: "Doe", email: "jane@test.com" },
-                },
-                {
-                  id: "app-2",
-                  user_id: "user-2",
-                  profiles: { first_name: "Bob", last_name: "Smith", email: "bob@test.com" },
-                },
-              ],
-              error: null,
-            }),
-          }),
-        };
-      }
-      if (table === "interview_bookings") {
-        return {
-          select: () => ({
-            in: () => ({
-              eq: () => ({
-                gt: () => ({
-                  // Only app-1 has a valid booking
-                  data: [{ application_id: "app-1" }],
-                  error: null,
-                }),
-              }),
-            }),
-          }),
-        };
-      }
-      return { select: () => ({ in: () => ({ data: [], error: null }) }) };
-    });
+    mockQueryApplicationsFindMany.mockResolvedValue([
+      { id: "app-1", userId: "user-1" },
+      { id: "app-2", userId: "user-2" },
+    ]);
+    // Only app-1 has a valid booking
+    mockQueryInterviewBookingsFindMany.mockResolvedValue([{ applicationId: "app-1" }]);
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
@@ -104,39 +73,8 @@ describe("GET /api/cron/application-audit", () => {
   });
 
   it("returns zero desync when all applications have valid bookings", async () => {
-    mockFrom.mockImplementation((table: string) => {
-      if (table === "applications") {
-        return {
-          select: () => ({
-            eq: () => ({
-              data: [
-                {
-                  id: "app-1",
-                  user_id: "user-1",
-                  profiles: { first_name: "Jane", last_name: "Doe", email: "jane@test.com" },
-                },
-              ],
-              error: null,
-            }),
-          }),
-        };
-      }
-      if (table === "interview_bookings") {
-        return {
-          select: () => ({
-            in: () => ({
-              eq: () => ({
-                gt: () => ({
-                  data: [{ application_id: "app-1" }],
-                  error: null,
-                }),
-              }),
-            }),
-          }),
-        };
-      }
-      return { select: () => ({ in: () => ({ data: [], error: null }) }) };
-    });
+    mockQueryApplicationsFindMany.mockResolvedValue([{ id: "app-1", userId: "user-1" }]);
+    mockQueryInterviewBookingsFindMany.mockResolvedValue([{ applicationId: "app-1" }]);
 
     const res = await GET(makeRequest("Bearer test-secret"));
     const body = await res.json();
@@ -145,11 +83,7 @@ describe("GET /api/cron/application-audit", () => {
   });
 
   it("handles database error gracefully", async () => {
-    mockFrom.mockImplementation(() => ({
-      select: () => ({
-        eq: () => ({ data: null, error: { message: "DB error" } }),
-      }),
-    }));
+    mockQueryApplicationsFindMany.mockRejectedValue(new Error("DB error"));
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(500);

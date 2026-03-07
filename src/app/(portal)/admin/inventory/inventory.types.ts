@@ -69,9 +69,9 @@ export interface InventoryItem {
   description: string | null;
   category: string;
   location: string;
-  quantity_on_hand: number;
-  quantity_needed: number | null;
-  unit_cost: number | null;
-  purchase_url: string | null;
+  quantityOnHand: number;
+  quantityNeeded: number | null;
+  unitCost: string | null;
+  purchaseUrl: string | null;
   notes: string | null;
 }

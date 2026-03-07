@@ -1,7 +1,18 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { Clipboard, Flag, Medal, Package, Trophy, Users } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createClient } from "@/lib/supabase/server";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import {
+  campGamesEvents,
+  campGamesMedals,
+  campGamesRoles,
+  campGamesTeamMembers,
+  campGamesTeams,
+  memberCampYears,
+  profiles,
+} from "@/lib/drizzle/schema/schema";
 
 import { EventRoles } from "./event-roles";
 import { EventsList } from "./events-list";
@@ -14,64 +25,116 @@ export const metadata: Metadata = {
 };
 
 export default async function CampEventsPage() {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
-  // Fetch teams with members (table names match migrations; types use waffolympics_*)
-  const { data: teamsRaw } = await (supabase as any)
-    .from("camp_games_teams")
-    .select(`
-      *,
-      members:camp_games_team_members(
-        id,
-        role,
-        user:profiles(id, name, email)
-      )
-    `)
-    .eq("year", currentYear)
-    .eq("is_active", true)
-    .order("name");
-  type TeamRow = { id: string; name: string; color: string | null; mascot: string | null; members: Array<{ id: string; role: string | null; user: { id: string; name: string | null; email: string | null } }> };
-  const teams = ((teamsRaw ?? []) as TeamRow[]).map((t) => ({
+  // Fetch teams
+  const teamsData = await db
+    .select({
+      id: campGamesTeams.id,
+      name: campGamesTeams.name,
+      year: campGamesTeams.year,
+      color: campGamesTeams.color,
+      mascot: campGamesTeams.mascot,
+      isActive: campGamesTeams.isActive,
+      orgId: campGamesTeams.orgId,
+    })
+    .from(campGamesTeams)
+    .where(
+      and(eq(campGamesTeams.orgId, orgId), eq(campGamesTeams.year, currentYear), eq(campGamesTeams.isActive, true)),
+    )
+    .orderBy(asc(campGamesTeams.name));
+
+  // Fetch team members with profiles
+  const teamIds = teamsData.map((t) => t.id);
+  const teamMembersRaw =
+    teamIds.length > 0
+      ? await db
+          .select({
+            memberId: campGamesTeamMembers.id,
+            teamId: campGamesTeamMembers.teamId,
+            role: campGamesTeamMembers.role,
+            profileId: profiles.id,
+            profileName: profiles.name,
+            profileEmail: profiles.email,
+          })
+          .from(campGamesTeamMembers)
+          .leftJoin(profiles, eq(campGamesTeamMembers.userId, profiles.id))
+          .where(inArray(campGamesTeamMembers.teamId, teamIds))
+      : [];
+
+  const teams = teamsData.map((t) => ({
     ...t,
-    members: t.members.map((m) => ({ ...m, user: { ...m.user, name: m.user.name ?? "Unknown", email: m.user.email ?? "" } })),
+    members: teamMembersRaw
+      .filter((m) => m.teamId === t.id)
+      .map((m) => ({
+        id: m.memberId,
+        role: m.role,
+        user: {
+          id: m.profileId ?? "",
+          name: m.profileName ?? "Unknown",
+          email: m.profileEmail ?? "",
+        },
+      })),
   }));
 
   // Fetch events
-  const { data: events } = await (supabase as any)
-    .from("camp_games_events")
-    .select("*")
-    .eq("year", currentYear)
-    .eq("is_active", true)
-    .order("scheduled_time", { ascending: true });
+  const events = await db
+    .select()
+    .from(campGamesEvents)
+    .where(
+      and(eq(campGamesEvents.orgId, orgId), eq(campGamesEvents.year, currentYear), eq(campGamesEvents.isActive, true)),
+    )
+    .orderBy(asc(campGamesEvents.scheduledTime));
 
   // Fetch medals inventory
-  const { data: medals } = await (supabase as any).from("camp_games_medals").select("*").eq("year", currentYear);
+  const medals = await db
+    .select()
+    .from(campGamesMedals)
+    .where(and(eq(campGamesMedals.orgId, orgId), eq(campGamesMedals.year, currentYear)));
 
-  // Fetch roles
-  const { data: rolesRaw } = await (supabase as any).from("camp_games_roles").select(`
-      *,
-      user:profiles(id, name),
-      event:camp_games_events(id, name)
-    `);
-  type RoleRow = { id: string; role_type: string; notes: string | null; user: { id: string; name: string | null } | null; event: { id: string; name: string } | null };
-  const roles = ((rolesRaw ?? []) as RoleRow[]).map((r) => ({
-    ...r,
-    user: r.user ? { ...r.user, name: r.user.name ?? "Unknown" } : { id: "", name: "Unknown" },
+  // Fetch roles with profile and event
+  const rolesRaw = await db
+    .select({
+      id: campGamesRoles.id,
+      roleType: campGamesRoles.roleType,
+      notes: campGamesRoles.notes,
+      profileId: profiles.id,
+      profileName: profiles.name,
+      eventId: campGamesEvents.id,
+      eventName: campGamesEvents.name,
+    })
+    .from(campGamesRoles)
+    .leftJoin(profiles, eq(campGamesRoles.userId, profiles.id))
+    .leftJoin(campGamesEvents, eq(campGamesRoles.eventId, campGamesEvents.id))
+    .where(eq(campGamesRoles.orgId, orgId));
+
+  const roles = rolesRaw.map((r) => ({
+    id: r.id,
+    role_type: r.roleType,
+    notes: r.notes,
+    user: r.profileId ? { id: r.profileId, name: r.profileName ?? "Unknown" } : { id: "", name: "Unknown" },
+    event: r.eventId ? { id: r.eventId, name: r.eventName ?? "" } : null,
   }));
 
   // Fetch attending user_ids from member_camp_years, then profiles
-  const { data: attendingCampYears } = await supabase
-    .from("member_camp_years")
-    .select("user_id")
-    .eq("year", currentYear);
-  const attendingIds = attendingCampYears?.map((cy) => cy.user_id) ?? [];
+  const attendingCampYears = await db
+    .select({ userId: memberCampYears.userId })
+    .from(memberCampYears)
+    .where(and(eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, currentYear)));
 
-  const { data: allMembersRaw } =
+  const attendingIds = attendingCampYears.map((cy) => cy.userId);
+
+  const allMembersRaw =
     attendingIds.length > 0
-      ? await supabase.from("profiles").select("id, name, email").in("id", attendingIds).order("name")
-      : { data: [] };
-  const allMembers = (allMembersRaw ?? []).map((m) => ({ ...m, name: m.name ?? "Unknown" }));
+      ? await db
+          .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+          .from(profiles)
+          .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, attendingIds)))
+          .orderBy(asc(profiles.name))
+      : [];
+
+  const allMembers = allMembersRaw.map((m) => ({ ...m, name: m.name ?? "Unknown" }));
 
   return (
     <div className="space-y-8">
@@ -92,7 +155,7 @@ export default async function CampEventsPage() {
               <Users className="h-5 w-5 text-primary" />
               <span className="text-base-content/60 text-sm">Teams</span>
             </div>
-            <p className="font-bold text-2xl">{teams?.length ?? 0}</p>
+            <p className="font-bold text-2xl">{teams.length}</p>
           </div>
         </div>
 
@@ -102,7 +165,7 @@ export default async function CampEventsPage() {
               <Flag className="h-5 w-5 text-secondary" />
               <span className="text-base-content/60 text-sm">Events</span>
             </div>
-            <p className="font-bold text-2xl">{events?.length ?? 0}</p>
+            <p className="font-bold text-2xl">{events.length}</p>
           </div>
         </div>
 
@@ -112,7 +175,7 @@ export default async function CampEventsPage() {
               <Package className="h-5 w-5 text-warning" />
               <span className="text-base-content/60 text-sm">Medals Ordered</span>
             </div>
-            <p className="font-bold text-2xl">{medals?.reduce((sum: number, m: { quantity_ordered?: number | null }) => sum + (m.quantity_ordered ?? 0), 0) ?? 0}</p>
+            <p className="font-bold text-2xl">{medals.reduce((sum, m) => sum + (m.quantityOrdered ?? 0), 0)}</p>
           </div>
         </div>
 
@@ -122,7 +185,7 @@ export default async function CampEventsPage() {
               <Clipboard className="h-5 w-5 text-info" />
               <span className="text-base-content/60 text-sm">Volunteers</span>
             </div>
-            <p className="font-bold text-2xl">{roles?.filter((r) => r.user?.id).length ?? 0}</p>
+            <p className="font-bold text-2xl">{roles.filter((r) => r.user?.id).length}</p>
           </div>
         </div>
       </div>
@@ -142,7 +205,7 @@ export default async function CampEventsPage() {
           <Flag className="h-5 w-5 text-secondary" />
           Events
         </h2>
-        <EventsList events={events ?? []} />
+        <EventsList events={events} />
       </section>
 
       {/* Medal Ordering */}
@@ -151,7 +214,7 @@ export default async function CampEventsPage() {
           <Medal className="h-5 w-5 text-warning" />
           Medal Ordering
         </h2>
-        <MedalTracker medals={medals ?? []} />
+        <MedalTracker medals={medals} />
       </section>
 
       {/* Event Roles */}
@@ -160,7 +223,7 @@ export default async function CampEventsPage() {
           <Clipboard className="h-5 w-5 text-info" />
           Event Roles
         </h2>
-        <EventRoles roles={roles} events={events ?? []} allMembers={allMembers} />
+        <EventRoles roles={roles} events={events} allMembers={allMembers} />
       </section>
     </div>
   );

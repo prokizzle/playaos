@@ -1,10 +1,13 @@
 "use server";
 
+import { and, desc, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { notificationLog, profiles } from "@/lib/drizzle/schema/schema";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { requireAuth } from "@/lib/errors/helpers";
-import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { sendOneSignalNotification } from "@/lib/notifications/onesignal";
 
 interface SendPushInput {
   segments: string[];
@@ -15,11 +18,13 @@ interface SendPushInput {
 export async function sendPushNotification(input: SendPushInput) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const supabase = createServiceClient();
+      const { orgId, profileId } = await requireOrgContext();
 
       // Verify admin role
-      const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+      const profile = await db.query.profiles.findFirst({
+        where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+        columns: { role: true },
+      });
 
       if (!profile?.role || !["admin", "super_admin"].includes(profile.role)) {
         throw new Error("Admin access required");
@@ -36,57 +41,43 @@ export async function sendPushNotification(input: SendPushInput) {
         throw new Error("At least one segment is required");
       }
 
-      // Call edge function
-      const supabaseUrl = getSupabaseUrl();
-      const supabaseAnonKey = getSupabasePublishableKey();
-
-      if (!supabaseUrl || !supabaseAnonKey) {
-        throw new Error("Supabase configuration missing");
-      }
-
-      const response = await fetch(`${supabaseUrl}/functions/v1/send-onesignal-notification`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${supabaseAnonKey}`,
-        },
-        body: JSON.stringify({
-          segments: input.segments,
-          title: input.title,
-          body: input.body,
-          category: "admin_broadcast",
-        }),
+      // Send via OneSignal directly (no edge function)
+      const result = await sendOneSignalNotification({
+        segments: input.segments,
+        title: input.title,
+        body: input.body,
+        category: "admin_broadcast",
       });
-
-      const result = await response.json();
 
       if (!result.success) {
         // Log failure
-        await supabase.from("notification_log").insert({
-          user_ids: [],
+        await db.insert(notificationLog).values({
+          userIds: [],
           category: "admin_broadcast",
           title: input.title,
           body: input.body,
-          data: { segments: input.segments, sent_by: user.id },
+          data: { segments: input.segments, sent_by: profileId },
           status: "failed",
           error: result.error || "Unknown error",
+          orgId,
         });
         throw new Error(result.error || "Failed to send notification");
       }
 
       // Log success
-      await supabase.from("notification_log").insert({
-        user_ids: [],
+      await db.insert(notificationLog).values({
+        userIds: [],
         category: "admin_broadcast",
         title: input.title,
         body: input.body,
         data: {
           segments: input.segments,
-          sent_by: user.id,
+          sent_by: profileId,
           notification_id: result.notification_id,
         },
         status: "sent",
-        sent_at: new Date().toISOString(),
+        sentAt: new Date().toISOString(),
+        orgId,
       });
 
       invalidate.adminEmail();
@@ -103,21 +94,41 @@ export type NotificationLogEntry = {
   title: string;
   body: string;
   data: Record<string, unknown>;
-  status: string;
+  status: string | null;
   error: string | null;
   sent_at: string | null;
   created_at: string;
 };
 
 export async function getNotificationHistory(): Promise<NotificationLogEntry[]> {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { data, error } = await supabase
-    .from("notification_log")
-    .select("id, category, title, body, data, status, error, sent_at, created_at")
-    .order("created_at", { ascending: false })
+  const data = await db
+    .select({
+      id: notificationLog.id,
+      category: notificationLog.category,
+      title: notificationLog.title,
+      body: notificationLog.body,
+      data: notificationLog.data,
+      status: notificationLog.status,
+      error: notificationLog.error,
+      sentAt: notificationLog.sentAt,
+      createdAt: notificationLog.createdAt,
+    })
+    .from(notificationLog)
+    .where(eq(notificationLog.orgId, orgId))
+    .orderBy(desc(notificationLog.createdAt))
     .limit(20);
 
-  if (error) return [];
-  return (data ?? []) as unknown as NotificationLogEntry[];
+  return data.map((row) => ({
+    id: row.id,
+    category: row.category,
+    title: row.title,
+    body: row.body,
+    data: (row.data ?? {}) as Record<string, unknown>,
+    status: row.status,
+    error: row.error,
+    sent_at: row.sentAt,
+    created_at: row.createdAt,
+  }));
 }

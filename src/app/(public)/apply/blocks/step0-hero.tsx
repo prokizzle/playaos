@@ -1,6 +1,6 @@
 "use client";
 
-import { APPLY_STEP0_DEFAULTS, applyStep0BlokText as blokText, type ApplyStep0Blok } from "@/lib/sanity/apply";
+import { APPLY_STEP0_DEFAULTS, type ApplyStep0Blok, applyStep0BlokText as blokText } from "@/lib/cms/apply";
 
 export function Step0Hero({ blok }: { blok: ApplyStep0Blok }) {
   const title = blokText(blok, "title", APPLY_STEP0_DEFAULTS.hero.title);

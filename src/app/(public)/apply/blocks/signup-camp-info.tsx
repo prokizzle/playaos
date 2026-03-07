@@ -26,8 +26,8 @@ import {
   getEvents,
   getShifts,
   getTiers,
-} from "@/lib/sanity/apply";
-import { blokRichText } from "@/lib/sanity/richtext";
+} from "@/lib/cms/apply";
+import { blokRichText } from "@/lib/cms/richtext";
 
 function AmenityIcon({ name }: { name: string }) {
   const className = "h-4 w-4 text-base-content/40";
@@ -72,7 +72,7 @@ export function SignupCampInfo({ blok }: { blok: ApplySignupBlok }) {
   const tiers = getTiers(blok);
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100" >
+    <div className="rounded-lg border border-base-300 bg-base-100">
       <button
         type="button"
         onClick={() => setIsExpanded(!isExpanded)}

@@ -1,10 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 const inviteSchema = z.object({
   shelterId: z.string().uuid(),
@@ -26,56 +28,53 @@ export async function POST(request: NextRequest) {
     if (!validated.success) return apiError(validated.error.errors[0].message, 400);
 
     const { shelterId, inviteeUserId } = validated.data;
-    const serviceClient = createServiceClient();
+    const orgId = user.orgId;
 
-    // Verify caller owns this shelter
-    const { data: shelter } = await serviceClient
-      .from("shelters")
-      .select("id, owner_user_id, max_occupants, shelter_assignments(count)")
-      .eq("id", shelterId)
-      .single();
+    // Verify caller owns this shelter and get current occupant count
+    const shelter = await db.query.shelters.findFirst({
+      columns: { id: true, ownerUserId: true, maxOccupants: true },
+      where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    });
 
     if (!shelter) return apiError("Shelter not found", 404);
-    if (shelter.owner_user_id !== user.id) {
+    if (shelter.ownerUserId !== user.id) {
       return apiError("Only the shelter owner can send invitations", 403);
     }
 
     // Check capacity
-    const currentOccupants = shelter.shelter_assignments?.[0]?.count || 0;
-    if (currentOccupants >= (shelter.max_occupants ?? 1)) {
+    const occupantRows = await db
+      .select({ id: shelterAssignments.id })
+      .from(shelterAssignments)
+      .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
+    const currentOccupants = occupantRows.length;
+    if (currentOccupants >= (shelter.maxOccupants ?? 1)) {
       return apiError("Shelter is at capacity", 409);
     }
 
     // Check if invitee is already assigned or invited
-    const { data: existing } = await serviceClient
-      .from("shelter_assignments")
-      .select("id, status")
-      .eq("shelter_id", shelterId)
-      .eq("user_id", inviteeUserId)
-      .single();
+    const existing = await db.query.shelterAssignments.findFirst({
+      columns: { id: true, status: true },
+      where: and(
+        eq(shelterAssignments.shelterId, shelterId),
+        eq(shelterAssignments.userId, inviteeUserId),
+        eq(shelterAssignments.orgId, orgId),
+      ),
+    });
 
     if (existing) {
-      const msg =
-        (existing as Record<string, unknown>).status === "invited"
-          ? "Already invited"
-          : "Already assigned to this shelter";
+      const msg = existing.status === "invited" ? "Already invited" : "Already assigned to this shelter";
       return apiError(msg, 409);
     }
 
-    // Insert invitation (invited_by may not be in generated types yet)
-    const { error: insertError } = await (
-      serviceClient.from("shelter_assignments") as unknown as {
-        insert: (data: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
-      }
-    ).insert({
-      shelter_id: shelterId,
-      user_id: inviteeUserId,
-      is_owner: false,
+    // Insert invitation
+    await db.insert(shelterAssignments).values({
+      shelterId,
+      userId: inviteeUserId,
+      isOwner: false,
       status: "invited",
-      invited_by: user.id,
+      invitedBy: user.id,
+      orgId,
     });
-
-    if (insertError) throw insertError;
 
     return apiSuccess({ success: true }, 201);
   } catch (err) {

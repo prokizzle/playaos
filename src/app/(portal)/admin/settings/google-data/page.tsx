@@ -3,10 +3,10 @@ import Link from "next/link";
 import { CheckCircle, ExternalLink, FileText, Settings, Shield, Users, XCircle } from "lucide-react";
 import type { Metadata } from "next";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { GOOGLE_CALENDAR_SCOPES, GOOGLE_CONTACTS_SCOPES, GOOGLE_DRIVE_SCOPES } from "@/lib/google/constants";
 import { getGrantedScopes } from "@/lib/google/scopes";
 import { getGoogleTokens } from "@/lib/google/tokens";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 import { GoogleDataActions } from "./google-data-actions";
 
@@ -26,16 +26,10 @@ interface ServiceInfo {
 }
 
 export default async function GoogleDataPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { userId } = await requireOrgContext();
 
-  if (!user) return null;
-
-  const serviceClient = createServiceClient();
-  const grantedScopes = await getGrantedScopes(serviceClient, user.id);
-  const tokens = await getGoogleTokens(serviceClient, user.id);
+  const grantedScopes = await getGrantedScopes(userId);
+  const tokens = await getGoogleTokens(userId);
 
   const calendarConnected = GOOGLE_CALENDAR_SCOPES.every((s) => grantedScopes.includes(s));
   const driveConnected = GOOGLE_DRIVE_SCOPES.some((s) => grantedScopes.includes(s));
@@ -71,7 +65,7 @@ export default async function GoogleDataPage() {
       scopes: GOOGLE_CONTACTS_SCOPES.filter((s) => grantedScopes.includes(s)),
       dataUsage: "Syncs active member directory to a dedicated Google Contacts group for easy communication.",
       dataWritten:
-        'Member first name, last name, email address, and phone number (if provided). Contacts are placed in a camp members group.',
+        "Member first name, last name, email address, and phone number (if provided). Contacts are placed in a camp members group.",
     },
   ];
 

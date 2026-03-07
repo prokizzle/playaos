@@ -1,7 +1,11 @@
 import { redirect } from "next/navigation";
 
+import { and, desc, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { discountCodes } from "@/lib/drizzle/schema/schema";
 
 import { createDiscountCode, toggleDiscountCode } from "./actions";
 
@@ -11,14 +15,14 @@ export default async function AdminDiscountsPage() {
     redirect("/admin");
   }
 
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const { data: codes } = await supabase
-    .from("discount_codes")
-    .select("*")
-    .eq("year", year)
-    .order("created_at", { ascending: false });
+  const codes = await db
+    .select()
+    .from(discountCodes)
+    .where(and(eq(discountCodes.year, year), eq(discountCodes.orgId, orgId)))
+    .orderBy(desc(discountCodes.createdAt));
 
   return (
     <div className="container space-y-6 py-6">
@@ -102,27 +106,27 @@ export default async function AdminDiscountsPage() {
             </tr>
           </thead>
           <tbody>
-            {codes?.map((code) => (
+            {codes.map((code) => (
               <tr key={code.id}>
                 <td className="font-bold font-mono">{code.code}</td>
                 <td>{code.description || "-"}</td>
                 <td>
-                  {code.discount_type === "fixed" && `$${code.discount_value} off`}
-                  {code.discount_type === "percent" && `${code.discount_value}% off`}
-                  {code.discount_type === "set_price" && `$${code.discount_value} flat`}
+                  {code.discountType === "fixed" && `$${code.discountValue} off`}
+                  {code.discountType === "percent" && `${code.discountValue}% off`}
+                  {code.discountType === "set_price" && `$${code.discountValue} flat`}
                 </td>
                 <td>
-                  {code.current_uses}/{code.max_uses || "∞"}
+                  {code.currentUses}/{code.maxUses || "∞"}
                 </td>
                 <td>
-                  <span className={`badge ${code.is_active ? "badge-success" : "badge-ghost"}`}>
-                    {code.is_active ? "Active" : "Inactive"}
+                  <span className={`badge ${code.isActive ? "badge-success" : "badge-ghost"}`}>
+                    {code.isActive ? "Active" : "Inactive"}
                   </span>
                 </td>
                 <td>
-                  <form action={toggleDiscountCode.bind(null, code.id, !code.is_active)}>
+                  <form action={toggleDiscountCode.bind(null, code.id, !code.isActive)}>
                     <button type="submit" className="btn btn-outline btn-sm">
-                      {code.is_active ? "Deactivate" : "Activate"}
+                      {code.isActive ? "Deactivate" : "Activate"}
                     </button>
                   </form>
                 </td>

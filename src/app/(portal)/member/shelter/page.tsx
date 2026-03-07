@@ -1,16 +1,19 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { AlertTriangle, Mail } from "lucide-react";
 
 import { searchMembers } from "@/app/(portal)/member/profile/actions";
 import { CreateShelterForm, type CreateShelterFormActions } from "@/components/shelters/create-shelter-form";
 import { PendingInviteCard } from "@/components/shelters/pending-invite-card";
 import { ShelterCard, type ShelterCardActions } from "@/components/shelters/shelter-card";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { checkShelterGate } from "@/lib/gates";
 import { fetchGateCheckInput } from "@/lib/gates/server";
-import { createClient } from "@/lib/supabase/server";
 
 import {
   createShelter,
@@ -23,134 +26,125 @@ import {
 } from "./actions";
 
 export default async function MemberShelterPage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  const { profileId, orgId } = await requireOrgContext();
 
   // Profile id = auth user id
   const year = new Date().getFullYear();
 
-  // Get user's current shelter assignment for this year
-  const { data: myAssignment, error: myAssignmentError } = await supabase
-    .from("shelter_assignments")
-    .select(`
-      id,
-      is_owner,
-      shelter:shelters!inner(
-        id,
-        name,
-        shelter_type,
-        rv_length_ft,
-        rv_amperage,
-        shelter_length_ft,
-        shelter_width_ft,
-        shelter_height_ft,
-        needs_power,
-        needs_pumping,
-        shelter_description,
-        max_occupants,
-        shelter_assignments(
-          id,
-          is_owner,
-          status,
-          profile:profiles!shelter_assignments_user_id_fkey(id, name)
-        )
+  // Check if user has an assignment in the current year shelter
+  let myShelterId: string | null = null;
+  try {
+    const myAssignmentRow = await db
+      .select({ shelterId: shelterAssignments.shelterId })
+      .from(shelterAssignments)
+      .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+      .where(
+        and(eq(shelterAssignments.userId, profileId), eq(shelterAssignments.orgId, orgId), eq(shelters.year, year)),
       )
-    `)
-    .eq("user_id", user.id)
-    .eq("shelter.year", year)
-    .maybeSingle();
-
-  if (myAssignmentError) {
-    logError(myAssignmentError, { action: "memberShelterPage.myAssignment", userId: user.id });
+      .limit(1)
+      .then((rows) => rows[0] ?? null);
+    myShelterId = myAssignmentRow?.shelterId ?? null;
+  } catch (err) {
+    logError(err, { action: "memberShelterPage.myAssignment", userId: profileId });
   }
 
-  // Get available shelters to join
-  const { data: availableShelters } = await supabase
-    .from("shelters")
-    .select(`
-      id,
-      name,
-      shelter_type,
-      rv_length_ft,
-      rv_amperage,
-      shelter_length_ft,
-      shelter_width_ft,
-      shelter_height_ft,
-      needs_power,
-      needs_pumping,
-      shelter_description,
-      max_occupants,
-      shelter_assignments(
-        id,
-        is_owner,
-        profile:profiles!shelter_assignments_user_id_fkey(id, name)
-      )
-    `)
-    .eq("year", year)
-    .order("created_at", { ascending: false });
+  // Get all available shelters to join for the current year
+  const sheltersData = await db
+    .select({
+      id: shelters.id,
+      name: shelters.name,
+      shelterType: shelters.shelterType,
+      rvLengthFt: shelters.rvLengthFt,
+      rvAmperage: shelters.rvAmperage,
+      shelterLengthFt: shelters.shelterLengthFt,
+      shelterWidthFt: shelters.shelterWidthFt,
+      shelterHeightFt: shelters.shelterHeightFt,
+      needsPower: shelters.needsPower,
+      needsPumping: shelters.needsPumping,
+      shelterDescription: shelters.shelterDescription,
+      maxOccupants: shelters.maxOccupants,
+      createdAt: shelters.createdAt,
+    })
+    .from(shelters)
+    .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
+    .orderBy(desc(shelters.createdAt));
+
+  const shelterIds = sheltersData.map((s) => s.id);
+
+  const allAssignmentsData =
+    shelterIds.length > 0
+      ? await db
+          .select({
+            id: shelterAssignments.id,
+            shelterId: shelterAssignments.shelterId,
+            isOwner: shelterAssignments.isOwner,
+            status: shelterAssignments.status,
+            profileId: profiles.id,
+            profileName: profiles.name,
+          })
+          .from(shelterAssignments)
+          .leftJoin(profiles, eq(shelterAssignments.userId, profiles.id))
+          .where(inArray(shelterAssignments.shelterId, shelterIds))
+      : [];
+
+  const assignmentsByShelter = new Map<string, typeof allAssignmentsData>();
+  for (const a of allAssignmentsData) {
+    if (!assignmentsByShelter.has(a.shelterId)) assignmentsByShelter.set(a.shelterId, []);
+    assignmentsByShelter.get(a.shelterId)!.push(a);
+  }
+
+  const availableSheltersRaw = sheltersData.map((s) => ({
+    ...s,
+    shelterAssignments: (assignmentsByShelter.get(s.id) ?? []).map((a) => ({
+      id: a.id,
+      isOwner: a.isOwner,
+      status: a.status,
+      profile: a.profileId ? { id: a.profileId, name: a.profileName } : null,
+    })),
+  }));
+
+  // Get pending invitations for this user (status = 'invited')
+  const ownerProfiles = alias(profiles, "owner_profile");
+  const pendingInvitesRaw = await db
+    .select({
+      id: shelterAssignments.id,
+      shelterName: shelters.name,
+      shelterType: shelters.shelterType,
+      ownerProfileName: ownerProfiles.name,
+    })
+    .from(shelterAssignments)
+    .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+    .leftJoin(ownerProfiles, eq(shelters.ownerUserId, ownerProfiles.id))
+    .where(
+      and(
+        eq(shelterAssignments.userId, profileId),
+        eq(shelterAssignments.status, "invited"),
+        eq(shelterAssignments.orgId, orgId),
+      ),
+    );
 
   // Transform shelter data for cards
-  interface ShelterData {
-    id: string;
-    name: string | null;
-    shelter_type: string | null;
-    rv_length_ft: number | null;
-    rv_amperage: number | null;
-    shelter_length_ft: number | null;
-    shelter_width_ft: number | null;
-    shelter_height_ft: number | null;
-    needs_power: boolean | null;
-    needs_pumping: boolean | null;
-    shelter_description: string | null;
-    max_occupants: number | null;
-    shelter_assignments: Array<{
-      id: string;
-      is_owner: boolean | null;
-      status?: string | null;
-      profile: { id: string; name: string | null } | null;
-    }>;
-  }
-  const transformShelter = (s: ShelterData) => ({
+  const transformShelter = (s: (typeof availableSheltersRaw)[number]) => ({
     id: s.id,
     name: s.name,
-    shelter_type: s.shelter_type ?? "tent",
-    rv_length_ft: s.rv_length_ft,
-    rv_amperage: s.rv_amperage,
-    shelter_length_ft: s.shelter_length_ft,
-    shelter_width_ft: s.shelter_width_ft,
-    shelter_height_ft: s.shelter_height_ft,
-    needs_power: s.needs_power,
-    needs_pumping: s.needs_pumping,
-    shelter_description: s.shelter_description,
-    max_occupants: s.max_occupants ?? 1,
-    members: s.shelter_assignments.map((a) => ({
+    shelter_type: s.shelterType ?? "tent",
+    rv_length_ft: s.rvLengthFt,
+    rv_amperage: s.rvAmperage,
+    shelter_length_ft: s.shelterLengthFt ? Number(s.shelterLengthFt) : null,
+    shelter_width_ft: s.shelterWidthFt ? Number(s.shelterWidthFt) : null,
+    shelter_height_ft: s.shelterHeightFt ? Number(s.shelterHeightFt) : null,
+    needs_power: s.needsPower,
+    needs_pumping: s.needsPumping,
+    shelter_description: s.shelterDescription,
+    max_occupants: s.maxOccupants ?? 1,
+    members: s.shelterAssignments.map((a) => ({
       id: a.profile?.id ?? "",
       name: a.profile?.name ?? "Unknown",
-      is_owner: a.is_owner ?? false,
+      is_owner: a.isOwner ?? false,
       assignment_id: a.id,
       status: a.status ?? "confirmed",
     })),
   });
-
-  // Get pending invitations for this user (invitations TO them, not FROM them)
-  const { data: pendingInvites } = await supabase
-    .from("shelter_assignments")
-    .select(`
-      id,
-      shelter:shelters(
-        id,
-        name,
-        shelter_type,
-        max_occupants,
-        owner:profiles!shelters_owner_user_id_fkey(name)
-      )
-    `)
-    .eq("user_id", user.id)
-    .eq("status", "invited");
 
   // Actions passed to ShelterCard components
   const shelterActions: ShelterCardActions = {
@@ -170,10 +164,14 @@ export default async function MemberShelterPage() {
   };
 
   // Check shelter gate for RV owners (uses centralized gate logic)
-  const gateInput = await fetchGateCheckInput(supabase, user.id);
+  const gateInput = await fetchGateCheckInput(profileId, orgId);
   const shelterGate = checkShelterGate(gateInput);
 
   const hasRvRequirements = shelterGate.status === "locked" && shelterGate.requirements.length > 0;
+
+  // Find the user's current shelter from available shelters list (for the ShelterCard)
+  const myAssignmentShelter = myShelterId ? (availableSheltersRaw.find((s) => s.id === myShelterId) ?? null) : null;
+  const myAssignmentShelterTransformed = myAssignmentShelter ? transformShelter(myAssignmentShelter) : null;
 
   return (
     <div className="container space-y-8 py-6">
@@ -210,41 +208,31 @@ export default async function MemberShelterPage() {
       )}
 
       {/* Pending Invitations */}
-      {(pendingInvites?.length ?? 0) > 0 && (
+      {pendingInvitesRaw.length > 0 && (
         <div className="space-y-3">
           <h2 className="flex items-center gap-2 font-semibold text-lg">
             <Mail className="h-5 w-5" />
             Shelter Invitations
           </h2>
-          {pendingInvites?.map((invite) => {
-            const shelter = invite.shelter as {
-              id: string;
-              name: string | null;
-              shelter_type: string;
-              max_occupants: number;
-              owner: { name: string | null } | null;
-            } | null;
-            if (!shelter) return null;
-            return (
-              <PendingInviteCard
-                key={invite.id}
-                assignmentId={invite.id}
-                shelterName={shelter.name || `${shelter.owner?.name}'s Shelter`}
-                shelterType={shelter.shelter_type}
-                ownerName={shelter.owner?.name || "Unknown"}
-                respond={respondToInvite}
-              />
-            );
-          })}
+          {pendingInvitesRaw.map((invite) => (
+            <PendingInviteCard
+              key={invite.id}
+              assignmentId={invite.id}
+              shelterName={invite.shelterName || `${invite.ownerProfileName}'s Shelter`}
+              shelterType={invite.shelterType ?? "tent"}
+              ownerName={invite.ownerProfileName || "Unknown"}
+              respond={respondToInvite}
+            />
+          ))}
         </div>
       )}
 
-      {myAssignment?.shelter ? (
+      {myAssignmentShelterTransformed ? (
         <div className="space-y-4">
           <h2 className="font-semibold text-lg">Your Shelter</h2>
           <ShelterCard
-            shelter={transformShelter(myAssignment.shelter)}
-            currentMemberId={user.id}
+            shelter={myAssignmentShelterTransformed}
+            currentMemberId={profileId}
             mode="view"
             actions={shelterActions}
           />
@@ -258,16 +246,16 @@ export default async function MemberShelterPage() {
           <div>
             <h2 className="mb-4 font-semibold text-lg">Or Join an Existing Shelter</h2>
             <div className="space-y-4">
-              {availableShelters?.map((s) => (
+              {availableSheltersRaw.map((s) => (
                 <ShelterCard
                   key={s.id}
                   shelter={transformShelter(s)}
-                  currentMemberId={user.id}
+                  currentMemberId={profileId}
                   mode="join"
                   actions={shelterActions}
                 />
               ))}
-              {!availableShelters?.length && <p className="text-base-content/60">No shelters available yet.</p>}
+              {!availableSheltersRaw.length && <p className="text-base-content/60">No shelters available yet.</p>}
             </div>
           </div>
         </div>

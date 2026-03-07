@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockFrom = vi.fn();
-
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -24,31 +22,33 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
+const mockSelectChain = vi.fn();
+const mockInsertChain = vi.fn();
+const mockUpdateChain = vi.fn();
+const mockDeleteChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    select: (...args: unknown[]) => mockSelectChain(...args),
+    insert: (...args: unknown[]) => mockInsertChain(...args),
+    update: (...args: unknown[]) => mockUpdateChain(...args),
+    delete: (...args: unknown[]) => mockDeleteChain(...args),
+  },
+}));
+
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
 
-function chainResult(data: unknown, error: unknown = null) {
-  const terminal = { data, error };
-  return {
-    ...terminal,
-    single: () => terminal,
-    maybeSingle: () => terminal,
-    eq: () => chainResult(data, error),
-    not: () => chainResult(data, error),
-    order: () => terminal,
-    select: () => chainResult(data, error),
-    insert: () => chainResult(data, error),
-    update: () => chainResult(data, error),
-    delete: () => chainResult(data, error),
-  };
-}
-
-function mockAuthWith(supabaseOverrides?: Record<string, unknown>) {
-  const supabase = { from: mockFrom, ...supabaseOverrides };
+function mockAuth(userId = "user-1") {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: supabase as any,
+    user: {
+      id: userId,
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    } as any,
     error: null,
   });
 }
@@ -65,6 +65,22 @@ function makeRequest(url: string, method = "GET", body?: Record<string, unknown>
   return new Request(`http://localhost${url}`, init) as unknown as NextRequest;
 }
 
+/**
+ * Builds a thenable fluent Drizzle select chain.
+ * Each method returns a new chain that can be awaited (resolving to `data`).
+ */
+function buildSelectChain(data: unknown) {
+  const handler: ProxyHandler<object> = {
+    get(_target, prop) {
+      if (prop === "then") {
+        return (resolve: (v: unknown) => void) => resolve(data);
+      }
+      return () => new Proxy({}, handler);
+    },
+  };
+  return new Proxy({}, handler);
+}
+
 // ─── GET /api/member/rideshare ────────────────────────────────────────────
 
 describe("GET /api/member/rideshare", () => {
@@ -78,32 +94,36 @@ describe("GET /api/member/rideshare", () => {
   });
 
   it("returns offers and requests", async () => {
-    let idx = 0;
-    mockFrom.mockImplementation(() => {
-      const i = idx++;
-      if (i === 0) {
-        return chainResult([
-          {
-            id: "offer-1",
-            driver_id: "user-1",
-            driver: { name: "Alice", profile_photo_path: null },
-            departure_city: "SF",
-            departure_state: "CA",
-            departure_date: "2026-08-20",
-            departure_time: "08:00",
-            destination: "Black Rock City",
-            seats_available: 2,
-            seats_total: 4,
-            cargo_space: "large",
-            vehicle_description: "SUV",
-            has_vehicle_pass: true,
-            notes: null,
-          },
-        ]);
+    mockAuth();
+
+    const offersData = [
+      {
+        id: "offer-1",
+        driverId: "user-1",
+        driverName: "Alice",
+        driverPhoto: null,
+        departureCity: "SF",
+        departureState: "CA",
+        departureDate: "2026-08-20",
+        departureTime: "08:00",
+        destination: "Black Rock City",
+        seatsAvailable: 2,
+        seatsTotal: 4,
+        cargoSpace: "large",
+        vehicleDescription: "SUV",
+        hasVehiclePass: true,
+        notes: null,
+      },
+    ];
+
+    let callCount = 0;
+    mockSelectChain.mockImplementation(() => {
+      callCount++;
+      if (callCount === 1) {
+        return buildSelectChain(offersData);
       }
-      return chainResult([]);
+      return buildSelectChain([]);
     });
-    mockAuthWith();
 
     const { GET } = await import("./route");
     const res = await GET(makeRequest("/api/member/rideshare"));
@@ -122,14 +142,11 @@ describe("POST /api/member/rideshare/offer", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("creates ride offer", async () => {
-    mockFrom.mockImplementation(() => ({
-      insert: () => ({
-        select: () => ({
-          single: () => ({ data: { id: "new-offer-1" }, error: null }),
-        }),
-      }),
-    }));
-    mockAuthWith();
+    mockAuth();
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-offer-1" }]);
+    const valuesMock = vi.fn(() => ({ returning: returningMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const { POST } = await import("./offer/route");
     const res = await POST(
@@ -146,7 +163,7 @@ describe("POST /api/member/rideshare/offer", () => {
   });
 
   it("returns 400 for missing departure city", async () => {
-    mockAuthWith();
+    mockAuth();
 
     const { POST } = await import("./offer/route");
     const res = await POST(
@@ -166,14 +183,11 @@ describe("POST /api/member/rideshare/request", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("creates ride request", async () => {
-    mockFrom.mockImplementation(() => ({
-      insert: () => ({
-        select: () => ({
-          single: () => ({ data: { id: "new-req-1" }, error: null }),
-        }),
-      }),
-    }));
-    mockAuthWith();
+    mockAuth();
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-req-1" }]);
+    const valuesMock = vi.fn(() => ({ returning: returningMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const { POST } = await import("./request/route");
     const res = await POST(
@@ -194,14 +208,11 @@ describe("POST /api/member/rideshare/join", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("joins ride offer", async () => {
-    mockFrom.mockImplementation(() => ({
-      insert: () => ({
-        select: () => ({
-          single: () => ({ data: { id: "passenger-1" }, error: null }),
-        }),
-      }),
-    }));
-    mockAuthWith();
+    mockAuth();
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "passenger-1" }]);
+    const valuesMock = vi.fn(() => ({ returning: returningMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const { POST } = await import("./join/route");
     const res = await POST(
@@ -215,14 +226,11 @@ describe("POST /api/member/rideshare/join", () => {
   });
 
   it("returns 409 for duplicate join request", async () => {
-    mockFrom.mockImplementation(() => ({
-      insert: () => ({
-        select: () => ({
-          single: () => ({ data: null, error: { code: "23505", message: "duplicate" } }),
-        }),
-      }),
-    }));
-    mockAuthWith();
+    mockAuth();
+
+    const returningMock = vi.fn().mockRejectedValue(new Error("23505: duplicate key value violates unique constraint"));
+    const valuesMock = vi.fn(() => ({ returning: returningMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const { POST } = await import("./join/route");
     const res = await POST(
@@ -240,8 +248,11 @@ describe("DELETE /api/member/rideshare/offer/:id", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("cancels ride offer", async () => {
-    mockFrom.mockImplementation(() => chainResult(null));
-    mockAuthWith();
+    mockAuth();
+
+    const whereMock = vi.fn().mockResolvedValue(undefined);
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
 
     const { DELETE } = await import("./offer/[id]/route");
     const res = await DELETE(makeRequest("/api/member/rideshare/offer/offer-1", "DELETE"), {
@@ -259,8 +270,11 @@ describe("DELETE /api/member/rideshare/request/:id", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("cancels ride request", async () => {
-    mockFrom.mockImplementation(() => chainResult(null));
-    mockAuthWith();
+    mockAuth();
+
+    const whereMock = vi.fn().mockResolvedValue(undefined);
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
 
     const { DELETE } = await import("./request/[id]/route");
     const res = await DELETE(makeRequest("/api/member/rideshare/request/req-1", "DELETE"), {

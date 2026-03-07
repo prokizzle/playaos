@@ -19,10 +19,11 @@
  *   npx tsx scripts/generate-placeholder-assets.ts --dry-run
  */
 
-import { writeFileSync, mkdirSync, existsSync } from "node:fs";
-import { dirname } from "node:path";
 import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
 import sharp from "sharp";
+
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 const PROFILE = process.env.AWS_PROFILE ?? "bedrock";
 const DRY_RUN = process.argv.includes("--dry-run");
@@ -119,7 +120,7 @@ async function generateImage(
   client: BedrockRuntimeClient,
   spec: AssetSpec,
   modelId: string,
-  buildBody: (s: AssetSpec) => string
+  buildBody: (s: AssetSpec) => string,
 ): Promise<Buffer> {
   const body = buildBody(spec);
   const command = new InvokeModelCommand({
@@ -169,9 +170,7 @@ async function main() {
     process.stdout.write(`Generating ${spec.filename} ... `);
     try {
       const pngBuffer = await generateImage(client, spec, modelId, buildBody);
-      const webpBuffer = await sharp(pngBuffer)
-        .webp({ quality: 85 })
-        .toBuffer();
+      const webpBuffer = await sharp(pngBuffer).webp({ quality: 85 }).toBuffer();
       const outPath = `${PUBLIC_DIR}/${spec.filename}`;
       writeFileSync(outPath, webpBuffer);
       console.log("ok -> %s", outPath);

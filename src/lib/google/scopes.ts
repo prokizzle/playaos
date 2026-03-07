@@ -1,15 +1,18 @@
 // Google OAuth scope helpers — check, revoke, and manage granted scopes
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { eq } from "drizzle-orm";
 
-import { getGoogleTokens } from "./tokens";
+import { db } from "@/lib/drizzle";
+import { adminGoogleTokens } from "@/lib/drizzle/schema/schema";
+
+import { deleteGoogleTokens, getGoogleTokens } from "./tokens";
 
 /**
  * Check if a user has a specific Google OAuth scope granted.
  * Returns false if the user has no tokens at all.
  */
-export async function hasScope(supabase: SupabaseClient, userId: string, scope: string): Promise<boolean> {
-  const tokens = await getGoogleTokens(supabase, userId);
+export async function hasScope(userId: string, scope: string): Promise<boolean> {
+  const tokens = await getGoogleTokens(userId);
   if (!tokens) return false;
   return tokens.granted_scopes.includes(scope);
 }
@@ -17,12 +20,8 @@ export async function hasScope(supabase: SupabaseClient, userId: string, scope: 
 /**
  * Check if a user has ALL of the specified scopes granted.
  */
-export async function hasAllScopes(
-  supabase: SupabaseClient,
-  userId: string,
-  scopes: readonly string[],
-): Promise<boolean> {
-  const tokens = await getGoogleTokens(supabase, userId);
+export async function hasAllScopes(userId: string, scopes: readonly string[]): Promise<boolean> {
+  const tokens = await getGoogleTokens(userId);
   if (!tokens) return false;
   return scopes.every((s) => tokens.granted_scopes.includes(s));
 }
@@ -31,8 +30,8 @@ export async function hasAllScopes(
  * Get the list of granted scopes for a user.
  * Returns empty array if no tokens exist.
  */
-export async function getGrantedScopes(supabase: SupabaseClient, userId: string): Promise<string[]> {
-  const tokens = await getGoogleTokens(supabase, userId);
+export async function getGrantedScopes(userId: string): Promise<string[]> {
+  const tokens = await getGoogleTokens(userId);
   return tokens?.granted_scopes ?? [];
 }
 
@@ -40,8 +39,8 @@ export async function getGrantedScopes(supabase: SupabaseClient, userId: string)
  * Revoke the user's Google OAuth token entirely via Google's revoke endpoint.
  * After revoking, deletes the token record from the database.
  */
-export async function revokeAllScopes(supabase: SupabaseClient, userId: string): Promise<void> {
-  const tokens = await getGoogleTokens(supabase, userId);
+export async function revokeAllScopes(userId: string): Promise<void> {
+  const tokens = await getGoogleTokens(userId);
   if (!tokens) return;
 
   // Revoke at Google
@@ -51,7 +50,7 @@ export async function revokeAllScopes(supabase: SupabaseClient, userId: string):
   });
 
   // Delete from database
-  await supabase.from("admin_google_tokens").delete().eq("user_id", userId);
+  await deleteGoogleTokens(userId);
 }
 
 /**
@@ -63,24 +62,20 @@ export async function revokeAllScopes(supabase: SupabaseClient, userId: string):
  * scopes until it's fully revoked. This is acceptable because we gate
  * features behind our local scope check (hasScope), not Google's token.
  */
-export async function removeScopes(
-  supabase: SupabaseClient,
-  userId: string,
-  scopesToRemove: readonly string[],
-): Promise<void> {
-  const tokens = await getGoogleTokens(supabase, userId);
+export async function removeScopes(userId: string, scopesToRemove: readonly string[]): Promise<void> {
+  const tokens = await getGoogleTokens(userId);
   if (!tokens) return;
 
   const remaining = tokens.granted_scopes.filter((s) => !scopesToRemove.includes(s));
 
   if (remaining.length === 0) {
     // No scopes left — fully revoke
-    await revokeAllScopes(supabase, userId);
+    await revokeAllScopes(userId);
     return;
   }
 
   // Update the stored scopes (token itself still works for all scopes)
-  await supabase.from("admin_google_tokens").update({ granted_scopes: remaining }).eq("user_id", userId);
+  await db.update(adminGoogleTokens).set({ grantedScopes: remaining }).where(eq(adminGoogleTokens.userId, userId));
 }
 
 /**

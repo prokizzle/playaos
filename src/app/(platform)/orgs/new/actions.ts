@@ -1,0 +1,77 @@
+"use server";
+
+import { auth, clerkClient } from "@clerk/nextjs/server";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+
+import type { OrgPreset } from "@/lib/casl/presets";
+import { buildPresetFeatures } from "@/lib/casl/presets";
+import { seedOrgAbilities } from "@/lib/casl/seed-org-abilities";
+import { db } from "@/lib/drizzle";
+import { organizations } from "@/lib/drizzle/schema/schema";
+
+const schema = z.object({
+  name: z.string().min(2).max(80),
+  slug: z
+    .string()
+    .min(2)
+    .max(30)
+    .regex(/^[a-z0-9-]+$/, "Slug must be lowercase letters, numbers, and hyphens only"),
+  preset: z.enum(["theme_camp", "art_car", "mutant_vehicle", "festival_camp", "other"]),
+});
+
+const RESERVED = new Set(["app", "www", "api", "studio", "status", "docs", "help", "admin"]);
+
+export async function createOrg(
+  formData: FormData,
+): Promise<{ success: true; slug: string } | { success: false; error: unknown }> {
+  const { userId } = await auth();
+  if (!userId) return { success: false, error: "Not authenticated" };
+
+  const parsed = schema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { success: false, error: parsed.error.flatten() };
+
+  const { name, slug, preset } = parsed.data;
+
+  if (RESERVED.has(slug)) return { success: false, error: { slug: "This slug is reserved" } };
+
+  // Check slug availability
+  const existing = await db.query.organizations.findFirst({
+    where: eq(organizations.slug, slug),
+    columns: { id: true },
+  });
+  if (existing) return { success: false, error: { slug: "This slug is already taken" } };
+
+  // Create Clerk organization
+  const clerk = await clerkClient();
+  const clerkOrg = await clerk.organizations.createOrganization({ name, createdBy: userId });
+
+  // Build features JSONB from preset
+  const featureAbility = buildPresetFeatures(preset as OrgPreset);
+  const features = featureAbility.rules.reduce(
+    (acc, rule) => {
+      acc[rule.subject as string] = !rule.inverted;
+      return acc;
+    },
+    {} as Record<string, boolean>,
+  );
+
+  // Insert org row
+  const [org] = await db
+    .insert(organizations)
+    .values({
+      clerkOrgId: clerkOrg.id,
+      name,
+      slug,
+      preset,
+      features,
+      plan: "free",
+      ownerClerkUserId: userId,
+    })
+    .returning();
+
+  // Seed default CASL role abilities
+  await seedOrgAbilities(org.id);
+
+  return { success: true, slug };
+}

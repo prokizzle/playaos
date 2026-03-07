@@ -1,9 +1,13 @@
 import { redirect } from "next/navigation";
 
+import { and, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { budgetItems, budgetSummary, budgetTotals, vendors } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 import { BudgetItemForm } from "./budget-item-form";
 
@@ -37,46 +41,61 @@ const categoryLabels: Record<BudgetCategory, string> = {
 
 async function createBudgetItem(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const { error } = await supabase.from("budget_items").insert({
-    category: formData.get("category") as BudgetCategory,
-    description: formData.get("description") as string,
-    estimated_amount: parseFloat(formData.get("estimatedAmount") as string),
-    actual_amount: formData.get("actualAmount") ? parseFloat(formData.get("actualAmount") as string) : null,
-    vendor_id: (formData.get("vendorId") as string) || null,
-    notes: (formData.get("notes") as string) || null,
-    year,
-  });
+  try {
+    await db.insert(budgetItems).values({
+      category: formData.get("category") as BudgetCategory,
+      description: formData.get("description") as string,
+      estimatedAmount: Number.parseFloat(formData.get("estimatedAmount") as string).toString(),
+      actualAmount: formData.get("actualAmount")
+        ? Number.parseFloat(formData.get("actualAmount") as string).toString()
+        : null,
+      vendorId: (formData.get("vendorId") as string) || null,
+      notes: (formData.get("notes") as string) || null,
+      year,
+      orgId,
+    });
+  } catch (error) {
+    logError(error, { action: "createBudgetItem" });
+  }
 
-  if (error) logError(error, { action: "createBudgetItem" });
   invalidate.adminBudget();
 }
 
 async function updateBudgetItem(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const itemId = formData.get("itemId") as string;
 
-  const { error } = await supabase
-    .from("budget_items")
-    .update({
-      actual_amount: formData.get("actualAmount") ? parseFloat(formData.get("actualAmount") as string) : null,
-    })
-    .eq("id", itemId);
+  try {
+    await db
+      .update(budgetItems)
+      .set({
+        actualAmount: formData.get("actualAmount")
+          ? Number.parseFloat(formData.get("actualAmount") as string).toString()
+          : null,
+      })
+      .where(and(eq(budgetItems.id, itemId), eq(budgetItems.orgId, orgId)));
+  } catch (error) {
+    logError(error, { action: "updateBudgetItem" });
+  }
 
-  if (error) logError(error, { action: "updateBudgetItem" });
   invalidate.adminBudget();
 }
 
 async function deleteBudgetItem(formData: FormData) {
   "use server";
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const itemId = formData.get("itemId") as string;
 
-  const { error } = await supabase.from("budget_items").delete().eq("id", itemId);
-  if (error) logError(error, { action: "deleteBudgetItem" });
+  try {
+    await db.delete(budgetItems).where(and(eq(budgetItems.id, itemId), eq(budgetItems.orgId, orgId)));
+  } catch (error) {
+    logError(error, { action: "deleteBudgetItem" });
+  }
+
   invalidate.adminBudget();
 }
 
@@ -86,37 +105,54 @@ export default async function AdminBudgetPage() {
     redirect("/admin");
   }
 
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
   // Get budget totals
-  const { data: totals } = await supabase.from("budget_totals").select("*").eq("year", currentYear).single();
+  const totalsRows = await db.select().from(budgetTotals).where(eq(budgetTotals.year, currentYear));
+  const totals = totalsRows[0] ?? null;
 
   // Get budget summary by category
-  const { data: summary } = await supabase.from("budget_summary").select("*").eq("year", currentYear).order("category");
+  const summary = await db
+    .select()
+    .from(budgetSummary)
+    .where(eq(budgetSummary.year, currentYear))
+    .orderBy(budgetSummary.category);
 
-  // Get all budget items
-  const { data: items } = await supabase
-    .from("budget_items")
-    .select(`
-      id,
-      category,
-      description,
-      estimated_amount,
-      actual_amount,
-      notes,
-      vendor:vendors!vendor_id(id, name)
-    `)
-    .eq("year", currentYear)
-    .order("category")
-    .order("description");
+  // Get all budget items with vendor info
+  const itemsRaw = await db
+    .select({
+      id: budgetItems.id,
+      category: budgetItems.category,
+      description: budgetItems.description,
+      estimatedAmount: budgetItems.estimatedAmount,
+      actualAmount: budgetItems.actualAmount,
+      vendorId: budgetItems.vendorId,
+      notes: budgetItems.notes,
+      year: budgetItems.year,
+      orgId: budgetItems.orgId,
+      vendorName: vendors.name,
+    })
+    .from(budgetItems)
+    .leftJoin(vendors, eq(budgetItems.vendorId, vendors.id))
+    .where(and(eq(budgetItems.year, currentYear), eq(budgetItems.orgId, orgId)))
+    .orderBy(budgetItems.category, budgetItems.description);
+
+  const items = itemsRaw.map((row) => ({
+    ...row,
+    vendor: row.vendorId ? { id: row.vendorId, name: row.vendorName } : null,
+  }));
 
   // Get vendors for linking
-  const { data: vendors } = await supabase.from("vendors").select("id, name").eq("year", currentYear).order("name");
+  const vendorList = await db
+    .select({ id: vendors.id, name: vendors.name })
+    .from(vendors)
+    .where(and(eq(vendors.year, currentYear), eq(vendors.orgId, orgId)))
+    .orderBy(vendors.name);
 
-  const totalBudget = totals?.total_budget ?? 0;
-  const totalSpent = totals?.total_spent ?? 0;
-  const remaining = totals?.remaining ?? 0;
+  const totalBudget = Number(totals?.totalBudget ?? 0);
+  const totalSpent = Number(totals?.totalSpent ?? 0);
+  const remaining = Number(totals?.remaining ?? 0);
   const percentUsed = totalBudget > 0 ? Math.round((totalSpent / totalBudget) * 100) : 0;
 
   return (
@@ -178,13 +214,13 @@ export default async function AdminBudgetPage() {
               </tr>
             </thead>
             <tbody>
-              {summary?.map((cat) => {
-                const variance = (cat.total_estimated ?? 0) - (cat.total_actual ?? 0);
+              {summary.map((cat) => {
+                const variance = Number(cat.totalEstimated ?? 0) - Number(cat.totalActual ?? 0);
                 return (
                   <tr key={cat.category}>
                     <td>{categoryLabels[cat.category as BudgetCategory]}</td>
-                    <td className="text-right font-mono">${(cat.total_estimated ?? 0).toLocaleString()}</td>
-                    <td className="text-right font-mono">${(cat.total_actual ?? 0).toLocaleString()}</td>
+                    <td className="text-right font-mono">${Number(cat.totalEstimated ?? 0).toLocaleString()}</td>
+                    <td className="text-right font-mono">${Number(cat.totalActual ?? 0).toLocaleString()}</td>
                     <td className={`text-right font-mono ${variance >= 0 ? "text-success" : "text-error"}`}>
                       {variance >= 0 ? "+" : ""}
                       {variance.toLocaleString()}
@@ -192,7 +228,7 @@ export default async function AdminBudgetPage() {
                   </tr>
                 );
               })}
-              {(!summary || summary.length === 0) && (
+              {summary.length === 0 && (
                 <tr>
                   <td colSpan={4} className="py-4 text-center text-base-content/60">
                     No budget items yet
@@ -208,7 +244,7 @@ export default async function AdminBudgetPage() {
       <BudgetItemForm
         categories={BUDGET_CATEGORIES}
         categoryLabels={categoryLabels}
-        vendors={vendors ?? []}
+        vendors={vendorList}
         createAction={createBudgetItem}
       />
 
@@ -230,16 +266,14 @@ export default async function AdminBudgetPage() {
               </tr>
             </thead>
             <tbody>
-              {items?.map((item) => (
+              {items.map((item) => (
                 <tr key={item.id}>
                   <td>
                     <span className="badge badge-outline">{categoryLabels[item.category as BudgetCategory]}</span>
                   </td>
                   <td>{item.description}</td>
-                  <td className="text-base-content/60 text-sm">
-                    {(item.vendor as { name: string } | null)?.name || "-"}
-                  </td>
-                  <td className="text-right font-mono">${item.estimated_amount.toLocaleString()}</td>
+                  <td className="text-base-content/60 text-sm">{item.vendor?.name || "-"}</td>
+                  <td className="text-right font-mono">${Number(item.estimatedAmount).toLocaleString()}</td>
                   <td className="text-right">
                     <form action={updateBudgetItem} className="inline-flex items-center gap-1">
                       <input type="hidden" name="itemId" value={item.id} />
@@ -247,7 +281,7 @@ export default async function AdminBudgetPage() {
                       <input
                         type="number"
                         name="actualAmount"
-                        defaultValue={item.actual_amount ?? ""}
+                        defaultValue={item.actualAmount ?? ""}
                         placeholder="0"
                         className="input input-bordered input-xs w-20 font-mono"
                         step="0.01"
@@ -267,7 +301,7 @@ export default async function AdminBudgetPage() {
                   </td>
                 </tr>
               ))}
-              {(!items || items.length === 0) && (
+              {items.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-base-content/60">
                     No budget items yet. Add items above to track your camp budget.

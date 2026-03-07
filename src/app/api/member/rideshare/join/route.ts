@@ -3,6 +3,8 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { ridesharePassengers } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 const joinRideSchema = z.object({
@@ -14,9 +16,9 @@ const joinRideSchema = z.object({
  * Requests to join a ride offer as a passenger.
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -30,27 +32,24 @@ export async function POST(request: NextRequest) {
 
     const { offerId } = validated.data;
 
-    const { data, error: insertError } = await supabase
-      .from("rideshare_passengers")
-      .insert({
-        offer_id: offerId,
-        passenger_id: user.id,
+    const [passenger] = await db
+      .insert(ridesharePassengers)
+      .values({
+        offerId,
+        passengerId: user.id,
         status: "pending",
+        orgId: user.orgId,
       })
-      .select("id")
-      .single();
+      .returning({ id: ridesharePassengers.id });
 
-    if (insertError) {
-      // Unique constraint violation = already requested
-      if (insertError.code === "23505") {
-        return apiError("You have already requested to join this ride", 409);
-      }
-      return apiError("Failed to join ride", 500);
+    return apiSuccess({ id: passenger.id, status: "pending" }, 201);
+  } catch (err) {
+    logError(err, { action: "member/rideshare/join" });
+    // Unique constraint violation = already requested
+    const message = err instanceof Error ? err.message : "";
+    if (message.includes("23505") || message.includes("unique")) {
+      return apiError("You have already requested to join this ride", 409);
     }
-
-    return apiSuccess({ id: data.id, status: "pending" }, 201);
-  } catch (error) {
-    logError(error, { action: "member/rideshare/join" });
     return apiError("Failed to join ride", 500);
   }
 }

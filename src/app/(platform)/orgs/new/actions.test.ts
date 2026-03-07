@@ -1,0 +1,69 @@
+import { describe, expect, it, vi } from "vitest";
+
+const mockFindFirst = vi.hoisted(() => vi.fn().mockResolvedValue(null)); // slug not taken
+const mockInsertReturning = vi.hoisted(() => vi.fn().mockResolvedValue([{ id: "org-1", slug: "waffles" }]));
+
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: vi.fn().mockResolvedValue({ userId: "clerk-user-1" }),
+  clerkClient: vi.fn().mockResolvedValue({
+    organizations: {
+      createOrganization: vi.fn().mockResolvedValue({ id: "clerk-org-1" }),
+    },
+  }),
+}));
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: { organizations: { findFirst: mockFindFirst } },
+    insert: vi.fn(() => ({ values: vi.fn(() => ({ returning: mockInsertReturning })) })),
+  },
+}));
+
+vi.mock("@/lib/casl/seed-org-abilities", () => ({
+  seedOrgAbilities: vi.fn().mockResolvedValue(undefined),
+}));
+
+import { createOrg } from "./actions";
+
+describe("createOrg", () => {
+  it("creates org and returns slug on success", async () => {
+    const fd = new FormData();
+    fd.set("name", "Waffles Camp");
+    fd.set("slug", "waffles");
+    fd.set("preset", "theme_camp");
+
+    const result = await createOrg(fd);
+    expect(result).toEqual({ success: true, slug: "waffles" });
+  });
+
+  it("rejects reserved slugs", async () => {
+    const fd = new FormData();
+    fd.set("name", "App Camp");
+    fd.set("slug", "app");
+    fd.set("preset", "theme_camp");
+
+    const result = await createOrg(fd);
+    expect(result.success).toBe(false);
+  });
+
+  it("returns error when slug is already taken", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-org" });
+    const fd = new FormData();
+    fd.set("name", "My Camp");
+    fd.set("slug", "waffles");
+    fd.set("preset", "theme_camp");
+
+    const result = await createOrg(fd);
+    expect(result.success).toBe(false);
+  });
+
+  it("returns error for invalid schema", async () => {
+    const fd = new FormData();
+    fd.set("name", "X"); // too short (min 2)
+    fd.set("slug", "waffles");
+    fd.set("preset", "theme_camp");
+
+    const result = await createOrg(fd);
+    expect(result.success).toBe(false);
+  });
+});

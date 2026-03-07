@@ -1,32 +1,7 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { and, eq, type SQL } from "drizzle-orm";
 
-import type { Database } from "@/types/database";
-
-type Client = SupabaseClient<Database>;
-
-/** Common field sets for profile queries */
-export const PROFILE_FIELDS = {
-  summary: "id, name, first_name, last_name, email, role, status",
-  forEmail: "id, name, first_name, last_name, email",
-  forAuth: "id, role, status",
-  full: "*",
-} as const;
-
-/**
- * Get a profile by user ID.
- * Returns the Supabase query result - caller handles data/error.
- */
-export function getProfileById(supabase: Client, id: string, fields: string = PROFILE_FIELDS.summary) {
-  return supabase.from("profiles").select(fields).eq("id", id).single();
-}
-
-/**
- * Get a profile by email address.
- * Returns the Supabase query result - caller handles data/error.
- */
-export function getProfileByEmail(supabase: Client, email: string, fields: string = PROFILE_FIELDS.summary) {
-  return supabase.from("profiles").select(fields).eq("email", email).single();
-}
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 
 type ProfileFilters = {
   role?: "applicant" | "member" | "admin";
@@ -34,21 +9,40 @@ type ProfileFilters = {
 };
 
 /**
+ * Get a profile by user ID.
+ */
+export async function getProfileById(id: string, orgId: string) {
+  return db.query.profiles.findFirst({
+    where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
+  });
+}
+
+/**
+ * Get a profile by email address.
+ */
+export async function getProfileByEmail(email: string, orgId: string) {
+  return db.query.profiles.findFirst({
+    where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
+  });
+}
+
+/**
  * List profiles with optional filters.
- * Returns the Supabase query builder - caller can add .order(), .limit(), etc.
  *
  * Note: "is attending this year" is determined by row existence in member_camp_years,
  * not a column on profiles. Use member_camp_years queries for attending filters.
  */
-export function listProfiles(supabase: Client, filters: ProfileFilters = {}, fields: string = PROFILE_FIELDS.summary) {
-  let query = supabase.from("profiles").select(fields);
+export async function listProfiles(orgId: string, filters: ProfileFilters = {}) {
+  const conditions: SQL[] = [eq(profiles.orgId, orgId)];
 
   if (filters.role) {
-    query = query.eq("role", filters.role);
+    conditions.push(eq(profiles.role, filters.role));
   }
   if (filters.status) {
-    query = query.eq("status", filters.status);
+    conditions.push(eq(profiles.status, filters.status));
   }
 
-  return query;
+  return db.query.profiles.findMany({
+    where: and(...conditions),
+  });
 }

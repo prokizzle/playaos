@@ -14,10 +14,8 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 | Build | `pnpm run build` |
 | Lint | `npx biome check` (not `pnpm lint`); `npx biome check --write` to fix |
 | Unit tests | `pnpm test`, `pnpm test -- <pattern>`, `pnpm test:watch` |
-| E2E | `pnpm test:e2e` (requires `supabase start`); `workers: 1` for magic-link auth |
-| DB types | `pnpm db:types` then `pnpm db:pull` after migrations; apply post-pull fixes (see below) |
-
-**Supabase:** Never push DB to remote — `supabase db push --local` only. Ports: API 54321, Studio 54323, Inbucket 54324.
+| E2E | `pnpm test:e2e`; `workers: 1` for auth flows |
+| DB schema | `pnpm db:pull` after migrations; apply post-pull fixes (see below) |
 
 ## Code Style
 
@@ -26,18 +24,25 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 - **Naming:** PascalCase components, camelCase functions/vars, UPPER_SNAKE for real constants, kebab-case for util files.
 - **React:** Default to Server Components; `"use client"` only when needed. Use `className`, not inline styles. Zustand / React Query / React Form as in CLAUDE.
 
+## Auth
+
+- **Clerk** handles all authentication. Use `requireOrgContext()` from `@/lib/auth/clerk` in server actions and pages — returns `{ orgId, profileId, userId, clerkUserId, clerkOrgId, role, email }`.
+- **API routes** use `getAuthenticatedUser(request)` from `@/lib/api/auth` — validates Clerk JWT from `Authorization: Bearer` header, returns `{ user: profile, error }`.
+- **Roles** live in `profile.role` (DB). Clerk session claims sync the role via `publicMetadata`.
+- **Never** use `auth()` from `@clerk/nextjs/server` directly in server actions — use `requireOrgContext()`.
+
 ## Error Handling
 
-- **Server actions:** Wrap with `withErrorHandling()`, return `Result<T>`, use `requireAuth()`, `unwrap()` / `unwrapMutation()` for Supabase. Throw `AuthError`, `NotFoundError`, `ConflictError`, `ValidationError` when appropriate.
+- **Server actions:** Wrap with `withErrorHandling()`, return `Result<T>`, call `requireOrgContext()`. Throw `AuthError`, `NotFoundError`, `ConflictError`, `ValidationError` when appropriate.
 - **API routes:** Validate all JSON bodies with Zod; no manual `if (!field)`. Use `schema.safeParse` → `apiError()` on failure. `z.discriminatedUnion("action", [...])` for multi-action routes. Webhooks use signature validation, not Zod.
 - **Client:** `logError()` from `@/lib/errors/logger` (not Sentry directly).
 
 ## Database
 
-- **Supabase client:** Auth, simple CRUD, RLS, real-time.
-- **Drizzle** (`db` from `@/lib/drizzle`): Complex joins, lateral joins, aggregations. Bypasses RLS — use only in admin/server with auth checks.
-- **Query helpers:** `getProfileById()`, `getProfileByEmail()`, `listProfiles()` from `@/lib/queries`; pass supabase first; use `PROFILE_FIELDS.*`. Explicit FK hints when multiple FKs to same table: `member:members!member_id(name)`.
-- **After migrations:** Run `pnpm db:types` then `pnpm db:pull`. After `db:pull` apply: (1) Replace `unknown("search_vector")` with `tsvector("search_vector")`, remove tsvector TODO; (2) `.default(')` → `.default('')`; (3) Keep auth stub, `foreignColumns: [usersInAuth.id]`; (4) Strip `usersInAuth` from relations.ts. Full steps: `.claude/skills/db-regen/SKILL.md`.
+- **Drizzle** (`db` from `@/lib/drizzle`): All queries use Drizzle ORM against Neon Postgres. All fields are **camelCase** (Drizzle convention). Always filter by `orgId` for tenant-scoped tables.
+- **Query helpers:** `getProfileById()`, `getProfileByEmail()`, `listProfiles()` from `@/lib/queries` — use Drizzle, accept `orgId`.
+- **After migrations:** Run `pnpm db:pull`. After `db:pull` apply: (1) Replace `unknown("search_vector")` with `tsvector("search_vector")`, remove tsvector TODO; (2) `.default(')` → `.default('')`. Full steps: `.claude/skills/db-regen/SKILL.md`.
+- **Multi-tenancy:** Every tenant-scoped table has `orgId`. Always include `eq(table.orgId, orgId)` in queries.
 
 ## Cache
 
@@ -50,18 +55,26 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 ## Testing
 
 - **Vitest:** `vi.mock`, `vi.fn`, `vi.spyOn`; tests next to source (`Component.test.tsx`); `@testing-library/react`.
-- **Playwright:** Scoped selectors (`page.locator("nav")`, `getByRole("main")`); `{ exact: true }` when needed; 127.0.0.1 for Mailpit.
+- **Auth mock pattern:** `vi.mock("@/lib/auth/clerk", () => ({ requireOrgContext: vi.fn().mockResolvedValue({ orgId: "org-1", profileId: "user-1", userId: "user-1", clerkUserId: "clerk-1", clerkOrgId: "clerk-org-1", role: "admin", email: "test@example.com" }) }))`
+- **API route auth mock:** `vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: "user-1", role: "admin", orgId: "org-1", email: "test@example.com" } as any, error: null })`
+- **Drizzle mock:** mock `@/lib/drizzle` with a `db` object exposing `query.*`, `select`, `insert`, `update`, `delete`. Use `vi.hoisted()` for variables referenced inside `vi.mock()` factories.
+- **Playwright:** Scoped selectors (`page.locator("nav")`, `getByRole("main")`); `{ exact: true }` when needed.
+
+## Storage
+
+- **Cloudflare R2** for file storage. Use `src/lib/storage/client.ts` — `uploadFile`, `deleteFile`, `getSignedDownloadUrl`, `getPublicUrl`.
+- Client-side uploads use presigned PUT URLs from `POST /api/storage/upload-url`.
+
+## Real-time / Polling
+
+- **No Supabase Realtime.** Use polling hooks from `src/hooks/use-poll-*.ts` for live updates (shifts, check-in, payments, notifications). Poll endpoints live in `src/app/api/poll/`.
 
 ## File Conventions
 
 - `src/app/(portal)/admin/*` — admin (role required)
 - `src/app/(portal)/member/*` — member (auth required)
 - `src/app/(public)/*` — public
-- `supabase/migrations/` — sequential (00001_, …)
-
-## CMS / Content
-
-- **Storyblok** is the CMS for email templates, Pay Dues page, and other editable content. **Payload CMS has been removed** — do not implement or reopen issues that assume Payload (e.g. "Move X to Payload Pages", "Manage email copy via Payload"). Close or cancel such issues as superseded by Storyblok.
+- `migrations/` — Drizzle migration files
 
 ## CMS / Content
 

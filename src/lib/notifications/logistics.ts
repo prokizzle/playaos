@@ -1,7 +1,10 @@
-import { getAppUrl } from "@/lib/app-url";
+import { and, eq, inArray } from "drizzle-orm";
+
+import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError, logInfo } from "@/lib/errors/logger";
 import { sendPush } from "@/lib/notifications/push";
-import { createServiceClient } from "@/lib/supabase/server";
 
 interface NotifyAdminsOptions {
   memberName: string;
@@ -14,27 +17,31 @@ interface NotifyAdminsOptions {
  * Notify admins who have opted into logistics notifications (push only).
  * Email notifications are handled by a third-party service.
  */
-export function notifyAdminsOfMemberChange({ memberName, memberId, changeType, changeDetails }: NotifyAdminsOptions) {
+export function notifyAdminsOfMemberChange({
+  memberName,
+  memberId: _memberId,
+  changeType,
+  changeDetails: _changeDetails,
+}: NotifyAdminsOptions) {
   (async () => {
-    const serviceClient = createServiceClient();
+    const orgId = await getDefaultOrgId();
 
-    const { data: admins, error } = await serviceClient
-      .from("profiles")
-      .select("id")
-      .in("role", ["admin", "super_admin"])
-      .contains("admin_notification_prefs", { logistics: true });
+    const admins = await db.query.profiles.findMany({
+      columns: { id: true, adminNotificationPrefs: true },
+      where: and(eq(profiles.orgId, orgId), inArray(profiles.role, ["admin", "super_admin"])),
+    });
 
-    if (error) {
-      logError(error, { action: "notifyAdminsOfMemberChange", extra: { changeType } });
-      return;
-    }
+    const optedInAdmins = admins.filter((a) => {
+      const prefs = a.adminNotificationPrefs as Record<string, boolean> | null;
+      return prefs?.logistics === true;
+    });
 
-    if (!admins || admins.length === 0) {
+    if (optedInAdmins.length === 0) {
       logInfo("No admins opted into logistics notifications", { action: "notifyAdminsOfMemberChange" });
       return;
     }
 
-    const adminIds = admins.map((a) => a.id);
+    const adminIds = optedInAdmins.map((a) => a.id);
     await sendPush({
       userIds: adminIds,
       title: "Member Update",

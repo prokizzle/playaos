@@ -3,7 +3,8 @@ import Link from "next/link";
 import { ArrowLeft, Shirt } from "lucide-react";
 import type { Metadata } from "next";
 
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { tshirtSizeTotals } from "@/lib/drizzle/schema/schema";
 
 export const metadata: Metadata = {
   title: "T-Shirt Headcount | Admin",
@@ -11,9 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function TshirtHeadcountPage() {
-  const supabase = createServiceClient();
-
-  const { data: sizes } = await supabase.from("tshirt_size_totals").select("*");
+  const sizes = await db.select().from(tshirtSizeTotals);
 
   const rows = sizes ?? [];
   const total = rows.reduce((sum, r) => sum + (r.count ?? 0), 0);

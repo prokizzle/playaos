@@ -1,6 +1,6 @@
 "use client";
 
-import { APPLY_STEP0_BLOCK_NAMES, type ApplyStep0Blok } from "@/lib/sanity/apply";
+import { APPLY_STEP0_BLOCK_NAMES, type ApplyStep0Blok } from "@/lib/cms/apply";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 import { Step0AcknowledgmentBlock } from "./step0-acknowledgment";

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { ContractError } from "./index";
 import {
+  ATTENDANCE_RESPONSES,
   assertAttendanceGateSatisfied,
   assertValidAttendanceResponse,
-  ATTENDANCE_RESPONSES,
   hasAnsweredAttendance,
   isAttending,
   isValidAttendanceResponse,
 } from "./attendance";
+import { ContractError } from "./index";
 
 describe("Attendance Response Contract", () => {
   it("ATTENDANCE_RESPONSES matches DB constraint (migration 00181)", () => {
@@ -38,10 +38,9 @@ describe("Attendance Response Contract", () => {
 
     it("throws ContractError for invalid values", () => {
       expect(() => assertValidAttendanceResponse("maybe")).toThrow(ContractError);
-      expect(() => assertValidAttendanceResponse(""))
-        .toThrow(
-          /Invalid attendance response: .+ Must be one of: attending, not_attending, undecided/,
-        );
+      expect(() => assertValidAttendanceResponse("")).toThrow(
+        /Invalid attendance response: .+ Must be one of: attending, not_attending, undecided/,
+      );
     });
   });
 

@@ -32,7 +32,7 @@ export default async function ProfilePage() {
         <div className="card-body">
           <h2 className="card-title">Profile Photo</h2>
           <div className="flex justify-center">
-            <PhotoUpload currentPhotoUrl={member.profile_photo_path} gravatarUrl={gravatarUrl} name={member.name} />
+            <PhotoUpload currentPhotoUrl={member.profilePhotoPath} gravatarUrl={gravatarUrl} name={member.name} />
           </div>
         </div>
       </div>

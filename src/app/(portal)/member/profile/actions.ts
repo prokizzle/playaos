@@ -1,13 +1,17 @@
 "use server";
 
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
-import { type AttendanceResponse, getYearsAttended, upsertCampYear } from "@/lib/queries/camp-years";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { type AttendanceResponse, getCampYear, getYearsAttended, upsertCampYear } from "@/lib/queries/camp-years";
+import { getPresignedUploadUrl, getPublicUrl } from "@/lib/storage/client";
 
 import type { Profile } from "./profile.types";
 
@@ -77,14 +81,7 @@ const profileSchema = z.object({
 export type ProfileFormData = z.infer<typeof profileSchema>;
 
 export async function updateProfile(data: ProfileFormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { error: "Not authenticated" };
-  }
+  const { orgId, userId } = await requireOrgContext();
 
   const validated = profileSchema.safeParse(data);
   if (!validated.success) {
@@ -94,108 +91,135 @@ export async function updateProfile(data: ProfileFormData) {
   const currentYear = new Date().getFullYear();
 
   // Fetch old profile and camp year to detect logistics field changes
-  const [{ data: oldProfile }, { data: oldCampYear }] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user.id).single(),
-    supabase.from("member_camp_years").select("*").eq("user_id", user.id).eq("year", currentYear).maybeSingle(),
+  const [oldProfile, oldCampYear] = await Promise.all([
+    db.query.profiles.findFirst({
+      where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+    }),
+    getCampYear(userId, currentYear, orgId),
   ]);
 
   // Write profile-only fields and year-scoped fields in parallel
-  const [profileResult, campYearResult] = await Promise.all([
-    supabase
-      .from("profiles")
-      .update({
-        first_name: validated.data.first_name,
-        last_name: validated.data.last_name,
-        phone: validated.data.phone || null,
-        emergency_contact_name: validated.data.emergency_contact_name || null,
-        emergency_contact_relationship: validated.data.emergency_contact_relationship || null,
-        emergency_contact_phone: validated.data.emergency_contact_phone || null,
-        birthday: validated.data.birthday || null,
-        dietary_restrictions: validated.data.dietary_restrictions || [],
-        other_allergies: validated.data.other_allergies || null,
-        has_epipen: validated.data.has_epipen || false,
-        tshirt_size: validated.data.tshirt_size || null,
-        team_interests: validated.data.team_interests || [],
-        admin_title: validated.data.admin_title || null,
-        playa_name: validated.data.playa_name || null,
-        bio: validated.data.bio || null,
-        home_city: validated.data.home_city || null,
-        referred_by_user_id: validated.data.referred_by_user_id || null,
-        social_media: validated.data.social_media || null,
-        show_socials_in_directory: validated.data.show_socials_in_directory || false,
-        directory_name_display: validated.data.directory_name_display || "name",
-      } as never)
-      .eq("id", user.id),
-    upsertCampYear(supabase, user.id, currentYear, {
-      arrival_date: validated.data.arrival_date || null,
-      arrival_time: validated.data.arrival_time || null,
-      departure_date: validated.data.departure_date || null,
-      departure_time: validated.data.departure_time || null,
-      is_build_week: validated.data.is_build_week || false,
-      build_arrival_date: validated.data.build_arrival_date || null,
-      is_strike: validated.data.is_strike || false,
-      transport_mode: validated.data.transport_mode === "unsure" ? null : validated.data.transport_mode || null,
-      burner_bus_arrival_date: validated.data.burner_bus_arrival_date || null,
-      burner_bus_arrival_time: validated.data.burner_bus_arrival_time || null,
-      burner_air_arrival_date: validated.data.burner_air_arrival_date || null,
-      burner_air_arrival_time: validated.data.burner_air_arrival_time || null,
-      burner_air_departure_date: validated.data.burner_air_departure_date || null,
-      burner_air_departure_time: validated.data.burner_air_departure_time || null,
-      private_plane_arrival_date: validated.data.private_plane_arrival_date || null,
-      private_plane_arrival_time: validated.data.private_plane_arrival_time || null,
-      private_plane_departure_date: validated.data.private_plane_departure_date || null,
-      private_plane_departure_time: validated.data.private_plane_departure_time || null,
-      departure_transport_mode:
-        validated.data.departure_transport_mode === "unsure" ? null : validated.data.departure_transport_mode || null,
-      burner_bus_departure_date: validated.data.burner_bus_departure_date || null,
-      burner_bus_departure_time: validated.data.burner_bus_departure_time || null,
-      container_service: validated.data.container_service || null,
-      container_item_count: validated.data.container_item_count || 0,
-      container_shipping_notes: validated.data.container_shipping_notes || null,
-      wants_bike_rental: validated.data.wants_bike_rental || false,
-      bike_type_preference: validated.data.bike_type_preference || null,
-      cook_or_clean_preference: validated.data.cook_or_clean_preference || null,
-      attendance_response: validated.data.attendance_response,
-    }),
-  ]);
+  const profileUpdateResult = db
+    .update(profiles)
+    .set({
+      firstName: validated.data.first_name,
+      lastName: validated.data.last_name,
+      phone: validated.data.phone || null,
+      emergencyContactName: validated.data.emergency_contact_name || null,
+      emergencyContactRelationship: validated.data.emergency_contact_relationship || null,
+      emergencyContactPhone: validated.data.emergency_contact_phone || null,
+      birthday: validated.data.birthday || null,
+      dietaryRestrictions: validated.data.dietary_restrictions || [],
+      otherAllergies: validated.data.other_allergies || null,
+      hasEpipen: validated.data.has_epipen || false,
+      tshirtSize: validated.data.tshirt_size || null,
+      teamInterests: validated.data.team_interests || [],
+      adminTitle: validated.data.admin_title || null,
+      playaName: validated.data.playa_name || null,
+      bio: validated.data.bio || null,
+      homeCity: validated.data.home_city || null,
+      referredByUserId: validated.data.referred_by_user_id || null,
+      socialMedia: validated.data.social_media || null,
+      showSocialsInDirectory: validated.data.show_socials_in_directory || false,
+      directoryNameDisplay: validated.data.directory_name_display || "name",
+    })
+    .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
 
-  const error = profileResult.error || campYearResult.error;
-  if (error) {
-    return { error: error.message };
+  const campYearUpdateResult = upsertCampYear(userId, currentYear, orgId, {
+    arrivalDate: validated.data.arrival_date || null,
+    arrivalTime: validated.data.arrival_time || null,
+    departureDate: validated.data.departure_date || null,
+    departureTime: validated.data.departure_time || null,
+    isBuildWeek: validated.data.is_build_week || false,
+    buildArrivalDate: validated.data.build_arrival_date || null,
+    isStrike: validated.data.is_strike || false,
+    transportMode: validated.data.transport_mode === "unsure" ? null : validated.data.transport_mode || null,
+    burnerBusArrivalDate: validated.data.burner_bus_arrival_date || null,
+    burnerBusArrivalTime: validated.data.burner_bus_arrival_time || null,
+    burnerAirArrivalDate: validated.data.burner_air_arrival_date || null,
+    burnerAirArrivalTime: validated.data.burner_air_arrival_time || null,
+    burnerAirDepartureDate: validated.data.burner_air_departure_date || null,
+    burnerAirDepartureTime: validated.data.burner_air_departure_time || null,
+    privatePlaneArrivalDate: validated.data.private_plane_arrival_date || null,
+    privatePlaneArrivalTime: validated.data.private_plane_arrival_time || null,
+    privatePlaneDepartureDate: validated.data.private_plane_departure_date || null,
+    privatePlaneDepartureTime: validated.data.private_plane_departure_time || null,
+    departureTransportMode:
+      validated.data.departure_transport_mode === "unsure" ? null : validated.data.departure_transport_mode || null,
+    burnerBusDepartureDate: validated.data.burner_bus_departure_date || null,
+    burnerBusDepartureTime: validated.data.burner_bus_departure_time || null,
+    containerService: validated.data.container_service || null,
+    containerItemCount: validated.data.container_item_count || 0,
+    containerShippingNotes: validated.data.container_shipping_notes || null,
+    wantsBikeRental: validated.data.wants_bike_rental || false,
+    bikeTypePreference: validated.data.bike_type_preference || null,
+    cookOrCleanPreference: validated.data.cook_or_clean_preference || null,
+    attendanceResponse: validated.data.attendance_response,
+  });
+
+  try {
+    await Promise.all([profileUpdateResult, campYearUpdateResult]);
+  } catch (error) {
+    return { error: (error as Error).message };
   }
 
   // Detect logistics field changes and notify admins
   if (oldProfile) {
     const old = { ...oldProfile, ...oldCampYear } as Record<string, unknown>;
     const logisticsFields = [
-      { key: "arrival_date", label: "Arrival date" },
-      { key: "arrival_time", label: "Arrival time" },
-      { key: "departure_date", label: "Departure date" },
-      { key: "departure_time", label: "Departure time" },
-      { key: "is_build_week", label: "Build week" },
-      { key: "build_arrival_date", label: "Build week arrival date" },
-      { key: "is_strike", label: "Strike" },
-      { key: "transport_mode", label: "Transport mode" },
-      { key: "burner_bus_arrival_date", label: "Burner Bus arrival date" },
-      { key: "burner_bus_arrival_time", label: "Burner Bus arrival time" },
-      { key: "burner_air_arrival_date", label: "Burner Air arrival date" },
-      { key: "burner_air_arrival_time", label: "Burner Air arrival time" },
-      { key: "burner_air_departure_date", label: "Burner Air departure date" },
-      { key: "burner_air_departure_time", label: "Burner Air departure time" },
-      { key: "private_plane_arrival_date", label: "Private Plane arrival date" },
-      { key: "private_plane_arrival_time", label: "Private Plane arrival time" },
-      { key: "private_plane_departure_date", label: "Private Plane departure date" },
-      { key: "private_plane_departure_time", label: "Private Plane departure time" },
-      { key: "departure_transport_mode", label: "Departure transport mode" },
-      { key: "burner_bus_departure_date", label: "Burner Bus departure date" },
-      { key: "burner_bus_departure_time", label: "Burner Bus departure time" },
+      { key: "arrivalDate", label: "Arrival date" },
+      { key: "arrivalTime", label: "Arrival time" },
+      { key: "departureDate", label: "Departure date" },
+      { key: "departureTime", label: "Departure time" },
+      { key: "isBuildWeek", label: "Build week" },
+      { key: "buildArrivalDate", label: "Build week arrival date" },
+      { key: "isStrike", label: "Strike" },
+      { key: "transportMode", label: "Transport mode" },
+      { key: "burnerBusArrivalDate", label: "Burner Bus arrival date" },
+      { key: "burnerBusArrivalTime", label: "Burner Bus arrival time" },
+      { key: "burnerAirArrivalDate", label: "Burner Air arrival date" },
+      { key: "burnerAirArrivalTime", label: "Burner Air arrival time" },
+      { key: "burnerAirDepartureDate", label: "Burner Air departure date" },
+      { key: "burnerAirDepartureTime", label: "Burner Air departure time" },
+      { key: "privatePlaneArrivalDate", label: "Private Plane arrival date" },
+      { key: "privatePlaneArrivalTime", label: "Private Plane arrival time" },
+      { key: "privatePlaneDepartureDate", label: "Private Plane departure date" },
+      { key: "privatePlaneDepartureTime", label: "Private Plane departure time" },
+      { key: "departureTransportMode", label: "Departure transport mode" },
+      { key: "burnerBusDepartureDate", label: "Burner Bus departure date" },
+      { key: "burnerBusDepartureTime", label: "Burner Bus departure time" },
     ] as const;
 
     const changes: string[] = [];
     const updated = validated.data as Record<string, unknown>;
+    // Map from camelCase (Drizzle) to snake_case (form data) for comparison
+    const camelToSnake: Record<string, string> = {
+      arrivalDate: "arrival_date",
+      arrivalTime: "arrival_time",
+      departureDate: "departure_date",
+      departureTime: "departure_time",
+      isBuildWeek: "is_build_week",
+      buildArrivalDate: "build_arrival_date",
+      isStrike: "is_strike",
+      transportMode: "transport_mode",
+      burnerBusArrivalDate: "burner_bus_arrival_date",
+      burnerBusArrivalTime: "burner_bus_arrival_time",
+      burnerAirArrivalDate: "burner_air_arrival_date",
+      burnerAirArrivalTime: "burner_air_arrival_time",
+      burnerAirDepartureDate: "burner_air_departure_date",
+      burnerAirDepartureTime: "burner_air_departure_time",
+      privatePlaneArrivalDate: "private_plane_arrival_date",
+      privatePlaneArrivalTime: "private_plane_arrival_time",
+      privatePlaneDepartureDate: "private_plane_departure_date",
+      privatePlaneDepartureTime: "private_plane_departure_time",
+      departureTransportMode: "departure_transport_mode",
+      burnerBusDepartureDate: "burner_bus_departure_date",
+      burnerBusDepartureTime: "burner_bus_departure_time",
+    };
     for (const { key, label } of logisticsFields) {
       const oldVal = old[key] ?? null;
-      const newVal = updated[key] ?? null;
+      const snakeKey = camelToSnake[key] ?? key;
+      const newVal = updated[snakeKey] ?? null;
       // Normalize falsy values to null for comparison
       const normalizedOld = oldVal === false || oldVal === "" ? null : oldVal;
       const normalizedNew = newVal === false || newVal === "" ? null : newVal;
@@ -207,7 +231,7 @@ export async function updateProfile(data: ProfileFormData) {
     if (changes.length > 0) {
       notifyAdminsOfMemberChange({
         memberName: `${validated.data.first_name} ${validated.data.last_name}`,
-        memberId: user.id,
+        memberId: userId,
         changeType: "Travel Details",
         changeDetails: changes,
       });
@@ -215,38 +239,34 @@ export async function updateProfile(data: ProfileFormData) {
   }
 
   invalidate.memberProfile();
-  identifyFromDb(user.id);
-  track(user.id, EVENTS.PROFILE_UPDATED);
+  identifyFromDb(userId);
+  track(userId, EVENTS.PROFILE_UPDATED);
   return { success: true };
 }
 
 export async function getProfile(): Promise<Profile | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return null;
-  }
+  const { orgId, userId } = await requireOrgContext();
 
   const currentYear = new Date().getFullYear();
-  const [{ data: profile }, { data: campYear }, yearsAttended] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user.id).single(),
-    supabase.from("member_camp_years").select("*").eq("user_id", user.id).eq("year", currentYear).maybeSingle(),
-    getYearsAttended(supabase, user.id),
+  const [profile, campYear, yearsAttended] = await Promise.all([
+    db.query.profiles.findFirst({
+      where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+    }),
+    getCampYear(userId, currentYear, orgId),
+    getYearsAttended(userId, orgId),
   ]);
 
   if (!profile) return null;
   const attendanceResponse =
-    (campYear as { attendance_response?: AttendanceResponse | null } | null)?.attendance_response ?? null;
+    (campYear as { attendanceResponse?: AttendanceResponse | null } | null)?.attendanceResponse ?? null;
+  // Cast through unknown: Drizzle returns camelCase but Profile type uses snake_case (from Supabase types)
   return {
     ...profile,
     ...campYear,
     attendance_response: attendanceResponse,
     is_attending_this_year: attendanceResponse === "attending",
     years_attended: yearsAttended,
-  };
+  } as unknown as Profile;
 }
 
 // Alias for backward compatibility
@@ -255,33 +275,33 @@ export const getMember = getProfile;
 export async function searchMembers(query: string) {
   if (query.length < 2) return [];
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { orgId, userId } = await requireOrgContext();
 
-  const { data: profiles } = await supabase
-    .from("profiles")
-    .select("id, name")
-    .in("status", ["active", "pending"])
-    .ilike("name", `%${query}%`)
-    .neq("id", user?.id || "") // Exclude self
-    .limit(5);
+  const searchResults = await db.query.profiles.findMany({
+    where: and(eq(profiles.orgId, orgId), inArray(profiles.status, ["active", "pending"]), ne(profiles.id, userId)),
+    columns: { id: true, name: true },
+    limit: 5,
+  });
 
-  return (
-    profiles?.map((p) => ({
-      id: p.id,
-      displayName: p.name || "Unknown",
-      fullName: p.name,
-    })) || []
-  );
+  // Filter by name in-app since ilike on generated columns requires raw SQL
+  const filtered = searchResults.filter((p) => (p.name ?? "").toLowerCase().includes(query.toLowerCase()));
+
+  return filtered.map((p) => ({
+    id: p.id,
+    displayName: p.name || "Unknown",
+    fullName: p.name,
+  }));
 }
 
-export async function getReferrerById(userId: string) {
-  if (!userId) return null;
+export async function getReferrerById(referrerUserId: string) {
+  if (!referrerUserId) return null;
 
-  const supabase = await createClient();
-  const { data: profile } = await supabase.from("profiles").select("id, name").eq("id", userId).single();
+  const { orgId } = await requireOrgContext();
+
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, referrerUserId), eq(profiles.orgId, orgId)),
+    columns: { id: true, name: true },
+  });
 
   if (!profile) return null;
 
@@ -289,14 +309,7 @@ export async function getReferrerById(userId: string) {
 }
 
 export async function uploadPhoto(formData: FormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { error: "Not authenticated" };
-  }
+  const { orgId, userId } = await requireOrgContext();
 
   const file = formData.get("photo") as File;
   if (!file || file.size === 0) {
@@ -320,97 +333,94 @@ export async function uploadPhoto(formData: FormData) {
   }
 
   const fileExt = ALLOWED_MIME_TYPES[file.type];
-  const fileName = `${user.id}.${fileExt}`;
+  const key = `${userId}.${fileExt}`;
+  const bucket = process.env.R2_BUCKET_PHOTOS ?? "";
 
-  // Use service client for storage upload (RLS on storage can restrict user uploads)
-  let serviceClient: ReturnType<typeof createServiceClient>;
+  // Upload to R2 via presigned URL
   try {
-    serviceClient = createServiceClient();
+    const uploadUrl = await getPresignedUploadUrl(bucket, key, file.type);
+    const arrayBuffer = await file.arrayBuffer();
+    const uploadRes = await fetch(uploadUrl, {
+      method: "PUT",
+      body: arrayBuffer,
+      headers: { "Content-Type": file.type },
+    });
+
+    if (!uploadRes.ok) {
+      return { error: "Photo upload failed. Please try again." };
+    }
   } catch (e) {
-    logError(e, { action: "uploadPhoto.createServiceClient" });
+    logError(e, { action: "uploadPhoto.r2Upload" });
     return { error: "Photo upload is temporarily unavailable" };
   }
 
-  const { error: uploadError } = await serviceClient.storage.from("photos").upload(fileName, file, { upsert: true });
+  const publicUrl = getPublicUrl(key);
 
-  if (uploadError) {
-    return { error: uploadError.message };
-  }
-
-  const {
-    data: { publicUrl },
-  } = serviceClient.storage.from("photos").getPublicUrl(fileName);
-
-  const { error: profileError } = await supabase
-    .from("profiles")
-    .update({ profile_photo_path: publicUrl })
-    .eq("id", user.id);
-
-  if (profileError) {
+  try {
+    await db
+      .update(profiles)
+      .set({ profilePhotoPath: publicUrl })
+      .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
+  } catch (profileError) {
     logError(profileError, { action: "uploadPhoto.updateProfile" });
     return { error: "Photo was uploaded but failed to save to your profile. Please try again." };
   }
 
   invalidate.memberProfile();
-  track(user.id, EVENTS.PROFILE_PHOTO_UPLOADED);
+  track(userId, EVENTS.PROFILE_PHOTO_UPLOADED);
   return { success: true, url: publicUrl };
 }
 
 export async function updateCommunicationPreferences(emailMarketingOptIn: boolean) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { error: "Not authenticated" };
-  }
+  const { orgId, userId } = await requireOrgContext();
 
   const updateData: Record<string, unknown> = {
-    email_marketing_opt_in: emailMarketingOptIn,
+    emailMarketingOptIn,
   };
 
   // Track opt-in/opt-out timestamps for legal compliance
   if (emailMarketingOptIn) {
-    updateData.marketing_opt_in_at = new Date().toISOString();
+    updateData.marketingOptInAt = new Date().toISOString();
   } else {
-    updateData.marketing_opt_out_at = new Date().toISOString();
+    updateData.marketingOptOutAt = new Date().toISOString();
   }
 
-  const { error } = await supabase.from("profiles").update(updateData).eq("id", user.id);
-
-  if (error) {
-    return { error: error.message };
+  try {
+    await db
+      .update(profiles)
+      .set(updateData)
+      .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
+  } catch (error) {
+    return { error: (error as Error).message };
   }
 
   invalidate.memberProfile();
-  track(user.id, EVENTS.COMMUNICATION_PREFERENCES_UPDATED, { emailMarketingOptIn });
+  track(userId, EVENTS.COMMUNICATION_PREFERENCES_UPDATED, { emailMarketingOptIn });
   return { success: true };
 }
 
 import type { AdminNotificationPrefs } from "@/components/member/admin-notification-preferences";
 
 export async function updateAdminNotificationPreferences(prefs: AdminNotificationPrefs) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { error: "Not authenticated" };
-  }
+  const { orgId, userId } = await requireOrgContext();
 
   // Verify user is an admin
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+    columns: { role: true },
+  });
 
   if (!profile || !["admin", "super_admin"].includes(profile.role || "")) {
     return { error: "Not authorized" };
   }
 
-  const { error } = await supabase.from("profiles").update({ admin_notification_prefs: prefs }).eq("id", user.id);
-
-  if (error) {
-    return { error: error.message };
+  try {
+    await db
+      .update(profiles)
+      .set({ adminNotificationPrefs: prefs })
+      .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
+  } catch (error) {
+    return { error: (error as Error).message };
   }
 
   invalidate.memberProfile();

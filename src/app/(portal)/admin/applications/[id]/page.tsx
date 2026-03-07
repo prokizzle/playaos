@@ -2,10 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { formatDistanceToNow } from "date-fns";
+import { eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { ArrowLeft, Mail, Phone, User, UserCheck } from "lucide-react";
 
 import { InterviewInstructionsPanel } from "@/components/admin/interview-instructions-panel";
-import { createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { applications, profiles } from "@/lib/drizzle/schema/schema";
 
 import { getAdminUsers } from "../actions";
 import { getApplicationActivity, sendApplicationMessage } from "../message-actions";
@@ -39,28 +42,44 @@ const ticketStatusLabels: Record<string, string> = {
 
 export default async function ApplicationDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const supabase = createServiceClient();
 
-  const { data: application, error } = await supabase
-    .from("applications")
-    .select(
-      `
-      *,
-      profile:profiles!applications_user_id_fkey(id, name, email, phone),
-      referred_by:profiles!applications_referred_by_user_id_fkey(id, name)
-    `,
-    )
-    .eq("id", id)
-    .single();
+  const applicantProfile = alias(profiles, "applicant_profile");
+  const referredByProfile = alias(profiles, "referred_by_profile");
 
-  if (error || !application) {
+  const result = await db
+    .select({
+      application: applications,
+      profile: {
+        id: applicantProfile.id,
+        name: applicantProfile.name,
+        email: applicantProfile.email,
+        phone: applicantProfile.phone,
+      },
+      referredBy: {
+        id: referredByProfile.id,
+        name: referredByProfile.name,
+      },
+    })
+    .from(applications)
+    .leftJoin(applicantProfile, eq(applications.userId, applicantProfile.id))
+    .leftJoin(referredByProfile, eq(applications.referredByUserId, referredByProfile.id))
+    .where(eq(applications.id, id))
+    .limit(1);
+
+  const row = result[0];
+
+  if (!row) {
     notFound();
   }
 
-  const profile = application.profile as { id: string; name: string; email: string; phone: string | null } | null;
-  const referredBy = application.referred_by as { id: string; name: string } | null;
+  // notFound() throws so row is defined beyond this point
+  const { application, profile: profileRow, referredBy: referredByRow } = row!;
+  const profile = profileRow?.id
+    ? (profileRow as { id: string; name: string | null; email: string; phone: string | null })
+    : null;
+  const referredBy = referredByRow?.id ? (referredByRow as { id: string; name: string | null }) : null;
   const applicationSocials = application.socials;
-  const notes = (application.interviewer_notes as { interviewer: string; date: string; note: string }[]) || [];
+  const notes = (application.interviewerNotes as { interviewer: string; date: string; note: string }[]) || [];
 
   // Fetch activity and admin users
   const [activity, admins] = await Promise.all([getApplicationActivity(id), getAdminUsers()]);
@@ -77,15 +96,13 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           <div>
             <h1 className="font-bold text-2xl text-base-content">{profile?.name || "Unknown Applicant"}</h1>
             <p className="text-base-content/60 text-sm">
-              Applied {formatDistanceToNow(new Date(application.created_at ?? ""), { addSuffix: true })}
+              Applied {formatDistanceToNow(new Date(application.createdAt ?? ""), { addSuffix: true })}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           {referredBy && <span className="badge badge-success text-sm">Referred by {referredBy.name}</span>}
-          {application.burning_man_before === false && (
-            <span className="badge badge-warning text-sm">Virgin Burner</span>
-          )}
+          {application.burningManBefore === false && <span className="badge badge-warning text-sm">Virgin Burner</span>}
           <span className={`badge text-sm ${statusColors[application.status ?? "pending"]}`}>
             {(application.status ?? "pending").replace("_", " ")}
           </span>
@@ -93,10 +110,10 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       </div>
 
       {/* Rejection reason (internal, not shown to applicant) */}
-      {application.rejection_reason && (application.status === "rejected" || application.status === "waitlisted") && (
+      {application.rejectionReason && (application.status === "rejected" || application.status === "waitlisted") && (
         <div className="rounded-lg border border-error/30 bg-error/5 p-4">
           <p className="mb-1 font-medium text-error text-sm">Internal Rejection Reason</p>
-          <p className="whitespace-pre-wrap text-base-content text-sm">{application.rejection_reason}</p>
+          <p className="whitespace-pre-wrap text-base-content text-sm">{application.rejectionReason}</p>
         </div>
       )}
 
@@ -112,16 +129,16 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
               {/* How they heard about us */}
               <div>
                 <h3 className="mb-2 font-medium text-base-content">How did you hear about us?</h3>
-                <p className="whitespace-pre-wrap text-base-content">{application.how_heard || "Not provided"}</p>
+                <p className="whitespace-pre-wrap text-base-content">{application.howHeard || "Not provided"}</p>
               </div>
 
               {/* Burning Man experience */}
               <div>
                 <h3 className="mb-2 font-medium text-base-content">Have you been to Burning Man before?</h3>
                 <p className="text-base-content">
-                  {application.burning_man_before === true
+                  {application.burningManBefore === true
                     ? "Yes"
-                    : application.burning_man_before === false
+                    : application.burningManBefore === false
                       ? "No (First-timer)"
                       : "Not specified"}
                 </p>
@@ -130,7 +147,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
               {/* Why they want to join */}
               <div>
                 <h3 className="mb-2 font-medium text-base-content">Why they want to join</h3>
-                <p className="whitespace-pre-wrap text-base-content">{application.why_join || "Not provided"}</p>
+                <p className="whitespace-pre-wrap text-base-content">{application.whyJoin || "Not provided"}</p>
               </div>
 
               {/* Social Media */}
@@ -145,10 +162,10 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
               <div>
                 <h3 className="mb-2 font-medium text-base-content">Shelter</h3>
                 <p className="text-base-content">
-                  {shelterTypeLabels[application.shelter_type ?? ""] || application.shelter_type || "Not specified"}
+                  {shelterTypeLabels[application.shelterType ?? ""] || application.shelterType || "Not specified"}
                 </p>
-                {application.shelter_mates && (
-                  <p className="mt-1 text-base-content/60 text-sm">Shelter mates: {application.shelter_mates}</p>
+                {application.shelterMates && (
+                  <p className="mt-1 text-base-content/60 text-sm">Shelter mates: {application.shelterMates}</p>
                 )}
               </div>
 
@@ -156,7 +173,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
               <div>
                 <h3 className="mb-2 font-medium text-base-content">Ticket Status</h3>
                 <p className="text-base-content">
-                  {ticketStatusLabels[application.ticket_status ?? ""] || application.ticket_status || "Not specified"}
+                  {ticketStatusLabels[application.ticketStatus ?? ""] || application.ticketStatus || "Not specified"}
                 </p>
               </div>
 
@@ -164,13 +181,13 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
               <div>
                 <h3 className="mb-2 font-medium text-base-content">Build Week</h3>
                 <p className="text-base-content">
-                  {application.build_available ? "Available to help" : "Not available"}
+                  {application.buildAvailable ? "Available to help" : "Not available"}
                 </p>
-                {application.build_available && application.build_arrival && (
-                  <p className="mt-1 text-base-content/60 text-sm">Arrival: {application.build_arrival}</p>
+                {application.buildAvailable && application.buildArrival && (
+                  <p className="mt-1 text-base-content/60 text-sm">Arrival: {application.buildArrival}</p>
                 )}
-                {application.build_available && application.build_skills && (
-                  <p className="text-base-content/60 text-sm">Skills: {application.build_skills}</p>
+                {application.buildAvailable && application.buildSkills && (
+                  <p className="text-base-content/60 text-sm">Skills: {application.buildSkills}</p>
                 )}
               </div>
 
@@ -178,13 +195,13 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
               <div>
                 <h3 className="mb-2 font-medium text-base-content">Strike</h3>
                 <p className="text-base-content">
-                  {application.strike_available ? "Available to help" : "Not available"}
+                  {application.strikeAvailable ? "Available to help" : "Not available"}
                 </p>
-                {application.strike_available && application.strike_departure && (
-                  <p className="mt-1 text-base-content/60 text-sm">Can stay until: {application.strike_departure}</p>
+                {application.strikeAvailable && application.strikeDeparture && (
+                  <p className="mt-1 text-base-content/60 text-sm">Can stay until: {application.strikeDeparture}</p>
                 )}
-                {application.strike_available && application.strike_help && (
-                  <p className="text-base-content/60 text-sm">Will help with: {application.strike_help}</p>
+                {application.strikeAvailable && application.strikeHelp && (
+                  <p className="text-base-content/60 text-sm">Will help with: {application.strikeHelp}</p>
                 )}
               </div>
             </div>
@@ -260,9 +277,9 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
             application={{
               id: application.id,
               status: application.status,
-              assigned_interviewer_id: application.assigned_interviewer_id ?? null,
+              assigned_interviewer_id: application.assignedInterviewerId ?? null,
               interview_red_flags:
-                (application.interview_red_flags as { flag: string; logged_by: string; logged_at: string }[]) || [],
+                (application.interviewRedFlags as { flag: string; logged_by: string; logged_at: string }[]) || [],
             }}
             admins={admins}
           />

@@ -2,57 +2,57 @@
 
 import { headers } from "next/headers";
 
+import { and, eq } from "drizzle-orm";
+
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { createSigningRequest, getTemplateRecipientId } from "@/lib/documenso/actions";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { documentSignatures, documents, profiles } from "@/lib/drizzle/schema/schema";
+import { getPresignedDownloadUrl } from "@/lib/storage/client";
 
 export async function createSigningRequestForDocument(
   documentId: string,
 ): Promise<{ token: string; documensoDocumentId: number; host: string }> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not authenticated");
+  const { orgId, profileId } = await requireOrgContext();
 
   // Get the document's Documenso template ID
-  const serviceClient = createServiceClient();
-  const { data: doc } = await serviceClient.from("documents").select("*").eq("id", documentId).single();
+  const doc = await db.query.documents.findFirst({
+    where: and(eq(documents.id, documentId), eq(documents.orgId, orgId)),
+  });
 
   if (!doc) throw new Error("Document not found");
 
-  const documensoTemplateId = doc.documenso_template_id;
+  const documensoTemplateId = doc.documensoTemplateId;
   if (!documensoTemplateId) throw new Error("Document does not have a Documenso template");
 
   // Get the member's profile for name/email
-  const { data: profile } = await serviceClient.from("profiles").select("email, name").eq("id", user.id).single();
+  const profile = await db.query.profiles.findFirst({
+    where: eq(profiles.id, profileId),
+    columns: { email: true, name: true },
+  });
 
   if (!profile?.email) throw new Error("Profile not found");
 
   const recipientId = await getTemplateRecipientId(documensoTemplateId);
 
-  track(user.id, EVENTS.SIGNING_REQUEST_CREATED, { documentId });
+  track(profileId, EVENTS.SIGNING_REQUEST_CREATED, { documentId });
   return createSigningRequest(documensoTemplateId, recipientId, profile.email, profile.name || profile.email);
 }
 
 export async function signDocument(documentId: string) {
-  const supabase = await createClient();
+  const { orgId, profileId } = await requireOrgContext();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: "Not authenticated" };
-
-  // Profile id = auth user id
   // Check not already signed
-  const { data: existing } = await supabase
-    .from("document_signatures")
-    .select("id")
-    .eq("document_id", documentId)
-    .eq("user_id", user.id)
-    .single();
+  const existing = await db.query.documentSignatures.findFirst({
+    where: and(
+      eq(documentSignatures.documentId, documentId),
+      eq(documentSignatures.userId, profileId),
+      eq(documentSignatures.orgId, orgId),
+    ),
+    columns: { id: true },
+  });
 
   if (existing) return { error: "Already signed" };
 
@@ -60,25 +60,30 @@ export async function signDocument(documentId: string) {
   const headersList = await headers();
   const ip = headersList.get("x-forwarded-for")?.split(",")[0] || "unknown";
 
-  const { error } = await supabase.from("document_signatures").insert({
-    document_id: documentId,
-    user_id: user.id,
-    ip_address: ip,
-  });
-
-  if (error) return { error: error.message };
+  try {
+    await db.insert(documentSignatures).values({
+      documentId,
+      userId: profileId,
+      ipAddress: ip,
+      orgId,
+    });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Failed to sign document" };
+  }
 
   invalidate.memberDocuments();
-  identifyFromDb(user.id);
-  track(user.id, EVENTS.DOCUMENT_SIGNED, { documentId });
+  identifyFromDb(profileId);
+  track(profileId, EVENTS.DOCUMENT_SIGNED, { documentId });
   return { success: true };
 }
 
 export async function getDocumentDownloadUrl(filePath: string) {
-  const supabase = await createClient();
+  const bucket = process.env.R2_BUCKET_DOCUMENTS ?? "";
 
-  const { data, error } = await supabase.storage.from("documents").createSignedUrl(filePath, 300); // 5 minute expiry for inline viewer
-
-  if (error) return { error: error.message };
-  return { url: data.signedUrl };
+  try {
+    const url = await getPresignedDownloadUrl(bucket, filePath);
+    return { url };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Failed to generate download URL" };
+  }
 }

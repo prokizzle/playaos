@@ -4,8 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { auth } from "@clerk/nextjs/server";
 import * as Sentry from "@sentry/nextjs";
+import { and, eq } from "drizzle-orm";
 
+import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { applications, profiles } from "@/lib/drizzle/schema/schema";
 import {
   APPLY_SIGNUP_DEFAULTS,
   getApplySignupStory,
@@ -15,9 +20,8 @@ import {
   getApplyStep3Story,
   getApplyStep4Story,
   getApplyStep5Story,
-} from "@/lib/sanity/apply";
-import { getHeroProps } from "@/lib/sanity/site-settings";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+} from "@/lib/cms/apply";
+import { getHeroProps } from "@/lib/cms/site-settings";
 
 import { ApplicationWizard } from "./application-wizard";
 import { SignupSections } from "./blocks";
@@ -54,21 +58,27 @@ export default async function ApplyPage({
   const isDraft = params.draft === "true";
   const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const [supabase, signupStory, step0Story, step1Story, step2Story, step3Story, step4Story, step5Story, hero] =
-    await Promise.all([
-      createClient(),
-      getApplySignupStory(version),
-      getApplyStep0Story(version),
-      getApplyStep1Story(version),
-      getApplyStep2Story(version),
-      getApplyStep3Story(version),
-      getApplyStep4Story(version),
-      getApplyStep5Story(version),
-      getHeroProps(),
-    ]);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [
+    { userId: clerkUserId },
+    signupStory,
+    step0Story,
+    step1Story,
+    step2Story,
+    step3Story,
+    step4Story,
+    step5Story,
+    hero,
+  ] = await Promise.all([
+    auth(),
+    getApplySignupStory(version),
+    getApplyStep0Story(version),
+    getApplyStep1Story(version),
+    getApplyStep2Story(version),
+    getApplyStep3Story(version),
+    getApplyStep4Story(version),
+    getApplyStep5Story(version),
+    getHeroProps(),
+  ]);
 
   const signupSections = signupStory?.content.sections;
 
@@ -88,7 +98,7 @@ export default async function ApplyPage({
   const previewStep = sanityComponent ? STEP_COMPONENT_MAP[sanityComponent] : undefined;
   const isWizardPreview = isSanityPreview && previewStep !== undefined;
 
-  if ((!user && !isWizardPreview) || isSignupPreview) {
+  if ((!clerkUserId && !isWizardPreview) || isSignupPreview) {
     return (
       <div className="w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl">
         <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
@@ -117,17 +127,20 @@ export default async function ApplyPage({
     );
   }
 
-  if (!isSanityPreview && user) {
-    const serviceClient = createServiceClient();
+  if (!isSanityPreview && clerkUserId) {
+    const orgId = await getDefaultOrgId();
     const currentYear = new Date().getFullYear();
 
-    // Profile id = auth user id, check if user has a profile and application
-    const { data: profile } = await serviceClient.from("profiles").select("id, email").eq("id", user.id).single();
+    // Look up the profile by Clerk user ID
+    const profile = await db.query.profiles.findFirst({
+      where: and(eq(profiles.clerkUserId, clerkUserId), eq(profiles.orgId, orgId)),
+      columns: { id: true, email: true },
+    });
 
     Sentry.captureMessage("Apply page - profile lookup", {
       level: "info",
       extra: {
-        user_email: user.email,
+        clerk_user_id: clerkUserId,
         profile_id: profile?.id || null,
         profile_email: profile?.email || null,
         year: currentYear,
@@ -136,12 +149,14 @@ export default async function ApplyPage({
 
     if (profile) {
       // Check for submitted application (not draft)
-      const { data: application } = await serviceClient
-        .from("applications")
-        .select("status")
-        .eq("user_id", profile.id)
-        .eq("year", currentYear)
-        .single();
+      const application = await db.query.applications.findFirst({
+        where: and(
+          eq(applications.userId, profile.id),
+          eq(applications.year, currentYear),
+          eq(applications.orgId, orgId),
+        ),
+        columns: { status: true },
+      });
 
       Sentry.captureMessage("Apply page - application lookup", {
         level: "info",

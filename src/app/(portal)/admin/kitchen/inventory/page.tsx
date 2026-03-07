@@ -1,12 +1,15 @@
 import Link from "next/link";
 
+import { and, asc, eq } from "drizzle-orm";
 import { Package } from "lucide-react";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { requireUUID } from "@/lib/contracts";
+import { db } from "@/lib/drizzle";
+import { inventoryItems } from "@/lib/drizzle/schema/schema";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
-import { createServiceClient } from "@/lib/supabase/server";
 
 import { LOCATIONS, type Location, locationLabels, requireLocation } from "../../inventory/inventory.types";
 import { InventoryItemForm } from "../../inventory/inventory-item-form";
@@ -15,26 +18,27 @@ import { InventoryTableRow } from "../../inventory/inventory-table-row";
 async function createKitchenItem(formData: FormData): Promise<{ error?: string }> {
   "use server";
   await requireAuth();
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
 
   const location = requireLocation(formData.get("location"));
 
-  const { error } = await supabase.from("inventory_items").insert({
-    name: formData.get("name") as string,
-    description: (formData.get("description") as string) || null,
-    category: "kitchen" as const,
-    quantity_on_hand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
-    quantity_needed: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
-    location,
-    unit_cost: formData.get("unitCost") ? parseFloat(formData.get("unitCost") as string) : null,
-    purchase_url: (formData.get("purchaseUrl") as string) || null,
-    notes: (formData.get("notes") as string) || null,
-    year: new Date().getFullYear(),
-  });
-
-  if (error) {
+  try {
+    await db.insert(inventoryItems).values({
+      name: formData.get("name") as string,
+      description: (formData.get("description") as string) || null,
+      category: "kitchen" as const,
+      quantityOnHand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
+      quantityNeeded: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
+      location,
+      unitCost: formData.get("unitCost") ? (formData.get("unitCost") as string) : null,
+      purchaseUrl: (formData.get("purchaseUrl") as string) || null,
+      notes: (formData.get("notes") as string) || null,
+      year: new Date().getFullYear(),
+      orgId,
+    });
+  } catch (error) {
     logError(error, { action: "createKitchenInventoryItem" });
-    return { error: error.message };
+    return { error: error instanceof Error ? error.message : "Failed to create item" };
   }
 
   invalidate.adminInventory();
@@ -45,7 +49,7 @@ async function createKitchenItem(formData: FormData): Promise<{ error?: string }
 async function updateKitchenItem(formData: FormData) {
   "use server";
   await requireAuth();
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const itemId = formData.get("itemId") as string;
   requireUUID(itemId, "itemId");
   const name = (formData.get("name") as string)?.trim();
@@ -54,21 +58,24 @@ async function updateKitchenItem(formData: FormData) {
 
   const location = requireLocation(formData.get("location"));
 
-  const { error } = await supabase
-    .from("inventory_items")
-    .update({
-      name,
-      description: (formData.get("description") as string) || null,
-      location,
-      quantity_on_hand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
-      quantity_needed: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
-      unit_cost: formData.get("unitCost") ? parseFloat(formData.get("unitCost") as string) : null,
-      purchase_url: (formData.get("purchaseUrl") as string) || null,
-      notes: (formData.get("notes") as string) || null,
-    })
-    .eq("id", itemId);
+  try {
+    await db
+      .update(inventoryItems)
+      .set({
+        name,
+        description: (formData.get("description") as string) || null,
+        location,
+        quantityOnHand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
+        quantityNeeded: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
+        unitCost: formData.get("unitCost") ? (formData.get("unitCost") as string) : null,
+        purchaseUrl: (formData.get("purchaseUrl") as string) || null,
+        notes: (formData.get("notes") as string) || null,
+      })
+      .where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
+  } catch (error) {
+    logError(error, { action: "updateKitchenInventoryItem", extra: { itemId } });
+  }
 
-  if (error) logError(error, { action: "updateKitchenInventoryItem", extra: { itemId } });
   invalidate.adminInventory();
   invalidate.adminKitchen();
 }
@@ -76,30 +83,52 @@ async function updateKitchenItem(formData: FormData) {
 async function deleteItem(formData: FormData) {
   "use server";
   await requireAuth();
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
   const itemId = formData.get("itemId") as string;
   requireUUID(itemId, "itemId");
 
-  const { error } = await supabase.from("inventory_items").delete().eq("id", itemId);
-  if (error) logError(error, { action: "deleteInventoryItem" });
+  try {
+    await db.delete(inventoryItems).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
+  } catch (error) {
+    logError(error, { action: "deleteInventoryItem" });
+  }
+
   invalidate.adminInventory();
   invalidate.adminKitchen();
 }
 
 export default async function KitchenInventoryPage(props: { searchParams: Promise<{ location?: string }> }) {
   const searchParams = await props.searchParams;
-  const supabase = await createServiceClient();
+  const { orgId } = await requireOrgContext();
 
-  let query = supabase.from("inventory_items").select("*").eq("category", "kitchen").order("name");
+  const conditions = [eq(inventoryItems.category, "kitchen"), eq(inventoryItems.orgId, orgId)];
 
   if (searchParams.location && searchParams.location !== "all") {
-    query = query.eq("location", searchParams.location as Location);
+    conditions.push(eq(inventoryItems.location, searchParams.location as Location));
   }
 
-  const { data: items } = await query;
+  const items = await db
+    .select()
+    .from(inventoryItems)
+    .where(and(...conditions))
+    .orderBy(asc(inventoryItems.name));
 
-  const totalItems = items?.reduce((sum, i) => sum + i.quantity_on_hand, 0) ?? 0;
-  const needPurchase = items?.filter((i) => (i.quantity_needed ?? 0) > i.quantity_on_hand).length ?? 0;
+  // Map to camelCase for client components
+  const mappedItems = items.map((i) => ({
+    id: i.id,
+    name: i.name,
+    description: i.description,
+    category: i.category,
+    location: i.location,
+    quantityOnHand: i.quantityOnHand,
+    quantityNeeded: i.quantityNeeded,
+    unitCost: i.unitCost,
+    purchaseUrl: i.purchaseUrl,
+    notes: i.notes,
+  }));
+
+  const totalItems = items.reduce((sum, i) => sum + i.quantityOnHand, 0);
+  const needPurchase = items.filter((i) => (i.quantityNeeded ?? 0) > i.quantityOnHand).length;
 
   return (
     <div className="space-y-6">
@@ -122,7 +151,7 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
       <div className="grid grid-cols-3 gap-4">
         <div className="card border bg-base-100">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">{items?.length ?? 0}</div>
+            <div className="font-bold text-2xl">{items.length}</div>
             <div className="text-base-content/60 text-sm">Item Types</div>
           </div>
         </div>
@@ -183,7 +212,7 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
               </tr>
             </thead>
             <tbody>
-              {items?.map((item) => (
+              {mappedItems.map((item) => (
                 <InventoryTableRow
                   key={item.id}
                   item={item}
@@ -196,7 +225,7 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
                   showCategory={false}
                 />
               ))}
-              {(!items || items.length === 0) && (
+              {items.length === 0 && (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-base-content/60">
                     No kitchen inventory items yet

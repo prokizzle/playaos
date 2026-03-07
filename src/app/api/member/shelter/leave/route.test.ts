@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockServiceFrom = vi.fn();
+// --- Mocks ---
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -14,8 +14,16 @@ vi.mock("@/lib/api/auth", () => ({
 
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom }),
+const mockFindFirstAssignment = vi.fn();
+const mockDeleteChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      shelterAssignments: { findFirst: (...args: unknown[]) => mockFindFirstAssignment(...args) },
+    },
+    delete: (...args: unknown[]) => mockDeleteChain(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -32,9 +40,14 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
 function mockAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "user-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: {} as any,
+    user: {
+      id: "user-1",
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    } as any,
     error: null,
   });
 }
@@ -50,56 +63,26 @@ describe("POST /api/member/shelter/leave", () => {
 
   it("returns 404 if assignment not found", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            single: () => ({ data: null, error: null }),
-          }),
-        }),
-      }),
-    });
+    mockFindFirstAssignment.mockResolvedValue(null);
+
     const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(404);
   });
 
   it("returns 403 if user is the owner", async () => {
     mockAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            single: () => ({ data: { id: "assign-1", is_owner: true }, error: null }),
-          }),
-        }),
-      }),
-    });
+    mockFindFirstAssignment.mockResolvedValue({ id: "assign-1", isOwner: true });
+
     const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(403);
   });
 
   it("leaves shelter successfully", async () => {
     mockAuth();
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                single: () => ({ data: { id: "assign-1", is_owner: false }, error: null }),
-              }),
-            }),
-          }),
-        };
-      }
-      return {
-        delete: () => ({
-          eq: () => ({ error: null }),
-        }),
-      };
-    });
+    mockFindFirstAssignment.mockResolvedValue({ id: "assign-1", isOwner: false });
+
+    const whereMock = vi.fn().mockResolvedValue(undefined);
+    mockDeleteChain.mockReturnValue({ where: whereMock });
 
     const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(200);

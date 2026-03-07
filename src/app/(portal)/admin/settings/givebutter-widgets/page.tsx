@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
 
+import { and, asc, eq } from "drizzle-orm";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import {
   DEFAULT_WIDGET_ID,
@@ -8,7 +11,8 @@ import {
   RV_ADDON_TIER_KEYS,
   type WidgetCategory,
 } from "@/lib/contracts";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { givebutterWidgets } from "@/lib/drizzle/schema/schema";
 
 import { deleteWidget, toggleWidget, upsertWidget } from "./actions";
 
@@ -72,19 +76,26 @@ export default async function AdminGivebutterWidgetsPage() {
     redirect("/admin");
   }
 
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const { data: widgets } = (await supabase
-    .from("givebutter_widgets" as never)
-    .select("*")
-    .eq("year" as never, year as never)
-    .order("category" as never, { ascending: true })
-    .order("tier_key" as never, { ascending: true })) as unknown as {
-    data: GivebutterWidgetRow[] | null;
-  };
+  const widgetsRaw = await db
+    .select()
+    .from(givebutterWidgets)
+    .where(and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.orgId, orgId)))
+    .orderBy(asc(givebutterWidgets.category), asc(givebutterWidgets.tierKey));
 
-  const widgetsByCategory = (category: string) => (widgets ?? []).filter((w) => w.category === category);
+  const widgets: GivebutterWidgetRow[] = widgetsRaw.map((w) => ({
+    id: w.id,
+    category: w.category,
+    tier_key: w.tierKey,
+    widget_id: w.widgetId,
+    label: w.label,
+    is_active: w.isActive,
+    year: w.year,
+  }));
+
+  const widgetsByCategory = (category: string) => widgets.filter((w) => w.category === category);
 
   return (
     <div className="container space-y-8 py-6">

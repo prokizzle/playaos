@@ -15,12 +15,7 @@ interface ManageCampServicesClientProps {
   onDelete: (id: string) => Promise<{ error?: string; success?: boolean }>;
 }
 
-export function ManageCampServicesClient({
-  services,
-  onCreate,
-  onUpdate,
-  onDelete,
-}: ManageCampServicesClientProps) {
+export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelete }: ManageCampServicesClientProps) {
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
@@ -84,8 +79,7 @@ export function ManageCampServicesClient({
   }
 
   async function handleDelete(id: string, name: string) {
-    if (!confirm(`Remove service "${name}"? Shift types, inventory, and tasks linked to it will be unlinked.`))
-      return;
+    if (!confirm(`Remove service "${name}"? Shift types, inventory, and tasks linked to it will be unlinked.`)) return;
     setSaving(true);
     setError(null);
     const result = await onDelete(id);
@@ -218,9 +212,7 @@ export function ManageCampServicesClient({
                   <div className="flex items-center gap-2">
                     <span className="font-semibold">{s.name}</span>
                     {!s.is_active && <span className="badge badge-ghost badge-sm">Inactive</span>}
-                    {s.nav_label && (
-                      <span className="text-base-content/60 text-sm">({s.nav_label})</span>
-                    )}
+                    {s.nav_label && <span className="text-base-content/60 text-sm">({s.nav_label})</span>}
                   </div>
                   <p className="text-base-content/60 text-xs">slug: {s.slug}</p>
                   {s.description && <p className="mt-0.5 text-base-content/60 text-sm">{s.description}</p>}
@@ -300,7 +292,12 @@ export function ManageCampServicesClient({
             </label>
             <label className="form-control">
               <span className="label-text">Nav label (optional)</span>
-              <input name="nav_label" type="text" className="input input-bordered input-sm" placeholder="e.g. Kitchen" />
+              <input
+                name="nav_label"
+                type="text"
+                className="input input-bordered input-sm"
+                placeholder="e.g. Kitchen"
+              />
             </label>
             <div className="flex flex-wrap gap-4">
               <label className="label cursor-pointer gap-2">

@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockFrom = vi.fn();
-
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
@@ -22,6 +20,22 @@ vi.mock("@/lib/api/auth", () => ({
 
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
+}));
+
+const mockFindMany = vi.fn();
+const mockInsertChain = vi.fn();
+const mockUpdateChain = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      deviceTokens: {
+        findMany: (...args: unknown[]) => mockFindMany(...args),
+      },
+    },
+    insert: (...args: unknown[]) => mockInsertChain(...args),
+    update: (...args: unknown[]) => mockUpdateChain(...args),
+  },
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
@@ -59,9 +73,14 @@ function makeDeleteRequest(body: Record<string, unknown>): NextRequest {
 function mockAuth(userId = "user-1") {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: userId } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockFrom } as any,
+    user: {
+      id: userId,
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Test Member",
+      clerkUserId: "clerk-1",
+    } as any,
     error: null,
   });
 }
@@ -84,28 +103,17 @@ describe("GET /api/member/devices", () => {
 
   it("returns registered devices", async () => {
     mockAuth();
-    mockFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            order: () => ({
-              data: [
-                {
-                  id: "dev-1",
-                  token: "abc123",
-                  platform: "ios",
-                  environment: "production",
-                  is_active: true,
-                  created_at: "2026-02-08T10:00:00Z",
-                  updated_at: "2026-02-08T10:00:00Z",
-                },
-              ],
-              error: null,
-            }),
-          }),
-        }),
-      }),
-    });
+    mockFindMany.mockResolvedValue([
+      {
+        id: "dev-1",
+        token: "abc123",
+        platform: "ios",
+        environment: "production",
+        isActive: true,
+        createdAt: "2026-02-08T10:00:00Z",
+        updatedAt: "2026-02-08T10:00:00Z",
+      },
+    ]);
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(200);
@@ -147,16 +155,11 @@ describe("POST /api/member/devices", () => {
 
   it("registers device token", async () => {
     mockAuth();
-    mockFrom.mockReturnValue({
-      upsert: () => ({
-        select: () => ({
-          single: () => ({
-            data: { id: "dev-new" },
-            error: null,
-          }),
-        }),
-      }),
-    });
+    // db.insert().values().onConflictDoUpdate().returning() => [{ id: "dev-new" }]
+    const returningMock = vi.fn().mockResolvedValue([{ id: "dev-new" }]);
+    const onConflictMock = vi.fn(() => ({ returning: returningMock }));
+    const valuesMock = vi.fn(() => ({ onConflictDoUpdate: onConflictMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const res = await POST(makePostRequest({ token: "abc123token", platform: "ios" }));
     expect(res.status).toBe(201);
@@ -167,16 +170,10 @@ describe("POST /api/member/devices", () => {
 
   it("registers android device with sandbox environment", async () => {
     mockAuth();
-    mockFrom.mockReturnValue({
-      upsert: () => ({
-        select: () => ({
-          single: () => ({
-            data: { id: "dev-android" },
-            error: null,
-          }),
-        }),
-      }),
-    });
+    const returningMock = vi.fn().mockResolvedValue([{ id: "dev-android" }]);
+    const onConflictMock = vi.fn(() => ({ returning: returningMock }));
+    const valuesMock = vi.fn(() => ({ onConflictDoUpdate: onConflictMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
 
     const res = await POST(makePostRequest({ token: "android-token", platform: "android", environment: "sandbox" }));
     expect(res.status).toBe(201);
@@ -207,13 +204,10 @@ describe("DELETE /api/member/devices", () => {
 
   it("unregisters device token", async () => {
     mockAuth();
-    mockFrom.mockReturnValue({
-      update: () => ({
-        eq: () => ({
-          eq: () => ({ error: null }),
-        }),
-      }),
-    });
+    // db.update().set().where() => Promise<void>
+    const whereMock = vi.fn().mockResolvedValue(undefined);
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
 
     const res = await DELETE(makeDeleteRequest({ token: "abc123token" }));
     expect(res.status).toBe(200);

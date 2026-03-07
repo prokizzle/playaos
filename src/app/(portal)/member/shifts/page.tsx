@@ -1,37 +1,41 @@
 import { redirect } from "next/navigation";
 
+import { and, eq, inArray } from "drizzle-orm";
 import { Users } from "lucide-react";
 
 import { GateLockScreen } from "@/components/gates/gate-lock-screen";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@/lib/drizzle/schema/schema";
 import { checkShiftGate } from "@/lib/gates";
-import { createClient } from "@/lib/supabase/server";
 
 export default async function MemberShiftsPage() {
-  const supabase = await createClient();
+  const { orgId, userId } = await requireOrgContext();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  // Profile id = auth user id
   const currentYear = new Date().getFullYear();
-  const [{ data: profile }, { data: campYear }] = await Promise.all([
-    supabase.from("profiles").select("id, status").eq("id", user.id).single(),
-    supabase
-      .from("member_camp_years")
-      .select("arrival_date, departure_date")
-      .eq("user_id", user.id)
-      .eq("year", currentYear)
-      .maybeSingle(),
+
+  // Fetch profile and camp year in parallel
+  const [profile, campYear] = await Promise.all([
+    db.query.profiles.findFirst({
+      where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+      columns: { id: true, status: true },
+    }),
+    db.query.memberCampYears.findFirst({
+      where: and(
+        eq(memberCampYears.userId, userId),
+        eq(memberCampYears.year, currentYear),
+        eq(memberCampYears.orgId, orgId),
+      ),
+      columns: { arrivalDate: true, departureDate: true },
+    }),
   ]);
 
   if (!profile) redirect("/apply");
 
   // Check Shift Gate - must have arrival and departure dates set
   const shiftGate = checkShiftGate({
-    arrivalDate: campYear?.arrival_date ?? null,
-    departureDate: campYear?.departure_date ?? null,
+    arrivalDate: campYear?.arrivalDate ?? null,
+    departureDate: campYear?.departureDate ?? null,
   });
 
   if (shiftGate.status === "locked") {
@@ -45,41 +49,56 @@ export default async function MemberShiftsPage() {
   }
 
   // Get member's assigned shifts with coworkers (only published shifts)
-  const { data: mySignups } = await supabase
-    .from("shift_signups")
-    .select(`
-      id,
-      status,
-      shift:shifts!inner(
-        id,
-        shift_date,
-        start_time,
-        end_time,
-        is_published,
-        shift_type:shift_types(name),
-        shift_signups(
-          user_id,
-          profile:profiles!shift_signups_user_id_fkey(name)
-        )
-      )
-    `)
-    .eq("user_id", user.id)
-    .eq("shift.is_published", true);
+  const mySignupRows = await db
+    .select({
+      signupId: shiftSignups.id,
+      signupStatus: shiftSignups.status,
+      shiftId: shifts.id,
+      shiftDate: shifts.shiftDate,
+      startTime: shifts.startTime,
+      endTime: shifts.endTime,
+      isPublished: shifts.isPublished,
+      shiftTypeName: shiftTypes.name,
+    })
+    .from(shiftSignups)
+    .innerJoin(shifts, eq(shifts.id, shiftSignups.shiftId))
+    .innerJoin(shiftTypes, eq(shiftTypes.id, shifts.shiftTypeId))
+    .where(and(eq(shiftSignups.userId, userId), eq(shiftSignups.orgId, orgId), eq(shifts.isPublished, true)));
 
-  const myShifts =
-    mySignups?.map((s) => ({
-      signup_id: s.id,
-      shift_id: s.shift?.id || "",
-      shift_type_name: s.shift?.shift_type?.name || "Unknown",
-      shift_date: s.shift?.shift_date || "",
-      start_time: s.shift?.start_time || "",
-      end_time: s.shift?.end_time || "",
-      status: s.status ?? "signed_up",
-      coworkers:
-        s.shift?.shift_signups
-          ?.filter((signup) => signup.user_id !== user.id)
-          .map((signup) => signup.profile?.name || "Unknown") || [],
-    })) || [];
+  // For each shift, get coworkers
+  const shiftIds = mySignupRows.map((r) => r.shiftId);
+  const coworkerMap = new Map<string, string[]>();
+
+  if (shiftIds.length > 0) {
+    // Fetch all signups for these shifts to get coworker names
+    const coworkerRows = await db
+      .select({
+        shiftId: shiftSignups.shiftId,
+        userId: shiftSignups.userId,
+        profileName: profiles.name,
+      })
+      .from(shiftSignups)
+      .innerJoin(profiles, eq(profiles.id, shiftSignups.userId))
+      .where(and(eq(shiftSignups.orgId, orgId), inArray(shiftSignups.shiftId, shiftIds)));
+
+    for (const row of coworkerRows) {
+      if (row.userId === userId) continue;
+      const existing = coworkerMap.get(row.shiftId) || [];
+      existing.push(row.profileName || "Unknown");
+      coworkerMap.set(row.shiftId, existing);
+    }
+  }
+
+  const myShifts = mySignupRows.map((s) => ({
+    signup_id: s.signupId,
+    shift_id: s.shiftId,
+    shift_type_name: s.shiftTypeName || "Unknown",
+    shift_date: s.shiftDate || "",
+    start_time: s.startTime || "",
+    end_time: s.endTime || "",
+    status: s.signupStatus ?? "signed_up",
+    coworkers: coworkerMap.get(s.shiftId) || [],
+  }));
 
   const upcomingShifts = myShifts
     .filter((s) => new Date(s.shift_date) >= new Date())

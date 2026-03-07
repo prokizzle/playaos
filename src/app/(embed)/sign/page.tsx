@@ -1,4 +1,4 @@
-import { getLogoProps } from "@/lib/sanity/site-settings";
+import { getLogoProps } from "@/lib/cms/site-settings";
 
 import { SignEmbedClient } from "./sign-embed";
 

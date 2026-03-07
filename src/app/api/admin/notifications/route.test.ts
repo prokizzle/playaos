@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockServiceFrom = vi.fn();
-const mockUserFrom = vi.fn();
-const mockFetch = vi.fn();
+const mockQueryNotificationLogFindMany = vi.fn();
+const mockSelectFrom = vi.fn();
+const mockInsert = vi.fn();
+const mockSendOneSignal = vi.fn();
 
 vi.mock("@/lib/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
@@ -26,16 +27,19 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: () => ({ from: mockServiceFrom }),
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      notificationLog: { findMany: (...args: unknown[]) => mockQueryNotificationLogFindMany(...args) },
+    },
+    select: (...args: unknown[]) => mockSelectFrom(...args),
+    insert: (...args: unknown[]) => mockInsert(...args),
+  },
 }));
 
-// Mock environment variables (Vercel Supabase integration names)
-vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://localhost:54321");
-vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "test-anon-key");
-
-// Mock global fetch for edge function calls
-vi.stubGlobal("fetch", mockFetch);
+vi.mock("@/lib/notifications/onesignal", () => ({
+  sendOneSignalNotification: (...args: unknown[]) => mockSendOneSignal(...args),
+}));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
 const { GET, POST } = await import("./route");
@@ -63,19 +67,16 @@ function makePostRequest(body: Record<string, unknown>): NextRequest {
 }
 
 function mockAdminAuth() {
-  mockUserFrom.mockReturnValue({
-    select: () => ({
-      eq: () => ({
-        single: () => ({ data: { role: "admin" }, error: null }),
-      }),
-    }),
-  });
-
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     // biome-ignore lint/suspicious/noExplicitAny: test mock
-    user: { id: "admin-1" } as any,
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    supabase: { from: mockUserFrom } as any,
+    user: {
+      id: "admin-1",
+      role: "admin",
+      orgId: "org-1",
+      email: "admin@example.com",
+      name: "Admin User",
+      clerkUserId: "clerk-admin-1",
+    } as any,
     error: null,
   });
 }
@@ -97,18 +98,9 @@ describe("GET /api/admin/notifications", () => {
   });
 
   it("returns 403 if not admin", async () => {
-    mockUserFrom.mockReturnValue({
-      select: () => ({
-        eq: () => ({
-          single: () => ({ data: { role: "member" }, error: null }),
-        }),
-      }),
-    });
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: { from: mockUserFrom } as any,
+      user: { id: "member-1", role: "member" } as any,
       error: null,
     });
 
@@ -118,30 +110,26 @@ describe("GET /api/admin/notifications", () => {
 
   it("returns paginated notification history", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        order: () => ({
-          range: () => ({
-            data: [
-              {
-                id: "notif-1",
-                user_ids: [],
-                category: "admin_broadcast",
-                title: "Test Notification",
-                body: "Hello everyone",
-                data: { segments: ["All"], sent_by: "admin-1" },
-                status: "sent",
-                error: null,
-                sent_at: "2026-02-08T10:00:00Z",
-                created_at: "2026-02-08T10:00:00Z",
-              },
-            ],
-            error: null,
-            count: 1,
-          }),
-        }),
-      }),
-    });
+    const notifications = [
+      {
+        id: "notif-1",
+        userIds: [],
+        category: "admin_broadcast",
+        title: "Test Notification",
+        body: "Hello everyone",
+        data: { segments: ["All"], sent_by: "admin-1" },
+        status: "sent",
+        error: null,
+        sentAt: "2026-02-08T10:00:00Z",
+        createdAt: "2026-02-08T10:00:00Z",
+      },
+    ];
+    mockQueryNotificationLogFindMany.mockResolvedValue(notifications);
+
+    // count query
+    const whereMock = vi.fn().mockResolvedValue([{ count: 1 }]);
+    const fromMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(200);
@@ -154,19 +142,11 @@ describe("GET /api/admin/notifications", () => {
 
   it("supports status filter", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      select: () => ({
-        order: () => ({
-          eq: () => ({
-            range: () => ({
-              data: [],
-              error: null,
-              count: 0,
-            }),
-          }),
-        }),
-      }),
-    });
+    mockQueryNotificationLogFindMany.mockResolvedValue([]);
+
+    const whereMock = vi.fn().mockResolvedValue([{ count: 0 }]);
+    const fromMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
 
     const res = await GET(makeGetRequest({ status: "failed" }));
     expect(res.status).toBe(200);
@@ -206,11 +186,12 @@ describe("POST /api/admin/notifications", () => {
 
   it("sends notification to segments", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      insert: () => ({ error: null }),
-    });
-    mockFetch.mockResolvedValue({
-      json: () => Promise.resolve({ success: true, recipients: 42, notification_id: "onesignal-123" }),
+    const valuesMock = vi.fn().mockResolvedValue([]);
+    mockInsert.mockReturnValue({ values: valuesMock });
+    mockSendOneSignal.mockResolvedValue({
+      success: true,
+      recipients: 42,
+      notification_id: "onesignal-123",
     });
 
     const res = await POST(
@@ -229,11 +210,12 @@ describe("POST /api/admin/notifications", () => {
 
   it("sends notification to specific users", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      insert: () => ({ error: null }),
-    });
-    mockFetch.mockResolvedValue({
-      json: () => Promise.resolve({ success: true, recipients: 2, notification_id: "onesignal-456" }),
+    const valuesMock = vi.fn().mockResolvedValue([]);
+    mockInsert.mockReturnValue({ values: valuesMock });
+    mockSendOneSignal.mockResolvedValue({
+      success: true,
+      recipients: 2,
+      notification_id: "onesignal-456",
     });
 
     const res = await POST(
@@ -251,28 +233,12 @@ describe("POST /api/admin/notifications", () => {
 
   it("sends notification by role", async () => {
     mockAdminAuth();
-    // First call: mockServiceFrom for role lookup (profiles.select.eq)
-    // Second call: mockServiceFrom for notification_log insert
-    let callCount = 0;
-    mockServiceFrom.mockImplementation(() => {
-      callCount++;
-      if (callCount === 1) {
-        // profiles query for role resolution
-        return {
-          select: () => ({
-            eq: () => ({
-              data: [{ id: "user-a" }, { id: "user-b" }, { id: "user-c" }],
-              error: null,
-            }),
-          }),
-        };
-      }
-      // notification_log insert
-      return { insert: () => ({ error: null }) };
-    });
-
-    mockFetch.mockResolvedValue({
-      json: () => Promise.resolve({ success: true, recipients: 3, notification_id: "onesignal-789" }),
+    const valuesMock = vi.fn().mockResolvedValue([]);
+    mockInsert.mockReturnValue({ values: valuesMock });
+    mockSendOneSignal.mockResolvedValue({
+      success: true,
+      recipients: 3,
+      notification_id: "onesignal-789",
     });
 
     const res = await POST(
@@ -288,13 +254,13 @@ describe("POST /api/admin/notifications", () => {
     expect(body.recipients).toBe(3);
   });
 
-  it("returns 502 when edge function reports failure", async () => {
+  it("returns 502 when OneSignal reports failure", async () => {
     mockAdminAuth();
-    mockServiceFrom.mockReturnValue({
-      insert: () => ({ error: null }),
-    });
-    mockFetch.mockResolvedValue({
-      json: () => Promise.resolve({ success: false, error: "OneSignal API error" }),
+    const valuesMock = vi.fn().mockResolvedValue([]);
+    mockInsert.mockReturnValue({ values: valuesMock });
+    mockSendOneSignal.mockResolvedValue({
+      success: false,
+      error: "OneSignal API error",
     });
 
     const res = await POST(

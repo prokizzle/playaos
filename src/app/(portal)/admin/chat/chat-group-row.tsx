@@ -13,12 +13,12 @@ interface ChatGroup {
   name: string;
   description: string | null;
   platform: string;
-  invite_link: string;
-  role_required: string | null;
-  requires_build_crew: boolean | null;
-  requires_attending: boolean | null;
-  is_active: boolean | null;
-  display_order: number | null;
+  inviteLink: string;
+  roleRequired: string | null;
+  requiresBuildCrew: boolean | null;
+  requiresAttending: boolean | null;
+  isActive: boolean | null;
+  displayOrder: number | null;
 }
 
 interface ChatGroupRowProps {
@@ -94,16 +94,16 @@ export function ChatGroupRow({ group, accessCount, invitationCount, platformLabe
         </td>
         <td>
           <div className="flex flex-wrap gap-1">
-            {group.role_required && <span className="badge badge-secondary text-xs">{group.role_required}</span>}
-            {group.requires_build_crew && <span className="badge badge-warning badge-sm">Build Crew</span>}
-            {group.requires_attending && <span className="badge badge-info badge-sm">Attending</span>}
+            {group.roleRequired && <span className="badge badge-secondary text-xs">{group.roleRequired}</span>}
+            {group.requiresBuildCrew && <span className="badge badge-warning badge-sm">Build Crew</span>}
+            {group.requiresAttending && <span className="badge badge-info badge-sm">Attending</span>}
           </div>
         </td>
         <td>
           <span className="badge badge-ghost">{accessCount}</span>
         </td>
         <td>
-          {group.is_active ? (
+          {group.isActive ? (
             <span className="badge badge-success">Active</span>
           ) : (
             <span className="badge badge-ghost">Inactive</span>
@@ -117,7 +117,7 @@ export function ChatGroupRow({ group, accessCount, invitationCount, platformLabe
               onClick={() => setInviteModalGroup({ id: group.id, name: group.name })}
             />
             <ChatGroupForm editGroup={group} />
-            <a href={group.invite_link} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm">
+            <a href={group.inviteLink} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm">
               <ExternalLink className="h-4 w-4" />
             </a>
             <form action={actions.deleteChatGroup.bind(null, group.id)}>

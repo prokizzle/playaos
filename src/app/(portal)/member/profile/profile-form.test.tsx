@@ -22,49 +22,60 @@ function makeMember(overrides: Record<string, unknown> = {}) {
   return {
     id: "user-1",
     email: "test@example.com",
-    first_name: "Jane",
-    last_name: "Doe",
+    orgId: "org-1",
+    createdAt: null,
+    updatedAt: null,
+    // camelCase — Drizzle inferred column names (ProfileRow)
+    firstName: "Jane",
+    lastName: "Doe",
     name: "Jane Doe",
-    playa_name: "",
+    playaName: "",
     phone: "",
-    emergency_contact_name: "",
-    emergency_contact_relationship: "",
-    emergency_contact_phone: "",
+    emergencyContactName: "",
+    emergencyContactRelationship: "",
+    emergencyContactPhone: "",
     birthday: "",
+    is747Alumni: false,
+    yearJoined: null,
+    profilePhotoPath: null,
+    role: "member",
+    socialMedia: null,
+    showSocialsInDirectory: false,
+    referredByUserId: null,
+    teamInterests: [],
+    referralCode: "abc",
+    selectedDuesTier: null,
+    status: "active",
+    adminTitle: "",
+    bio: "",
+    homeCity: "",
+    dietaryRestrictions: [],
+    otherAllergies: "",
+    hasEpipen: false,
+    tshirtSize: "",
+    // snake_case — CampYearFields interface
     arrival_date: "",
+    arrival_time: "",
     departure_date: "",
+    departure_time: "",
+    attendance_response: null,
     is_build_week: false,
     build_arrival_date: "",
     is_strike: false,
     transport_mode: null,
     burner_bus_arrival_date: "",
     burner_bus_arrival_time: "",
+    departure_transport_mode: null,
+    burner_bus_departure_date: "",
+    burner_bus_departure_time: "",
+    container_service: "",
     container_item_count: 0,
     container_shipping_notes: "",
-    dietary_restrictions: [],
-    has_epipen: false,
     wants_bike_rental: false,
     bike_type_preference: null,
-    tshirt_size: "",
     cook_or_clean_preference: null,
-    admin_title: "",
-    bio: "",
-    home_city: "",
     years_attended: [],
-    profile_photo_path: null,
-    is_747_alumni: false,
     is_attending_this_year: false,
-    year_joined: null,
-    role: "member",
-    social_media: null,
-    show_socials_in_directory: false,
-    referred_by_user_id: null,
-    team_interests: [],
-    created_at: null,
-    updated_at: null,
-    referral_code: "abc",
-    selected_dues_tier: null,
-    status: "active",
     ...overrides,
   };
 }
@@ -104,7 +115,7 @@ describe("ProfileForm", () => {
 
   it("preview shows composed name from first_name and last_name", () => {
     render(
-      <ProfileForm member={makeMember({ first_name: "Alice", last_name: "Smith" }) as never} initialReferrer={null} />,
+      <ProfileForm member={makeMember({ firstName: "Alice", lastName: "Smith" }) as never} initialReferrer={null} />,
     );
 
     expect(screen.getByText("Alice S.")).toBeTruthy();
@@ -176,7 +187,7 @@ describe("ProfileForm", () => {
 
     render(
       <ProfileForm
-        member={makeMember({ role: "admin", admin_title: "" }) as never}
+        member={makeMember({ role: "admin", adminTitle: "" }) as never}
         initialReferrer={null}
         onSave={onSave}
       />,

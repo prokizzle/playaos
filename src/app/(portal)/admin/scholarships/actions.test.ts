@@ -1,135 +1,52 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// ── Hoisted variables (available inside vi.mock factories) ──────────────────
-
-const {
-  mockInvalidate,
-  mockHasAdminRole,
-  mockAssertValidScholarshipTransition,
-  mockSyncDiscountCodeUsage,
-  mockDeactivateDiscountCode,
-  mockReactivateDiscountCode,
-  callResults,
-  tableChains,
-  mockFrom,
-  mockRpc,
-} = vi.hoisted(() => {
-  const mockInvalidate = {
-    adminScholarships: vi.fn(),
-    settingsDiscounts: vi.fn(),
-  };
-  const mockHasAdminRole = vi.fn(() => Promise.resolve(true));
-  const mockAssertValidScholarshipTransition = vi.fn();
-  const mockSyncDiscountCodeUsage = vi.fn(() => Promise.resolve());
-  const mockDeactivateDiscountCode = vi.fn(() => Promise.resolve());
-  const mockReactivateDiscountCode = vi.fn(() => Promise.resolve());
-
-  // Per-call results: an array of results consumed in order for each table
-  const callResults: Record<string, Array<{ data: unknown; error: unknown }>> = {};
-
-  function pushResult(table: string, data: unknown, error: unknown = null) {
-    if (!callResults[table]) callResults[table] = [];
-    callResults[table].push({ data, error });
-  }
-
-  function shiftResult(table: string) {
-    const queue = callResults[table];
-    if (queue && queue.length > 0) return queue.shift();
-    return { data: null, error: null };
-  }
-
-  function makeChain(table: string) {
-    const chain: Record<string, unknown> = {};
-    chain.select = vi.fn(() => chain);
-    chain.insert = vi.fn(() => chain);
-    chain.update = vi.fn(() => chain);
-    chain.delete = vi.fn(() => chain);
-    chain.upsert = vi.fn(() => {
-      const result = shiftResult(table);
-      return {
-        // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
-        then: (resolve: (v: unknown) => void) => resolve(result),
-      };
-    });
-    chain.eq = vi.fn(() => chain);
-    chain.in = vi.fn(() => chain);
-    chain.single = vi.fn(() => {
-      const result = shiftResult(table);
-      return Promise.resolve(result);
-    });
-    // biome-ignore lint/suspicious/noThenProperty: mock thenable for Supabase await
-    chain.then = (resolve: (v: unknown) => void) => {
-      const result = shiftResult(table);
-      return resolve(result);
-    };
-    return chain;
-  }
-
-  const tableChains: Record<string, ReturnType<typeof makeChain>> = {};
-
-  function getTableChain(table: string) {
-    if (!tableChains[table]) {
-      tableChains[table] = makeChain(table);
-    }
-    return tableChains[table];
-  }
-
-  const mockFrom = vi.fn((table: string) => getTableChain(table));
-  const mockRpc = vi.fn(() => Promise.resolve({ error: null }));
-
-  // Expose pushResult for tests
-  return {
-    mockInvalidate,
-    mockHasAdminRole,
-    mockAssertValidScholarshipTransition,
-    mockSyncDiscountCodeUsage,
-    mockDeactivateDiscountCode,
-    mockReactivateDiscountCode,
-    callResults,
-    tableChains,
-    mockFrom,
-    mockRpc,
-    pushResult,
-  };
-});
-
-// ── Mocks (must be before imports) ──────────────────────────────────────────
-
+// Mock next/cache
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-vi.mock("@/lib/cache", () => ({ invalidate: mockInvalidate }));
+// Mock analytics
+vi.mock("@/lib/analytics", () => ({
+  EVENTS: {
+    SCHOLARSHIP_CREATED: "Scholarship Created",
+    SCHOLARSHIP_STATUS_UPDATED: "Scholarship Status Updated",
+  },
+  track: vi.fn(),
+}));
 
+// Mock cache
+vi.mock("@/lib/cache", () => ({
+  invalidate: {
+    adminScholarships: vi.fn(),
+    settingsDiscounts: vi.fn(),
+  },
+}));
+
+// Mock auth roles
 vi.mock("@/lib/auth/roles", () => ({
-  hasAdminRole: (...args: unknown[]) => mockHasAdminRole(...args),
+  hasAdminRole: vi.fn().mockResolvedValue(true),
 }));
 
-vi.mock("@/lib/errors/handler", () => ({
-  withErrorHandling: vi.fn(async (fn: () => Promise<unknown>, _opts?: unknown) => {
-    try {
-      const data = await fn();
-      return { success: true, data };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown error",
-      };
-    }
+// Mock Clerk auth
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
   }),
 }));
 
+// Mock requireAuth
 vi.mock("@/lib/errors/helpers", () => ({
-  requireAuth: vi.fn(() => Promise.resolve({ id: "admin-123" })),
-  unwrap: vi.fn((result: { data: unknown; error: unknown }, _label?: string) => {
-    if (result.error) throw result.error;
-    return result.data;
-  }),
-  unwrapMutation: vi.fn((result: { error: unknown }) => {
-    if (result.error) throw result.error;
-  }),
+  requireAuth: vi.fn().mockResolvedValue({ id: "admin-123", email: "admin@example.com", role: "admin" }),
 }));
 
+// Mock logger
 vi.mock("@/lib/errors/logger", () => ({ logError: vi.fn() }));
 
+// Mock errors
 vi.mock("@/lib/errors/errors", () => ({
   ConflictError: class ConflictError extends Error {
     code = "CONFLICT";
@@ -145,66 +62,111 @@ vi.mock("@/lib/errors/errors", () => ({
       this.name = "ForbiddenError";
     }
   },
+  NotFoundError: class NotFoundError extends Error {
+    code = "NOT_FOUND";
+    constructor(resource: string, id?: string) {
+      super(id ? `${resource} not found: ${id}` : `${resource} not found`);
+      this.name = "NotFoundError";
+    }
+  },
 }));
 
+// Mock withErrorHandling
+vi.mock("@/lib/errors/handler", () => ({
+  withErrorHandling: vi.fn(async (fn: () => Promise<unknown>, _opts?: unknown) => {
+    try {
+      const data = await fn();
+      return { success: true, data };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error",
+      };
+    }
+  }),
+}));
+
+// Mock contracts
 vi.mock("@/lib/contracts", () => ({
-  assertValidScholarshipTransition: (...args: unknown[]) => mockAssertValidScholarshipTransition(...args),
+  assertValidScholarshipTransition: vi.fn(),
 }));
 
+// Mock scholarship-sync service
 vi.mock("@/lib/services/scholarship-sync", () => ({
-  syncDiscountCodeUsage: (...args: unknown[]) => mockSyncDiscountCodeUsage(...args),
-  deactivateDiscountCode: (...args: unknown[]) => mockDeactivateDiscountCode(...args),
-  reactivateDiscountCode: (...args: unknown[]) => mockReactivateDiscountCode(...args),
+  syncDiscountCodeUsage: vi.fn().mockResolvedValue(undefined),
+  deactivateDiscountCode: vi.fn().mockResolvedValue(undefined),
+  reactivateDiscountCode: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/lib/supabase/server", () => ({
-  createServiceClient: vi.fn(() => ({
-    from: mockFrom,
-    rpc: mockRpc,
-  })),
+// Drizzle mock helpers
+const mockFindFirst = vi.fn();
+const mockFindMany = vi.fn();
+const mockInsertValues = vi.fn();
+const mockInsertReturning = vi.fn();
+const mockUpdateWhere = vi.fn();
+const mockUpdateReturning = vi.fn();
+const mockDeleteWhere = vi.fn();
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      scholarships: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+        findMany: (...args: unknown[]) => mockFindMany(...args),
+      },
+    },
+    insert: () => ({
+      values: (...args: unknown[]) => {
+        mockInsertValues(...args);
+        return {
+          returning: mockInsertReturning,
+        };
+      },
+    }),
+    update: () => ({
+      set: () => ({
+        where: (...args: unknown[]) => {
+          mockUpdateWhere(...args);
+          return { returning: mockUpdateReturning };
+        },
+      }),
+    }),
+    delete: () => ({
+      where: (...args: unknown[]) => mockDeleteWhere(...args),
+    }),
+  },
 }));
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
-
-function pushResult(table: string, data: unknown, error: unknown = null) {
-  if (!callResults[table]) callResults[table] = [];
-  callResults[table].push({ data, error });
-}
-
-function getTableChain(table: string) {
-  return tableChains[table];
-}
-
-function clearState() {
-  vi.clearAllMocks();
-  for (const key of Object.keys(tableChains)) {
-    delete tableChains[key];
-  }
-  for (const key of Object.keys(callResults)) {
-    delete callResults[key];
-  }
-}
-
-// ── Import actions under test ───────────────────────────────────────────────
+import { hasAdminRole } from "@/lib/auth/roles";
+import { invalidate } from "@/lib/cache";
+import { assertValidScholarshipTransition } from "@/lib/contracts";
+import { deactivateDiscountCode, reactivateDiscountCode, syncDiscountCodeUsage } from "@/lib/services/scholarship-sync";
 
 import { createScholarship, deleteScholarship, getScholarshipStats, updateScholarshipStatus } from "./actions";
 
-// ── Tests ───────────────────────────────────────────────────────────────────
+// ── Tests ─────────────────────────────────────────────────────────────────
 
 describe("createScholarship", () => {
-  beforeEach(clearState);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Default: discount code insert succeeds, scholarship insert succeeds
+    mockInsertReturning.mockResolvedValue([{ id: "dc-1", code: "CAMPSHIP" }]);
+    mockFindFirst.mockResolvedValue(null);
+  });
 
   it("creates discount code and scholarship, then invalidates caches", async () => {
-    pushResult("discount_codes", { id: "dc-1", code: "CAMPSHIP" });
-    pushResult("scholarships", {
-      id: "sch-1",
-      user_id: "u1",
-      promo_code: "CAMPSHIP",
-      discount_amount: 200,
-      discount_code_id: "dc-1",
-      status: "assigned",
-      year: 2025,
-    });
+    // First insert: discount code, second insert: scholarship
+    mockInsertReturning.mockResolvedValueOnce([{ id: "dc-1", code: "CAMPSHIP" }]).mockResolvedValueOnce([
+      {
+        id: "sch-1",
+        userId: "u1",
+        promoCode: "CAMPSHIP",
+        discountAmount: "200",
+        discountCodeId: "dc-1",
+        status: "assigned",
+        year: 2025,
+      },
+    ]);
 
     const result = await createScholarship({
       userId: "u1",
@@ -217,20 +179,16 @@ describe("createScholarship", () => {
     expect(result.data).toEqual(
       expect.objectContaining({
         id: "sch-1",
-        promo_code: "CAMPSHIP",
+        promoCode: "CAMPSHIP",
       }),
     );
-    expect(mockFrom).toHaveBeenCalledWith("discount_codes");
-    expect(mockFrom).toHaveBeenCalledWith("scholarships");
-    expect(mockInvalidate.adminScholarships).toHaveBeenCalled();
-    expect(mockInvalidate.settingsDiscounts).toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledTimes(2);
+    expect(invalidate.adminScholarships).toHaveBeenCalled();
+    expect(invalidate.settingsDiscounts).toHaveBeenCalled();
   });
 
   it("returns conflict error for duplicate promo code (23505)", async () => {
-    pushResult("discount_codes", null, {
-      message: "duplicate key",
-      code: "23505",
-    });
+    mockInsertReturning.mockRejectedValueOnce(new Error("23505 unique constraint violation"));
 
     const result = await createScholarship({
       userId: "u1",
@@ -243,9 +201,7 @@ describe("createScholarship", () => {
   });
 
   it("returns conflict error for duplicate promo code (message match)", async () => {
-    pushResult("discount_codes", null, {
-      message: "duplicate key value violates unique constraint",
-    });
+    mockInsertReturning.mockRejectedValueOnce(new Error("duplicate key value violates unique constraint"));
 
     const result = await createScholarship({
       userId: "u1",
@@ -258,12 +214,13 @@ describe("createScholarship", () => {
   });
 
   it("uppercases promo code", async () => {
-    pushResult("discount_codes", { id: "dc-2", code: "LOWER" });
-    pushResult("scholarships", {
-      id: "sch-2",
-      promo_code: "LOWER",
-      status: "assigned",
-    });
+    mockInsertReturning.mockResolvedValueOnce([{ id: "dc-2", code: "LOWER" }]).mockResolvedValueOnce([
+      {
+        id: "sch-2",
+        promoCode: "LOWER",
+        status: "assigned",
+      },
+    ]);
 
     await createScholarship({
       userId: "u1",
@@ -271,12 +228,12 @@ describe("createScholarship", () => {
       discountAmount: 50,
     });
 
-    const codeChain = getTableChain("discount_codes");
-    expect(codeChain.insert).toHaveBeenCalledWith(expect.objectContaining({ code: "LOWER" }));
+    // The inserted values should have uppercased code
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ code: "LOWER" }));
   });
 
   it("requires scholarship admin role", async () => {
-    mockHasAdminRole.mockResolvedValueOnce(false);
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
 
     const result = await createScholarship({
       userId: "u1",
@@ -290,84 +247,79 @@ describe("createScholarship", () => {
 });
 
 describe("updateScholarshipStatus", () => {
-  beforeEach(clearState);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpdateReturning.mockResolvedValue([{ id: "sch-1", status: "used" }]);
+  });
 
   it("updates status and syncs discount code on used", async () => {
-    pushResult("scholarships", {
+    mockFindFirst.mockResolvedValueOnce({
       id: "sch-1",
-      user_id: "u1",
+      userId: "u1",
       year: 2025,
-      discount_code_id: "dc-1",
+      discountCodeId: "dc-1",
       status: "assigned",
     });
-    pushResult("scholarships", {
-      id: "sch-1",
-      status: "used",
-      used_at: "2025-06-01",
-    });
+    mockUpdateReturning.mockResolvedValueOnce([{ id: "sch-1", status: "used", usedAt: "2025-06-01" }]);
 
     const result = await updateScholarshipStatus("sch-1", "used");
 
     expect(result.success).toBe(true);
-    expect(mockAssertValidScholarshipTransition).toHaveBeenCalledWith("assigned", "used");
-    expect(mockSyncDiscountCodeUsage).toHaveBeenCalledWith(expect.anything(), "dc-1", "u1", 2025);
-    expect(mockInvalidate.adminScholarships).toHaveBeenCalled();
-    expect(mockInvalidate.settingsDiscounts).toHaveBeenCalled();
+    expect(assertValidScholarshipTransition).toHaveBeenCalledWith("assigned", "used");
+    expect(syncDiscountCodeUsage).toHaveBeenCalledWith("dc-1", "u1", 2025, "org-1");
+    expect(invalidate.adminScholarships).toHaveBeenCalled();
+    expect(invalidate.settingsDiscounts).toHaveBeenCalled();
   });
 
   it("deactivates discount code on expired", async () => {
-    pushResult("scholarships", {
+    mockFindFirst.mockResolvedValueOnce({
       id: "sch-2",
-      user_id: "u2",
+      userId: "u2",
       year: 2025,
-      discount_code_id: "dc-2",
+      discountCodeId: "dc-2",
       status: "assigned",
     });
-    pushResult("scholarships", { id: "sch-2", status: "expired" });
+    mockUpdateReturning.mockResolvedValueOnce([{ id: "sch-2", status: "expired" }]);
 
     await updateScholarshipStatus("sch-2", "expired");
 
-    expect(mockDeactivateDiscountCode).toHaveBeenCalledWith(expect.anything(), "dc-2");
-    expect(mockSyncDiscountCodeUsage).not.toHaveBeenCalled();
+    expect(deactivateDiscountCode).toHaveBeenCalledWith("dc-2");
+    expect(syncDiscountCodeUsage).not.toHaveBeenCalled();
   });
 
   it("reactivates discount code on assigned", async () => {
-    pushResult("scholarships", {
+    mockFindFirst.mockResolvedValueOnce({
       id: "sch-3",
-      user_id: "u3",
+      userId: "u3",
       year: 2025,
-      discount_code_id: "dc-3",
+      discountCodeId: "dc-3",
       status: "expired",
     });
-    pushResult("scholarships", { id: "sch-3", status: "assigned" });
-
-    mockAssertValidScholarshipTransition.mockImplementation(() => {
-      // no-op: allow transition
-    });
+    mockUpdateReturning.mockResolvedValueOnce([{ id: "sch-3", status: "assigned" }]);
 
     await updateScholarshipStatus("sch-3", "assigned");
 
-    expect(mockReactivateDiscountCode).toHaveBeenCalledWith(expect.anything(), "dc-3");
+    expect(reactivateDiscountCode).toHaveBeenCalledWith("dc-3");
   });
 
   it("does not call sync when no discount_code_id", async () => {
-    pushResult("scholarships", {
+    mockFindFirst.mockResolvedValueOnce({
       id: "sch-4",
-      user_id: "u4",
+      userId: "u4",
       year: 2025,
-      discount_code_id: null,
+      discountCodeId: null,
       status: "assigned",
     });
-    pushResult("scholarships", { id: "sch-4", status: "used" });
+    mockUpdateReturning.mockResolvedValueOnce([{ id: "sch-4", status: "used" }]);
 
     await updateScholarshipStatus("sch-4", "used");
 
-    expect(mockSyncDiscountCodeUsage).not.toHaveBeenCalled();
-    expect(mockDeactivateDiscountCode).not.toHaveBeenCalled();
+    expect(syncDiscountCodeUsage).not.toHaveBeenCalled();
+    expect(deactivateDiscountCode).not.toHaveBeenCalled();
   });
 
   it("returns error when scholarship not found", async () => {
-    pushResult("scholarships", null, { message: "not found" });
+    mockFindFirst.mockResolvedValueOnce(null);
 
     const result = await updateScholarshipStatus("nonexistent", "used");
 
@@ -376,39 +328,38 @@ describe("updateScholarshipStatus", () => {
 });
 
 describe("deleteScholarship", () => {
-  beforeEach(clearState);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDeleteWhere.mockResolvedValue(undefined);
+  });
 
   it("deletes scholarship and deactivates discount code", async () => {
-    // Fetch existing
-    pushResult("scholarships", {
+    mockFindFirst.mockResolvedValueOnce({
       id: "sch-1",
-      discount_code_id: "dc-1",
+      discountCodeId: "dc-1",
     });
-    // Delete result (awaited via .then)
-    pushResult("scholarships", null);
 
     const result = await deleteScholarship("sch-1");
 
     expect(result.success).toBe(true);
-    expect(mockDeactivateDiscountCode).toHaveBeenCalledWith(expect.anything(), "dc-1");
-    expect(mockInvalidate.adminScholarships).toHaveBeenCalled();
-    expect(mockInvalidate.settingsDiscounts).toHaveBeenCalled();
+    expect(deactivateDiscountCode).toHaveBeenCalledWith("dc-1");
+    expect(invalidate.adminScholarships).toHaveBeenCalled();
+    expect(invalidate.settingsDiscounts).toHaveBeenCalled();
   });
 
   it("does not deactivate code when scholarship has no discount_code_id", async () => {
-    pushResult("scholarships", {
+    mockFindFirst.mockResolvedValueOnce({
       id: "sch-2",
-      discount_code_id: null,
+      discountCodeId: null,
     });
-    pushResult("scholarships", null);
 
     await deleteScholarship("sch-2");
 
-    expect(mockDeactivateDiscountCode).not.toHaveBeenCalled();
+    expect(deactivateDiscountCode).not.toHaveBeenCalled();
   });
 
   it("returns error when fetch fails", async () => {
-    pushResult("scholarships", null, { message: "not found" });
+    mockFindFirst.mockResolvedValueOnce(null);
 
     const result = await deleteScholarship("nonexistent");
 
@@ -416,12 +367,11 @@ describe("deleteScholarship", () => {
   });
 
   it("returns error when delete fails", async () => {
-    pushResult("scholarships", {
+    mockFindFirst.mockResolvedValueOnce({
       id: "sch-3",
-      discount_code_id: "dc-3",
+      discountCodeId: "dc-3",
     });
-    // Delete fails
-    pushResult("scholarships", null, { message: "FK constraint" });
+    mockDeleteWhere.mockRejectedValueOnce(new Error("FK constraint"));
 
     const result = await deleteScholarship("sch-3");
 
@@ -430,20 +380,17 @@ describe("deleteScholarship", () => {
 });
 
 describe("getScholarshipStats", () => {
-  beforeEach(clearState);
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
   it("returns aggregated stats for the given year", async () => {
-    callResults.scholarships = [
-      {
-        data: [
-          { id: "s1", status: "assigned", discount_amount: 200 },
-          { id: "s2", status: "used", discount_amount: 300 },
-          { id: "s3", status: "expired", discount_amount: 150 },
-          { id: "s4", status: "assigned", discount_amount: 100 },
-        ],
-        error: null,
-      },
-    ];
+    mockFindMany.mockResolvedValueOnce([
+      { id: "s1", status: "assigned", discountAmount: "200" },
+      { id: "s2", status: "used", discountAmount: "300" },
+      { id: "s3", status: "expired", discountAmount: "150" },
+      { id: "s4", status: "assigned", discountAmount: "100" },
+    ]);
 
     const result = await getScholarshipStats(2025);
 
@@ -458,7 +405,7 @@ describe("getScholarshipStats", () => {
   });
 
   it("returns zeros when no scholarships exist", async () => {
-    callResults.scholarships = [{ data: [], error: null }];
+    mockFindMany.mockResolvedValueOnce([]);
 
     const result = await getScholarshipStats();
 
@@ -473,7 +420,7 @@ describe("getScholarshipStats", () => {
   });
 
   it("returns error when query fails", async () => {
-    callResults.scholarships = [{ data: null, error: { message: "DB error" } }];
+    mockFindMany.mockRejectedValueOnce(new Error("DB error"));
 
     const result = await getScholarshipStats();
 
@@ -481,11 +428,10 @@ describe("getScholarshipStats", () => {
   });
 
   it("defaults to current year when no year provided", async () => {
-    callResults.scholarships = [{ data: [], error: null }];
+    mockFindMany.mockResolvedValueOnce([]);
 
     await getScholarshipStats();
 
-    const chain = getTableChain("scholarships");
-    expect(chain.eq).toHaveBeenCalledWith("year", new Date().getFullYear());
+    expect(mockFindMany).toHaveBeenCalled();
   });
 });

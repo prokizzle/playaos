@@ -1,8 +1,11 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { db } from "@/lib/drizzle";
+import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 const reserveBikeSchema = z.object({
@@ -14,64 +17,83 @@ const reserveBikeSchema = z.object({
  * Returns available bike types, user's current rental, and waiver status.
  */
 export async function GET(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
   try {
     const year = new Date().getFullYear();
+    const orgId = user.orgId;
 
-    // Fetch bike types and current rental in parallel
-    const [typesRes, rentalRes, waiverDocRes] = await Promise.all([
-      supabase.from("bike_types").select("*").eq("is_active", true).order("name"),
-      supabase
-        .from("bike_rentals")
-        .select("*, bike_type:bike_types(name, description), bike:bike_inventory(bike_id)")
-        .eq("member_id", user.id)
-        .eq("year", year)
-        .not("status", "in", '("returned","cancelled")')
-        .maybeSingle(),
-      supabase.from("documents").select("id").eq("type", "bike_waiver").eq("is_active", true).maybeSingle(),
+    // Fetch bike types and waiver doc in parallel, rental with explicit join
+    const [types, waiverDoc] = await Promise.all([
+      db.query.bikeTypes.findMany({
+        where: and(eq(bikeTypes.isActive, true), eq(bikeTypes.orgId, orgId)),
+      }),
+      db.query.documents.findFirst({
+        where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
+      }),
     ]);
 
-    if (typesRes.error) throw typesRes.error;
-    if (rentalRes.error) throw rentalRes.error;
+    // Fetch rental with explicit join to avoid `with:` recursion issue
+    const rentalRows = await db
+      .select({
+        id: bikeRentals.id,
+        status: bikeRentals.status,
+        depositAmount: bikeRentals.depositAmount,
+        depositPaid: bikeRentals.depositPaid,
+        checkedOutAt: bikeRentals.checkedOutAt,
+        bikeTypeName: bikeTypes.name,
+        inventoryBikeId: bikeInventory.bikeId,
+      })
+      .from(bikeRentals)
+      .leftJoin(bikeTypes, eq(bikeRentals.typeId, bikeTypes.id))
+      .leftJoin(bikeInventory, eq(bikeRentals.bikeId, bikeInventory.id))
+      .where(
+        and(
+          eq(bikeRentals.memberId, user.id),
+          eq(bikeRentals.year, year),
+          eq(bikeRentals.orgId, orgId),
+          notInArray(bikeRentals.status, ["returned", "cancelled"]),
+        ),
+      )
+      .limit(1);
+
+    const rentalRow = rentalRows[0] ?? null;
 
     // Check waiver status
     let hasSignedWaiver = false;
-    if (waiverDocRes.data) {
-      const { data: signature } = await supabase
-        .from("document_signatures")
-        .select("id")
-        .eq("document_id", waiverDocRes.data.id)
-        .eq("user_id", user.id)
-        .maybeSingle();
+    if (waiverDoc) {
+      const signature = await db.query.documentSignatures.findFirst({
+        columns: { id: true },
+        where: and(eq(documentSignatures.documentId, waiverDoc.id), eq(documentSignatures.userId, user.id)),
+      });
       hasSignedWaiver = !!signature;
     }
 
-    const bikeTypes = (typesRes.data ?? []).map((t) => ({
+    const bikeTypeList = types.map((t) => ({
       id: t.id,
       name: t.name,
       description: t.description,
-      dailyRate: t.daily_rate,
-      depositAmount: t.deposit_amount,
+      dailyRate: t.dailyRate,
+      depositAmount: t.depositAmount,
     }));
 
-    const currentRental = rentalRes.data
+    const currentRental = rentalRow
       ? {
-          id: rentalRes.data.id,
-          status: rentalRes.data.status,
-          bikeTypeName: rentalRes.data.bike_type?.name ?? null,
-          bikeId: rentalRes.data.bike?.bike_id ?? null,
-          depositAmount: rentalRes.data.deposit_amount,
-          depositPaid: rentalRes.data.deposit_paid,
-          checkedOutAt: rentalRes.data.checked_out_at,
+          id: rentalRow.id,
+          status: rentalRow.status,
+          bikeTypeName: rentalRow.bikeTypeName ?? null,
+          bikeId: rentalRow.inventoryBikeId ?? null,
+          depositAmount: rentalRow.depositAmount,
+          depositPaid: rentalRow.depositPaid,
+          checkedOutAt: rentalRow.checkedOutAt,
         }
       : null;
 
-    return apiSuccess({ bikeTypes, currentRental, hasSignedWaiver, year });
+    return apiSuccess({ bikeTypes: bikeTypeList, currentRental, hasSignedWaiver, year });
   } catch (error) {
     logError(error, { action: "member/bikes" });
     return apiError("Failed to fetch bike data", 500);
@@ -83,9 +105,9 @@ export async function GET(request: NextRequest) {
  * Reserves a bike. Validates waiver status and checks for existing active rental.
  */
 export async function POST(request: NextRequest) {
-  const { user, supabase, error } = await getAuthenticatedUser(request);
+  const { user, error } = await getAuthenticatedUser(request);
 
-  if (error || !user || !supabase) {
+  if (error || !user) {
     return apiError(error || "Unauthorized", 401);
   }
 
@@ -99,78 +121,72 @@ export async function POST(request: NextRequest) {
 
     const { bikeTypeId } = validated.data;
     const year = new Date().getFullYear();
+    const orgId = user.orgId;
 
     // Get bike type for deposit amount
-    const { data: bikeType, error: typeError } = await supabase
-      .from("bike_types")
-      .select("deposit_amount")
-      .eq("id", bikeTypeId)
-      .single();
+    const bikeType = await db.query.bikeTypes.findFirst({
+      columns: { depositAmount: true },
+      where: and(eq(bikeTypes.id, bikeTypeId), eq(bikeTypes.orgId, orgId)),
+    });
 
-    if (typeError || !bikeType) {
+    if (!bikeType) {
       return apiError("Bike type not found", 404);
     }
 
     // Check for existing active rental
-    const { data: existingRental } = await supabase
-      .from("bike_rentals")
-      .select("id")
-      .eq("member_id", user.id)
-      .eq("year", year)
-      .not("status", "in", '("returned","cancelled")')
-      .maybeSingle();
+    const existingRental = await db.query.bikeRentals.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(bikeRentals.memberId, user.id),
+        eq(bikeRentals.year, year),
+        eq(bikeRentals.orgId, orgId),
+        notInArray(bikeRentals.status, ["returned", "cancelled"]),
+      ),
+    });
 
     if (existingRental) {
       return apiError("You already have an active bike reservation", 409);
     }
 
     // Check waiver status
-    const { data: waiverDoc } = await supabase
-      .from("documents")
-      .select("id")
-      .eq("type", "bike_waiver")
-      .eq("is_active", true)
-      .maybeSingle();
+    const waiverDoc = await db.query.documents.findFirst({
+      columns: { id: true },
+      where: and(eq(documents.documentType, "bike_waiver"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
+    });
 
     let waiverSigned = false;
     let waiverDocId: string | null = null;
 
     if (waiverDoc) {
-      const { data: signature } = await supabase
-        .from("document_signatures")
-        .select("id")
-        .eq("document_id", waiverDoc.id)
-        .eq("user_id", user.id)
-        .maybeSingle();
+      const signature = await db.query.documentSignatures.findFirst({
+        columns: { id: true },
+        where: and(eq(documentSignatures.documentId, waiverDoc.id), eq(documentSignatures.userId, user.id)),
+      });
 
       waiverSigned = !!signature;
       waiverDocId = waiverDoc.id;
     }
 
     // Create rental
-    const { data: rental, error: insertError } = await supabase
-      .from("bike_rentals")
-      .insert({
-        member_id: user.id,
-        type_id: bikeTypeId,
+    const [rental] = await db
+      .insert(bikeRentals)
+      .values({
+        memberId: user.id,
+        typeId: bikeTypeId,
         year,
         status: waiverSigned ? "pending_payment" : "pending_waiver",
-        deposit_amount: bikeType.deposit_amount,
-        waiver_signed_at: waiverSigned ? new Date().toISOString() : null,
-        waiver_document_id: waiverSigned ? waiverDocId : null,
+        depositAmount: bikeType.depositAmount,
+        waiverSignedAt: waiverSigned ? new Date().toISOString() : null,
+        waiverDocumentId: waiverSigned ? waiverDocId : null,
+        orgId,
       })
-      .select("id, status")
-      .single();
-
-    if (insertError) {
-      return apiError("Failed to create reservation", 500);
-    }
+      .returning({ id: bikeRentals.id, status: bikeRentals.status });
 
     return apiSuccess(
       {
         id: rental.id,
         status: rental.status,
-        depositAmount: bikeType.deposit_amount,
+        depositAmount: bikeType.depositAmount,
         waiverSigned,
       },
       201,

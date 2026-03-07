@@ -1,38 +1,43 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { assertValidShelterUpdate, isDimensionedType, isRvType, type ShelterType } from "@/lib/contracts/shelters";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/drizzle";
+import { feeAssignments, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
+import { NotFoundError } from "@/lib/errors";
 
 export async function approveShelterAssignment(assignmentId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("shelter_assignments").update({ status: "confirmed" }).eq("id", assignmentId);
-
-  if (error) return { error: error.message };
+  await db
+    .update(shelterAssignments)
+    .set({ status: "confirmed" })
+    .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
 
   invalidate.adminShelters();
   return { success: true };
 }
 
 export async function removeShelterAssignment(assignmentId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // Fetch assignment before deleting so we can sync the user's contact
-  const { data: assignment } = await supabase
-    .from("shelter_assignments")
-    .select("user_id")
-    .eq("id", assignmentId)
-    .single();
+  const assignment = await db.query.shelterAssignments.findFirst({
+    where: and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)),
+    columns: { userId: true },
+  });
 
-  const { error } = await supabase.from("shelter_assignments").delete().eq("id", assignmentId);
+  await db
+    .delete(shelterAssignments)
+    .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
 
-  if (error) return { error: error.message };
-
-  if (assignment?.user_id) {
-    identifyFromDb(assignment.user_id);
-    track(assignment.user_id, EVENTS.SHELTER_ASSIGNMENT_REMOVED, { assignmentId });
+  if (assignment?.userId) {
+    identifyFromDb(assignment.userId);
+    track(assignment.userId, EVENTS.SHELTER_ASSIGNMENT_REMOVED, { assignmentId });
   }
 
   invalidate.adminShelters();
@@ -40,26 +45,27 @@ export async function removeShelterAssignment(assignmentId: string) {
 }
 
 export async function adminAssignToShelter(shelterId: string, userId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // Check if already assigned
-  const { data: existing } = await supabase
-    .from("shelter_assignments")
-    .select("id")
-    .eq("shelter_id", shelterId)
-    .eq("user_id", userId)
-    .single();
+  const existing = await db.query.shelterAssignments.findFirst({
+    where: and(
+      eq(shelterAssignments.shelterId, shelterId),
+      eq(shelterAssignments.userId, userId),
+      eq(shelterAssignments.orgId, orgId),
+    ),
+    columns: { id: true },
+  });
 
   if (existing) return { error: "Member is already assigned to this shelter" };
 
-  const { error } = await supabase.from("shelter_assignments").insert({
-    shelter_id: shelterId,
-    user_id: userId,
-    is_owner: false,
+  await db.insert(shelterAssignments).values({
+    shelterId,
+    userId,
+    isOwner: false,
     status: "confirmed",
+    orgId,
   });
-
-  if (error) return { error: error.message };
 
   invalidate.adminShelters();
   identifyFromDb(userId);
@@ -68,22 +74,24 @@ export async function adminAssignToShelter(shelterId: string, userId: string) {
 }
 
 export async function updateShelterPlacement(shelterId: string, mapX: number, mapY: number) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("shelters").update({ map_x: mapX, map_y: mapY }).eq("id", shelterId);
-
-  if (error) return { error: error.message };
+  await db
+    .update(shelters)
+    .set({ mapX, mapY })
+    .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
   invalidate.adminShelters();
   return { success: true };
 }
 
 export async function clearShelterPlacement(shelterId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
-  const { error } = await supabase.from("shelters").update({ map_x: null, map_y: null }).eq("id", shelterId);
-
-  if (error) return { error: error.message };
+  await db
+    .update(shelters)
+    .set({ mapX: null, mapY: null })
+    .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
   invalidate.adminShelters();
   return { success: true };
@@ -104,53 +112,60 @@ export async function updateShelter(
     shelter_description?: string | null;
   },
 ) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // Get shelter type to apply conditional field logic
-  const { data: shelter } = await supabase.from("shelters").select("shelter_type").eq("id", shelterId).single();
+  const shelter = await db.query.shelters.findFirst({
+    where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    columns: { shelterType: true },
+  });
 
-  if (!shelter) return { error: "Shelter not found" };
+  if (!shelter) throw new NotFoundError("Shelter");
 
   // Validate update data via DBC contract
   try {
-    assertValidShelterUpdate(shelter.shelter_type as ShelterType, data);
+    assertValidShelterUpdate(shelter.shelterType as ShelterType, data);
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Validation failed" };
   }
 
   const updates: Record<string, unknown> = {
     name: data.name || null,
-    max_occupants: data.max_occupants || 1,
+    maxOccupants: data.max_occupants || 1,
   };
 
-  if (isRvType(shelter.shelter_type as ShelterType)) {
-    updates.rv_length_ft = data.rv_length_ft;
-    updates.rv_amperage = data.rv_amperage;
+  if (isRvType(shelter.shelterType as ShelterType)) {
+    updates.rvLengthFt = data.rv_length_ft;
+    updates.rvAmperage = data.rv_amperage;
   }
 
-  if (isDimensionedType(shelter.shelter_type as ShelterType)) {
-    updates.shelter_length_ft = data.shelter_length_ft;
-    updates.shelter_width_ft = data.shelter_width_ft;
-    updates.shelter_height_ft = data.shelter_height_ft;
+  if (isDimensionedType(shelter.shelterType as ShelterType)) {
+    updates.shelterLengthFt = data.shelter_length_ft != null ? String(data.shelter_length_ft) : null;
+    updates.shelterWidthFt = data.shelter_width_ft != null ? String(data.shelter_width_ft) : null;
+    updates.shelterHeightFt = data.shelter_height_ft != null ? String(data.shelter_height_ft) : null;
   }
 
-  if (["car", "truck", "van"].includes(shelter.shelter_type)) {
-    updates.needs_power = data.needs_power ?? false;
-    updates.needs_pumping = data.needs_pumping ?? false;
+  if (["car", "truck", "van"].includes(shelter.shelterType)) {
+    updates.needsPower = data.needs_power ?? false;
+    updates.needsPumping = data.needs_pumping ?? false;
   }
 
-  if (shelter.shelter_type === "other") {
-    updates.shelter_description = data.shelter_description ?? null;
+  if (shelter.shelterType === "other") {
+    updates.shelterDescription = data.shelter_description ?? null;
   }
 
-  const { error } = await supabase.from("shelters").update(updates).eq("id", shelterId);
-
-  if (error) return { error: error.message };
+  await db
+    .update(shelters)
+    .set(updates)
+    .where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
   // Sync the shelter owner's contact — their shelter_type property may have changed
-  const { data: ownerShelter } = await supabase.from("shelters").select("owner_user_id").eq("id", shelterId).single();
-  if (ownerShelter?.owner_user_id) {
-    identifyFromDb(ownerShelter.owner_user_id);
+  const ownerShelter = await db.query.shelters.findFirst({
+    where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    columns: { ownerUserId: true },
+  });
+  if (ownerShelter?.ownerUserId) {
+    identifyFromDb(ownerShelter.ownerUserId);
   }
 
   invalidate.adminShelters();
@@ -158,31 +173,32 @@ export async function updateShelter(
 }
 
 export async function adminDeleteShelter(shelterId: string) {
-  const supabase = await createClient();
+  const { orgId } = await requireOrgContext();
 
   // Fetch shelter to get owner and type for fee cleanup
-  const { data: shelter } = await supabase
-    .from("shelters")
-    .select("id, owner_user_id, shelter_type")
-    .eq("id", shelterId)
-    .single();
+  const shelter = await db.query.shelters.findFirst({
+    where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    columns: { id: true, ownerUserId: true, shelterType: true },
+  });
 
-  if (!shelter) return { error: "Shelter not found" };
+  if (!shelter) throw new NotFoundError("Shelter");
 
   // Clean up RV/trailer addon fee assignment for the owner
-  if (isRvType(shelter.shelter_type as ShelterType) && shelter.owner_user_id) {
-    await supabase
-      .from("fee_assignments")
-      .delete()
-      .eq("user_id", shelter.owner_user_id)
-      .eq("fee_type", "addon")
-      .eq("year", new Date().getFullYear());
+  if (isRvType(shelter.shelterType as ShelterType) && shelter.ownerUserId) {
+    await db
+      .delete(feeAssignments)
+      .where(
+        and(
+          eq(feeAssignments.userId, shelter.ownerUserId),
+          eq(feeAssignments.feeType, "addon"),
+          eq(feeAssignments.year, new Date().getFullYear()),
+          eq(feeAssignments.orgId, orgId),
+        ),
+      );
   }
 
   // Delete shelter (assignments cascade)
-  const { error } = await supabase.from("shelters").delete().eq("id", shelterId);
-
-  if (error) return { error: error.message };
+  await db.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
 
   invalidate.adminShelters();
   return { success: true };

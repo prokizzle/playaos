@@ -112,8 +112,6 @@ describe("GET /api/member/playa/events", () => {
     vi.mocked(authMod.getAuthenticatedUser).mockResolvedValue({
       // biome-ignore lint/suspicious/noExplicitAny: test mock
       user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
       error: null,
     });
   });
@@ -235,8 +233,6 @@ describe("GET /api/member/playa/events", () => {
     vi.mocked(authMod.getAuthenticatedUser).mockResolvedValue({
       // biome-ignore lint/suspicious/noExplicitAny: test mock
       user: { id: "user-1" } as any,
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      supabase: {} as any,
       error: null,
     });
 

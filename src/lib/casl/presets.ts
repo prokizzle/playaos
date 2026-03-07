@@ -1,0 +1,97 @@
+import { AbilityBuilder } from "@casl/ability";
+
+import { AppAbility } from "./abilities";
+
+export type OrgPreset = "theme_camp" | "art_car" | "mutant_vehicle" | "festival_camp" | "other";
+
+/**
+ * Returns the default org feature abilities for a given preset.
+ * Stored as JSONB in organizations.features at registration time.
+ */
+export function buildPresetFeatures(preset: OrgPreset) {
+  const { can, cannot, build } = new AbilityBuilder(AppAbility);
+
+  // All presets get these base features
+  can("access", "ShiftScheduling");
+  can("access", "DuesPayments");
+  can("access", "DocumentManagement");
+  can("access", "ContentEditor");
+
+  switch (preset) {
+    case "theme_camp":
+      can("access", "ApplicationWorkflow");
+      can("access", "ShelterManagement");
+      can("access", "KitchenManagement");
+      can("access", "BudgetManagement");
+      can("access", "SummerCamp");
+      cannot("access", "VehicleRegistration");
+      cannot("access", "CrewManagement");
+      break;
+
+    case "art_car":
+      can("access", "VehicleRegistration");
+      can("access", "CrewManagement");
+      cannot("access", "ApplicationWorkflow");
+      cannot("access", "ShelterManagement");
+      cannot("access", "KitchenManagement");
+      cannot("access", "SummerCamp");
+      break;
+
+    case "mutant_vehicle":
+      can("access", "VehicleRegistration");
+      can("access", "CrewManagement");
+      cannot("access", "ApplicationWorkflow");
+      cannot("access", "ShelterManagement");
+      cannot("access", "KitchenManagement");
+      cannot("access", "SummerCamp");
+      break;
+
+    case "festival_camp":
+    case "other":
+      can("access", "ApplicationWorkflow");
+      can("access", "ShelterManagement");
+      can("access", "BudgetManagement");
+      cannot("access", "VehicleRegistration");
+      cannot("access", "KitchenManagement");
+      cannot("access", "SummerCamp");
+      break;
+  }
+
+  return build();
+}
+
+/**
+ * Default within-org role abilities seeded at org creation.
+ * Stored in org_abilities table; can be customized per org by super admins.
+ */
+export const DEFAULT_ROLE_ABILITIES: Record<string, Array<{ action: string; subject: string; inverted?: boolean }>> = {
+  super_admin: [{ action: "manage", subject: "all" }],
+  admin: [
+    { action: "manage", subject: "Member" },
+    { action: "manage", subject: "Application" },
+    { action: "manage", subject: "Shift" },
+    { action: "manage", subject: "Shelter" },
+    { action: "manage", subject: "Payment" },
+    { action: "manage", subject: "Document" },
+    { action: "manage", subject: "Budget" },
+    { action: "manage", subject: "Vehicle" },
+    { action: "read", subject: "Directory" },
+    { action: "manage", subject: "Announcement" },
+    { action: "read", subject: "OrgContent" },
+    { action: "read", subject: "EmailTemplate" },
+    { action: "read", subject: "OrgSettings" },
+  ],
+  member: [
+    { action: "read", subject: "Shift" },
+    { action: "signup", subject: "Shift" },
+    { action: "read", subject: "Directory" },
+    { action: "read", subject: "Document" },
+    { action: "read", subject: "Announcement" },
+  ],
+  applicant: [{ action: "read", subject: "Announcement" }],
+  content_editor: [
+    { action: "manage", subject: "OrgContent" },
+    { action: "manage", subject: "EmailTemplate" },
+    { action: "read", subject: "Member" },
+  ],
+};

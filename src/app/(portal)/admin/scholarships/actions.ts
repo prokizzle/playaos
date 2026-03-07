@@ -1,15 +1,19 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+
 import { EVENTS, track } from "@/lib/analytics";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { invalidate } from "@/lib/cache";
 import { assertValidScholarshipTransition, type ScholarshipStatus } from "@/lib/contracts";
-import { ConflictError, ForbiddenError } from "@/lib/errors/errors";
+import { db } from "@/lib/drizzle";
+import { discountCodes, scholarships } from "@/lib/drizzle/schema/schema";
+import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { requireAuth, unwrap, unwrapMutation } from "@/lib/errors/helpers";
+import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
 import { deactivateDiscountCode, reactivateDiscountCode, syncDiscountCodeUsage } from "@/lib/services/scholarship-sync";
-import { createServiceClient } from "@/lib/supabase/server";
 
 interface CreateScholarshipInput {
   userId: string;
@@ -18,70 +22,6 @@ interface CreateScholarshipInput {
   reason?: string;
   year?: number;
 }
-
-// Interface for scholarship data (until migration is applied and types regenerated)
-interface Scholarship {
-  id: string;
-  user_id: string;
-  promo_code: string;
-  discount_amount: number;
-  discount_code_id: string | null;
-  reason: string | null;
-  status: "assigned" | "used" | "expired";
-  year: number;
-  used_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-interface DiscountCode {
-  id: string;
-  code: string;
-}
-
-// Helper type for untyped Supabase client to avoid TypeScript recursion issues
-// with new tables not yet in generated types
-type UntypedClient = {
-  from: (table: string) => {
-    insert: (data: Record<string, unknown>) => {
-      select: () => {
-        single: () => Promise<{
-          data: Scholarship | DiscountCode | null;
-          error: { message: string; code?: string } | null;
-        }>;
-      };
-    };
-    update: (data: Record<string, unknown>) => {
-      eq: (
-        col: string,
-        val: string,
-      ) => {
-        select: () => {
-          single: () => Promise<{ data: Scholarship | null; error: { message: string } | null }>;
-        };
-      } & Promise<{ error: { message: string } | null }>;
-    };
-    upsert: (
-      data: Record<string, unknown>,
-      opts?: { onConflict: string },
-    ) => Promise<{ error: { message: string } | null }>;
-    delete: () => {
-      eq: (col: string, val: string) => Promise<{ error: { message: string } | null }>;
-    };
-    select: (cols: string) => {
-      eq: (
-        col: string,
-        val: unknown,
-      ) => {
-        select: () => {
-          single: () => Promise<{ data: Scholarship | null; error: { message: string } | null }>;
-        };
-        single: () => Promise<{ data: Scholarship | null; error: { message: string } | null }>;
-      } & Promise<{ data: Scholarship[] | null; error: { message: string } | null }>;
-    };
-  };
-  rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
-};
 
 async function requireScholarshipRole() {
   const allowed = await hasAdminRole("finance");
@@ -98,54 +38,56 @@ export async function createScholarship(input: CreateScholarshipInput) {
     async () => {
       await requireAuth();
       await requireScholarshipRole();
-      const supabase = createServiceClient() as unknown as UntypedClient;
+      const { orgId } = await requireOrgContext();
 
       const year = input.year || new Date().getFullYear();
       const code = input.promoCode.toUpperCase();
 
       // 1. Create the discount_code entry first
-      const codeResult = await supabase
-        .from("discount_codes")
-        .insert({
-          code,
-          description: "Scholarship discount",
-          discount_type: "fixed",
-          discount_value: input.discountAmount,
-          applies_to: ["base_dues"],
-          max_uses: 1,
-          current_uses: 0,
-          year,
-          is_active: true,
-        })
-        .select()
-        .single();
+      let discountCode: { id: string };
+      try {
+        const [result] = await db
+          .insert(discountCodes)
+          .values({
+            code,
+            description: "Scholarship discount",
+            discountType: "fixed",
+            discountValue: input.discountAmount.toString(),
+            appliesTo: ["base_dues"],
+            maxUses: 1,
+            currentUses: 0,
+            year,
+            isActive: true,
+            orgId,
+          })
+          .returning({ id: discountCodes.id });
 
-      if (codeResult.error) {
-        // Unique violation on code → friendly error
-        if (codeResult.error.code === "23505" || codeResult.error.message.includes("duplicate")) {
+        if (!result) throw new Error("Failed to create discount code");
+        discountCode = result;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (message.includes("23505") || message.includes("duplicate") || message.includes("unique")) {
           throw new ConflictError(`Promo code "${code}" already exists`);
         }
-        throw codeResult.error;
+        throw err;
       }
 
-      const discountCode = codeResult.data as DiscountCode;
-
       // 2. Create the scholarship linked to the discount code
-      const result = await supabase
-        .from("scholarships")
-        .insert({
-          user_id: input.userId,
-          promo_code: code,
-          discount_amount: input.discountAmount,
-          discount_code_id: discountCode.id,
+      const [scholarship] = await db
+        .insert(scholarships)
+        .values({
+          userId: input.userId,
+          promoCode: code,
+          discountAmount: input.discountAmount.toString(),
+          discountCodeId: discountCode.id,
           reason: input.reason || null,
           year,
           status: "assigned",
+          orgId,
         })
-        .select()
-        .single();
+        .returning();
 
-      const scholarship = unwrap(result, "scholarship");
+      if (!scholarship) throw new NotFoundError("scholarship");
 
       invalidateScholarshipCaches();
       track(input.userId, EVENTS.SCHOLARSHIP_CREATED, { promoCode: code, discountAmount: input.discountAmount });
@@ -182,45 +124,47 @@ export async function updateScholarshipStatus(scholarshipId: string, status: "as
     async () => {
       await requireAuth();
       await requireScholarshipRole();
-      const supabase = createServiceClient() as unknown as UntypedClient;
+      const { orgId } = await requireOrgContext();
 
       // Fetch scholarship to get discount_code_id
-      const fetchResult = await supabase
-        .from("scholarships")
-        .select("id, user_id, year, discount_code_id, status")
-        .eq("id", scholarshipId)
-        .single();
-      const existing = unwrap(fetchResult, "scholarship");
+      const existing = await db.query.scholarships.findFirst({
+        where: and(eq(scholarships.id, scholarshipId)),
+        columns: {
+          id: true,
+          userId: true,
+          year: true,
+          discountCodeId: true,
+          status: true,
+        },
+      });
+      if (!existing) throw new NotFoundError("scholarship", scholarshipId);
 
       // Contract: Validate scholarship status transition
       assertValidScholarshipTransition(existing.status as ScholarshipStatus, status);
 
-      const updateData: Record<string, unknown> = { status };
+      const usedAt = status === "used" ? new Date().toISOString() : null;
 
-      // Set used_at when marking as used
-      if (status === "used") {
-        updateData.used_at = new Date().toISOString();
-      } else {
-        updateData.used_at = null;
-      }
+      const [scholarship] = await db
+        .update(scholarships)
+        .set({ status, usedAt })
+        .where(eq(scholarships.id, scholarshipId))
+        .returning();
 
-      const result = await supabase.from("scholarships").update(updateData).eq("id", scholarshipId).select().single();
-
-      const scholarship = unwrap(result, "scholarship");
+      if (!scholarship) throw new NotFoundError("scholarship", scholarshipId);
 
       // Sync linked discount_code lifecycle
-      if (existing.discount_code_id) {
+      if (existing.discountCodeId) {
         if (status === "used") {
-          await syncDiscountCodeUsage(supabase, existing.discount_code_id, existing.user_id, existing.year);
+          await syncDiscountCodeUsage(existing.discountCodeId, existing.userId, existing.year, orgId);
         } else if (status === "expired") {
-          await deactivateDiscountCode(supabase, existing.discount_code_id);
+          await deactivateDiscountCode(existing.discountCodeId);
         } else if (status === "assigned") {
-          await reactivateDiscountCode(supabase, existing.discount_code_id);
+          await reactivateDiscountCode(existing.discountCodeId);
         }
       }
 
       invalidateScholarshipCaches();
-      track(existing.user_id, EVENTS.SCHOLARSHIP_STATUS_UPDATED, { scholarshipId, status });
+      track(existing.userId, EVENTS.SCHOLARSHIP_STATUS_UPDATED, { scholarshipId, status });
       return scholarship;
     },
     { action: "updateScholarshipStatus" },
@@ -234,37 +178,29 @@ export async function markScholarshipExpired(scholarshipId: string): Promise<voi
   const allowed = await hasAdminRole("finance");
   if (!allowed) return;
 
-  const supabase = createServiceClient() as unknown as UntypedClient;
-
   // Fetch scholarship to get discount_code_id and current status
-  const fetchResult = await supabase
-    .from("scholarships")
-    .select("id, discount_code_id, status")
-    .eq("id", scholarshipId)
-    .single();
+  const existing = await db.query.scholarships.findFirst({
+    where: eq(scholarships.id, scholarshipId),
+    columns: { id: true, discountCodeId: true, status: true },
+  });
 
-  if (fetchResult.error) {
-    logError(fetchResult.error, { action: "markScholarshipExpired" });
+  if (!existing) {
+    logError(new Error("Scholarship not found"), { action: "markScholarshipExpired" });
     return;
   }
 
   // Contract: Validate scholarship status transition
-  const scholarship = fetchResult.data as Scholarship;
-  assertValidScholarshipTransition(scholarship.status as ScholarshipStatus, "expired");
+  assertValidScholarshipTransition(existing.status as ScholarshipStatus, "expired");
 
-  const { error } = await supabase
-    .from("scholarships")
-    .update({ status: "expired" })
-    .eq("id", scholarshipId)
-    .select()
-    .single();
-
-  if (error) {
-    logError(error, { action: "markScholarshipExpired" });
+  try {
+    await db.update(scholarships).set({ status: "expired" }).where(eq(scholarships.id, scholarshipId));
+  } catch (err) {
+    logError(err instanceof Error ? err : new Error(String(err)), { action: "markScholarshipExpired" });
     return;
   }
-  if (scholarship?.discount_code_id) {
-    await deactivateDiscountCode(supabase, scholarship.discount_code_id);
+
+  if (existing.discountCodeId) {
+    await deactivateDiscountCode(existing.discountCodeId);
   }
 
   invalidateScholarshipCaches();
@@ -277,40 +213,46 @@ export async function markScholarshipUsed(scholarshipId: string): Promise<void> 
   const allowed = await hasAdminRole("finance");
   if (!allowed) return;
 
-  const supabase = createServiceClient() as unknown as UntypedClient;
-
   // Fetch scholarship to get discount_code_id, user info, and current status
-  const fetchResult = await supabase
-    .from("scholarships")
-    .select("id, user_id, year, discount_code_id, status")
-    .eq("id", scholarshipId)
-    .single();
+  const existing = await db.query.scholarships.findFirst({
+    where: eq(scholarships.id, scholarshipId),
+    columns: {
+      id: true,
+      userId: true,
+      year: true,
+      discountCodeId: true,
+      status: true,
+    },
+  });
 
-  if (fetchResult.error) {
-    logError(fetchResult.error, { action: "markScholarshipUsed" });
+  if (!existing) {
+    logError(new Error("Scholarship not found"), { action: "markScholarshipUsed" });
     return;
   }
 
   // Contract: Validate scholarship status transition
-  const scholarshipForTransition = fetchResult.data as Scholarship;
-  assertValidScholarshipTransition(scholarshipForTransition.status as ScholarshipStatus, "used");
+  assertValidScholarshipTransition(existing.status as ScholarshipStatus, "used");
 
-  const { error } = await supabase
-    .from("scholarships")
-    .update({ status: "used", used_at: new Date().toISOString() })
-    .eq("id", scholarshipId)
-    .select()
-    .single();
-
-  if (error) {
-    logError(error, { action: "markScholarshipUsed" });
+  try {
+    await db
+      .update(scholarships)
+      .set({ status: "used", usedAt: new Date().toISOString() })
+      .where(eq(scholarships.id, scholarshipId));
+  } catch (err) {
+    logError(err instanceof Error ? err : new Error(String(err)), { action: "markScholarshipUsed" });
     return;
   }
 
   // Sync linked discount code usage
-  const scholarship = fetchResult.data as Scholarship;
-  if (scholarship?.discount_code_id) {
-    await syncDiscountCodeUsage(supabase, scholarship.discount_code_id, scholarship.user_id, scholarship.year);
+  if (existing.discountCodeId) {
+    // For form actions without full org context, get orgId from the scholarship
+    const scholarshipRow = await db.query.scholarships.findFirst({
+      where: eq(scholarships.id, scholarshipId),
+      columns: { orgId: true },
+    });
+    if (scholarshipRow) {
+      await syncDiscountCodeUsage(existing.discountCodeId, existing.userId, existing.year, scholarshipRow.orgId);
+    }
   }
 
   invalidateScholarshipCaches();
@@ -334,23 +276,19 @@ export async function deleteScholarship(scholarshipId: string) {
     async () => {
       await requireAuth();
       await requireScholarshipRole();
-      const supabase = createServiceClient() as unknown as UntypedClient;
 
       // Fetch scholarship first to get discount_code_id
-      const fetchResult = await supabase
-        .from("scholarships")
-        .select("id, discount_code_id")
-        .eq("id", scholarshipId)
-        .single();
-      const existing = unwrap(fetchResult, "scholarship");
+      const existing = await db.query.scholarships.findFirst({
+        where: eq(scholarships.id, scholarshipId),
+        columns: { id: true, discountCodeId: true },
+      });
+      if (!existing) throw new NotFoundError("scholarship", scholarshipId);
 
-      const result = await supabase.from("scholarships").delete().eq("id", scholarshipId);
+      await db.delete(scholarships).where(eq(scholarships.id, scholarshipId));
 
-      unwrapMutation(result);
-
-      // Deactivate linked discount code (don't delete — preserve audit trail)
-      if (existing.discount_code_id) {
-        await deactivateDiscountCode(supabase, existing.discount_code_id);
+      // Deactivate linked discount code (don't delete -- preserve audit trail)
+      if (existing.discountCodeId) {
+        await deactivateDiscountCode(existing.discountCodeId);
       }
 
       invalidateScholarshipCaches();
@@ -364,23 +302,26 @@ export async function getScholarshipStats(year?: number) {
     async () => {
       await requireAuth();
       await requireScholarshipRole();
-      const supabase = createServiceClient() as unknown as UntypedClient;
+
       const targetYear = year || new Date().getFullYear();
 
-      const { data: scholarships, error } = await supabase
-        .from("scholarships")
-        .select("id, status, discount_amount")
-        .eq("year", targetYear);
-
-      if (error) throw error;
+      const scholarshipRows = await db.query.scholarships.findMany({
+        where: eq(scholarships.year, targetYear),
+        columns: {
+          id: true,
+          status: true,
+          discountAmount: true,
+        },
+      });
 
       const stats = {
-        totalAssigned: scholarships?.filter((s) => s.status === "assigned").length || 0,
-        totalUsed: scholarships?.filter((s) => s.status === "used").length || 0,
-        totalExpired: scholarships?.filter((s) => s.status === "expired").length || 0,
-        totalAmount: scholarships?.reduce((sum, s) => sum + Number(s.discount_amount), 0) || 0,
-        usedAmount:
-          scholarships?.filter((s) => s.status === "used").reduce((sum, s) => sum + Number(s.discount_amount), 0) || 0,
+        totalAssigned: scholarshipRows.filter((s) => s.status === "assigned").length,
+        totalUsed: scholarshipRows.filter((s) => s.status === "used").length,
+        totalExpired: scholarshipRows.filter((s) => s.status === "expired").length,
+        totalAmount: scholarshipRows.reduce((sum, s) => sum + Number(s.discountAmount), 0),
+        usedAmount: scholarshipRows
+          .filter((s) => s.status === "used")
+          .reduce((sum, s) => sum + Number(s.discountAmount), 0),
       };
 
       return stats;
