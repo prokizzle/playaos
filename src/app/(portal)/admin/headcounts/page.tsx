@@ -1,8 +1,9 @@
 import Link from "next/link";
 
-import { Calendar, Hammer, Moon, Shirt, Sunrise, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { db } from "@/lib/drizzle";
 import { buildWeekHeadcount, dailyHeadcount, strikeCrewHeadcount, tshirtSizeTotals } from "@/lib/drizzle/schema/schema";
 
@@ -50,147 +51,119 @@ export default async function HeadcountsPage() {
       </div>
 
       {/* Meals (with day selector) */}
-      <section className="card border bg-base-100">
-        <div className="card-body">
-          <h2 className="card-title flex items-center gap-2">
-            <Sunrise className="h-5 w-5" />
-            Meals
-          </h2>
-          <p className="text-base-content/60 text-sm">Headcount and dietary breakdown by selected day</p>
-          <MealsSection days={dailyHeadcountData} />
-        </div>
-      </section>
+      <SectionCard title="Meals">
+        <p className="text-base-content/60 text-sm mb-4">Headcount and dietary breakdown by selected day</p>
+        <MealsSection days={dailyHeadcountData} />
+      </SectionCard>
 
       {/* Build week */}
-      <section className="card border bg-base-100">
-        <div className="card-body">
-          <h2 className="card-title flex items-center gap-2">
-            <Hammer className="h-5 w-5" />
-            Build Week
-          </h2>
-          <p className="text-base-content/60 text-sm">Early arrival / SAP headcount</p>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-lg border bg-warning/5 p-4">
-              <div className="text-base-content/60 text-sm">SAP count</div>
-              <p className="font-mono font-semibold text-2xl">{buildWeek?.sapCount ?? 0}</p>
-            </div>
-            <div className="rounded-lg border bg-warning/5 p-4">
-              <div className="text-base-content/60 text-sm">Confirmed build week</div>
-              <p className="font-mono font-semibold text-2xl">{buildWeek?.confirmedBuildWeek ?? 0}</p>
-            </div>
-            <div className="rounded-lg border bg-warning/5 p-4">
-              <div className="text-base-content/60 text-sm">With build arrival date</div>
-              <p className="font-mono font-semibold text-2xl">{buildWeek?.hasBuildArrival ?? 0}</p>
-            </div>
+      <SectionCard title="Build Week">
+        <p className="text-base-content/60 text-sm mb-4">Early arrival / SAP headcount</p>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="rounded-lg border bg-warning/5 p-4">
+            <div className="text-base-content/60 text-sm">SAP count</div>
+            <p className="font-mono font-semibold text-2xl">{buildWeek?.sapCount ?? 0}</p>
+          </div>
+          <div className="rounded-lg border bg-warning/5 p-4">
+            <div className="text-base-content/60 text-sm">Confirmed build week</div>
+            <p className="font-mono font-semibold text-2xl">{buildWeek?.confirmedBuildWeek ?? 0}</p>
+          </div>
+          <div className="rounded-lg border bg-warning/5 p-4">
+            <div className="text-base-content/60 text-sm">With build arrival date</div>
+            <p className="font-mono font-semibold text-2xl">{buildWeek?.hasBuildArrival ?? 0}</p>
           </div>
         </div>
-      </section>
+      </SectionCard>
 
       {/* Event week daily census */}
-      <section className="card border bg-base-100">
-        <div className="card-body">
-          <h2 className="card-title flex items-center gap-2">
-            <Calendar className="h-5 w-5" />
-            Event Week
-          </h2>
-          <p className="text-base-content/60 text-sm">
-            Daily census {formatDate(EVENT_START)} – {formatDate(EVENT_END)}
-          </p>
-          {peakCount != null && peakDay?.dateValue && (
-            <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
-              <div className="text-base-content/60 text-sm">Peak headcount</div>
-              <p className="font-mono font-semibold text-2xl">
-                {peakCount} on {formatDate(peakDay.dateValue)}
-              </p>
-            </div>
-          )}
-          <div className="overflow-x-auto">
-            <table className="table-sm table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th className="text-right">Present</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {eventDays
-                  .slice()
-                  .sort((a, b) => (a.dateValue ?? "").localeCompare(b.dateValue ?? ""))
-                  .map((d) => (
-                    <tr key={d.dateValue} className="hover">
-                      <td className="font-medium">
-                        <Link href={`/admin/headcounts/${d.dateValue}`} className="link">
-                          {formatDate(d.dateValue ?? "")}
-                        </Link>
-                      </td>
-                      <td className="text-right font-mono">{d.totalPresent ?? 0}</td>
-                      <td className="text-right">
-                        <Link href={`/admin/headcounts/${d.dateValue}`} className="btn btn-ghost btn-xs">
-                          View
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+      <SectionCard title="Event Week">
+        <p className="text-base-content/60 text-sm mb-4">
+          Daily census {formatDate(EVENT_START)} – {formatDate(EVENT_END)}
+        </p>
+        {peakCount != null && peakDay?.dateValue && (
+          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 mb-4">
+            <div className="text-base-content/60 text-sm">Peak headcount</div>
+            <p className="font-mono font-semibold text-2xl">
+              {peakCount} on {formatDate(peakDay.dateValue)}
+            </p>
           </div>
-          {eventDays.length === 0 && (
-            <p className="text-base-content/60 text-sm">No daily headcount data for event week.</p>
-          )}
+        )}
+        <div className="overflow-x-auto">
+          <table className="table-sm table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th className="text-right">Present</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {eventDays
+                .slice()
+                .sort((a, b) => (a.dateValue ?? "").localeCompare(b.dateValue ?? ""))
+                .map((d) => (
+                  <tr key={d.dateValue} className="hover">
+                    <td className="font-medium">
+                      <Link href={`/admin/headcounts/${d.dateValue}`} className="link">
+                        {formatDate(d.dateValue ?? "")}
+                      </Link>
+                    </td>
+                    <td className="text-right font-mono">{d.totalPresent ?? 0}</td>
+                    <td className="text-right">
+                      <Link href={`/admin/headcounts/${d.dateValue}`} className="btn btn-ghost btn-xs">
+                        View
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
         </div>
-      </section>
+        {eventDays.length === 0 && (
+          <p className="text-base-content/60 text-sm">No daily headcount data for event week.</p>
+        )}
+      </SectionCard>
 
       {/* Strike */}
-      <section className="card border bg-base-100">
-        <div className="card-body">
-          <h2 className="card-title flex items-center gap-2">
-            <Moon className="h-5 w-5" />
-            Strike
-          </h2>
-          <p className="text-base-content/60 text-sm">Strike crew headcount (staying after event or marked strike)</p>
-          <div className="rounded-lg border bg-info/5 p-4">
-            <div className="flex items-center gap-2 text-base-content/60 text-sm">
-              <Users className="h-4 w-4" />
-              <span>Strike crew count</span>
-            </div>
-            <p className="mt-1 font-mono font-semibold text-2xl">{strikeCrew?.strikeCrewCount ?? 0}</p>
+      <SectionCard title="Strike">
+        <p className="text-base-content/60 text-sm mb-4">
+          Strike crew headcount (staying after event or marked strike)
+        </p>
+        <div className="rounded-lg border bg-info/5 p-4">
+          <div className="flex items-center gap-2 text-base-content/60 text-sm">
+            <Users className="h-4 w-4" />
+            <span>Strike crew count</span>
           </div>
+          <p className="mt-1 font-mono font-semibold text-2xl">{strikeCrew?.strikeCrewCount ?? 0}</p>
         </div>
-      </section>
+      </SectionCard>
 
       {/* T-Shirts */}
-      <section className="card border bg-base-100">
-        <div className="card-body">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="card-title flex items-center gap-2">
-                <Shirt className="h-5 w-5" />
-                T-Shirts
-              </h2>
-              <p className="text-base-content/60 text-sm">Size breakdown for swag ordering</p>
-            </div>
-            <Link href="/admin/headcounts/tshirts" className="btn btn-ghost btn-sm">
-              View details
-            </Link>
+      <SectionCard
+        title="T-Shirts"
+        actions={
+          <Link href="/admin/headcounts/tshirts" className="btn btn-ghost btn-sm">
+            View details
+          </Link>
+        }
+      >
+        <p className="text-base-content/60 text-sm mb-4">Size breakdown for swag ordering</p>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-lg border bg-secondary/5 p-4">
+            <div className="text-base-content/60 text-sm">Total shirts</div>
+            <p className="font-mono font-semibold text-2xl">{totalShirts}</p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-lg border bg-secondary/5 p-4">
-              <div className="text-base-content/60 text-sm">Total shirts</div>
-              <p className="font-mono font-semibold text-2xl">{totalShirts}</p>
-            </div>
-            {tshirtSizes
-              .filter((r) => r.size !== "Not specified" && (r.count ?? 0) > 0)
-              .slice(0, 3)
-              .map((r) => (
-                <div key={r.size} className="rounded-lg border bg-secondary/5 p-4">
-                  <div className="text-base-content/60 text-sm">{r.size}</div>
-                  <p className="font-mono font-semibold text-2xl">{r.count ?? 0}</p>
-                </div>
-              ))}
-          </div>
+          {tshirtSizes
+            .filter((r) => r.size !== "Not specified" && (r.count ?? 0) > 0)
+            .slice(0, 3)
+            .map((r) => (
+              <div key={r.size} className="rounded-lg border bg-secondary/5 p-4">
+                <div className="text-base-content/60 text-sm">{r.size}</div>
+                <p className="font-mono font-semibold text-2xl">{r.count ?? 0}</p>
+              </div>
+            ))}
         </div>
-      </section>
+      </SectionCard>
     </div>
   );
 }

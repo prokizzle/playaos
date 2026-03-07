@@ -4,6 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
@@ -133,160 +134,151 @@ export default async function ArrivalsHeadcountPage() {
       </div>
 
       {/* Arrival Dates */}
-      <div className="card border bg-base-100">
-        <div className="card-body">
-          <h2 className="card-title">Arrival Dates</h2>
-          {arrivalDates.length === 0 ? (
-            <p className="py-4 text-center text-base-content/60">No arrival dates set yet.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th className="text-right">Members</th>
-                    <th>Distribution</th>
+      <SectionCard title="Arrival Dates" noPadding>
+        {arrivalDates.length === 0 ? (
+          <p className="py-4 text-center text-base-content/60 px-6">No arrival dates set yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th className="text-right">Members</th>
+                  <th>Distribution</th>
+                </tr>
+              </thead>
+              <tbody>
+                {arrivalDates.map((row) => (
+                  <tr key={row.date}>
+                    <td className="font-medium">
+                      <Link href={`/admin/headcounts/${row.date}`} className="link">
+                        {formatDate(row.date)}
+                      </Link>
+                    </td>
+                    <td className="text-right font-mono">{row.count}</td>
+                    <td>
+                      <div className="h-4 w-full max-w-xs rounded-full bg-base-200">
+                        <div
+                          className="h-4 rounded-full bg-success"
+                          style={{
+                            width: `${(row.count / maxArrival) * 100}%`,
+                          }}
+                        />
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {arrivalDates.map((row) => (
-                    <tr key={row.date}>
-                      <td className="font-medium">
-                        <Link href={`/admin/headcounts/${row.date}`} className="link">
-                          {formatDate(row.date)}
-                        </Link>
-                      </td>
-                      <td className="text-right font-mono">{row.count}</td>
-                      <td>
-                        <div className="h-4 w-full max-w-xs rounded-full bg-base-200">
-                          <div
-                            className="h-4 rounded-full bg-success"
-                            style={{
-                              width: `${(row.count / maxArrival) * 100}%`,
-                            }}
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {noArrival > 0 && (
-                    <tr className="text-base-content/50">
-                      <td className="italic">Not set</td>
-                      <td className="text-right font-mono">{noArrival}</td>
-                      <td />
-                    </tr>
-                  )}
-                </tbody>
-                <tfoot>
-                  <tr className="border-base-300 border-t-2 font-semibold">
-                    <td>Total</td>
-                    <td className="text-right font-mono">{total}</td>
+                ))}
+                {noArrival > 0 && (
+                  <tr className="text-base-content/50">
+                    <td className="italic">Not set</td>
+                    <td className="text-right font-mono">{noArrival}</td>
                     <td />
                   </tr>
-                </tfoot>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
+                )}
+              </tbody>
+              <tfoot>
+                <tr className="border-base-300 border-t-2 font-semibold">
+                  <td>Total</td>
+                  <td className="text-right font-mono">{total}</td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </SectionCard>
 
       {/* Departure Dates */}
-      <div className="card border bg-base-100">
-        <div className="card-body">
-          <h2 className="card-title">Departure Dates</h2>
-          {departureDates.length === 0 ? (
-            <p className="py-4 text-center text-base-content/60">No departure dates set yet.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th className="text-right">Members</th>
-                    <th>Distribution</th>
+      <SectionCard title="Departure Dates" noPadding>
+        {departureDates.length === 0 ? (
+          <p className="py-4 text-center text-base-content/60 px-6">No departure dates set yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th className="text-right">Members</th>
+                  <th>Distribution</th>
+                </tr>
+              </thead>
+              <tbody>
+                {departureDates.map((row) => (
+                  <tr key={row.date}>
+                    <td className="font-medium">{formatDate(row.date)}</td>
+                    <td className="text-right font-mono">{row.count}</td>
+                    <td>
+                      <div className="h-4 w-full max-w-xs rounded-full bg-base-200">
+                        <div
+                          className="h-4 rounded-full bg-error"
+                          style={{
+                            width: `${(row.count / maxDeparture) * 100}%`,
+                          }}
+                        />
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {departureDates.map((row) => (
-                    <tr key={row.date}>
-                      <td className="font-medium">{formatDate(row.date)}</td>
-                      <td className="text-right font-mono">{row.count}</td>
-                      <td>
-                        <div className="h-4 w-full max-w-xs rounded-full bg-base-200">
-                          <div
-                            className="h-4 rounded-full bg-error"
-                            style={{
-                              width: `${(row.count / maxDeparture) * 100}%`,
-                            }}
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  {noDeparture > 0 && (
-                    <tr className="text-base-content/50">
-                      <td className="italic">Not set</td>
-                      <td className="text-right font-mono">{noDeparture}</td>
-                      <td />
-                    </tr>
-                  )}
-                </tbody>
-                <tfoot>
-                  <tr className="border-base-300 border-t-2 font-semibold">
-                    <td>Total</td>
-                    <td className="text-right font-mono">{total}</td>
+                ))}
+                {noDeparture > 0 && (
+                  <tr className="text-base-content/50">
+                    <td className="italic">Not set</td>
+                    <td className="text-right font-mono">{noDeparture}</td>
                     <td />
                   </tr>
-                </tfoot>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
+                )}
+              </tbody>
+              <tfoot>
+                <tr className="border-base-300 border-t-2 font-semibold">
+                  <td>Total</td>
+                  <td className="text-right font-mono">{total}</td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </SectionCard>
 
       {/* Build Week Arrivals */}
       {buildDates.length > 0 && (
-        <div className="card border bg-base-100">
-          <div className="card-body">
-            <h2 className="card-title">Build Week Arrivals</h2>
-            <div className="overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th className="text-right">Members</th>
-                    <th>Distribution</th>
+        <SectionCard title="Build Week Arrivals" noPadding>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th className="text-right">Members</th>
+                  <th>Distribution</th>
+                </tr>
+              </thead>
+              <tbody>
+                {buildDates.map((row) => (
+                  <tr key={row.date}>
+                    <td className="font-medium">{formatDate(row.date)}</td>
+                    <td className="text-right font-mono">{row.count}</td>
+                    <td>
+                      <div className="h-4 w-full max-w-xs rounded-full bg-base-200">
+                        <div
+                          className="h-4 rounded-full bg-warning"
+                          style={{
+                            width: `${(row.count / maxBuild) * 100}%`,
+                          }}
+                        />
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {buildDates.map((row) => (
-                    <tr key={row.date}>
-                      <td className="font-medium">{formatDate(row.date)}</td>
-                      <td className="text-right font-mono">{row.count}</td>
-                      <td>
-                        <div className="h-4 w-full max-w-xs rounded-full bg-base-200">
-                          <div
-                            className="h-4 rounded-full bg-warning"
-                            style={{
-                              width: `${(row.count / maxBuild) * 100}%`,
-                            }}
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="border-base-300 border-t-2 font-semibold">
-                    <td>Total (build week)</td>
-                    <td className="text-right font-mono">{buildDates.reduce((s, d) => s + d.count, 0)}</td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-base-300 border-t-2 font-semibold">
+                  <td>Total (build week)</td>
+                  <td className="text-right font-mono">{buildDates.reduce((s, d) => s + d.count, 0)}</td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
           </div>
-        </div>
+        </SectionCard>
       )}
     </div>
   );
