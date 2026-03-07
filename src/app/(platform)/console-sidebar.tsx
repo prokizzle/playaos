@@ -31,6 +31,7 @@ export function ConsoleSidebar() {
             key={item.href}
             href={item.href}
             onClick={() => setMobileOpen(false)}
+            aria-current={isActive ? "page" : undefined}
             className={cn(
               "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 font-medium text-sm transition-colors",
               isActive
@@ -51,7 +52,7 @@ export function ConsoleSidebar() {
         className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 font-medium text-base-content/70 text-sm hover:bg-base-200 hover:text-base-content"
       >
         <HelpCircle className="h-5 w-5 shrink-0" />
-        Help &amp; Docs
+        Help & Docs
       </a>
     </nav>
   );
