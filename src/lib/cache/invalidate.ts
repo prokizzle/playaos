@@ -57,6 +57,7 @@ export const invalidate = {
   adminBudget: () => revalidatePath("/admin/budget"),
   adminMeetings: () => revalidatePath("/admin/meetings"),
   adminCalendar: () => revalidatePath("/admin/calendar"),
+  adminDashboard: () => revalidatePath("/admin/dashboard"),
   adminContactsSync: () => revalidatePath("/admin/contacts"),
   adminDrive: () => revalidatePath("/admin/drive"),
   memberMeetings: () => {
