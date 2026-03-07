@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { gte } from "drizzle-orm";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { db } from "@/lib/drizzle";
 import { chatGroupAccessLogs, chatGroupInvitations, chatGroups } from "@/lib/drizzle/schema/schema";
 
@@ -65,7 +66,7 @@ export default async function AdminChatPage() {
         <ChatGroupForm />
       </div>
 
-      <div className="card border bg-base-100">
+      <SectionCard noPadding>
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -99,17 +100,14 @@ export default async function AdminChatPage() {
             </tbody>
           </table>
         </div>
-      </div>
+      </SectionCard>
 
       {/* Phone Verifications Summary */}
-      <div className="card border bg-base-100">
-        <div className="card-body">
-          <h2 className="card-title">Phone Verifications</h2>
-          <Link href="/admin/chat/verifications" className="btn btn-outline btn-sm">
-            View All Verifications
-          </Link>
-        </div>
-      </div>
+      <SectionCard title="Phone Verifications">
+        <Link href="/admin/chat/verifications" className="btn btn-outline btn-sm">
+          View All Verifications
+        </Link>
+      </SectionCard>
     </div>
   );
 }

@@ -16,7 +16,7 @@ export default async function AdminCmsAccountsPage() {
   requires(currentProfile?.role === "super_admin", "Super admin access required");
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div>
         <h1 className="font-bold text-2xl">Content</h1>
         <p className="text-base-content/60">
