@@ -8,7 +8,6 @@ import { UserbackProvider } from "@/components/userback-provider";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
-import { requireRequestOrg } from "@/lib/org-context.server";
 
 import { PortalAbilityProvider } from "./ability-provider";
 
@@ -19,8 +18,8 @@ export default async function PortalLayout({ children }: { children: React.React
     return <div className="min-h-screen bg-base-200">{children}</div>;
   }
 
-  // Resolve org + build ability in parallel
-  const [_org, { profileId, orgId, ability }] = await Promise.all([requireRequestOrg(), requireOrgContext()]);
+  // Resolve org + build ability
+  const { profileId, orgId, ability } = await requireOrgContext();
 
   // Serialize rules for client (CASL ability instances aren't serializable)
   const abilityRules = ability.rules.map((r) => ({
