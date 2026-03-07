@@ -2,6 +2,7 @@ import { and, desc, eq, lt } from "drizzle-orm";
 import { ExternalLink } from "lucide-react";
 
 import { DocumentList, type DocumentListActions } from "@/components/documents/document-list";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { documentSignatures, documents } from "@/lib/drizzle/schema/schema";
@@ -98,22 +99,19 @@ export default async function MemberDocumentsPage() {
       />
 
       {/* External Resources */}
-      <div className="card bg-base-100 shadow">
-        <div className="card-body">
-          <h2 className="card-title">External Resources</h2>
-          <div className="space-y-2">
-            <a
-              href="https://docs.google.com/spreadsheets/u/0/d/1t2KvCRFsTvoLiFeo9ewsCgPUFzfgo0Re3AgDq05AdlU/pub"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2 text-primary hover:underline"
-            >
-              <ExternalLink className="h-4 w-4" />
-              Burning Man Packing List
-            </a>
-          </div>
+      <SectionCard title="External Resources">
+        <div className="space-y-2">
+          <a
+            href="https://docs.google.com/spreadsheets/u/0/d/1t2KvCRFsTvoLiFeo9ewsCgPUFzfgo0Re3AgDq05AdlU/pub"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-2 text-primary hover:underline"
+          >
+            <ExternalLink className="h-4 w-4" />
+            Burning Man Packing List
+          </a>
         </div>
-      </div>
+      </SectionCard>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { Users } from "lucide-react";
 
 import { GateLockScreen } from "@/components/gates/gate-lock-screen";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@/lib/drizzle/schema/schema";
@@ -116,74 +117,68 @@ export default async function MemberShiftsPage() {
       </div>
 
       {/* Upcoming Shifts */}
-      <div className="card bg-base-100 shadow">
-        <div className="card-body">
-          <h2 className="card-title">Upcoming Shifts</h2>
-          {upcomingShifts.length === 0 ? (
-            <p className="text-base-content/60">No upcoming shifts assigned.</p>
-          ) : (
-            <div className="space-y-3">
-              {upcomingShifts.map((shift) => (
-                <div key={shift.signup_id} className="rounded border p-4">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="font-medium text-lg">{shift.shift_type_name}</p>
-                      <p className="text-base-content/60">
-                        {new Date(shift.shift_date).toLocaleDateString("en-US", {
-                          weekday: "long",
-                          month: "long",
-                          day: "numeric",
-                        })}
-                      </p>
-                      <p className="text-base-content/60 text-sm">
-                        {shift.start_time?.slice(0, 5)} - {shift.end_time?.slice(0, 5)}
-                      </p>
-                    </div>
-                    <span className="badge badge-primary">{shift.status}</span>
+      <SectionCard title="Upcoming Shifts">
+        {upcomingShifts.length === 0 ? (
+          <p className="text-base-content/60">No upcoming shifts assigned.</p>
+        ) : (
+          <div className="space-y-3">
+            {upcomingShifts.map((shift) => (
+              <div key={shift.signup_id} className="rounded border p-4">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <p className="font-medium text-lg">{shift.shift_type_name}</p>
+                    <p className="text-base-content/60">
+                      {new Date(shift.shift_date).toLocaleDateString("en-US", {
+                        weekday: "long",
+                        month: "long",
+                        day: "numeric",
+                      })}
+                    </p>
+                    <p className="text-base-content/60 text-sm">
+                      {shift.start_time?.slice(0, 5)} - {shift.end_time?.slice(0, 5)}
+                    </p>
                   </div>
-
-                  {/* Coworkers */}
-                  {shift.coworkers.length > 0 && (
-                    <div className="mt-3 border-t pt-3">
-                      <div className="flex items-center gap-2 text-base-content/70 text-sm">
-                        <Users className="h-4 w-4" />
-                        <span>Working with:</span>
-                        <span className="font-medium">{shift.coworkers.join(", ")}</span>
-                      </div>
-                    </div>
-                  )}
+                  <span className="badge badge-primary">{shift.status}</span>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+
+                {/* Coworkers */}
+                {shift.coworkers.length > 0 && (
+                  <div className="mt-3 border-t pt-3">
+                    <div className="flex items-center gap-2 text-base-content/70 text-sm">
+                      <Users className="h-4 w-4" />
+                      <span>Working with:</span>
+                      <span className="font-medium">{shift.coworkers.join(", ")}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </SectionCard>
 
       {/* Past Shifts */}
       {pastShifts.length > 0 && (
-        <div className="card bg-base-100 shadow">
-          <div className="card-body">
-            <h2 className="card-title">Past Shifts</h2>
-            <div className="space-y-2">
-              {pastShifts.slice(0, 10).map((shift) => (
-                <div key={shift.signup_id} className="rounded bg-base-200/50 p-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium">{shift.shift_type_name}</p>
-                      <p className="text-base-content/60 text-sm">{new Date(shift.shift_date).toLocaleDateString()}</p>
-                    </div>
-                    <span className={`badge ${shift.status === "completed" ? "badge-success" : "badge-secondary"}`}>
-                      {shift.status}
-                    </span>
+        <SectionCard title="Past Shifts">
+          <div className="space-y-2">
+            {pastShifts.slice(0, 10).map((shift) => (
+              <div key={shift.signup_id} className="rounded bg-base-200/50 p-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium">{shift.shift_type_name}</p>
+                    <p className="text-base-content/60 text-sm">{new Date(shift.shift_date).toLocaleDateString()}</p>
                   </div>
-                  {shift.coworkers.length > 0 && (
-                    <p className="mt-1 text-base-content/60 text-sm">Worked with: {shift.coworkers.join(", ")}</p>
-                  )}
+                  <span className={`badge ${shift.status === "completed" ? "badge-success" : "badge-secondary"}`}>
+                    {shift.status}
+                  </span>
                 </div>
-              ))}
-            </div>
+                {shift.coworkers.length > 0 && (
+                  <p className="mt-1 text-base-content/60 text-sm">Worked with: {shift.coworkers.join(", ")}</p>
+                )}
+              </div>
+            ))}
           </div>
-        </div>
+        </SectionCard>
       )}
 
       {myShifts.length === 0 && (

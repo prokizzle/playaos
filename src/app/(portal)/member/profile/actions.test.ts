@@ -63,8 +63,8 @@ vi.stubGlobal("fetch", mockFetch);
 
 /** Create a File-like object with arrayBuffer() support for jsdom environments. */
 function makeFile(content: string | Uint8Array, name: string, type: string): File {
-  const contentStr = typeof content === "string" ? content : "";
-  const size = typeof content === "string" ? content.length : (content as Uint8Array).length;
+  const _contentStr = typeof content === "string" ? content : "";
+  const _size = typeof content === "string" ? content.length : (content as Uint8Array).length;
   const encoder = new TextEncoder();
   const bytes = typeof content === "string" ? encoder.encode(content) : (content as Uint8Array);
   const file = new File([content], name, { type });
