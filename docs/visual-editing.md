@@ -38,6 +38,10 @@ See [Sanity CORS](https://www.sanity.io/docs/cli-reference/cors-in-cli) for deta
 - Open the preview URL, enable **Edit Mode** in the toolbar, and use the Content Links to edit in Sanity Studio.
 - Stega is enabled only when `VERCEL_ENV === "preview"`, so production builds do not include the encoded metadata.
 
+## Exiting preview mode
+
+When draft mode is enabled outside of Sanity Presentation tool (e.g. navigating directly to a preview URL), a floating **"Exit preview mode"** button appears in the bottom-right corner. Clicking it disables draft mode and refreshes the page to show published content. Inside Presentation tool, the button is hidden because the tool manages draft mode itself.
+
 ## Where editing is enabled
 
 - **Landing page (`/`)** – Hero and value block content comes from the Sanity `landing` document (`hero` object). All displayed text from that document (title, subtitle, description, perk_1–3, button and status copy) is linked for Visual Editing when stega is enabled.
