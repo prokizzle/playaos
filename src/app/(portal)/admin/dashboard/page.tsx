@@ -1,8 +1,10 @@
 import Link from "next/link";
 
 import { and, eq, gte, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
+import { Check } from "lucide-react";
 
 import { LiabilityAlerts } from "@/components/admin/liability-alerts";
+import { OnboardingChecklist } from "@/components/admin/onboarding-checklist";
 import { ShiftGapMembers } from "@/components/admin/shift-gap-members";
 import { UnpaidMembers } from "@/components/admin/unpaid-members";
 import { AdminStats } from "@/components/dashboard/admin-stats";
@@ -20,11 +22,14 @@ import {
   shiftSignups,
   shifts,
 } from "@/lib/drizzle/schema/schema";
+import { getOnboardingProgress } from "@/lib/onboarding/progress";
 
 import { sendBulkPaymentNudge, sendPaymentNudge } from "../dues/actions";
+import { dismissOnboarding } from "./onboarding-actions";
 
 export default async function AdminDashboardPage() {
   const { orgId } = await requireOrgContext();
+  const onboarding = await getOnboardingProgress(orgId);
   const year = new Date().getFullYear();
 
   // Get headcount breakdown (active members and admins attending this year)
@@ -312,6 +317,17 @@ export default async function AdminDashboardPage() {
   return (
     <div className="container space-y-6 py-6">
       <h1 className="font-bold text-2xl text-base-content">Admin Dashboard</h1>
+
+      {!onboarding.dismissed && !onboarding.allComplete && (
+        <OnboardingChecklist items={onboarding.items} actions={{ dismiss: dismissOnboarding }} />
+      )}
+
+      {onboarding.allComplete && !onboarding.dismissed && (
+        <div className="alert alert-success">
+          <Check className="h-5 w-5" />
+          <span>You're all set! Your camp is fully configured.</span>
+        </div>
+      )}
 
       <AdminStats stats={stats} />
 
