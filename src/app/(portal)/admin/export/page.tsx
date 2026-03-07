@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { ChefHat, Download, FileDown, Hammer, Package, Sheet, ShoppingCart, Zap } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { inventoryItems, memberCampYears, menuItems, shelters, tasks, vendors } from "@/lib/drizzle/schema/schema";
@@ -67,135 +68,128 @@ export default async function ExportPage() {
       </div>
 
       {/* Export All Button */}
-      <div className="card border-2 border-primary bg-base-100 shadow">
-        <div className="card-body">
-          <h2 className="card-title flex items-center gap-2">
-            <Download className="h-5 w-5 text-primary" />
-            Export All for Ops Binder
-          </h2>
-          <p className="text-base-content/60 text-sm">Download all packets as a ZIP file ready for printing</p>
+      <SectionCard title="Export All for Ops Binder">
+        <div className="flex items-center gap-2 font-semibold text-primary">
+          <Download className="h-5 w-5" />
+          <span>Download all packets as a ZIP file ready for printing</span>
+        </div>
+        <div className="mt-4">
           <ExportButtons type="all" />
         </div>
-      </div>
+      </SectionCard>
 
       {/* Google Sheets Sync */}
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="card border-2 border-secondary bg-base-100 shadow">
-          <div className="card-body">
-            <h2 className="card-title flex items-center gap-2">
-              <Sheet className="h-5 w-5 text-secondary" />
-              Camper Info Sheet
-            </h2>
+        <SectionCard title="Camper Info Sheet">
+          <div className="flex items-center gap-2 text-secondary">
+            <Sheet className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">
               Push roster to the &ldquo;2025 Camp Roster&rdquo; tab — clears and rewrites all rows
             </p>
-            <div className="text-base-content/60 text-sm">
-              <ul className="list-inside list-disc space-y-1">
-                <li>Active members ({memberCount} campers)</li>
-                <li>Shelter assignments, shifts, dues status</li>
-                <li>Emergency contacts and ticket info</li>
-              </ul>
-            </div>
+          </div>
+          <div className="mt-2 text-base-content/60 text-sm">
+            <ul className="list-inside list-disc space-y-1">
+              <li>Active members ({memberCount} campers)</li>
+              <li>Shelter assignments, shifts, dues status</li>
+              <li>Emergency contacts and ticket info</li>
+            </ul>
+          </div>
+          <div className="mt-4">
             <SyncCamperInfoButton />
           </div>
-        </div>
+        </SectionCard>
 
-        <div className="card border-2 border-secondary bg-base-100 shadow">
-          <div className="card-body">
-            <h2 className="card-title flex items-center gap-2">
-              <ShoppingCart className="h-5 w-5 text-secondary" />
-              Purchase List Sheet
-            </h2>
+        <SectionCard title="Purchase List Sheet">
+          <div className="flex items-center gap-2 text-secondary">
+            <ShoppingCart className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">
               Push inventory needs to the &ldquo;2025 - Need to Purchase?&rdquo; tab
             </p>
-            <div className="text-base-content/60 text-sm">
-              <ul className="list-inside list-disc space-y-1">
-                <li>Items needing purchase from inventory</li>
-                <li>Quantities, costs, and purchase URLs</li>
-              </ul>
-            </div>
+          </div>
+          <div className="mt-2 text-base-content/60 text-sm">
+            <ul className="list-inside list-disc space-y-1">
+              <li>Items needing purchase from inventory</li>
+              <li>Quantities, costs, and purchase URLs</li>
+            </ul>
+          </div>
+          <div className="mt-4">
             <SyncPurchaseListButton />
           </div>
-        </div>
+        </SectionCard>
       </div>
 
       {/* Individual Packets */}
       <div className="grid gap-6 md:grid-cols-2">
         {/* Master Packet */}
-        <div className="card bg-base-100 shadow">
-          <div className="card-body">
-            <h2 className="card-title flex items-center gap-2">
-              <Package className="h-5 w-5 text-info" />
-              Master Packet
-            </h2>
+        <SectionCard title="Master Packet">
+          <div className="flex items-center gap-2 text-info">
+            <Package className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">Roster with emergency contacts and vendor contracts</p>
-            <div className="text-base-content/60 text-sm">
-              <ul className="list-inside list-disc space-y-1">
-                <li>Member roster ({memberCount} members)</li>
-                <li>Emergency contacts</li>
-                <li>Vendor contracts ({vendorCount} vendors)</li>
-              </ul>
-            </div>
+          </div>
+          <div className="mt-2 text-base-content/60 text-sm">
+            <ul className="list-inside list-disc space-y-1">
+              <li>Member roster ({memberCount} members)</li>
+              <li>Emergency contacts</li>
+              <li>Vendor contracts ({vendorCount} vendors)</li>
+            </ul>
+          </div>
+          <div className="mt-4">
             <ExportButtons type="master" />
           </div>
-        </div>
+        </SectionCard>
 
         {/* Kitchen Packet */}
-        <div className="card bg-base-100 shadow">
-          <div className="card-body">
-            <h2 className="card-title flex items-center gap-2">
-              <ChefHat className="h-5 w-5 text-warning" />
-              Kitchen Packet
-            </h2>
+        <SectionCard title="Kitchen Packet">
+          <div className="flex items-center gap-2 text-warning">
+            <ChefHat className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">Daily headcount matrix and dietary reports</p>
-            <div className="text-base-content/60 text-sm">
-              <ul className="list-inside list-disc space-y-1">
-                <li>Daily headcount by meal</li>
-                <li>Dietary restrictions summary</li>
-                <li>Menu items ({menuCount} items)</li>
-              </ul>
-            </div>
+          </div>
+          <div className="mt-2 text-base-content/60 text-sm">
+            <ul className="list-inside list-disc space-y-1">
+              <li>Daily headcount by meal</li>
+              <li>Dietary restrictions summary</li>
+              <li>Menu items ({menuCount} items)</li>
+            </ul>
+          </div>
+          <div className="mt-4">
             <ExportButtons type="kitchen" />
           </div>
-        </div>
+        </SectionCard>
 
         {/* Infrastructure Packet */}
-        <div className="card bg-base-100 shadow">
-          <div className="card-body">
-            <h2 className="card-title flex items-center gap-2">
-              <Zap className="h-5 w-5 text-success" />
-              Infrastructure Packet
-            </h2>
+        <SectionCard title="Infrastructure Packet">
+          <div className="flex items-center gap-2 text-success">
+            <Zap className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">Power grid load sheets and shelter/RV maps</p>
-            <div className="text-base-content/60 text-sm">
-              <ul className="list-inside list-disc space-y-1">
-                <li>Shelter list ({shelterCount} shelters)</li>
-                <li>RV power requirements</li>
-              </ul>
-            </div>
+          </div>
+          <div className="mt-2 text-base-content/60 text-sm">
+            <ul className="list-inside list-disc space-y-1">
+              <li>Shelter list ({shelterCount} shelters)</li>
+              <li>RV power requirements</li>
+            </ul>
+          </div>
+          <div className="mt-4">
             <ExportButtons type="infrastructure" />
           </div>
-        </div>
+        </SectionCard>
 
         {/* Build/Strike Packet */}
-        <div className="card bg-base-100 shadow">
-          <div className="card-body">
-            <h2 className="card-title flex items-center gap-2">
-              <Hammer className="h-5 w-5 text-secondary" />
-              Build/Strike Packet
-            </h2>
+        <SectionCard title="Build/Strike Packet">
+          <div className="flex items-center gap-2 text-secondary">
+            <Hammer className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">Container loading manifests and task lists</p>
-            <div className="text-base-content/60 text-sm">
-              <ul className="list-inside list-disc space-y-1">
-                <li>Build/Strike tasks ({taskCount} tasks)</li>
-                <li>Inventory manifests ({inventoryCount} items)</li>
-                <li>Container loading order</li>
-              </ul>
-            </div>
+          </div>
+          <div className="mt-2 text-base-content/60 text-sm">
+            <ul className="list-inside list-disc space-y-1">
+              <li>Build/Strike tasks ({taskCount} tasks)</li>
+              <li>Inventory manifests ({inventoryCount} items)</li>
+              <li>Container loading order</li>
+            </ul>
+          </div>
+          <div className="mt-4">
             <ExportButtons type="build_strike" />
           </div>
-        </div>
+        </SectionCard>
       </div>
     </div>
   );

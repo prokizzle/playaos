@@ -122,7 +122,7 @@ export default async function MealsReportPage() {
 
       {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2 text-base-content/60">
               <Sunrise className="h-5 w-5" />
@@ -131,7 +131,7 @@ export default async function MealsReportPage() {
             <p className="font-bold text-2xl">{grandTotals.breakfast.toLocaleString()}</p>
           </div>
         </div>
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2 text-base-content/60">
               <Sun className="h-5 w-5" />
@@ -141,7 +141,7 @@ export default async function MealsReportPage() {
             <p className="text-base-content/60 text-xs">Build + Strike only</p>
           </div>
         </div>
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2 text-base-content/60">
               <Moon className="h-5 w-5" />
@@ -240,7 +240,7 @@ export default async function MealsReportPage() {
       ))}
 
       {/* Legend */}
-      <div className="card border bg-base-100">
+      <div className="card border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
           <h3 className="font-semibold">Meal Schedule Notes</h3>
           <ul className="mt-2 list-inside list-disc space-y-1 text-base-content/80 text-sm">

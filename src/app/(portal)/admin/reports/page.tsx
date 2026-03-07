@@ -59,7 +59,7 @@ export default function ReportsPage() {
           <Link
             key={report.href}
             href={report.href}
-            className="card bg-base-100 shadow transition-shadow hover:shadow-lg"
+            className="card border border-base-300 bg-base-100 shadow-sm transition-shadow hover:shadow-md"
           >
             <div className="card-body">
               <div className="flex items-center gap-3">
