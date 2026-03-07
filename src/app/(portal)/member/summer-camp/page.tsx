@@ -1,6 +1,7 @@
 import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { Calendar } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { summerCampEvents, summerCampRsvps, summerCampTaskSignups, summerCampTasks } from "@/lib/drizzle/schema/schema";
@@ -21,17 +22,14 @@ export default async function MemberSummerCampPage() {
   if (!eventRow) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="font-bold text-2xl">Summer Camp</h1>
-          <p className="text-base-content/60">Pre-burn work weekend</p>
-        </div>
-        <div className="card border bg-base-100">
-          <div className="card-body text-center">
+        <h1 className="font-bold text-2xl">Summer Camp</h1>
+        <SectionCard>
+          <div className="py-8 text-center">
             <Calendar className="mx-auto mb-4 h-12 w-12 opacity-50" />
             <p className="text-base-content/60">No Summer Camp event scheduled for {year} yet.</p>
             <p className="text-base-content/60 text-sm">Check back later for details!</p>
           </div>
-        </div>
+        </SectionCard>
       </div>
     );
   }

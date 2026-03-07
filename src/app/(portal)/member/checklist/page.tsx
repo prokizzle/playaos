@@ -2,7 +2,9 @@ import Image from "next/image";
 
 import { and, asc, eq } from "drizzle-orm";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
+import { getLogoProps } from "@/lib/cms/site-settings";
 import { db } from "@/lib/drizzle";
 import {
   checklistCategories,
@@ -11,7 +13,6 @@ import {
   memberCustomChecklistItems,
   profiles,
 } from "@/lib/drizzle/schema/schema";
-import { getLogoProps } from "@/lib/cms/site-settings";
 
 import { Checklist } from "./checklist";
 
@@ -145,7 +146,9 @@ export default async function MemberChecklistPage() {
         </div>
       </div>
 
-      <Checklist categories={categories} items={allItems} />
+      <SectionCard>
+        <Checklist categories={categories} items={allItems} />
+      </SectionCard>
     </div>
   );
 }

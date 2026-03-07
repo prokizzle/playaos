@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { and, eq } from "drizzle-orm";
 import { Calendar, ExternalLink, Palette } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
@@ -111,34 +112,38 @@ export default async function PlayaResourcesPage() {
         <p className="text-base-content/60">Guides, tips, and tools for your Burning Man experience</p>
       </div>
 
-      <Suspense fallback={<div className="skeleton h-16 w-full" />}>
-        <ResourceLinks isFirstTimer={isFirstTimer} />
-      </Suspense>
+      <SectionCard title="Resources">
+        <Suspense fallback={<div className="skeleton h-16 w-full" />}>
+          <ResourceLinks isFirstTimer={isFirstTimer} />
+        </Suspense>
+      </SectionCard>
 
       {apiKey ? (
-        <div role="tablist" className="tabs tabs-bordered">
-          <input type="radio" name="playa_tabs" role="tab" className="tab" aria-label="Events" defaultChecked />
-          <div role="tabpanel" className="tab-content p-4">
-            <div className="mb-4 flex items-center gap-2">
-              <Calendar className="h-5 w-5 text-primary" />
-              <h2 className="font-semibold text-lg">What Where When</h2>
+        <SectionCard noPadding>
+          <div role="tablist" className="tabs tabs-bordered">
+            <input type="radio" name="playa_tabs" role="tab" className="tab" aria-label="Events" defaultChecked />
+            <div role="tabpanel" className="tab-content p-4">
+              <div className="mb-4 flex items-center gap-2">
+                <Calendar className="h-5 w-5 text-primary" />
+                <h2 className="font-semibold text-lg">What Where When</h2>
+              </div>
+              <Suspense fallback={<div className="skeleton h-64 w-full" />}>
+                <EventListWrapper />
+              </Suspense>
             </div>
-            <Suspense fallback={<div className="skeleton h-64 w-full" />}>
-              <EventListWrapper />
-            </Suspense>
-          </div>
 
-          <input type="radio" name="playa_tabs" role="tab" className="tab" aria-label="Art Installations" />
-          <div role="tabpanel" className="tab-content p-4">
-            <div className="mb-4 flex items-center gap-2">
-              <Palette className="h-5 w-5 text-primary" />
-              <h2 className="font-semibold text-lg">Art Installations</h2>
+            <input type="radio" name="playa_tabs" role="tab" className="tab" aria-label="Art Installations" />
+            <div role="tabpanel" className="tab-content p-4">
+              <div className="mb-4 flex items-center gap-2">
+                <Palette className="h-5 w-5 text-primary" />
+                <h2 className="font-semibold text-lg">Art Installations</h2>
+              </div>
+              <Suspense fallback={<div className="skeleton h-64 w-full" />}>
+                <ArtListWrapper />
+              </Suspense>
             </div>
-            <Suspense fallback={<div className="skeleton h-64 w-full" />}>
-              <ArtListWrapper />
-            </Suspense>
           </div>
-        </div>
+        </SectionCard>
       ) : (
         <div className="alert alert-warning">
           <div>

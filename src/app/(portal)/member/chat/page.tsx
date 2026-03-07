@@ -3,6 +3,7 @@ import { MessageCircle, Phone, ShieldCheck } from "lucide-react";
 
 import { ChatGroupCard } from "@/components/member/chat-group-card";
 import { PhoneVerification } from "@/components/member/phone-verification";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { chatGroups, memberCampYears, phoneVerifications, profiles } from "@/lib/drizzle/schema/schema";
@@ -68,27 +69,22 @@ export default async function MemberChatPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-bold text-2xl">Camp Chat Groups</h1>
-        <p className="text-base-content/60">Connect with fellow camp members on our chat platforms</p>
-      </div>
+      <h1 className="font-bold text-2xl">Camp Chat Groups</h1>
 
       {/* Phone Verification Required */}
       {!isPhoneVerified && (
-        <div className="card border-warning bg-warning/10">
-          <div className="card-body">
-            <div className="flex items-start gap-4">
-              <Phone className="mt-1 h-6 w-6 text-warning" />
-              <div className="flex-1">
-                <h3 className="font-semibold">Phone Verification Required</h3>
-                <p className="mb-4 text-base-content/60 text-sm">
-                  To protect our community, please verify your phone number before accessing chat groups.
-                </p>
-                <PhoneVerification userId={profileId} existingPhone={phoneVerification?.phoneNumber} />
-              </div>
+        <SectionCard>
+          <div className="flex items-start gap-4">
+            <Phone className="mt-1 h-6 w-6 text-warning" />
+            <div className="flex-1">
+              <h3 className="font-semibold">Phone Verification Required</h3>
+              <p className="mb-4 text-base-content/60 text-sm">
+                To protect our community, please verify your phone number before accessing chat groups.
+              </p>
+              <PhoneVerification userId={profileId} existingPhone={phoneVerification?.phoneNumber} />
             </div>
           </div>
-        </div>
+        </SectionCard>
       )}
 
       {/* Verified Badge */}
@@ -101,18 +97,20 @@ export default async function MemberChatPage() {
 
       {/* Chat Groups Grid */}
       {isPhoneVerified && (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {eligibleGroups.map((group) => (
-            <ChatGroupCard key={group.id} group={group} userId={profileId} />
-          ))}
+        <SectionCard title="Chat Groups">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {eligibleGroups.map((group) => (
+              <ChatGroupCard key={group.id} group={group} userId={profileId} />
+            ))}
 
-          {eligibleGroups.length === 0 && (
-            <div className="col-span-full py-12 text-center text-base-content/60">
-              <MessageCircle className="mx-auto mb-4 h-12 w-12 opacity-50" />
-              <p>No chat groups available for your membership level.</p>
-            </div>
-          )}
-        </div>
+            {eligibleGroups.length === 0 && (
+              <div className="col-span-full py-12 text-center text-base-content/60">
+                <MessageCircle className="mx-auto mb-4 h-12 w-12 opacity-50" />
+                <p>No chat groups available for your membership level.</p>
+              </div>
+            )}
+          </div>
+        </SectionCard>
       )}
 
       {/* Help Text */}
