@@ -1,6 +1,7 @@
-import { and, asc, count, desc, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
@@ -387,7 +388,7 @@ export default async function AdminTasksPage(props: {
 
       {/* List View: Filters + Table */}
       {!isScheduleView && (
-        <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+        <SectionCard noPadding>
           <div className="border-base-300 border-b bg-base-200/50 p-4">
             <form className="flex flex-wrap gap-4">
               <fieldset className="fieldset">
@@ -472,7 +473,7 @@ export default async function AdminTasksPage(props: {
             updateAssigneeAction={updateTaskAssignee}
             deleteTaskAction={deleteTask}
           />
-        </div>
+        </SectionCard>
       )}
 
       {/* Add Task Form */}
