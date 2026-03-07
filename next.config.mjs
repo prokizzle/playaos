@@ -12,19 +12,7 @@ const nextConfig = {
     removeConsole: process.env.NODE_ENV === "production",
   },
   images: {
-    remotePatterns: [
-      { hostname: "www.gravatar.com" },
-      { hostname: "*.public.blob.vercel-storage.com" },
-    ],
-  },
-  async redirects() {
-    return [
-      {
-        source: "/dashboard",
-        destination: "/member/dashboard",
-        permanent: false,
-      },
-    ];
+    remotePatterns: [{ hostname: "www.gravatar.com" }, { hostname: "*.public.blob.vercel-storage.com" }],
   },
 };
 
