@@ -119,7 +119,7 @@ export function Checklist({ categories, items }: ChecklistProps) {
   return (
     <div className="space-y-6">
       {/* Overall Progress */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <div className="flex items-center justify-between">
             <h2 className="card-title">Progress</h2>
@@ -135,7 +135,7 @@ export function Checklist({ categories, items }: ChecklistProps) {
       {itemsByCategory.map((category) => {
         const isCollapsed = collapsedCategories.has(category.id);
         return (
-          <div key={category.id} className="card bg-base-100 shadow">
+          <div key={category.id} className="card bg-base-100 shadow-sm">
             <div className="card-body">
               {/* Category Header */}
               <div className="flex items-center justify-between">

@@ -206,7 +206,7 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
               </div>
             </div>
           ) : (
-            <div key={s.id} className="card bg-base-100 shadow">
+            <div key={s.id} className="card bg-base-100 shadow-sm">
               <div className="card-body flex-row flex-wrap items-center justify-between gap-3 py-3">
                 <div>
                   <div className="flex items-center gap-2">
