@@ -8,9 +8,9 @@ export default async function LoginPage() {
   const hdrs = await headers();
   const host = (hdrs.get("host") ?? "").split(":")[0];
 
-  // Platform console or local dev → platform dashboard
+  // Platform console (app.*), local dev (localhost), or local SSL dev (local.*) → platform dashboard
   // Portal subdomain / custom domain → portal admin dashboard
-  const isPlatform = host === `app.${BASE_DOMAIN}` || host === "localhost";
+  const isPlatform = host === `app.${BASE_DOMAIN}` || host === "localhost" || host === `local.${BASE_DOMAIN}`;
   const fallbackRedirectUrl = isPlatform ? "/dashboard" : "/admin/dashboard";
 
   return (
