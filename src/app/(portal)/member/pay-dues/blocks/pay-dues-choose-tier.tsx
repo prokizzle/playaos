@@ -2,9 +2,9 @@
 
 import { DuesTierSelector } from "@/components/payments/dues-tier-selector";
 import { RichText } from "@/components/richtext-html";
-import type { DuesTier } from "@/lib/content";
 import { getTierLabelsFromBlok, type PayDuesBlok } from "@/lib/cms/pay-dues";
 import { blokRichText } from "@/lib/cms/richtext";
+import type { DuesTier } from "@/lib/content";
 
 import type { PayDuesBlocksAppData } from "./pay-dues-blocks-data";
 

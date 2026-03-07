@@ -19,7 +19,18 @@ import {
 
 import { CopyPromoCodeButton } from "@/components/payments/copy-promo-code-button";
 import { RichText } from "@/components/richtext-html";
+import { SectionCard } from "@/components/ui/section-card";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
+import {
+  contentToFlat,
+  getPayDuesPageContent,
+  getPayDuesStepStory,
+  getPayDuesStory,
+  PAY_DUES_STEP_COMPONENT_MAP,
+  type PayDuesPageContent,
+  parseLines,
+} from "@/lib/cms/pay-dues";
+import { blokRichText } from "@/lib/cms/richtext";
 import {
   DUES_INFO,
   type DuesTier,
@@ -39,16 +50,6 @@ import {
   shelters,
 } from "@/lib/drizzle/schema/schema";
 import { getDuesTiers } from "@/lib/dues-tiers";
-import {
-  contentToFlat,
-  getPayDuesPageContent,
-  getPayDuesStepStory,
-  getPayDuesStory,
-  PAY_DUES_STEP_COMPONENT_MAP,
-  type PayDuesPageContent,
-  parseLines,
-} from "@/lib/cms/pay-dues";
-import { blokRichText } from "@/lib/cms/richtext";
 
 import { PayDuesClient } from "./pay-dues-client";
 import { PayDuesTierState } from "./pay-dues-tier-state";
@@ -359,31 +360,28 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
         </div>
       )}
 
-      <div className="card bg-base-100 shadow">
-        <div className="card-body">
-          <h2 className="card-title">{duesCoverTitle}</h2>
-          <RichText html={duesCoverIntroHtml} className="text-base-content/60 text-sm" />
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              <BatteryCharging key="icon-0" className="h-5 w-5" />,
-              <ShowerHead key="icon-1" className="h-5 w-5" />,
-              <DoorOpen key="icon-2" className="h-5 w-5" />,
-              <Utensils key="icon-3" className="h-5 w-5" />,
-              <span key="icon-4" className="text-xl">
-                🧇
-              </span>,
-              <Music key="icon-5" className="h-5 w-5" />,
-              <Refrigerator key="icon-6" className="h-5 w-5" />,
-              <Umbrella key="icon-7" className="h-5 w-5" />,
-              <Gift key="icon-8" className="h-5 w-5" />,
-              <Package key="icon-9" className="h-5 w-5" />,
-            ].map((icon, i) => {
-              const label = duesCoverLabels[i] ?? getDefaultDuesCoverLabels()[i] ?? "";
-              return <DuesCoverItem key={label || `icon-${i}`} icon={icon} label={label} />;
-            })}
-          </div>
+      <SectionCard title={duesCoverTitle}>
+        <RichText html={duesCoverIntroHtml} className="text-base-content/60 text-sm" />
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            <BatteryCharging key="icon-0" className="h-5 w-5" />,
+            <ShowerHead key="icon-1" className="h-5 w-5" />,
+            <DoorOpen key="icon-2" className="h-5 w-5" />,
+            <Utensils key="icon-3" className="h-5 w-5" />,
+            <span key="icon-4" className="text-xl">
+              🧇
+            </span>,
+            <Music key="icon-5" className="h-5 w-5" />,
+            <Refrigerator key="icon-6" className="h-5 w-5" />,
+            <Umbrella key="icon-7" className="h-5 w-5" />,
+            <Gift key="icon-8" className="h-5 w-5" />,
+            <Package key="icon-9" className="h-5 w-5" />,
+          ].map((icon, i) => {
+            const label = duesCoverLabels[i] ?? getDefaultDuesCoverLabels()[i] ?? "";
+            return <DuesCoverItem key={label || `icon-${i}`} icon={icon} label={label} />;
+          })}
         </div>
-      </div>
+      </SectionCard>
 
       {hasPaidBaseDues ? (
         <div className="alert alert-success">
@@ -419,16 +417,14 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
       )}
 
       {hasRV && (
-        <div className="rounded-lg border border-base-300 bg-base-200/50 p-4">
-          <h3 className="font-semibold">{rvTitle}</h3>
+        <SectionCard title={rvTitle}>
           <RichText html={rvBodyHtml} className="mt-1 text-base-content/60 text-sm" />
-        </div>
+        </SectionCard>
       )}
 
-      <div className="rounded-lg border border-base-300 bg-base-200/50 p-4">
-        <h3 className="font-semibold">{partnerTitle}</h3>
+      <SectionCard title={partnerTitle}>
         <RichText html={partnerBodyHtml} className="mt-1 text-base-content/60 text-sm" />
-      </div>
+      </SectionCard>
 
       <div className="collapse-arrow collapse border border-info/30 bg-info/5">
         <input type="checkbox" />
