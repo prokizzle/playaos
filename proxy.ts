@@ -36,16 +36,19 @@ export default clerkMiddleware(async (auth, request) => {
   }
 
   // --- Org portal (subdomain or custom domain) ---
-  // Inject the host so server components can resolve the org via x-org-host header.
-  // Actual org DB lookup is deferred to layouts/pages (cached per-request via React cache).
-  const response = NextResponse.next();
-  response.headers.set("x-org-host", host);
+  // Forward x-org-host as a REQUEST header so server components can read it via headers().
+  // Must use NextResponse.next({ request: { headers } }) — setting on response headers
+  // sends them to the browser only, not to server components.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-org-host", host);
 
   if (!isPublicRoute(request)) {
     await auth.protect();
   }
 
-  return response;
+  return NextResponse.next({
+    request: { headers: requestHeaders },
+  });
 });
 
 export const config = {
