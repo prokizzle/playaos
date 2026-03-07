@@ -99,7 +99,7 @@ export function PackingList({ categories, items }: PackingListProps) {
   return (
     <div className="space-y-6">
       {/* Progress & Stats */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <div className="flex items-center justify-between">
             <h2 className="card-title">Progress</h2>
@@ -136,7 +136,7 @@ export function PackingList({ categories, items }: PackingListProps) {
       {itemsByCategory
         .filter((cat) => cat.items.length > 0)
         .map((category) => (
-          <div key={category.id} className="card bg-base-100 shadow">
+          <div key={category.id} className="card bg-base-100 shadow-sm">
             <div className="card-body">
               <div className="flex items-center justify-between">
                 <h3 className="card-title">{category.name}</h3>
