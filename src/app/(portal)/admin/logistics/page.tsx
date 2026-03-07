@@ -1,8 +1,9 @@
 import Link from "next/link";
 
 import { and, eq, isNull, or, sql } from "drizzle-orm";
-import { Calendar, CalendarX, Home, Shirt, Truck, Users, Utensils, Wrench } from "lucide-react";
+import { CalendarX, Home, Truck, Users, Wrench } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
@@ -125,178 +126,148 @@ export default async function LogisticsPage() {
       </div>
 
       {/* Daily Headcount Table */}
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
-        <div className="card-body">
-          <div className="mb-4 flex items-center gap-2">
-            <Calendar className="h-5 w-5 text-primary" />
-            <h2 className="font-semibold text-lg">Daily Census & Dietary Breakdown</h2>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="table-sm table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th className="text-right">Total</th>
-                  <th className="text-right">Vegan</th>
-                  <th className="text-right">Vegetarian</th>
-                  <th className="text-right">GF</th>
-                  <th className="text-right">Dairy-Free</th>
-                  <th className="text-right">Nut Allergy</th>
+      <SectionCard title="Daily Census & Dietary Breakdown" noPadding>
+        <div className="overflow-x-auto">
+          <table className="table-sm table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th className="text-right">Total</th>
+                <th className="text-right">Vegan</th>
+                <th className="text-right">Vegetarian</th>
+                <th className="text-right">GF</th>
+                <th className="text-right">Dairy-Free</th>
+                <th className="text-right">Nut Allergy</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dailyHeadcountData.map((day) => (
+                <tr key={day.dateValue ?? ""}>
+                  <td>
+                    {day.dateValue
+                      ? new Date(day.dateValue).toLocaleDateString("en-US", {
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                        })
+                      : "N/A"}
+                  </td>
+                  <td className="text-right font-medium">{day.totalPresent}</td>
+                  <td className="text-right">{day.vegans}</td>
+                  <td className="text-right">{day.vegetarians}</td>
+                  <td className="text-right">{day.glutenFree}</td>
+                  <td className="text-right">{day.dairyFree}</td>
+                  <td className="text-right">{day.nutAllergies}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {dailyHeadcountData.map((day) => (
-                  <tr key={day.dateValue ?? ""}>
-                    <td>
-                      {day.dateValue
-                        ? new Date(day.dateValue).toLocaleDateString("en-US", {
-                            weekday: "short",
-                            month: "short",
-                            day: "numeric",
-                          })
-                        : "N/A"}
-                    </td>
-                    <td className="text-right font-medium">{day.totalPresent}</td>
-                    <td className="text-right">{day.vegans}</td>
-                    <td className="text-right">{day.vegetarians}</td>
-                    <td className="text-right">{day.glutenFree}</td>
-                    <td className="text-right">{day.dairyFree}</td>
-                    <td className="text-right">{day.nutAllergies}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </div>
+      </SectionCard>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* RV Amperage */}
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body">
-            <div className="mb-4 flex items-center gap-2">
-              <Truck className="h-5 w-5 text-primary" />
-              <h2 className="font-semibold text-lg">RV Amperage Totals</h2>
-            </div>
-            <div className="space-y-3">
-              {rvAmperage.map((rv) => (
-                <div key={rv.amperage} className="flex items-center justify-between rounded-lg bg-base-200 p-3">
-                  <div>
-                    <span className="font-medium">{rv.amperage}</span>
-                    <span className="ml-2 text-base-content/60 text-sm">({rv.totalLengthFt ?? 0} ft total)</span>
-                  </div>
-                  <span className="badge badge-primary">{rv.rvCount} RVs</span>
+        <SectionCard title="RV Amperage Totals">
+          <div className="space-y-3">
+            {rvAmperage.map((rv) => (
+              <div key={rv.amperage} className="flex items-center justify-between rounded-lg bg-base-200 p-3">
+                <div>
+                  <span className="font-medium">{rv.amperage}</span>
+                  <span className="ml-2 text-base-content/60 text-sm">({rv.totalLengthFt ?? 0} ft total)</span>
                 </div>
-              ))}
-              {rvAmperage.length === 0 && <p className="text-base-content/60">No RVs registered</p>}
-            </div>
+                <span className="badge badge-primary">{rv.rvCount} RVs</span>
+              </div>
+            ))}
+            {rvAmperage.length === 0 && <p className="text-base-content/60">No RVs registered</p>}
           </div>
-        </div>
+        </SectionCard>
 
         {/* Shelter Types */}
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body">
-            <div className="mb-4 flex items-center gap-2">
-              <Home className="h-5 w-5 text-primary" />
-              <h2 className="font-semibold text-lg">Shelter Distribution</h2>
-            </div>
-            <div className="space-y-3">
-              {shelterTypes.map((shelter) => (
-                <div key={shelter.shelterType} className="flex items-center justify-between rounded-lg bg-base-200 p-3">
-                  <div>
-                    <span className="font-medium capitalize">{shelter.shelterType?.replace("_", " ")}</span>
-                    <span className="ml-2 text-base-content/60 text-sm">
-                      ({shelter.currentOccupants ?? 0}/{shelter.totalCapacity ?? 0} capacity)
-                    </span>
-                  </div>
-                  <span className="badge badge-secondary">{shelter.shelterCount}</span>
+        <SectionCard title="Shelter Distribution">
+          <div className="space-y-3">
+            {shelterTypes.map((shelter) => (
+              <div key={shelter.shelterType} className="flex items-center justify-between rounded-lg bg-base-200 p-3">
+                <div>
+                  <span className="font-medium capitalize">{shelter.shelterType?.replace("_", " ")}</span>
+                  <span className="ml-2 text-base-content/60 text-sm">
+                    ({shelter.currentOccupants ?? 0}/{shelter.totalCapacity ?? 0} capacity)
+                  </span>
                 </div>
-              ))}
-              {shelterTypes.length === 0 && <p className="text-base-content/60">No shelters registered</p>}
-            </div>
+                <span className="badge badge-secondary">{shelter.shelterCount}</span>
+              </div>
+            ))}
+            {shelterTypes.length === 0 && <p className="text-base-content/60">No shelters registered</p>}
           </div>
-        </div>
+        </SectionCard>
 
         {/* T-Shirt Sizes */}
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body">
-            <div className="mb-4 flex items-center gap-2">
-              <Shirt className="h-5 w-5 text-primary" />
-              <h2 className="font-semibold text-lg">T-Shirt Order</h2>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {tshirtSizes.map((size) => (
-                <div key={size.size} className="flex items-center justify-between rounded bg-base-200 p-2">
-                  <span className="font-medium">{size.size}</span>
-                  <span className="badge">{size.count}</span>
-                </div>
-              ))}
-              {tshirtSizes.length === 0 && <p className="col-span-2 text-base-content/60">No sizes recorded</p>}
-            </div>
+        <SectionCard title="T-Shirt Order">
+          <div className="grid grid-cols-2 gap-2">
+            {tshirtSizes.map((size) => (
+              <div key={size.size} className="flex items-center justify-between rounded bg-base-200 p-2">
+                <span className="font-medium">{size.size}</span>
+                <span className="badge">{size.count}</span>
+              </div>
+            ))}
+            {tshirtSizes.length === 0 && <p className="col-span-2 text-base-content/60">No sizes recorded</p>}
           </div>
-        </div>
+        </SectionCard>
 
         {/* Meal Planning Summary */}
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body">
-            <div className="mb-4 flex items-center gap-2">
-              <Utensils className="h-5 w-5 text-primary" />
-              <h2 className="font-semibold text-lg">Dietary Summary</h2>
+        <SectionCard title="Dietary Summary">
+          <div className="space-y-2">
+            <div className="flex justify-between">
+              <span>Peak Vegans:</span>
+              <span className="font-medium">
+                {Math.max(
+                  ...(dailyHeadcountData.map((d) => d.vegans ?? 0).length > 0
+                    ? dailyHeadcountData.map((d) => d.vegans ?? 0)
+                    : [0]),
+                )}
+              </span>
             </div>
-            <div className="space-y-2">
-              <div className="flex justify-between">
-                <span>Peak Vegans:</span>
-                <span className="font-medium">
-                  {Math.max(
-                    ...(dailyHeadcountData.map((d) => d.vegans ?? 0).length > 0
-                      ? dailyHeadcountData.map((d) => d.vegans ?? 0)
-                      : [0]),
-                  )}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Peak Vegetarians:</span>
-                <span className="font-medium">
-                  {Math.max(
-                    ...(dailyHeadcountData.map((d) => d.vegetarians ?? 0).length > 0
-                      ? dailyHeadcountData.map((d) => d.vegetarians ?? 0)
-                      : [0]),
-                  )}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Peak Gluten-Free:</span>
-                <span className="font-medium">
-                  {Math.max(
-                    ...(dailyHeadcountData.map((d) => d.glutenFree ?? 0).length > 0
-                      ? dailyHeadcountData.map((d) => d.glutenFree ?? 0)
-                      : [0]),
-                  )}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Peak Dairy-Free:</span>
-                <span className="font-medium">
-                  {Math.max(
-                    ...(dailyHeadcountData.map((d) => d.dairyFree ?? 0).length > 0
-                      ? dailyHeadcountData.map((d) => d.dairyFree ?? 0)
-                      : [0]),
-                  )}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span>Nut Allergies:</span>
-                <span className="font-medium">
-                  {Math.max(
-                    ...(dailyHeadcountData.map((d) => d.nutAllergies ?? 0).length > 0
-                      ? dailyHeadcountData.map((d) => d.nutAllergies ?? 0)
-                      : [0]),
-                  )}
-                </span>
-              </div>
+            <div className="flex justify-between">
+              <span>Peak Vegetarians:</span>
+              <span className="font-medium">
+                {Math.max(
+                  ...(dailyHeadcountData.map((d) => d.vegetarians ?? 0).length > 0
+                    ? dailyHeadcountData.map((d) => d.vegetarians ?? 0)
+                    : [0]),
+                )}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Peak Gluten-Free:</span>
+              <span className="font-medium">
+                {Math.max(
+                  ...(dailyHeadcountData.map((d) => d.glutenFree ?? 0).length > 0
+                    ? dailyHeadcountData.map((d) => d.glutenFree ?? 0)
+                    : [0]),
+                )}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Peak Dairy-Free:</span>
+              <span className="font-medium">
+                {Math.max(
+                  ...(dailyHeadcountData.map((d) => d.dairyFree ?? 0).length > 0
+                    ? dailyHeadcountData.map((d) => d.dairyFree ?? 0)
+                    : [0]),
+                )}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Nut Allergies:</span>
+              <span className="font-medium">
+                {Math.max(
+                  ...(dailyHeadcountData.map((d) => d.nutAllergies ?? 0).length > 0
+                    ? dailyHeadcountData.map((d) => d.nutAllergies ?? 0)
+                    : [0]),
+                )}
+              </span>
             </div>
           </div>
-        </div>
+        </SectionCard>
       </div>
     </div>
   );

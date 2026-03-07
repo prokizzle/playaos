@@ -4,6 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, UtensilsCrossed } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
@@ -120,106 +121,96 @@ export default async function DietaryHeadcountPage() {
       </div>
 
       {/* Summary stats */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="card border bg-base-100">
-          <div className="card-body p-4">
+      <SectionCard title="Summary">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="rounded-lg border border-base-300 bg-base-100 p-4">
             <div className="font-bold text-2xl">{membersWithRestrictions.length}</div>
             <div className="text-base-content/60 text-sm">Members with restrictions</div>
           </div>
-        </div>
-        <div className="card border bg-base-100">
-          <div className="card-body p-4">
+          <div className="rounded-lg border border-base-300 bg-base-100 p-4">
             <div className="font-bold text-2xl">{noRestrictions}</div>
             <div className="text-base-content/60 text-sm">No restrictions</div>
           </div>
-        </div>
-        <div className="card border bg-base-100">
-          <div className="card-body p-4">
+          <div className="rounded-lg border border-base-300 bg-base-100 p-4">
             <div className="font-bold text-2xl">{restrictions.length}</div>
             <div className="text-base-content/60 text-sm">Distinct restriction types</div>
           </div>
         </div>
-      </div>
+      </SectionCard>
 
       {/* Restriction breakdown */}
-      <div className="card border bg-base-100">
-        <div className="card-body">
-          <h2 className="card-title">Restriction Breakdown</h2>
-          {restrictions.length === 0 ? (
-            <p className="py-4 text-center text-base-content/60">No dietary restrictions recorded.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Restriction</th>
-                    <th className="text-right">Count</th>
-                    <th className="text-right">%</th>
-                    <th>Distribution</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {restrictions.map((r) => {
-                    const pct = total > 0 ? (r.count / total) * 100 : 0;
-                    return (
-                      <tr key={r.key}>
-                        <td className="font-medium">{r.label}</td>
-                        <td className="text-right font-mono">{r.count}</td>
-                        <td className="text-right font-mono text-sm">{pct.toFixed(0)}%</td>
-                        <td>
-                          <div className="h-4 w-full max-w-xs rounded-full bg-base-200">
-                            <div className="h-4 rounded-full bg-warning" style={{ width: `${pct}%` }} />
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Members with restrictions */}
-      {membersWithRestrictions.length > 0 && (
-        <div className="card border bg-base-100">
-          <div className="card-body">
-            <h2 className="card-title">Members with Dietary Needs ({membersWithRestrictions.length})</h2>
-            <div className="overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Restrictions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {membersWithRestrictions.map((m) => (
-                    <tr key={m.id}>
-                      <td className="font-medium">
-                        <Link href={`/admin/members/${m.id}`} className="link">
-                          {m.name ?? "Unknown"}
-                        </Link>
-                      </td>
+      <SectionCard title="Restriction Breakdown" noPadding>
+        {restrictions.length === 0 ? (
+          <p className="py-4 text-center text-base-content/60 px-6">No dietary restrictions recorded.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Restriction</th>
+                  <th className="text-right">Count</th>
+                  <th className="text-right">%</th>
+                  <th>Distribution</th>
+                </tr>
+              </thead>
+              <tbody>
+                {restrictions.map((r) => {
+                  const pct = total > 0 ? (r.count / total) * 100 : 0;
+                  return (
+                    <tr key={r.key}>
+                      <td className="font-medium">{r.label}</td>
+                      <td className="text-right font-mono">{r.count}</td>
+                      <td className="text-right font-mono text-sm">{pct.toFixed(0)}%</td>
                       <td>
-                        <div className="flex flex-wrap gap-1">
-                          {m.dietaryRestrictions
-                            ?.filter((r) => r !== "none")
-                            .map((r) => (
-                              <span key={r} className="badge badge-sm badge-outline">
-                                {labelFor(r)}
-                              </span>
-                            ))}
+                        <div className="h-4 w-full max-w-xs rounded-full bg-base-200">
+                          <div className="h-4 rounded-full bg-warning" style={{ width: `${pct}%` }} />
                         </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        </div>
+        )}
+      </SectionCard>
+
+      {/* Members with restrictions */}
+      {membersWithRestrictions.length > 0 && (
+        <SectionCard title={`Members with Dietary Needs (${membersWithRestrictions.length})`} noPadding>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Restrictions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {membersWithRestrictions.map((m) => (
+                  <tr key={m.id}>
+                    <td className="font-medium">
+                      <Link href={`/admin/members/${m.id}`} className="link">
+                        {m.name ?? "Unknown"}
+                      </Link>
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap gap-1">
+                        {m.dietaryRestrictions
+                          ?.filter((r) => r !== "none")
+                          .map((r) => (
+                            <span key={r} className="badge badge-sm badge-outline">
+                              {labelFor(r)}
+                            </span>
+                          ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </SectionCard>
       )}
     </div>
   );
