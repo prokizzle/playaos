@@ -1,17 +1,17 @@
+import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
 
 import { auth } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 
 import { getCampBranding, getCampFeatures } from "@/config/camp";
-import { db } from "@/lib/drizzle";
-import { profiles } from "@/lib/drizzle/schema/schema";
 import { getLandingDefaults, getLandingStory } from "@/lib/cms/landing";
 import { getHeroProps, getLogoProps } from "@/lib/cms/site-settings";
-import { resolveOrgFromHost } from "@/lib/org-context";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
+import { type ResolvedOrg, resolveOrgFromHost } from "@/lib/org-context";
 
 import { LandingSections } from "./blocks";
 import { MarketingPage } from "./marketing-page";
@@ -38,7 +38,7 @@ export default async function Home({
   // Resolve org from hostname — if no org matches, show the marketing site
   const hdrs = await headers();
   const host = hdrs.get("x-org-host") ?? hdrs.get("host") ?? "";
-  let org;
+  let org: ResolvedOrg | null = null;
   try {
     org = await resolveOrgFromHost(host);
   } catch {
