@@ -10,9 +10,12 @@ const {
   mockResolveOrgFromHost,
   mockDbQuery,
   mockDbUpdate,
+  mockDbSet,
   mockBuildOrgAbility,
 } = vi.hoisted(() => {
-  const mockDbUpdate = vi.fn().mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn() }) });
+  const mockDbWhere = vi.fn();
+  const mockDbSet = vi.fn().mockReturnValue({ where: mockDbWhere });
+  const mockDbUpdate = vi.fn().mockReturnValue({ set: mockDbSet });
   return {
     mockAuth: vi.fn(),
     mockCurrentUser: vi.fn(),
@@ -23,6 +26,7 @@ const {
       orgAbilities: { findMany: vi.fn() },
     },
     mockDbUpdate,
+    mockDbSet,
     mockBuildOrgAbility: vi.fn(),
   };
 });
@@ -101,5 +105,16 @@ describe("requirePortalAuth", () => {
     expect(result.profileId).toBe("profile-2");
     expect(result.email).toBe("invited@example.com");
     expect(mockDbUpdate).toHaveBeenCalled();
+    expect(mockDbSet).toHaveBeenCalledWith({ clerkUserId: "clerk-user-1" });
+  });
+
+  it("throws AuthError when no profile and Clerk user has no email addresses", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({ id: "org-1", slug: "waffles", name: "Waffles" });
+    mockDbQuery.profiles.findFirst.mockResolvedValue(null); // No profile by clerkUserId
+    mockCurrentUser.mockResolvedValue({ emailAddresses: [] }); // No email addresses
+
+    await expect(requirePortalAuth()).rejects.toThrow(AuthError);
   });
 });
