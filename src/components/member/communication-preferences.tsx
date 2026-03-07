@@ -29,7 +29,7 @@ export function CommunicationPreferences({ emailMarketingOptIn, onToggle }: Comm
   }
 
   return (
-    <div className="card border border-base-300 bg-base-100">
+    <div className="card border border-base-300 bg-base-100 shadow-sm">
       <div className="card-body">
         <h3 className="card-title text-lg">Communication Preferences</h3>
 
