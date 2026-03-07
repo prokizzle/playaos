@@ -1,19 +1,2 @@
-#!/bin/sh
-
-# Only run migrations when pushing to main
-current_branch=$(git rev-parse --abbrev-ref HEAD)
-if [ "$current_branch" != "main" ]; then
-  echo "Skipping migration push - not on main branch"
-  exit 0
-fi
-
-echo "Running production Supabase migrations..."
-npx supabase db push
-
-# Check if migration push succeeded
-if [ $? -ne 0 ]; then
-  echo "Migration push failed. Aborting git push."
-  exit 1
-fi
-
-echo "Migrations applied successfully."
+#\!/bin/sh
+# Supabase migration push removed — database migrations now managed via Drizzle + Neon
