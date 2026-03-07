@@ -1,8 +1,8 @@
 "use client";
 
-import type { DuesTier } from "@/lib/content";
 import { getTierLabelsFromBlok, type PayDuesBlok } from "@/lib/cms/pay-dues";
 import { blokRichText } from "@/lib/cms/richtext";
+import type { DuesTier } from "@/lib/content";
 
 import { PayDuesClient } from "../pay-dues-client";
 import type { PayDuesBlocksAppData } from "./pay-dues-blocks-data";
