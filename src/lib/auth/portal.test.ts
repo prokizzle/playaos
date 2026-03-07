@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AuthError } from "@/lib/errors/errors";
+
 // Use vi.hoisted() so variables are available inside vi.mock() factories
 const {
   mockAuth,
@@ -64,20 +66,20 @@ describe("requirePortalAuth", () => {
 
   it("throws AuthError when no userId from Clerk", async () => {
     mockAuth.mockResolvedValue({ userId: null });
-    await expect(requirePortalAuth()).rejects.toThrow();
+    await expect(requirePortalAuth()).rejects.toThrow(AuthError);
   });
 
   it("throws AuthError when no x-org-host header", async () => {
     mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
     mockHeaders.mockResolvedValue(new Headers());
-    await expect(requirePortalAuth()).rejects.toThrow();
+    await expect(requirePortalAuth()).rejects.toThrow(AuthError);
   });
 
   it("throws AuthError when org not found for hostname", async () => {
     mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
     mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "unknown.playaos.app" }));
     mockResolveOrgFromHost.mockResolvedValue(null);
-    await expect(requirePortalAuth()).rejects.toThrow();
+    await expect(requirePortalAuth()).rejects.toThrow(AuthError);
   });
 
   it("matches profile by email when clerkUserId not found (invite path)", async () => {
@@ -98,5 +100,6 @@ describe("requirePortalAuth", () => {
     const result = await requirePortalAuth();
     expect(result.profileId).toBe("profile-2");
     expect(result.email).toBe("invited@example.com");
+    expect(mockDbUpdate).toHaveBeenCalled();
   });
 });
