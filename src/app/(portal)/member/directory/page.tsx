@@ -4,6 +4,7 @@ import { and, asc, eq, ilike, inArray } from "drizzle-orm";
 import { MapPin, Plane } from "lucide-react";
 
 import { Avatar } from "@/components/ui/avatar";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, memberDuesStatus, profiles } from "@/lib/drizzle/schema/schema";
@@ -50,20 +51,20 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
             <h1 className="font-bold text-3xl">Camp Directory</h1>
             <p className="text-base-content/60">Find your fellow campmates</p>
           </div>
-          <div className="card bg-base-100 shadow">
-            <div className="card-body items-center text-center">
-              <h2 className="card-title">Pay Your Dues to Access the Directory</h2>
-              <p className="max-w-md text-base-content/60">
+          <SectionCard>
+            <div className="flex flex-col items-center text-center">
+              <h2 className="font-semibold text-lg">Pay Your Dues to Access the Directory</h2>
+              <p className="mt-2 max-w-md text-base-content/60">
                 The camp directory is available after you've paid your camp dues. Complete your payment to connect with
                 your fellow campmates.
               </p>
-              <div className="card-actions mt-4">
+              <div className="mt-4">
                 <Link href="/member/pay-dues" className="btn btn-primary">
                   Pay Camp Dues
                 </Link>
               </div>
             </div>
-          </div>
+          </SectionCard>
         </div>
       );
     }
@@ -125,7 +126,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
 
       {/* Camp Leadership Section */}
       {admins.length > 0 && !searchParams.q && (
-        <div className="rounded-box bg-base-100 p-6 shadow">
+        <div className="card border border-base-300 bg-base-100 p-6 shadow-sm">
           <div className="grid gap-8 xl:grid-cols-3">
             <div className="max-w-xl">
               <h2 className="font-semibold text-2xl">Camp Leadership</h2>
@@ -215,7 +216,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
             <Link
               key={member.id}
               href={`/member/directory/${member.id}`}
-              className="card bg-base-100 shadow transition-shadow hover:shadow-lg"
+              className="card border border-base-300 bg-base-100 shadow-sm transition-shadow hover:shadow-md"
             >
               <div className="card-body pt-6">
                 <div className="flex flex-col items-center text-center">

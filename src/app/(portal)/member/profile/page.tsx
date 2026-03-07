@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { getGravatarUrl } from "@/lib/gravatar";
 
 import { getMember, getReferrerById } from "./actions";
@@ -28,14 +29,11 @@ export default async function ProfilePage() {
     <div className="container max-w-2xl py-8">
       <h1 className="mb-8 font-bold text-3xl">Edit Profile</h1>
 
-      <div className="card mb-8 bg-base-100 shadow">
-        <div className="card-body">
-          <h2 className="card-title">Profile Photo</h2>
-          <div className="flex justify-center">
-            <PhotoUpload currentPhotoUrl={member.profilePhotoPath} gravatarUrl={gravatarUrl} name={member.name} />
-          </div>
+      <SectionCard title="Profile Photo" className="mb-8">
+        <div className="flex justify-center">
+          <PhotoUpload currentPhotoUrl={member.profilePhotoPath} gravatarUrl={gravatarUrl} name={member.name} />
         </div>
-      </div>
+      </SectionCard>
 
       <ProfileForm member={member} initialReferrer={referrer} gravatarUrl={gravatarUrl} />
     </div>
