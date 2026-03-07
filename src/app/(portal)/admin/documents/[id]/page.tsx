@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 
 import { ArrowLeft } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
+
 import { getDocumentById, updateDocument } from "../actions";
 
 interface PageProps {
@@ -29,11 +31,9 @@ export default async function DocumentDetailPage({ params }: PageProps) {
 
       <h1 className="font-bold text-2xl">Edit Document</h1>
 
-      <div className="card max-w-2xl bg-base-100 shadow">
-        <div className="card-body">
-          <DocumentEditForm document={document} updateAction={updateAction} />
-        </div>
-      </div>
+      <SectionCard className="max-w-2xl">
+        <DocumentEditForm document={document} updateAction={updateAction} />
+      </SectionCard>
     </div>
   );
 }

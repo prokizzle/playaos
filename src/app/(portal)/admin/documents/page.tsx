@@ -5,6 +5,7 @@ import { FileSignature } from "lucide-react";
 
 import { DocumentsTable, type DocumentsTableActions } from "@/components/admin/documents-table";
 import { UploadDocumentDialog, type UploadDocumentDialogActions } from "@/components/admin/upload-document-dialog";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { getPresignToken } from "@/lib/documenso/actions";
 import { db } from "@/lib/drizzle";
@@ -79,7 +80,9 @@ export default async function AdminDocumentsPage() {
         </div>
       </div>
 
-      <DocumentsTable documents={transformedDocuments} actions={tableActions} />
+      <SectionCard noPadding>
+        <DocumentsTable documents={transformedDocuments} actions={tableActions} />
+      </SectionCard>
     </div>
   );
 }
