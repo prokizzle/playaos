@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ChevronRight, ExternalLink, Eye, FileText, Home, Settings } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { GOOGLE_DRIVE_SCOPES } from "@/lib/google/constants";
 import { getFilePath, listFiles } from "@/lib/google/drive";
@@ -37,14 +38,16 @@ export default async function AdminDrivePage({ searchParams }: PageProps) {
           <p className="mt-1 text-base-content/60">Browse your Google Drive files</p>
         </div>
 
-        <div className="rounded-lg border py-12 text-center">
-          <FileText className="mx-auto mb-4 h-12 w-12 text-base-content/30" />
-          <p className="text-base-content/60">Google Drive is not connected.</p>
-          <Link href="/admin/settings/integrations" className="btn btn-primary btn-sm mt-4">
-            <ExternalLink className="h-4 w-4" />
-            Connect in Settings
-          </Link>
-        </div>
+        <SectionCard>
+          <div className="py-8 text-center">
+            <FileText className="mx-auto mb-4 h-12 w-12 text-base-content/30" />
+            <p className="text-base-content/60">Google Drive is not connected.</p>
+            <Link href="/admin/settings/integrations" className="btn btn-primary btn-sm mt-4">
+              <ExternalLink className="h-4 w-4" />
+              Connect in Settings
+            </Link>
+          </div>
+        </SectionCard>
       </div>
     );
   }
@@ -103,7 +106,9 @@ export default async function AdminDrivePage({ searchParams }: PageProps) {
         })}
       </nav>
 
-      <DriveBrowser initialFiles={files} folderId={folderId} />
+      <SectionCard noPadding>
+        <DriveBrowser initialFiles={files} folderId={folderId} />
+      </SectionCard>
     </div>
   );
 }

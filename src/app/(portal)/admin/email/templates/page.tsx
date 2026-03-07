@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import Link from "next/link";
 
+import { SectionCard } from "@/components/ui/section-card";
 import type { EmailPreviewId } from "@/lib/email/preview-metadata";
 import { EMAIL_PREVIEW_METADATA } from "@/lib/email/preview-metadata";
 import { REACT_ONLY_TYPES } from "@/lib/email/template-variables";
@@ -114,9 +115,8 @@ export default function EmailTemplatesPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Template list */}
-        <div className="space-y-2">
-          <h2 className="font-semibold text-lg">Templates</h2>
-          <div className="divide-y divide-base-200 rounded-lg border border-base-200">
+        <SectionCard title="Templates" noPadding>
+          <div className="divide-y divide-base-200">
             {filteredTemplates.map((template) => (
               <button
                 key={template.id}
@@ -150,19 +150,16 @@ export default function EmailTemplatesPage() {
               </button>
             ))}
           </div>
-        </div>
+        </SectionCard>
 
         {/* Preview pane: rendered email in iframe */}
         <div className="space-y-2">
           <h2 className="font-semibold text-lg">Preview</h2>
           {currentTemplate ? (
-            <div className="rounded-lg border border-base-200 bg-base-100">
-              <div className="flex items-start justify-between border-base-200 border-b bg-base-100 px-4 py-2">
-                <div>
-                  <div className="font-medium">{currentTemplate.name}</div>
-                  <div className="text-base-content/60 text-sm">{currentTemplate.description}</div>
-                </div>
-                {!REACT_ONLY_TYPES.has(currentTemplate.id as never) && (
+            <SectionCard
+              noPadding
+              actions={
+                !REACT_ONLY_TYPES.has(currentTemplate.id as never) ? (
                   <a
                     href="https://resend.com/templates"
                     target="_blank"
@@ -171,8 +168,11 @@ export default function EmailTemplatesPage() {
                   >
                     Edit in Resend &rarr;
                   </a>
-                )}
-              </div>
+                ) : undefined
+              }
+              title={currentTemplate.name}
+            >
+              <div className="px-4 pb-1 text-base-content/60 text-sm">{currentTemplate.description}</div>
               <div className="relative bg-base-200/30" style={{ minHeight: "70vh" }}>
                 {loading ? (
                   <div className="flex h-64 items-center justify-center">
@@ -192,9 +192,9 @@ export default function EmailTemplatesPage() {
                   </div>
                 )}
               </div>
-            </div>
+            </SectionCard>
           ) : (
-            <div className="flex h-64 items-center justify-center rounded-lg border border-base-200 border-dashed">
+            <div className="flex h-64 items-center justify-center rounded-lg border border-base-300 border-dashed bg-base-100">
               <p className="text-base-content/50">Select a template to preview</p>
             </div>
           )}
