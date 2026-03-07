@@ -29,7 +29,7 @@ export function ProfileEditHistory({ logs }: ProfileEditHistoryProps) {
   }
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card border border-base-300 bg-base-100 shadow-sm">
       <div className="card-body">
         <h2 className="card-title gap-2">
           <History className="h-5 w-5" />
