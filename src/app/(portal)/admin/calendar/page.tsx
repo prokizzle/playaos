@@ -4,6 +4,7 @@ import { addDays } from "date-fns";
 import { Calendar, ExternalLink, Settings } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { listCalendars, listEvents } from "@/lib/google/calendar";
 import { GOOGLE_CALENDAR_SCOPES } from "@/lib/google/constants";
@@ -40,14 +41,16 @@ export default async function AdminCalendarPage({ searchParams }: PageProps) {
           <p className="mt-1 text-base-content/60">Manage camp events on Google Calendar</p>
         </div>
 
-        <div className="rounded-lg border py-12 text-center">
-          <Calendar className="mx-auto mb-4 h-12 w-12 text-base-content/30" />
-          <p className="text-base-content/60">Google Calendar is not connected.</p>
-          <Link href="/admin/settings/integrations" className="btn btn-primary btn-sm mt-4">
-            <ExternalLink className="h-4 w-4" />
-            Connect in Settings
-          </Link>
-        </div>
+        <SectionCard>
+          <div className="py-8 text-center">
+            <Calendar className="mx-auto mb-4 h-12 w-12 text-base-content/30" />
+            <p className="text-base-content/60">Google Calendar is not connected.</p>
+            <Link href="/admin/settings/integrations" className="btn btn-primary btn-sm mt-4">
+              <ExternalLink className="h-4 w-4" />
+              Connect in Settings
+            </Link>
+          </div>
+        </SectionCard>
       </div>
     );
   }
@@ -127,18 +130,18 @@ export default async function AdminCalendarPage({ searchParams }: PageProps) {
         <>
           {/* Create + Sync */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <CreateEventForm calendarId={selectedCalId} />
-            <SyncPanel calendarId={selectedCalId} />
+            <SectionCard title="Create Event">
+              <CreateEventForm calendarId={selectedCalId} />
+            </SectionCard>
+            <SectionCard title="Sync">
+              <SyncPanel calendarId={selectedCalId} />
+            </SectionCard>
           </div>
 
           {/* Event List */}
-          <section>
-            <h2 className="mb-4 flex items-center gap-2 font-semibold text-lg">
-              <Calendar className="h-5 w-5 text-primary" />
-              Upcoming Events (30 days)
-            </h2>
+          <SectionCard title="Upcoming Events (30 days)">
             <CalendarEventList calendarId={selectedCalId} initialEvents={events} />
-          </section>
+          </SectionCard>
         </>
       )}
     </div>

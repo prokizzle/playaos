@@ -2,6 +2,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { Calendar, CalendarCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { meetingDateOptions, meetingRsvps, meetings, profiles } from "@/lib/drizzle/schema/schema";
@@ -122,7 +123,7 @@ export default async function AdminMeetingsPage() {
 
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="card bg-base-200">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2">
               <Calendar className="h-5 w-5 text-primary" />
@@ -132,7 +133,7 @@ export default async function AdminMeetingsPage() {
           </div>
         </div>
 
-        <div className="card bg-base-200">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2">
               <CalendarCheck className="h-5 w-5 text-error" />
@@ -142,7 +143,7 @@ export default async function AdminMeetingsPage() {
           </div>
         </div>
 
-        <div className="card bg-base-200">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2">
               <Users className="h-5 w-5 text-success" />
@@ -154,15 +155,12 @@ export default async function AdminMeetingsPage() {
       </div>
 
       {/* Create Meeting Form */}
-      <MeetingForm />
+      <SectionCard title="Create Meeting">
+        <MeetingForm />
+      </SectionCard>
 
       {/* Meeting Cards */}
-      <section>
-        <h2 className="mb-4 flex items-center gap-2 font-semibold text-lg">
-          <Calendar className="h-5 w-5 text-primary" />
-          Scheduled Meetings
-        </h2>
-
+      <SectionCard title="Scheduled Meetings">
         {meetingsList.length > 0 ? (
           <div className="space-y-4">
             {meetingsList.map((meeting) => (
@@ -170,13 +168,13 @@ export default async function AdminMeetingsPage() {
             ))}
           </div>
         ) : (
-          <div className="rounded-lg border py-12 text-center text-base-content/60">
+          <div className="py-12 text-center text-base-content/60">
             <Calendar className="mx-auto mb-4 h-12 w-12 opacity-50" />
             <p>No meetings scheduled yet.</p>
             <p className="text-sm">Use the form above to create one.</p>
           </div>
         )}
-      </section>
+      </SectionCard>
     </div>
   );
 }

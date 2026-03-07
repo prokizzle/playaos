@@ -1,10 +1,10 @@
-import { count, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { memberTagAssignments, memberTags, profiles } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
 
 import { MemberTagsManager } from "./member-tags-manager";
 
@@ -40,7 +40,10 @@ async function updateTag(tagId: string, formData: FormData): Promise<{ error?: s
   const color = (formData.get("color") as TagColor) || "neutral";
 
   try {
-    await db.update(memberTags).set({ name, description, color }).where(eq(memberTags.id, tagId));
+    await db
+      .update(memberTags)
+      .set({ name, description, color })
+      .where(and(eq(memberTags.id, tagId), eq(memberTags.orgId, orgId)));
   } catch (error: unknown) {
     return { error: (error as Error).message };
   }
@@ -83,7 +86,7 @@ async function assignTag(userId: string, tagId: string): Promise<{ error?: strin
   return {};
 }
 
-async function removeTag(userId: string, tagId: string): Promise<{ error?: string }> {
+async function removeTag(userId: string, _tagId: string): Promise<{ error?: string }> {
   "use server";
 
   try {
@@ -184,18 +187,20 @@ export default async function AdminMemberTagsPage() {
         <p className="text-base-content/60">Create and assign labels to members</p>
       </div>
 
-      <MemberTagsManager
-        tags={transformedTags}
-        members={transformedMembers}
-        tagColors={TAG_COLORS}
-        actions={{
-          createTag,
-          updateTag,
-          deleteTag,
-          assignTag,
-          removeTag,
-        }}
-      />
+      <SectionCard>
+        <MemberTagsManager
+          tags={transformedTags}
+          members={transformedMembers}
+          tagColors={TAG_COLORS}
+          actions={{
+            createTag,
+            updateTag,
+            deleteTag,
+            assignTag,
+            removeTag,
+          }}
+        />
+      </SectionCard>
     </div>
   );
 }
