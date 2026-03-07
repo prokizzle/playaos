@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import {
@@ -106,7 +106,7 @@ export async function getOnboardingProgress(
     db
       .select({ count: sql<number>`count(*)` })
       .from(profiles)
-      .where(and(eq(profiles.orgId, orgId), sql`role IN ('admin', 'super_admin')`))
+      .where(and(eq(profiles.orgId, orgId), inArray(profiles.role, ["admin", "super_admin"])))
       .then((rows) => Number(rows[0]?.count ?? 0)),
     db
       .select({ count: sql<number>`count(*)` })
