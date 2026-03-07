@@ -5,6 +5,7 @@ config({ path: ".env.local" });
 
 export default defineConfig({
   dialect: "postgresql",
+  schema: "./src/lib/drizzle/schema/schema.ts",
   out: "./src/lib/drizzle/schema",
   schemaFilter: ["public"],
   dbCredentials: {
