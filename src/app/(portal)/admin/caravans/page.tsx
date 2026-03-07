@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Car, Users } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { caravans, caravanVehicles, profiles, rideshareOffers } from "@/lib/drizzle/schema/schema";
@@ -121,7 +122,7 @@ export default async function AdminCaravansPage() {
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2 text-primary">
               <Car className="h-5 w-5" />
@@ -131,7 +132,7 @@ export default async function AdminCaravansPage() {
           </div>
         </div>
 
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2 text-primary">
               <Users className="h-5 w-5" />
@@ -143,7 +144,7 @@ export default async function AdminCaravansPage() {
           </div>
         </div>
 
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2 text-primary">
               <Car className="h-5 w-5" />
@@ -174,46 +175,41 @@ export default async function AdminCaravansPage() {
 
       {/* Unassigned Vehicles */}
       {unassignedOffers.length > 0 && (
-        <div>
-          <h2 className="mb-4 font-semibold text-lg">Unassigned Vehicles</h2>
-          <div className="card border bg-base-100">
-            <div className="card-body">
-              <div className="overflow-x-auto">
-                <table className="table-sm table">
-                  <thead>
-                    <tr>
-                      <th>Driver</th>
-                      <th>From</th>
-                      <th>Date</th>
-                      <th>Vehicle</th>
-                      <th>Seats</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {unassignedOffers.map((offer) => (
-                      <tr key={offer.id}>
-                        <td>{offer.driver?.name ?? "Unknown"}</td>
-                        <td>
-                          {offer.departureCity}
-                          {offer.departureState && `, ${offer.departureState}`}
-                        </td>
-                        <td>
-                          {new Date(offer.departureDate).toLocaleDateString("en-US", {
-                            weekday: "short",
-                            month: "short",
-                            day: "numeric",
-                          })}
-                        </td>
-                        <td className="max-w-[150px] truncate">{offer.vehicleDescription ?? "—"}</td>
-                        <td>{offer.seatsTotal}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+        <SectionCard noPadding title="Unassigned Vehicles">
+          <div className="overflow-x-auto">
+            <table className="table-sm table">
+              <thead>
+                <tr>
+                  <th>Driver</th>
+                  <th>From</th>
+                  <th>Date</th>
+                  <th>Vehicle</th>
+                  <th>Seats</th>
+                </tr>
+              </thead>
+              <tbody>
+                {unassignedOffers.map((offer) => (
+                  <tr key={offer.id}>
+                    <td>{offer.driver?.name ?? "Unknown"}</td>
+                    <td>
+                      {offer.departureCity}
+                      {offer.departureState && `, ${offer.departureState}`}
+                    </td>
+                    <td>
+                      {new Date(offer.departureDate).toLocaleDateString("en-US", {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                      })}
+                    </td>
+                    <td className="max-w-[150px] truncate">{offer.vehicleDescription ?? "—"}</td>
+                    <td>{offer.seatsTotal}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
+        </SectionCard>
       )}
     </div>
   );

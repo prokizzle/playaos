@@ -1,7 +1,8 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { Clipboard, Flag, Medal, Package, Trophy, Users } from "lucide-react";
+import { Clipboard, Flag, Package, Trophy, Users } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
@@ -149,7 +150,7 @@ export default async function CampEventsPage() {
 
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-4">
-        <div className="card bg-base-200">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2">
               <Users className="h-5 w-5 text-primary" />
@@ -159,7 +160,7 @@ export default async function CampEventsPage() {
           </div>
         </div>
 
-        <div className="card bg-base-200">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2">
               <Flag className="h-5 w-5 text-secondary" />
@@ -169,7 +170,7 @@ export default async function CampEventsPage() {
           </div>
         </div>
 
-        <div className="card bg-base-200">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2">
               <Package className="h-5 w-5 text-warning" />
@@ -179,7 +180,7 @@ export default async function CampEventsPage() {
           </div>
         </div>
 
-        <div className="card bg-base-200">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2">
               <Clipboard className="h-5 w-5 text-info" />
@@ -191,40 +192,24 @@ export default async function CampEventsPage() {
       </div>
 
       {/* Team Roster */}
-      <section>
-        <h2 className="mb-4 flex items-center gap-2 font-semibold text-lg">
-          <Users className="h-5 w-5 text-primary" />
-          Team Roster
-        </h2>
+      <SectionCard title="Team Roster">
         <TeamRoster teams={teams} allMembers={allMembers} />
-      </section>
+      </SectionCard>
 
       {/* Events */}
-      <section>
-        <h2 className="mb-4 flex items-center gap-2 font-semibold text-lg">
-          <Flag className="h-5 w-5 text-secondary" />
-          Events
-        </h2>
+      <SectionCard title="Events">
         <EventsList events={events} />
-      </section>
+      </SectionCard>
 
       {/* Medal Ordering */}
-      <section>
-        <h2 className="mb-4 flex items-center gap-2 font-semibold text-lg">
-          <Medal className="h-5 w-5 text-warning" />
-          Medal Ordering
-        </h2>
+      <SectionCard title="Medal Ordering">
         <MedalTracker medals={medals} />
-      </section>
+      </SectionCard>
 
       {/* Event Roles */}
-      <section>
-        <h2 className="mb-4 flex items-center gap-2 font-semibold text-lg">
-          <Clipboard className="h-5 w-5 text-info" />
-          Event Roles
-        </h2>
+      <SectionCard title="Event Roles">
         <EventRoles roles={roles} events={events} allMembers={allMembers} />
-      </section>
+      </SectionCard>
     </div>
   );
 }
