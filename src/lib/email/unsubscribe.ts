@@ -4,13 +4,13 @@ import { jwtVerify, SignJWT } from "jose";
 import { getAppUrl } from "@/lib/app-url";
 import { logWarning } from "@/lib/errors/logger";
 
-if (!process.env.SUPABASE_JWT_SECRET) {
-  logWarning("SUPABASE_JWT_SECRET not set — using dev-secret-key for unsubscribe tokens", {
+if (!process.env.UNSUBSCRIBE_JWT_SECRET) {
+  logWarning("UNSUBSCRIBE_JWT_SECRET not set — using dev-secret-key for unsubscribe tokens", {
     action: "unsubscribe.init",
   });
 }
 const JWT_SECRET = new TextEncoder().encode(
-  process.env.SUPABASE_JWT_SECRET || (process.env.NODE_ENV === "production" ? undefined : "dev-secret-key"),
+  process.env.UNSUBSCRIBE_JWT_SECRET || (process.env.NODE_ENV === "production" ? undefined : "dev-secret-key"),
 );
 
 /**
