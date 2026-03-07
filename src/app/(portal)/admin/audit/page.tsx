@@ -3,6 +3,7 @@ import { History, Mail, Webhook } from "lucide-react";
 import type { Metadata } from "next";
 
 import { AuditTimeline } from "@/components/admin/audit-timeline";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { emailLogs, webhookLogs } from "@/lib/drizzle/schema/schema";
@@ -78,7 +79,7 @@ export default async function AuditPage() {
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="card bg-base-100 shadow">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body pb-2">
             <h3 className="card-title flex items-center gap-2 font-medium text-sm">
               <Mail className="h-4 w-4 text-primary" />
@@ -91,7 +92,7 @@ export default async function AuditPage() {
           </div>
         </div>
 
-        <div className="card bg-base-100 shadow">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body pb-2">
             <h3 className="card-title flex items-center gap-2 font-medium text-sm">
               <Webhook className="h-4 w-4 text-secondary" />
@@ -104,7 +105,7 @@ export default async function AuditPage() {
           </div>
         </div>
 
-        <div className="card bg-base-100 shadow">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body pb-2">
             <h3 className="card-title flex items-center gap-2 font-medium text-sm">
               <Webhook className="h-4 w-4 text-error" />
@@ -119,12 +120,11 @@ export default async function AuditPage() {
       </div>
 
       {/* Timeline */}
-      <div className="card bg-base-100 shadow">
-        <div className="card-body">
-          <h2 className="card-title">Activity Timeline</h2>
+      <SectionCard title="Activity Timeline" noPadding>
+        <div className="p-6">
           <AuditTimeline emailLogs={mappedEmailLogs} webhookLogs={mappedWebhookLogs} />
         </div>
-      </div>
+      </SectionCard>
     </div>
   );
 }

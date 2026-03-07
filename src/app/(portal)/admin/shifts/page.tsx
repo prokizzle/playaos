@@ -8,6 +8,7 @@ import { ManageShiftTypesDialog } from "@/components/admin/manage-shift-types-di
 import { PublishShiftsButton } from "@/components/admin/publish-shifts-button";
 import { ShiftDayPlannerView } from "@/components/admin/shift-day-planner-view";
 import { ShiftSpreadsheetView } from "@/components/admin/shift-spreadsheet-view";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { getCampServices } from "@/lib/camp-services";
 import { db } from "@/lib/drizzle";
@@ -140,7 +141,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
   const signupsByShiftId = new Map<string, typeof signupsData>();
   for (const su of signupsData) {
     if (!signupsByShiftId.has(su.shiftId)) signupsByShiftId.set(su.shiftId, []);
-    signupsByShiftId.get(su.shiftId)!.push(su);
+    signupsByShiftId.get(su.shiftId)?.push(su);
   }
 
   // Fetch member tags for grouping in shift detail view
@@ -278,40 +279,42 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
         </a>
       </div>
 
-      {view === "planner" ? (
-        <ShiftDayPlannerView
-          shifts={transformedShifts}
-          shiftRoles={shiftRolesForUI}
-          fetchRoster={fetchRosterWithQuotas}
-          onRemoveSignup={removeShiftSignup}
-          onAssignMember={assignUserToShift}
-          onDeleteShift={deleteShift}
-          onUpdateShift={updateShift}
-          onUpdateRole={updateSignupRole}
-          fetchAvailableMembers={getAvailableMembersForShift}
-          memberTags={memberTagsMap}
-          currentUserId={userId}
-        />
-      ) : (
-        <ShiftSpreadsheetView
-          shifts={transformedShifts}
-          shiftRoles={shiftRolesForUI}
-          eventStartDate={eventStartDate ?? undefined}
-          eventEndDate={eventEndDate ?? undefined}
-          importantDates={importantDatesList}
-          onRemoveSignup={removeShiftSignup}
-          onAssignMember={assignUserToShift}
-          onDeleteShift={deleteShift}
-          onUpdateShift={updateShift}
-          onUpdateRole={updateSignupRole}
-          fetchAvailableMembers={getAvailableMembersForShift}
-          fetchAvailableShelters={getAvailableSheltersForShift}
-          onAssignShelter={assignShelterToShift}
-          fetchRoster={fetchRosterWithQuotas}
-          memberTags={memberTagsMap}
-          currentUserId={userId}
-        />
-      )}
+      <SectionCard noPadding>
+        {view === "planner" ? (
+          <ShiftDayPlannerView
+            shifts={transformedShifts}
+            shiftRoles={shiftRolesForUI}
+            fetchRoster={fetchRosterWithQuotas}
+            onRemoveSignup={removeShiftSignup}
+            onAssignMember={assignUserToShift}
+            onDeleteShift={deleteShift}
+            onUpdateShift={updateShift}
+            onUpdateRole={updateSignupRole}
+            fetchAvailableMembers={getAvailableMembersForShift}
+            memberTags={memberTagsMap}
+            currentUserId={userId}
+          />
+        ) : (
+          <ShiftSpreadsheetView
+            shifts={transformedShifts}
+            shiftRoles={shiftRolesForUI}
+            eventStartDate={eventStartDate ?? undefined}
+            eventEndDate={eventEndDate ?? undefined}
+            importantDates={importantDatesList}
+            onRemoveSignup={removeShiftSignup}
+            onAssignMember={assignUserToShift}
+            onDeleteShift={deleteShift}
+            onUpdateShift={updateShift}
+            onUpdateRole={updateSignupRole}
+            fetchAvailableMembers={getAvailableMembersForShift}
+            fetchAvailableShelters={getAvailableSheltersForShift}
+            onAssignShelter={assignShelterToShift}
+            fetchRoster={fetchRosterWithQuotas}
+            memberTags={memberTagsMap}
+            currentUserId={userId}
+          />
+        )}
+      </SectionCard>
     </div>
   );
 }

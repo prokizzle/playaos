@@ -2,8 +2,9 @@
 
 import { useCallback, useMemo, useState } from "react";
 
-import { LogIn, Users } from "lucide-react";
+import { Users } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { usePollCheckin } from "@/hooks/use-poll-checkin";
 
 import { CheckinForm } from "./checkin-form";
@@ -57,33 +58,20 @@ export function CheckinWrapper({ initialPresence, members, history }: CheckinWra
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Check-in form */}
-        <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-          <div className="flex items-center gap-2 border-base-300 border-b p-4">
-            <LogIn className="h-5 w-5 text-primary" />
-            <h2 className="font-semibold text-lg">Check In</h2>
-          </div>
-          <div className="p-4">
-            <CheckinForm members={members} presentUserIds={presentUserIds} onCheckedIn={addCheckin} />
-          </div>
-        </div>
+        <SectionCard title="Check In">
+          <CheckinForm members={members} presentUserIds={presentUserIds} onCheckedIn={addCheckin} />
+        </SectionCard>
 
         {/* Presence list */}
-        <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-          <div className="flex items-center gap-2 border-base-300 border-b p-4">
-            <Users className="h-5 w-5 text-success" />
-            <h2 className="font-semibold text-lg">In Camp ({presence.length})</h2>
-          </div>
+        <SectionCard title={`In Camp (${presence.length})`} noPadding>
           <PresenceList members={presence} onCheckedOut={removeCheckin} />
-        </div>
+        </SectionCard>
       </div>
 
       {/* History */}
-      <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-        <div className="border-base-300 border-b p-4">
-          <h2 className="font-semibold text-lg">Recent Activity</h2>
-        </div>
+      <SectionCard title="Recent Activity" noPadding>
         <CheckinHistory entries={history} />
-      </div>
+      </SectionCard>
     </>
   );
 }
