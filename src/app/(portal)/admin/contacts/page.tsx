@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ExternalLink, Settings, Users } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { GOOGLE_CONTACTS_SCOPES } from "@/lib/google/constants";
 import { hasAllScopes } from "@/lib/google/scopes";
@@ -30,14 +31,16 @@ export default async function AdminContactsPage() {
           <p className="mt-1 text-base-content/60">Sync member directory to Google Contacts</p>
         </div>
 
-        <div className="rounded-lg border py-12 text-center">
-          <Users className="mx-auto mb-4 h-12 w-12 text-base-content/30" />
-          <p className="text-base-content/60">Google Contacts is not connected.</p>
-          <Link href="/admin/settings/integrations" className="btn btn-primary btn-sm mt-4">
-            <ExternalLink className="h-4 w-4" />
-            Connect in Settings
-          </Link>
-        </div>
+        <SectionCard>
+          <div className="py-8 text-center">
+            <Users className="mx-auto mb-4 h-12 w-12 text-base-content/30" />
+            <p className="text-base-content/60">Google Contacts is not connected.</p>
+            <Link href="/admin/settings/integrations" className="btn btn-primary btn-sm mt-4">
+              <ExternalLink className="h-4 w-4" />
+              Connect in Settings
+            </Link>
+          </div>
+        </SectionCard>
       </div>
     );
   }
@@ -58,7 +61,9 @@ export default async function AdminContactsPage() {
         </Link>
       </div>
 
-      <ContactsSyncPanel />
+      <SectionCard>
+        <ContactsSyncPanel />
+      </SectionCard>
     </div>
   );
 }
