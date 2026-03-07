@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { BatteryCharging, CheckCircle, Droplet, Info, PlugZap, Waves } from "lucide-react";
 
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
+import { SectionCard } from "@/components/ui/section-card";
 import { getCampBranding } from "@/config/camp";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { getCampInfo } from "@/lib/cms";
@@ -128,49 +129,43 @@ export default async function PayRvFeesPage() {
 
       {/* What Your RV Fee Covers */}
       {hasRV && (
-        <div className="card bg-base-100 shadow">
-          <div className="card-body">
-            <h2 className="card-title">What Your RV Fee Covers</h2>
-            <p className="text-base-content/60 text-sm">{rvFees.description}</p>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <RvPerkItem icon={<PlugZap className="h-5 w-5" />} label="Electricity Hookup" />
-              <RvPerkItem icon={<Droplet className="h-5 w-5" />} label="Water Refills" />
-              <RvPerkItem icon={<Waves className="h-5 w-5" />} label="Grey/Black Pumping" />
-              <RvPerkItem icon={<BatteryCharging className="h-5 w-5" />} label="Cable Routing" />
-            </div>
+        <SectionCard title="What Your RV Fee Covers">
+          <p className="text-base-content/60 text-sm">{rvFees.description}</p>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <RvPerkItem icon={<PlugZap className="h-5 w-5" />} label="Electricity Hookup" />
+            <RvPerkItem icon={<Droplet className="h-5 w-5" />} label="Water Refills" />
+            <RvPerkItem icon={<Waves className="h-5 w-5" />} label="Grey/Black Pumping" />
+            <RvPerkItem icon={<BatteryCharging className="h-5 w-5" />} label="Cable Routing" />
           </div>
-        </div>
+        </SectionCard>
       )}
 
       {/* Your RV Setup — amperage card with fee amounts */}
       {hasRV && !hasPaidRvDues && (
         <>
-          <div className="card bg-base-100 shadow">
-            <div className="card-body">
-              <h2 className="card-title">Your RV Setup</h2>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                {rvFees.options.map((option) => (
-                  <div
-                    key={option.amps}
-                    className={`rounded-lg border p-4 ${
-                      rvShelter?.rvAmperage === option.amps ? "border-primary bg-primary/5" : "border-base-300"
-                    }`}
-                  >
-                    <div className="flex items-baseline justify-between">
-                      <span className="font-semibold">
-                        {option.amps} AMP
-                        {rvShelter?.rvAmperage === option.amps && (
-                          <span className="badge badge-primary badge-sm ml-2">Your RV</span>
-                        )}
-                      </span>
-                      <span className="font-bold text-primary">{formatCurrency(option.amount)}</span>
-                    </div>
-                    <p className="mt-1 text-base-content/60 text-sm">{option.description}</p>
+          <SectionCard title="Your RV Setup">
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {rvFees.options.map((option) => (
+                <div
+                  key={option.amps}
+                  className={`rounded-lg border p-4 ${
+                    rvShelter?.rvAmperage === option.amps ? "border-primary bg-primary/5" : "border-base-300"
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-semibold">
+                      {option.amps} AMP
+                      {rvShelter?.rvAmperage === option.amps && (
+                        <span className="badge badge-primary badge-sm ml-2">Your RV</span>
+                      )}
+                    </span>
+                    <span className="font-bold text-primary">{formatCurrency(option.amount)}</span>
                   </div>
-                ))}
-              </div>
+                  <p className="mt-1 text-base-content/60 text-sm">{option.description}</p>
+                </div>
+              ))}
             </div>
-          </div>
+          </SectionCard>
 
           {/* Amperage warning */}
           <div className="alert alert-warning">
@@ -192,13 +187,12 @@ export default async function PayRvFeesPage() {
           </div>
 
           {/* Split with RV-mates */}
-          <div className="rounded-lg border border-base-300 bg-base-200/50 p-4">
-            <h3 className="font-semibold">Split with RV-mates</h3>
+          <SectionCard title="Split with RV-mates">
             <p className="mt-1 text-base-content/60 text-sm">
               This fee is split between all occupants of your RV/trailer. Coordinate with your RV-mates — only one
               payment is needed per RV.
             </p>
-          </div>
+          </SectionCard>
 
           {/* Checkout Help */}
           <div className="collapse-arrow collapse border border-info/30 bg-info/5">
@@ -219,15 +213,12 @@ export default async function PayRvFeesPage() {
 
           {/* Complete Payment */}
           {rvWidgetId && (
-            <div className="card bg-base-100 shadow">
-              <div className="card-body">
-                <h2 className="card-title">Complete Payment</h2>
-                <p className="mb-4 text-base-content/60 text-sm">
-                  Your RV placement fee covers electricity, water, and waste services for the event.
-                </p>
-                <GivebutterWidget widgetId={rvWidgetId} />
-              </div>
-            </div>
+            <SectionCard title="Complete Payment">
+              <p className="mb-4 text-base-content/60 text-sm">
+                Your RV placement fee covers electricity, water, and waste services for the event.
+              </p>
+              <GivebutterWidget widgetId={rvWidgetId} />
+            </SectionCard>
           )}
         </>
       )}

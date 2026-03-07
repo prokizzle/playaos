@@ -2,10 +2,10 @@
 
 import { GivebutterCheckoutModal } from "@/components/payments/givebutter-checkout-modal";
 import { RichText } from "@/components/richtext-html";
-import type { DuesTier, DuesTierInfo } from "@/lib/content";
-import { getDuesTierKey, resolveWidgetId } from "@/lib/contracts";
 import type { PayDuesBlok } from "@/lib/cms/pay-dues";
 import { blokRichText } from "@/lib/cms/richtext";
+import type { DuesTier, DuesTierInfo } from "@/lib/content";
+import { getDuesTierKey, resolveWidgetId } from "@/lib/contracts";
 
 import type { PayDuesBlocksAppData } from "./pay-dues-blocks-data";
 
