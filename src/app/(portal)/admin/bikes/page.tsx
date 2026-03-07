@@ -2,6 +2,7 @@ import { and, asc, eq, notInArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Bike, CheckCircle, Package, Users } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "@/lib/drizzle/schema/schema";
@@ -82,7 +83,7 @@ export default async function AdminBikesPage() {
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-4">
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2 text-primary">
               <Package className="h-5 w-5" />
@@ -92,7 +93,7 @@ export default async function AdminBikesPage() {
           </div>
         </div>
 
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2 text-success">
               <Bike className="h-5 w-5" />
@@ -102,7 +103,7 @@ export default async function AdminBikesPage() {
           </div>
         </div>
 
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2 text-warning">
               <Users className="h-5 w-5" />
@@ -112,7 +113,7 @@ export default async function AdminBikesPage() {
           </div>
         </div>
 
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center gap-2 text-info">
               <CheckCircle className="h-5 w-5" />
@@ -125,37 +126,29 @@ export default async function AdminBikesPage() {
 
       {/* Rental Queue - Pending Checkouts */}
       {rentals.filter((r) => r.status === "reserved").length > 0 && (
-        <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-          <div className="border-base-300 border-b p-6">
-            <h2 className="font-semibold text-lg">Pending Check-outs</h2>
-          </div>
-          <div className="p-6">
-            <RentalQueue
-              rentals={rentals
-                .filter((r) => r.status === "reserved")
-                .map((r) => ({
-                  id: r.id,
-                  member: r.memberName != null ? { name: r.memberName, email: r.memberEmail } : null,
-                  bikeType: r.typeId ? { name: bikeTypeMap.get(r.typeId) ?? "Unknown" } : null,
-                  depositAmount: r.depositAmount,
-                  createdAt: r.createdAt,
-                }))}
-              inventory={inventory.map((b) => ({
-                id: b.id,
-                bikeId: b.bikeId,
-                status: b.status,
-                bikeType: b.bikeType ?? null,
+        <SectionCard title="Pending Check-outs">
+          <RentalQueue
+            rentals={rentals
+              .filter((r) => r.status === "reserved")
+              .map((r) => ({
+                id: r.id,
+                member: r.memberName != null ? { name: r.memberName, email: r.memberEmail } : null,
+                bikeType: r.typeId ? { name: bikeTypeMap.get(r.typeId) ?? "Unknown" } : null,
+                depositAmount: r.depositAmount,
+                createdAt: r.createdAt,
               }))}
-            />
-          </div>
-        </div>
+            inventory={inventory.map((b) => ({
+              id: b.id,
+              bikeId: b.bikeId,
+              status: b.status,
+              bikeType: b.bikeType ?? null,
+            }))}
+          />
+        </SectionCard>
       )}
 
       {/* Bike Inventory Table */}
-      <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-        <div className="border-base-300 border-b p-6">
-          <h2 className="font-semibold text-lg">Bike Inventory</h2>
-        </div>
+      <SectionCard noPadding title="Bike Inventory">
         <BikeInventoryTable
           inventory={inventory.map((b) => ({
             id: b.id,
@@ -166,14 +159,11 @@ export default async function AdminBikesPage() {
             currentRenter: b.profile_currentRenterId ?? null,
           }))}
         />
-      </div>
+      </SectionCard>
 
       {/* Currently Rented */}
       {rentals.filter((r) => r.status === "checked_out").length > 0 && (
-        <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-          <div className="border-base-300 border-b p-6">
-            <h2 className="font-semibold text-lg">Currently Rented</h2>
-          </div>
+        <SectionCard noPadding title="Currently Rented">
           <div className="overflow-x-auto">
             <table className="table-sm table">
               <thead>
@@ -208,7 +198,7 @@ export default async function AdminBikesPage() {
               </tbody>
             </table>
           </div>
-        </div>
+        </SectionCard>
       )}
     </div>
   );
