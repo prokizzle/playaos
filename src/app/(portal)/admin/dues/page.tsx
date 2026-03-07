@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 
 import { UnpaidMembers } from "@/components/admin/unpaid-members";
+import { SectionCard } from "@/components/ui/section-card";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
 import { duesSummary, memberDuesStatus } from "@/lib/drizzle/schema/schema";
@@ -84,13 +85,13 @@ export default async function AdminDuesPage() {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body p-4">
             <p className="text-base-content/60 text-sm">Total Collected</p>
             <p className="font-bold text-2xl text-success">${totalCollected.toLocaleString()}</p>
           </div>
         </div>
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body p-4">
             <p className="text-base-content/60 text-sm">Base Dues</p>
             <p className="font-bold text-2xl">
@@ -101,7 +102,7 @@ export default async function AdminDuesPage() {
             </p>
           </div>
         </div>
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body p-4">
             <p className="text-base-content/60 text-sm">RV/Trailer Add-ons</p>
             <p className="font-bold text-2xl">
@@ -113,7 +114,7 @@ export default async function AdminDuesPage() {
             </p>
           </div>
         </div>
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body p-4">
             <p className="text-base-content/60 text-sm">Donations</p>
             <p className="font-bold text-2xl text-success">
@@ -124,44 +125,41 @@ export default async function AdminDuesPage() {
       </div>
 
       {/* Dues Breakdown by Type */}
-      <div className="card border bg-base-100">
-        <div className="card-body">
-          <h3 className="card-title text-base">Revenue by Dues Type</h3>
-          <div className="overflow-x-auto">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th className="text-right">Tier Price</th>
-                  <th className="text-right">Members</th>
-                  <th className="text-right">Payments</th>
-                  <th className="text-right">Total</th>
+      <SectionCard title="Revenue by Dues Type" noPadding>
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th className="text-right">Tier Price</th>
+                <th className="text-right">Members</th>
+                <th className="text-right">Payments</th>
+                <th className="text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {summary.map((row) => (
+                <tr key={row.duesType}>
+                  <td>{row.displayName || row.duesType?.replace(/_/g, " ") || "Unknown"}</td>
+                  <td className="text-right">
+                    {row.tierPrice ? `$${Number(row.tierPrice).toLocaleString()}` : "\u2014"}
+                  </td>
+                  <td className="text-right">{row.memberCount}</td>
+                  <td className="text-right">{row.paymentCount}</td>
+                  <td className="text-right font-medium">${Number(row.totalCollected ?? 0).toLocaleString()}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {summary.map((row) => (
-                  <tr key={row.duesType}>
-                    <td>{row.displayName || row.duesType?.replace(/_/g, " ") || "Unknown"}</td>
-                    <td className="text-right">
-                      {row.tierPrice ? `$${Number(row.tierPrice).toLocaleString()}` : "\u2014"}
-                    </td>
-                    <td className="text-right">{row.memberCount}</td>
-                    <td className="text-right">{row.paymentCount}</td>
-                    <td className="text-right font-medium">${Number(row.totalCollected ?? 0).toLocaleString()}</td>
-                  </tr>
-                ))}
-                {summary.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="text-center text-base-content/60">
-                      No dues payments recorded yet
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+              ))}
+              {summary.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="text-center text-base-content/60">
+                    No dues payments recorded yet
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
-      </div>
+      </SectionCard>
 
       {/* Unpaid Base Dues */}
       <UnpaidMembers
