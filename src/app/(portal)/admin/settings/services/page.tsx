@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { Settings } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { getCampServices } from "@/lib/camp-services";
 
@@ -41,9 +42,8 @@ export default async function CampServicesSettingsPage() {
         onDelete={deleteCampService}
       />
 
-      <div className="rounded-lg border border-base-300 bg-base-200/50 p-4">
-        <h2 className="font-semibold text-sm">Where to link services</h2>
-        <ul className="mt-2 list-inside list-disc space-y-1 text-sm text-base-content/70">
+      <SectionCard title="Where to link services">
+        <ul className="list-inside list-disc space-y-1 text-base-content/70 text-sm">
           <li>
             <Link href="/admin/shifts" className="link-hover link text-primary">
               Shifts
@@ -63,7 +63,7 @@ export default async function CampServicesSettingsPage() {
             — Edit tasks → assign a &quot;Service&quot; (when supported in the form).
           </li>
         </ul>
-      </div>
+      </SectionCard>
     </div>
   );
 }

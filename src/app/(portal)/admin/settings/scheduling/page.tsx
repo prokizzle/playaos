@@ -109,59 +109,67 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
       </div>
 
       {/* Scheduling Method Selection */}
-      <section className="rounded-lg border border-base-300 bg-base-100 p-6">
-        <h2 className="mb-4 font-semibold text-base-content text-lg">Scheduling Method</h2>
-        <p className="mb-6 text-base-content/70 text-sm">Choose how you want to manage your interview availability.</p>
+      <section className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card-body">
+          <h2 className="mb-4 font-semibold text-base-content text-lg">Scheduling Method</h2>
+          <p className="mb-6 text-base-content/70 text-sm">
+            Choose how you want to manage your interview availability.
+          </p>
 
-        <SchedulingTypeToggle currentType={schedulingType} />
+          <SchedulingTypeToggle currentType={schedulingType} />
+        </div>
       </section>
 
       {/* Google Calendar Section - gated behind feature flag */}
       <FeatureGate flag="google_calendar_scheduling">
         {schedulingType === "google" && (
           <>
-            <section className="rounded-lg border border-base-300 bg-base-100 p-6">
-              <h2 className="mb-4 font-semibold text-base-content text-lg">Google Calendar</h2>
-              <p className="mb-4 text-base-content/70 text-sm">
-                Connect your Google Calendar to automatically sync your availability and create interview events.
-              </p>
-
-              <GoogleConnectButton isConnected={isGoogleConnected} />
-
-              {isGoogleConnected && (
-                <p className="mt-2 text-sm text-success">
-                  Calendar connected. Your availability will sync with your Google Calendar.
+            <section className="card border border-base-300 bg-base-100 shadow-sm">
+              <div className="card-body">
+                <h2 className="mb-4 font-semibold text-base-content text-lg">Google Calendar</h2>
+                <p className="mb-4 text-base-content/70 text-sm">
+                  Connect your Google Calendar to automatically sync your availability and create interview events.
                 </p>
-              )}
+
+                <GoogleConnectButton isConnected={isGoogleConnected} />
+
+                {isGoogleConnected && (
+                  <p className="mt-2 text-sm text-success">
+                    Calendar connected. Your availability will sync with your Google Calendar.
+                  </p>
+                )}
+              </div>
             </section>
 
             {/* Availability Editor - only show when Google Calendar is connected */}
             {isGoogleConnected && interviewer && (
-              <section className="rounded-lg border border-base-300 bg-base-100 p-6">
-                <h2 className="mb-4 font-semibold text-base-content text-lg">Weekly Availability</h2>
-                <p className="mb-6 text-base-content/70 text-sm">
-                  Set your recurring weekly schedule for interviews. Times outside these windows will not be available
-                  for booking.
-                </p>
+              <section className="card border border-base-300 bg-base-100 shadow-sm">
+                <div className="card-body">
+                  <h2 className="mb-4 font-semibold text-base-content text-lg">Weekly Availability</h2>
+                  <p className="mb-6 text-base-content/70 text-sm">
+                    Set your recurring weekly schedule for interviews. Times outside these windows will not be available
+                    for booking.
+                  </p>
 
-                <AvailabilityEditor
-                  interviewerId={interviewer.id}
-                  initialPatterns={interviewerAvailabilities.map((a) => ({
-                    id: a.id,
-                    day_of_week: a.dayOfWeek,
-                    start_time: a.startTime,
-                    end_time: a.endTime,
-                    timezone: a.timezone,
-                  }))}
-                  initialOverrides={interviewerOverrides.map((o) => ({
-                    id: o.id,
-                    override_date: o.overrideDate,
-                    override_type: o.overrideType,
-                    start_time: o.startTime,
-                    end_time: o.endTime,
-                    reason: o.reason,
-                  }))}
-                />
+                  <AvailabilityEditor
+                    interviewerId={interviewer.id}
+                    initialPatterns={interviewerAvailabilities.map((a) => ({
+                      id: a.id,
+                      day_of_week: a.dayOfWeek,
+                      start_time: a.startTime,
+                      end_time: a.endTime,
+                      timezone: a.timezone,
+                    }))}
+                    initialOverrides={interviewerOverrides.map((o) => ({
+                      id: o.id,
+                      override_date: o.overrideDate,
+                      override_type: o.overrideType,
+                      start_time: o.startTime,
+                      end_time: o.endTime,
+                      reason: o.reason,
+                    }))}
+                  />
+                </div>
               </section>
             )}
 
@@ -180,38 +188,42 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
 
       {/* External Scheduling Link Section */}
       {schedulingType === "external" && (
-        <section className="rounded-lg border border-base-300 bg-base-100 p-6">
-          <h2 className="mb-4 font-semibold text-base-content text-lg">Scheduling Link</h2>
-          <p className="mb-4 text-base-content/70 text-sm">
-            Use your own scheduling tool like Calendly, Cal.com, or any other booking service.
-          </p>
+        <section className="card border border-base-300 bg-base-100 shadow-sm">
+          <div className="card-body">
+            <h2 className="mb-4 font-semibold text-base-content text-lg">Scheduling Link</h2>
+            <p className="mb-4 text-base-content/70 text-sm">
+              Use your own scheduling tool like Calendly, Cal.com, or any other booking service.
+            </p>
 
-          <ExternalLinkForm initialUrl={externalUrl} isActive={hasExternalLink} />
+            <ExternalLinkForm initialUrl={externalUrl} isActive={hasExternalLink} />
 
-          {hasExternalLink && (
-            <div className="mt-4 rounded-lg border border-success/30 bg-success/10 p-4">
-              <p className="text-sm text-success">
-                Your scheduling link is active. Applicants will be directed to your booking page.
-              </p>
-            </div>
-          )}
+            {hasExternalLink && (
+              <div className="mt-4 rounded-lg border border-success/30 bg-success/10 p-4">
+                <p className="text-sm text-success">
+                  Your scheduling link is active. Applicants will be directed to your booking page.
+                </p>
+              </div>
+            )}
+          </div>
         </section>
       )}
 
       {/* Reply to Schedule Section */}
       {schedulingType === "manual" && (
-        <section className="rounded-lg border border-base-300 bg-base-100 p-6">
-          <h2 className="mb-4 font-semibold text-base-content text-lg">Reply to Schedule</h2>
-          <p className="text-base-content/70 text-sm">
-            When you send an interview invite, applicants will be asked to reply to the email with several times
-            they&apos;re available in the next few days. Their reply will be forwarded directly to your email so you can
-            coordinate a time.
-          </p>
-
-          <div className="mt-4 rounded-lg border border-success/30 bg-success/10 p-4">
-            <p className="text-sm text-success">
-              No additional setup needed. You&apos;re all set to send interview invites.
+        <section className="card border border-base-300 bg-base-100 shadow-sm">
+          <div className="card-body">
+            <h2 className="mb-4 font-semibold text-base-content text-lg">Reply to Schedule</h2>
+            <p className="text-base-content/70 text-sm">
+              When you send an interview invite, applicants will be asked to reply to the email with several times
+              they&apos;re available in the next few days. Their reply will be forwarded directly to your email so you
+              can coordinate a time.
             </p>
+
+            <div className="mt-4 rounded-lg border border-success/30 bg-success/10 p-4">
+              <p className="text-sm text-success">
+                No additional setup needed. You&apos;re all set to send interview invites.
+              </p>
+            </div>
           </div>
         </section>
       )}

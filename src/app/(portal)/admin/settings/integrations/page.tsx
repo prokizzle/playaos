@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { setupContactSync, triggerContactSync } from "@/app/(portal)/admin/email/actions";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { adminGoogleTokens } from "@/lib/drizzle/schema/schema";
@@ -63,28 +64,20 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
         <p className="mt-1 text-base-content/70">Manage Google services and Resend contact sync.</p>
       </div>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="font-semibold text-base-content text-lg">Google Services</h2>
-          <p className="mt-1 text-base-content/70 text-sm">
-            Connect Google services to enable calendar scheduling, document management, and contact sync.
-          </p>
-        </div>
-
+      <SectionCard title="Google Services">
+        <p className="mb-4 text-base-content/70 text-sm">
+          Connect Google services to enable calendar scheduling, document management, and contact sync.
+        </p>
         <GoogleServicesPanel grantedScopes={grantedScopes} />
-      </section>
+      </SectionCard>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className="font-semibold text-base-content text-lg">Resend (email broadcasts)</h2>
-          <p className="mt-1 text-base-content/70 text-sm">
-            One-time setup creates contact properties and segments in Resend. Sync pushes member data so you can send
-            segment-based broadcasts (e.g. Unpaid Dues, Admins). Requires super_admin.
-          </p>
-        </div>
-
+      <SectionCard title="Resend (email broadcasts)">
+        <p className="mb-4 text-base-content/70 text-sm">
+          One-time setup creates contact properties and segments in Resend. Sync pushes member data so you can send
+          segment-based broadcasts (e.g. Unpaid Dues, Admins). Requires super_admin.
+        </p>
         <ResendContactSyncPanel actions={{ setupContactSync, triggerContactSync }} />
-      </section>
+      </SectionCard>
 
       <div className="border-base-300 border-t pt-6">
         <Link href="/admin/settings/scheduling" className="text-primary text-sm hover:underline">
