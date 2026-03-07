@@ -5,6 +5,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { Map as MapIcon } from "lucide-react";
 
 import { SheltersTable } from "@/components/admin/shelters-table";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberDuesStatus, profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
@@ -110,7 +111,7 @@ export default async function AdminSheltersPage() {
   }));
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="font-bold text-2xl">Shelters</h1>
         <Link href="/admin/shelters/map" className="btn btn-primary btn-sm">
@@ -118,7 +119,9 @@ export default async function AdminSheltersPage() {
           Placement Map
         </Link>
       </div>
-      <SheltersTable shelters={transformedShelters} />
+      <SectionCard noPadding>
+        <SheltersTable shelters={transformedShelters} />
+      </SectionCard>
     </div>
   );
 }

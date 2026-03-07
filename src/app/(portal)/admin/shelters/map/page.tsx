@@ -3,6 +3,7 @@ import Link from "next/link";
 import { and, asc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { profiles, shelters } from "@/lib/drizzle/schema/schema";
@@ -50,7 +51,9 @@ export default async function ShelterMapPage() {
         </div>
       </div>
 
-      <ShelterMap shelters={transformedShelters} />
+      <SectionCard noPadding>
+        <ShelterMap shelters={transformedShelters} />
+      </SectionCard>
     </div>
   );
 }
