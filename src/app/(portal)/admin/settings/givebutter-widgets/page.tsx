@@ -113,7 +113,7 @@ export default async function AdminGivebutterWidgetsPage() {
         const configuredKeys = new Set(categoryWidgets.map((w) => w.tier_key));
 
         return (
-          <div key={config.category} className="card bg-base-100 shadow">
+          <div key={config.category} className="card border border-base-300 bg-base-100 shadow-sm">
             <div className="card-body space-y-4">
               <h2 className="card-title">{config.title}</h2>
               <p className="text-base-content/60 text-sm">{config.description}</p>

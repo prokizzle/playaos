@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { and, desc, eq } from "drizzle-orm";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
@@ -28,7 +29,7 @@ export default async function AdminDiscountsPage() {
     <div className="container space-y-6 py-6">
       <h1 className="font-bold text-2xl">Discount Codes</h1>
 
-      <div className="card bg-base-100 shadow">
+      <div className="card border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Create New Code</h2>
           <form action={createDiscountCode} className="grid gap-4 md:grid-cols-4">
@@ -93,48 +94,50 @@ export default async function AdminDiscountsPage() {
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Description</th>
-              <th>Discount</th>
-              <th>Usage</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {codes.map((code) => (
-              <tr key={code.id}>
-                <td className="font-bold font-mono">{code.code}</td>
-                <td>{code.description || "-"}</td>
-                <td>
-                  {code.discountType === "fixed" && `$${code.discountValue} off`}
-                  {code.discountType === "percent" && `${code.discountValue}% off`}
-                  {code.discountType === "set_price" && `$${code.discountValue} flat`}
-                </td>
-                <td>
-                  {code.currentUses}/{code.maxUses || "∞"}
-                </td>
-                <td>
-                  <span className={`badge ${code.isActive ? "badge-success" : "badge-ghost"}`}>
-                    {code.isActive ? "Active" : "Inactive"}
-                  </span>
-                </td>
-                <td>
-                  <form action={toggleDiscountCode.bind(null, code.id, !code.isActive)}>
-                    <button type="submit" className="btn btn-outline btn-sm">
-                      {code.isActive ? "Deactivate" : "Activate"}
-                    </button>
-                  </form>
-                </td>
+      <SectionCard title="Active Codes" noPadding>
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Description</th>
+                <th>Discount</th>
+                <th>Usage</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {codes.map((code) => (
+                <tr key={code.id}>
+                  <td className="font-bold font-mono">{code.code}</td>
+                  <td>{code.description || "-"}</td>
+                  <td>
+                    {code.discountType === "fixed" && `$${code.discountValue} off`}
+                    {code.discountType === "percent" && `${code.discountValue}% off`}
+                    {code.discountType === "set_price" && `$${code.discountValue} flat`}
+                  </td>
+                  <td>
+                    {code.currentUses}/{code.maxUses || "∞"}
+                  </td>
+                  <td>
+                    <span className={`badge ${code.isActive ? "badge-success" : "badge-ghost"}`}>
+                      {code.isActive ? "Active" : "Inactive"}
+                    </span>
+                  </td>
+                  <td>
+                    <form action={toggleDiscountCode.bind(null, code.id, !code.isActive)}>
+                      <button type="submit" className="btn btn-outline btn-sm">
+                        {code.isActive ? "Deactivate" : "Activate"}
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </SectionCard>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { importantDates } from "@/lib/drizzle/schema/schema";
@@ -27,7 +28,7 @@ export default async function AdminDatesPage() {
     <div className="container space-y-6 py-6">
       <h1 className="font-bold text-2xl">Important Dates</h1>
 
-      <div className="card bg-base-100 shadow">
+      <div className="card border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Add New Date</h2>
           <form action={createImportantDate} className="grid gap-4 md:grid-cols-5">
@@ -80,51 +81,53 @@ export default async function AdminDatesPage() {
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Title</th>
-              <th>Category</th>
-              <th>Reminders</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {dates.map((d) => (
-              <tr key={d.id}>
-                <td>
-                  {new Date(d.date).toLocaleDateString("en-US", {
-                    weekday: "short",
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </td>
-                <td>
-                  <div>
-                    <p className="font-medium">{d.title}</p>
-                    {d.description && <p className="text-base-content/60 text-sm">{d.description}</p>}
-                  </div>
-                </td>
-                <td>
-                  <span className={`badge ${categoryColors[d.category ?? "event"] || "badge-outline"}`}>
-                    {d.category ?? "event"}
-                  </span>
-                </td>
-                <td className="text-base-content/60 text-sm">{d.notifyDaysBefore?.join(", ") || "-"} days</td>
-                <td>
-                  <form action={deleteImportantDate.bind(null, d.id)}>
-                    <button type="submit" className="btn btn-error btn-sm">
-                      Delete
-                    </button>
-                  </form>
-                </td>
+      <SectionCard title="Current Year Dates" noPadding>
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Title</th>
+                <th>Category</th>
+                <th>Reminders</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {dates.map((d) => (
+                <tr key={d.id}>
+                  <td>
+                    {new Date(d.date).toLocaleDateString("en-US", {
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </td>
+                  <td>
+                    <div>
+                      <p className="font-medium">{d.title}</p>
+                      {d.description && <p className="text-base-content/60 text-sm">{d.description}</p>}
+                    </div>
+                  </td>
+                  <td>
+                    <span className={`badge ${categoryColors[d.category ?? "event"] || "badge-outline"}`}>
+                      {d.category ?? "event"}
+                    </span>
+                  </td>
+                  <td className="text-base-content/60 text-sm">{d.notifyDaysBefore?.join(", ") || "-"} days</td>
+                  <td>
+                    <form action={deleteImportantDate.bind(null, d.id)}>
+                      <button type="submit" className="btn btn-error btn-sm">
+                        Delete
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </SectionCard>
     </div>
   );
 }

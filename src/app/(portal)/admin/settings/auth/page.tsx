@@ -32,7 +32,7 @@ export default async function AuthSettingsPage() {
         </p>
       </div>
 
-      <div className="card bg-base-100 shadow">
+      <div className="card border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title flex items-center gap-2">
             <LogIn className="h-5 w-5" />

@@ -45,7 +45,7 @@ export default async function AdvancedSettingsPage() {
       {/* Settings Sections */}
       <div className="grid gap-6 md:grid-cols-2">
         {/* User Management */}
-        <div className="card bg-base-100 shadow">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Users className="h-5 w-5" />
@@ -62,7 +62,7 @@ export default async function AdvancedSettingsPage() {
         </div>
 
         {/* API Configuration */}
-        <div className="card bg-base-100 shadow">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Key className="h-5 w-5" />
@@ -77,7 +77,7 @@ export default async function AdvancedSettingsPage() {
         </div>
 
         {/* Cron & Reminders */}
-        <div className="card bg-base-100 shadow">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Clock className="h-5 w-5" />
@@ -92,7 +92,7 @@ export default async function AdvancedSettingsPage() {
         </div>
 
         {/* Database Tools */}
-        <div className="card bg-base-100 shadow">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Database className="h-5 w-5" />
@@ -105,7 +105,7 @@ export default async function AdvancedSettingsPage() {
         </div>
 
         {/* Security / Sign-in */}
-        <div className="card bg-base-100 shadow">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Shield className="h-5 w-5" />
@@ -122,7 +122,7 @@ export default async function AdvancedSettingsPage() {
         </div>
 
         {/* Interview Scheduling */}
-        <div className="card bg-base-100 shadow">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Calendar className="h-5 w-5" />
@@ -140,7 +140,7 @@ export default async function AdvancedSettingsPage() {
       </div>
 
       {/* Standard Settings Links */}
-      <div className="card bg-base-100 shadow">
+      <div className="card border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Standard Settings</h2>
           <p className="text-base-content/60 text-sm">These settings are also available to regular admins</p>

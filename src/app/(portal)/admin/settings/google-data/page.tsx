@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CheckCircle, ExternalLink, FileText, Settings, Shield, Users, XCircle } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { GOOGLE_CALENDAR_SCOPES, GOOGLE_CONTACTS_SCOPES, GOOGLE_DRIVE_SCOPES } from "@/lib/google/constants";
 import { getGrantedScopes } from "@/lib/google/scopes";
@@ -115,12 +116,10 @@ export default async function GoogleDataPage() {
       </div>
 
       {/* Service Cards */}
-      <section className="space-y-4">
-        <h2 className="font-semibold text-lg">Data Usage by Service</h2>
-
+      <SectionCard title="Data Usage by Service">
         <div className="grid gap-4 lg:grid-cols-3">
           {services.map((service) => (
-            <div key={service.id} className="card border border-base-300 bg-base-100">
+            <div key={service.id} className="card border border-base-300 bg-base-100 shadow-sm">
               <div className="card-body gap-3">
                 <div className="flex items-start justify-between">
                   <h3 className="flex items-center gap-2 font-semibold">
@@ -164,18 +163,16 @@ export default async function GoogleDataPage() {
             </div>
           ))}
         </div>
-      </section>
+      </SectionCard>
 
       {/* Data Deletion Actions */}
-      <section className="space-y-4">
-        <h2 className="font-semibold text-lg">Data Deletion &amp; Revocation</h2>
-        <p className="text-base-content/60 text-sm">
+      <SectionCard title="Data Deletion & Revocation">
+        <p className="mb-4 text-base-content/60 text-sm">
           You can delete synced data or disconnect services at any time. Disconnecting removes our access but
           doesn&apos;t delete data already in your Google account — use the delete options below first.
         </p>
-
         <GoogleDataActions calendarConnected={calendarConnected} contactsConnected={contactsConnected} />
-      </section>
+      </SectionCard>
 
       {/* Links */}
       <div className="flex flex-wrap gap-3 border-t pt-6">
