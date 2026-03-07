@@ -9,17 +9,17 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
 
   return (
     <div className="flex min-h-screen bg-base-200">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-4">
+        Skip to main content
+      </a>
       <ConsoleSidebar />
       <div className="flex flex-1 flex-col">
         {/* Top bar (desktop) */}
         <header className="hidden h-16 items-center justify-end border-base-300 border-b bg-base-100 px-6 md:flex">
           <UserButton />
         </header>
-        <main className="flex-1 p-6">
-          <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-4">
-            Skip to main content
-          </a>
-          <div id="main-content">{children}</div>
+        <main id="main-content" className="flex-1 p-6">
+          {children}
         </main>
       </div>
     </div>
