@@ -11,6 +11,7 @@ import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 import { getLandingDefaults, getLandingStory } from "@/lib/cms/landing";
 import { getHeroProps, getLogoProps } from "@/lib/cms/site-settings";
+import { resolveOrgFromHost } from "@/lib/org-context";
 
 import { LandingSections } from "./blocks";
 import { MarketingPage } from "./marketing-page";
@@ -34,10 +35,11 @@ export default async function Home({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  // If no x-org-host header, this is the marketing site (playaos.com / www)
+  // Resolve org from hostname — if no org matches, show the marketing site
   const hdrs = await headers();
-  const orgHost = hdrs.get("x-org-host");
-  if (!orgHost) {
+  const host = hdrs.get("x-org-host") ?? hdrs.get("host") ?? "";
+  const org = await resolveOrgFromHost(host);
+  if (!org) {
     return <MarketingPage />;
   }
 
