@@ -39,8 +39,8 @@ export default clerkMiddleware(async (auth, request) => {
   const host = request.headers.get("host") ?? "";
   const hostname = host.split(":")[0];
 
-  // --- Platform console (app.) and local SSL dev (local.) ---
-  if (hostname === `app.${BASE_DOMAIN}` || hostname === `local.${BASE_DOMAIN}`) {
+  // --- Platform console (app.), local dev (localhost), and local SSL dev (local.) ---
+  if (hostname === `app.${BASE_DOMAIN}` || hostname === `local.${BASE_DOMAIN}` || hostname === "localhost") {
     // Portal routes don't belong on the platform domain
     if (isPortalRoute(request)) {
       return NextResponse.redirect(new URL("/dashboard", request.url));
