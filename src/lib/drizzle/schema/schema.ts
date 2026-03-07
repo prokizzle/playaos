@@ -143,6 +143,7 @@ export const organizations = pgTable(
     plan: text().default("free"),
     planExpiresAt: timestamp("plan_expires_at", { withTimezone: true, mode: "string" }),
     ownerClerkUserId: text("owner_clerk_user_id"),
+    onboardingDismissed: boolean("onboarding_dismissed").default(false),
   },
   (table) => [
     uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId),
