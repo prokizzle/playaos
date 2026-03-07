@@ -55,7 +55,7 @@ export function PayDuesClient({
   return (
     <>
       {/* Tier Selector */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">{chooseTierTitle}</h2>
           <RichText html={chooseTierIntroHtml} className="text-base-content/60 text-sm" />
@@ -78,7 +78,7 @@ export function PayDuesClient({
       </div>
 
       {/* Payment Widget — keyed by widgetId so it only remounts when the resolved ID changes */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">{completePaymentTitle}</h2>
           <RichText html={nonprofitNoteHtml} className="mb-4 text-base-content/60 text-sm" />
