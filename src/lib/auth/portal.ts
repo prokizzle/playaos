@@ -31,21 +31,25 @@ export async function requirePortalAuth() {
     where: and(eq(profiles.clerkUserId, userId), eq(profiles.orgId, org.id)),
   });
 
-  // Invite path: no profile by clerkUserId, try email match
+  // Invite path: no profile by clerkUserId, try email match across all Clerk email addresses
   if (!profile) {
     const clerkUser = await currentUser();
-    const email = clerkUser?.emailAddresses?.[0]?.emailAddress;
+    const emails = clerkUser?.emailAddresses?.map((e) => e.emailAddress).filter(Boolean) ?? [];
 
-    if (email) {
-      profile = await db.query.profiles.findFirst({
+    for (const email of emails) {
+      const candidate = await db.query.profiles.findFirst({
         where: and(eq(profiles.email, email), eq(profiles.orgId, org.id)),
       });
-
-      // Backfill clerkUserId on the matched profile
-      if (profile && !profile.clerkUserId) {
-        await db.update(profiles).set({ clerkUserId: userId }).where(eq(profiles.id, profile.id));
-        profile = { ...profile, clerkUserId: userId };
+      if (candidate) {
+        profile = candidate;
+        break;
       }
+    }
+
+    // Backfill clerkUserId on the matched profile
+    if (profile && !profile.clerkUserId) {
+      await db.update(profiles).set({ clerkUserId: userId }).where(eq(profiles.id, profile.id));
+      profile = { ...profile, clerkUserId: userId };
     }
   }
 
