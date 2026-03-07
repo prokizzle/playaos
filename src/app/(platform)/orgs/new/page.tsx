@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { createOrg } from "./actions";
 
-const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.com";
+const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 const PRESETS = [
   {

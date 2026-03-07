@@ -15,26 +15,26 @@ import { db } from "@/lib/drizzle";
 import { extractSubdomain, resolveOrgFromHost } from "./org-context";
 
 describe("extractSubdomain", () => {
-  it("extracts subdomain from playaos.com host", () => {
-    expect(extractSubdomain("waffles.playaos.com")).toBe("waffles");
+  it("extracts subdomain from playaos.app host", () => {
+    expect(extractSubdomain("waffles.playaos.app")).toBe("waffles");
   });
 
   it("returns null for base domain", () => {
-    expect(extractSubdomain("playaos.com")).toBeNull();
+    expect(extractSubdomain("playaos.app")).toBeNull();
   });
 
   it("returns null for www", () => {
-    expect(extractSubdomain("www.playaos.com")).toBeNull();
+    expect(extractSubdomain("www.playaos.app")).toBeNull();
   });
 
   it("returns null for reserved subdomains", () => {
-    expect(extractSubdomain("app.playaos.com")).toBeNull();
-    expect(extractSubdomain("api.playaos.com")).toBeNull();
-    expect(extractSubdomain("www.playaos.com")).toBeNull();
+    expect(extractSubdomain("app.playaos.app")).toBeNull();
+    expect(extractSubdomain("api.playaos.app")).toBeNull();
+    expect(extractSubdomain("www.playaos.app")).toBeNull();
   });
 
   it("strips port from host", () => {
-    expect(extractSubdomain("waffles.playaos.com:3000")).toBe("waffles");
+    expect(extractSubdomain("waffles.playaos.app:3000")).toBe("waffles");
   });
 });
 
@@ -56,7 +56,7 @@ describe("resolveOrgFromHost", () => {
     // biome-ignore lint/suspicious/noExplicitAny: mock partial org shape
     vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce(mockOrg as any);
 
-    const result = await resolveOrgFromHost("waffles.playaos.com");
+    const result = await resolveOrgFromHost("waffles.playaos.app");
     expect(result).toEqual(mockOrg);
   });
 
@@ -78,18 +78,18 @@ describe("resolveOrgFromHost", () => {
   });
 
   it("returns null for app subdomain", async () => {
-    const result = await resolveOrgFromHost("app.playaos.com");
+    const result = await resolveOrgFromHost("app.playaos.app");
     expect(result).toBeNull();
     expect(db.query.organizations.findFirst).not.toHaveBeenCalled();
   });
 
   it("returns null for www", async () => {
-    const result = await resolveOrgFromHost("www.playaos.com");
+    const result = await resolveOrgFromHost("www.playaos.app");
     expect(result).toBeNull();
   });
 
   it("returns null for base domain (no subdomain)", async () => {
-    const result = await resolveOrgFromHost("playaos.com");
+    const result = await resolveOrgFromHost("playaos.app");
     expect(result).toBeNull();
   });
 });
