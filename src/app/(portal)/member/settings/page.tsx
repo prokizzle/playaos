@@ -13,7 +13,7 @@ export default function MemberSettingsPage() {
       <div className="grid gap-6 md:grid-cols-2">
         {/* Profile Settings */}
         <Link href="/member/profile">
-          <div className="card h-full bg-base-100 shadow transition-colors hover:border-primary/50">
+          <div className="card h-full border border-base-300 bg-base-100 shadow-sm transition-colors hover:border-primary/50">
             <div className="card-body">
               <h2 className="card-title flex items-center gap-2">
                 <User className="h-5 w-5" />
@@ -29,7 +29,7 @@ export default function MemberSettingsPage() {
 
         {/* Preferences */}
         <Link href="/member/settings/preferences">
-          <div className="card h-full bg-base-100 shadow transition-colors hover:border-primary/50">
+          <div className="card h-full border border-base-300 bg-base-100 shadow-sm transition-colors hover:border-primary/50">
             <div className="card-body">
               <h2 className="card-title flex items-center gap-2">
                 <Bell className="h-5 w-5" />

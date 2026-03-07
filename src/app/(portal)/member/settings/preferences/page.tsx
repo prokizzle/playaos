@@ -25,7 +25,9 @@ export default async function PreferencesPage() {
 
   return (
     <div className="container max-w-2xl py-8">
-      <h1 className="mb-8 font-bold text-3xl">Preferences</h1>
+      <div className="mb-8">
+        <h1 className="font-bold text-3xl">Preferences</h1>
+      </div>
 
       <div className="space-y-6">
         <CommunicationPreferences
