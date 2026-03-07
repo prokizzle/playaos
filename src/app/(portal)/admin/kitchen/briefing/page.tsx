@@ -2,6 +2,7 @@ import { and, asc, eq, gte } from "drizzle-orm";
 import { ChefHat, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { dailyHeadcount, menuItems } from "@/lib/drizzle/schema/schema";
@@ -93,22 +94,19 @@ export default async function KitchenBriefingPage() {
       </div>
 
       {/* Briefing Generator */}
-      <div className="card bg-base-100 shadow">
-        <div className="card-body">
-          <h2 className="card-title">Generate Briefing</h2>
-          <p className="text-base-content/60 text-sm">Select a date to generate an AI-powered kitchen prep briefing</p>
-          <BriefingGenerator
-            dates={dates}
-            menuByDate={
-              menuByDate as Record<
-                string,
-                { date: string; meal_type: string; name: string; description: string | null }[]
-              >
-            }
-            headcountByDate={headcountByDate}
-          />
-        </div>
-      </div>
+      <SectionCard title="Generate Briefing">
+        <p className="text-base-content/60 text-sm">Select a date to generate an AI-powered kitchen prep briefing</p>
+        <BriefingGenerator
+          dates={dates}
+          menuByDate={
+            menuByDate as Record<
+              string,
+              { date: string; meal_type: string; name: string; description: string | null }[]
+            >
+          }
+          headcountByDate={headcountByDate}
+        />
+      </SectionCard>
     </div>
   );
 }

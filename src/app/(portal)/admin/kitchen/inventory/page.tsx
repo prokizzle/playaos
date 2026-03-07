@@ -3,6 +3,7 @@ import Link from "next/link";
 import { and, asc, eq } from "drizzle-orm";
 import { Package } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { requireUUID } from "@/lib/contracts";
@@ -170,7 +171,7 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
       </div>
 
       {/* Filter & Table */}
-      <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+      <SectionCard noPadding>
         <div className="border-base-300 border-b bg-base-200/50 p-4">
           <form className="flex flex-wrap gap-4">
             <fieldset className="fieldset">
@@ -235,7 +236,7 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
             </tbody>
           </table>
         </div>
-      </div>
+      </SectionCard>
 
       {/* Add Item Form - category locked to kitchen */}
       <InventoryItemForm
