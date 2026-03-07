@@ -9,6 +9,7 @@ import { ShiftGapMembers } from "@/components/admin/shift-gap-members";
 import { UnpaidMembers } from "@/components/admin/unpaid-members";
 import { AdminStats } from "@/components/dashboard/admin-stats";
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
@@ -364,73 +365,65 @@ export default async function AdminDashboardPage() {
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Recent Applications */}
-        <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-          <div className="border-base-300 border-b p-6">
-            <h2 className="font-semibold text-base-content text-lg">Recent Applications</h2>
-          </div>
-          <div className="p-6">
-            {recentApps?.length ? (
-              <div className="space-y-3">
-                {recentApps.map((app) => {
-                  const profile = app.profile as { name: string | null; email: string } | null;
-                  return (
-                    <div key={app.id} className="flex items-center justify-between">
-                      <div>
-                        <Link
-                          href={`/admin/applications/${app.id}`}
-                          className="font-medium text-base-content hover:text-primary hover:underline"
-                        >
-                          {profile?.name}
-                        </Link>
-                        <p className="text-base-content/60 text-sm">{profile?.email}</p>
-                      </div>
-                      <span
-                        className={`badge ${statusBadgeClass[app.status ?? "pending"] || "bg-gray-100 text-gray-800"}`}
+        <SectionCard title="Recent Applications">
+          {recentApps?.length ? (
+            <div className="space-y-3">
+              {recentApps.map((app) => {
+                const profile = app.profile as { name: string | null; email: string } | null;
+                return (
+                  <div key={app.id} className="flex items-center justify-between">
+                    <div>
+                      <Link
+                        href={`/admin/applications/${app.id}`}
+                        className="font-medium text-base-content hover:text-primary hover:underline"
                       >
-                        {app.status}
-                      </span>
+                        {profile?.name}
+                      </Link>
+                      <p className="text-base-content/60 text-sm">{profile?.email}</p>
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-base-content/60">No recent applications.</p>
-            )}
-            <Link href="/admin/applications" className="mt-4 block text-primary text-sm hover:underline">
-              View all applications →
-            </Link>
-          </div>
-        </div>
+                    <span
+                      className={`badge ${statusBadgeClass[app.status ?? "pending"] || "bg-gray-100 text-gray-800"}`}
+                    >
+                      {app.status}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-base-content/60">No recent applications.</p>
+          )}
+          <Link href="/admin/applications" className="mt-4 block text-primary text-sm hover:underline">
+            View all applications →
+          </Link>
+        </SectionCard>
 
         {/* Quick Actions */}
-        <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-          <div className="border-base-300 border-b p-6">
-            <h2 className="font-semibold text-base-content text-lg">Quick Actions</h2>
-          </div>
-          <div className="space-y-2 p-6">
+        <SectionCard title="Quick Actions">
+          <div className="space-y-2">
             <Link
               href="/admin/email"
-              className="block rounded-lg border border-base-300 bg-gray-50 p-3 transition-colors hover:bg-gray-100"
+              className="block rounded-lg border border-base-300 bg-base-200 p-3 transition-colors hover:bg-base-300"
             >
               <p className="font-medium text-base-content">Send Broadcast</p>
               <p className="text-base-content/60 text-sm">Email all members</p>
             </Link>
             <Link
               href="/admin/shifts"
-              className="block rounded-lg border border-base-300 bg-gray-50 p-3 transition-colors hover:bg-gray-100"
+              className="block rounded-lg border border-base-300 bg-base-200 p-3 transition-colors hover:bg-base-300"
             >
               <p className="font-medium text-base-content">Manage Shifts</p>
               <p className="text-base-content/60 text-sm">View and create shifts</p>
             </Link>
             <Link
               href="/admin/payments"
-              className="block rounded-lg border border-base-300 bg-gray-50 p-3 transition-colors hover:bg-gray-100"
+              className="block rounded-lg border border-base-300 bg-base-200 p-3 transition-colors hover:bg-base-300"
             >
               <p className="font-medium text-base-content">Payment Overview</p>
               <p className="text-base-content/60 text-sm">Track collections</p>
             </Link>
           </div>
-        </div>
+        </SectionCard>
       </div>
 
       {/* Push Notification Opt-In */}
