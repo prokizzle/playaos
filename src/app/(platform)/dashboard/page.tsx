@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { auth } from "@clerk/nextjs/server";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { ExternalLink, Plus, Settings } from "lucide-react";
 
 import { db } from "@/lib/drizzle";
@@ -18,12 +18,17 @@ export default async function ConsoleDashboardPage() {
       })
     : [];
 
-  // Get member counts per org
-  const memberCounts = new Map<string, number>();
-  for (const org of orgs) {
-    const [row] = await db.select({ count: sql<number>`count(*)` }).from(profiles).where(eq(profiles.orgId, org.id));
-    memberCounts.set(org.id, Number(row?.count ?? 0));
-  }
+  // Get member counts per org (single query)
+  const orgIds = orgs.map((o) => o.id);
+  const countRows =
+    orgIds.length > 0
+      ? await db
+          .select({ orgId: profiles.orgId, count: sql<number>`count(*)` })
+          .from(profiles)
+          .where(inArray(profiles.orgId, orgIds))
+          .groupBy(profiles.orgId)
+      : [];
+  const memberCounts = new Map(countRows.map((r) => [r.orgId, Number(r.count)]));
 
   if (orgs.length === 0) {
     return (

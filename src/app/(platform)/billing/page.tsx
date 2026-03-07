@@ -1,10 +1,11 @@
 import { auth } from "@clerk/nextjs/server";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { Check, Minus } from "lucide-react";
 
 import { PLANS } from "@/config/plans";
 import { db } from "@/lib/drizzle";
 import { organizations, profiles } from "@/lib/drizzle/schema/schema";
+import { cn } from "@/lib/utils";
 
 export default async function BillingPage() {
   const { userId } = await auth();
@@ -18,12 +19,13 @@ export default async function BillingPage() {
 
   const currentPlan = orgs[0]?.plan ?? "free";
 
-  // Get total member count across all orgs
-  let totalMembers = 0;
-  for (const org of orgs) {
-    const [row] = await db.select({ count: sql<number>`count(*)` }).from(profiles).where(eq(profiles.orgId, org.id));
-    totalMembers += Number(row?.count ?? 0);
-  }
+  // Get total member count across all orgs (single query)
+  const orgIds = orgs.map((o) => o.id);
+  const countRows =
+    orgIds.length > 0
+      ? await db.select({ count: sql<number>`count(*)` }).from(profiles).where(inArray(profiles.orgId, orgIds))
+      : [];
+  const totalMembers = countRows.reduce((sum, r) => sum + Number(r.count), 0);
 
   const plan = PLANS[currentPlan] ?? PLANS.free;
 
@@ -68,9 +70,10 @@ export default async function BillingPage() {
         {Object.values(PLANS).map((p) => (
           <div
             key={p.id}
-            className={`card border bg-base-100 shadow-sm ${
-              p.id === currentPlan ? "border-primary" : "border-base-300"
-            }`}
+            className={cn(
+              "card border bg-base-100 shadow-sm",
+              p.id === currentPlan ? "border-primary" : "border-base-300",
+            )}
           >
             <div className="card-body">
               <h3 className="card-title">{p.name}</h3>

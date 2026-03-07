@@ -113,7 +113,7 @@ export default function NewOrgPage() {
               key={p.id}
               type="button"
               onClick={() => setPreset(p.id)}
-              className={`card border-2 bg-base-100 p-4 text-left shadow transition ${
+              className={`card cursor-pointer border-2 bg-base-100 p-4 text-left shadow transition ${
                 preset === p.id ? "border-primary" : "border-transparent"
               }`}
             >
@@ -129,7 +129,7 @@ export default function NewOrgPage() {
             </button>
           ))}
         </div>
-        <button type="button" className="btn btn-primary" disabled={!preset} onClick={() => setStep(2)}>
+        <button type="button" className="btn btn-primary cursor-pointer" disabled={!preset} onClick={() => setStep(2)}>
           Continue →
         </button>
       </div>
@@ -170,10 +170,15 @@ export default function NewOrgPage() {
           </strong>
         </p>
         <div className="flex gap-2">
-          <button type="button" className="btn btn-ghost" onClick={() => setStep(1)}>
+          <button type="button" className="btn btn-ghost cursor-pointer" onClick={() => setStep(1)}>
             ← Back
           </button>
-          <button type="button" className="btn btn-primary" disabled={!name || !slug} onClick={() => setStep(3)}>
+          <button
+            type="button"
+            className="btn btn-primary cursor-pointer"
+            disabled={!name || !slug}
+            onClick={() => setStep(3)}
+          >
             Continue →
           </button>
         </div>
@@ -197,10 +202,10 @@ export default function NewOrgPage() {
       </div>
       {error && <p className="mb-4 text-error">{error}</p>}
       <div className="flex gap-2">
-        <button type="button" className="btn btn-ghost" onClick={() => setStep(2)}>
+        <button type="button" className="btn btn-ghost cursor-pointer" onClick={() => setStep(2)}>
           ← Back
         </button>
-        <button type="button" className="btn btn-primary" disabled={loading} onClick={handleSubmit}>
+        <button type="button" className="btn btn-primary cursor-pointer" disabled={loading} onClick={handleSubmit}>
           {loading ? <span className="loading loading-spinner" /> : "Create my camp →"}
         </button>
       </div>
