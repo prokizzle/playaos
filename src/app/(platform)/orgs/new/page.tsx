@@ -34,6 +34,30 @@ const PRESETS = [
     features: ["Applications", "Shelters", "Shifts", "Payments", "Documents"],
   },
   {
+    id: "regional_camp",
+    label: "Regional Burn Camp",
+    description: "Like a BM camp without SAP and caravans",
+    features: ["Applications", "Shelters", "Shifts", "Kitchen", "Payments", "Documents"],
+  },
+  {
+    id: "membership",
+    label: "Membership Only",
+    description: "Just member management and dues",
+    features: ["Members", "Payments", "Communication"],
+  },
+  {
+    id: "operations",
+    label: "Operations",
+    description: "Shifts, tasks, inventory, and budget",
+    features: ["Shifts", "Tasks", "Inventory", "Budget"],
+  },
+  {
+    id: "lite",
+    label: "Lite",
+    description: "Membership, dues, and basic communication",
+    features: ["Members", "Payments", "Communication"],
+  },
+  {
     id: "other",
     label: "Other",
     description: "Customize your feature set",
