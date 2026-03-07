@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 
 import { and, eq } from "drizzle-orm";
 
@@ -19,7 +20,13 @@ export default async function PortalLayout({ children }: { children: React.React
   }
 
   // Resolve org + build ability
-  const { profileId, orgId, ability } = await requireOrgContext();
+  let authContext: Awaited<ReturnType<typeof requireOrgContext>>;
+  try {
+    authContext = await requireOrgContext();
+  } catch {
+    redirect("/login");
+  }
+  const { profileId, orgId, ability } = authContext;
 
   // Serialize rules for client (CASL ability instances aren't serializable)
   const abilityRules = ability.rules.map((r) => ({
