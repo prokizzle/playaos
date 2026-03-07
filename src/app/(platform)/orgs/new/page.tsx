@@ -76,6 +76,9 @@ export default function NewOrgPage() {
   const [slug, setSlug] = useState("");
   const [error, setError] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const [invites, setInvites] = useState<{ email: string; role: "admin" | "super_admin" }[]>([]);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"admin" | "super_admin">("admin");
 
   // Auto-generate slug from name
   const handleNameChange = (v: string) => {
@@ -88,6 +91,16 @@ export default function NewOrgPage() {
     );
   };
 
+  const addInvite = () => {
+    if (!inviteEmail || invites.some((i) => i.email === inviteEmail)) return;
+    setInvites([...invites, { email: inviteEmail, role: inviteRole }]);
+    setInviteEmail("");
+  };
+
+  const removeInvite = (email: string) => {
+    setInvites(invites.filter((i) => i.email !== email));
+  };
+
   const handleSubmit = async () => {
     setLoading(true);
     setError("");
@@ -95,6 +108,9 @@ export default function NewOrgPage() {
     fd.set("name", name);
     fd.set("slug", slug);
     fd.set("preset", preset);
+    if (invites.length > 0) {
+      fd.set("invites", JSON.stringify(invites));
+    }
     const result = await createOrg(fd);
     setLoading(false);
     if (!result.success) {
@@ -190,22 +206,85 @@ export default function NewOrgPage() {
       </div>
     );
 
-  // Step 3: Confirm + submit
+  // Step 3: Invite leadership
   return (
     <div className="mx-auto max-w-lg">
-      <StepIndicator steps={STEP_LABELS} currentStep={step} />
-      <h1 className="mb-4 font-bold text-3xl">Looks good!</h1>
-      <div className="card mb-8 bg-base-100 p-6 shadow">
-        <p>
-          <strong>Name:</strong> {name}
+      <StepIndicator steps={STEP_LABELS} currentStep={3} />
+      <h1 className="mb-2 font-bold text-3xl">Invite your leadership team</h1>
+      <p className="mb-6 text-base-content/60">
+        Add co-leads and admins. They'll receive an email invitation to join <strong>{name}</strong>. You can always add
+        more later.
+      </p>
+
+      {/* Add invite form */}
+      <div className="mb-4 flex gap-2">
+        <input
+          type="email"
+          className="input input-bordered flex-1"
+          placeholder="lead@example.com"
+          value={inviteEmail}
+          onChange={(e) => setInviteEmail(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              addInvite();
+            }
+          }}
+        />
+        <select
+          className="select select-bordered"
+          value={inviteRole}
+          onChange={(e) => setInviteRole(e.target.value as "admin" | "super_admin")}
+        >
+          <option value="admin">Admin</option>
+          <option value="super_admin">Super Admin</option>
+        </select>
+        <button type="button" className="btn btn-outline cursor-pointer" onClick={addInvite} disabled={!inviteEmail}>
+          Add
+        </button>
+      </div>
+
+      {/* Invite list */}
+      {invites.length > 0 && (
+        <div className="mb-6 space-y-2">
+          {invites.map((invite) => (
+            <div key={invite.email} className="flex items-center justify-between rounded-lg bg-base-200 px-3 py-2">
+              <div>
+                <span className="text-sm">{invite.email}</span>
+                <span className="badge badge-ghost badge-sm ml-2">
+                  {invite.role === "super_admin" ? "Super Admin" : "Admin"}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs cursor-pointer"
+                onClick={() => removeInvite(invite.email)}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Summary */}
+      <div className="card mb-6 bg-base-200 p-4">
+        <p className="text-sm">
+          <strong>Camp:</strong> {name}
         </p>
-        <p>
+        <p className="text-sm">
           <strong>Portal:</strong> {slug}.{BASE_DOMAIN}
         </p>
-        <p>
+        <p className="text-sm">
           <strong>Type:</strong> {PRESETS.find((p) => p.id === preset)?.label}
         </p>
+        {invites.length > 0 && (
+          <p className="text-sm">
+            <strong>Invites:</strong> {invites.length} people
+          </p>
+        )}
       </div>
+
       {error && <p className="mb-4 text-error">{error}</p>}
       <div className="flex gap-2">
         <button type="button" className="btn btn-ghost cursor-pointer" onClick={() => setStep(2)}>
@@ -214,6 +293,16 @@ export default function NewOrgPage() {
         <button type="button" className="btn btn-primary cursor-pointer" disabled={loading} onClick={handleSubmit}>
           {loading ? <span className="loading loading-spinner" /> : "Create my camp →"}
         </button>
+        {invites.length === 0 && (
+          <button
+            type="button"
+            className="btn btn-ghost cursor-pointer text-base-content/60"
+            disabled={loading}
+            onClick={handleSubmit}
+          >
+            Skip for now
+          </button>
+        )}
       </div>
     </div>
   );

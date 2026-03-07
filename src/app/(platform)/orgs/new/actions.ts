@@ -30,6 +30,11 @@ const schema = z.object({
   ]),
 });
 
+const inviteSchema = z.object({
+  email: z.string().email(),
+  role: z.enum(["admin", "super_admin"]),
+});
+
 const RESERVED = new Set(["app", "www", "api", "studio", "status", "docs", "help", "admin"]);
 
 export async function createOrg(
@@ -42,6 +47,22 @@ export async function createOrg(
   if (!parsed.success) return { success: false, error: parsed.error.flatten() };
 
   const { name, slug, preset } = parsed.data;
+
+  const invitesRaw = formData.get("invites");
+  const invites: { email: string; role: string }[] = [];
+  if (invitesRaw && typeof invitesRaw === "string") {
+    try {
+      const parsed_invites = JSON.parse(invitesRaw);
+      if (Array.isArray(parsed_invites)) {
+        for (const invite of parsed_invites) {
+          const result = inviteSchema.safeParse(invite);
+          if (result.success) invites.push(result.data);
+        }
+      }
+    } catch {
+      // Ignore malformed invites
+    }
+  }
 
   if (RESERVED.has(slug)) return { success: false, error: { slug: "This slug is reserved" } };
 
@@ -82,6 +103,19 @@ export async function createOrg(
 
   // Seed default CASL role abilities
   await seedOrgAbilities(org.id);
+
+  // Send org invitations (best-effort)
+  for (const invite of invites) {
+    try {
+      await clerk.organizations.createOrganizationInvitation({
+        organizationId: clerkOrg.id,
+        emailAddress: invite.email,
+        role: invite.role === "super_admin" ? "org:admin" : "org:member",
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
 
   return { success: true, slug };
 }
