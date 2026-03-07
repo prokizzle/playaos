@@ -24,6 +24,11 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 - **Naming:** PascalCase components, camelCase functions/vars, UPPER_SNAKE for real constants, kebab-case for util files.
 - **React:** Default to Server Components; `"use client"` only when needed. Use `className`, not inline styles. Zustand / React Query / React Form as in CLAUDE.
 
+## Middleware
+
+- **`proxy.ts`** (project root) is the Next.js middleware file — the project uses a custom filename instead of the default `middleware.ts`. This is where Clerk auth, subdomain routing, and `x-org-host` header forwarding live.
+- To forward headers to server components, use `NextResponse.next({ request: { headers: requestHeaders } })` — setting headers on the response only sends them to the browser, not to server components.
+
 ## Auth
 
 - **Clerk** handles all authentication. Use `requireOrgContext()` from `@/lib/auth/clerk` in server actions and pages — returns `{ orgId, profileId, userId, clerkUserId, clerkOrgId, role, email }`.
