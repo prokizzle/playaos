@@ -88,3 +88,32 @@ WaffleCamp_-_CLI_Quickstart-oauth-credentials.txt
 
 #Ignore vscode AI rules
 .github/instructions/codacy.instructions.md
+
+# AI coding assistant tool configs
+.adal/
+.codebuddy/
+.commandcode/
+.continue/
+.cortex/
+.crush/
+.factory/
+.goose/
+.iflow/
+.junie/
+.kilocode/
+.kiro/
+.kode/
+.mcpjam/
+.mux/
+.neovate/
+.openhands/
+.pi/
+.pochi/
+.qoder/
+.qwen/
+.roo/
+.trae/
+.vibe/
+.windsurf/
+.zencoder/
+skills/
