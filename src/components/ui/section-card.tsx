@@ -13,7 +13,7 @@ interface SectionCardProps {
 
 export function SectionCard({ title, actions, children, className, noPadding }: SectionCardProps) {
   return (
-    <div className={cn("card bg-base-100 shadow-sm", className)}>
+    <div className={cn("card border border-base-300 bg-base-100 shadow-sm", className)}>
       {(title || actions) && (
         <div className="flex items-center justify-between border-base-300 border-b px-6 py-4">
           {title && <h2 className="font-semibold text-lg">{title}</h2>}
