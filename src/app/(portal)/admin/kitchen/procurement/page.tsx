@@ -1,5 +1,7 @@
 import { Building2 } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
+
 export default function KitchenProcurementPage() {
   return (
     <div className="space-y-6">
@@ -8,7 +10,7 @@ export default function KitchenProcurementPage() {
         <p className="text-base-content/60">Track food purchases and vendor orders</p>
       </div>
 
-      <div className="card bg-base-200">
+      <SectionCard>
         <div className="card-body text-center">
           <Building2 className="mx-auto h-12 w-12 text-base-content/40" />
           <h2 className="card-title justify-center">Coming Soon</h2>
@@ -16,7 +18,7 @@ export default function KitchenProcurementPage() {
             This section will include food vendor management, purchase orders, and delivery scheduling.
           </p>
         </div>
-      </div>
+      </SectionCard>
     </div>
   );
 }

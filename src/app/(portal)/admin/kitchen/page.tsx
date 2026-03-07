@@ -4,6 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { AlertTriangle, Calendar, ChefHat, Sparkles, Utensils } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
@@ -135,11 +136,7 @@ export default async function KitchenPage() {
       </div>
 
       {/* Allergy Alerts Section */}
-      <section>
-        <h2 className="mb-4 flex items-center gap-2 font-semibold text-lg">
-          <AlertTriangle className="h-5 w-5 text-warning" />
-          Daily Dietary Alerts
-        </h2>
+      <SectionCard title="Daily Dietary Alerts">
         <DailyAlerts
           alerts={allergyAlertRows.map((a) => ({
             date: a.date,
@@ -158,23 +155,15 @@ export default async function KitchenPage() {
             nut_allergies: h.nutAllergies,
           }))}
         />
-      </section>
+      </SectionCard>
 
       {/* Menu Builder Section */}
-      <section>
-        <h2 className="mb-4 flex items-center gap-2 font-semibold text-lg">
-          <ChefHat className="h-5 w-5 text-primary" />
-          Menu Builder
-        </h2>
+      <SectionCard title="Menu Builder" noPadding>
         <MenuBuilder menuItems={menuItemsWithIngredients} />
-      </section>
+      </SectionCard>
 
       {/* Ingredient Summary Section */}
-      <section>
-        <h2 className="mb-4 flex items-center gap-2 font-semibold text-lg">
-          <Utensils className="h-5 w-5 text-secondary" />
-          Ingredient Summary
-        </h2>
+      <SectionCard title="Ingredient Summary">
         <IngredientSummary
           menuItems={menuItemsWithIngredients}
           headcounts={headcountRows.map((h) => ({
@@ -182,7 +171,7 @@ export default async function KitchenPage() {
             total_present: h.totalPresent,
           }))}
         />
-      </section>
+      </SectionCard>
     </div>
   );
 }
