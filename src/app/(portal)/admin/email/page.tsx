@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { SectionCard } from "@/components/ui/section-card";
+
 export default function AdminEmailPage() {
   return (
     <div className="container space-y-6 py-6">
@@ -15,7 +17,7 @@ export default function AdminEmailPage() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-base-200 bg-base-100 p-6">
+      <SectionCard>
         <p className="text-base-content/80">
           Broadcasts, reminders, and bulk email are handled by a third-party service. This app sends only required
           transactional emails (e.g. application received, status updates, payment confirmations, booking confirmations)
@@ -24,7 +26,7 @@ export default function AdminEmailPage() {
         <p className="mt-2 text-base-content/60 text-sm">
           Use the links above to preview template content and view sent email history.
         </p>
-      </div>
+      </SectionCard>
     </div>
   );
 }

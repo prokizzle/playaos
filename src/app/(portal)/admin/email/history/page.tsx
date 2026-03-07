@@ -3,6 +3,7 @@ import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { ArrowLeft, BarChart3, Eye, MousePointer, Send } from "lucide-react";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { db } from "@/lib/drizzle";
 import { emailBroadcastStats, emailBroadcasts, profiles } from "@/lib/drizzle/schema/schema";
 
@@ -32,25 +33,25 @@ export default async function EmailHistoryPage() {
 
       {/* Stats Summary */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{broadcasts.length}</div>
             <div className="text-base-content/60 text-sm">Total Campaigns</div>
           </div>
         </div>
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.recipientCount || 0), 0)}</div>
             <div className="text-base-content/60 text-sm">Total Sent</div>
           </div>
         </div>
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.opened || 0), 0)}</div>
             <div className="text-base-content/60 text-sm">Total Opens</div>
           </div>
         </div>
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.clicked || 0), 0)}</div>
             <div className="text-base-content/60 text-sm">Total Clicks</div>
@@ -59,7 +60,7 @@ export default async function EmailHistoryPage() {
       </div>
 
       {/* Broadcasts Table */}
-      <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+      <SectionCard noPadding>
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -124,7 +125,7 @@ export default async function EmailHistoryPage() {
             </tbody>
           </table>
         </div>
-      </div>
+      </SectionCard>
     </div>
   );
 }
