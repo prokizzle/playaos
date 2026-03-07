@@ -4,6 +4,7 @@ import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 
 import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { db } from "@/lib/drizzle";
@@ -12,6 +13,7 @@ import { getLandingDefaults, getLandingStory } from "@/lib/cms/landing";
 import { getHeroProps, getLogoProps } from "@/lib/cms/site-settings";
 
 import { LandingSections } from "./blocks";
+import { MarketingPage } from "./marketing-page";
 
 function getLandingDescription(): string {
   return getCampFeatures().offersMeals
@@ -32,6 +34,13 @@ export default async function Home({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  // If no x-org-host header, this is the marketing site (playaos.com / www)
+  const hdrs = await headers();
+  const orgHost = hdrs.get("x-org-host");
+  if (!orgHost) {
+    return <MarketingPage />;
+  }
+
   const params = await searchParams;
   const isDraft = params.draft === "true";
   const version = isDraft ? ("draft" as const) : ("published" as const);
