@@ -1,3 +1,5 @@
+import { SectionCard } from "@/components/ui/section-card";
+
 import { checkCapacity, getApplications } from "./actions";
 import { ApplicationFilters } from "./application-filters";
 import { ApplicationTable } from "./application-table";
@@ -64,24 +66,26 @@ export default async function ApplicationsPage(props: { searchParams: Promise<Se
         )}
       </div>
 
-      <div className="flex items-center justify-between">
-        <div className="flex flex-wrap gap-2">
-          {STATUS_CONFIG.map((s) => {
-            const count = groupedApplications.find((g) => g.value === s.value)?.applications.length ?? 0;
-            return (
-              <a key={s.value} href={`#${s.value}`} className={`badge badge-${s.color} badge-outline gap-1`}>
-                {s.label}: {count}
-              </a>
-            );
-          })}
+      <SectionCard>
+        <div className="flex items-center justify-between">
+          <div className="flex flex-wrap gap-2">
+            {STATUS_CONFIG.map((s) => {
+              const count = groupedApplications.find((g) => g.value === s.value)?.applications.length ?? 0;
+              return (
+                <a key={s.value} href={`#${s.value}`} className={`badge badge-${s.color} badge-outline gap-1`}>
+                  {s.label}: {count}
+                </a>
+              );
+            })}
+          </div>
+          <ApplicationFilters
+            initialSearch={search}
+            initialVirginBurner={virginBurner}
+            initialHasReferral={hasReferral}
+            currentStatus="all"
+          />
         </div>
-        <ApplicationFilters
-          initialSearch={search}
-          initialVirginBurner={virginBurner}
-          initialHasReferral={hasReferral}
-          currentStatus="all"
-        />
-      </div>
+      </SectionCard>
 
       <div className="space-y-8">
         {groupedApplications.map((group) => (
@@ -98,11 +102,11 @@ export default async function ApplicationsPage(props: { searchParams: Promise<Se
             </div>
 
             {group.applications.length > 0 ? (
-              <div className="overflow-hidden rounded-lg border border-base-300 bg-base-100 shadow-sm">
+              <SectionCard noPadding>
                 <ApplicationTable
                   applications={group.applications as Parameters<typeof ApplicationTable>[0]["applications"]}
                 />
-              </div>
+              </SectionCard>
             ) : (
               <div className="rounded-lg border border-base-300 bg-base-200/50 py-8 text-center text-base-content/60">
                 No {group.label.toLowerCase()} applications

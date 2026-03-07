@@ -7,6 +7,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { ArrowLeft, Mail, Phone, User, UserCheck } from "lucide-react";
 
 import { InterviewInstructionsPanel } from "@/components/admin/interview-instructions-panel";
+import { SectionCard } from "@/components/ui/section-card";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
 
@@ -73,6 +74,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   }
 
   // notFound() throws so row is defined beyond this point
+  // biome-ignore lint/style/noNonNullAssertion: notFound() above guarantees row is defined
   const { application, profile: profileRow, referredBy: referredByRow } = row!;
   const profile = profileRow?.id
     ? (profileRow as { id: string; name: string | null; email: string; phone: string | null })
@@ -121,11 +123,8 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         {/* Main content - 2 columns */}
         <div className="space-y-6 lg:col-span-2">
           {/* Application Answers */}
-          <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-            <div className="border-base-300 border-b p-6">
-              <h2 className="font-semibold text-base-content text-lg">Application Answers</h2>
-            </div>
-            <div className="space-y-6 p-6">
+          <SectionCard title="Application Answers">
+            <div className="space-y-6">
               {/* How they heard about us */}
               <div>
                 <h3 className="mb-2 font-medium text-base-content">How did you hear about us?</h3>
@@ -205,30 +204,25 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                 )}
               </div>
             </div>
-          </div>
+          </SectionCard>
 
           {/* Interviewer Notes */}
-          <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-            <div className="border-base-300 border-b p-6">
-              <h2 className="font-semibold text-base-content text-lg">Interviewer Notes</h2>
-            </div>
-            <div className="p-6">
-              {notes.length > 0 ? (
-                <div className="space-y-4">
-                  {notes.map((note) => (
-                    <div key={`${note.interviewer}-${note.date}`} className="border-primary/30 border-l-2 pl-4">
-                      <p className="whitespace-pre-wrap text-base-content">{note.note}</p>
-                      <p className="mt-1 text-base-content/60 text-sm">
-                        — {note.interviewer}, {formatDistanceToNow(new Date(note.date), { addSuffix: true })}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-base-content/60">No notes yet.</p>
-              )}
-            </div>
-          </div>
+          <SectionCard title="Interviewer Notes">
+            {notes.length > 0 ? (
+              <div className="space-y-4">
+                {notes.map((note) => (
+                  <div key={`${note.interviewer}-${note.date}`} className="border-primary/30 border-l-2 pl-4">
+                    <p className="whitespace-pre-wrap text-base-content">{note.note}</p>
+                    <p className="mt-1 text-base-content/60 text-sm">
+                      — {note.interviewer}, {formatDistanceToNow(new Date(note.date), { addSuffix: true })}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-base-content/60">No notes yet.</p>
+            )}
+          </SectionCard>
 
           {/* Activity Feed */}
           <ActivityFeedWrapper initialActivity={activity} applicationId={id} />
@@ -240,11 +234,8 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           <InterviewInstructionsPanel />
 
           {/* Contact Info */}
-          <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-            <div className="border-base-300 border-b p-6">
-              <h2 className="font-semibold text-base-content text-lg">Contact Info</h2>
-            </div>
-            <div className="space-y-4 p-6">
+          <SectionCard title="Contact Info">
+            <div className="space-y-4">
               <div className="flex items-center gap-3">
                 <User className="h-4 w-4 text-base-content/60" />
                 <span className="text-base-content">{profile?.name || "Unknown"}</span>
@@ -270,7 +261,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                 </div>
               )}
             </div>
-          </div>
+          </SectionCard>
 
           {/* Actions */}
           <ApplicationActions
