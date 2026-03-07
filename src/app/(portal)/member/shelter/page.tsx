@@ -8,6 +8,7 @@ import { searchMembers } from "@/app/(portal)/member/profile/actions";
 import { CreateShelterForm, type CreateShelterFormActions } from "@/components/shelters/create-shelter-form";
 import { PendingInviteCard } from "@/components/shelters/pending-invite-card";
 import { ShelterCard, type ShelterCardActions } from "@/components/shelters/shelter-card";
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
@@ -90,7 +91,7 @@ export default async function MemberShelterPage() {
   const assignmentsByShelter = new Map<string, typeof allAssignmentsData>();
   for (const a of allAssignmentsData) {
     if (!assignmentsByShelter.has(a.shelterId)) assignmentsByShelter.set(a.shelterId, []);
-    assignmentsByShelter.get(a.shelterId)!.push(a);
+    assignmentsByShelter.get(a.shelterId)?.push(a);
   }
 
   const availableSheltersRaw = sheltersData.map((s) => ({
@@ -209,42 +210,37 @@ export default async function MemberShelterPage() {
 
       {/* Pending Invitations */}
       {pendingInvitesRaw.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="flex items-center gap-2 font-semibold text-lg">
-            <Mail className="h-5 w-5" />
-            Shelter Invitations
-          </h2>
-          {pendingInvitesRaw.map((invite) => (
-            <PendingInviteCard
-              key={invite.id}
-              assignmentId={invite.id}
-              shelterName={invite.shelterName || `${invite.ownerProfileName}'s Shelter`}
-              shelterType={invite.shelterType ?? "tent"}
-              ownerName={invite.ownerProfileName || "Unknown"}
-              respond={respondToInvite}
-            />
-          ))}
-        </div>
+        <SectionCard title="Shelter Invitations" actions={<Mail className="h-5 w-5" />}>
+          <div className="space-y-3">
+            {pendingInvitesRaw.map((invite) => (
+              <PendingInviteCard
+                key={invite.id}
+                assignmentId={invite.id}
+                shelterName={invite.shelterName || `${invite.ownerProfileName}'s Shelter`}
+                shelterType={invite.shelterType ?? "tent"}
+                ownerName={invite.ownerProfileName || "Unknown"}
+                respond={respondToInvite}
+              />
+            ))}
+          </div>
+        </SectionCard>
       )}
 
       {myAssignmentShelterTransformed ? (
-        <div className="space-y-4">
-          <h2 className="font-semibold text-lg">Your Shelter</h2>
+        <SectionCard title="Your Shelter">
           <ShelterCard
             shelter={myAssignmentShelterTransformed}
             currentMemberId={profileId}
             mode="view"
             actions={shelterActions}
           />
-        </div>
+        </SectionCard>
       ) : (
         <div className="grid gap-6 md:grid-cols-2">
-          <div>
-            <h2 className="mb-4 font-semibold text-lg">Create Your Own Shelter</h2>
+          <SectionCard title="Create Your Own Shelter">
             <CreateShelterForm actions={createShelterActions} />
-          </div>
-          <div>
-            <h2 className="mb-4 font-semibold text-lg">Or Join an Existing Shelter</h2>
+          </SectionCard>
+          <SectionCard title="Or Join an Existing Shelter">
             <div className="space-y-4">
               {availableSheltersRaw.map((s) => (
                 <ShelterCard
@@ -257,7 +253,7 @@ export default async function MemberShelterPage() {
               ))}
               {!availableSheltersRaw.length && <p className="text-base-content/60">No shelters available yet.</p>}
             </div>
-          </div>
+          </SectionCard>
         </div>
       )}
     </div>

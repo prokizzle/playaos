@@ -1,5 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
@@ -137,7 +138,9 @@ export default async function MemberPackingPage() {
         <p className="text-base-content/60">Track your Burning Man packing progress</p>
       </div>
 
-      <PackingList categories={categories} items={allItems} />
+      <SectionCard>
+        <PackingList categories={categories} items={allItems} />
+      </SectionCard>
     </div>
   );
 }
