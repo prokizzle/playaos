@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { and, eq } from "drizzle-orm";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { invalidate } from "@/lib/cache";
@@ -164,7 +165,7 @@ export default async function AdminBudgetPage() {
 
       {/* Budget Overview */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <div className="card col-span-1 border bg-base-100 md:col-span-2">
+        <div className="card col-span-1 border border-base-300 bg-base-100 shadow-sm md:col-span-2">
           <div className="card-body p-4">
             <div className="flex items-center justify-between">
               <div>
@@ -199,10 +200,7 @@ export default async function AdminBudgetPage() {
       </div>
 
       {/* Budget by Category */}
-      <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-        <div className="border-base-300 border-b p-6">
-          <h2 className="font-semibold text-lg">Budget by Category</h2>
-        </div>
+      <SectionCard title="Budget by Category" noPadding>
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -238,7 +236,7 @@ export default async function AdminBudgetPage() {
             </tbody>
           </table>
         </div>
-      </div>
+      </SectionCard>
 
       {/* Add Budget Item */}
       <BudgetItemForm
@@ -249,10 +247,7 @@ export default async function AdminBudgetPage() {
       />
 
       {/* Budget Line Items */}
-      <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-        <div className="border-base-300 border-b p-6">
-          <h2 className="font-semibold text-lg">Line Items</h2>
-        </div>
+      <SectionCard title="Line Items" noPadding>
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -311,7 +306,7 @@ export default async function AdminBudgetPage() {
             </tbody>
           </table>
         </div>
-      </div>
+      </SectionCard>
     </div>
   );
 }
