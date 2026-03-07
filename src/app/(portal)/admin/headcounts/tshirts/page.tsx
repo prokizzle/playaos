@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, Shirt } from "lucide-react";
 import type { Metadata } from "next";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { db } from "@/lib/drizzle";
 import { tshirtSizeTotals } from "@/lib/drizzle/schema/schema";
 
@@ -35,68 +36,66 @@ export default async function TshirtHeadcountPage() {
       </div>
 
       {/* Summary stat */}
-      <div className="card border bg-base-100">
-        <div className="card-body p-4">
+      <SectionCard title="Summary">
+        <div className="rounded-lg border border-base-300 p-4 inline-block">
           <div className="font-bold text-2xl">{total}</div>
           <div className="text-base-content/60 text-sm">Total shirts needed</div>
         </div>
-      </div>
+      </SectionCard>
 
       {/* Size table */}
-      <div className="card border bg-base-100">
-        <div className="card-body">
-          {rows.length === 0 ? (
-            <p className="py-8 text-center text-base-content/60">
-              No t-shirt size data available. Members may not have selected sizes yet.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Size</th>
-                    <th className="text-right">Count</th>
-                    <th className="text-right">%</th>
-                    <th>Distribution</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => {
-                    const count = row.count ?? 0;
-                    const pct = total > 0 ? (count / total) * 100 : 0;
-                    const isUnknown = row.size === "Not specified";
-                    return (
-                      <tr key={row.size} className={isUnknown ? "text-base-content/50" : ""}>
-                        <td className="font-medium">
-                          {isUnknown ? <span className="italic">{row.size}</span> : row.size}
-                        </td>
-                        <td className="text-right font-mono">{count}</td>
-                        <td className="text-right font-mono text-sm">{pct.toFixed(0)}%</td>
-                        <td>
-                          <div className="h-4 w-full max-w-xs rounded-full bg-base-200">
-                            <div
-                              className={`h-4 rounded-full ${isUnknown ? "bg-base-content/20" : "bg-primary"}`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="border-base-300 border-t-2 font-semibold">
-                    <td>Total</td>
-                    <td className="text-right font-mono">{total}</td>
-                    <td className="text-right font-mono text-sm">100%</td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
+      <SectionCard title="Size Breakdown" noPadding>
+        {rows.length === 0 ? (
+          <p className="py-8 text-center text-base-content/60 px-6">
+            No t-shirt size data available. Members may not have selected sizes yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Size</th>
+                  <th className="text-right">Count</th>
+                  <th className="text-right">%</th>
+                  <th>Distribution</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => {
+                  const count = row.count ?? 0;
+                  const pct = total > 0 ? (count / total) * 100 : 0;
+                  const isUnknown = row.size === "Not specified";
+                  return (
+                    <tr key={row.size} className={isUnknown ? "text-base-content/50" : ""}>
+                      <td className="font-medium">
+                        {isUnknown ? <span className="italic">{row.size}</span> : row.size}
+                      </td>
+                      <td className="text-right font-mono">{count}</td>
+                      <td className="text-right font-mono text-sm">{pct.toFixed(0)}%</td>
+                      <td>
+                        <div className="h-4 w-full max-w-xs rounded-full bg-base-200">
+                          <div
+                            className={`h-4 rounded-full ${isUnknown ? "bg-base-content/20" : "bg-primary"}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="border-base-300 border-t-2 font-semibold">
+                  <td>Total</td>
+                  <td className="text-right font-mono">{total}</td>
+                  <td className="text-right font-mono text-sm">100%</td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </SectionCard>
     </div>
   );
 }

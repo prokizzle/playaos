@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
@@ -413,7 +414,7 @@ export default async function AdminSapPage() {
 
       {/* Allocation Stats */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="card border bg-base-100">
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{totalAllocated}</div>
             <div className="text-base-content/60 text-sm">Total Allocated</div>
@@ -446,63 +447,51 @@ export default async function AdminSapPage() {
 
       {/* Overall Allocation Fallback (shown when no day allocations exist) */}
       {!hasDayAllocations && (
-        <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-          <div className="border-base-300 border-b p-6">
-            <h2 className="font-semibold text-lg">Overall Allocation</h2>
-            <p className="mt-1 text-base-content/60 text-sm">
-              Set a total SAP count, or use the day-level distribution above for per-day control.
-            </p>
-          </div>
-          <div className="p-6">
-            <form action={updateAllocation} className="flex flex-wrap items-end gap-4">
-              <input type="hidden" name="year" value={currentYear} />
-              <fieldset className="fieldset">
-                <label className="fieldset-legend" htmlFor="sap-total-allocated">
-                  Total SAPs Allocated
-                </label>
-                <input
-                  id="sap-total-allocated"
-                  type="number"
-                  name="totalAllocated"
-                  defaultValue={allocation?.totalAllocated ?? 0}
-                  min="0"
-                  className="input input-bordered w-24"
-                />
-              </fieldset>
-              <fieldset className="fieldset flex-1">
-                <label className="fieldset-legend" htmlFor="sap-notes">
-                  Notes
-                </label>
-                <input
-                  id="sap-notes"
-                  type="text"
-                  name="notes"
-                  defaultValue={allocation?.notes ?? ""}
-                  placeholder="e.g., Per placement confirmation email"
-                  className="input input-bordered w-full"
-                />
-              </fieldset>
-              <button type="submit" className="btn btn-primary">
-                Update Allocation
-              </button>
-            </form>
-          </div>
-        </div>
+        <SectionCard title="Overall Allocation">
+          <p className="text-base-content/60 text-sm mb-4">
+            Set a total SAP count, or use the day-level distribution above for per-day control.
+          </p>
+          <form action={updateAllocation} className="flex flex-wrap items-end gap-4">
+            <input type="hidden" name="year" value={currentYear} />
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="sap-total-allocated">
+                Total SAPs Allocated
+              </label>
+              <input
+                id="sap-total-allocated"
+                type="number"
+                name="totalAllocated"
+                defaultValue={allocation?.totalAllocated ?? 0}
+                min="0"
+                className="input input-bordered w-24"
+              />
+            </fieldset>
+            <fieldset className="fieldset flex-1">
+              <label className="fieldset-legend" htmlFor="sap-notes">
+                Notes
+              </label>
+              <input
+                id="sap-notes"
+                type="text"
+                name="notes"
+                defaultValue={allocation?.notes ?? ""}
+                placeholder="e.g., Per placement confirmation email"
+                className="input input-bordered w-full"
+              />
+            </fieldset>
+            <button type="submit" className="btn btn-primary">
+              Update Allocation
+            </button>
+          </form>
+        </SectionCard>
       )}
 
       {/* Arrival Grid */}
       {gridMembers.length > 0 && (
-        <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-          <div className="border-base-300 border-b p-6">
-            <h2 className="font-semibold text-lg">Build Week Arrival Grid</h2>
-            <p className="mt-1 text-base-content/60 text-sm">
-              Who arrives when during build week, and their SAP status
-            </p>
-          </div>
-          <div className="p-6">
-            <SapArrivalGrid members={gridMembers} dates={gridDates} />
-          </div>
-        </div>
+        <SectionCard title="Build Week Arrival Grid">
+          <p className="text-base-content/60 text-sm mb-4">Who arrives when during build week, and their SAP status</p>
+          <SapArrivalGrid members={gridMembers} dates={gridDates} />
+        </SectionCard>
       )}
 
       {/* New Assignment Form */}
