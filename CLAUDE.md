@@ -26,7 +26,7 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 
 ## Middleware
 
-- **`proxy.ts`** (project root) is the Next.js middleware file — the project uses a custom filename instead of the default `middleware.ts`. This is where Clerk auth, subdomain routing, and `x-org-host` header forwarding live.
+- **`src/proxy.ts`** is the Next.js middleware file — the project uses a custom filename instead of the default `middleware.ts`. Clerk 7 requires the middleware to be inside `src/` when a `src/` directory exists. This is where Clerk auth, subdomain routing, and `x-org-host` header forwarding live.
 - To forward headers to server components, use `NextResponse.next({ request: { headers: requestHeaders } })` — setting headers on the response only sends them to the browser, not to server components.
 
 ## Auth
