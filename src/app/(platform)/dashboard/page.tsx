@@ -1,0 +1,95 @@
+import Link from "next/link";
+
+import { auth } from "@clerk/nextjs/server";
+import { eq, sql } from "drizzle-orm";
+import { ExternalLink, Plus, Settings } from "lucide-react";
+
+import { db } from "@/lib/drizzle";
+import { organizations, profiles } from "@/lib/drizzle/schema/schema";
+
+const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
+
+export default async function ConsoleDashboardPage() {
+  const { userId } = await auth();
+
+  const orgs = userId
+    ? await db.query.organizations.findMany({
+        where: eq(organizations.ownerClerkUserId, userId),
+      })
+    : [];
+
+  // Get member counts per org
+  const memberCounts = new Map<string, number>();
+  for (const org of orgs) {
+    const [row] = await db.select({ count: sql<number>`count(*)` }).from(profiles).where(eq(profiles.orgId, org.id));
+    memberCounts.set(org.id, Number(row?.count ?? 0));
+  }
+
+  if (orgs.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-center">
+        <h1 className="mb-2 font-bold text-3xl">Welcome to Playa OS</h1>
+        <p className="mb-8 max-w-md text-base-content/60">
+          Create your first camp to get started. Set up membership, shifts, payments, and more.
+        </p>
+        <Link href="/orgs/new" className="btn btn-primary cursor-pointer">
+          <Plus className="h-5 w-5" />
+          Create your first camp
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="mb-6 flex items-center justify-between">
+        <h1 className="font-bold text-2xl">Dashboard</h1>
+        <Link href="/orgs/new" className="btn btn-primary btn-sm cursor-pointer">
+          <Plus className="h-4 w-4" />
+          New Camp
+        </Link>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {orgs.map((org) => (
+          <div key={org.id} className="card border border-base-300 bg-base-100 shadow-sm">
+            <div className="card-body">
+              <div className="flex items-start justify-between">
+                <div>
+                  <h2 className="card-title text-lg">{org.name}</h2>
+                  <p className="text-base-content/60 text-sm">
+                    {org.slug}.{BASE_DOMAIN}
+                  </p>
+                </div>
+                <span className="badge badge-ghost badge-sm">{org.plan ?? "free"}</span>
+              </div>
+
+              <div className="mt-4 flex gap-4 text-sm">
+                <div>
+                  <span className="font-semibold text-lg">{memberCounts.get(org.id) ?? 0}</span>
+                  <span className="ml-1 text-base-content/60">members</span>
+                </div>
+              </div>
+
+              <div className="card-actions mt-4 justify-end">
+                <Link href={`/orgs/${org.id}/settings`} className="btn btn-ghost btn-sm cursor-pointer">
+                  <Settings className="h-4 w-4" />
+                  Settings
+                </Link>
+                <a
+                  href={`https://${org.slug}.${BASE_DOMAIN}/admin`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary btn-sm cursor-pointer"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  Open Portal
+                </a>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
