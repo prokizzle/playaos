@@ -1,0 +1,102 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Use vi.hoisted() so variables are available inside vi.mock() factories
+const {
+  mockAuth,
+  mockCurrentUser,
+  mockHeaders,
+  mockResolveOrgFromHost,
+  mockDbQuery,
+  mockDbUpdate,
+  mockBuildOrgAbility,
+} = vi.hoisted(() => {
+  const mockDbUpdate = vi.fn().mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn() }) });
+  return {
+    mockAuth: vi.fn(),
+    mockCurrentUser: vi.fn(),
+    mockHeaders: vi.fn(),
+    mockResolveOrgFromHost: vi.fn(),
+    mockDbQuery: {
+      profiles: { findFirst: vi.fn() },
+      orgAbilities: { findMany: vi.fn() },
+    },
+    mockDbUpdate,
+    mockBuildOrgAbility: vi.fn(),
+  };
+});
+
+vi.mock("@clerk/nextjs/server", () => ({ auth: () => mockAuth(), currentUser: () => mockCurrentUser() }));
+vi.mock("next/headers", () => ({ headers: () => mockHeaders() }));
+vi.mock("@/lib/org-context", () => ({ resolveOrgFromHost: (...args: unknown[]) => mockResolveOrgFromHost(...args) }));
+vi.mock("@/lib/drizzle", () => ({ db: { query: mockDbQuery, update: mockDbUpdate } }));
+vi.mock("@/lib/casl/build-ability", () => ({ buildOrgAbility: (...args: unknown[]) => mockBuildOrgAbility(...args) }));
+
+import { requirePortalAuth } from "./portal";
+
+describe("requirePortalAuth", () => {
+  const fakeAbility = { rules: [] };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBuildOrgAbility.mockReturnValue(fakeAbility);
+    mockDbQuery.orgAbilities.findMany.mockResolvedValue([]);
+  });
+
+  it("resolves org from hostname and finds profile by clerkUserId", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({ id: "org-1", slug: "waffles", name: "Waffles" });
+    mockDbQuery.profiles.findFirst.mockResolvedValue({
+      id: "profile-1",
+      email: "test@example.com",
+      role: "member",
+      clerkUserId: "clerk-user-1",
+    });
+
+    const result = await requirePortalAuth();
+
+    expect(result.orgId).toBe("org-1");
+    expect(result.profileId).toBe("profile-1");
+    expect(result.clerkUserId).toBe("clerk-user-1");
+    expect(result.role).toBe("member");
+    expect(result.email).toBe("test@example.com");
+  });
+
+  it("throws AuthError when no userId from Clerk", async () => {
+    mockAuth.mockResolvedValue({ userId: null });
+    await expect(requirePortalAuth()).rejects.toThrow();
+  });
+
+  it("throws AuthError when no x-org-host header", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers());
+    await expect(requirePortalAuth()).rejects.toThrow();
+  });
+
+  it("throws AuthError when org not found for hostname", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "unknown.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue(null);
+    await expect(requirePortalAuth()).rejects.toThrow();
+  });
+
+  it("matches profile by email when clerkUserId not found (invite path)", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({ id: "org-1", slug: "waffles", name: "Waffles" });
+    // First call: no profile by clerkUserId; second call (by email): found
+    mockDbQuery.profiles.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: "profile-2",
+      email: "invited@example.com",
+      role: "member",
+      clerkUserId: null,
+    });
+    mockCurrentUser.mockResolvedValue({
+      emailAddresses: [{ emailAddress: "invited@example.com" }],
+    });
+
+    const result = await requirePortalAuth();
+    expect(result.profileId).toBe("profile-2");
+    expect(result.email).toBe("invited@example.com");
+  });
+});
