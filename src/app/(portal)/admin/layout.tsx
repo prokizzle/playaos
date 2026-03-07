@@ -9,9 +9,9 @@ import { AdminNav } from "@/components/admin-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
 import { SignOutButton } from "@/components/sign-out-button";
 import { ToastProvider } from "@/components/ui/toast";
-import { requireClerkAuth } from "@/lib/auth/clerk";
+import { requirePortalAuth } from "@/lib/auth/portal";
 import { db } from "@/lib/drizzle";
-import { organizations, profiles } from "@/lib/drizzle/schema/schema";
+import { profiles } from "@/lib/drizzle/schema/schema";
 
 // Roles with admin access (hierarchy: super_admin > admin)
 const ADMIN_ROLES = ["admin", "super_admin"];
@@ -24,26 +24,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     return <main className="flex-1 p-4 md:p-8">{children}</main>;
   }
 
-  let clerkUserId: string;
-  let clerkOrgId: string;
+  let orgId: string;
+  let profileId: string;
   try {
-    const auth = await requireClerkAuth();
-    clerkUserId = auth.clerkUserId;
-    clerkOrgId = auth.clerkOrgId;
+    const auth = await requirePortalAuth();
+    orgId = auth.orgId;
+    profileId = auth.profileId;
   } catch {
     redirect("/login");
   }
 
-  const org = await db.query.organizations.findFirst({
-    where: eq(organizations.clerkOrgId, clerkOrgId),
-  });
-
-  if (!org) {
-    redirect("/login");
-  }
-
   const profileData = await db.query.profiles.findFirst({
-    where: and(eq(profiles.clerkUserId, clerkUserId), eq(profiles.orgId, org.id)),
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     columns: {
       name: true,
       email: true,
