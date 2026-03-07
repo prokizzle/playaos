@@ -6,7 +6,7 @@
 import * as Sentry from "@sentry/nextjs";
 
 Sentry.init({
-  dsn: "https://examplePublicKey@o0.ingest.us.sentry.io/0",
+  dsn: process.env.SENTRY_DSN,
 
   // Only send errors to Sentry in production
   enabled: process.env.NODE_ENV === "production",
@@ -17,7 +17,7 @@ Sentry.init({
   integrations: [Sentry.winterCGFetchIntegration()],
 
   // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 1,
+  tracesSampleRate: 0.1,
 
   // Enable logs to be sent to Sentry
   enableLogs: true,
