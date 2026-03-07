@@ -6,6 +6,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/drizzle";
 import { organizations } from "@/lib/drizzle/schema/schema";
 
+const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
+
 export default async function OrgsPage() {
   const { userId } = await auth();
 
@@ -18,7 +20,7 @@ export default async function OrgsPage() {
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-3xl font-bold">Your Organizations</h1>
+        <h1 className="font-bold text-3xl">Your Organizations</h1>
         <Link className="btn btn-primary" href="/orgs/new">
           Register a camp
         </Link>
@@ -28,12 +30,11 @@ export default async function OrgsPage() {
           <div key={org.id} className="card bg-base-100 shadow">
             <div className="card-body">
               <h2 className="card-title">{org.name}</h2>
-              <p className="text-base-content/60 text-sm">{org.slug}.playaos.com</p>
+              <p className="text-base-content/60 text-sm">
+                {org.slug}.{BASE_DOMAIN}
+              </p>
               <div className="card-actions justify-end">
-                <a
-                  className="btn btn-sm btn-ghost"
-                  href={`https://${org.slug}.${process.env.NEXT_PUBLIC_BASE_DOMAIN}/admin`}
-                >
+                <a className="btn btn-sm btn-ghost" href={`https://${org.slug}.${BASE_DOMAIN}/admin`}>
                   Open portal →
                 </a>
               </div>
