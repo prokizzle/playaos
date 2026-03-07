@@ -319,7 +319,14 @@ export default async function AdminDashboardPage() {
       <h1 className="font-bold text-2xl text-base-content">Admin Dashboard</h1>
 
       {!onboarding.dismissed && !onboarding.allComplete && (
-        <OnboardingChecklist items={onboarding.items} actions={{ dismiss: dismissOnboarding }} />
+        <OnboardingChecklist
+          items={onboarding.items}
+          actions={{
+            dismiss: async () => {
+              await dismissOnboarding();
+            },
+          }}
+        />
       )}
 
       {onboarding.allComplete && !onboarding.dismissed && (

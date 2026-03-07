@@ -232,7 +232,7 @@ export default function NewOrgPage() {
           }}
         />
         <select
-          className="select select-bordered"
+          className="select select-bordered cursor-pointer"
           value={inviteRole}
           onChange={(e) => setInviteRole(e.target.value as "admin" | "super_admin")}
         >
