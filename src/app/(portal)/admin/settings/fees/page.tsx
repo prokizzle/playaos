@@ -36,7 +36,7 @@ export default async function AdminFeesPage() {
         {feeTierRows
           .filter((t) => t.name !== "rv_30amp" && t.name !== "rv_50amp")
           .map((tier) => (
-            <div key={tier.id} className="card bg-base-100 shadow">
+            <div key={tier.id} className="card border border-base-300 bg-base-100 shadow-sm">
               <div className="card-body">
                 <h2 className="card-title">{tier.displayName}</h2>
                 <p className="text-base-content/60 text-sm">Slug: {tier.name}</p>
@@ -98,7 +98,7 @@ export default async function AdminFeesPage() {
           ))}
       </div>
 
-      <div className="card bg-base-100 shadow">
+      <div className="card border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Add tier</h2>
           <form action={createFeeTier} className="space-y-4">
