@@ -5,6 +5,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { createOrg } from "./actions";
+import { StepIndicator } from "./step-indicator";
+
+const STEP_LABELS = ["Choose Type", "Name Your Camp", "Invite Team"] as const;
 
 const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
@@ -105,6 +108,7 @@ export default function NewOrgPage() {
   if (step === 1)
     return (
       <div className="mx-auto max-w-3xl">
+        <StepIndicator steps={STEP_LABELS} currentStep={step} />
         <h1 className="mb-2 font-bold text-3xl">Register your camp</h1>
         <p className="mb-8 text-base-content/60">Choose the type that best fits your organization.</p>
         <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -139,6 +143,7 @@ export default function NewOrgPage() {
   if (step === 2)
     return (
       <div className="mx-auto max-w-lg">
+        <StepIndicator steps={STEP_LABELS} currentStep={step} />
         <h1 className="mb-8 font-bold text-3xl">Name your camp</h1>
         <fieldset className="fieldset mb-4">
           <label className="fieldset-legend" htmlFor="org-name">
@@ -188,6 +193,7 @@ export default function NewOrgPage() {
   // Step 3: Confirm + submit
   return (
     <div className="mx-auto max-w-lg">
+      <StepIndicator steps={STEP_LABELS} currentStep={step} />
       <h1 className="mb-4 font-bold text-3xl">Looks good!</h1>
       <div className="card mb-8 bg-base-100 p-6 shadow">
         <p>
