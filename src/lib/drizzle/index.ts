@@ -6,9 +6,9 @@ import * as schema from "./schema/schema";
 let _db: NeonHttpDatabase<typeof schema> | undefined;
 
 function createDb(): NeonHttpDatabase<typeof schema> {
-  const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  const connectionString = process.env.NEON_DATABASE_URL || process.env.DATABASE_URL;
   if (!connectionString) {
-    throw new Error("DATABASE_URL or POSTGRES_URL must be set");
+    throw new Error("NEON_DATABASE_URL or DATABASE_URL must be set");
   }
 
   const client = neon(connectionString);
