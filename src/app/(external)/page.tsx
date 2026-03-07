@@ -38,7 +38,12 @@ export default async function Home({
   // Resolve org from hostname — if no org matches, show the marketing site
   const hdrs = await headers();
   const host = hdrs.get("x-org-host") ?? hdrs.get("host") ?? "";
-  const org = await resolveOrgFromHost(host);
+  let org;
+  try {
+    org = await resolveOrgFromHost(host);
+  } catch {
+    // DB error or missing table — fall through to marketing page
+  }
   if (!org) {
     return <MarketingPage />;
   }
