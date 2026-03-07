@@ -17,7 +17,17 @@ const schema = z.object({
     .min(2)
     .max(30)
     .regex(/^[a-z0-9-]+$/, "Slug must be lowercase letters, numbers, and hyphens only"),
-  preset: z.enum(["theme_camp", "art_car", "mutant_vehicle", "festival_camp", "other"]),
+  preset: z.enum([
+    "theme_camp",
+    "art_car",
+    "mutant_vehicle",
+    "festival_camp",
+    "regional_camp",
+    "membership",
+    "operations",
+    "lite",
+    "other",
+  ]),
 });
 
 const RESERVED = new Set(["app", "www", "api", "studio", "status", "docs", "help", "admin"]);

@@ -2,7 +2,16 @@ import { AbilityBuilder } from "@casl/ability";
 
 import { AppAbility } from "./abilities";
 
-export type OrgPreset = "theme_camp" | "art_car" | "mutant_vehicle" | "festival_camp" | "other";
+export type OrgPreset =
+  | "theme_camp"
+  | "art_car"
+  | "mutant_vehicle"
+  | "festival_camp"
+  | "regional_camp"
+  | "membership"
+  | "operations"
+  | "lite"
+  | "other";
 
 /**
  * Returns the default org feature abilities for a given preset.
@@ -43,6 +52,46 @@ export function buildPresetFeatures(preset: OrgPreset) {
       cannot("access", "ApplicationWorkflow");
       cannot("access", "ShelterManagement");
       cannot("access", "KitchenManagement");
+      cannot("access", "SummerCamp");
+      break;
+
+    case "regional_camp":
+      can("access", "ApplicationWorkflow");
+      can("access", "ShelterManagement");
+      can("access", "KitchenManagement");
+      can("access", "BudgetManagement");
+      cannot("access", "VehicleRegistration");
+      cannot("access", "CrewManagement");
+      cannot("access", "SummerCamp");
+      break;
+
+    case "membership":
+      cannot("access", "ApplicationWorkflow");
+      cannot("access", "ShelterManagement");
+      cannot("access", "KitchenManagement");
+      cannot("access", "BudgetManagement");
+      cannot("access", "VehicleRegistration");
+      cannot("access", "CrewManagement");
+      cannot("access", "SummerCamp");
+      break;
+
+    case "operations":
+      can("access", "BudgetManagement");
+      cannot("access", "ApplicationWorkflow");
+      cannot("access", "ShelterManagement");
+      cannot("access", "KitchenManagement");
+      cannot("access", "VehicleRegistration");
+      cannot("access", "CrewManagement");
+      cannot("access", "SummerCamp");
+      break;
+
+    case "lite":
+      cannot("access", "ApplicationWorkflow");
+      cannot("access", "ShelterManagement");
+      cannot("access", "KitchenManagement");
+      cannot("access", "BudgetManagement");
+      cannot("access", "VehicleRegistration");
+      cannot("access", "CrewManagement");
       cannot("access", "SummerCamp");
       break;
 
