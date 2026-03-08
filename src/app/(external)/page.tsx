@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
@@ -6,7 +8,7 @@ import { auth } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
-import { getCampBranding, getCampFeatures } from "@/config/camp";
+import { getCampFeatures } from "@/config/camp";
 import { getLandingDefaults, getLandingStory } from "@/lib/cms/landing";
 import { getHeroProps, getLogoProps } from "@/lib/cms/site-settings";
 import { db } from "@/lib/drizzle";
@@ -16,17 +18,68 @@ import { type ResolvedOrg, resolveOrgFromHost } from "@/lib/org-context";
 import { LandingSections } from "./blocks";
 import { MarketingPage } from "./marketing-page";
 
+const MARKETING_TITLE = "PlayaOS — The operating system for Burning Man theme camps";
+const MARKETING_DESCRIPTION =
+  "Applications, dues, shifts, logistics, documents — one platform so camp leads can stop wrangling spreadsheets and start building community.";
+
 function getLandingDescription(): string {
   return getCampFeatures().offersMeals
     ? "Join our participatory theme camp at Burning Man — community, meals, and shared resources."
     : "Join our participatory theme camp at Burning Man — community and shared resources.";
 }
 
-export function generateMetadata(): Metadata {
-  const { name, campType } = getCampBranding();
+const getOrg = cache(async (): Promise<ResolvedOrg | null> => {
+  const hdrs = await headers();
+  const host = hdrs.get("x-org-host") ?? hdrs.get("host") ?? "";
+  try {
+    return await resolveOrgFromHost(host);
+  } catch {
+    return null;
+  }
+});
+
+export async function generateMetadata(): Promise<Metadata> {
+  const org = await getOrg();
+
+  if (!org) {
+    return {
+      title: MARKETING_TITLE,
+      description: MARKETING_DESCRIPTION,
+      openGraph: {
+        title: MARKETING_TITLE,
+        description: MARKETING_DESCRIPTION,
+        siteName: "PlayaOS",
+        locale: "en_US",
+        type: "website",
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: MARKETING_TITLE,
+        description: MARKETING_DESCRIPTION,
+      },
+    };
+  }
+
+  const title = `${org.name} | Theme Camp`;
+  const description = getLandingDescription();
+
   return {
-    title: `${name} | ${campType}`,
-    description: getLandingDescription(),
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      siteName: org.name,
+      locale: "en_US",
+      type: "website",
+      images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/opengraph-image"],
+    },
   };
 }
 
@@ -35,15 +88,7 @@ export default async function Home({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  // Resolve org from hostname — if no org matches, show the marketing site
-  const hdrs = await headers();
-  const host = hdrs.get("x-org-host") ?? hdrs.get("host") ?? "";
-  let org: ResolvedOrg | null = null;
-  try {
-    org = await resolveOrgFromHost(host);
-  } catch {
-    // DB error or missing table — fall through to marketing page
-  }
+  const org = await getOrg();
   if (!org) {
     return <MarketingPage />;
   }
