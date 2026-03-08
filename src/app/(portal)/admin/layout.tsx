@@ -11,7 +11,7 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { ToastProvider } from "@/components/ui/toast";
 import { requirePortalAuth } from "@/lib/auth/portal";
 import { db } from "@/lib/drizzle";
-import { profiles } from "@/lib/drizzle/schema/schema";
+import { organizations, profiles } from "@/lib/drizzle/schema/schema";
 
 // Roles with admin access (hierarchy: super_admin > admin)
 const ADMIN_ROLES = ["admin", "super_admin"];
@@ -46,6 +46,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   });
 
   const profile = profileData ?? null;
+
+  const org = await db.query.organizations.findFirst({
+    where: eq(organizations.id, orgId),
+    columns: { name: true },
+  });
+  const orgName = org?.name ?? "Admin";
 
   // Get admin roles (finance, operations, membership)
   const adminRoles = (profile?.adminRoles as string[] | null) ?? [];
@@ -85,7 +91,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               </label>
             </div>
             <div className="flex-1 px-2">
-              <span className="font-bold">W&H Admin</span>
+              <span className="font-bold">{orgName} Admin</span>
             </div>
           </div>
 
@@ -99,7 +105,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <aside className="min-h-full w-64 bg-base-200 p-4">
             {/* Header */}
             <div className="mb-8">
-              <h1 className="font-bold text-xl">W&H Admin</h1>
+              <h1 className="font-bold text-xl">{orgName} Admin</h1>
               <p className="text-base-content/60 text-sm">{profile.name}</p>
               {isSuperAdmin && (
                 <span className="badge badge-secondary mt-1 text-xs">

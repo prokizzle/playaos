@@ -1,3 +1,5 @@
+import { getPlanLimitNoun } from "@/lib/gates/plan-limit-nouns";
+
 import type { ErrorCode } from "./result";
 
 /** Base class for all action errors */
@@ -47,5 +49,26 @@ export class ValidationError extends ActionError {
     public fields?: Record<string, string>,
   ) {
     super(message, "VALIDATION", fields ? { fields } : undefined);
+  }
+}
+
+/** Organization has exceeded plan tier limits */
+export class PlanLimitError extends ActionError {
+  limitName: string;
+  currentCount: number;
+  maxAllowed: number;
+  planName: string;
+
+  constructor(details: { limitName: string; currentCount: number; maxAllowed: number; planName: string }) {
+    const noun = getPlanLimitNoun(details.limitName, details.maxAllowed);
+    super(
+      `Your ${details.planName} plan allows ${details.maxAllowed} ${noun}. Upgrade your plan to add more.`,
+      "PLAN_LIMIT",
+      details,
+    );
+    this.limitName = details.limitName;
+    this.currentCount = details.currentCount;
+    this.maxAllowed = details.maxAllowed;
+    this.planName = details.planName;
   }
 }

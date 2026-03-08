@@ -31,6 +31,7 @@ import {
 } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
 import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
+import { checkPlanLimit } from "@/lib/gates/plan-limits";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
 
 const BOOKING_BASE_URL = `${getAppUrl()}/book/interview`;
@@ -308,6 +309,9 @@ export async function approveApplication(applicationId: string) {
   let txResult: { userId: string; profileName: string | null; profileEmail: string | null };
   try {
     txResult = await db.transaction(async (tx) => {
+      // Check plan limit inside tx to prevent TOCTOU race
+      await checkPlanLimit(orgId, "members");
+
       // Read application inside tx to prevent stale state
       const [application] = await tx
         .select({

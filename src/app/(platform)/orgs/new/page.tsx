@@ -170,7 +170,7 @@ export default function NewOrgPage() {
             className="input input-bordered w-full"
             value={name}
             onChange={(e) => handleNameChange(e.target.value)}
-            placeholder="Waffles Camp"
+            placeholder="My Camp"
           />
         </fieldset>
         <fieldset className="fieldset mb-2">

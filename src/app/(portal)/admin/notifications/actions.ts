@@ -7,6 +7,7 @@ import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { notificationLog, profiles } from "@/lib/drizzle/schema/schema";
 import { withErrorHandling } from "@/lib/errors/handler";
+import { checkPlanLimit } from "@/lib/gates/plan-limits";
 import { sendOneSignalNotification } from "@/lib/notifications/onesignal";
 
 interface SendPushInput {
@@ -29,6 +30,8 @@ export async function sendPushNotification(input: SendPushInput) {
       if (!profile?.role || !["admin", "super_admin"].includes(profile.role)) {
         throw new Error("Admin access required");
       }
+
+      await checkPlanLimit(orgId, "broadcasts");
 
       // Validate input
       if (!input.title || input.title.length > 100) {

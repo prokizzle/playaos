@@ -13,6 +13,7 @@ import { applications, profileEditLogs, profiles, shiftSignups } from "@/lib/dri
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError, logInfo } from "@/lib/errors/logger";
+import { checkPlanLimit } from "@/lib/gates/plan-limits";
 import { upsertCampYear } from "@/lib/queries/camp-years";
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
@@ -87,6 +88,10 @@ export async function updateProfileRole(profileId: string, role: string) {
   const { orgId, userId } = await requireOrgContext();
 
   try {
+    if (role === "admin" || role === "super_admin") {
+      await checkPlanLimit(orgId, "admins");
+    }
+
     await db
       .update(profiles)
       .set({ role })

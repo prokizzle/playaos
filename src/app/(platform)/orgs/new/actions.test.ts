@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const mockFindFirst = vi.hoisted(() => vi.fn().mockResolvedValue(null)); // slug not taken
 const mockInsertReturning = vi.hoisted(() => vi.fn().mockResolvedValue([{ id: "org-1", slug: "waffles" }]));
+const mockCountWhere = vi.hoisted(() => vi.fn().mockResolvedValue([{ count: 0 }]));
 
 vi.mock("@clerk/nextjs/server", () => ({
   auth: vi.fn().mockResolvedValue({ userId: "clerk-user-1" }),
@@ -24,6 +25,11 @@ vi.mock("@/lib/drizzle", () => ({
       values: vi.fn(() => ({
         returning: mockInsertReturning,
         onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
+      })),
+    })),
+    select: vi.fn(() => ({
+      from: vi.fn(() => ({
+        where: mockCountWhere,
       })),
     })),
   },
@@ -71,6 +77,19 @@ describe("createOrg", () => {
     const fd = new FormData();
     fd.set("name", "X"); // too short (min 2)
     fd.set("slug", "waffles");
+    fd.set("preset", "theme_camp");
+
+    const result = await createOrg(fd);
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects when user already owns max orgs for plan", async () => {
+    mockFindFirst.mockResolvedValueOnce(null); // slug not taken
+    mockCountWhere.mockResolvedValueOnce([{ count: 1 }]); // already at limit
+
+    const fd = new FormData();
+    fd.set("name", "Another Camp");
+    fd.set("slug", "another");
     fd.set("preset", "theme_camp");
 
     const result = await createOrg(fd);
