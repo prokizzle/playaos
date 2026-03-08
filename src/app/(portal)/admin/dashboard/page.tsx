@@ -61,7 +61,7 @@ export default async function AdminDashboardPage() {
   const duesSummaryRows = await db
     .select({ totalCollected: duesSummary.totalCollected })
     .from(duesSummary)
-    .where(eq(duesSummary.year, year));
+    .where(and(eq(duesSummary.year, year), eq(duesSummary.orgId, orgId)));
 
   const totalCollected = duesSummaryRows.reduce((sum, s) => sum + Number(s.totalCollected ?? 0), 0);
 
@@ -75,7 +75,7 @@ export default async function AdminDashboardPage() {
       totalPaid: memberDuesStatus.totalPaid,
     })
     .from(memberDuesStatus)
-    .where(eq(memberDuesStatus.hasPaidBaseDues, false));
+    .where(and(eq(memberDuesStatus.hasPaidBaseDues, false), eq(memberDuesStatus.orgId, orgId)));
 
   const unpaidCount = unpaidMembers.length;
 

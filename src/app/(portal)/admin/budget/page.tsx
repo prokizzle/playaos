@@ -110,14 +110,17 @@ export default async function AdminBudgetPage() {
   const currentYear = new Date().getFullYear();
 
   // Get budget totals
-  const totalsRows = await db.select().from(budgetTotals).where(eq(budgetTotals.year, currentYear));
+  const totalsRows = await db
+    .select()
+    .from(budgetTotals)
+    .where(and(eq(budgetTotals.year, currentYear), eq(budgetTotals.orgId, orgId)));
   const totals = totalsRows[0] ?? null;
 
   // Get budget summary by category
   const summary = await db
     .select()
     .from(budgetSummary)
-    .where(eq(budgetSummary.year, currentYear))
+    .where(and(eq(budgetSummary.year, currentYear), eq(budgetSummary.orgId, orgId)))
     .orderBy(budgetSummary.category);
 
   // Get all budget items with vendor info

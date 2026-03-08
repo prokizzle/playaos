@@ -82,7 +82,7 @@ export async function exportMembersForResend() {
       });
       const attendingSet = new Set(campYearRows.map((cy) => cy.userId));
 
-      // 2. Fetch dues status for all members (view — no orgId filter needed, view handles it)
+      // 2. Fetch dues status for members in this org
       const duesRows = await db
         .select({
           userId: memberDuesStatus.userId,
@@ -91,7 +91,7 @@ export async function exportMembersForResend() {
           ownsRvShelter: memberDuesStatus.ownsRvShelter,
         })
         .from(memberDuesStatus)
-        .where(inArray(memberDuesStatus.userId, userIds));
+        .where(and(inArray(memberDuesStatus.userId, userIds), eq(memberDuesStatus.orgId, orgId)));
 
       const duesMap = new Map(duesRows.map((d) => [d.userId, d]));
 

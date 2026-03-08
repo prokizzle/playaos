@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation";
 
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
 import { UnpaidMembers } from "@/components/admin/unpaid-members";
 import { SectionCard } from "@/components/ui/section-card";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
 import { duesSummary, memberDuesStatus } from "@/lib/drizzle/schema/schema";
@@ -43,14 +44,20 @@ export default async function AdminDuesPage() {
     redirect("/admin");
   }
 
+  const { orgId } = await requireOrgContext();
+
   // Get member dues status from the view
-  const memberDues: DuesMember[] = await db.select().from(memberDuesStatus).orderBy(asc(memberDuesStatus.name));
+  const memberDues: DuesMember[] = await db
+    .select()
+    .from(memberDuesStatus)
+    .where(eq(memberDuesStatus.orgId, orgId))
+    .orderBy(asc(memberDuesStatus.name));
 
   // Get dues summary by type
   const duesSummaryRows: DuesSummaryRow[] = await db
     .select()
     .from(duesSummary)
-    .where(eq(duesSummary.year, new Date().getFullYear()));
+    .where(and(eq(duesSummary.year, new Date().getFullYear()), eq(duesSummary.orgId, orgId)));
 
   const members = memberDues || [];
   const summary = duesSummaryRows || [];

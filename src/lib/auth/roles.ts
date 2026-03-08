@@ -1,6 +1,6 @@
-import { auth } from "@clerk/nextjs/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 
@@ -10,11 +10,11 @@ export type AdminRole = "finance" | "operations" | "membership" | "scholarship";
  * Check if the current user has a specific admin role
  */
 export async function hasAdminRole(role: AdminRole): Promise<boolean> {
-  const { userId: clerkUserId } = await auth();
+  const { clerkUserId, orgId } = await requireOrgContext();
   if (!clerkUserId) return false;
 
   const profile = await db.query.profiles.findFirst({
-    where: eq(profiles.clerkUserId, clerkUserId),
+    where: and(eq(profiles.clerkUserId, clerkUserId), eq(profiles.orgId, orgId)),
     columns: { role: true, adminRoles: true, isDeveloper: true },
   });
 
@@ -35,11 +35,11 @@ export async function hasAdminRole(role: AdminRole): Promise<boolean> {
  * Get all admin roles for the current user
  */
 export async function getAdminRoles(): Promise<AdminRole[]> {
-  const { userId: clerkUserId } = await auth();
+  const { clerkUserId, orgId } = await requireOrgContext();
   if (!clerkUserId) return [];
 
   const profile = await db.query.profiles.findFirst({
-    where: eq(profiles.clerkUserId, clerkUserId),
+    where: and(eq(profiles.clerkUserId, clerkUserId), eq(profiles.orgId, orgId)),
     columns: { role: true, adminRoles: true, isDeveloper: true },
   });
 
