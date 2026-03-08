@@ -1,9 +1,10 @@
 "use server";
 
 import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
-import { eq } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { PLANS } from "@/config/plans";
 import type { OrgPreset } from "@/lib/casl/presets";
 import { buildPresetFeatures } from "@/lib/casl/presets";
 import { seedOrgAbilities } from "@/lib/casl/seed-org-abilities";
@@ -74,6 +75,20 @@ export async function createOrg(
     columns: { id: true },
   });
   if (existing) return { success: false, error: { slug: "This slug is already taken" } };
+
+  // Check if user has reached org creation limit (new orgs always start on free plan)
+  const [orgCountRow] = await db
+    .select({ count: count() })
+    .from(organizations)
+    .where(eq(organizations.ownerClerkUserId, userId));
+  const existingOrgCount = orgCountRow?.count ?? 0;
+  const freePlan = PLANS.free;
+  if (existingOrgCount >= freePlan.maxCamps) {
+    return {
+      success: false,
+      error: `Your account can create up to ${freePlan.maxCamps} organization${freePlan.maxCamps === 1 ? "" : "s"} on the Free plan. Upgrade an existing organization to create more.`,
+    };
+  }
 
   // Create Clerk organization
   const clerk = await clerkClient();

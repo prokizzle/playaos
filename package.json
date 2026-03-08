@@ -38,7 +38,9 @@
     "db:push": "drizzle-kit push"
   },
   "lint-staged": {
-    "*.{js,ts,jsx,tsx}": ["biome check --write --no-errors-on-unmatched"]
+    "*.{js,ts,jsx,tsx}": [
+      "biome check --write --no-errors-on-unmatched"
+    ]
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.23",
@@ -132,6 +134,7 @@
     "babel-plugin-react-compiler": "^1.0.0",
     "dotenv": "^17.2.3",
     "drizzle-kit": "^0.31.9",
+    "fast-check": "^4.5.3",
     "globals": "^15.15.0",
     "husky": "^9.1.7",
     "jsdom": "^27.4.0",

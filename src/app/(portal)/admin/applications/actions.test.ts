@@ -82,6 +82,11 @@ vi.mock("@/lib/errors/logger", () => ({
   logWarning: vi.fn(),
 }));
 
+// Mock plan limits
+vi.mock("@/lib/gates/plan-limits", () => ({
+  checkPlanLimit: vi.fn(),
+}));
+
 // Mock contracts
 vi.mock("@/lib/contracts", () => ({
   assertApplicationProfileSync: vi.fn(),
@@ -478,6 +483,18 @@ describe("approveApplication", () => {
         emailType: "application_approved",
       }),
     );
+  });
+
+  it("rejects when org exceeds plan member limit", async () => {
+    const { PlanLimitError } = await import("@/lib/errors/errors");
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    vi.mocked(checkPlanLimit).mockRejectedValueOnce(
+      new PlanLimitError({ limitName: "members", currentCount: 25, maxAllowed: 25, planName: "Free" }),
+    );
+
+    const result = await approveApplication("app-1");
+    expect(result).toHaveProperty("error");
+    expect((result as { error: string }).error).toContain("Free plan allows 25 members");
   });
 });
 
