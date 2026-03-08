@@ -8,7 +8,7 @@ import { useAuth } from "@clerk/nextjs";
 
 import { useEmailPasswordSignIn } from "@/hooks/use-email-password-sign-in";
 
-export default function PlatformLoginPage() {
+export function PlatformLoginForm() {
   const { isSignedIn } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
