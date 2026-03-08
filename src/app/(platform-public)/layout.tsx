@@ -1,0 +1,3 @@
+export default function PlatformPublicLayout({ children }: { children: React.ReactNode }) {
+  return <div className="flex min-h-screen items-center justify-center bg-base-200">{children}</div>;
+}
