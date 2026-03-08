@@ -3,6 +3,7 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
 import { getAppUrl } from "@/lib/app-url";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { getEmailSendProps } from "@/lib/cms/email-content";
 import { assertValidPaymentStatus } from "@/lib/contracts";
 import { assertApplicationProfileSync } from "@/lib/contracts/application-profile-sync";
 import { db } from "@/lib/drizzle";
@@ -25,7 +26,6 @@ import { PaymentConfirmationEmail } from "@/lib/email/templates/payment-confirma
 import { logError, logInfo } from "@/lib/errors/logger";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/cms/email-content";
 
 interface GivebutterLineItem {
   type: string;
@@ -272,7 +272,7 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
       const [duesStatus] = await tx
         .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
         .from(memberDuesStatus)
-        .where(eq(memberDuesStatus.userId, attendee.id));
+        .where(and(eq(memberDuesStatus.userId, attendee.id), eq(memberDuesStatus.orgId, orgId)));
 
       if (attendee.status !== "active" && duesStatus?.hasPaidBaseDues === true) {
         await tx.update(profiles).set({ status: "active" }).where(eq(profiles.id, attendee.id));
@@ -358,7 +358,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
 
         if (!payer) throw new Error(`Profile not found for payer: ${payload.data.email}`);
 
-        return processRefund(log.id, existingPayment.id, payer, transaction);
+        return processRefund(log.id, existingPayment.id, payer, transaction, orgId);
       }
 
       // No existing payment — resolve payer first, then create refunded record
@@ -569,7 +569,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
         const [duesStatus] = await tx
           .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
           .from(memberDuesStatus)
-          .where(eq(memberDuesStatus.userId, recipientId));
+          .where(and(eq(memberDuesStatus.userId, recipientId), eq(memberDuesStatus.orgId, orgId)));
 
         if (recipientProfile.status !== "active" && duesStatus?.hasPaidBaseDues === true) {
           await tx.update(profiles).set({ status: "active" }).where(eq(profiles.id, recipientId));
@@ -623,7 +623,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
           const [duesStatus] = await db
             .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
             .from(memberDuesStatus)
-            .where(eq(memberDuesStatus.userId, recipientId));
+            .where(and(eq(memberDuesStatus.userId, recipientId), eq(memberDuesStatus.orgId, orgId)));
 
           const hasPaidDues = duesStatus?.hasPaidBaseDues === true;
           const firstName = recipientProfile.name?.split(" ")[0] || "there";
@@ -733,6 +733,7 @@ async function processRefund(
   paymentId: string,
   payer: { id: string; name: string | null; email: string; status: string | null },
   transaction: GivebutterTransaction,
+  orgId: string,
 ) {
   // All refund mutations in one atomic transaction
   const result = await db.transaction(async (tx) => {
@@ -816,7 +817,7 @@ async function processRefund(
       const [duesStatus] = await tx
         .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
         .from(memberDuesStatus)
-        .where(eq(memberDuesStatus.userId, userId));
+        .where(and(eq(memberDuesStatus.userId, userId), eq(memberDuesStatus.orgId, orgId)));
 
       if (duesStatus?.hasPaidBaseDues === false) {
         const [profile] = await tx

@@ -100,7 +100,7 @@ export default async function AdminTransactionsPage() {
       total_collected: duesSummary.totalCollected,
     })
     .from(duesSummary)
-    .where(eq(duesSummary.year, year));
+    .where(and(eq(duesSummary.year, year), eq(duesSummary.orgId, orgId)));
 
   const summary: DuesSummaryRow[] = summaryRaw.map((s) => ({
     dues_type: s.dues_type,

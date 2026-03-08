@@ -83,7 +83,8 @@ export default async function AdminSheltersPage() {
       hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
       ownsRvShelter: memberDuesStatus.ownsRvShelter,
     })
-    .from(memberDuesStatus);
+    .from(memberDuesStatus)
+    .where(eq(memberDuesStatus.orgId, orgId));
 
   const rvDuesMap = new Map(
     duesStatusRows
