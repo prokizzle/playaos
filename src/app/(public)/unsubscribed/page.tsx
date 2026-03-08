@@ -1,6 +1,8 @@
 // src/app/(public)/unsubscribed/page.tsx
 import Link from "next/link";
 
+import { AlertTriangle, MailX } from "lucide-react";
+
 interface UnsubscribedPageProps {
   searchParams: Promise<{ success?: string; error?: string }>;
 }
@@ -16,7 +18,7 @@ export default async function UnsubscribedPage({ searchParams }: UnsubscribedPag
         <div className="card-body text-center">
           {isSuccess ? (
             <>
-              <div className="text-5xl">📭</div>
+              <MailX className="mx-auto h-12 w-12 text-base-content/40" />
               <h1 className="card-title justify-center text-2xl">Unsubscribed</h1>
               <p className="text-base-content/70">
                 You&apos;ve been unsubscribed from marketing emails. You&apos;ll still receive important account
@@ -25,7 +27,7 @@ export default async function UnsubscribedPage({ searchParams }: UnsubscribedPag
             </>
           ) : (
             <>
-              <div className="text-5xl">⚠️</div>
+              <AlertTriangle className="mx-auto h-12 w-12 text-warning" />
               <h1 className="card-title justify-center text-2xl">Something went wrong</h1>
               <p className="text-base-content/70">
                 {error === "missing_token" && "The unsubscribe link is invalid."}

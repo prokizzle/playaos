@@ -9,6 +9,7 @@ import {
   profiles,
   shiftTypes,
 } from "@/lib/drizzle/schema/schema";
+import { logError } from "@/lib/errors/logger";
 
 export interface OnboardingItem {
   id: string;
@@ -96,7 +97,13 @@ export async function getOnboardingProgress(
     columns: { preset: true, onboardingDismissed: true },
   });
 
-  if (!org) return { items: [], allComplete: true, dismissed: true };
+  if (!org) {
+    logError(new Error(`Org not found for orgId: ${orgId}`), {
+      action: "getOnboardingProgress",
+      extra: { orgId },
+    });
+    return { items: [], allComplete: false, dismissed: true };
+  }
   if (org.onboardingDismissed) return { items: [], allComplete: false, dismissed: true };
 
   const preset = org.preset ?? "other";

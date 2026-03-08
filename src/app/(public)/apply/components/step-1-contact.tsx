@@ -1,6 +1,7 @@
 "use client";
 
 import { XMarkIcon } from "@heroicons/react/20/solid";
+import { ClipboardList } from "lucide-react";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 
@@ -16,7 +17,7 @@ export function Step1Contact({ form, referrer, onClearReferrer, errors }: Step1C
     <div className="space-y-6">
       {/* Step header */}
       <div className="text-center">
-        <span className="text-4xl">📋</span>
+        <ClipboardList className="mx-auto h-10 w-10 text-primary" />
         <h2 className="mt-2 font-bold text-xl">Let's start with your info</h2>
         <p className="text-base-content/60 text-sm">We just need a few basics to get started</p>
       </div>

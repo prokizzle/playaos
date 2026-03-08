@@ -5,7 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 
 import { formatDistanceToNow } from "date-fns";
-import { Eye, GripVertical, Send } from "lucide-react";
+import { Eye, Flame, GripVertical, Send, Users } from "lucide-react";
 
 import { sendInterviewInvite } from "./actions";
 
@@ -26,13 +26,13 @@ interface Application {
 }
 
 const statusConfig: Record<string, { label: string; color: string; bgColor: string }> = {
-  pending: { label: "Pending Review", color: "text-yellow-700", bgColor: "bg-yellow-50" },
-  invite_sent: { label: "Invite Sent", color: "text-blue-700", bgColor: "bg-blue-50" },
-  interview_scheduled: { label: "Scheduled", color: "text-purple-700", bgColor: "bg-purple-50" },
-  interviewed: { label: "Interviewed", color: "text-indigo-700", bgColor: "bg-indigo-50" },
-  approved: { label: "Approved", color: "text-green-700", bgColor: "bg-green-50" },
-  waitlisted: { label: "Waitlisted", color: "text-orange-700", bgColor: "bg-orange-50" },
-  rejected: { label: "Rejected", color: "text-red-700", bgColor: "bg-red-50" },
+  pending: { label: "Pending Review", color: "text-warning", bgColor: "bg-warning/10" },
+  invite_sent: { label: "Invite Sent", color: "text-info", bgColor: "bg-info/10" },
+  interview_scheduled: { label: "Scheduled", color: "text-primary", bgColor: "bg-primary/10" },
+  interviewed: { label: "Interviewed", color: "text-secondary", bgColor: "bg-secondary/10" },
+  approved: { label: "Approved", color: "text-success", bgColor: "bg-success/10" },
+  waitlisted: { label: "Waitlisted", color: "text-neutral", bgColor: "bg-neutral/10" },
+  rejected: { label: "Rejected", color: "text-error", bgColor: "bg-error/10" },
 };
 
 // Define the status columns to show in kanban (active pipeline only)
@@ -95,13 +95,13 @@ export function ApplicationKanban({ applications }: ApplicationKanbanProps) {
                             {app.profile.name}
                           </Link>
                           {app.burning_man_before === false && (
-                            <span className="text-xs" title="Virgin Burner">
-                              🔥
+                            <span title="Virgin Burner">
+                              <Flame className="h-3.5 w-3.5 text-warning" />
                             </span>
                           )}
                           {app.referred_by && (
-                            <span className="text-xs" title={`Referred by ${app.referred_by.name}`}>
-                              👥
+                            <span title={`Referred by ${app.referred_by.name}`}>
+                              <Users className="h-3.5 w-3.5 text-success" />
                             </span>
                           )}
                         </div>

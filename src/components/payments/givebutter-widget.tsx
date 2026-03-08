@@ -1,5 +1,11 @@
 "use client";
 
+import { useState } from "react";
+
+import Script from "next/script";
+
+import { logError } from "@/lib/errors/logger";
+
 interface GivebutterWidgetProps {
   widgetId: string;
   className?: string;
@@ -14,11 +20,29 @@ interface GivebutterWidgetProps {
  * can be styled via CSS to fill available space using [id^="gbnp-"] selector.
  */
 export function GivebutterWidget({ widgetId, className }: GivebutterWidgetProps) {
+  const [scriptFailed, setScriptFailed] = useState(false);
+
   // Sanitize widgetId to only allow alphanumeric characters
   const sanitizedId = widgetId.replace(/[^a-zA-Z0-9]/g, "");
 
+  if (scriptFailed) {
+    return (
+      <div className="alert alert-warning">
+        <span>Payment widget failed to load. Try disabling content blockers and refreshing.</span>
+      </div>
+    );
+  }
+
   return (
     <>
+      <Script
+        src="https://widgets.givebutter.com/latest.umd.cjs?acct=1ITc0Ov3e6ILK2L5&p=other"
+        strategy="lazyOnload"
+        onError={(e: Error) => {
+          logError(e, { action: "givebutter.scriptLoad" });
+          setScriptFailed(true);
+        }}
+      />
       <style>
         {`
           .givebutter-widget-container {

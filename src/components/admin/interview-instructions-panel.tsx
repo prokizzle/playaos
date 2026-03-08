@@ -2,7 +2,17 @@
 
 import { useState } from "react";
 
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, HelpCircle, MessageSquare, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  HelpCircle,
+  Lightbulb,
+  MessageSquare,
+  Target,
+  Users,
+} from "lucide-react";
 
 import { getCampFeatures } from "@/config/camp";
 
@@ -128,7 +138,10 @@ export function InterviewInstructionsPanel() {
                     {offersMeals ? ", meals," : ""} shipping containers.
                   </li>
                   <li className="rounded border border-warning/30 bg-warning/10 p-2">
-                    <strong>🎯 Don&apos;t forget the donation ask:</strong>
+                    <strong>
+                      <Target className="mr-1 inline h-4 w-4" />
+                      Don&apos;t forget the donation ask:
+                    </strong>
                     <p className="mt-1 text-xs">
                       &quot;We ARE looking for donations for our main tent ($17k total). If you or anyone you know might
                       want to donate, please let us know.&quot;
@@ -209,7 +222,9 @@ export function InterviewInstructionsPanel() {
 
           {/* Pro Tips */}
           <section className="rounded-lg border border-info/30 bg-info/10 p-3">
-            <h4 className="font-medium text-info text-sm">💡 Pro Tips</h4>
+            <h4 className="flex items-center gap-1 font-medium text-info text-sm">
+              <Lightbulb className="h-4 w-4" /> Pro Tips
+            </h4>
             <ul className="mt-1 ml-4 list-disc text-sm">
               <li>
                 <strong>Don&apos;t know an answer?</strong> Don&apos;t guess! Say you&apos;ll get back to them.

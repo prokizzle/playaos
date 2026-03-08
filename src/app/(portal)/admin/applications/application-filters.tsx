@@ -4,7 +4,7 @@ import { useCallback, useState, useTransition } from "react";
 
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { Filter, Search, X } from "lucide-react";
+import { Filter, Flame, Search, Users, X } from "lucide-react";
 
 interface ApplicationFiltersProps {
   initialSearch: string;
@@ -117,7 +117,7 @@ export function ApplicationFilters({
             onClick={toggleVirginBurner}
             className={`btn btn-xs ${initialVirginBurner ? "btn-primary" : "btn-outline"}`}
           >
-            🔥 Virgin Burners
+            <Flame className="h-3.5 w-3.5" /> Virgin Burners
           </button>
 
           <button
@@ -125,7 +125,7 @@ export function ApplicationFilters({
             onClick={toggleHasReferral}
             className={`btn btn-xs ${initialHasReferral ? "btn-primary" : "btn-outline"}`}
           >
-            👥 Has Referral
+            <Users className="h-3.5 w-3.5" /> Has Referral
           </button>
 
           {hasActiveFilters && (
