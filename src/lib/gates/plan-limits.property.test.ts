@@ -120,10 +120,10 @@ describe("Plan limit decision logic (property-based)", () => {
 describe("Plan tier state model", () => {
   const planIds = Object.keys(PLANS);
 
-  it("every plan has consistent limit ordering: free <= pro <= scale", () => {
+  it("every plan has consistent limit ordering: free <= camp <= network", () => {
     const free = PLANS.free;
-    const pro = PLANS.pro;
-    const scale = PLANS.scale;
+    const pro = PLANS.camp;
+    const scale = PLANS.network;
 
     expect(free.maxMembers).toBeLessThanOrEqual(pro.maxMembers);
     expect(pro.maxMembers).toBeLessThanOrEqual(scale.maxMembers);
@@ -144,7 +144,7 @@ describe("Plan tier state model", () => {
     fc.assert(
       fc.property(fc.constantFrom(...limitKeys), fc.nat({ max: 10000 }), (limitKey, count) => {
         // For each pair of plans where planA < planB in tier order
-        const planOrder = [PLANS.free, PLANS.pro, PLANS.scale];
+        const planOrder = [PLANS.free, PLANS.camp, PLANS.network];
         for (let i = 0; i < planOrder.length - 1; i++) {
           const lower = planOrder[i];
           const higher = planOrder[i + 1];
@@ -165,7 +165,7 @@ describe("Plan tier state model", () => {
 
     fc.assert(
       fc.property(fc.constantFrom(...limitKeys), fc.nat({ max: 10000 }), (limitKey, count) => {
-        const planOrder = [PLANS.free, PLANS.pro, PLANS.scale];
+        const planOrder = [PLANS.free, PLANS.camp, PLANS.network];
         for (let i = 0; i < planOrder.length - 1; i++) {
           const lower = planOrder[i];
           const higher = planOrder[i + 1];
@@ -181,10 +181,10 @@ describe("Plan tier state model", () => {
     );
   });
 
-  it("customDomain is a superset gate: free=false implies pro/scale=true", () => {
+  it("customDomain is a superset gate: free=false implies camp/network=true", () => {
     expect(PLANS.free.customDomain).toBe(false);
-    expect(PLANS.pro.customDomain).toBe(true);
-    expect(PLANS.scale.customDomain).toBe(true);
+    expect(PLANS.camp.customDomain).toBe(true);
+    expect(PLANS.network.customDomain).toBe(true);
   });
 
   it("every plan has a non-empty name and id", () => {

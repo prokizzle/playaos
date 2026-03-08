@@ -78,7 +78,21 @@ export default async function BillingPage() {
             <div className="card-body">
               <h3 className="card-title">{p.name}</h3>
               <p className="text-base-content/60 text-sm">{p.description}</p>
+              <p className="mt-1 font-bold text-xl">
+                {p.priceMonthly === 0 ? "Free" : `$${p.priceMonthly}/mo`}
+                {p.priceAnnual > 0 && (
+                  <span className="ml-2 font-normal text-base-content/50 text-sm">${p.priceAnnual}/yr</span>
+                )}
+              </p>
               <ul className="mt-4 space-y-2 text-sm">
+                <li className="flex items-center gap-2">
+                  {p.memberPortal ? (
+                    <Check className="h-4 w-4 text-success" />
+                  ) : (
+                    <Minus className="h-4 w-4 text-base-content/30" />
+                  )}
+                  Member portal
+                </li>
                 <li className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-success" />
                   {p.maxMembers === Infinity ? "Unlimited" : p.maxMembers} members
@@ -89,7 +103,7 @@ export default async function BillingPage() {
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-success" />
-                  {p.maxCamps} camps
+                  {p.maxCamps} {p.maxCamps === 1 ? "camp" : "camps"}
                 </li>
                 <li className="flex items-center gap-2">
                   {p.customDomain ? (
