@@ -228,6 +228,7 @@ export function MarketingPage() {
               height={1024}
               className="w-full"
               priority
+              sizes="(max-width: 1280px) 100vw, 1024px"
             />
           </div>
         </div>

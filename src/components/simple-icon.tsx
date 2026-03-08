@@ -20,7 +20,7 @@ export function SimpleIcon({ icon, className, ...props }: SimpleIconProps) {
       aria-label={title}
       aria-hidden="false"
       focusable="false"
-      className={cn("size-5 fill-foreground", className)}
+      className={cn("size-5 fill-base-content", className)}
       {...props}
     >
       <title>{title}</title>

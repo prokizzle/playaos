@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { CheckCircle2, Circle, Clock } from "lucide-react";
+import { CheckCircle2, Circle, Clock, PartyPopper } from "lucide-react";
 
 import type { GateRequirement, GateResult } from "@/lib/gates";
 
@@ -110,7 +110,9 @@ export function CampReadinessChecklist({ gates }: CampReadinessChecklistProps) {
 
           {overallReadiness === 100 && (
             <div className="py-4 text-center">
-              <div className="font-medium text-lg text-success">🎉 You&apos;re all set for camp!</div>
+              <div className="flex items-center justify-center gap-2 font-medium text-lg text-success">
+                <PartyPopper className="h-5 w-5" /> You&apos;re all set for camp!
+              </div>
             </div>
           )}
         </div>

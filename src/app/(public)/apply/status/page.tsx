@@ -18,12 +18,12 @@ import { requireAuth } from "@/lib/errors/helpers";
 const D = APPLY_STATUS_DEFAULTS.content;
 
 const badgeClasses: Record<string, string> = {
-  pending: "bg-yellow-100 text-yellow-800",
-  invite_sent: "bg-blue-100 text-blue-800",
-  interview_scheduled: "bg-purple-100 text-purple-800",
-  interviewed: "bg-indigo-100 text-indigo-800",
-  approved: "bg-green-100 text-green-800",
-  rejected: "bg-gray-100 text-gray-800",
+  pending: "badge-warning",
+  invite_sent: "badge-info",
+  interview_scheduled: "badge-primary",
+  interviewed: "badge-secondary",
+  approved: "badge-success",
+  rejected: "badge-ghost",
 };
 
 function formatDate(dateString: string | null): string {
@@ -103,7 +103,7 @@ export default async function ApplicationStatusPage({
   return (
     <div className="w-full max-w-md sm:max-w-lg md:max-w-2xl">
       <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
-        <div className="space-y-6 bg-white px-6 py-8">
+        <div className="space-y-6 bg-base-100 px-6 py-8">
           {/* Header */}
           <div className="text-center">
             <div className="mb-4 flex justify-center">
@@ -115,7 +115,7 @@ export default async function ApplicationStatusPage({
 
           {/* Interview scheduled info */}
           {application.interviewScheduledAt && (
-            <div className="rounded-lg border border-base-300 bg-gray-50 p-4 text-center">
+            <div className="rounded-lg border border-base-300 bg-base-200 p-4 text-center">
               <p className="text-base-content/60 text-sm">{interviewLabel}</p>
               <p className="font-semibold text-base-content text-lg">{formatDate(application.interviewScheduledAt)}</p>
             </div>
@@ -141,10 +141,7 @@ export default async function ApplicationStatusPage({
           {/* Approved CTA */}
           {application.status === "approved" && (
             <div className="pt-4">
-              <a
-                href="/member/dashboard"
-                className="btn w-full border-none bg-primary text-primary-foreground hover:bg-primary/90"
-              >
+              <a href="/member/dashboard" className="btn btn-primary w-full">
                 {dashboardButton}
               </a>
             </div>

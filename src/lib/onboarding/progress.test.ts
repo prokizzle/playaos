@@ -1,6 +1,37 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getOnboardingItems } from "./progress";
+const { mockFindFirst, mockLogError } = vi.hoisted(() => ({
+  mockFindFirst: vi.fn(),
+  mockLogError: vi.fn(),
+}));
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      organizations: { findFirst: mockFindFirst },
+    },
+    select: vi.fn().mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([{ count: 0 }]),
+      }),
+    }),
+  },
+}));
+
+vi.mock("@/lib/drizzle/schema/schema", () => ({
+  organizations: Symbol("organizations"),
+  profiles: Symbol("profiles"),
+  feeTiers: Symbol("feeTiers"),
+  givebutterWidgets: Symbol("givebutterWidgets"),
+  shiftTypes: Symbol("shiftTypes"),
+  documents: Symbol("documents"),
+}));
+
+vi.mock("@/lib/errors/logger", () => ({
+  logError: (...args: unknown[]) => mockLogError(...args),
+}));
+
+import { getOnboardingItems, getOnboardingProgress } from "./progress";
 
 describe("getOnboardingItems", () => {
   it("returns items filtered by preset for theme_camp", () => {
@@ -36,5 +67,24 @@ describe("getOnboardingItems", () => {
     expect(ids).not.toContain("create_shifts");
     expect(ids).not.toContain("add_document");
     expect(ids).toContain("setup_fees");
+  });
+});
+
+describe("getOnboardingProgress", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns dismissed:true when org is not found", async () => {
+    mockFindFirst.mockResolvedValue(undefined);
+
+    const result = await getOnboardingProgress("org-missing");
+
+    expect(result).toEqual({ items: [], allComplete: false, dismissed: true });
+    expect(mockLogError).toHaveBeenCalledOnce();
+    expect(mockLogError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "getOnboardingProgress" }),
+    );
   });
 });

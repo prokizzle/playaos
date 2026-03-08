@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
 import { and, eq } from "drizzle-orm";
-import { Calendar, ExternalLink, Palette } from "lucide-react";
+import { Calendar, ExternalLink, Flame, Palette } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
@@ -56,7 +56,7 @@ async function ResourceLinks({ isFirstTimer }: { isFirstTimer: boolean }) {
         className="card card-border bg-base-100 transition-shadow hover:shadow-md"
       >
         <div className="card-body flex-row items-center gap-3 p-4">
-          <span className="text-2xl">🔥</span>
+          <Flame className="h-6 w-6 text-warning" />
           <div className="flex-1">
             <h3 className="font-semibold">The 10 Principles</h3>
             <p className="text-base-content/60 text-sm">The guiding philosophy of Burning Man</p>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useStore } from "@tanstack/react-store";
+import { Link2 } from "lucide-react";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 
@@ -16,7 +17,7 @@ export function Step2Connection({ form, errors }: Step2ConnectionProps) {
     <div className="space-y-6">
       {/* Step header */}
       <div className="text-center">
-        <span className="text-4xl">🔗</span>
+        <Link2 className="mx-auto h-10 w-10 text-primary" />
         <h2 className="mt-2 font-bold text-xl">Your connection to us</h2>
         <p className="text-base-content/60 text-sm">Tell us how you found the camp</p>
       </div>

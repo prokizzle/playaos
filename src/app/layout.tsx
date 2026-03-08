@@ -55,10 +55,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <head>
           {/* Applies theme and layout preferences on load to avoid flicker and unnecessary server rerenders. */}
           <ThemeBootScript />
-          {/* Givebutter donation widget */}
-          <script async src="https://widgets.givebutter.com/latest.umd.cjs?acct=1ITc0Ov3e6ILK2L5&p=other" />
-          {/* OneSignal push notifications SDK */}
-          <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer />
         </head>
         <body className={`${fontVars} min-h-screen antialiased`}>
           <FeatureFlagProvider>

@@ -62,7 +62,8 @@ supabase/.env
 
 # Agent/IDE skill caches
 .agent/
-.agents/
+.agents/*
+!.agents/product-marketing-context.md
 .augment/
 .codex/
 .claude/data/

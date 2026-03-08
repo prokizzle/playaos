@@ -123,11 +123,7 @@ export function SignupEmailForm({ blok }: { blok: ApplySignupBlok }) {
           <span className="text-base-content/80 text-sm">{optInText}</span>
         </label>
 
-        <button
-          type="submit"
-          className="btn w-full border-none bg-primary text-primary-foreground hover:bg-primary/90"
-          disabled={isLoading || !email}
-        >
+        <button type="submit" className="btn btn-primary w-full" disabled={isLoading || !email}>
           {isLoading ? (
             <>
               <span className="loading loading-spinner loading-sm" />

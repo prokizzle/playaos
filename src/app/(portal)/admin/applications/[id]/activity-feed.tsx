@@ -64,11 +64,11 @@ function ActivityItemRow({ item }: { item: ActivityItem }) {
     return (
       <div className="flex gap-3">
         <div className="mt-1 flex-shrink-0">
-          <div className={`rounded-full p-2 ${item.direction === "inbound" ? "bg-blue-100" : "bg-gray-100"}`}>
+          <div className={`rounded-full p-2 ${item.direction === "inbound" ? "bg-info/20" : "bg-base-200"}`}>
             {item.direction === "inbound" ? (
-              <MailOpen className="h-4 w-4 text-blue-600" />
+              <MailOpen className="h-4 w-4 text-info" />
             ) : (
-              <Send className="h-4 w-4 text-gray-600" />
+              <Send className="h-4 w-4 text-base-content/60" />
             )}
           </div>
         </div>
@@ -84,7 +84,7 @@ function ActivityItemRow({ item }: { item: ActivityItem }) {
           <p className="text-base-content/60 text-sm">
             {item.direction === "inbound" ? `From: ${item.from_email}` : `By: ${item.actor_name}`}
           </p>
-          <div className="mt-2 rounded-md bg-gray-50 p-3">
+          <div className="mt-2 rounded-md bg-base-200 p-3">
             <p className="font-medium text-base-content text-sm">{item.subject}</p>
             <p className="mt-1 line-clamp-3 text-base-content/60 text-sm">{item.body}</p>
           </div>
@@ -100,7 +100,7 @@ function ActivityItemRow({ item }: { item: ActivityItem }) {
   return (
     <div className="flex gap-3">
       <div className="mt-1 flex-shrink-0">
-        <div className="rounded-full bg-gray-100 p-2">{icon}</div>
+        <div className="rounded-full bg-base-200 p-2">{icon}</div>
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">

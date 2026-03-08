@@ -13,68 +13,94 @@ import {
   Roboto,
 } from "next/font/google";
 
+// Critical fonts — preloaded on every page (Inter: default sans; Geist Mono: code/terminal UI)
+
 const inter = Inter({
   subsets: ["latin"],
+  display: "swap",
   variable: "--font-inter",
-});
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  variable: "--font-jakarta",
-});
-
-const roboto = Roboto({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  variable: "--font-roboto",
-});
-
-const geist = Geist({
-  subsets: ["latin"],
-  variable: "--font-geist",
-});
-
-const poppins = Poppins({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-poppins",
-});
-
-const outfit = Outfit({
-  subsets: ["latin"],
-  variable: "--font-outfit",
 });
 
 const geistMono = Geist_Mono({
   subsets: ["latin"],
+  display: "swap",
   variable: "--font-geist-mono",
+});
+
+// Deferred fonts — registered but NOT preloaded (no preload hint; fetched only when CSS var applies)
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-jakarta",
+  preload: false,
+});
+
+const roboto = Roboto({
+  subsets: ["latin"],
+  display: "swap",
+  weight: ["400", "500", "700"],
+  variable: "--font-roboto",
+  preload: false,
+});
+
+const geist = Geist({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-geist",
+  preload: false,
+});
+
+const poppins = Poppins({
+  subsets: ["latin"],
+  display: "swap",
+  weight: ["400", "500", "600"],
+  variable: "--font-poppins",
+  preload: false,
+});
+
+const outfit = Outfit({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-outfit",
+  preload: false,
 });
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
+  display: "swap",
   variable: "--font-dm-sans",
+  preload: false,
 });
 
 const nunito = Nunito({
   subsets: ["latin"],
+  display: "swap",
   variable: "--font-nunito",
+  preload: false,
 });
 
 const gabriela = Gabriela({
   weight: "400",
   subsets: ["latin"],
+  display: "swap",
   variable: "--font-gabriela",
+  preload: false,
 });
 
 const manrope = Manrope({
   subsets: ["latin"],
+  display: "swap",
   variable: "--font-manrope",
+  preload: false,
 });
 
 const greatVibes = Great_Vibes({
   subsets: ["latin"],
+  display: "swap",
   weight: "400",
   variable: "--font-great-vibes",
+  preload: false,
 });
 
 export const fontRegistry = {
