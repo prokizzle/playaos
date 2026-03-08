@@ -7,7 +7,9 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import * as Sentry from "@sentry/nextjs";
 import { and, eq } from "drizzle-orm";
+import type { Metadata } from "next";
 
+import { getCampBranding } from "@/config/camp";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
 import {
   APPLY_SIGNUP_DEFAULTS,
@@ -26,6 +28,27 @@ import { applications, profiles } from "@/lib/drizzle/schema/schema";
 import { ApplicationWizard } from "./application-wizard";
 import { SignupSections } from "./blocks";
 import { EmailGate } from "./components";
+
+export function generateMetadata(): Metadata {
+  const { name } = getCampBranding();
+  const title = `Apply to join ${name}`;
+  const description = `Submit your application to join ${name}. Tell us about yourself and why you'd like to be part of our community.`;
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/opengraph-image"],
+    },
+  };
+}
 
 function ValueProposition({ heroSrc, heroAlt }: { heroSrc: string; heroAlt: string }) {
   return (

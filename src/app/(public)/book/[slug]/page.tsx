@@ -27,9 +27,22 @@ export async function generateMetadata({ params }: BookingPageProps): Promise<Me
     return { title: "Booking Not Found" };
   }
 
+  const title = `${bookingLink.title} | Camp`;
+  const description = bookingLink.description ?? undefined;
   return {
-    title: `${bookingLink.title} | Camp`,
-    description: bookingLink.description ?? undefined,
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: ["/opengraph-image"],
+    },
   };
 }
 
