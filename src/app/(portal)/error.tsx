@@ -6,14 +6,15 @@ import { logError } from "@/lib/errors/logger";
 
 export default function PortalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    // Auth-related errors during revalidation — redirect to login
-    const isAuthError =
-      error.message?.includes("AUTH_") ||
+    // Only redirect to login for session-related errors, not "profile not found"
+    const isSessionError =
       error.message?.includes("not authenticated") ||
       error.message?.includes("session") ||
       error.message?.includes("NEXT_REDIRECT");
 
-    if (isAuthError) {
+    const isProfileMissing = error.message?.includes("Profile not found");
+
+    if (isSessionError && !isProfileMissing) {
       window.location.href = "/login";
       return;
     }
