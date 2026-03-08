@@ -14,11 +14,13 @@ export function PlatformLoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
 
-  const { signInWithEmail, signInWithOAuth, status, error } = useEmailPasswordSignIn({
-    redirectUrl: "/dashboard",
-    ssoCallbackUrl: "/login/sso-callback",
-  });
+  const { signInWithEmail, signInWithOAuth, verifyClientTrust, resendClientTrustCode, status, error } =
+    useEmailPasswordSignIn({
+      redirectUrl: "/dashboard",
+      ssoCallbackUrl: "/login/sso-callback",
+    });
 
   useEffect(() => {
     if (isSignedIn) {
@@ -27,11 +29,69 @@ export function PlatformLoginForm() {
   }, [isSignedIn, router]);
 
   const isLoading = status === "loading" || isSignedIn;
+  const isVerifyingTrust = status === "verifying_trust";
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     await signInWithEmail(email, password);
   };
+
+  const handleVerifyTrust = async (e: FormEvent) => {
+    e.preventDefault();
+    await verifyClientTrust(code);
+  };
+
+  // Device verification step (client trust)
+  if (isVerifyingTrust) {
+    return (
+      <div className="card w-full max-w-md bg-base-100 shadow-xl">
+        <div className="card-body">
+          <h1 className="mb-2 text-center font-bold text-2xl">Check your email</h1>
+          <p className="mb-4 text-center text-base-content/60 text-sm">
+            We sent a verification code to <strong>{email}</strong> to confirm it&apos;s you.
+          </p>
+
+          {error && (
+            <div className="alert alert-error mb-4">
+              <span>{error}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleVerifyTrust}>
+            <fieldset className="fieldset mb-4">
+              <label className="fieldset-legend" htmlFor="code">
+                Verification code
+              </label>
+              <input
+                id="code"
+                type="text"
+                className="input input-bordered w-full"
+                placeholder="Enter 6-digit code"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                required
+                disabled={isLoading}
+                autoComplete="one-time-code"
+              />
+            </fieldset>
+
+            <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>
+              {isLoading ? <span className="loading loading-spinner" /> : "Verify"}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm mt-2"
+            onClick={resendClientTrustCode}
+            disabled={isLoading}
+          >
+            Resend code
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="card w-full max-w-md bg-base-100 shadow-xl">
@@ -104,7 +164,7 @@ export function PlatformLoginForm() {
 
         <p className="mt-4 text-center text-base-content/60 text-sm">
           Don&apos;t have an account?{" "}
-          <Link href="/orgs/new" className="link link-primary">
+          <Link href="/sign-up" className="link link-primary">
             Get started
           </Link>
         </p>
