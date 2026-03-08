@@ -1,0 +1,16 @@
+# Local development reverse proxy
+# Provides HTTPS for subdomain testing with Clerk auth
+#
+# Usage: caddy run --config .local-dev/Caddyfile
+
+playaos.local {
+	reverse_proxy localhost:3000
+}
+
+app.playaos.local {
+	reverse_proxy localhost:3000
+}
+
+demo-camp.playaos.local {
+	reverse_proxy localhost:3000
+}
