@@ -13,6 +13,8 @@ import {
   UserGroupIcon,
 } from "@heroicons/react/24/outline";
 
+import { JsonLd } from "@/components/json-ld";
+
 const FEATURES = [
   {
     icon: UserGroupIcon,
@@ -51,6 +53,84 @@ const FEATURES = [
   },
 ];
 
+const FAQS = [
+  {
+    question: "What is PlayaOS?",
+    answer:
+      "PlayaOS is a camp management platform built for Burning Man theme camps, art cars, and regional burn communities. It handles member applications, dues collection, shift scheduling, document signing, logistics coordination, and reporting — replacing the spreadsheets and group chats most camps rely on.",
+  },
+  {
+    question: "How do I organize a Burning Man theme camp?",
+    answer:
+      "Start by defining your camp's mission and size, then recruit a leadership team. Use a platform like PlayaOS to accept applications, collect dues, schedule shifts, and coordinate logistics. Key operational areas include member vetting, budget management, meal planning, shelter assignments, and MOOP (Matter Out Of Place) compliance.",
+  },
+  {
+    question: "How much does PlayaOS cost?",
+    answer:
+      "PlayaOS is free to start. The free plan supports up to 25 members, 1 admin, and 100 monthly broadcasts. Paid plans unlock higher limits, custom domains, and advanced features. Create your camp at playaos.app/orgs/new to get started.",
+  },
+  {
+    question: "What types of organizations can use PlayaOS?",
+    answer:
+      "PlayaOS supports Burning Man theme camps, art car collectives, mutant vehicles, regional burn camps, festival camps, and any membership-based community that needs applications, dues, shifts, and logistics management.",
+  },
+  {
+    question: "Can each camp have its own branding and subdomain?",
+    answer:
+      "Yes. Every camp gets its own subdomain (e.g., yourcamp.playaos.app) with isolated data and branding. Members only see their own camp. Paid plans support custom domains.",
+  },
+];
+
+const ORGANIZATION_JSONLD = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: "PlayaOS",
+  url: "https://playaos.app",
+  logo: "https://playaos.app/logo-nav.png",
+  description:
+    "Camp management platform for Burning Man theme camps — applications, dues, shifts, logistics, and documents in one place.",
+  sameAs: [],
+};
+
+const SOFTWARE_JSONLD = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "PlayaOS",
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web",
+  url: "https://playaos.app",
+  description:
+    "PlayaOS is a camp management platform built for Burning Man theme camps. It handles member applications, dues collection, shift scheduling, document signing, logistics, and reporting.",
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "USD",
+    description: "Free plan with up to 25 members",
+  },
+  featureList: [
+    "Member applications and approvals",
+    "Dues and payment tracking",
+    "Shift scheduling",
+    "Document signing and waivers",
+    "Logistics and transport coordination",
+    "Reports and headcounts",
+    "Multi-tenant with per-camp subdomains",
+  ],
+};
+
+const FAQ_JSONLD = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: FAQS.map((faq) => ({
+    "@type": "Question",
+    name: faq.question,
+    acceptedAnswer: {
+      "@type": "Answer",
+      text: faq.answer,
+    },
+  })),
+};
+
 const BENEFITS = [
   {
     icon: BoltIcon,
@@ -73,6 +153,10 @@ const BENEFITS = [
 export function MarketingPage() {
   return (
     <div className="min-h-screen bg-white font-[family-name:var(--font-inter)]">
+      <JsonLd data={ORGANIZATION_JSONLD} />
+      <JsonLd data={SOFTWARE_JSONLD} />
+      <JsonLd data={FAQ_JSONLD} />
+
       {/* Nav */}
       <nav className="fixed top-0 right-0 left-0 z-50 border-gray-100 border-b bg-white/90 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
@@ -149,8 +233,24 @@ export function MarketingPage() {
         </div>
       </section>
 
+      {/* Definition block — optimized for AI extraction */}
+      <section className="mt-16 py-12">
+        <div className="mx-auto max-w-3xl px-6 text-center">
+          <h2 className="mb-4 font-[family-name:var(--font-outfit)] font-bold text-2xl text-gray-900 sm:text-3xl">
+            What is PlayaOS?
+          </h2>
+          <p className="text-gray-600 text-lg leading-relaxed">
+            PlayaOS is a camp management platform built for Burning Man theme camps, art cars, and regional burn
+            communities. It replaces the spreadsheets, group chats, and scattered docs most camps rely on with a single
+            system for member applications, dues collection, shift scheduling, document signing, logistics coordination,
+            and reporting. Each camp gets its own subdomain with isolated data and branding. Free to start, scales with
+            your camp.
+          </p>
+        </div>
+      </section>
+
       {/* Social proof bar */}
-      <section className="mt-16 border-gray-100 border-y bg-gray-50 py-10">
+      <section className="border-gray-100 border-y bg-gray-50 py-10">
         <div className="mx-auto max-w-4xl px-6 text-center">
           <p className="mb-1 font-medium text-gray-400 text-sm uppercase tracking-wider">Trusted by theme camps</p>
           <p className="text-gray-600 text-lg">
@@ -262,6 +362,26 @@ export function MarketingPage() {
                   {benefit.title}
                 </h3>
                 <p className="text-gray-600 text-sm leading-relaxed">{benefit.description}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ */}
+      <section id="faq" className="scroll-mt-20 bg-gray-50 py-20 sm:py-28">
+        <div className="mx-auto max-w-3xl px-6">
+          <div className="mb-12 text-center">
+            <p className="mb-3 font-medium text-sm text-violet-600 uppercase tracking-wider">FAQ</p>
+            <h2 className="font-[family-name:var(--font-outfit)] font-bold text-3xl text-gray-900 tracking-tight sm:text-4xl">
+              Frequently asked questions
+            </h2>
+          </div>
+          <div className="space-y-6">
+            {FAQS.map((faq) => (
+              <div key={faq.question} className="rounded-2xl border border-gray-200 bg-white p-6">
+                <h3 className="mb-2 font-semibold text-gray-900 text-lg">{faq.question}</h3>
+                <p className="text-gray-600 leading-relaxed">{faq.answer}</p>
               </div>
             ))}
           </div>

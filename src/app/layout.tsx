@@ -9,7 +9,6 @@ import { GlobalErrorHandlers } from "@/components/global-error-handlers";
 import { OneSignalInit } from "@/components/onesignal-init";
 import { SegmentInit } from "@/components/segment-init";
 import { VercelToolbarInject } from "@/components/vercel-toolbar";
-import { APP_CONFIG } from "@/config/app-config";
 import { fontVars } from "@/lib/fonts/registry";
 import { PREFERENCE_DEFAULTS } from "@/lib/preferences/preferences-config";
 import { ReactQueryProvider } from "@/providers/query-provider";
@@ -20,38 +19,17 @@ import { FeatureFlagProvider } from "./feature-flag-provider";
 
 import "./globals.css";
 
+const PLATFORM_NAME = "PlayaOS";
+
 export const metadata: Metadata = {
   title: {
-    default: APP_CONFIG.meta.title,
-    template: `%s | ${APP_CONFIG.name}`,
+    default: PLATFORM_NAME,
+    template: `%s | ${PLATFORM_NAME}`,
   },
-  description: APP_CONFIG.meta.description,
-  metadataBase: APP_CONFIG.url ? new URL(APP_CONFIG.url) : undefined,
+  description: "The operating system for Burning Man theme camps.",
   icons: {
     icon: [{ url: "/logo-nav.png", type: "image/png" }],
     apple: [{ url: "/logo-nav.png", type: "image/png" }],
-  },
-  openGraph: {
-    title: APP_CONFIG.meta.title,
-    description: APP_CONFIG.meta.description,
-    url: APP_CONFIG.url,
-    siteName: APP_CONFIG.name,
-    locale: "en_US",
-    type: "website",
-    images: [
-      {
-        url: "/logo-nav.png",
-        width: 512,
-        height: 512,
-        alt: "Camp logo",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary",
-    title: APP_CONFIG.meta.title,
-    description: APP_CONFIG.meta.description,
-    images: ["/logo-nav.png"],
   },
   robots: {
     index: true,
