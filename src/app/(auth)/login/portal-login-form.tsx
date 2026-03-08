@@ -2,6 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { useAuth } from "@clerk/nextjs";
@@ -104,6 +105,13 @@ export function PortalLoginForm({ orgName }: PortalLoginFormProps) {
         >
           Continue with Apple
         </button>
+
+        <p className="mt-4 text-center text-base-content/60 text-sm">
+          Don&apos;t have an account?{" "}
+          <Link href="/apply" className="link link-primary">
+            Apply to join
+          </Link>
+        </p>
       </div>
     </div>
   );
