@@ -52,13 +52,13 @@ export default async function HeadcountsPage() {
 
       {/* Meals (with day selector) */}
       <SectionCard title="Meals">
-        <p className="text-base-content/60 text-sm mb-4">Headcount and dietary breakdown by selected day</p>
+        <p className="mb-4 text-base-content/60 text-sm">Headcount and dietary breakdown by selected day</p>
         <MealsSection days={dailyHeadcountData} />
       </SectionCard>
 
       {/* Build week */}
       <SectionCard title="Build Week">
-        <p className="text-base-content/60 text-sm mb-4">Early arrival / SAP headcount</p>
+        <p className="mb-4 text-base-content/60 text-sm">Early arrival / SAP headcount</p>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-lg border bg-warning/5 p-4">
             <div className="text-base-content/60 text-sm">SAP count</div>
@@ -77,11 +77,11 @@ export default async function HeadcountsPage() {
 
       {/* Event week daily census */}
       <SectionCard title="Event Week">
-        <p className="text-base-content/60 text-sm mb-4">
+        <p className="mb-4 text-base-content/60 text-sm">
           Daily census {formatDate(EVENT_START)} – {formatDate(EVENT_END)}
         </p>
         {peakCount != null && peakDay?.dateValue && (
-          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 mb-4">
+          <div className="mb-4 rounded-lg border border-primary/20 bg-primary/5 p-4">
             <div className="text-base-content/60 text-sm">Peak headcount</div>
             <p className="font-mono font-semibold text-2xl">
               {peakCount} on {formatDate(peakDay.dateValue)}
@@ -126,7 +126,7 @@ export default async function HeadcountsPage() {
 
       {/* Strike */}
       <SectionCard title="Strike">
-        <p className="text-base-content/60 text-sm mb-4">
+        <p className="mb-4 text-base-content/60 text-sm">
           Strike crew headcount (staying after event or marked strike)
         </p>
         <div className="rounded-lg border bg-info/5 p-4">
@@ -147,7 +147,7 @@ export default async function HeadcountsPage() {
           </Link>
         }
       >
-        <p className="text-base-content/60 text-sm mb-4">Size breakdown for swag ordering</p>
+        <p className="mb-4 text-base-content/60 text-sm">Size breakdown for swag ordering</p>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg border bg-secondary/5 p-4">
             <div className="text-base-content/60 text-sm">Total shirts</div>

@@ -6,6 +6,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { getCampBranding } from "@/config/camp";
 import { EVENTS, track } from "@/lib/analytics";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { getEmailSendProps } from "@/lib/cms/email-content";
 import { assertApplicationProfileSync } from "@/lib/contracts/application-profile-sync";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
@@ -14,7 +15,6 @@ import { ApplicationReceivedEmail } from "@/lib/email/templates/application-rece
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/cms/email-content";
 
 import { type ApplicationFormData, applicationSchema } from "./schemas";
 

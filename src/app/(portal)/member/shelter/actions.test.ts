@@ -95,7 +95,7 @@ const mockInsertValues = vi.fn();
 const mockInsertReturning = vi.fn();
 const mockUpdateWhere = vi.fn();
 const mockDeleteWhere = vi.fn();
-const mockSelectFrom = vi.fn();
+const _mockSelectFrom = vi.fn();
 
 // biome-ignore lint/suspicious/noExplicitAny: mock chain builder
 function makeSelectChain(result: unknown): any {

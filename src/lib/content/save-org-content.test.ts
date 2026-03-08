@@ -39,8 +39,6 @@ describe("saveOrgContent", () => {
   it("handles rich content (jsonb)", async () => {
     const richContent = { type: "doc", content: [{ type: "paragraph" }] };
     await saveOrgContent("about_body", { valueRich: richContent });
-    expect(mockValues).toHaveBeenCalledWith(
-      expect.objectContaining({ key: "about_body", valueRich: richContent }),
-    );
+    expect(mockValues).toHaveBeenCalledWith(expect.objectContaining({ key: "about_body", valueRich: richContent }));
   });
 });

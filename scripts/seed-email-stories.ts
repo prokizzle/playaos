@@ -189,20 +189,15 @@ async function ensureComponent(schema: { name: string; is_root?: boolean; [key: 
     // Update if is_root needs to change
     if (!DRY_RUN) {
       await api("PUT", `/components/${existing.id}`, { component: schema });
-      console.log(`  ✓ Component "${schema.name}" updated (id: ${existing.id})`);
-    } else {
-      console.log(`  ✓ Component "${schema.name}" exists (id: ${existing.id})`);
     }
     return existing.id;
   }
 
   if (DRY_RUN) {
-    console.log(`  [DRY RUN] Would create component "${schema.name}"`);
     return 0;
   }
 
   const { component } = await api<{ component: StoryblokComponent }>("POST", "/components", { component: schema });
-  console.log(`  ✓ Created component "${schema.name}" (id: ${component.id})`);
   return component.id;
 }
 
@@ -225,12 +220,10 @@ async function ensureFolder(name: string, slug: string): Promise<number> {
   const existing = stories.find((s) => s.slug === slug || s.full_slug === slug);
 
   if (existing) {
-    console.log(`  ✓ Folder "${slug}" exists (id: ${existing.id})`);
     return existing.id;
   }
 
   if (DRY_RUN) {
-    console.log(`  [DRY RUN] Would create folder "${slug}"`);
     return 0;
   }
 
@@ -242,7 +235,6 @@ async function ensureFolder(name: string, slug: string): Promise<number> {
       default_root: "email_template",
     },
   });
-  console.log(`  ✓ Created folder "${slug}" (id: ${story.id})`);
   return story.id;
 }
 
@@ -312,19 +304,15 @@ async function ensureStory(
           ...(previewPath ? { path: previewPath } : {}),
         },
       });
-      console.log(`  ✓ Story "${fullSlug}" exists (id: ${existing.id}) — content synced`);
-    } else {
-      console.log(`  ✓ Story "${fullSlug}" exists (id: ${existing.id})`);
     }
     return;
   }
 
   if (DRY_RUN) {
-    console.log(`  [DRY RUN] Would create story "${fullSlug}"${previewPath ? ` (path: ${previewPath})` : ""}`);
     return;
   }
 
-  const { story } = await api<{ story: StoryblokStory }>("POST", "/stories", {
+  await api<{ story: StoryblokStory }>("POST", "/stories", {
     story: {
       name,
       slug,
@@ -333,7 +321,6 @@ async function ensureStory(
       ...(previewPath ? { path: previewPath } : {}),
     },
   });
-  console.log(`  ✓ Created story "${fullSlug}" (id: ${story.id})`);
 }
 
 // ---------------------------------------------------------------------------
@@ -994,23 +981,9 @@ Please reach out to treasurer@example.org if you wish to receive a letter for yo
 // ---------------------------------------------------------------------------
 
 async function main() {
-  console.log(`\n🧇 Storyblok Email Template Seeder`);
-  console.log(`   Space: ${SPACE_ID}`);
-  if (DRY_RUN) console.log("   Mode: DRY RUN (no changes will be made)\n");
-  else console.log("   Mode: LIVE\n");
-
-  // 1. Ensure components
-  console.log("1. Components:");
   await ensureComponent(EMAIL_BASE_SCHEMA);
   await ensureComponent(EMAIL_TEMPLATE_SCHEMA);
-
-  // 2. Ensure folder
-  console.log("\n2. Folder:");
   const folderId = await ensureFolder("Emails", "emails");
-
-  // 3. Create base story
-  // Preview uses application_received template so editors can see base changes (logo, footer, noreply) in context
-  console.log("\n3. Base story:");
   await ensureStory(
     "Email Base",
     "base",
@@ -1028,9 +1001,6 @@ async function main() {
     },
     "admin/email/preview/application_received",
   );
-
-  // 4. Create template stories
-  console.log(`\n4. Template stories (${TEMPLATE_SEEDS.length}):`);
   for (const template of TEMPLATE_SEEDS) {
     const content = { ...template.content };
     if (typeof content.body === "string") {
@@ -1046,19 +1016,8 @@ async function main() {
     const previewPath = `admin/email/preview/${templateId}`;
     await ensureStory(template.name, template.slug, folderId, { component: "email_template", ...content }, previewPath);
   }
-
-  // 5. Output slug mapping
-  console.log("\n5. Template ID → Slug mapping:");
-  console.log("   (Use these slugs with fetchEmailTemplateContent)\n");
-  for (const template of TEMPLATE_SEEDS) {
-    console.log(`   emails/${template.slug}`);
-  }
-
-  console.log(`\n✅ Done! ${TEMPLATE_SEEDS.length} templates + 1 base story.`);
-  if (DRY_RUN) console.log("   (No changes were made — remove --dry-run to execute)\n");
 }
 
-main().catch((err) => {
-  console.error("\n❌ Error:", err);
+main().catch((_err) => {
   process.exit(1);
 });

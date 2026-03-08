@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { useForm } from "@tanstack/react-form";
 
-import { logError } from "@/lib/errors/logger";
 import type {
   ApplyStep0Blok,
   ApplyStep1Blok,
@@ -15,6 +14,7 @@ import type {
   ApplyStep4Blok,
   ApplyStep5Blok,
 } from "@/lib/cms/apply";
+import { logError } from "@/lib/errors/logger";
 
 import { getCurrentUserApplication, getReferrerByCode, saveDraft, submitApplication } from "./actions";
 import { Step0Sections, Step1Sections, Step2Sections, Step3Sections, Step4Sections, Step5Sections } from "./blocks";

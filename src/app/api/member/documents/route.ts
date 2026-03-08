@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Get user's signatures for these documents
-    const docIds = docsList.map((d) => d.id);
+    const _docIds = docsList.map((d) => d.id);
     const signatures = await db.query.documentSignatures.findMany({
       columns: { documentId: true, signedAt: true },
       where: and(eq(documentSignatures.userId, user.id)),

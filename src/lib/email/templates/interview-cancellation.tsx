@@ -3,9 +3,9 @@ import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 
 import { getCampBranding } from "@/config/camp";
-import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/cms/email-content";
 import { interpolateVariables } from "@/lib/cms/email-content";
+import { renderCmsBody } from "@/lib/email/render-cms-body";
 
 import { BaseTemplate, styles } from "./base-template";
 

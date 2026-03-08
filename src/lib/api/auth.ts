@@ -21,6 +21,7 @@ export async function getAuthenticatedUser(request: NextRequest) {
 
   try {
     const payload = await verifyToken(token, {
+      // biome-ignore lint/style/noNonNullAssertion: CLERK_SECRET_KEY is required at startup
       secretKey: process.env.CLERK_SECRET_KEY!,
     });
 

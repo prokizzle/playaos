@@ -21,7 +21,7 @@ export default async function AuditPage() {
     orderBy: [desc(emailLogs.sentAt)],
     limit: 100,
     with: {
-      user: {
+      profile: {
         columns: { name: true },
       },
     },
@@ -54,7 +54,7 @@ export default async function AuditPage() {
     sent_at: e.sentAt,
     opened_at: e.openedAt,
     clicked_at: e.clickedAt,
-    user: e.user as { name: string } | null,
+    user: e.profile as { name: string } | null,
   }));
 
   const mappedWebhookLogs = webhookLogsData.map((w) => ({

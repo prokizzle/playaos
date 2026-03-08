@@ -1,9 +1,9 @@
 import { Link, Text } from "@react-email/components";
 
 import { getCampBranding } from "@/config/camp";
-import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/cms/email-content";
 import { interpolateVariables } from "@/lib/cms/email-content";
+import { renderCmsBody } from "@/lib/email/render-cms-body";
 
 import { BaseTemplate, styles } from "./base-template";
 

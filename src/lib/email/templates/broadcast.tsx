@@ -1,10 +1,10 @@
 import { Section, Text } from "@react-email/components";
 import sanitizeHtml from "sanitize-html";
 
-import { nl2br } from "@/lib/email/nl2br";
-import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/cms/email-content";
 import { interpolateVariables } from "@/lib/cms/email-content";
+import { nl2br } from "@/lib/email/nl2br";
+import { renderCmsBody } from "@/lib/email/render-cms-body";
 
 import { BaseTemplate, styles } from "./base-template";
 

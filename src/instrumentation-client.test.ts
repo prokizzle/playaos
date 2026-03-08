@@ -36,6 +36,7 @@ describe("src/instrumentation-client Sentry config", () => {
 
     expect(typeof config.beforeSend).toBe("function");
 
+    // biome-ignore lint/style/noNonNullAssertion: verified by expect above
     const beforeSend = config.beforeSend!;
 
     // OneSignal service worker script load error should be dropped

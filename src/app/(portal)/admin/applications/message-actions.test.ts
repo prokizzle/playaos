@@ -32,7 +32,7 @@ vi.mock("@/lib/auth/clerk", () => ({
 }));
 
 // Drizzle mock helpers
-const mockSelectChain = vi.fn();
+const _mockSelectChain = vi.fn();
 const mockFindFirst = vi.fn();
 
 // select() chain: .from().where().orderBy() → resolves with array

@@ -40,7 +40,6 @@ const { getAuthenticatedUser } = await import("@/lib/api/auth");
 
 function mockAuth(userId = "user-1") {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
     user: {
       id: userId,
       role: "member",
@@ -48,6 +47,7 @@ function mockAuth(userId = "user-1") {
       email: "member@example.com",
       name: "Test Member",
       clerkUserId: "clerk-1",
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
     } as any,
     error: null,
   });

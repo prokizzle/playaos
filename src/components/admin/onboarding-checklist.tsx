@@ -7,7 +7,7 @@ import { Check, Circle } from "lucide-react";
 import type { OnboardingItem } from "@/lib/onboarding/progress";
 
 interface OnboardingChecklistActions {
-  dismiss: () => Promise<void>;
+  dismiss: (formData: FormData) => void;
 }
 
 interface OnboardingChecklistProps {

@@ -4400,7 +4400,9 @@ export const orgAbilities = pgTable(
   "org_abilities",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
     role: text().notNull(),
     action: text().notNull(),
     subject: text().notNull(),
@@ -4408,16 +4410,16 @@ export const orgAbilities = pgTable(
     inverted: boolean().default(false),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
   },
-  (table) => [
-    index("idx_org_abilities_org_role").using("btree", table.orgId, table.role),
-  ],
+  (table) => [index("idx_org_abilities_org_role").using("btree", table.orgId, table.role)],
 );
 
 export const orgContent = pgTable(
   "org_content",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
     key: text().notNull(),
     valueText: text("value_text"),
     valueRich: jsonb("value_rich"),
@@ -4425,16 +4427,16 @@ export const orgContent = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
   },
-  (table) => [
-    uniqueIndex("org_content_org_id_key_key").on(table.orgId, table.key),
-  ],
+  (table) => [uniqueIndex("org_content_org_id_key_key").on(table.orgId, table.key)],
 );
 
 export const emailTemplates = pgTable(
   "email_templates",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
     templateKey: text("template_key").notNull(),
     subject: text().notNull(),
     bodyRich: jsonb("body_rich").notNull(),
@@ -4443,7 +4445,5 @@ export const emailTemplates = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
   },
-  (table) => [
-    uniqueIndex("email_templates_org_template_key").on(table.orgId, table.templateKey),
-  ],
+  (table) => [uniqueIndex("email_templates_org_template_key").on(table.orgId, table.templateKey)],
 );

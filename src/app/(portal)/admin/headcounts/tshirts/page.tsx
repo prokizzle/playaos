@@ -37,7 +37,7 @@ export default async function TshirtHeadcountPage() {
 
       {/* Summary stat */}
       <SectionCard title="Summary">
-        <div className="rounded-lg border border-base-300 p-4 inline-block">
+        <div className="inline-block rounded-lg border border-base-300 p-4">
           <div className="font-bold text-2xl">{total}</div>
           <div className="text-base-content/60 text-sm">Total shirts needed</div>
         </div>
@@ -46,7 +46,7 @@ export default async function TshirtHeadcountPage() {
       {/* Size table */}
       <SectionCard title="Size Breakdown" noPadding>
         {rows.length === 0 ? (
-          <p className="py-8 text-center text-base-content/60 px-6">
+          <p className="px-6 py-8 text-center text-base-content/60">
             No t-shirt size data available. Members may not have selected sizes yet.
           </p>
         ) : (
