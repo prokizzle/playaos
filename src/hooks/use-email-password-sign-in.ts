@@ -8,7 +8,7 @@ import { useSignIn } from "@clerk/nextjs";
 
 import { logError } from "@/lib/errors/logger";
 
-type SignInStatus = "idle" | "loading" | "success" | "error";
+type SignInStatus = "idle" | "loading" | "verifying_trust" | "success" | "error";
 
 interface UseEmailPasswordSignInOptions {
   redirectUrl: string;
@@ -18,6 +18,8 @@ interface UseEmailPasswordSignInOptions {
 interface UseEmailPasswordSignInReturn {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signInWithOAuth: (provider: "oauth_google" | "oauth_apple") => Promise<void>;
+  verifyClientTrust: (code: string) => Promise<void>;
+  resendClientTrustCode: () => Promise<void>;
   status: SignInStatus;
   error: string | null;
 }
@@ -64,6 +66,31 @@ export function useEmailPasswordSignIn({
 
   const status = deriveStatus();
 
+  const finalize = useCallback(
+    async (action: string) => {
+      if (!signIn) return;
+      const { error: finalizeError } = await signIn.finalize({
+        navigate: ({ session, decorateUrl }) => {
+          if (session?.currentTask) {
+            navigateTo(decorateUrl(`/sign-in/tasks/${session.currentTask.key}`), router);
+            return;
+          }
+          navigateTo(decorateUrl(redirectUrl), router);
+        },
+      });
+
+      if (finalizeError) {
+        logError(new Error(finalizeError.longMessage ?? finalizeError.message), { action });
+        setLocalStatus("error");
+        setLocalError(finalizeError.longMessage ?? finalizeError.message);
+        return;
+      }
+
+      setLocalStatus("success");
+    },
+    [signIn, router, redirectUrl],
+  );
+
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
       if (!signIn) return;
@@ -86,35 +113,36 @@ export function useEmailPasswordSignIn({
           return;
         }
 
-        if (signIn.status === "needs_second_factor" || signIn.status === "needs_client_trust") {
-          logError(new Error("MFA required but not yet supported in custom login flow"));
+        if (signIn.status === "needs_client_trust") {
+          const { error: sendError } = await signIn.emailCode.sendCode();
+          if (sendError) {
+            logError(new Error(sendError.longMessage ?? sendError.message), {
+              action: "signInWithEmail/sendClientTrustCode",
+            });
+            setLocalStatus("error");
+            setLocalError(sendError.longMessage ?? sendError.message);
+            return;
+          }
+          setLocalStatus("verifying_trust");
+          return;
+        }
+
+        if (signIn.status === "complete") {
+          await finalize("signInWithEmail/finalize");
+          return;
+        }
+
+        if (signIn.status === "needs_second_factor") {
           setLocalStatus("error");
           setLocalError("Multi-factor authentication is required. Please contact your administrator.");
           return;
         }
 
-        if (signIn.status === "complete") {
-          const { error: finalizeError } = await signIn.finalize({
-            navigate: ({ session, decorateUrl }) => {
-              if (session?.currentTask) {
-                navigateTo(decorateUrl(`/sign-in/tasks/${session.currentTask.key}`), router);
-                return;
-              }
-              navigateTo(decorateUrl(redirectUrl), router);
-            },
-          });
-
-          if (finalizeError) {
-            logError(new Error(finalizeError.longMessage ?? finalizeError.message), {
-              action: "signInWithEmail/finalize",
-            });
-            setLocalStatus("error");
-            setLocalError(finalizeError.longMessage ?? finalizeError.message);
-            return;
-          }
-
-          setLocalStatus("success");
-        }
+        logError(new Error(`Unexpected sign-in status after password: ${signIn.status}`), {
+          action: "signInWithEmail",
+        });
+        setLocalStatus("error");
+        setLocalError("An unexpected error occurred. Please try again.");
       } catch (err) {
         logError(err instanceof Error ? err : new Error(String(err)), {
           action: "signInWithEmail",
@@ -123,8 +151,67 @@ export function useEmailPasswordSignIn({
         setLocalError("An unexpected error occurred. Please try again.");
       }
     },
-    [signIn, router, redirectUrl],
+    [signIn, finalize],
   );
+
+  const verifyClientTrust = useCallback(
+    async (code: string) => {
+      if (!signIn) return;
+
+      setLocalStatus("loading");
+      setLocalError(null);
+
+      try {
+        const { error: verifyError } = await signIn.emailCode.verifyCode({ code });
+
+        if (verifyError) {
+          logError(new Error(verifyError.longMessage ?? verifyError.message), {
+            action: "verifyClientTrust",
+          });
+          setLocalStatus("verifying_trust");
+          setLocalError(verifyError.longMessage ?? verifyError.message);
+          return;
+        }
+
+        if (signIn.status === "complete") {
+          await finalize("verifyClientTrust/finalize");
+          return;
+        }
+
+        logError(new Error(`Unexpected sign-in status after client trust verify: ${signIn.status}`), {
+          action: "verifyClientTrust",
+        });
+        setLocalStatus("verifying_trust");
+        setLocalError("Verification failed. Please try again.");
+      } catch (err) {
+        logError(err instanceof Error ? err : new Error(String(err)), {
+          action: "verifyClientTrust",
+        });
+        setLocalStatus("verifying_trust");
+        setLocalError("An unexpected error occurred. Please try again.");
+      }
+    },
+    [signIn, finalize],
+  );
+
+  const resendClientTrustCode = useCallback(async () => {
+    if (!signIn) return;
+    setLocalError(null);
+    try {
+      const { error: sendError } = await signIn.emailCode.sendCode();
+      if (sendError) {
+        logError(new Error(sendError.longMessage ?? sendError.message), {
+          action: "resendClientTrustCode",
+        });
+        setLocalError(sendError.longMessage ?? sendError.message);
+      }
+    } catch (err) {
+      logError(err instanceof Error ? err : new Error(String(err)), {
+        action: "resendClientTrustCode",
+      });
+      setLocalError("Failed to resend code. Please try again.");
+    }
+  }, [signIn]);
 
   const signInWithOAuth = useCallback(
     async (provider: "oauth_google" | "oauth_apple") => {
@@ -161,5 +248,5 @@ export function useEmailPasswordSignIn({
     [signIn, ssoCallbackUrl, redirectUrl],
   );
 
-  return { signInWithEmail, signInWithOAuth, status, error };
+  return { signInWithEmail, signInWithOAuth, verifyClientTrust, resendClientTrustCode, status, error };
 }

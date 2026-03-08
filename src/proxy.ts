@@ -19,6 +19,7 @@ const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/login(.*)",
+  "/waitlist(.*)",
 ]);
 
 // Routes that belong exclusively to each domain
