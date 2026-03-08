@@ -89,7 +89,7 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
   }
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
         {isEditing ? (
           <form action={handleUpdate} className="space-y-3">

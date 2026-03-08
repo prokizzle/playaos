@@ -31,7 +31,7 @@ export function PayDuesChooseTier({ blok, appData, selectedTier, onTierChange, i
 
   return (
     <div>
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">{chooseTierTitle}</h2>
           <RichText html={chooseTierIntroHtml} className="text-base-content/60 text-sm" />

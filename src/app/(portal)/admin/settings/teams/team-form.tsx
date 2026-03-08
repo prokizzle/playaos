@@ -24,7 +24,7 @@ export function TeamForm({ year }: TeamFormProps) {
   }
 
   return (
-    <form ref={formRef} action={handleSubmit} className="card bg-base-100 shadow">
+    <form ref={formRef} action={handleSubmit} className="card bg-base-100 shadow-sm">
       <div className="card-body">
         <h2 className="card-title text-base">Create Team</h2>
         <div className="grid gap-3 sm:grid-cols-2">

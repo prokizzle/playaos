@@ -60,7 +60,7 @@ export function DirectoryProfileCard({
     .slice(0, 2);
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
         {/* Header with photo and basic info */}
         <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">

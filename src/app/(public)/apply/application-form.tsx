@@ -136,7 +136,7 @@ export function ApplicationForm() {
       )}
 
       {/* Name Section */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Name</h2>
           <div className="grid gap-4 md:grid-cols-2">
@@ -179,7 +179,7 @@ export function ApplicationForm() {
       </div>
 
       {/* Contact Section */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Contact Information</h2>
           <div className="space-y-4">
@@ -222,7 +222,7 @@ export function ApplicationForm() {
       </div>
 
       {/* How Did You Hear About Us */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">How did you hear about the camp? *</h2>
           <p className="text-base-content/60 text-sm">Who invited you to join our camp?</p>
@@ -255,7 +255,7 @@ export function ApplicationForm() {
       </div>
 
       {/* Burning Man Experience */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Have you been to Burning Man before? *</h2>
           <form.Field name="burning_man_before">
@@ -288,7 +288,7 @@ export function ApplicationForm() {
       </div>
 
       {/* Shelter */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Shelter *</h2>
           <p className="text-base-content/60 text-sm">How are you planning to camp with us?</p>
@@ -314,7 +314,7 @@ export function ApplicationForm() {
       </div>
 
       {/* Shelter Mates */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Shelter Mates</h2>
           <p className="text-base-content/60 text-sm">Who will be joining you in your shelter?</p>
@@ -335,7 +335,7 @@ export function ApplicationForm() {
       </div>
 
       {/* Tickets */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Tickets *</h2>
           <p className="text-base-content/60 text-sm">What&apos;s your ticket situation?</p>
@@ -361,7 +361,7 @@ export function ApplicationForm() {
       </div>
 
       {/* Build Week */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Build</h2>
           <p className="text-base-content/60 text-sm">What skills can you contribute to build week?</p>
@@ -382,7 +382,7 @@ export function ApplicationForm() {
       </div>
 
       {/* Post-Burn */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Strike</h2>
           <p className="text-base-content/60 text-sm">How can you help with strike/cleanup?</p>
@@ -403,7 +403,7 @@ export function ApplicationForm() {
       </div>
 
       {/* About Yourself */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Tell us about yourself *</h2>
           <div className="space-y-2">
@@ -426,7 +426,7 @@ export function ApplicationForm() {
       </div>
 
       {/* 10 Principles Agreement */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">10 Principles of Burning Man *</h2>
           <form.Field name="agrees_to_principles">

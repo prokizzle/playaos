@@ -35,7 +35,7 @@ export function UnpaidMembers({ members, actions }: UnpaidMembersProps) {
 
   if (members.length === 0) {
     return (
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title flex items-center gap-2 text-success">
             <Users className="h-5 w-5" />

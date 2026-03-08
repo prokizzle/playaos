@@ -38,7 +38,7 @@ export function PayDuesDuesCover({ blok }: { blok: PayDuesBlok }) {
     entries.length > 0 ? entries : DEFAULT_ITEMS.map((title): DuesCoverItemEntry => ({ title, icon: undefined }));
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
         <h2 className="card-title">{title}</h2>
         <RichText html={introHtml} className="text-base-content/60 text-sm" />

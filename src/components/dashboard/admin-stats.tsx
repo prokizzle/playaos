@@ -16,7 +16,7 @@ interface AdminStatsProps {
 export function AdminStats({ stats }: AdminStatsProps) {
   return (
     <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body p-4">
           <div className="flex flex-row items-center justify-between">
             <p className="font-medium text-base-content text-sm">Headcount</p>
@@ -29,7 +29,7 @@ export function AdminStats({ stats }: AdminStatsProps) {
         </div>
       </div>
 
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body p-4">
           <div className="flex flex-row items-center justify-between">
             <p className="font-medium text-base-content text-sm">Collected</p>
@@ -40,7 +40,7 @@ export function AdminStats({ stats }: AdminStatsProps) {
         </div>
       </div>
 
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body p-4">
           <div className="flex flex-row items-center justify-between">
             <p className="font-medium text-base-content text-sm">Documents</p>
@@ -51,7 +51,7 @@ export function AdminStats({ stats }: AdminStatsProps) {
         </div>
       </div>
 
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body p-4">
           <div className="flex flex-row items-center justify-between">
             <p className="font-medium text-base-content text-sm">Shifts</p>

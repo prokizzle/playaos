@@ -48,7 +48,7 @@ function getUrgencyBadge(urgency: string, days: number) {
 export function LiabilityAlerts({ alerts }: LiabilityAlertsProps) {
   if (alerts.length === 0) {
     return (
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title flex items-center gap-2 text-success">
             <AlertTriangle className="h-5 w-5" />
