@@ -101,7 +101,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
     <div className="grid gap-6 lg:grid-cols-3">
       {/* Tags Panel */}
       <div className="lg:col-span-1">
-        <div className="card bg-base-100 shadow">
+        <div className="card bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center justify-between">
               <h2 className="card-title">Tags</h2>
@@ -237,7 +237,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
 
       {/* Members Panel */}
       <div className="lg:col-span-2">
-        <div className="card bg-base-100 shadow">
+        <div className="card bg-base-100 shadow-sm">
           <div className="card-body">
             <div className="flex items-center justify-between">
               <h2 className="card-title">Members</h2>

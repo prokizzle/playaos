@@ -153,7 +153,7 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
   }
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
         {isEditing ? (
           // Edit mode

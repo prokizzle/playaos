@@ -49,7 +49,7 @@ export function MeetingForm() {
   }
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
         <h3 className="card-title flex items-center gap-2">
           <CalendarPlus className="h-5 w-5" />

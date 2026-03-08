@@ -44,7 +44,7 @@ export function MeetingCard({ meeting }: { meeting: Meeting }) {
   }
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
         <div className="flex items-start justify-between">
           <div>

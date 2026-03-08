@@ -82,7 +82,7 @@ export function DocumentList({ requiredDocuments, resourceDocuments, pastYearGro
         ) : (
           <div className="grid gap-4">
             {requiredDocuments.map((doc) => (
-              <div key={doc.id} className="card bg-base-100 shadow">
+              <div key={doc.id} className="card bg-base-100 shadow-sm">
                 <div className="card-body flex-row items-center justify-between p-4">
                   <div className="flex items-center gap-4">
                     {doc.is_signed ? (
@@ -139,7 +139,7 @@ export function DocumentList({ requiredDocuments, resourceDocuments, pastYearGro
         ) : (
           <div className="grid gap-4">
             {resourceDocuments.map((doc) => (
-              <div key={doc.id} className="card bg-base-100 shadow">
+              <div key={doc.id} className="card bg-base-100 shadow-sm">
                 <div className="card-body flex-row items-center justify-between p-4">
                   <div className="flex items-center gap-4">
                     <DocumentIcon name={doc.name} className="h-8 w-8 text-base-content/60" />
