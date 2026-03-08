@@ -18,7 +18,7 @@ export function UpcomingMeetingsWidget({ meetings }: UpcomingMeetingsWidgetProps
   if (meetings.length === 0) return null;
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
         <div className="flex items-center justify-between">
           <h2 className="card-title flex items-center gap-2 text-base">

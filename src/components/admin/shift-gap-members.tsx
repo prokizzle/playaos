@@ -21,7 +21,7 @@ interface ShiftGapMembersProps {
 export function ShiftGapMembers({ members }: ShiftGapMembersProps) {
   if (members.length === 0) {
     return (
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title flex items-center gap-2 text-success">
             <Users className="h-5 w-5" />
@@ -37,7 +37,7 @@ export function ShiftGapMembers({ members }: ShiftGapMembersProps) {
   const sortedMembers = [...members].sort((a, b) => b.days_attending - a.days_attending);
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
         <h2 className="card-title flex items-center gap-2">
           <Users className="h-5 w-5 text-warning" />

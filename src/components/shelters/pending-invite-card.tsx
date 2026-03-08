@@ -51,7 +51,7 @@ export function PendingInviteCard({
   if (responded) return null;
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body flex-row items-center justify-between py-4">
         <div>
           <p className="font-medium">
