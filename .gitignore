@@ -67,7 +67,6 @@ supabase/.env
 .codex/
 .claude/data/
 .cursor/
-.local-dev/
 
 # Misc local files
 logs/
