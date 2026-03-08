@@ -79,6 +79,11 @@ vi.mock("@/lib/queries/camp-years", () => ({
   upsertCampYear: vi.fn().mockResolvedValue(undefined),
 }));
 
+// Mock plan limits
+vi.mock("@/lib/gates/plan-limits", () => ({
+  checkPlanLimit: vi.fn(),
+}));
+
 // Mock requireOrgContext
 const mockRequireOrgContext = vi.fn();
 vi.mock("@/lib/auth/clerk", () => ({
@@ -234,6 +239,31 @@ describe("updateProfileRole", () => {
     const result = await updateProfileRole("profile-1", "admin");
 
     expect(result).toEqual({ error: "Update failed" });
+  });
+
+  it("rejects admin role assignment when plan limit reached", async () => {
+    const { PlanLimitError } = await import("@/lib/errors/errors");
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    vi.mocked(checkPlanLimit).mockRejectedValueOnce(
+      new PlanLimitError({ limitName: "admins", currentCount: 1, maxAllowed: 1, planName: "Free" }),
+    );
+
+    const result = await updateProfileRole("profile-1", "admin");
+    expect(result).toHaveProperty("error");
+    expect((result as { error: string }).error).toContain("Free plan allows 1 admin user");
+  });
+
+  it("skips plan check when demoting to member", async () => {
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+
+    const result = await updateProfileRole("profile-1", "member");
+    expect(checkPlanLimit).not.toHaveBeenCalled();
+    expect(result).toEqual({ success: true });
   });
 });
 

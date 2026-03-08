@@ -5,6 +5,7 @@ export type ErrorCode =
   | "NOT_FOUND"
   | "VALIDATION"
   | "CONFLICT"
+  | "PLAN_LIMIT"
   | "DATABASE"
   | "UNKNOWN";
 

@@ -64,7 +64,7 @@ const DUES_COVER_LABELS_WITH_MEALS = [
   "Sound System",
   "Chilly Kitchen",
   "Shade Structures",
-  "W&H Swag",
+  "Camp Swag",
   "Storage & Transport",
 ];
 

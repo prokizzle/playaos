@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { db } from "@/lib/drizzle";
 import { organizations } from "@/lib/drizzle/schema/schema";
+import { checkPlanLimit } from "@/lib/gates/plan-limits";
 import { addVercelDomain } from "@/lib/vercel/domains";
 
 const schema = z.object({
@@ -22,6 +23,15 @@ export async function saveCustomDomain(
   if (!parsed.success) return { success: false, error: "Invalid input" };
 
   const { orgId, customDomain } = parsed.data;
+
+  try {
+    await checkPlanLimit(orgId, "customDomain");
+  } catch (error) {
+    if (error instanceof Error) {
+      return { success: false, error: error.message };
+    }
+    return { success: false, error: "Plan limit exceeded" };
+  }
 
   // Save to DB first (allows org resolution via custom domain immediately)
   await db.update(organizations).set({ customDomain }).where(eq(organizations.id, orgId));
