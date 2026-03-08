@@ -1,0 +1,112 @@
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
+
+import { AdminStats } from "@/components/dashboard/admin-stats";
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { applications, documents, duesSummary, memberDuesStatus, profiles, shifts } from "@/lib/drizzle/schema/schema";
+import { logError } from "@/lib/errors/logger";
+
+export async function DashboardStats() {
+  try {
+    const { orgId } = await requireOrgContext();
+    const year = new Date().getFullYear();
+
+    const [
+      memberCountRow,
+      adminCountRow,
+      pendingAppsRow,
+      duesSummaryRows,
+      unpaidRows,
+      docsWithSignatureCounts,
+      upcomingShiftsRow,
+    ] = await Promise.all([
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(profiles)
+        .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), eq(profiles.role, "member")))
+        .then((rows) => rows[0]),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(profiles)
+        .where(
+          and(
+            eq(profiles.orgId, orgId),
+            eq(profiles.status, "active"),
+            inArray(profiles.role, ["admin", "super_admin"]),
+          ),
+        )
+        .then((rows) => rows[0]),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(applications)
+        .where(and(eq(applications.orgId, orgId), eq(applications.status, "pending"), eq(applications.year, year)))
+        .then((rows) => rows[0]),
+      db
+        .select({ totalCollected: duesSummary.totalCollected })
+        .from(duesSummary)
+        .where(and(eq(duesSummary.year, year), eq(duesSummary.orgId, orgId))),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(memberDuesStatus)
+        .where(and(eq(memberDuesStatus.hasPaidBaseDues, false), eq(memberDuesStatus.orgId, orgId)))
+        .then((rows) => rows[0]),
+      db
+        .select({
+          id: documents.id,
+          signedCount: sql<number>`(SELECT COUNT(*) FROM document_signatures ds WHERE ds.document_id = ${documents.id})`,
+        })
+        .from(documents)
+        .where(
+          and(
+            eq(documents.orgId, orgId),
+            eq(documents.documentType, "required"),
+            eq(documents.isActive, true),
+            eq(documents.year, year),
+          ),
+        ),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(shifts)
+        .where(
+          and(
+            eq(shifts.orgId, orgId),
+            eq(shifts.year, year),
+            gte(shifts.shiftDate, new Date().toISOString().split("T")[0]),
+          ),
+        )
+        .then((rows) => rows[0]),
+    ]);
+
+    const memberCount = Number(memberCountRow?.count ?? 0);
+    const adminCount = Number(adminCountRow?.count ?? 0);
+    const totalHeadcount = memberCount + adminCount;
+    const pendingApplications = Number(pendingAppsRow?.count ?? 0);
+    const totalCollected = duesSummaryRows.reduce((sum, s) => sum + Number(s.totalCollected ?? 0), 0);
+    const unpaidMembers = Number(unpaidRows?.count ?? 0);
+
+    const totalSignatures = docsWithSignatureCounts.reduce((sum, d) => sum + Number(d.signedCount ?? 0), 0);
+    const expectedSignatures = docsWithSignatureCounts.length * totalHeadcount;
+    const documentCompletion = expectedSignatures > 0 ? Math.round((totalSignatures / expectedSignatures) * 100) : 0;
+
+    const upcomingShifts = Number(upcomingShiftsRow?.count ?? 0);
+
+    return (
+      <AdminStats
+        stats={{
+          totalHeadcount,
+          memberCount,
+          adminCount,
+          pendingApplications,
+          totalCollected,
+          unpaidMembers,
+          documentCompletion,
+          upcomingShifts,
+        }}
+      />
+    );
+  } catch (error) {
+    if (error instanceof Error && error.constructor.name === "AuthError") throw error;
+    logError(error, { action: "dashboard.admin.stats" });
+    return null;
+  }
+}

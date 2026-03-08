@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { Sparkles } from "lucide-react";
+
 import type { ApplicationWizardForm } from "../application-wizard";
 
 interface Step5AboutProps {
@@ -41,7 +43,7 @@ export function Step5About({ form, errors }: Step5AboutProps) {
     <div className="space-y-6">
       {/* Step header */}
       <div className="text-center">
-        <span className="text-4xl">✨</span>
+        <Sparkles className="mx-auto h-10 w-10 text-primary" />
         <h2 className="mt-2 font-bold text-xl">Tell us about yourself</h2>
         <p className="text-base-content/60 text-sm">Our team reads every application. This helps us get to know you.</p>
       </div>

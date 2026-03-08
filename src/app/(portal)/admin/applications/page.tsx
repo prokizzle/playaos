@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+
 import { SectionCard } from "@/components/ui/section-card";
 
 import { checkCapacity, getApplications } from "./actions";
@@ -11,17 +13,37 @@ interface SearchParams {
 }
 
 // Status configuration with colors and display order
+// Classes must be static strings for Tailwind's build-time scanner
 const STATUS_CONFIG = [
-  { value: "pending", label: "Pending Review", color: "warning" },
-  { value: "invite_sent", label: "Interview Invite Sent", color: "info" },
-  { value: "interview_scheduled", label: "Interview Scheduled", color: "primary" },
-  { value: "approved", label: "Approved", color: "success" },
-  { value: "waitlisted", label: "Waitlisted", color: "neutral" },
-  { value: "rejected", label: "Rejected", color: "error" },
+  {
+    value: "pending",
+    label: "Pending Review",
+    badgeClass: "badge-warning",
+    sectionClass: "border-warning bg-warning/10",
+  },
+  {
+    value: "invite_sent",
+    label: "Interview Invite Sent",
+    badgeClass: "badge-info",
+    sectionClass: "border-info bg-info/10",
+  },
+  {
+    value: "interview_scheduled",
+    label: "Interview Scheduled",
+    badgeClass: "badge-primary",
+    sectionClass: "border-primary bg-primary/10",
+  },
+  { value: "approved", label: "Approved", badgeClass: "badge-success", sectionClass: "border-success bg-success/10" },
+  {
+    value: "waitlisted",
+    label: "Waitlisted",
+    badgeClass: "badge-neutral",
+    sectionClass: "border-neutral bg-neutral/10",
+  },
+  { value: "rejected", label: "Rejected", badgeClass: "badge-error", sectionClass: "border-error bg-error/10" },
 ] as const;
 
-export default async function ApplicationsPage(props: { searchParams: Promise<SearchParams> }) {
-  const searchParams = await props.searchParams;
+async function ApplicationsContent({ searchParams }: { searchParams: SearchParams }) {
   const search = searchParams.search || "";
   const virginBurner =
     searchParams.virginBurner === "true" ? true : searchParams.virginBurner === "false" ? false : undefined;
@@ -53,7 +75,7 @@ export default async function ApplicationsPage(props: { searchParams: Promise<Se
   const totalCount = validApplications.length;
 
   return (
-    <div className="space-y-6">
+    <>
       <div className="flex items-start justify-between">
         <div>
           <h1 className="font-bold text-3xl">Applications</h1>
@@ -72,7 +94,7 @@ export default async function ApplicationsPage(props: { searchParams: Promise<Se
             {STATUS_CONFIG.map((s) => {
               const count = groupedApplications.find((g) => g.value === s.value)?.applications.length ?? 0;
               return (
-                <a key={s.value} href={`#${s.value}`} className={`badge badge-${s.color} badge-outline gap-1`}>
+                <a key={s.value} href={`#${s.value}`} className={`badge ${s.badgeClass} badge-outline gap-1`}>
                   {s.label}: {count}
                 </a>
               );
@@ -90,9 +112,7 @@ export default async function ApplicationsPage(props: { searchParams: Promise<Se
       <div className="space-y-8">
         {groupedApplications.map((group) => (
           <section key={group.value} id={group.value} className="scroll-mt-4">
-            <div
-              className={`mb-4 flex items-center gap-3 border-l-4 border-${group.color} bg-${group.color}/10 rounded-r-lg px-4 py-3`}
-            >
+            <div className={`mb-4 flex items-center gap-3 border-l-4 ${group.sectionClass} rounded-r-lg px-4 py-3`}>
               <div>
                 <h2 className="font-semibold text-lg">{group.label}</h2>
                 <p className="text-base-content/60 text-sm">
@@ -115,6 +135,52 @@ export default async function ApplicationsPage(props: { searchParams: Promise<Se
           </section>
         ))}
       </div>
+    </>
+  );
+}
+
+export default async function ApplicationsPage(props: { searchParams: Promise<SearchParams> }) {
+  const searchParams = await props.searchParams;
+
+  return (
+    <div className="space-y-6">
+      <Suspense
+        fallback={
+          <div className="animate-pulse space-y-6">
+            <div className="flex items-start justify-between">
+              <div className="space-y-2">
+                <div className="h-9 w-48 rounded bg-base-200" />
+                <div className="h-5 w-72 rounded bg-base-200" />
+              </div>
+              <div className="h-8 w-32 rounded-full bg-base-200" />
+            </div>
+            <div className="rounded-xl border border-base-300 bg-base-100 p-4">
+              <div className="flex flex-wrap gap-2">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholder, no stable identity
+                  <div key={`badge-skeleton-${i}`} className="h-6 w-28 rounded-full bg-base-200" />
+                ))}
+              </div>
+            </div>
+            <div className="space-y-8">
+              {Array.from({ length: 3 }).map((_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholder, no stable identity
+                <div key={`group-skeleton-${i}`} className="space-y-4">
+                  <div className="h-14 rounded-r-lg bg-base-200" />
+                  <div className="space-y-2">
+                    {Array.from({ length: 3 }).map((_, j) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholder, no stable identity
+                      <div key={`row-skeleton-${i}-${j}`} className="h-12 rounded bg-base-200" />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        }
+      >
+        <ApplicationsContent searchParams={searchParams} />
+      </Suspense>
     </div>
   );
 }

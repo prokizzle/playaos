@@ -1,5 +1,3 @@
-"use client";
-
 import { LANDING_BLOCK_NAMES, type LandingBlok } from "@/lib/cms/landing";
 
 import { LandingHeroBlok } from "./landing-hero";

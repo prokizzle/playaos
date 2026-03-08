@@ -236,7 +236,7 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
                     key={`${rf.flag}-${rf.logged_at}`}
                     className="rounded border border-warning/20 bg-warning/10 p-2 text-sm text-warning-content"
                   >
-                    ⚠️ {rf.flag}
+                    <AlertTriangle className="inline h-4 w-4 shrink-0" /> {rf.flag}
                   </div>
                 ))}
               </div>

@@ -18,13 +18,13 @@ import { ApplicationActions } from "./application-actions";
 import { MessageComposer } from "./message-composer";
 
 const statusColors: Record<string, string> = {
-  pending: "bg-yellow-100 text-yellow-800",
-  invite_sent: "bg-blue-100 text-blue-800",
-  interview_scheduled: "bg-purple-100 text-purple-800",
-  interviewed: "bg-indigo-100 text-indigo-800",
-  approved: "bg-green-100 text-green-800",
-  waitlisted: "bg-orange-100 text-orange-800",
-  rejected: "bg-red-100 text-red-800",
+  pending: "badge-warning",
+  invite_sent: "badge-info",
+  interview_scheduled: "badge-primary",
+  interviewed: "badge-secondary",
+  approved: "badge-success",
+  waitlisted: "badge-neutral",
+  rejected: "badge-error",
 };
 
 const shelterTypeLabels: Record<string, string> = {

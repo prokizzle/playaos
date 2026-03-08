@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback } from "react";
+
+import Script from "next/script";
 
 import { logError } from "@/lib/errors/logger";
 
@@ -14,9 +16,8 @@ const appId = process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID;
 const isProduction = process.env.NODE_ENV === "production";
 
 export function OneSignalInit() {
-  useEffect(() => {
-    if (!appId || !isProduction) return;
-
+  const handleLoad = useCallback(() => {
+    if (!appId) return;
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     window.OneSignalDeferred.push(async (OneSignal) => {
       try {
@@ -27,5 +28,18 @@ export function OneSignalInit() {
     });
   }, []);
 
-  return null;
+  const handleError = useCallback((e: Error) => {
+    logError(e, { action: "OneSignalSDK.load" });
+  }, []);
+
+  if (!appId || !isProduction) return null;
+
+  return (
+    <Script
+      src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js"
+      strategy="afterInteractive"
+      onLoad={handleLoad}
+      onError={handleError}
+    />
+  );
 }

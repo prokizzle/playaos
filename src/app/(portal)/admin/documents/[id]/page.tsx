@@ -78,7 +78,7 @@ async function DocumentEditForm({ document, updateAction }: DocumentEditFormProp
         />
       </fieldset>
 
-      <div className="flex gap-2 border-border border-t pt-4">
+      <div className="flex gap-2 border-base-300 border-t pt-4">
         <button type="submit" className="btn btn-primary">
           Save Changes
         </button>

@@ -16,6 +16,11 @@
       "sourceType": "github",
       "computedHash": "cbe644b0c6760ae2a1eaafa39133920d889331327065d92a131675a665273e56"
     },
+    "lighthouse": {
+      "source": "onnokh/lighthouse",
+      "sourceType": "github",
+      "computedHash": "94bf9e0d6c9d8489d53d378a81584ca75df11c29f255feb6351292e02e839097"
+    },
     "linear-cli": {
       "source": "schpet/linear-cli",
       "sourceType": "github",
@@ -30,6 +35,16 @@
       "source": "mindrally/skills",
       "sourceType": "github",
       "computedHash": "1cfd6d976ac071cde9ae8b303a2a26a7800dedf73d1ef0fd1b2dfa9be059d385"
+    },
+    "sentry-cli": {
+      "source": "cli.sentry.dev",
+      "sourceType": "well-known",
+      "computedHash": "1044e36116a2d58f1ffdc9b5ff14020ee8d9f15041a3f17c91d2df31af470bf6"
+    },
+    "sentry-fix-issues": {
+      "source": "getsentry/sentry-agent-skills",
+      "sourceType": "github",
+      "computedHash": "5673b169d2a0eb6e4651a57eba4263d1c04dce10e2955c97902f1e9f80109a52"
     },
     "seo-audit": {
       "source": "coreyhaines31/marketingskills",

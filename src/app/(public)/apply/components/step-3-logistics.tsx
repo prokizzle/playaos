@@ -1,6 +1,7 @@
 "use client";
 
 import { useStore } from "@tanstack/react-store";
+import { Tent } from "lucide-react";
 
 import type { ApplicationWizardForm } from "../application-wizard";
 
@@ -33,7 +34,7 @@ export function Step3Logistics({ form, errors }: Step3LogisticsProps) {
     <div className="space-y-6">
       {/* Step header */}
       <div className="text-center">
-        <span className="text-4xl">🏕️</span>
+        <Tent className="mx-auto h-10 w-10 text-primary" />
         <h2 className="mt-2 font-bold text-xl">Camp logistics</h2>
         <p className="text-base-content/60 text-sm">How you'll be camping with us</p>
       </div>
