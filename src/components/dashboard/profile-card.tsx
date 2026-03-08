@@ -19,7 +19,7 @@ export function ProfileCard({ name, firstName, playaName, homeCity, bio, yearsAt
   const burnCount = sortedYears.length;
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
         <div className="flex items-start gap-3">
           {/* Avatar */}

@@ -77,7 +77,7 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
   return (
     <div className="space-y-6">
       {/* Composer */}
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Compose Push Notification</h2>
 
@@ -184,7 +184,7 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
 
       {/* History */}
       {history.length > 0 && (
-        <div className="card bg-base-100 shadow">
+        <div className="card bg-base-100 shadow-sm">
           <div className="card-body">
             <h2 className="card-title">Recent Notifications</h2>
             <div className="overflow-x-auto">

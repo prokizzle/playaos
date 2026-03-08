@@ -13,7 +13,7 @@ interface PaymentHistoryProps {
 export function PaymentHistory({ payments }: PaymentHistoryProps) {
   if (payments.length === 0) {
     return (
-      <div className="card bg-base-100 shadow">
+      <div className="card bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Payment History</h2>
           <p className="text-base-content/60">No payments recorded yet.</p>
@@ -23,7 +23,7 @@ export function PaymentHistory({ payments }: PaymentHistoryProps) {
   }
 
   return (
-    <div className="card bg-base-100 shadow">
+    <div className="card bg-base-100 shadow-sm">
       <div className="card-body">
         <h2 className="card-title">Payment History</h2>
 
