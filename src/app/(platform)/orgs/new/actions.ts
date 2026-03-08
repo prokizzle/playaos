@@ -1,6 +1,6 @@
 "use server";
 
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -8,7 +8,9 @@ import type { OrgPreset } from "@/lib/casl/presets";
 import { buildPresetFeatures } from "@/lib/casl/presets";
 import { seedOrgAbilities } from "@/lib/casl/seed-org-abilities";
 import { db } from "@/lib/drizzle";
-import { organizations } from "@/lib/drizzle/schema/schema";
+import { organizations, profiles } from "@/lib/drizzle/schema/schema";
+
+import crypto from "node:crypto";
 
 const schema = z.object({
   name: z.string().min(2).max(80),
@@ -103,6 +105,24 @@ export async function createOrg(
 
   // Seed default CASL role abilities
   await seedOrgAbilities(org.id);
+
+  // Create owner's admin profile in the new org
+  const clerkUser = await currentUser();
+  const ownerEmail = clerkUser?.emailAddresses?.[0]?.emailAddress ?? "";
+  await db
+    .insert(profiles)
+    .values({
+      id: crypto.randomUUID(),
+      clerkUserId: userId,
+      email: ownerEmail,
+      firstName: clerkUser?.firstName ?? "",
+      lastName: clerkUser?.lastName ?? "",
+      referralCode: crypto.randomUUID().slice(0, 8),
+      orgId: org.id,
+      role: "super_admin",
+      status: "active",
+    })
+    .onConflictDoNothing();
 
   // Send org invitations (best-effort)
   for (const invite of invites) {
