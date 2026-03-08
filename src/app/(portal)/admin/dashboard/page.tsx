@@ -323,9 +323,7 @@ export default async function AdminDashboardPage() {
         <OnboardingChecklist
           items={onboarding.items}
           actions={{
-            dismiss: async () => {
-              await dismissOnboarding();
-            },
+            dismiss: dismissOnboarding,
           }}
         />
       )}
