@@ -1,8 +1,8 @@
 import { Button, Section, Text } from "@react-email/components";
 
-import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/cms/email-content";
 import { getEmailBaseDefaults, interpolateVariables } from "@/lib/cms/email-content";
+import { renderCmsBody } from "@/lib/email/render-cms-body";
 
 import { BaseTemplate, styles } from "./base-template";
 

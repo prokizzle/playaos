@@ -47,18 +47,28 @@ export type Profile = ProfileRow &
   };
 
 /** The form instance returned by useForm<ProfileFormData> with no validators. */
-// biome-ignore lint/suspicious/noExplicitAny: FormApi has 12 complex generic params; we only care about TFormData
 export type ProfileFormInstance = ReactFormExtendedApi<
   ProfileFormData,
+  // biome-ignore lint/suspicious/noExplicitAny: FormApi generic params
   any,
+  // biome-ignore lint/suspicious/noExplicitAny: FormApi generic params
   any,
+  // biome-ignore lint/suspicious/noExplicitAny: FormApi generic params
   any,
+  // biome-ignore lint/suspicious/noExplicitAny: FormApi generic params
   any,
+  // biome-ignore lint/suspicious/noExplicitAny: FormApi generic params
   any,
+  // biome-ignore lint/suspicious/noExplicitAny: FormApi generic params
   any,
+  // biome-ignore lint/suspicious/noExplicitAny: FormApi generic params
   any,
+  // biome-ignore lint/suspicious/noExplicitAny: FormApi generic params
   any,
+  // biome-ignore lint/suspicious/noExplicitAny: FormApi generic params
   any,
+  // biome-ignore lint/suspicious/noExplicitAny: FormApi generic params
   any,
+  // biome-ignore lint/suspicious/noExplicitAny: FormApi generic params
   any
 >;

@@ -26,7 +26,7 @@ import {
 import { getOnboardingProgress } from "@/lib/onboarding/progress";
 
 import { sendBulkPaymentNudge, sendPaymentNudge } from "../dues/actions";
-import { dismissOnboarding } from "./onboarding-actions";
+import { dismissOnboardingAction } from "./onboarding-actions";
 
 export default async function AdminDashboardPage() {
   const { orgId } = await requireOrgContext();
@@ -323,7 +323,7 @@ export default async function AdminDashboardPage() {
         <OnboardingChecklist
           items={onboarding.items}
           actions={{
-            dismiss: dismissOnboarding,
+            dismiss: dismissOnboardingAction,
           }}
         />
       )}

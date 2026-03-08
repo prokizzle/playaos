@@ -10,10 +10,10 @@ import { NotificationToastListener } from "@/components/notification-toast-liste
 import { SignOutButton } from "@/components/sign-out-button";
 import { ToastProvider } from "@/components/ui/toast";
 import { requireOrgContext } from "@/lib/auth/clerk";
+import { getLogoProps } from "@/lib/cms/site-settings";
 import { db } from "@/lib/drizzle";
 import { documentSignatures, documents, memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
-import { getLogoProps } from "@/lib/cms/site-settings";
 
 import { createSigningRequestForDocument, signDocument } from "./documents/actions";
 import { setAttendanceResponse, updateRequiredFields } from "./onboarding/actions";
@@ -66,7 +66,7 @@ export default async function MemberLayout({ children }: { children: React.React
   } | null;
 
   const hasAnsweredAttendance = campYear?.attendanceResponse != null;
-  const isAttendingThisYear = campYear?.attendanceResponse === "attending";
+  const _isAttendingThisYear = campYear?.attendanceResponse === "attending";
 
   const profile = profileData as {
     name: string | null;

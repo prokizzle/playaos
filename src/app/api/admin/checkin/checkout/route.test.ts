@@ -50,7 +50,6 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
 
 function mockAdminAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
     user: {
       id: "admin-1",
       role: "admin",
@@ -58,6 +57,7 @@ function mockAdminAuth() {
       email: "admin@example.com",
       name: "Admin User",
       clerkUserId: "clerk-admin-1",
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
     } as any,
     error: null,
   });

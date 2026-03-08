@@ -37,4 +37,3 @@ export function unwrapQuery<T>(result: T | undefined | null, resourceName: strin
   }
   return result;
 }
-

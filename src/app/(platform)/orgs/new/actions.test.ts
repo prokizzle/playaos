@@ -5,6 +5,11 @@ const mockInsertReturning = vi.hoisted(() => vi.fn().mockResolvedValue([{ id: "o
 
 vi.mock("@clerk/nextjs/server", () => ({
   auth: vi.fn().mockResolvedValue({ userId: "clerk-user-1" }),
+  currentUser: vi.fn().mockResolvedValue({
+    emailAddresses: [{ emailAddress: "owner@example.com" }],
+    firstName: "Test",
+    lastName: "Owner",
+  }),
   clerkClient: vi.fn().mockResolvedValue({
     organizations: {
       createOrganization: vi.fn().mockResolvedValue({ id: "clerk-org-1" }),
@@ -15,7 +20,12 @@ vi.mock("@clerk/nextjs/server", () => ({
 vi.mock("@/lib/drizzle", () => ({
   db: {
     query: { organizations: { findFirst: mockFindFirst } },
-    insert: vi.fn(() => ({ values: vi.fn(() => ({ returning: mockInsertReturning })) })),
+    insert: vi.fn(() => ({
+      values: vi.fn(() => ({
+        returning: mockInsertReturning,
+        onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
+      })),
+    })),
   },
 }));
 

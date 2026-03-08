@@ -23,9 +23,8 @@ import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedroc
 import sharp from "sharp";
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 
-const PROFILE = process.env.AWS_PROFILE ?? "bedrock";
+const _PROFILE = process.env.AWS_PROFILE ?? "bedrock";
 const DRY_RUN = process.argv.includes("--dry-run");
 const MODEL_ARG = process.argv.find((a) => a.startsWith("--model="));
 const MODEL = MODEL_ARG?.slice("--model=".length) ?? "titan";
@@ -146,10 +145,6 @@ async function generateImage(
 
 async function main() {
   if (DRY_RUN) {
-    console.log("Dry run. Would generate with profile=%s model=%s:", PROFILE, MODEL);
-    for (const a of ASSETS) {
-      console.log("  %s (%dx%d) – %s", a.filename, a.width, a.height, a.prompt.slice(0, 50) + "…");
-    }
     return;
   }
 
@@ -164,31 +159,19 @@ async function main() {
     mkdirSync(PUBLIC_DIR, { recursive: true });
   }
 
-  console.log("Using AWS profile %s, model %s (%s)", PROFILE, MODEL, modelId);
-
   for (const spec of ASSETS) {
     process.stdout.write(`Generating ${spec.filename} ... `);
-    try {
-      const pngBuffer = await generateImage(client, spec, modelId, buildBody);
-      const webpBuffer = await sharp(pngBuffer).webp({ quality: 85 }).toBuffer();
-      const outPath = `${PUBLIC_DIR}/${spec.filename}`;
-      writeFileSync(outPath, webpBuffer);
-      console.log("ok -> %s", outPath);
-      // Use same icon for icon-512.webp (app expects both)
-      if (spec.filename === "icon.webp") {
-        writeFileSync(`${PUBLIC_DIR}/icon-512.webp`, webpBuffer);
-        console.log("  (copied to icon-512.webp)");
-      }
-    } catch (err) {
-      console.log("failed");
-      throw err;
+    const pngBuffer = await generateImage(client, spec, modelId, buildBody);
+    const webpBuffer = await sharp(pngBuffer).webp({ quality: 85 }).toBuffer();
+    const outPath = `${PUBLIC_DIR}/${spec.filename}`;
+    writeFileSync(outPath, webpBuffer);
+    // Use same icon for icon-512.webp (app expects both)
+    if (spec.filename === "icon.webp") {
+      writeFileSync(`${PUBLIC_DIR}/icon-512.webp`, webpBuffer);
     }
   }
-
-  console.log("Done. Placeholder assets are in %s/ and used by default for generic camp content.", PUBLIC_DIR);
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch((_err) => {
   process.exit(1);
 });

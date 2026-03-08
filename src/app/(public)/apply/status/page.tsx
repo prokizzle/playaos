@@ -4,9 +4,6 @@ import { and, eq } from "drizzle-orm";
 
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
-import { db } from "@/lib/drizzle";
-import { applications, profiles } from "@/lib/drizzle/schema/schema";
-import { requireAuth } from "@/lib/errors/helpers";
 import {
   APPLY_STATUS_BLOCK_NAMES,
   APPLY_STATUS_DEFAULTS,
@@ -14,6 +11,9 @@ import {
   applyStatusBlokText as blokText,
   getApplyStatusStory,
 } from "@/lib/cms/apply";
+import { db } from "@/lib/drizzle";
+import { applications, profiles } from "@/lib/drizzle/schema/schema";
+import { requireAuth } from "@/lib/errors/helpers";
 
 const D = APPLY_STATUS_DEFAULTS.content;
 

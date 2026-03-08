@@ -5,6 +5,7 @@
 
 import type React from "react";
 
+import type { EmailBaseContent } from "@/lib/cms/email-content";
 import { ApplicationMessage } from "@/lib/email/templates/application-message";
 import { ApplicationReceivedEmail } from "@/lib/email/templates/application-received";
 import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
@@ -26,7 +27,6 @@ import { PaymentReminderEmail } from "@/lib/email/templates/payment-reminder";
 import { ShiftAssignmentNotificationEmail } from "@/lib/email/templates/shift-assignment-notification";
 import { ShiftReminderEmail } from "@/lib/email/templates/shift-reminder";
 import { TravelDateNudgeEmail } from "@/lib/email/templates/travel-date-nudge";
-import type { EmailBaseContent } from "@/lib/cms/email-content";
 
 import type { EmailPreviewId } from "./preview-metadata";
 

@@ -269,7 +269,7 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
       </div>
 
       {showAdd ? (
-        <form action={handleCreate} className="card border border-dashed border-base-300 bg-base-200/50">
+        <form action={handleCreate} className="card border border-base-300 border-dashed bg-base-200/50">
           <div className="card-body gap-3">
             <h3 className="font-semibold">Add service</h3>
             <div className="grid gap-2 sm:grid-cols-2">

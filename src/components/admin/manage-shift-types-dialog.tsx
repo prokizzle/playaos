@@ -213,10 +213,10 @@ export function ManageShiftTypesDialog({
                     <span className="font-medium">{type.name}</span>
                     <span className="ml-2 text-base-content/60 text-xs">{type.duration_hours}h</span>
                     {type.quota_category && (
-                      <span className="ml-2 badge badge-ghost badge-xs">{type.quota_category}</span>
+                      <span className="badge badge-ghost badge-xs ml-2">{type.quota_category}</span>
                     )}
                     {type.service_id && campServices.length > 0 && (
-                      <span className="ml-2 badge badge-outline badge-xs">
+                      <span className="badge badge-outline badge-xs ml-2">
                         {campServices.find((s) => s.id === type.service_id)?.name ?? "Service"}
                       </span>
                     )}

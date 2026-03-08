@@ -2,10 +2,11 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { format, parseISO } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { getCampBranding } from "@/config/camp";
+import { getEmailSendProps } from "@/lib/cms/email-content";
 import { assertApplicationProfileSync } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
 import {
@@ -22,7 +23,6 @@ import { logError } from "@/lib/errors/logger";
 import { createCalendarEvent } from "@/lib/google/calendar";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/cms/email-content";
 import { selectInterviewer } from "@/lib/scheduling/slots";
 
 const bookingSchema = z.object({

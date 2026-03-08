@@ -9,6 +9,7 @@ import { sendBrevoEvent } from "@/lib/analytics/destinations/brevo";
 import { getAppUrl } from "@/lib/app-url";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { getEmailSendProps } from "@/lib/cms/email-content";
 import {
   type ApplicationStatus,
   assertApplicationProfileSync,
@@ -30,9 +31,7 @@ import {
 } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
 import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
-import { logError } from "@/lib/errors/logger";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/cms/email-content";
 
 const BOOKING_BASE_URL = `${getAppUrl()}/book/interview`;
 const GIVEBUTTER_LINK = getCampBranding().givebutterUrl;

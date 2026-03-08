@@ -1,5 +1,4 @@
 import { draftMode } from "next/headers";
-
 import { type NextRequest, NextResponse } from "next/server";
 
 /**
