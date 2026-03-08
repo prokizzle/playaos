@@ -18,7 +18,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         <header className="hidden h-16 items-center justify-end border-base-300 border-b bg-base-100 px-6 md:flex">
           <UserButton />
         </header>
-        <main id="main-content" className="flex-1 p-6">
+        <main id="main-content" className="flex-1 p-4 md:p-6">
           {children}
         </main>
       </div>

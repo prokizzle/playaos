@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { UserButton } from "@clerk/nextjs";
 import { CreditCard, HelpCircle, Home, Menu, Settings, Tent, Users, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -70,16 +71,19 @@ export function ConsoleSidebar() {
       </aside>
 
       {/* Mobile header + drawer */}
-      <div className="sticky top-0 z-50 flex items-center gap-2 border-base-300 border-b bg-base-100 px-4 py-3 md:hidden">
-        <button
-          type="button"
-          className="btn btn-ghost btn-square btn-sm cursor-pointer"
-          onClick={() => setMobileOpen(true)}
-          aria-label="Open navigation"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
-        <span className="font-bold">Playa OS</span>
+      <div className="sticky top-0 z-50 flex items-center justify-between border-base-300 border-b bg-base-100 px-4 py-3 md:hidden">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="btn btn-ghost btn-square btn-sm cursor-pointer"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open navigation"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+          <span className="font-bold">Playa OS</span>
+        </div>
+        <UserButton />
       </div>
 
       {/* Mobile overlay */}

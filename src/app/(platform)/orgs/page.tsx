@@ -19,9 +19,9 @@ export default async function OrgsPage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="font-bold text-3xl">Your Organizations</h1>
-        <Link className="btn btn-primary" href="/orgs/new">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-y-3">
+        <h1 className="font-bold text-2xl md:text-3xl">Your Organizations</h1>
+        <Link className="btn btn-primary btn-sm md:btn-md" href="/orgs/new">
           Register a camp
         </Link>
       </div>
