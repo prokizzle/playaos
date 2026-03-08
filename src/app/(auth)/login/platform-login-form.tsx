@@ -2,6 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { useAuth } from "@clerk/nextjs";
@@ -100,6 +101,13 @@ export function PlatformLoginForm() {
         >
           Continue with Apple
         </button>
+
+        <p className="mt-4 text-center text-base-content/60 text-sm">
+          Don&apos;t have an account?{" "}
+          <Link href="/orgs/new" className="link link-primary">
+            Get started
+          </Link>
+        </p>
       </div>
     </div>
   );
