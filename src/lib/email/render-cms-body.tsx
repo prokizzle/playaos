@@ -1,8 +1,8 @@
 import { Section } from "@react-email/components";
 import sanitizeHtml from "sanitize-html";
 
-import { styles } from "@/lib/email/templates/base-template";
 import { interpolateVariables } from "@/lib/cms/email-content";
+import { styles } from "@/lib/email/templates/base-template";
 
 const ALLOWED_TAGS = ["p", "br", "strong", "em", "b", "i", "ul", "ol", "li", "a", "h2", "h3"];
 

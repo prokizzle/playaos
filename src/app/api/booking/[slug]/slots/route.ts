@@ -48,7 +48,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   // Fetch availability and overrides for all active interviewers separately
-  const interviewerIds = activeInterviewersList.map((i) => i.id);
+  const _interviewerIds = activeInterviewersList.map((i) => i.id);
 
   const [availabilities, overridesList] = await Promise.all([
     db.query.interviewerAvailability.findMany({

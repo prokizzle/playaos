@@ -60,7 +60,7 @@ function mockAuth(userId = "u1") {
  */
 function buildSelectChain(data: unknown): unknown {
   const chain: Record<string, unknown> = {};
-  const resolve = () => Promise.resolve(data);
+  const _resolve = () => Promise.resolve(data);
   // Make the chain thenable at any point and chainable through all typical Drizzle methods
   for (const method of ["from", "where", "orderBy", "limit", "offset", "groupBy"]) {
     chain[method] = vi.fn(() => chain);

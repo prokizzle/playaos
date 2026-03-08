@@ -7,7 +7,7 @@ import { db } from "@/lib/drizzle";
 import { applicationAuditLogs, applicationMessages, applications, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
-export async function sendApplicationMessage(applicationId: string, subject: string, body: string) {
+export async function sendApplicationMessage(applicationId: string, _subject: string, _body: string) {
   const { orgId } = await requireOrgContext();
 
   const application = await db.query.applications.findFirst({

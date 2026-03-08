@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 
 import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { fetchEmailBaseContent } from "@/lib/cms/email-content";
 import { db } from "@/lib/drizzle";
 import {
   applicationAuditLogs,
@@ -17,7 +18,6 @@ import {
 import { sendEmail } from "@/lib/email/client";
 import { InterviewReplyForwardEmail } from "@/lib/email/templates/interview-reply-forward";
 import { logError } from "@/lib/errors/logger";
-import { fetchEmailBaseContent } from "@/lib/cms/email-content";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 

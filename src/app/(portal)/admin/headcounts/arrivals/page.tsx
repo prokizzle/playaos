@@ -136,7 +136,7 @@ export default async function ArrivalsHeadcountPage() {
       {/* Arrival Dates */}
       <SectionCard title="Arrival Dates" noPadding>
         {arrivalDates.length === 0 ? (
-          <p className="py-4 text-center text-base-content/60 px-6">No arrival dates set yet.</p>
+          <p className="px-6 py-4 text-center text-base-content/60">No arrival dates set yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="table">
@@ -191,7 +191,7 @@ export default async function ArrivalsHeadcountPage() {
       {/* Departure Dates */}
       <SectionCard title="Departure Dates" noPadding>
         {departureDates.length === 0 ? (
-          <p className="py-4 text-center text-base-content/60 px-6">No departure dates set yet.</p>
+          <p className="px-6 py-4 text-center text-base-content/60">No departure dates set yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="table">

@@ -63,7 +63,11 @@ export default async function MemberSummerCampPage() {
     user_id: a.userId,
     nights_attending: (a.nightsAttending ?? []) as string[],
     is_day_trip_only: (a.isDayTripOnly ?? false) as boolean,
-    profile: a.profile ?? null,
+    profile: {
+      name: a.profile?.name ?? null,
+      playa_name: a.profile?.playaName ?? null,
+      profile_photo_path: a.profile?.profilePhotoPath ?? null,
+    },
   }));
 
   // Get tasks for this event with signup count

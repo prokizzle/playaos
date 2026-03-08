@@ -141,7 +141,7 @@ export default async function DietaryHeadcountPage() {
       {/* Restriction breakdown */}
       <SectionCard title="Restriction Breakdown" noPadding>
         {restrictions.length === 0 ? (
-          <p className="py-4 text-center text-base-content/60 px-6">No dietary restrictions recorded.</p>
+          <p className="px-6 py-4 text-center text-base-content/60">No dietary restrictions recorded.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="table">

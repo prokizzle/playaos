@@ -60,7 +60,6 @@ const DOC_ID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
 
 function mockMemberAuth() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
     user: {
       id: "user-1",
       role: "member",
@@ -68,6 +67,7 @@ function mockMemberAuth() {
       email: "member@example.com",
       name: "Test Member",
       clerkUserId: "clerk-1",
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
     } as any,
     error: null,
   });

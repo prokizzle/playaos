@@ -19,3 +19,7 @@ export async function dismissOnboarding(): Promise<Result<void>> {
     { action: "dismissOnboarding" },
   );
 }
+
+export async function dismissOnboardingAction(_formData: FormData): Promise<void> {
+  await dismissOnboarding();
+}

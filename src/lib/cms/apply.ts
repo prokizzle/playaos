@@ -4,7 +4,7 @@
  */
 
 import type { ApplySignupStory } from "./apply-signup";
-import type { ApplyStatusBlok, ApplyStatusStory } from "./apply-status";
+import type { ApplyStatusStory } from "./apply-status";
 import type { ApplyStep0Story } from "./apply-step0";
 import type { ApplyStep1Story } from "./apply-step1";
 import type { ApplyStep2Story } from "./apply-step2";

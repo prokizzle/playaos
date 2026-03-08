@@ -1,7 +1,7 @@
 import { Hr, Text } from "@react-email/components";
 
-import { nl2br } from "@/lib/email/nl2br";
 import type { EmailBaseContent } from "@/lib/cms/email-content";
+import { nl2br } from "@/lib/email/nl2br";
 
 import { BaseTemplate, styles } from "./base-template";
 

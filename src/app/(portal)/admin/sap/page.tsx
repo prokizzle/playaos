@@ -448,7 +448,7 @@ export default async function AdminSapPage() {
       {/* Overall Allocation Fallback (shown when no day allocations exist) */}
       {!hasDayAllocations && (
         <SectionCard title="Overall Allocation">
-          <p className="text-base-content/60 text-sm mb-4">
+          <p className="mb-4 text-base-content/60 text-sm">
             Set a total SAP count, or use the day-level distribution above for per-day control.
           </p>
           <form action={updateAllocation} className="flex flex-wrap items-end gap-4">
@@ -489,7 +489,7 @@ export default async function AdminSapPage() {
       {/* Arrival Grid */}
       {gridMembers.length > 0 && (
         <SectionCard title="Build Week Arrival Grid">
-          <p className="text-base-content/60 text-sm mb-4">Who arrives when during build week, and their SAP status</p>
+          <p className="mb-4 text-base-content/60 text-sm">Who arrives when during build week, and their SAP status</p>
           <SapArrivalGrid members={gridMembers} dates={gridDates} />
         </SectionCard>
       )}

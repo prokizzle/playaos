@@ -7,7 +7,6 @@ import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { bikeInventory, bikeRentals } from "@/lib/drizzle/schema/schema";
-import { NotFoundError } from "@/lib/errors/errors";
 import { logError } from "@/lib/errors/logger";
 
 export async function checkoutBike(rentalId: string, bikeInventoryId: string) {

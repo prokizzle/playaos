@@ -49,7 +49,7 @@ vi.stubEnv("RESEND_WEBHOOK_SECRET", "test-secret");
 // --- Drizzle mocks ---
 
 // Track all db.insert() calls by order
-const mockDbInsert = vi.fn();
+const _mockDbInsert = vi.fn();
 // Specific named mocks for assertions
 const mockWebhookLogInsertValues = vi.fn();
 const mockMessageInsertValues = vi.fn();
@@ -126,8 +126,6 @@ vi.mock("@/lib/drizzle", () => ({
     }),
   },
 }));
-
-import { logError } from "@/lib/errors/logger";
 
 import { POST } from "./route";
 
@@ -532,7 +530,9 @@ describe("POST /api/webhooks/resend", () => {
   });
 
   it("forwards inbound email to assigned interviewer", async () => {
-    const { InterviewReplyForwardEmail } = await import("@/lib/email/templates/interview-reply-forward");
+    const { InterviewReplyForwardEmail: _InterviewReplyForwardEmail } = await import(
+      "@/lib/email/templates/interview-reply-forward"
+    );
 
     mockFindFirstApplicationInterviewer.mockResolvedValue({ assignedInterviewerId: "interviewer-1" });
     mockFindFirstInterviewer.mockResolvedValue({ userId: "user-interviewer-1" });

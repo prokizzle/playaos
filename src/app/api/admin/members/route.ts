@@ -77,7 +77,10 @@ export async function GET(request: NextRequest) {
     }
 
     if (searchQuery) {
-      conditions.push(or(ilike(profiles.name, `%${searchQuery}%`), ilike(profiles.email, `%${searchQuery}%`))!);
+      const searchCondition = or(ilike(profiles.name, `%${searchQuery}%`), ilike(profiles.email, `%${searchQuery}%`));
+      if (searchCondition) {
+        conditions.push(searchCondition);
+      }
     }
 
     const whereClause = and(...conditions);

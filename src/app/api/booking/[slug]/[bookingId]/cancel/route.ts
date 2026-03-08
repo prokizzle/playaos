@@ -2,10 +2,11 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import { getCampBranding } from "@/config/camp";
 import { getAppUrl } from "@/lib/app-url";
+import { getEmailSendProps } from "@/lib/cms/email-content";
 import { assertBookingIsConfirmed, type InterviewBookingStatus } from "@/lib/contracts/interview-booking";
 import { db } from "@/lib/drizzle";
 import { applications, interviewBookings, interviewers, profiles } from "@/lib/drizzle/schema/schema";
@@ -15,7 +16,6 @@ import { logError } from "@/lib/errors/logger";
 import { cancelCalendarEvent } from "@/lib/google/calendar";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
-import { getEmailSendProps } from "@/lib/cms/email-content";
 
 export async function POST(
   _request: NextRequest,

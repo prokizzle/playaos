@@ -9,8 +9,6 @@ import * as Sentry from "@sentry/nextjs";
 import { and, eq } from "drizzle-orm";
 
 import { getDefaultOrgId } from "@/lib/auth/clerk";
-import { db } from "@/lib/drizzle";
-import { applications, profiles } from "@/lib/drizzle/schema/schema";
 import {
   APPLY_SIGNUP_DEFAULTS,
   getApplySignupStory,
@@ -22,6 +20,8 @@ import {
   getApplyStep5Story,
 } from "@/lib/cms/apply";
 import { getHeroProps } from "@/lib/cms/site-settings";
+import { db } from "@/lib/drizzle";
+import { applications, profiles } from "@/lib/drizzle/schema/schema";
 
 import { ApplicationWizard } from "./application-wizard";
 import { SignupSections } from "./blocks";
