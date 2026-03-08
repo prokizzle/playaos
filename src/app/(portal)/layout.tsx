@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { auth } from "@clerk/nextjs/server";
 import { and, eq } from "drizzle-orm";
 
 import { EditModeProvider } from "@/components/inline-edit/edit-mode-context";
@@ -11,6 +12,7 @@ import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 
 import { PortalAbilityProvider } from "./ability-provider";
+import { NotAMember } from "./not-a-member";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   // Storyblok Visual Editor preview: skip auth (third-party cookies blocked in iframe)
@@ -24,6 +26,11 @@ export default async function PortalLayout({ children }: { children: React.React
   try {
     authContext = await requireOrgContext();
   } catch {
+    // Check if user is authenticated but not a member of this camp
+    const { userId } = await auth();
+    if (userId) {
+      return <NotAMember />;
+    }
     redirect("/login");
   }
   const { profileId, orgId, ability } = authContext;

@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -19,12 +19,13 @@ export function PlatformLoginForm() {
     ssoCallbackUrl: "/login/sso-callback",
   });
 
-  if (isSignedIn) {
-    router.push("/dashboard");
-    return null;
-  }
+  useEffect(() => {
+    if (isSignedIn) {
+      router.push("/dashboard");
+    }
+  }, [isSignedIn, router]);
 
-  const isLoading = status === "loading";
+  const isLoading = status === "loading" || isSignedIn;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
