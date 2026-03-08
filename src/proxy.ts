@@ -73,7 +73,7 @@ export default clerkMiddleware(async (auth, request) => {
   return NextResponse.next({
     request: { headers: requestHeaders },
   });
-});
+}, { signInUrl: "/login", signUpUrl: "/login" });
 
 export const config = {
   matcher: [
