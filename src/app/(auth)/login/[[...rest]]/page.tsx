@@ -6,13 +6,33 @@ import { db } from "@/lib/drizzle";
 import { organizations } from "@/lib/drizzle/schema/schema";
 import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
 
+import { PlatformLoginForm } from "../platform-login-form";
 import { PortalLoginForm } from "../portal-login-form";
 
-export default async function PortalLoginPage() {
-  const headersList = await headers();
-  const host = headersList.get("x-org-host") ?? "";
+const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
-  // Strip port, then extract slug (first segment before the first dot)
+export default async function LoginPage() {
+  const hdrs = await headers();
+  const host = hdrs.get("x-org-host") ?? "";
+  const rawHost = (hdrs.get("host") ?? "").split(":")[0];
+
+  const isPlatform =
+    rawHost === `app.${BASE_DOMAIN}` ||
+    rawHost === BASE_DOMAIN ||
+    rawHost === `www.${BASE_DOMAIN}` ||
+    rawHost === "localhost" ||
+    rawHost === `local.${BASE_DOMAIN}`;
+
+  // Platform console login
+  if (isPlatform || !host) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-base-200">
+        <PlatformLoginForm />
+      </div>
+    );
+  }
+
+  // Portal login — resolve org from subdomain
   const hostname = host.split(":")[0];
   const slug = hostname.split(".")[0];
 
@@ -52,7 +72,7 @@ export default async function PortalLoginPage() {
   const authSettings = await getAuthSignInSettings();
 
   return (
-    <div className="flex min-h-screen items-center justify-center">
+    <div className="flex min-h-screen items-center justify-center bg-base-200">
       <PortalLoginForm orgName={org.name} authSettings={authSettings} />
     </div>
   );
