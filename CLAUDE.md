@@ -31,10 +31,19 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 
 ## Auth
 
-- **Clerk** handles all authentication. Use `requireOrgContext()` from `@/lib/auth/clerk` in server actions and pages — returns `{ orgId, profileId, userId, clerkUserId, clerkOrgId, role, email }`.
+- **Clerk** handles all authentication. Use `requireOrgContext()` from `@/lib/auth/clerk` in server actions and pages — returns `{ orgId, profileId, userId, clerkUserId, clerkOrgId, role, email, ability }`.
 - **API routes** use `getAuthenticatedUser(request)` from `@/lib/api/auth` — validates Clerk JWT from `Authorization: Bearer` header, returns `{ user: profile, error }`.
 - **Roles** live in `profile.role` (DB). Clerk session claims sync the role via `publicMetadata`.
 - **Never** use `auth()` from `@clerk/nextjs/server` directly in server actions — use `requireOrgContext()`.
+- **Custom login forms** at `src/app/(auth)/login/` — platform and portal share a single route with host-based rendering. SSO callback at `src/app/(auth)/login/sso-callback/`. Shared sign-in hook: `src/hooks/use-email-password-sign-in.ts`.
+
+## Org Context (Multi-Tenancy)
+
+- **Platform** (`app.playaos.app` / `localhost`): Manages organizations. Uses `auth()` from Clerk directly. Route group: `(platform)`.
+- **Portal** (`{slug}.playaos.app`): Per-camp portal. Uses `requireOrgContext()` → `requirePortalAuth()` which resolves org from `x-org-host` header and finds the user's profile by `clerkUserId + orgId`. Route group: `(portal)`.
+- **Org resolution**: Middleware (`src/proxy.ts`) sets `x-org-host` header from the subdomain. `resolveOrgFromHost()` from `@/lib/org-context` maps hostname → org row.
+- **Profiles are per-org**: A Clerk user can have one profile per org. The `profiles` table has a composite unique index on `(clerk_user_id, org_id)`.
+- **Org creation** (`src/app/(platform)/orgs/new/actions.ts`): Creates Clerk org, DB org row, seeds CASL abilities, and provisions a `super_admin` profile for the owner.
 
 ## Error Handling
 
@@ -45,6 +54,7 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 ## Database
 
 - **Drizzle** (`db` from `@/lib/drizzle`): All queries use Drizzle ORM against Neon Postgres. All fields are **camelCase** (Drizzle convention). Always filter by `orgId` for tenant-scoped tables.
+- **Neon project**: `cold-forest-37529452` in org `org-muddy-night-73283546` ("Vercel: Feeling Mindful"). Database: `neondb`.
 - **Query helpers:** `getProfileById()`, `getProfileByEmail()`, `listProfiles()` from `@/lib/queries` — use Drizzle, accept `orgId`.
 - **After migrations:** Run `pnpm db:pull`. After `db:pull` apply: (1) Replace `unknown("search_vector")` with `tsvector("search_vector")`, remove tsvector TODO; (2) `.default(')` → `.default('')`. Full steps: `.claude/skills/db-regen/SKILL.md`.
 - **Multi-tenancy:** Every tenant-scoped table has `orgId`. Always include `eq(table.orgId, orgId)` in queries.
@@ -76,10 +86,12 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 
 ## File Conventions
 
-- `src/app/(portal)/admin/*` — admin (role required)
-- `src/app/(portal)/member/*` — member (auth required)
-- `src/app/(public)/*` — public
-- `migrations/` — Drizzle migration files
+- `src/app/(auth)/*` — authentication (login, SSO callback)
+- `src/app/(platform)/*` — platform console (org management, requires Clerk session)
+- `src/app/(portal)/admin/*` — camp admin portal (role required, requires profile in org)
+- `src/app/(portal)/member/*` — camp member portal (auth required, requires profile in org)
+- `src/app/(public)/*` — public (no auth)
+- `migrations/` — SQL migration files (sequential 001-, 002-, …)
 
 ## CMS / Content
 
