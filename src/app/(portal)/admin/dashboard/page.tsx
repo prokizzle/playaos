@@ -119,7 +119,7 @@ export default async function AdminDashboardPage() {
     orderBy: (a, { desc }) => [desc(a.submittedAt)],
     limit: 5,
     with: {
-      profile: {
+      profile_userId: {
         columns: { name: true, email: true },
       },
     },
@@ -369,7 +369,7 @@ export default async function AdminDashboardPage() {
           {recentApps?.length ? (
             <div className="space-y-3">
               {recentApps.map((app) => {
-                const profile = app.profile as { name: string | null; email: string } | null;
+                const profile = app.profile_userId as { name: string | null; email: string } | null;
                 return (
                   <div key={app.id} className="flex items-center justify-between">
                     <div>

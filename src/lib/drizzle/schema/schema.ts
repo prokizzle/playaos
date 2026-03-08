@@ -2804,7 +2804,7 @@ END`),
     clerkUserId: text("clerk_user_id"),
   },
   (table) => [
-    uniqueIndex("profiles_clerk_user_id_key").using("btree", table.clerkUserId),
+    uniqueIndex("profiles_clerk_user_id_org_id_key").using("btree", table.clerkUserId, table.orgId),
     index("idx_profiles_org").using("btree", table.orgId),
     index("idx_profiles_admin_roles").using("gin", table.adminRoles.asc().nullsLast().op("array_ops")),
     index("idx_profiles_email").using("btree", table.email.asc().nullsLast().op("text_ops")),
