@@ -4,7 +4,6 @@ import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import { organizations } from "@/lib/drizzle/schema/schema";
-import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
 
 import { PlatformLoginForm } from "../platform-login-form";
 import { PortalLoginForm } from "../portal-login-form";
@@ -69,11 +68,9 @@ export default async function LoginPage() {
     );
   }
 
-  const authSettings = await getAuthSignInSettings();
-
   return (
     <div className="flex min-h-screen items-center justify-center bg-base-200">
-      <PortalLoginForm orgName={org.name} authSettings={authSettings} />
+      <PortalLoginForm orgName={org.name} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -10,13 +10,9 @@ import { useEmailPasswordSignIn } from "@/hooks/use-email-password-sign-in";
 
 interface PortalLoginFormProps {
   orgName: string;
-  authSettings: {
-    googleEnabled: boolean;
-    appleEnabled: boolean;
-  };
 }
 
-export function PortalLoginForm({ orgName, authSettings }: PortalLoginFormProps) {
+export function PortalLoginForm({ orgName }: PortalLoginFormProps) {
   const { isSignedIn } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -27,13 +23,13 @@ export function PortalLoginForm({ orgName, authSettings }: PortalLoginFormProps)
     ssoCallbackUrl: "/login/sso-callback",
   });
 
-  if (isSignedIn) {
-    router.push("/dashboard");
-    return null;
-  }
+  useEffect(() => {
+    if (isSignedIn) {
+      router.push("/dashboard");
+    }
+  }, [isSignedIn, router]);
 
-  const isLoading = status === "loading";
-  const hasOAuth = authSettings.googleEnabled || authSettings.appleEnabled;
+  const isLoading = status === "loading" || isSignedIn;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -89,29 +85,25 @@ export function PortalLoginForm({ orgName, authSettings }: PortalLoginFormProps)
           </button>
         </form>
 
-        {hasOAuth && <div className="divider">or</div>}
+        <div className="divider">or</div>
 
-        {authSettings.googleEnabled && (
-          <button
-            type="button"
-            className="btn btn-outline btn-block mb-2"
-            onClick={() => signInWithOAuth("oauth_google")}
-            disabled={isLoading}
-          >
-            Continue with Google
-          </button>
-        )}
+        <button
+          type="button"
+          className="btn btn-outline btn-block mb-2"
+          onClick={() => signInWithOAuth("oauth_google")}
+          disabled={isLoading}
+        >
+          Continue with Google
+        </button>
 
-        {authSettings.appleEnabled && (
-          <button
-            type="button"
-            className="btn btn-outline btn-block"
-            onClick={() => signInWithOAuth("oauth_apple")}
-            disabled={isLoading}
-          >
-            Continue with Apple
-          </button>
-        )}
+        <button
+          type="button"
+          className="btn btn-outline btn-block"
+          onClick={() => signInWithOAuth("oauth_apple")}
+          disabled={isLoading}
+        >
+          Continue with Apple
+        </button>
       </div>
     </div>
   );
