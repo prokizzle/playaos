@@ -6,9 +6,18 @@ alwaysApply: false
 
 # File Conventions
 
-- **Admin pages:** `src/app/(portal)/admin/*` — require admin role.
-- **Member pages:** `src/app/(portal)/member/*` — require auth.
-- **Public pages:** `src/app/(public)/*` — no auth.
-- **Migrations:** `supabase/migrations/` — sequential (00001_, 00002_, …). Never push DB to remote; use `supabase db push --local`.
+- **Auth pages:** `src/app/(auth)/*` — login, SSO callback. Single route with host-based rendering (platform vs portal).
+- **Platform pages:** `src/app/(platform)/*` — platform console (org management). Uses Clerk session directly.
+- **Admin pages:** `src/app/(portal)/admin/*` — camp admin portal. Requires admin role + profile in org.
+- **Member pages:** `src/app/(portal)/member/*` — camp member portal. Requires auth + profile in org.
+- **Public pages:** `src/app/(public)/*` — no auth required.
+- **Migrations:** `migrations/` — sequential SQL files (001-, 002-, …).
 
-Reference: CLAUDE.md § File Conventions.
+## Org Context
+
+- **Platform** (`app.playaos.app` / `localhost`): Route group `(platform)`. Uses `auth()` from Clerk.
+- **Portal** (`{slug}.playaos.app`): Route group `(portal)`. Uses `requireOrgContext()` which resolves org from `x-org-host` header and finds user's profile by `clerkUserId + orgId`.
+- **Profiles are per-org**: One Clerk user can have one profile per org. Composite unique index `(clerk_user_id, org_id)`.
+- **Org creation** auto-provisions a `super_admin` profile for the owner.
+
+Reference: CLAUDE.md § File Conventions, Org Context.
