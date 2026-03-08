@@ -175,7 +175,7 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
         const allShelterSelected = filteredMembers.every((m) => selectedIds.has(m.id));
 
         return (
-          <div key={shelter.shelterId ?? "no-shelter"} className="card bg-base-100 shadow">
+          <div key={shelter.shelterId ?? "no-shelter"} className="card bg-base-100 shadow-sm">
             <div className="card-body p-4">
               {/* Shelter header */}
               <div className="flex items-center justify-between">

@@ -27,7 +27,7 @@ export default async function OrgsPage() {
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {orgs.map((org) => (
-          <div key={org.id} className="card bg-base-100 shadow">
+          <div key={org.id} className="card bg-base-100 shadow-sm">
             <div className="card-body">
               <h2 className="card-title">{org.name}</h2>
               <p className="text-base-content/60 text-sm">
