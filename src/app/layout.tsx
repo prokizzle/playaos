@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     template: `%s | ${APP_CONFIG.name}`,
   },
   description: APP_CONFIG.meta.description,
-  metadataBase: new URL(APP_CONFIG.url),
+  metadataBase: APP_CONFIG.url ? new URL(APP_CONFIG.url) : undefined,
   icons: {
     icon: [{ url: "/logo-nav.png", type: "image/png" }],
     apple: [{ url: "/logo-nav.png", type: "image/png" }],
