@@ -3,7 +3,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 
 import { getCampBranding } from "@/config/camp";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { withErrorHandling } from "@/lib/errors/handler";
@@ -25,7 +25,7 @@ export interface SyncResult {
 export async function syncMembersToGoogleContacts() {
   return withErrorHandling(
     async () => {
-      const { orgId, profileId } = await requireOrgContext();
+      const { orgId, profileId } = await requireAdminContext();
       const accessToken = await getValidGoogleAccessToken(profileId);
 
       // Query attending members (row in member_camp_years = attending)
@@ -98,7 +98,7 @@ export async function syncMembersToGoogleContacts() {
 export async function getContactsSyncPreview() {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
       const currentYear = new Date().getFullYear();
 
       const campYearRows = await db

@@ -2,14 +2,14 @@
 
 import { eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { pricingWindows } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 export async function updatePricingWindow(id: string, formData: FormData): Promise<void> {
-  await requireOrgContext();
+  await requireAdminContext();
 
   const name = formData.get("name") as string;
   const startsAt = formData.get("starts_at") as string;
@@ -39,7 +39,7 @@ export async function updatePricingWindow(id: string, formData: FormData): Promi
 }
 
 export async function createPricingWindow(formData: FormData): Promise<void> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const feeTierId = formData.get("fee_tier_id") as string;
   const name = formData.get("name") as string;

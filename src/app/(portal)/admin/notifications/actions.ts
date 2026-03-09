@@ -2,7 +2,7 @@
 
 import { and, desc, eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { notificationLog, profiles } from "@/lib/drizzle/schema/schema";
@@ -19,7 +19,7 @@ interface SendPushInput {
 export async function sendPushNotification(input: SendPushInput) {
   return withErrorHandling(
     async () => {
-      const { orgId, profileId } = await requireOrgContext();
+      const { orgId, profileId } = await requireAdminContext();
 
       // Verify admin role
       const profile = await db.query.profiles.findFirst({
@@ -104,7 +104,7 @@ export type NotificationLogEntry = {
 };
 
 export async function getNotificationHistory(): Promise<NotificationLogEntry[]> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const data = await db
     .select({

@@ -1,7 +1,9 @@
 import { auth } from "@clerk/nextjs/server";
+import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
-import { AuthError } from "@/lib/errors/errors";
+import { profiles } from "@/lib/drizzle/schema/schema";
+import { AuthError, ForbiddenError } from "@/lib/errors/errors";
 
 import { requirePortalAuth } from "./portal";
 
@@ -22,6 +24,27 @@ export async function requireClerkAuth() {
  */
 export async function requireOrgContext() {
   return requirePortalAuth();
+}
+
+/**
+ * Like requireOrgContext but also verifies admin-level access.
+ * Matches the admin layout access model: admin/super_admin role,
+ * any adminRoles (e.g. finance-only), or isDeveloper flag.
+ */
+export async function requireAdminContext() {
+  const ctx = await requirePortalAuth();
+
+  if (ctx.role === "admin" || ctx.role === "super_admin") return ctx;
+
+  const profile = await db.query.profiles.findFirst({
+    where: eq(profiles.id, ctx.profileId),
+    columns: { adminRoles: true, isDeveloper: true },
+  });
+
+  const adminRoles = (profile?.adminRoles as string[] | null) ?? [];
+  if (profile?.isDeveloper === true || adminRoles.length > 0) return ctx;
+
+  throw new ForbiddenError();
 }
 
 /**

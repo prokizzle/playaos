@@ -2,7 +2,7 @@
 
 import { and, eq, inArray } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { chatGroupInvitations, chatGroups, memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
@@ -22,7 +22,7 @@ interface ChatGroupData {
 }
 
 export async function createChatGroup(data: ChatGroupData): Promise<{ success: boolean; error?: string }> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db.insert(chatGroups).values({
     platform: data.platform,
@@ -45,7 +45,7 @@ export async function updateChatGroup(
   id: string,
   data: Partial<ChatGroupData>,
 ): Promise<{ success: boolean; error?: string }> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const setData: Record<string, unknown> = {};
   if (data.platform !== undefined) setData.platform = data.platform;
@@ -68,7 +68,7 @@ export async function updateChatGroup(
 }
 
 export async function deleteChatGroup(id: string): Promise<void> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db.delete(chatGroups).where(and(eq(chatGroups.id, id), eq(chatGroups.orgId, orgId)));
 
@@ -87,7 +87,7 @@ interface InviteMembersInput {
 }
 
 export async function inviteMembersToChatGroup(input: InviteMembersInput) {
-  const { orgId, profileId } = await requireOrgContext();
+  const { orgId, profileId } = await requireAdminContext();
 
   // Get chat group details
   const chatGroup = await db.query.chatGroups.findFirst({
@@ -152,7 +152,7 @@ export async function inviteMembersToChatGroup(input: InviteMembersInput) {
 }
 
 export async function removeInvitation(chatGroupId: string, userId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db
     .delete(chatGroupInvitations)
@@ -169,7 +169,7 @@ export async function removeInvitation(chatGroupId: string, userId: string) {
 }
 
 export async function fetchAvailableMembersForChat(chatGroupId: string, onlyAttending = false) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
   const currentYear = new Date().getFullYear();
 
   // Get already invited user IDs
@@ -224,7 +224,7 @@ export async function fetchAvailableMembersForChat(chatGroupId: string, onlyAtte
 }
 
 export async function fetchInvitedMembers(chatGroupId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const invitations = await db.query.chatGroupInvitations.findMany({
     where: and(eq(chatGroupInvitations.chatGroupId, chatGroupId), eq(chatGroupInvitations.orgId, orgId)),

@@ -2,7 +2,7 @@
 
 import { and, eq, inArray } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, memberDuesStatus, profiles, shelters } from "@/lib/drizzle/schema/schema";
 import { AuthError } from "@/lib/errors/errors";
@@ -39,7 +39,7 @@ export async function exportMembersForResend() {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       // Verify admin role
       const adminProfile = await db.query.profiles.findFirst({

@@ -3,7 +3,7 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import type { ImportRow } from "@/lib/csv/parse";
 import { db } from "@/lib/drizzle";
@@ -11,7 +11,7 @@ import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 export async function validateImportEmails(emails: string[]): Promise<{ duplicates: string[] } | { error: string }> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     const existing = await db.query.profiles.findMany({
@@ -29,7 +29,7 @@ export async function validateImportEmails(emails: string[]): Promise<{ duplicat
 export async function bulkCreateUsers(
   rows: ImportRow[],
 ): Promise<{ created: number; failed: number; errors: string[] } | { error: string }> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const clerk = await clerkClient();
 
@@ -123,7 +123,7 @@ export async function sendWelcomeBroadcast(
 const INVITABLE_STATUSES = ["active", "approved", "registered"];
 
 export async function getUninvitedCount(): Promise<number> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     const result = await db.query.profiles.findMany({
@@ -139,7 +139,7 @@ export async function getUninvitedCount(): Promise<number> {
 }
 
 export async function getUninvitedMembers(): Promise<{ id: string; name: string; email: string }[]> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     const data = await db.query.profiles.findMany({
@@ -160,7 +160,7 @@ export async function getUninvitedMembers(): Promise<{ id: string; name: string;
 }
 
 export async function sendInviteBroadcast(): Promise<{ sent: number; failed: number; error?: string }> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     const members = await db.query.profiles.findMany({
@@ -190,7 +190,7 @@ export async function sendInviteBroadcast(): Promise<{ sent: number; failed: num
 }
 
 export async function sendInviteToMember(userId: string): Promise<{ success: boolean; error?: string }> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const profile = await db.query.profiles.findFirst({
     where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),

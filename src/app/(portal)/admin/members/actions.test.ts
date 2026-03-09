@@ -88,6 +88,7 @@ vi.mock("@/lib/gates/plan-limits", () => ({
 const mockRequireOrgContext = vi.fn();
 vi.mock("@/lib/auth/clerk", () => ({
   requireOrgContext: (...args: unknown[]) => mockRequireOrgContext(...args),
+  requireAdminContext: (...args: unknown[]) => mockRequireOrgContext(...args),
 }));
 
 // Mock Drizzle db

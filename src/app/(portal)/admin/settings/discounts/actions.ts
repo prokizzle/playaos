@@ -2,14 +2,14 @@
 
 import { eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { discountCodes } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 export async function createDiscountCode(formData: FormData): Promise<void> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const code = (formData.get("code") as string).toUpperCase();
   const description = formData.get("description") as string;
@@ -41,7 +41,7 @@ export async function createDiscountCode(formData: FormData): Promise<void> {
 }
 
 export async function toggleDiscountCode(id: string, isActive: boolean): Promise<void> {
-  await requireOrgContext();
+  await requireAdminContext();
 
   try {
     await db.update(discountCodes).set({ isActive }).where(eq(discountCodes.id, id));

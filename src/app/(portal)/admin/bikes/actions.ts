@@ -3,14 +3,14 @@
 import { and, eq } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { bikeInventory, bikeRentals } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 export async function checkoutBike(rentalId: string, bikeInventoryId: string) {
-  const { orgId, profileId } = await requireOrgContext();
+  const { orgId, profileId } = await requireAdminContext();
 
   // Get the rental
   const rental = await db.query.bikeRentals.findFirst({
@@ -51,7 +51,7 @@ export async function checkoutBike(rentalId: string, bikeInventoryId: string) {
 }
 
 export async function returnBike(rentalId: string, depositStatus: "refunded" | "forfeited", damageNotes?: string) {
-  const { orgId, profileId } = await requireOrgContext();
+  const { orgId, profileId } = await requireAdminContext();
 
   // Get the rental with bike info
   const rental = await db.query.bikeRentals.findFirst({
@@ -94,7 +94,7 @@ export async function returnBike(rentalId: string, depositStatus: "refunded" | "
 }
 
 export async function addBikeToInventory(formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db.insert(bikeInventory).values({
     bikeId: formData.get("bike_id") as string,
@@ -108,7 +108,7 @@ export async function addBikeToInventory(formData: FormData) {
 }
 
 export async function updateBikeStatus(bikeId: string, status: string, notes?: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db
     .update(bikeInventory)

@@ -2,7 +2,7 @@
 
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { isRvType, type ShelterType } from "@/lib/contracts/shelters";
 import { db } from "@/lib/drizzle";
 import {
@@ -41,7 +41,7 @@ function toCSV(headers: string[], rows: (string | number | boolean | null | unde
  * Export Master Packet: Roster with emergency contacts and vendor contracts
  */
 export async function exportMasterPacket(): Promise<ExportResult> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
   const year = new Date().getFullYear();
 
   // Get attending user_ids from member_camp_years with travel dates
@@ -134,7 +134,7 @@ export async function exportMasterPacket(): Promise<ExportResult> {
  * Export Kitchen Packet: Daily headcount matrix and dietary reports
  */
 export async function exportKitchenPacket(): Promise<ExportResult> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
   const year = new Date().getFullYear();
 
   // Fetch daily headcount from view
@@ -224,7 +224,7 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
  * Export Infrastructure Packet: Power grid load sheets and shelter/RV maps
  */
 export async function exportInfrastructurePacket(): Promise<ExportResult> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
   const year = new Date().getFullYear();
 
   // Fetch shelters
@@ -306,7 +306,7 @@ export async function exportInfrastructurePacket(): Promise<ExportResult> {
  * Export Build/Strike Packet: Container loading manifests and task lists
  */
 export async function exportBuildStrikePacket(): Promise<ExportResult> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
   const year = new Date().getFullYear();
 
   // Fetch build/strike tasks

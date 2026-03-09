@@ -5,7 +5,7 @@ import { and, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
 
 import type { ProfileFormData } from "@/app/(portal)/member/profile/actions";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { assertValidProfileStatus, assertValidProfileTransition, type ProfileStatus } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
@@ -25,7 +25,7 @@ export async function getProfiles(filters?: {
   page?: number;
   pageSize?: number;
 }) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
   const page = filters?.page ?? 0;
   const pageSize = filters?.pageSize ?? 20;
   const offset = page * pageSize;
@@ -85,7 +85,7 @@ export async function getProfiles(filters?: {
 export const getMembers = getProfiles;
 
 export async function updateProfileRole(profileId: string, role: string) {
-  const { orgId, userId } = await requireOrgContext();
+  const { orgId, userId } = await requireAdminContext();
 
   try {
     if (role === "admin" || role === "super_admin") {
@@ -110,7 +110,7 @@ export async function updateProfileRole(profileId: string, role: string) {
 export const updateMemberRole = updateProfileRole;
 
 export async function updateProfileStatus(profileId: string, status: string) {
-  const { orgId, userId } = await requireOrgContext();
+  const { orgId, userId } = await requireAdminContext();
 
   // Contract: Validate the target status is a known value
   try {
@@ -158,7 +158,7 @@ export async function updateProfile(
   profileId: string,
   data: { first_name?: string; last_name?: string; phone?: string | null },
 ) {
-  const { orgId, userId } = await requireOrgContext();
+  const { orgId, userId } = await requireAdminContext();
 
   const updates: Record<string, unknown> = {};
   if (data.first_name !== undefined) updates.firstName = data.first_name;
@@ -185,7 +185,7 @@ export async function updateProfile(
 }
 
 export async function updateAdminRoles(profileId: string, adminRoles: string[]) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     await db
@@ -201,7 +201,7 @@ export async function updateAdminRoles(profileId: string, adminRoles: string[]) 
 }
 
 export async function inviteUser(formData: FormData) {
-  const { orgId, userId } = await requireOrgContext();
+  const { orgId, userId } = await requireAdminContext();
 
   const firstName = formData.get("first_name") as string;
   const lastName = formData.get("last_name") as string;
@@ -268,7 +268,7 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       // Fetch current profile for diff computation
       const before = await db.query.profiles.findFirst({
@@ -414,7 +414,7 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
 }
 
 export async function getProfileEditHistory(profileId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     const data = await db.query.profileEditLogs.findMany({
@@ -453,7 +453,7 @@ export async function getProfileEditHistory(profileId: string) {
 }
 
 export async function getProfileById(profileId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     const profile = await db.query.profiles.findFirst({
@@ -468,7 +468,7 @@ export async function getProfileById(profileId: string) {
 }
 
 export async function deleteProfile(profileId: string) {
-  const { orgId, userId } = await requireOrgContext();
+  const { orgId, userId } = await requireAdminContext();
 
   // Fetch clerkUserId and email before deleting
   const profile = await db.query.profiles.findFirst({

@@ -2,13 +2,13 @@
 
 import { and, eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { importantDates } from "@/lib/drizzle/schema/schema";
 
 export async function createImportantDate(formData: FormData): Promise<void> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const title = formData.get("title") as string;
   const description = formData.get("description") as string;
@@ -38,7 +38,7 @@ export async function createImportantDate(formData: FormData): Promise<void> {
 }
 
 export async function updateImportantDate(id: string, formData: FormData): Promise<void> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const title = formData.get("title") as string;
   const description = formData.get("description") as string;
@@ -55,7 +55,7 @@ export async function updateImportantDate(id: string, formData: FormData): Promi
 }
 
 export async function deleteImportantDate(id: string): Promise<void> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db.delete(importantDates).where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId)));
 
