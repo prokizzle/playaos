@@ -5,7 +5,7 @@ import { db } from "@/lib/drizzle";
 import { emailLogs } from "@/lib/drizzle/schema/schema";
 import { logError, logInfo } from "@/lib/errors/logger";
 
-import { enqueueResend, getResend } from "./resend-client";
+import { getEmailProvider } from "./providers/resolve";
 import { getTemplateOverride } from "./template-overrides";
 
 function getFromEmail() {
@@ -30,6 +30,8 @@ export interface SendEmailOptions {
   broadcastId?: string;
   replyTo?: string;
   attachments?: EmailAttachment[];
+  /** Org ID for provider resolution and email logging. Falls back to getDefaultOrgId() when omitted. */
+  orgId?: string;
   /** Variables for Resend template rendering. Only used when the email type
    *  has an enabled template override. Keys must match `{{variable}}` placeholders
    *  in the Resend-hosted template. */
@@ -45,59 +47,60 @@ export async function sendEmail({
   broadcastId,
   replyTo,
   attachments,
+  orgId,
   templateVariables,
 }: SendEmailOptions) {
-  // Check for Resend template override
-  const override = getTemplateOverride(emailType);
-  const useTemplate = override?.enabled === true && !!override.resendTemplateId;
-
   // Log email attempt for debugging
-  logInfo(`Attempting to send "${emailType}" to ${to}${useTemplate ? " (via Resend template)" : ""}`, {
+  logInfo(`Attempting to send "${emailType}" to ${to}`, {
     action: "sendEmail",
   });
 
   try {
-    const resend = getResend();
-    const { data, error } = await enqueueResend(() =>
-      useTemplate
-        ? resend.emails.send({
-            from: `${getFromName()} <${getFromEmail()}>`,
-            to,
-            subject,
-            template: {
-              id: override.resendTemplateId,
-              ...(templateVariables && { variables: templateVariables }),
-            },
-            ...(replyTo && { reply_to: replyTo }),
-          })
-        : resend.emails.send({
-            from: `${getFromName()} <${getFromEmail()}>`,
-            to,
-            subject,
-            react,
-            ...(replyTo && { reply_to: replyTo }),
-            ...(attachments && { attachments }),
-          }),
-    );
+    const provider = await getEmailProvider(orgId ?? null);
 
-    if (error) {
-      logError(error, { action: "sendEmail", extra: { emailType, to } });
-      throw error;
+    // Check for Resend template override (only applicable when provider is Resend)
+    const override = getTemplateOverride(emailType);
+    const useTemplate = provider.name === "resend" && override?.enabled === true && !!override.resendTemplateId;
+
+    let result: { id?: string };
+
+    if (useTemplate) {
+      // Template path: use the resolved ResendProvider's sendTemplate method
+      // This ensures org-configured Resend keys are used correctly
+      const { ResendProvider } = await import("./providers/resend");
+      if (!(provider instanceof ResendProvider)) throw new Error("Template overrides require ResendProvider");
+      result = await provider.sendTemplate({
+        from: `${getFromName()} <${getFromEmail()}>`,
+        to,
+        subject,
+        templateId: override.resendTemplateId,
+        variables: templateVariables,
+        replyTo,
+      });
+    } else {
+      result = await provider.sendEmail({
+        from: `${getFromName()} <${getFromEmail()}>`,
+        to,
+        subject,
+        react,
+        replyTo,
+        attachments,
+      });
     }
 
-    logInfo(`Successfully sent "${emailType}" to ${to}, Resend ID: ${data?.id}`, { action: "sendEmail" });
+    logInfo(`Successfully sent "${emailType}" to ${to}, ID: ${result?.id}`, { action: "sendEmail" });
 
     // Log the email
-    const orgId = await getDefaultOrgId();
+    const resolvedOrgId = orgId ?? (await getDefaultOrgId());
     await db.insert(emailLogs).values({
-      orgId,
+      orgId: resolvedOrgId,
       userId: memberId,
       emailType,
       broadcastId,
       subject,
     });
 
-    return { success: true, id: data?.id };
+    return { success: true, id: result?.id };
   } catch (error) {
     logError(error, { action: "sendEmail", extra: { emailType, to, subject, memberId, fromEmail: getFromEmail() } });
     return {
@@ -117,6 +120,7 @@ export async function sendBulkEmails(
   }>,
   emailType: EmailType,
   broadcastId?: string,
+  orgId?: string,
 ) {
   let succeeded = 0;
   let failed = 0;
@@ -126,6 +130,7 @@ export async function sendBulkEmails(
       ...email,
       emailType,
       broadcastId,
+      orgId,
     });
     if (result.success) {
       succeeded++;

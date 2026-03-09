@@ -1,0 +1,81 @@
+import { and, eq } from "drizzle-orm";
+
+import { PLANS } from "@/config/plans";
+import { decryptCredentials } from "@/lib/crypto/integration";
+import { db } from "@/lib/drizzle";
+import { organizations, orgIntegrations } from "@/lib/drizzle/schema/schema";
+import { PlanLimitError } from "@/lib/errors/errors";
+
+import { ResendProvider } from "./resend";
+import type { SmtpCredentials } from "./smtp";
+import { SmtpProvider } from "./smtp";
+import type { EmailProvider } from "./types";
+
+export async function getEmailProvider(orgId: string | null): Promise<EmailProvider> {
+  // Platform scope
+  if (orgId === null) {
+    return resolvePlatformProvider();
+  }
+
+  // Org scope — check plan first
+  const org = await db.query.organizations.findFirst({
+    where: eq(organizations.id, orgId),
+    columns: { plan: true },
+  });
+
+  const planId = org?.plan ?? "free";
+  const plan = PLANS[planId] ?? PLANS.free;
+
+  if (planId === "free") {
+    throw new PlanLimitError({
+      limitName: "email",
+      currentCount: 0,
+      maxAllowed: 0,
+      planName: plan.name,
+    });
+  }
+
+  // Look for org-configured provider
+  const integration = await db.query.orgIntegrations.findFirst({
+    where: and(eq(orgIntegrations.orgId, orgId), eq(orgIntegrations.isActive, true)),
+  });
+
+  if (integration) {
+    return instantiateProvider(integration.provider, integration.credentials);
+  }
+
+  // Fallback: PlayaOS Resend with env key
+  return getFallbackResend();
+}
+
+async function resolvePlatformProvider(): Promise<EmailProvider> {
+  const integration = await db.query.orgIntegrations.findFirst({
+    where: and(eq(orgIntegrations.scope, "platform"), eq(orgIntegrations.isActive, true)),
+  });
+
+  if (integration) {
+    return instantiateProvider(integration.provider, integration.credentials);
+  }
+
+  // Bootstrap fallback: use env var
+  return getFallbackResend();
+}
+
+function instantiateProvider(provider: string, encryptedCredentials: unknown): EmailProvider {
+  const creds = decryptCredentials(encryptedCredentials as string);
+
+  switch (provider) {
+    case "resend":
+      return new ResendProvider(creds.apiKey as string);
+    case "smtp":
+      return new SmtpProvider(creds as unknown as SmtpCredentials);
+    default:
+      throw new Error(`Unknown email provider: ${provider}`);
+  }
+}
+
+function getFallbackResend(): ResendProvider {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) throw new Error("RESEND_API_KEY environment variable is not set");
+  return new ResendProvider(key);
+}
