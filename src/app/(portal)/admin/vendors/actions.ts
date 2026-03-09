@@ -2,7 +2,7 @@
 
 import { and, eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { vendorPayments, vendorQuotes, vendors } from "@/lib/drizzle/schema/schema";
@@ -13,7 +13,7 @@ import type { ServiceType } from "./types";
 export async function createVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
       const year = new Date().getFullYear();
 
       await db.insert(vendors).values({
@@ -40,7 +40,7 @@ export async function createVendor(formData: FormData) {
 export async function updateVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
       const vendorId = formData.get("vendorId") as string;
 
       await db
@@ -68,7 +68,7 @@ export async function updateVendor(formData: FormData) {
 export async function deleteVendor(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
       const vendorId = formData.get("vendorId") as string;
 
       await db.delete(vendors).where(and(eq(vendors.id, vendorId), eq(vendors.orgId, orgId)));
@@ -82,7 +82,7 @@ export async function deleteVendor(formData: FormData) {
 export async function createPayment(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       await db.insert(vendorPayments).values({
         vendorId: formData.get("vendorId") as string,
@@ -102,7 +102,7 @@ export async function createPayment(formData: FormData) {
 export async function updatePayment(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
       const paymentId = formData.get("paymentId") as string;
 
       await db
@@ -123,7 +123,7 @@ export async function updatePayment(formData: FormData) {
 export async function updatePaymentStatus(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
       const paymentId = formData.get("paymentId") as string;
       const status = formData.get("status") as string;
 
@@ -146,7 +146,7 @@ export async function updatePaymentStatus(formData: FormData) {
 export async function upsertVendorQuote(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       const vendorId = formData.get("vendorId") as string;
       const year = Number.parseInt(formData.get("year") as string, 10);

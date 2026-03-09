@@ -2,13 +2,13 @@
 
 import { and, desc, eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { caravans, caravanVehicles } from "@/lib/drizzle/schema/schema";
 
 export async function createCaravan(formData: FormData) {
-  const { orgId, profileId } = await requireOrgContext();
+  const { orgId, profileId } = await requireAdminContext();
 
   await db.insert(caravans).values({
     name: formData.get("name") as string,
@@ -26,7 +26,7 @@ export async function createCaravan(formData: FormData) {
 }
 
 export async function updateCaravan(caravanId: string, formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db
     .update(caravans)
@@ -44,7 +44,7 @@ export async function updateCaravan(caravanId: string, formData: FormData) {
 }
 
 export async function deleteCaravan(caravanId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db
     .update(caravans)
@@ -56,7 +56,7 @@ export async function deleteCaravan(caravanId: string) {
 }
 
 export async function addVehicleToCaravan(caravanId: string, offerId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   // Get current max position
   const existing = await db
@@ -80,7 +80,7 @@ export async function addVehicleToCaravan(caravanId: string, offerId: string) {
 }
 
 export async function removeVehicleFromCaravan(vehicleId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db.delete(caravanVehicles).where(and(eq(caravanVehicles.id, vehicleId), eq(caravanVehicles.orgId, orgId)));
 
@@ -89,7 +89,7 @@ export async function removeVehicleFromCaravan(vehicleId: string) {
 }
 
 export async function reorderVehicle(vehicleId: string, newPosition: number) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db
     .update(caravanVehicles)

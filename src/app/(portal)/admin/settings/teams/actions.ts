@@ -2,7 +2,7 @@
 
 import { eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { adminTeamMembers, adminTeams } from "@/lib/drizzle/schema/schema";
@@ -11,7 +11,7 @@ import { withErrorHandling } from "@/lib/errors/handler";
 export async function createTeam(formData: FormData) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       const name = formData.get("name") as string;
       const description = (formData.get("description") as string) || null;
@@ -35,7 +35,7 @@ export async function createTeam(formData: FormData) {
 export async function updateTeam(teamId: string, formData: FormData) {
   return withErrorHandling(
     async () => {
-      await requireOrgContext();
+      await requireAdminContext();
 
       const name = formData.get("name") as string;
       const description = (formData.get("description") as string) || null;
@@ -52,7 +52,7 @@ export async function updateTeam(teamId: string, formData: FormData) {
 export async function deleteTeam(teamId: string) {
   return withErrorHandling(
     async () => {
-      await requireOrgContext();
+      await requireAdminContext();
 
       await db.delete(adminTeams).where(eq(adminTeams.id, teamId));
 
@@ -65,7 +65,7 @@ export async function deleteTeam(teamId: string) {
 export async function addTeamMember(teamId: string, userId: string, role: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       await db.insert(adminTeamMembers).values({
         teamId,
@@ -83,7 +83,7 @@ export async function addTeamMember(teamId: string, userId: string, role: string
 export async function removeTeamMember(memberId: string) {
   return withErrorHandling(
     async () => {
-      await requireOrgContext();
+      await requireAdminContext();
 
       await db.delete(adminTeamMembers).where(eq(adminTeamMembers.id, memberId));
 
@@ -96,7 +96,7 @@ export async function removeTeamMember(memberId: string) {
 export async function updateTeamMemberRole(memberId: string, role: string) {
   return withErrorHandling(
     async () => {
-      await requireOrgContext();
+      await requireAdminContext();
 
       await db.update(adminTeamMembers).set({ role }).where(eq(adminTeamMembers.id, memberId));
 

@@ -2,7 +2,7 @@
 
 import { and, eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { createDocumensoTemplate, deleteDocumensoTemplate } from "@/lib/documenso/actions";
 import { db } from "@/lib/drizzle";
@@ -19,7 +19,7 @@ interface CreateDocumentData {
 }
 
 export async function createDocument(data: CreateDocumentData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
   const year = new Date().getFullYear();
 
   let documensoTemplateId: string | null = null;
@@ -71,7 +71,7 @@ export async function createDocument(data: CreateDocumentData) {
 }
 
 export async function toggleDocumentActive(id: string, isActive: boolean) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     await db
@@ -98,7 +98,7 @@ export async function getDocumentDownloadUrl(filePath: string) {
 }
 
 export async function deleteSignature(signatureId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     await db
@@ -114,7 +114,7 @@ export async function deleteSignature(signatureId: string) {
 }
 
 export async function deleteDocument(id: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   // Get file path and Documenso template ID
   const doc = await db.query.documents.findFirst({
@@ -159,7 +159,7 @@ export async function deleteDocument(id: string) {
 }
 
 export async function updateDocument(id: string, data: { name: string; description: string | null }) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     await db
@@ -175,7 +175,7 @@ export async function updateDocument(id: string, data: { name: string; descripti
 }
 
 export async function getDocumentById(id: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const doc = await db.query.documents.findFirst({
     where: and(eq(documents.id, id), eq(documents.orgId, orgId)),
