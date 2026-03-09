@@ -2,7 +2,7 @@
 
 import { and, eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { availabilityOverrides, interviewerAvailability, interviewers } from "@/lib/drizzle/schema/schema";
@@ -27,7 +27,7 @@ interface OverrideInput {
 export async function updateAvailability(interviewerId: string, input: AvailabilityInput) {
   return withErrorHandling(
     async () => {
-      const { userId, orgId } = await requireOrgContext();
+      const { userId, orgId } = await requireAdminContext();
 
       // Verify interviewer belongs to user
       const interviewer = await db.query.interviewers.findFirst({
@@ -67,7 +67,7 @@ export async function updateAvailability(interviewerId: string, input: Availabil
 export async function deleteAvailability(availabilityId: string) {
   return withErrorHandling(
     async () => {
-      const { userId, orgId } = await requireOrgContext();
+      const { userId, orgId } = await requireAdminContext();
 
       // Verify ownership via join
       const availability = await db.query.interviewerAvailability.findFirst({
@@ -100,7 +100,7 @@ export async function deleteAvailability(availabilityId: string) {
 export async function addOverride(interviewerId: string, input: OverrideInput) {
   return withErrorHandling(
     async () => {
-      const { userId, orgId } = await requireOrgContext();
+      const { userId, orgId } = await requireAdminContext();
 
       // Verify interviewer belongs to user
       const interviewer = await db.query.interviewers.findFirst({
@@ -141,7 +141,7 @@ export async function addOverride(interviewerId: string, input: OverrideInput) {
 export async function deleteOverride(overrideId: string) {
   return withErrorHandling(
     async () => {
-      const { userId, orgId } = await requireOrgContext();
+      const { userId, orgId } = await requireAdminContext();
 
       // Verify ownership via join
       const override = await db.query.availabilityOverrides.findFirst({
@@ -174,7 +174,7 @@ export async function deleteOverride(overrideId: string) {
 export async function updateSchedulingType(schedulingType: "google" | "external" | "manual", externalUrl?: string) {
   return withErrorHandling(
     async () => {
-      const { userId, orgId } = await requireOrgContext();
+      const { userId, orgId } = await requireAdminContext();
 
       // Validate external URL if provided
       if (schedulingType === "external" && externalUrl) {

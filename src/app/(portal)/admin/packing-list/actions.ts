@@ -2,13 +2,13 @@
 
 import { and, eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { packingListCategories, packingListItems } from "@/lib/drizzle/schema/schema";
 
 export async function createCategory(formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const name = formData.get("name") as string;
   const sortOrder = parseInt(formData.get("sortOrder") as string, 10) || 0;
@@ -24,7 +24,7 @@ export async function createCategory(formData: FormData) {
 }
 
 export async function updateCategory(formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const id = formData.get("id") as string;
   const name = formData.get("name") as string;
@@ -40,7 +40,7 @@ export async function updateCategory(formData: FormData) {
 }
 
 export async function deleteCategory(categoryId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db
     .delete(packingListCategories)
@@ -51,7 +51,7 @@ export async function deleteCategory(categoryId: string) {
 }
 
 export async function createItem(formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const categoryId = formData.get("categoryId") as string;
   const name = formData.get("name") as string;
@@ -73,7 +73,7 @@ export async function createItem(formData: FormData) {
 }
 
 export async function updateItem(formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const id = formData.get("id") as string;
   const categoryId = formData.get("categoryId") as string;
@@ -98,7 +98,7 @@ export async function updateItem(formData: FormData) {
 }
 
 export async function deleteItem(itemId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db.delete(packingListItems).where(and(eq(packingListItems.id, itemId), eq(packingListItems.orgId, orgId)));
 

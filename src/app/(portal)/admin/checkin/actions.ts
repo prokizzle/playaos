@@ -3,7 +3,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { checkinLog, profiles } from "@/lib/drizzle/schema/schema";
@@ -12,7 +12,7 @@ import { withErrorHandling } from "@/lib/errors/handler";
 import type { CheckinHistoryEntry, CheckinType, PresenceMember } from "./types";
 
 export async function getPresenceList(): Promise<PresenceMember[]> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const data = await db
     .select({
@@ -41,7 +41,7 @@ export async function getPresenceList(): Promise<PresenceMember[]> {
 }
 
 export async function getActiveMembers() {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const data = await db
     .select({ id: profiles.id, name: profiles.name, email: profiles.email })
@@ -53,7 +53,7 @@ export async function getActiveMembers() {
 }
 
 export async function getCheckinHistory(limit = 50): Promise<CheckinHistoryEntry[]> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const data = await db
     .select({
@@ -87,7 +87,7 @@ export async function getCheckinHistory(limit = 50): Promise<CheckinHistoryEntry
 export async function checkIn(userId: string, type: string, notes: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       await db.insert(checkinLog).values({
         userId,
@@ -106,7 +106,7 @@ export async function checkIn(userId: string, type: string, notes: string) {
 export async function checkOut(checkinId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       await db
         .update(checkinLog)

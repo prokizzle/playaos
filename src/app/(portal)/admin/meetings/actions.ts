@@ -3,14 +3,14 @@
 import { and, eq } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { meetingDateOptions, meetings } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 export async function createMeeting(formData: FormData) {
-  const { orgId, profileId } = await requireOrgContext();
+  const { orgId, profileId } = await requireAdminContext();
 
   const title = formData.get("title") as string;
   const description = formData.get("description") as string;
@@ -66,7 +66,7 @@ export async function createMeeting(formData: FormData) {
 }
 
 export async function deleteMeeting(meetingId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   await db
     .update(meetings)

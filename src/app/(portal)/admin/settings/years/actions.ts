@@ -2,7 +2,7 @@
 
 import { and, eq, sql } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { assertValidCampYearTransition, type CampYearStatus, requires } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
@@ -23,7 +23,7 @@ async function getYearStatus(orgId: string, year: number) {
 export async function finalizeYear(year: number): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       const status = await getYearStatus(orgId, year);
 
@@ -44,7 +44,7 @@ export async function finalizeYear(year: number): Promise<Result<void>> {
 export async function beginNewYear(currentYear: number): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       const status = await getYearStatus(orgId, currentYear);
 
@@ -66,7 +66,7 @@ export async function beginNewYear(currentYear: number): Promise<Result<void>> {
 export async function saveLessonsLearned(year: number, text: string): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       await db
         .update(campYears)

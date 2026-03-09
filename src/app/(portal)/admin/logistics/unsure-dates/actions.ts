@@ -2,7 +2,7 @@
 
 import { and, eq, isNull, or } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { withErrorHandling } from "@/lib/errors/handler";
@@ -18,7 +18,7 @@ interface UnsureMember {
 }
 
 export async function getUnsureDateMembers() {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
   const currentYear = new Date().getFullYear();
 
   // Get all attending members' camp year data that are missing arrival or departure date
@@ -63,7 +63,7 @@ export async function getUnsureDateMembers() {
 export async function sendDateNudge(userId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
       const member = await db.query.profiles.findFirst({
         columns: { id: true },
         where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),

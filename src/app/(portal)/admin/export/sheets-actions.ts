@@ -2,7 +2,7 @@
 
 import { and, asc, eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
   inventoryShoppingList,
@@ -25,7 +25,7 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
   return withErrorHandling(
     async () => {
       await requireAuth();
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       const apiId = process.env.SHEETDB_CAMPER_INFO_API_ID;
       if (!apiId) {
@@ -190,7 +190,7 @@ export async function syncPurchaseListToSheets(): Promise<Result<{ rowCount: num
   return withErrorHandling(
     async () => {
       await requireAuth();
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       const apiId = process.env.SHEETDB_PURCHASE_LIST_API_ID;
       if (!apiId) {

@@ -3,14 +3,14 @@
 import { and, eq } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { kitchenDailyNotes, menuIngredients, menuItems } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 export async function createMenuItem(formData: FormData) {
-  const { orgId, profileId } = await requireOrgContext();
+  const { orgId, profileId } = await requireAdminContext();
 
   const date = formData.get("date") as string;
   const mealType = formData.get("meal_type") as string;
@@ -43,7 +43,7 @@ export async function createMenuItem(formData: FormData) {
 }
 
 export async function updateMenuItem(itemId: string, formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const name = formData.get("name") as string;
   const description = formData.get("description") as string;
@@ -72,7 +72,7 @@ export async function updateMenuItem(itemId: string, formData: FormData) {
 }
 
 export async function deleteMenuItem(itemId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     await db
@@ -88,7 +88,7 @@ export async function deleteMenuItem(itemId: string) {
 }
 
 export async function addIngredient(menuItemId: string, formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const ingredient = formData.get("ingredient") as string;
   const quantityPerPerson = parseFloat(formData.get("quantity_per_person") as string);
@@ -113,7 +113,7 @@ export async function addIngredient(menuItemId: string, formData: FormData) {
 }
 
 export async function removeIngredient(ingredientId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     await db.delete(menuIngredients).where(and(eq(menuIngredients.id, ingredientId), eq(menuIngredients.orgId, orgId)));
@@ -126,7 +126,7 @@ export async function removeIngredient(ingredientId: string) {
 }
 
 export async function updateDailyNotes(date: string, formData: FormData) {
-  const { orgId, profileId } = await requireOrgContext();
+  const { orgId, profileId } = await requireAdminContext();
 
   const notes = formData.get("notes") as string;
   const headcountEstimate = parseInt(formData.get("headcount_estimate") as string, 10);

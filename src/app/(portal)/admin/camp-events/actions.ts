@@ -2,7 +2,7 @@
 
 import { and, eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import {
@@ -16,7 +16,7 @@ import { logError } from "@/lib/errors/logger";
 
 // Team actions
 export async function createTeam(formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const name = formData.get("name") as string;
   const color = formData.get("color") as string;
@@ -37,7 +37,7 @@ export async function createTeam(formData: FormData) {
 }
 
 export async function deleteTeam(teamId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     await db
@@ -51,7 +51,7 @@ export async function deleteTeam(teamId: string) {
 }
 
 export async function addTeamMember(teamId: string, userId: string, role = "participant") {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     await db.insert(campGamesTeamMembers).values({
@@ -67,7 +67,7 @@ export async function addTeamMember(teamId: string, userId: string, role = "part
 }
 
 export async function removeTeamMember(memberId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     await db
@@ -81,7 +81,7 @@ export async function removeTeamMember(memberId: string) {
 
 // Event actions
 export async function createEvent(formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const name = formData.get("name") as string;
   const description = formData.get("description") as string;
@@ -108,7 +108,7 @@ export async function createEvent(formData: FormData) {
 }
 
 export async function deleteEvent(eventId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     await db
@@ -123,7 +123,7 @@ export async function deleteEvent(eventId: string) {
 
 // Medal actions
 export async function updateMedals(medalType: string, formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const quantityOrdered = parseInt(formData.get("quantity_ordered") as string, 10);
   const notes = formData.get("notes") as string;
@@ -155,7 +155,7 @@ export async function updateMedals(medalType: string, formData: FormData) {
 
 // Role actions
 export async function assignRole(formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const eventId = formData.get("event_id") as string;
   const roleType = formData.get("role_type") as string;
@@ -177,7 +177,7 @@ export async function assignRole(formData: FormData) {
 }
 
 export async function removeRole(roleId: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   try {
     await db.delete(campGamesRoles).where(and(eq(campGamesRoles.id, roleId), eq(campGamesRoles.orgId, orgId)));

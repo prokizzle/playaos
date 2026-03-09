@@ -33,6 +33,15 @@ vi.mock("@/lib/auth/clerk", () => ({
     role: "admin",
     email: "admin@test.com",
   }),
+  requireAdminContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-1",
+    userId: "admin-1",
+    clerkUserId: "clerk-1",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+  }),
 }));
 
 // Mock Drizzle

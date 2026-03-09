@@ -2,13 +2,13 @@
 
 import { and, desc, eq, inArray } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { applicationAuditLogs, applicationMessages, applications, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 export async function sendApplicationMessage(applicationId: string, _subject: string, _body: string) {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const application = await db.query.applications.findFirst({
     columns: { id: true, userId: true },
@@ -46,7 +46,7 @@ export type ActivityItem = {
 };
 
 export async function getApplicationActivity(applicationId: string): Promise<ActivityItem[]> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   // Fetch audit logs
   let auditLogs: {

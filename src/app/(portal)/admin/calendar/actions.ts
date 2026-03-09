@@ -3,7 +3,7 @@
 import { addDays } from "date-fns";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
@@ -87,7 +87,7 @@ export async function syncBirthdays(calendarId: string) {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
       const accessToken = await getValidGoogleAccessToken(user.id);
 
       const currentYear = new Date().getFullYear();
@@ -137,7 +137,7 @@ export async function syncTravelDates(calendarId: string) {
   return withErrorHandling(
     async () => {
       const user = await requireAuth();
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
       const accessToken = await getValidGoogleAccessToken(user.id);
 
       const currentYear = new Date().getFullYear();

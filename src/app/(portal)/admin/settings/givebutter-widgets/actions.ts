@@ -2,7 +2,7 @@
 
 import { eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import {
   assertValidTierKey,
@@ -15,7 +15,7 @@ import { givebutterWidgets } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 export async function upsertWidget(formData: FormData): Promise<void> {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const category = formData.get("category") as string;
   const tierKey = formData.get("tier_key") as string;
@@ -59,7 +59,7 @@ export async function upsertWidget(formData: FormData): Promise<void> {
 }
 
 export async function deleteWidget(id: string): Promise<void> {
-  await requireOrgContext();
+  await requireAdminContext();
 
   try {
     await db.delete(givebutterWidgets).where(eq(givebutterWidgets.id, id));
@@ -72,7 +72,7 @@ export async function deleteWidget(id: string): Promise<void> {
 }
 
 export async function toggleWidget(id: string, isActive: boolean): Promise<void> {
-  await requireOrgContext();
+  await requireAdminContext();
 
   try {
     await db
