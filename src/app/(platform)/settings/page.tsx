@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { UserProfile } from "@clerk/nextjs";
 
 export default function ConsoleSettingsPage() {
@@ -13,6 +15,18 @@ export default function ConsoleSettingsPage() {
             },
           }}
         />
+      </div>
+
+      <div className="card mt-8 bg-base-100 shadow">
+        <div className="card-body">
+          <h2 className="card-title">Platform Email</h2>
+          <p className="mb-4 text-base-content/60 text-sm">
+            Configure the email provider used for platform-level emails.
+          </p>
+          <Link href="/settings/integrations" className="btn btn-outline">
+            Manage email provider
+          </Link>
+        </div>
       </div>
     </div>
   );

@@ -75,6 +75,7 @@ import {
   orgAbilities,
   organizations,
   orgContent,
+  orgIntegrations,
   packingListCategories,
   packingListItems,
   payments,
@@ -196,6 +197,7 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   menuIngredients: many(menuIngredients),
   menuItems: many(menuItems),
   orgContents: many(orgContent),
+  orgIntegrations: many(orgIntegrations),
   notificationLogs: many(notificationLog),
   orgAbilities: many(orgAbilities),
   memberCustomPackingItems: many(memberCustomPackingItems),
@@ -1696,6 +1698,13 @@ export const vendorQuotesRelations = relations(vendorQuotes, ({ one }) => ({
 export const webhookLogsRelations = relations(webhookLogs, ({ one }) => ({
   organization: one(organizations, {
     fields: [webhookLogs.orgId],
+    references: [organizations.id],
+  }),
+}));
+
+export const orgIntegrationsRelations = relations(orgIntegrations, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [orgIntegrations.orgId],
     references: [organizations.id],
   }),
 }));

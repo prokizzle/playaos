@@ -288,6 +288,7 @@ export async function POST(request: NextRequest) {
             }),
             emailType: "interview_reply_forward",
             replyTo: replyToAddress,
+            orgId,
           });
 
           if (!forwardResult.success) {

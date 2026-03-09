@@ -127,6 +127,7 @@ export async function POST(
     }),
     memberId: application?.userId,
     emailType: "interview_cancellation",
+    orgId: bookingRow.orgId,
   });
 
   if (!emailResult.success) {
@@ -172,6 +173,7 @@ export async function POST(
       }),
       memberId: interviewer?.userId,
       emailType: "interview_cancellation_notification",
+      orgId: bookingRow.orgId,
     });
 
     if (interviewer?.userId) {
