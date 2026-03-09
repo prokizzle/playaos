@@ -277,6 +277,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }),
     memberId: application.userId,
     emailType: "interview_confirmation",
+    orgId: bookingLink.orgId,
   });
 
   if (!emailResult.success) {
@@ -323,6 +324,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       }),
       memberId: interviewer.userId,
       emailType: "interview_notification",
+      orgId: bookingLink.orgId,
     });
 
     sendPush({

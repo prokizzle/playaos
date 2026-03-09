@@ -2723,6 +2723,32 @@ export const orgContent = pgTable(
   ],
 );
 
+export const orgIntegrations = pgTable(
+  "org_integrations",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id"),
+    scope: text().default("org").notNull(),
+    provider: text().notNull(),
+    credentials: jsonb().default({}).notNull(),
+    metadata: jsonb().default({}).notNull(),
+    isActive: boolean("is_active").default(false).notNull(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true, mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    // Note: DB also has unique index org_integrations_org_provider_key on (COALESCE(org_id, nil-uuid), provider).
+    // Expression-based indexes can't be represented in Drizzle's declarative API.
+    index("idx_org_integrations_org_id").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "org_integrations_org_id_organizations_id_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
 export const notificationLog = pgTable(
   "notification_log",
   {

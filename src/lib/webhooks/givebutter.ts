@@ -655,6 +655,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
               }),
               memberId: recipientProfile.id,
               emailType: "donation_thanks",
+              orgId,
             });
           } else {
             const templateId = hasPaidDues ? "payment_confirmation_full" : "payment_confirmation_partial";
@@ -684,6 +685,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
               }),
               memberId: recipientProfile.id,
               emailType: "payment_confirmation",
+              orgId,
             });
           }
 

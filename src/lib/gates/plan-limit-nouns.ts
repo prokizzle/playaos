@@ -5,6 +5,7 @@ const PLAN_LIMIT_NOUNS: Record<string, { singular: string; plural: string }> = {
   camps: { singular: "organization", plural: "organizations" },
   broadcasts: { singular: "monthly broadcast", plural: "monthly broadcasts" },
   customDomain: { singular: "custom domain", plural: "custom domains" },
+  email: { singular: "email integration", plural: "email integrations" },
 };
 
 /** Returns the correct singular/plural noun for a limit name and count. */

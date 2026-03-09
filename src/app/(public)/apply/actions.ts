@@ -233,6 +233,7 @@ export async function submitApplication(data: ApplicationFormData) {
       }),
       memberId: userId,
       emailType: "application_received",
+      orgId,
     });
 
     sendPush({

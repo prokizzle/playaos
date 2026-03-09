@@ -7,14 +7,15 @@ import { sendBulkEmails, sendEmail } from "./client";
 const mockReactElement = React.createElement("div", null, "Hi");
 const mockReactSpan = React.createElement("span");
 
-const { mockResendSend } = vi.hoisted(() => ({
-  mockResendSend: vi.fn(),
+const { mockProviderSendEmail } = vi.hoisted(() => ({
+  mockProviderSendEmail: vi.fn(),
 }));
-vi.mock("@/lib/email/resend-client", () => ({
-  getResend: () => ({
-    emails: { send: mockResendSend },
+
+vi.mock("@/lib/email/providers/resolve", () => ({
+  getEmailProvider: vi.fn().mockResolvedValue({
+    name: "resend",
+    sendEmail: mockProviderSendEmail,
   }),
-  enqueueResend: <T>(fn: () => Promise<T>) => fn(),
 }));
 
 const { mockInsert, mockValues } = vi.hoisted(() => {
@@ -50,7 +51,7 @@ describe("sendEmail", () => {
   });
 
   it("sends email and logs to email_logs on success", async () => {
-    mockResendSend.mockResolvedValue({ data: { id: "resend-abc" }, error: null });
+    mockProviderSendEmail.mockResolvedValue({ id: "resend-abc" });
 
     const result = await sendEmail({
       to: "user@example.com",
@@ -60,7 +61,7 @@ describe("sendEmail", () => {
     });
 
     expect(result).toEqual({ success: true, id: "resend-abc" });
-    expect(mockResendSend).toHaveBeenCalledWith(
+    expect(mockProviderSendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         to: "user@example.com",
         subject: "Test",
@@ -76,8 +77,8 @@ describe("sendEmail", () => {
     );
   });
 
-  it("includes reply_to when provided", async () => {
-    mockResendSend.mockResolvedValue({ data: { id: "r-1" }, error: null });
+  it("includes replyTo when provided", async () => {
+    mockProviderSendEmail.mockResolvedValue({ id: "r-1" });
 
     await sendEmail({
       to: "a@b.com",
@@ -87,14 +88,11 @@ describe("sendEmail", () => {
       replyTo: "reply@example.com",
     });
 
-    expect(mockResendSend).toHaveBeenCalledWith(expect.objectContaining({ reply_to: "reply@example.com" }));
+    expect(mockProviderSendEmail).toHaveBeenCalledWith(expect.objectContaining({ replyTo: "reply@example.com" }));
   });
 
-  it("throws Resend error then catches and reports via logError", async () => {
-    mockResendSend.mockResolvedValue({
-      data: null,
-      error: { message: "Rate limit exceeded" },
-    });
+  it("catches provider error and reports via logError", async () => {
+    mockProviderSendEmail.mockRejectedValue(new Error("Rate limit exceeded"));
 
     const result = await sendEmail({
       to: "u@e.com",
@@ -103,16 +101,12 @@ describe("sendEmail", () => {
       emailType: "payment_reminder",
     });
 
-    // Resend returns an error object (not Error instance), so catch returns "Unknown error"
-    expect(result).toEqual({ success: false, error: "Unknown error" });
-    expect(mockLogError).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "Rate limit exceeded" }),
-      expect.objectContaining({ action: "sendEmail" }),
-    );
+    expect(result).toEqual({ success: false, error: "Rate limit exceeded" });
+    expect(mockLogError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ action: "sendEmail" }));
   });
 
   it("catches unexpected throw and returns generic message", async () => {
-    mockResendSend.mockRejectedValue(new Error("Network failure"));
+    mockProviderSendEmail.mockRejectedValue(new Error("Network failure"));
 
     const result = await sendEmail({
       to: "x@y.com",
@@ -126,7 +120,7 @@ describe("sendEmail", () => {
   });
 
   it("returns Unknown error when thrown value is not an Error", async () => {
-    mockResendSend.mockRejectedValue("string error");
+    mockProviderSendEmail.mockRejectedValue("string error");
 
     const result = await sendEmail({
       to: "a@b.com",
@@ -136,6 +130,24 @@ describe("sendEmail", () => {
     });
 
     expect(result).toEqual({ success: false, error: "Unknown error" });
+  });
+
+  it("uses provided orgId for email logging instead of default", async () => {
+    mockProviderSendEmail.mockResolvedValue({ id: "x-1" });
+
+    await sendEmail({
+      to: "a@b.com",
+      subject: "S",
+      react: mockReactSpan,
+      emailType: "application_received",
+      orgId: "custom-org-id",
+    });
+
+    expect(mockValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "custom-org-id",
+      }),
+    );
   });
 });
 
@@ -147,12 +159,9 @@ describe("sendBulkEmails", () => {
   });
 
   it("returns succeeded and failed counts", async () => {
-    mockResendSend
-      .mockResolvedValueOnce({ data: { id: "1" }, error: null })
-      .mockResolvedValueOnce({
-        data: null,
-        error: { message: "Bounced" },
-      })
+    mockProviderSendEmail
+      .mockResolvedValueOnce({ id: "1" })
+      .mockRejectedValueOnce(new Error("Bounced"))
       .mockRejectedValueOnce(new Error("Timeout"));
 
     const result = await sendBulkEmails(
@@ -168,7 +177,7 @@ describe("sendBulkEmails", () => {
   });
 
   it("returns all succeeded when all send", async () => {
-    mockResendSend.mockResolvedValue({ data: { id: "x" }, error: null });
+    mockProviderSendEmail.mockResolvedValue({ id: "x" });
 
     const result = await sendBulkEmails(
       [

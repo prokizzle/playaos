@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@clerk/nextjs/server";
@@ -64,6 +65,18 @@ export default async function OrgSettingsPage({ params }: { params: Promise<{ or
               </span>
             </div>
           )}
+        </div>
+      </div>
+
+      <div className="card mb-8 bg-base-100 shadow">
+        <div className="card-body">
+          <h2 className="card-title">Email Integrations</h2>
+          <p className="mb-4 text-base-content/60 text-sm">
+            Connect your own email provider (Resend or SMTP) to send emails from your domain.
+          </p>
+          <Link href={`/orgs/${orgId}/integrations`} className="btn btn-outline">
+            Manage integrations
+          </Link>
         </div>
       </div>
     </div>

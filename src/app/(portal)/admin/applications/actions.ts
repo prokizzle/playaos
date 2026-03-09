@@ -284,6 +284,7 @@ export async function sendInterviewInvite(applicationId: string) {
       memberId: txResult.userId,
       emailType: "interview_invite",
       replyTo: emailReplyTo,
+      orgId,
     });
 
     sendPush({
@@ -425,6 +426,7 @@ export async function approveApplication(applicationId: string) {
       }),
       memberId: txResult.userId,
       emailType: "application_approved",
+      orgId,
     });
 
     sendPush({
@@ -526,6 +528,7 @@ export async function rejectApplication(applicationId: string, reason: string) {
       }),
       memberId: txResult.userId,
       emailType: "application_rejected",
+      orgId,
     });
 
     sendPush({
@@ -622,6 +625,7 @@ export async function waitlistApplication(applicationId: string, reason?: string
       }),
       memberId: txResult.userId,
       emailType: "application_waitlisted",
+      orgId,
     });
 
     sendPush({
