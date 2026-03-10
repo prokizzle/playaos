@@ -139,22 +139,26 @@ describe("updateProfile", () => {
     mockUpdateWhere.mockResolvedValue(undefined);
   });
 
-  it("throws when user is not authenticated", async () => {
+  it("returns error when user is not authenticated", async () => {
     mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
 
-    await expect(updateProfile({ first_name: "Test", last_name: "User" })).rejects.toThrow("Not authenticated");
+    const result = await updateProfile({ first_name: "Test", last_name: "User" });
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Not authenticated");
   });
 
   it("returns error when first_name is empty", async () => {
     const result = await updateProfile({ first_name: "", last_name: "User" });
 
-    expect(result).toEqual({ error: "First name is required" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("First name is required");
   });
 
   it("updates profile successfully with minimal data", async () => {
     const result = await updateProfile({ first_name: "Test", last_name: "User" });
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateWhere).toHaveBeenCalled();
     expect(mockUpsertCampYear).toHaveBeenCalled();
   });
@@ -241,7 +245,7 @@ describe("updateProfile", () => {
       cook_or_clean_preference: "cook",
     });
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
 
     // Year-scoped fields go to upsertCampYear (member_camp_years)
     expect(mockUpsertCampYear).toHaveBeenCalledWith(
@@ -274,7 +278,8 @@ describe("updateProfile", () => {
 
     const result = await updateProfile({ first_name: "Test", last_name: "User" });
 
-    expect(result).toEqual({ error: "Database error" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Database error");
   });
 
   it("handles optional fields as null when empty", async () => {
@@ -336,18 +341,22 @@ describe("uploadPhoto", () => {
     mockFetch.mockResolvedValue({ ok: true });
   });
 
-  it("throws when user is not authenticated", async () => {
+  it("returns error when user is not authenticated", async () => {
     mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
 
     const formData = new FormData();
-    await expect(uploadPhoto(formData)).rejects.toThrow("Not authenticated");
+    const result = await uploadPhoto(formData);
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Not authenticated");
   });
 
   it("returns error when no file is provided", async () => {
     const formData = new FormData();
     const result = await uploadPhoto(formData);
 
-    expect(result).toEqual({ error: "No file selected" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("No file selected");
   });
 
   it("returns error when file is not an image", async () => {
@@ -357,7 +366,8 @@ describe("uploadPhoto", () => {
 
     const result = await uploadPhoto(formData);
 
-    expect(result).toEqual({ error: "File must be a JPEG, PNG, or WebP image" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("File must be a JPEG, PNG, or WebP image");
   });
 
   it("returns error when file is too large", async () => {
@@ -367,7 +377,8 @@ describe("uploadPhoto", () => {
 
     const result = await uploadPhoto(formData);
 
-    expect(result).toEqual({ error: "File must be less than 5MB" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("File must be less than 5MB");
   });
 
   it("returns error when R2 upload fails", async () => {
@@ -379,7 +390,8 @@ describe("uploadPhoto", () => {
 
     const result = await uploadPhoto(formData);
 
-    expect(result).toEqual({ error: "Photo upload failed. Please try again." });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Photo upload failed");
   });
 
   it("uploads photo successfully", async () => {
@@ -391,10 +403,8 @@ describe("uploadPhoto", () => {
 
     const result = await uploadPhoto(formData);
 
-    expect(result).toEqual({
-      success: true,
-      url: "https://cdn.example.com/user-123.jpg",
-    });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.url).toBe("https://cdn.example.com/user-123.jpg");
     expect(mockGetPresignedUploadUrl).toHaveBeenCalledWith(expect.any(String), "user-123.jpg", "image/jpeg");
     expect(mockGetPublicUrl).toHaveBeenCalledWith("user-123.jpg");
     expect(mockUpdateWhere).toHaveBeenCalled();
@@ -410,7 +420,8 @@ describe("uploadPhoto", () => {
     const result = await uploadPhoto(formData);
 
     expect(mockGetPresignedUploadUrl).toHaveBeenCalledWith(expect.any(String), "user-123.png", "image/png");
-    expect(result).toEqual({ success: true, url: "https://cdn.example.com/user-123.png" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.url).toBe("https://cdn.example.com/user-123.png");
   });
 
   it("rejects unsupported image types like GIF", async () => {
@@ -420,7 +431,8 @@ describe("uploadPhoto", () => {
 
     const result = await uploadPhoto(formData);
 
-    expect(result).toEqual({ error: "File must be a JPEG, PNG, or WebP image" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("File must be a JPEG, PNG, or WebP image");
   });
 
   it("returns error when profile update fails after upload", async () => {
@@ -432,7 +444,8 @@ describe("uploadPhoto", () => {
 
     const result = await uploadPhoto(formData);
 
-    expect(result).toEqual({ error: "Photo was uploaded but failed to save to your profile. Please try again." });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Profile update failed");
   });
 });
 
@@ -566,23 +579,26 @@ describe("updateCommunicationPreferences", () => {
     mockUpdateWhere.mockResolvedValue(undefined);
   });
 
-  it("throws when not authenticated", async () => {
+  it("returns error when not authenticated", async () => {
     mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
 
-    await expect(updateCommunicationPreferences(true)).rejects.toThrow("Not authenticated");
+    const result = await updateCommunicationPreferences(true);
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Not authenticated");
   });
 
   it("sets marketingOptInAt timestamp when opting in", async () => {
     const result = await updateCommunicationPreferences(true);
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateWhere).toHaveBeenCalled();
   });
 
   it("sets marketingOptOutAt timestamp when opting out", async () => {
     const result = await updateCommunicationPreferences(false);
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateWhere).toHaveBeenCalled();
   });
 
@@ -591,13 +607,14 @@ describe("updateCommunicationPreferences", () => {
 
     const result = await updateCommunicationPreferences(true);
 
-    expect(result).toEqual({ error: "Database error" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Database error");
   });
 
   it("returns success on successful update", async () => {
     const result = await updateCommunicationPreferences(false);
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateWhere).toHaveBeenCalled();
   });
 });
@@ -611,10 +628,13 @@ describe("updateAdminNotificationPreferences", () => {
     mockUpdateWhere.mockResolvedValue(undefined);
   });
 
-  it("throws when not authenticated", async () => {
+  it("returns error when not authenticated", async () => {
     mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
 
-    await expect(updateAdminNotificationPreferences(validPrefs)).rejects.toThrow("Not authenticated");
+    const result = await updateAdminNotificationPreferences(validPrefs);
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Not authenticated");
   });
 
   it("returns error when user is not admin", async () => {
@@ -622,7 +642,8 @@ describe("updateAdminNotificationPreferences", () => {
 
     const result = await updateAdminNotificationPreferences(validPrefs);
 
-    expect(result).toEqual({ error: "Not authorized" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Not authorized");
     expect(mockUpdateWhere).not.toHaveBeenCalled();
   });
 
@@ -631,7 +652,8 @@ describe("updateAdminNotificationPreferences", () => {
 
     const result = await updateAdminNotificationPreferences(validPrefs);
 
-    expect(result).toEqual({ error: "Not authorized" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Not authorized");
     expect(mockUpdateWhere).not.toHaveBeenCalled();
   });
 
@@ -640,7 +662,7 @@ describe("updateAdminNotificationPreferences", () => {
 
     const result = await updateAdminNotificationPreferences(validPrefs);
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateWhere).toHaveBeenCalled();
   });
 
@@ -649,7 +671,7 @@ describe("updateAdminNotificationPreferences", () => {
 
     const result = await updateAdminNotificationPreferences(validPrefs);
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateWhere).toHaveBeenCalled();
   });
 
@@ -659,6 +681,7 @@ describe("updateAdminNotificationPreferences", () => {
 
     const result = await updateAdminNotificationPreferences(validPrefs);
 
-    expect(result).toEqual({ error: "Update failed" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Update failed");
   });
 });

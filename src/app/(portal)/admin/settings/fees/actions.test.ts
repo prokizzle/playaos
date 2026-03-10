@@ -79,7 +79,7 @@ describe("updateFeeTier", () => {
 
     await updateFeeTier("tier-1", formData);
 
-    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "fees" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "updateFeeTier" });
     expect(invalidate.settingsFees).not.toHaveBeenCalled();
   });
 });
@@ -124,7 +124,7 @@ describe("createFeeTier", () => {
 
     await createFeeTier(formData);
 
-    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "fees" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "createFeeTier" });
     expect(invalidate.settingsFees).not.toHaveBeenCalled();
   });
 });

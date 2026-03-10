@@ -64,7 +64,12 @@ export default async function AdminPricingPage() {
                 <tr key={window.id}>
                   <td>{window.feeTier?.displayName}</td>
                   <td>
-                    <form action={updatePricingWindow.bind(null, window.id)}>
+                    <form
+                      action={async (fd: FormData) => {
+                        "use server";
+                        await updatePricingWindow.bind(null, window.id)(fd);
+                      }}
+                    >
                       <input name="name" defaultValue={window.name} className="input input-bordered input-sm w-32" />
                       <input type="hidden" name="starts_at" value={window.startsAt || ""} />
                       <input type="hidden" name="ends_at" value={window.endsAt || ""} />

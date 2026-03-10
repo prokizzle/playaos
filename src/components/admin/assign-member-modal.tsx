@@ -7,6 +7,7 @@ import { Calendar, Home, Search, UserPlus, Users } from "lucide-react";
 import type { ShelterForShift } from "@/app/(portal)/admin/shifts/actions";
 import { getCapabilityBadges, getDietaryBadges, validateShiftAssignment } from "@/app/(portal)/admin/shifts/utils";
 import { logError } from "@/lib/errors/logger";
+import type { Result } from "@/lib/errors/result";
 
 interface Member {
   id: string;
@@ -26,20 +27,16 @@ interface AssignMemberModalProps {
     shiftId: string,
     userId: string,
     options?: { forceAssign?: boolean },
-  ) => Promise<{ error?: string; success?: boolean; conflictType?: string }>;
+  ) => Promise<Result<{ conflictType?: "availability"; error?: string } | undefined>>;
   fetchAvailableMembers: (shiftDate: string) => Promise<{ members?: Member[]; error?: string }>;
   fetchAvailableShelters?: (shiftDate: string) => Promise<{ shelters?: ShelterForShift[]; error?: string }>;
   onAssignShelter?: (
     shiftId: string,
     shelterId: string,
     options?: { forceAssign?: boolean },
-  ) => Promise<{
-    error?: string;
-    success?: boolean;
-    conflictType?: string;
-    assignedCount?: number;
-    skippedCount?: number;
-  }>;
+  ) => Promise<
+    Result<{ conflictType?: "shelter_availability"; unavailableCount?: number; totalCount?: number } | undefined>
+  >;
 }
 
 export function AssignMemberModal({
@@ -216,20 +213,18 @@ export function AssignMemberModal({
       const result = await onAssign(shiftId, memberId, { forceAssign });
       setAssigningId(null);
 
-      if (result.success) {
+      // Check for soft availability conflict (returned as success with conflictType)
+      if (result.success && result.data?.conflictType === "availability" && !forceAssign) {
+        const member = members.find((m) => m.id === memberId);
+        setPendingForceAssign({
+          memberId,
+          memberName: member?.name || "Unknown",
+          error: result.data.error ?? "Member unavailable for this shift date",
+        });
+      } else if (result.success && !result.data?.conflictType) {
         handleClose();
-      } else if (result.error) {
-        // If there's a conflict and we're not already force-assigning, offer the option
-        if (result.conflictType === "availability" && !forceAssign) {
-          const member = members.find((m) => m.id === memberId);
-          setPendingForceAssign({
-            memberId,
-            memberName: member?.name || "Unknown",
-            error: result.error,
-          });
-        } else {
-          setError(result.error);
-        }
+      } else if (!result.success) {
+        setError(result.error);
       }
     });
   }
@@ -262,19 +257,18 @@ export function AssignMemberModal({
       const result = await onAssignShelter(shiftId, shelterId, { forceAssign });
       setAssigningShelterId(null);
 
-      if (result.success) {
+      // Check for soft shelter availability conflict (returned as success with conflictType)
+      if (result.success && result.data?.conflictType === "shelter_availability" && !forceAssign) {
+        const shelter = shelters.find((s) => s.id === shelterId);
+        setPendingShelterForce({
+          shelterId,
+          shelterName: shelter?.name || "Unknown",
+          error: `${result.data.unavailableCount} of ${result.data.totalCount} shelter members unavailable for this date`,
+        });
+      } else if (result.success && !result.data?.conflictType) {
         handleClose();
-      } else if (result.error) {
-        if (result.conflictType === "shelter_availability" && !forceAssign) {
-          const shelter = shelters.find((s) => s.id === shelterId);
-          setPendingShelterForce({
-            shelterId,
-            shelterName: shelter?.name || "Unknown",
-            error: result.error,
-          });
-        } else {
-          setError(result.error);
-        }
+      } else if (!result.success) {
+        setError(result.error);
       }
     });
   }

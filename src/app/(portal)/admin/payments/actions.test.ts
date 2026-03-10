@@ -131,7 +131,7 @@ describe("recordManualPayment", () => {
 
     const result = await recordManualPayment(buildFormData());
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalled();
     expect(invalidate.adminPayments).toHaveBeenCalled();
     expect(invalidate.adminProfiles).toHaveBeenCalled();
@@ -142,7 +142,8 @@ describe("recordManualPayment", () => {
 
     const result = await recordManualPayment(buildFormData());
 
-    expect(result).toEqual({ error: "Failed to record payment" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Failed to record payment");
     expect(invalidate.adminPayments).not.toHaveBeenCalled();
   });
 
@@ -153,7 +154,7 @@ describe("recordManualPayment", () => {
     const fd = buildFormData({ paid_for_user_id: "recipient-2" });
     const result = await recordManualPayment(fd);
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     // insert called twice: once for payments, once for duesPayments
     expect(mockInsertValues).toHaveBeenCalledTimes(2);
   });
@@ -164,7 +165,7 @@ describe("recordManualPayment", () => {
 
     const result = await recordManualPayment(buildFormData());
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateWhere).toHaveBeenCalled();
   });
 
@@ -174,7 +175,7 @@ describe("recordManualPayment", () => {
 
     const result = await recordManualPayment(buildFormData());
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateWhere).not.toHaveBeenCalled();
   });
 });
@@ -248,7 +249,7 @@ describe("assignFeeTier", () => {
   it("upserts fee assignment and invalidates cache", async () => {
     const result = await assignFeeTier("user-1", "tier-1", "admin-1");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockInsertOnConflictDoUpdate).toHaveBeenCalled();
     expect(invalidate.adminPayments).toHaveBeenCalled();
   });
@@ -258,7 +259,8 @@ describe("assignFeeTier", () => {
 
     const result = await assignFeeTier("user-1", "tier-1", "admin-1");
 
-    expect(result).toEqual({ error: "Constraint violation" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Constraint violation");
     expect(invalidate.adminPayments).not.toHaveBeenCalled();
   });
 
@@ -279,7 +281,7 @@ describe("applyDiscount", () => {
   it("inserts discount and invalidates cache", async () => {
     const result = await applyDiscount("user-1", "discount-1", "admin-1");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(invalidate.adminPayments).toHaveBeenCalled();
   });
 
@@ -291,7 +293,8 @@ describe("applyDiscount", () => {
 
     const result = await applyDiscount("user-1", "discount-1", "admin-1");
 
-    expect(result).toEqual({ error: "This discount has already been applied" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("This discount has already been applied");
     expect(invalidate.adminPayments).not.toHaveBeenCalled();
   });
 
@@ -302,7 +305,8 @@ describe("applyDiscount", () => {
 
     const result = await applyDiscount("user-1", "discount-1", "admin-1");
 
-    expect(result).toEqual({ error: "Database connection error" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Database connection error");
   });
 });
 

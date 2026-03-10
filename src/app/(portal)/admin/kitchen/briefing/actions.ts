@@ -1,6 +1,7 @@
 "use server";
 
 import { generateKitchenBriefing } from "@/lib/ai";
+import { withErrorHandling } from "@/lib/errors/handler";
 
 interface BriefingInput {
   date: string;
@@ -15,6 +16,11 @@ interface BriefingInput {
   };
 }
 
-export async function generateBriefingAction(input: BriefingInput): Promise<string> {
-  return generateKitchenBriefing(input);
+export async function generateBriefingAction(input: BriefingInput) {
+  return withErrorHandling(
+    async () => {
+      return generateKitchenBriefing(input);
+    },
+    { action: "generateBriefingAction" },
+  );
 }

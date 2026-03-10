@@ -133,7 +133,7 @@ describe("createDiscountCode", () => {
 
     await createDiscountCode(formData);
 
-    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "discounts" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "createDiscountCode" });
     expect(invalidate.settingsDiscounts).not.toHaveBeenCalled();
   });
 });
@@ -157,7 +157,7 @@ describe("toggleDiscountCode", () => {
 
     await toggleDiscountCode("disc-1", true);
 
-    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "discounts" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "toggleDiscountCode" });
     expect(invalidate.settingsDiscounts).not.toHaveBeenCalled();
   });
 });

@@ -31,7 +31,13 @@ export default async function AdminDatesPage() {
       <div className="card border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Add New Date</h2>
-          <form action={createImportantDate} className="grid gap-4 md:grid-cols-5">
+          <form
+            action={async (fd: FormData) => {
+              "use server";
+              await createImportantDate(fd);
+            }}
+            className="grid gap-4 md:grid-cols-5"
+          >
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="title">
                 Title
@@ -116,7 +122,12 @@ export default async function AdminDatesPage() {
                   </td>
                   <td className="text-base-content/60 text-sm">{d.notifyDaysBefore?.join(", ") || "-"} days</td>
                   <td>
-                    <form action={deleteImportantDate.bind(null, d.id)}>
+                    <form
+                      action={async () => {
+                        "use server";
+                        await deleteImportantDate(d.id);
+                      }}
+                    >
                       <button type="submit" className="btn btn-error btn-sm">
                         Delete
                       </button>

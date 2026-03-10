@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 
 import { AlertTriangle, CheckCircle, UserPlus } from "lucide-react";
 
+import type { Result } from "@/lib/errors/result";
+
 interface Shift {
   id: string;
   shift_date: string;
@@ -22,7 +24,7 @@ interface BatchAssignModalProps {
     userId: string,
     adminUserId: string,
     options?: { forceAssign?: boolean },
-  ) => Promise<{ error?: string; success?: boolean; conflictType?: string }>;
+  ) => Promise<Result<{ conflictType?: "availability"; error?: string } | undefined>>;
   currentUserId: string;
   onClose: () => void;
   onComplete: () => void;
@@ -85,10 +87,18 @@ export function BatchAssignModal({
       for (const memberId of memberIds) {
         const result = await onAssign(selectedShiftId, memberId, currentUserId, { forceAssign: false });
 
+        // Handle soft availability conflict (returned as success with conflictType in data)
+        const conflictData = result.success ? result.data : undefined;
+        const isConflict = !!conflictData?.conflictType;
+
         assignResults.push({
           memberId,
-          success: !!result.success,
-          error: result.error,
+          success: result.success && !isConflict,
+          error: isConflict
+            ? (conflictData?.error ?? "Member unavailable for this shift date")
+            : result.success
+              ? undefined
+              : result.error,
         });
       }
 
