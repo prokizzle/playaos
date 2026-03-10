@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 
 import { Users, X } from "lucide-react";
 
-import type { RosterShelter, ShelterForShift, ShiftRole } from "@/app/(portal)/admin/shifts/actions";
+import type { RosterShelter, ShelterForShift, ShiftRole } from "@/app/(app)/(portal)/admin/shifts/actions";
 import type { Result } from "@/lib/errors/result";
 
 import { BatchAssignModal } from "./batch-assign-modal";

@@ -4,7 +4,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { AlertTriangle, Mail } from "lucide-react";
 
-import { searchMembers } from "@/app/(portal)/member/profile/actions";
+import { searchMembers } from "@/app/(app)/(portal)/member/profile/actions";
 import { CreateShelterForm, type CreateShelterFormActions } from "@/components/shelters/create-shelter-form";
 import { PendingInviteCard } from "@/components/shelters/pending-invite-card";
 import { ShelterCard, type ShelterCardActions } from "@/components/shelters/shelter-card";

@@ -4,8 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 
 import { Calendar, Home, Search, UserPlus, Users } from "lucide-react";
 
-import type { ShelterForShift } from "@/app/(portal)/admin/shifts/actions";
-import { getCapabilityBadges, getDietaryBadges, validateShiftAssignment } from "@/app/(portal)/admin/shifts/utils";
+import type { ShelterForShift } from "@/app/(app)/(portal)/admin/shifts/actions";
+import {
+  getCapabilityBadges,
+  getDietaryBadges,
+  validateShiftAssignment,
+} from "@/app/(app)/(portal)/admin/shifts/utils";
 import { logError } from "@/lib/errors/logger";
 import type { Result } from "@/lib/errors/result";
 

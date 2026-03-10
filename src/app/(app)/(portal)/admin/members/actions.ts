@@ -3,7 +3,7 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { and, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
 
-import type { ProfileFormData } from "@/app/(portal)/member/profile/actions";
+import type { ProfileFormData } from "@/app/(app)/(portal)/member/profile/actions";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
 import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";

@@ -4,8 +4,8 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
-import type { ProfileFormData } from "@/app/(portal)/member/profile/actions";
-import { ProfileForm } from "@/app/(portal)/member/profile/profile-form";
+import type { ProfileFormData } from "@/app/(app)/(portal)/member/profile/actions";
+import { ProfileForm } from "@/app/(app)/(portal)/member/profile/profile-form";
 
 import { updateAdminRoles, updateProfileFull, updateProfileRole, updateProfileStatus } from "../actions";
 

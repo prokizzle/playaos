@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import type { NotificationLogEntry } from "@/app/(portal)/admin/notifications/actions";
+import type { NotificationLogEntry } from "@/app/(app)/(portal)/admin/notifications/actions";
 import type { Result } from "@/lib/errors/result";
 
 export interface NotificationComposerActions {
