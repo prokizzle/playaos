@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 
-import { getDietaryBadges, getShiftCoverageStatus } from "@/app/(portal)/admin/shifts/utils";
+import { getDietaryBadges, getShiftCoverageStatus } from "@/app/(app)/(portal)/admin/shifts/utils";
 import type { Result } from "@/lib/errors/result";
 
 interface Signup {

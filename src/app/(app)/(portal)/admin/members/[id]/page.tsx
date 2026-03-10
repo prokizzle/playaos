@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { ArrowLeft } from "lucide-react";
 
-import { getReferrerById } from "@/app/(portal)/member/profile/actions";
+import { getReferrerById } from "@/app/(app)/(portal)/member/profile/actions";
 
 import { getProfileById, getProfileEditHistory } from "../actions";
 import { AdminProfileEditor } from "./admin-profile-editor";

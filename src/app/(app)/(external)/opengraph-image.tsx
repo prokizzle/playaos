@@ -12,24 +12,14 @@ export default async function OgImage() {
   const hdrs = await headers();
   const host = hdrs.get("x-org-host") ?? hdrs.get("host") ?? "";
 
-  let org: { name: string; slug: string; customDomain: string | null } | null = null;
+  let org: Awaited<ReturnType<typeof resolveOrgFromHost>>;
   try {
     org = await resolveOrgFromHost(host);
   } catch {
-    // Fall through to marketing OG
+    return new Response(null, { status: 404 });
   }
-
-  // Marketing page — return static image with caching
   if (!org) {
-    const { readFile } = await import("node:fs/promises");
-    const { join } = await import("node:path");
-    const imgBuffer = await readFile(join(process.cwd(), "public/marketing/og-playaos.png"));
-    return new Response(imgBuffer, {
-      headers: {
-        "Content-Type": "image/png",
-        "Cache-Control": "public, max-age=86400, s-maxage=604800",
-      },
-    });
+    return new Response(null, { status: 404 });
   }
 
   const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";

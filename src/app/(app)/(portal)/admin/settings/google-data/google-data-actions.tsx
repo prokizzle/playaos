@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 
 import { AlertCircle, Calendar, CheckCircle, Loader2, Trash2, Users } from "lucide-react";
 
-import { deleteContactGroup } from "@/app/(portal)/admin/contacts/actions";
+import { deleteContactGroup } from "@/app/(app)/(portal)/admin/contacts/actions";
 import { getCampBranding } from "@/config/camp";
 
 import { deleteCalendarSyncedEvents, getCalendarIds } from "./actions";
