@@ -122,6 +122,100 @@ describe("POST /api/member/shelter/invite", () => {
     expect(res.status).toBe(409);
   });
 
+  it("returns 400 for invalid body (missing shelterId)", async () => {
+    mockAuth();
+    const res = await POST(
+      makeRequest({
+        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+      }),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 400 for invalid UUID format", async () => {
+    mockAuth();
+    const res = await POST(
+      makeRequest({
+        shelterId: "not-a-uuid",
+        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+      }),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 404 if shelter not found", async () => {
+    mockAuth();
+    mockFindFirstShelter.mockResolvedValue(null);
+
+    const res = await POST(
+      makeRequest({
+        shelterId: "00000000-0000-0000-0000-000000000001",
+        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+      }),
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 409 with 'Already invited' when existing status is invited", async () => {
+    mockAuth();
+    mockFindFirstShelter.mockResolvedValue({
+      id: "shelter-1",
+      ownerUserId: "user-1",
+      maxOccupants: 4,
+    });
+    mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }]));
+    mockFindFirstAssignment.mockResolvedValue({ id: "assign-1", status: "invited" });
+
+    const res = await POST(
+      makeRequest({
+        shelterId: "00000000-0000-0000-0000-000000000001",
+        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+      }),
+    );
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("Already invited");
+  });
+
+  it("returns 409 with 'Already assigned' when existing status is assigned", async () => {
+    mockAuth();
+    mockFindFirstShelter.mockResolvedValue({
+      id: "shelter-1",
+      ownerUserId: "user-1",
+      maxOccupants: 4,
+    });
+    mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }]));
+    mockFindFirstAssignment.mockResolvedValue({ id: "assign-1", status: "assigned" });
+
+    const res = await POST(
+      makeRequest({
+        shelterId: "00000000-0000-0000-0000-000000000001",
+        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+      }),
+    );
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("Already assigned to this shelter");
+  });
+
+  it("returns 409 when at capacity with null maxOccupants (defaults to 1)", async () => {
+    mockAuth();
+    mockFindFirstShelter.mockResolvedValue({
+      id: "shelter-1",
+      ownerUserId: "user-1",
+      maxOccupants: null,
+    });
+    mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }]));
+
+    const res = await POST(
+      makeRequest({
+        shelterId: "00000000-0000-0000-0000-000000000001",
+        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+      }),
+    );
+    expect(res.status).toBe(409);
+  });
+
   it("invites member successfully", async () => {
     mockAuth();
     mockFindFirstShelter.mockResolvedValue({
@@ -146,5 +240,48 @@ describe("POST /api/member/shelter/invite", () => {
       }),
     );
     expect(res.status).toBe(201);
+  });
+
+  it("returns 500 when an unexpected Error is thrown", async () => {
+    mockAuth();
+    mockFindFirstShelter.mockRejectedValue(new Error("DB connection failed"));
+
+    const res = await POST(
+      makeRequest({
+        shelterId: "00000000-0000-0000-0000-000000000001",
+        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+      }),
+    );
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB connection failed");
+  });
+
+  it("returns 500 with default message when non-Error is thrown", async () => {
+    mockAuth();
+    mockFindFirstShelter.mockRejectedValue("string error");
+
+    const res = await POST(
+      makeRequest({
+        shelterId: "00000000-0000-0000-0000-000000000001",
+        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+      }),
+    );
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to invite member");
+  });
+
+  it("returns 401 when user is null and error is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+    const res = await POST(
+      makeRequest({
+        shelterId: "00000000-0000-0000-0000-000000000001",
+        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+      }),
+    );
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
   });
 });

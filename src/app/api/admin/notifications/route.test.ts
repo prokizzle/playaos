@@ -154,6 +154,72 @@ describe("GET /api/admin/notifications", () => {
     expect(body.notifications).toHaveLength(0);
     expect(body.total).toBe(0);
   });
+
+  it("respects custom limit and offset params", async () => {
+    mockAdminAuth();
+    mockQueryNotificationLogFindMany.mockResolvedValue([]);
+
+    const whereMock = vi.fn().mockResolvedValue([{ count: 50 }]);
+    const fromMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
+
+    const res = await GET(makeGetRequest({ limit: "10", offset: "20" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.limit).toBe(10);
+    expect(body.offset).toBe(20);
+    expect(body.total).toBe(50);
+  });
+
+  it("caps limit at 100", async () => {
+    mockAdminAuth();
+    mockQueryNotificationLogFindMany.mockResolvedValue([]);
+
+    const whereMock = vi.fn().mockResolvedValue([{ count: 0 }]);
+    const fromMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
+
+    const res = await GET(makeGetRequest({ limit: "500" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.limit).toBe(100);
+  });
+
+  it("returns 401 when user is null and error is null (GET)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 500 when GET db query throws", async () => {
+    mockAdminAuth();
+    mockQueryNotificationLogFindMany.mockRejectedValue(new Error("DB error"));
+
+    const whereMock = vi.fn().mockResolvedValue([{ count: 0 }]);
+    const fromMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to fetch notification history");
+  });
+
+  it("handles count result with no rows", async () => {
+    mockAdminAuth();
+    mockQueryNotificationLogFindMany.mockResolvedValue([]);
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const fromMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.total).toBe(0);
+  });
 });
 
 // =============================================================================
@@ -273,5 +339,138 @@ describe("POST /api/admin/notifications", () => {
     expect(res.status).toBe(502);
     const body = await res.json();
     expect(body.error).toBe("OneSignal API error");
+  });
+
+  it("returns 502 with 'Unknown error' when OneSignal fails without error message", async () => {
+    mockAdminAuth();
+    const valuesMock = vi.fn().mockResolvedValue([]);
+    mockInsert.mockReturnValue({ values: valuesMock });
+    mockSendOneSignal.mockResolvedValue({
+      success: false,
+      error: undefined,
+    });
+
+    const res = await POST(
+      makePostRequest({
+        title: "Failing Notification",
+        body: "This will fail",
+        segments: ["All"],
+      }),
+    );
+    expect(res.status).toBe(502);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to send notification");
+  });
+
+  it("returns 403 when non-admin user tries to POST", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "member-1", role: "member", orgId: "org-1" } as any,
+      error: null,
+    });
+
+    const res = await POST(
+      makePostRequest({
+        title: "Test",
+        body: "Body",
+        segments: ["All"],
+      }),
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 401 when user is null and error is null (POST)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+    const res = await POST(
+      makePostRequest({
+        title: "Test",
+        body: "Body",
+        segments: ["All"],
+      }),
+    );
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 500 with Error message when POST throws Error", async () => {
+    mockAdminAuth();
+    mockSendOneSignal.mockRejectedValue(new Error("Network failure"));
+
+    const res = await POST(
+      makePostRequest({
+        title: "Test",
+        body: "Body",
+        segments: ["All"],
+      }),
+    );
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Network failure");
+  });
+
+  it("returns 500 with default message when POST throws non-Error", async () => {
+    mockAdminAuth();
+    mockSendOneSignal.mockRejectedValue("string error");
+
+    const res = await POST(
+      makePostRequest({
+        title: "Test",
+        body: "Body",
+        segments: ["All"],
+      }),
+    );
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to send notification");
+  });
+
+  it("allows super_admin to send notifications", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: {
+        id: "super-1",
+        role: "super_admin",
+        orgId: "org-1",
+        email: "super@example.com",
+        name: "Super Admin",
+        clerkUserId: "clerk-super-1",
+        // biome-ignore lint/suspicious/noExplicitAny: test mock
+      } as any,
+      error: null,
+    });
+
+    const valuesMock = vi.fn().mockResolvedValue([]);
+    mockInsert.mockReturnValue({ values: valuesMock });
+    mockSendOneSignal.mockResolvedValue({
+      success: true,
+      recipients: 5,
+      notification_id: "onesignal-super",
+    });
+
+    const res = await POST(
+      makePostRequest({
+        title: "Super Admin Notification",
+        body: "From super admin",
+        segments: ["All"],
+      }),
+    );
+    expect(res.status).toBe(201);
+  });
+
+  it("returns 403 when role is null/undefined", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "user-1", role: undefined, orgId: "org-1" } as any,
+      error: null,
+    });
+
+    const res = await POST(
+      makePostRequest({
+        title: "Test",
+        body: "Body",
+        segments: ["All"],
+      }),
+    );
+    expect(res.status).toBe(403);
   });
 });

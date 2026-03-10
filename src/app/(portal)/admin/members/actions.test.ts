@@ -595,6 +595,389 @@ describe("getProfileById", () => {
 });
 
 // ---------------------------------------------------------------------------
+// getProfiles — additional branch coverage
+// ---------------------------------------------------------------------------
+describe("getProfiles — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupOrgContext();
+  });
+
+  it("applies status filter when status is not 'all'", async () => {
+    mockFindMany.mockResolvedValue([]);
+
+    const result = await getProfiles({ status: "active" });
+
+    expect(result.data).toEqual([]);
+    expect(mockFindMany).toHaveBeenCalled();
+  });
+
+  it("skips status filter when status is 'all'", async () => {
+    mockFindMany.mockResolvedValue([]);
+
+    const result = await getProfiles({ status: "all" });
+
+    expect(result.data).toEqual([]);
+  });
+
+  it("applies search filter with name/email ilike", async () => {
+    mockFindMany.mockResolvedValue([]);
+
+    const result = await getProfiles({ search: "jane" });
+
+    expect(result.data).toEqual([]);
+    expect(mockFindMany).toHaveBeenCalled();
+  });
+
+  it("applies role filter when not 'all'", async () => {
+    mockFindMany.mockResolvedValue([]);
+
+    const result = await getProfiles({ role: "admin" });
+
+    expect(result.data).toEqual([]);
+  });
+
+  it("uses custom page and pageSize", async () => {
+    mockFindMany.mockResolvedValue([]);
+
+    const result = await getProfiles({ page: 2, pageSize: 10 });
+
+    expect(result.data).toEqual([]);
+    expect(mockFindMany).toHaveBeenCalled();
+  });
+
+  it("returns total from count query", async () => {
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([{ count: 42 }]),
+      }),
+    } as never);
+    mockFindMany.mockResolvedValue([{ id: "p1" }]);
+
+    const result = await getProfiles();
+
+    expect(result.total).toBe(42);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// updateProfileRole — additional branches
+// ---------------------------------------------------------------------------
+describe("updateProfileRole — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupOrgContext();
+  });
+
+  it("checks plan limit for super_admin role", async () => {
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+
+    await updateProfileRole("profile-1", "super_admin");
+
+    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins");
+  });
+
+  it("does not check plan limit for applicant role", async () => {
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+
+    await updateProfileRole("profile-1", "applicant");
+
+    expect(checkPlanLimit).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// updateProfile — additional branches
+// ---------------------------------------------------------------------------
+describe("updateProfile — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupOrgContext();
+  });
+
+  it("updates only phone field", async () => {
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+
+    const result = await updateProfile("profile-1", { phone: "555-9999" });
+
+    expect(result.success).toBe(true);
+    expect(mockUpdate).toHaveBeenCalled();
+  });
+
+  it("updates only first_name field", async () => {
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+
+    const result = await updateProfile("profile-1", { first_name: "Updated" });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("updates only last_name field", async () => {
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+
+    const result = await updateProfile("profile-1", { last_name: "Updated" });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("updates phone to null", async () => {
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+
+    const result = await updateProfile("profile-1", { phone: null });
+
+    expect(result.success).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// inviteUser — additional branches
+// ---------------------------------------------------------------------------
+describe("inviteUser — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupOrgContext();
+  });
+
+  function makeFormData(overrides: Record<string, string> = {}) {
+    const fd = new FormData();
+    fd.set("first_name", overrides.first_name ?? "Jane");
+    fd.set("last_name", overrides.last_name ?? "Doe");
+    fd.set("email", overrides.email ?? "jane@test.com");
+    fd.set("phone", overrides.phone ?? "555-1234");
+    fd.set("role", overrides.role ?? "member");
+    fd.set("status", overrides.status ?? "active");
+    return fd;
+  }
+
+  it("cleans up Clerk user when DB insert fails", async () => {
+    mockCreateUser.mockResolvedValueOnce({ id: "clerk-new-1" });
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({
+        onConflictDoNothing: vi.fn().mockRejectedValue(new Error("DB insert failed")),
+      }),
+    });
+    mockDeleteUser.mockResolvedValueOnce(undefined);
+
+    const result = await inviteUser(makeFormData());
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("DB insert failed");
+    expect(mockDeleteUser).toHaveBeenCalledWith("clerk-new-1");
+  });
+
+  it("handles Clerk cleanup failure gracefully when DB insert fails", async () => {
+    mockCreateUser.mockResolvedValueOnce({ id: "clerk-new-2" });
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({
+        onConflictDoNothing: vi.fn().mockRejectedValue(new Error("DB insert failed")),
+      }),
+    });
+    mockDeleteUser.mockRejectedValueOnce(new Error("Clerk cleanup also failed"));
+
+    const result = await inviteUser(makeFormData());
+
+    // Should still return the original DB error, not the cleanup error
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("DB insert failed");
+  });
+
+  it("handles Clerk error with no errors array (fallback message)", async () => {
+    mockCreateUser.mockRejectedValueOnce({
+      message: "Something went wrong",
+    });
+
+    const result = await inviteUser(makeFormData());
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Something went wrong");
+  });
+
+  it("handles Clerk error with no message at all", async () => {
+    mockCreateUser.mockRejectedValueOnce({});
+
+    const result = await inviteUser(makeFormData());
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Failed to create user");
+  });
+
+  it("creates user with virgin_burner flag set", async () => {
+    mockCreateUser.mockResolvedValueOnce({ id: "clerk-new-3" });
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({
+        onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+
+    const fd = makeFormData();
+    fd.set("virgin_burner", "on");
+    const result = await inviteUser(fd);
+
+    expect(result.success).toBe(true);
+  });
+
+  it("creates user with empty phone field", async () => {
+    mockCreateUser.mockResolvedValueOnce({ id: "clerk-new-4" });
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({
+        onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+
+    const fd = makeFormData({ phone: "" });
+    const result = await inviteUser(fd);
+
+    expect(result.success).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// updateProfileFull — additional branches
+// ---------------------------------------------------------------------------
+describe("updateProfileFull — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupOrgContext();
+  });
+
+  it("skips audit log when before profile is not found", async () => {
+    mockFindFirst.mockResolvedValue(undefined);
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+
+    const result = await updateProfileFull("profile-1", {
+      first_name: "New",
+      last_name: "Name",
+    } as never);
+
+    expect(result.success).toBe(true);
+    // Insert should not be called for audit log
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("skips audit log when no changes detected", async () => {
+    mockFindFirst.mockResolvedValue({
+      firstName: "Same",
+      lastName: "Name",
+      phone: null,
+      playaName: null,
+      emergencyContactName: null,
+      emergencyContactRelationship: null,
+      emergencyContactPhone: null,
+      birthday: null,
+      dietaryRestrictions: [],
+      otherAllergies: null,
+      hasEpipen: false,
+      tshirtSize: null,
+      adminTitle: null,
+      bio: null,
+      referredByUserId: null,
+      socialMedia: null,
+      showSocialsInDirectory: false,
+      directoryNameDisplay: "name",
+      teamInterests: [],
+      homeCity: null,
+    });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+
+    const result = await updateProfileFull("profile-1", {
+      first_name: "Same",
+      last_name: "Name",
+    } as never);
+
+    expect(result.success).toBe(true);
+    // No audit log insert because no fields changed
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getProfileEditHistory — additional branches
+// ---------------------------------------------------------------------------
+describe("getProfileEditHistory — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupOrgContext();
+  });
+
+  it("returns 'Unknown' for editor not in editor map", async () => {
+    const mockLogs = [
+      {
+        id: "log-1",
+        editorUserId: "unknown-editor",
+        changes: { first_name: { from: "Old", to: "New" } },
+        createdAt: "2026-01-01T00:00:00Z",
+      },
+    ];
+
+    // First call returns logs, second returns empty editors list
+    mockFindMany.mockResolvedValueOnce(mockLogs).mockResolvedValueOnce([]);
+
+    const result = await getProfileEditHistory("profile-1");
+
+    expect(result).toEqual([
+      {
+        id: "log-1",
+        editorName: "Unknown",
+        changes: { first_name: { from: "Old", to: "New" } },
+        createdAt: "2026-01-01T00:00:00Z",
+      },
+    ]);
+  });
+
+  it("returns 'Unknown' when editor name is null", async () => {
+    const mockLogs = [
+      {
+        id: "log-2",
+        editorUserId: "editor-null-name",
+        changes: { phone: { from: null, to: "555" } },
+        createdAt: "2026-02-01T00:00:00Z",
+      },
+    ];
+
+    mockFindMany.mockResolvedValueOnce(mockLogs).mockResolvedValueOnce([{ id: "editor-null-name", name: null }]);
+
+    const result = await getProfileEditHistory("profile-1");
+
+    expect(result[0].editorName).toBe("Unknown");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // deleteProfile
 // ---------------------------------------------------------------------------
 describe("deleteProfile", () => {
@@ -629,5 +1012,69 @@ describe("deleteProfile", () => {
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Cannot delete user");
     expect(invalidate.adminProfiles).not.toHaveBeenCalled();
+  });
+
+  it("deletes profile directly when no clerkUserId (imported profile)", async () => {
+    mockFindFirst.mockResolvedValue({ email: "imported@example.com", clerkUserId: null });
+    mockDelete.mockReturnValue({
+      where: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const result = await deleteProfile("profile-1");
+
+    expect(result.success).toBe(true);
+    expect(mockDeleteUser).not.toHaveBeenCalled();
+    // delete called 3 times: applications, shiftSignups, profiles
+    expect(mockDelete).toHaveBeenCalledTimes(3);
+    expect(invalidate.adminProfiles).toHaveBeenCalled();
+  });
+
+  it("deletes profile when profile not found (null)", async () => {
+    mockFindFirst.mockResolvedValue(null);
+    mockDelete.mockReturnValue({
+      where: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const result = await deleteProfile("profile-1");
+
+    expect(result.success).toBe(true);
+    expect(mockDeleteUser).not.toHaveBeenCalled();
+  });
+
+  it("handles Resend cleanup when RESEND_API_KEY is set", async () => {
+    const originalEnv = process.env.RESEND_API_KEY;
+    process.env.RESEND_API_KEY = "test-key";
+
+    mockFindFirst.mockResolvedValue({ email: "test@example.com", clerkUserId: "clerk-user-1" });
+    mockDelete.mockReturnValue({
+      where: vi.fn().mockResolvedValue(undefined),
+    });
+    mockDeleteUser.mockResolvedValueOnce(undefined);
+
+    // Mock the dynamic import for resend
+    vi.doMock("@/lib/email/resend-client", () => ({
+      enqueueResendFireAndForget: vi.fn(),
+      getResend: vi.fn(() => ({
+        contacts: { remove: vi.fn() },
+      })),
+    }));
+
+    const result = await deleteProfile("profile-1");
+
+    expect(result.success).toBe(true);
+
+    process.env.RESEND_API_KEY = originalEnv;
+  });
+
+  it("skips Resend cleanup when no email on profile", async () => {
+    mockFindFirst.mockResolvedValue({ email: null, clerkUserId: "clerk-user-1" });
+    mockDelete.mockReturnValue({
+      where: vi.fn().mockResolvedValue(undefined),
+    });
+    mockDeleteUser.mockResolvedValueOnce(undefined);
+
+    const result = await deleteProfile("profile-1");
+
+    expect(result.success).toBe(true);
   });
 });

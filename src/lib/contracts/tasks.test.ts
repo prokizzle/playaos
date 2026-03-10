@@ -699,3 +699,156 @@ describe("Constants", () => {
     expect(PRIORITY_ORDER.medium).toBeGreaterThan(PRIORITY_ORDER.low);
   });
 });
+
+// =============================================================================
+// ADDITIONAL BRANCH COVERAGE TESTS
+// =============================================================================
+
+describe("assertValidTaskStatus — custom allowedSlugs", () => {
+  it("accepts status in custom allowed slugs", () => {
+    expect(() => assertValidTaskStatus("custom_done", ["not_started", "custom_done"])).not.toThrow();
+  });
+
+  it("rejects status not in custom allowed slugs", () => {
+    expect(() => assertValidTaskStatus("in_progress", ["not_started", "custom_done"])).toThrow(ContractError);
+  });
+
+  it("falls back to TASK_STATUSES when allowedSlugs is empty", () => {
+    expect(() => assertValidTaskStatus("in_progress", [])).not.toThrow();
+  });
+});
+
+describe("areDependenciesMet — custom completedSlug", () => {
+  it("uses custom completed slug", () => {
+    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+    const deps = [{ id: "1", status: "done" as any, title: "Task" }];
+    expect(areDependenciesMet(deps, "done")).toBe(true);
+    expect(areDependenciesMet(deps, "completed")).toBe(false);
+  });
+});
+
+describe("getBlockingDependencies — custom completedSlug", () => {
+  it("uses custom completed slug", () => {
+    const deps = [
+      // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+      { id: "1", status: "done" as any, title: "Task A" },
+      // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+      { id: "2", status: "in_progress" as any, title: "Task B" },
+    ];
+    const blocking = getBlockingDependencies(deps, "done");
+    expect(blocking).toHaveLength(1);
+    expect(blocking[0].id).toBe("2");
+  });
+});
+
+describe("assertDependenciesMet — dep without title (fallback to id)", () => {
+  it("uses id in error message when title is undefined", () => {
+    const deps = [{ id: "dep-123", status: "in_progress" as const }];
+    expect(() => assertDependenciesMet(deps)).toThrow("dep-123");
+  });
+});
+
+describe("assertSafetyCriticalPreconditions — dep without title", () => {
+  it("uses id in error message when title is undefined", () => {
+    const task = { is_safety_critical: true, status: "not_started" as const };
+    const deps = [{ id: "dep-456", status: "in_progress" as const }];
+    expect(() => assertSafetyCriticalPreconditions(task, deps)).toThrow("dep-456");
+  });
+
+  it("uses custom completedSlug", () => {
+    const task = { is_safety_critical: true, status: "not_started" as const };
+    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+    const deps = [{ id: "1", status: "done" as any }];
+    // Should pass because "done" matches the custom completedSlug
+    expect(() => assertSafetyCriticalPreconditions(task, deps, "done")).not.toThrow();
+  });
+});
+
+describe("assertNoCircularDependencies — node not in dependency map", () => {
+  it("handles nodes with no entry in the map (empty deps)", () => {
+    const map = new Map([
+      ["a", ["b"]],
+      // "b" is not in the map at all
+    ]);
+    expect(() => assertNoCircularDependencies("a", map)).not.toThrow();
+  });
+
+  it("handles deeply nested without cycle", () => {
+    const map = new Map([
+      ["a", ["b"]],
+      ["b", ["c"]],
+      ["c", ["d"]],
+      ["d", []],
+    ]);
+    expect(() => assertNoCircularDependencies("a", map)).not.toThrow();
+  });
+});
+
+describe("canCompleteTask — custom completedSlug and cancelledSlug", () => {
+  it("uses custom cancelledSlug", () => {
+    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+    const result = canCompleteTask({ status: "cancelled" as any }, "completed", "cancelled");
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toContain("cancelled");
+  });
+
+  it("uses custom completedSlug", () => {
+    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+    const result = canCompleteTask({ status: "done" as any }, "done", "void");
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toContain("already completed");
+  });
+
+  it("allows completion with custom slugs when status is in_progress", () => {
+    const result = canCompleteTask({ status: "in_progress" }, "done", "void");
+    expect(result.allowed).toBe(true);
+  });
+
+  it("checks safety-critical deps with custom completedSlug", () => {
+    const task = {
+      status: "in_progress" as const,
+      is_safety_critical: true,
+      // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+      dependencies: [{ id: "1", status: "done" as any, title: "Dep" }],
+    };
+    // "done" != default "completed", so deps are blocking
+    const result = canCompleteTask(task);
+    expect(result.allowed).toBe(false);
+  });
+});
+
+describe("assertCanComplete — custom slugs", () => {
+  it("throws with custom cancelled slug", () => {
+    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+    expect(() => assertCanComplete({ status: "void" as any }, "done", "void")).toThrow(ContractError);
+  });
+});
+
+describe("isTaskOverdue — custom terminalSlugs", () => {
+  it("uses custom terminal slugs", () => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    // "done" is terminal, so should not be overdue
+    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+    expect(isTaskOverdue({ due_date: yesterday.toISOString().split("T")[0], status: "done" as any }, ["done"])).toBe(
+      false,
+    );
+    // "in_progress" is not terminal, so should be overdue
+    expect(isTaskOverdue({ due_date: yesterday.toISOString().split("T")[0], status: "in_progress" }, ["done"])).toBe(
+      true,
+    );
+  });
+
+  it("returns false for cancelled tasks with default terminal slugs", () => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    expect(isTaskOverdue({ due_date: yesterday.toISOString().split("T")[0], status: "cancelled" })).toBe(false);
+  });
+});
+
+describe("Task Status Transition — same-state early return", () => {
+  it("allows same-state task status transition", () => {
+    expect(() => assertValidTaskStatusTransition("not_started", "not_started")).not.toThrow();
+    expect(() => assertValidTaskStatusTransition("cancelled", "cancelled")).not.toThrow();
+  });
+});

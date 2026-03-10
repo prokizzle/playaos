@@ -604,6 +604,119 @@ describe("Checkout/Return Preconditions", () => {
   });
 });
 
+// =============================================================================
+// ADDITIONAL BRANCH COVERAGE TESTS
+// =============================================================================
+
+describe("Inventory Condition Transitions — additional branches", () => {
+  describe("assertValidConditionTransition", () => {
+    it("allows same-state transition (from === to early return)", () => {
+      // Specifically exercises the `if (from === to) return;` branch on line 75
+      expect(() => assertValidConditionTransition("functional", "functional")).not.toThrow();
+      expect(() => assertValidConditionTransition("broken", "broken")).not.toThrow();
+    });
+
+    it("rejects broken -> inaccurate", () => {
+      expect(() => assertValidConditionTransition("broken", "inaccurate")).toThrow(ContractError);
+    });
+  });
+});
+
+describe("assertValidQuantity — field name parameter", () => {
+  it("uses custom field name in error messages", () => {
+    expect(() => assertValidQuantity(-1, "stock_count")).toThrow("stock_count cannot be negative");
+    expect(() => assertValidQuantity(1.5, "stock_count")).toThrow("stock_count must be an integer");
+  });
+});
+
+describe("assertValidInventoryPackingPriority — non-integer", () => {
+  it("rejects non-integer priorities", () => {
+    expect(() => assertValidInventoryPackingPriority(1.5)).toThrow(ContractError);
+  });
+});
+
+describe("assertTransactionConsistency — additional branches", () => {
+  it("throws if loss increases quantity", () => {
+    expect(() => assertTransactionConsistency(10, 12, 2, "loss")).toThrow(ContractError);
+  });
+
+  it("throws if purchase decreases quantity", () => {
+    expect(() => assertTransactionConsistency(10, 8, 2, "purchase")).toThrow(ContractError);
+  });
+
+  it("throws if loss quantity mismatches delta", () => {
+    // delta = -3, transactionQuantity = 2 (should be 3)
+    expect(() => assertTransactionConsistency(10, 7, 2, "loss")).toThrow(ContractError);
+  });
+
+  it("throws if purchase quantity mismatches delta", () => {
+    // delta = 5, transactionQuantity = 3 (should be 5)
+    expect(() => assertTransactionConsistency(10, 15, 3, "purchase")).toThrow(ContractError);
+  });
+
+  it("throws if check_out quantity mismatches delta", () => {
+    // delta = -3, transactionQuantity = 2 (should be 3)
+    expect(() => assertTransactionConsistency(10, 7, 2, "check_out")).toThrow(ContractError);
+  });
+
+  it("throws if adjustment quantity mismatches absolute delta", () => {
+    // delta = 5, transactionQuantity = 3 (should be 5)
+    expect(() => assertTransactionConsistency(10, 15, 3, "adjustment")).toThrow(ContractError);
+  });
+});
+
+describe("shouldBeOnShoppingList — non-broken condition path", () => {
+  it("returns true when condition_status is functional", () => {
+    expect(
+      shouldBeOnShoppingList({
+        need_to_purchase: true,
+        quantity_on_hand: 5,
+        quantity_needed: 10,
+        condition_status: "functional",
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true when condition_status is null", () => {
+    expect(
+      shouldBeOnShoppingList({
+        need_to_purchase: true,
+        quantity_on_hand: 5,
+        quantity_needed: 10,
+        condition_status: null,
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true when condition_status is undefined", () => {
+    expect(
+      shouldBeOnShoppingList({
+        need_to_purchase: true,
+        quantity_on_hand: 5,
+        quantity_needed: 10,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("Bike Status Transition — same-state early return", () => {
+  describe("assertValidBikeStatusTransition", () => {
+    it("allows same-state transition (from === to early return)", () => {
+      expect(() => assertValidBikeStatusTransition("available", "available")).not.toThrow();
+      expect(() => assertValidBikeStatusTransition("retired", "retired")).not.toThrow();
+    });
+  });
+});
+
+describe("Rental Status Transition — same-state early return", () => {
+  describe("assertValidRentalStatusTransition", () => {
+    it("allows same-state transition (from === to early return)", () => {
+      expect(() => assertValidRentalStatusTransition("checked_out", "checked_out")).not.toThrow();
+      expect(() => assertValidRentalStatusTransition("returned", "returned")).not.toThrow();
+    });
+  });
+});
+
 describe("Constants", () => {
   it("has all expected inventory categories", () => {
     expect(INVENTORY_CATEGORIES).toContain("infrastructure");

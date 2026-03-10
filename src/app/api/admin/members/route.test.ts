@@ -196,6 +196,225 @@ describe("GET /api/admin/members", () => {
     expect(body.members).toHaveLength(0);
     expect(body.total).toBe(0);
   });
+
+  it("returns 401 with 'Unauthorized' when user is null and error is also null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 403 when user role is null/undefined", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "user-1", role: null, orgId: "org-1" } as any,
+      error: null,
+    });
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(403);
+  });
+
+  it("skips role filter when role is 'all'", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    mockCountQuery(0);
+
+    const res = await GET(makeGetRequest({ role: "all" }));
+    expect(res.status).toBe(200);
+  });
+
+  it("skips status filter when status is 'all'", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    mockCountQuery(0);
+
+    const res = await GET(makeGetRequest({ status: "all" }));
+    expect(res.status).toBe(200);
+  });
+
+  it("filters by attending=true with matching user ids", async () => {
+    mockAdminAuth();
+    mockQueryMemberCampYearsFindMany.mockResolvedValue([{ userId: "user-1" }, { userId: "user-2" }]);
+    mockQueryProfilesFindMany.mockResolvedValue([
+      {
+        id: "user-1",
+        name: "Attending User",
+        firstName: "Attending",
+        lastName: "User",
+        email: "attend@example.com",
+        phone: null,
+        role: "member",
+        status: "active",
+        adminRoles: null,
+        invitedAt: null,
+        createdAt: "2026-01-01",
+      },
+    ]);
+    mockCountQuery(1);
+
+    const res = await GET(makeGetRequest({ attending: "true" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.members[0].isAttendingThisYear).toBe(true);
+  });
+
+  it("filters by attending=true with empty attendingUserIds", async () => {
+    mockAdminAuth();
+    mockQueryMemberCampYearsFindMany.mockResolvedValue([]);
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    mockCountQuery(0);
+
+    const res = await GET(makeGetRequest({ attending: "true" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.members).toHaveLength(0);
+  });
+
+  it("filters by attending=false excluding attending users", async () => {
+    mockAdminAuth();
+    mockQueryMemberCampYearsFindMany.mockResolvedValue([{ userId: "user-1" }]);
+    mockQueryProfilesFindMany.mockResolvedValue([
+      {
+        id: "user-1",
+        name: "Attending User",
+        firstName: "Attending",
+        lastName: "User",
+        email: "attend@example.com",
+        phone: null,
+        role: "member",
+        status: "active",
+        adminRoles: null,
+        invitedAt: null,
+        createdAt: "2026-01-01",
+      },
+      {
+        id: "user-2",
+        name: "Not Attending",
+        firstName: "Not",
+        lastName: "Attending",
+        email: "notattend@example.com",
+        phone: null,
+        role: "member",
+        status: "active",
+        adminRoles: null,
+        invitedAt: null,
+        createdAt: "2026-01-01",
+      },
+    ]);
+    mockCountQuery(2);
+
+    const res = await GET(makeGetRequest({ attending: "false" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    // user-1 is in the attending set so should be excluded
+    expect(body.members).toHaveLength(1);
+    expect(body.members[0].id).toBe("user-2");
+    expect(body.members[0].isAttendingThisYear).toBe(false);
+  });
+
+  it("supports sortBy=name with sortOrder=asc", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    mockCountQuery(0);
+
+    const res = await GET(makeGetRequest({ sortBy: "name", sortOrder: "asc" }));
+    expect(res.status).toBe(200);
+  });
+
+  it("supports sortBy=email with default desc order", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    mockCountQuery(0);
+
+    const res = await GET(makeGetRequest({ sortBy: "email" }));
+    expect(res.status).toBe(200);
+  });
+
+  it("uses default sortBy=created_at for invalid sortBy param", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    mockCountQuery(0);
+
+    const res = await GET(makeGetRequest({ sortBy: "invalid_column" }));
+    expect(res.status).toBe(200);
+  });
+
+  it("clamps limit to 100 when higher value provided", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    mockCountQuery(0);
+
+    const res = await GET(makeGetRequest({ limit: "200" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.limit).toBe(100);
+  });
+
+  it("supports custom offset", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    mockCountQuery(0);
+
+    const res = await GET(makeGetRequest({ offset: "10" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.offset).toBe(10);
+  });
+
+  it("returns isAttendingThisYear as null when no attending filter", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindMany.mockResolvedValue([
+      {
+        id: "user-1",
+        name: "User",
+        firstName: "User",
+        lastName: "One",
+        email: "user@example.com",
+        phone: null,
+        role: "member",
+        status: "active",
+        adminRoles: null,
+        invitedAt: null,
+        createdAt: "2026-01-01",
+      },
+    ]);
+    mockCountQuery(1);
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.members[0].isAttendingThisYear).toBeNull();
+  });
+
+  it("returns super_admin as authorized", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "sa-1", role: "super_admin", orgId: "org-1" } as any,
+      error: null,
+    });
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    mockCountQuery(0);
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+  });
+
+  it("returns total as 0 when countResult is empty", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindMany.mockResolvedValue([]);
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const fromMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.total).toBe(0);
+  });
 });
 
 // =============================================================================
@@ -298,5 +517,141 @@ describe("POST /api/admin/members", () => {
 
     const res = await POST(makePostRequest({ firstName: "Dupe", lastName: "User", email: "dupe@example.com" }));
     expect(res.status).toBe(409);
+  });
+
+  it("returns 403 when non-admin tries to create member", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "member-1", role: "member", orgId: "org-1" } as any,
+      error: null,
+    });
+
+    const res = await POST(makePostRequest({ firstName: "New", lastName: "User", email: "new@example.com" }));
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 401 with 'Unauthorized' fallback when user is null and error is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+
+    const res = await POST(makePostRequest({ firstName: "Test", lastName: "User", email: "test@example.com" }));
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 403 when user role is null/undefined", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "user-1", role: null, orgId: "org-1" } as any,
+      error: null,
+    });
+
+    const res = await POST(makePostRequest({ firstName: "New", lastName: "User", email: "new@example.com" }));
+    expect(res.status).toBe(403);
+  });
+
+  it("creates user with explicit role and status", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-3" }]);
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
+
+    const res = await POST(
+      makePostRequest({
+        firstName: "Admin",
+        lastName: "User",
+        email: "admin-new@example.com",
+        role: "admin",
+        status: "pending",
+        phone: "555-1234",
+      }),
+    );
+    expect(res.status).toBe(201);
+  });
+
+  it("creates user with valid applicant role", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-4" }]);
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
+
+    const res = await POST(
+      makePostRequest({
+        firstName: "App",
+        lastName: "User",
+        email: "app@example.com",
+        role: "applicant",
+      }),
+    );
+    expect(res.status).toBe(201);
+  });
+
+  it("returns 500 with Error message when insert fails", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({
+        returning: vi.fn().mockRejectedValue(new Error("Insert constraint violation")),
+      }),
+    });
+
+    const { logError } = await import("@/lib/errors/logger");
+    const res = await POST(makePostRequest({ firstName: "Fail", lastName: "User", email: "fail@example.com" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Insert constraint violation");
+    expect(logError).toHaveBeenCalled();
+  });
+
+  it("returns 500 with generic message for non-Error throw", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({
+        returning: vi.fn().mockRejectedValue("string error"),
+      }),
+    });
+
+    const res = await POST(makePostRequest({ firstName: "Fail", lastName: "User", email: "fail@example.com" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to create member");
+  });
+
+  it("returns 400 when only firstName and email provided (missing lastName)", async () => {
+    mockAdminAuth();
+    const res = await POST(makePostRequest({ firstName: "Test", email: "test@example.com" }));
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 400 when only lastName and email provided (missing firstName)", async () => {
+    mockAdminAuth();
+    const res = await POST(makePostRequest({ lastName: "User", email: "test@example.com" }));
+    expect(res.status).toBe(400);
+  });
+
+  it("allows super_admin to create members", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "sa-1", role: "super_admin", orgId: "org-1" } as any,
+      error: null,
+    });
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-5" }]);
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
+
+    const res = await POST(makePostRequest({ firstName: "New", lastName: "Member", email: "new-sa@example.com" }));
+    expect(res.status).toBe(201);
   });
 });

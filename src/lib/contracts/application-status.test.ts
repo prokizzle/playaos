@@ -211,6 +211,26 @@ describe("Application Status State Machine", () => {
     });
   });
 
+  describe("error message snapshots", () => {
+    it("assertValidTransition from terminal status message format", () => {
+      expect(() => assertValidTransition("approved", "pending")).toThrowErrorMatchingInlineSnapshot(
+        `[ContractError: Contract violation (precondition): Invalid application status transition: approved → pending. Allowed: [none]]`,
+      );
+    });
+
+    it("assertNotTerminal approved status message format", () => {
+      expect(() => assertNotTerminal("approved")).toThrowErrorMatchingInlineSnapshot(
+        `[ContractError: Contract violation (precondition): Application is in terminal status: approved. No further changes allowed.]`,
+      );
+    });
+
+    it("assertValidStatus invalid status message format", () => {
+      expect(() => assertValidStatus("cancelled")).toThrowErrorMatchingInlineSnapshot(
+        `[ContractError: Contract violation (precondition): Invalid application status: cancelled. Valid statuses: [draft, pending, invite_sent, interview_scheduled, interviewed, approved, waitlisted, rejected]]`,
+      );
+    });
+  });
+
   describe("status constants", () => {
     it("TERMINAL_STATUSES contains approved and rejected", () => {
       expect(TERMINAL_STATUSES).toContain("approved");
@@ -222,6 +242,214 @@ describe("Application Status State Machine", () => {
       expect(DECISION_STATUSES).toContain("approved");
       expect(DECISION_STATUSES).toContain("waitlisted");
       expect(DECISION_STATUSES).toContain("rejected");
+    });
+  });
+});
+
+describe("return value snapshots", () => {
+  describe("getNextPossibleStatuses", () => {
+    it("draft", () => {
+      expect(getNextPossibleStatuses("draft")).toMatchInlineSnapshot(`
+        [
+          "pending",
+        ]
+      `);
+    });
+
+    it("pending", () => {
+      expect(getNextPossibleStatuses("pending")).toMatchInlineSnapshot(`
+        [
+          "invite_sent",
+          "approved",
+          "waitlisted",
+          "rejected",
+        ]
+      `);
+    });
+
+    it("invite_sent", () => {
+      expect(getNextPossibleStatuses("invite_sent")).toMatchInlineSnapshot(`
+        [
+          "interview_scheduled",
+          "interviewed",
+          "approved",
+          "waitlisted",
+          "rejected",
+        ]
+      `);
+    });
+
+    it("interview_scheduled", () => {
+      expect(getNextPossibleStatuses("interview_scheduled")).toMatchInlineSnapshot(`
+        [
+          "invite_sent",
+          "interviewed",
+          "approved",
+          "waitlisted",
+          "rejected",
+        ]
+      `);
+    });
+
+    it("interviewed", () => {
+      expect(getNextPossibleStatuses("interviewed")).toMatchInlineSnapshot(`
+        [
+          "approved",
+          "waitlisted",
+          "rejected",
+        ]
+      `);
+    });
+
+    it("approved", () => {
+      expect(getNextPossibleStatuses("approved")).toMatchInlineSnapshot(`[]`);
+    });
+
+    it("waitlisted", () => {
+      expect(getNextPossibleStatuses("waitlisted")).toMatchInlineSnapshot(`
+        [
+          "approved",
+          "rejected",
+        ]
+      `);
+    });
+
+    it("rejected", () => {
+      expect(getNextPossibleStatuses("rejected")).toMatchInlineSnapshot(`[]`);
+    });
+  });
+
+  describe("getStatusesThatCanTransitionTo", () => {
+    it("pending", () => {
+      expect(getStatusesThatCanTransitionTo("pending")).toMatchInlineSnapshot(`
+        [
+          "draft",
+        ]
+      `);
+    });
+
+    it("approved", () => {
+      expect(getStatusesThatCanTransitionTo("approved")).toMatchInlineSnapshot(`
+        [
+          "pending",
+          "invite_sent",
+          "interview_scheduled",
+          "interviewed",
+          "waitlisted",
+        ]
+      `);
+    });
+
+    it("rejected", () => {
+      expect(getStatusesThatCanTransitionTo("rejected")).toMatchInlineSnapshot(`
+        [
+          "pending",
+          "invite_sent",
+          "interview_scheduled",
+          "interviewed",
+          "waitlisted",
+        ]
+      `);
+    });
+
+    it("interviewed", () => {
+      expect(getStatusesThatCanTransitionTo("interviewed")).toMatchInlineSnapshot(`
+        [
+          "invite_sent",
+          "interview_scheduled",
+        ]
+      `);
+    });
+  });
+
+  describe("canApprove", () => {
+    it("approved + agreed (terminal)", () => {
+      expect(canApprove("approved", true)).toMatchInlineSnapshot(`
+        {
+          "allowed": false,
+          "reason": "Application already has terminal status: approved",
+        }
+      `);
+    });
+
+    it("pending + not agreed", () => {
+      expect(canApprove("pending", false)).toMatchInlineSnapshot(`
+        {
+          "allowed": false,
+          "reason": "Applicant has not agreed to camp principles",
+        }
+      `);
+    });
+
+    it("pending + agreed", () => {
+      expect(canApprove("pending", true)).toMatchInlineSnapshot(`
+        {
+          "allowed": true,
+        }
+      `);
+    });
+
+    it("rejected + agreed (terminal)", () => {
+      expect(canApprove("rejected", true)).toMatchInlineSnapshot(`
+        {
+          "allowed": false,
+          "reason": "Application already has terminal status: rejected",
+        }
+      `);
+    });
+  });
+
+  describe("canSendInterviewInvite", () => {
+    it("pending", () => {
+      expect(canSendInterviewInvite("pending")).toMatchInlineSnapshot(`
+        {
+          "allowed": true,
+        }
+      `);
+    });
+
+    it("interview_scheduled (already past)", () => {
+      expect(canSendInterviewInvite("interview_scheduled")).toMatchInlineSnapshot(`
+        {
+          "allowed": true,
+        }
+      `);
+    });
+
+    it("approved (terminal)", () => {
+      expect(canSendInterviewInvite("approved")).toMatchInlineSnapshot(`
+        {
+          "allowed": false,
+          "reason": "Cannot send interview invite from status: approved. Application must be pending.",
+        }
+      `);
+    });
+  });
+
+  describe("canMarkInterviewComplete", () => {
+    it("invite_sent", () => {
+      expect(canMarkInterviewComplete("invite_sent")).toMatchInlineSnapshot(`
+        {
+          "allowed": true,
+        }
+      `);
+    });
+
+    it("interview_scheduled", () => {
+      expect(canMarkInterviewComplete("interview_scheduled")).toMatchInlineSnapshot(`
+        {
+          "allowed": true,
+        }
+      `);
+    });
+
+    it("pending", () => {
+      expect(canMarkInterviewComplete("pending")).toMatchInlineSnapshot(`
+        {
+          "allowed": false,
+          "reason": "Cannot mark interview complete from status: pending. Must have invite sent or be scheduled.",
+        }
+      `);
     });
   });
 });

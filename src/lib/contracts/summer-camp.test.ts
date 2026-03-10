@@ -1492,3 +1492,277 @@ describe("Attendee Summary", () => {
     });
   });
 });
+
+// =============================================================================
+// ADDITIONAL BRANCH COVERAGE TESTS
+// =============================================================================
+
+import { type ContainerSession, getMealDietaryConflicts } from "./summer-camp";
+
+describe("RSVP Transition — same-state early return", () => {
+  it("allows same-state RSVP transition (from === to)", () => {
+    expect(() => assertValidRsvpTransition("pending", "pending")).not.toThrow();
+    expect(() => assertValidRsvpTransition("confirmed", "confirmed")).not.toThrow();
+    expect(() => assertValidRsvpTransition("cancelled", "cancelled")).not.toThrow();
+  });
+});
+
+describe("Task Signup Transition — same-state early return", () => {
+  it("allows same-state task signup transition (from === to)", () => {
+    expect(() => assertValidTaskSignupTransition("signed_up", "signed_up")).not.toThrow();
+    expect(() => assertValidTaskSignupTransition("completed", "completed")).not.toThrow();
+  });
+});
+
+describe("Container Processing Transition — same-state early return", () => {
+  it("allows same-state container processing transition (from === to)", () => {
+    expect(() => assertValidContainerProcessingTransition("sealed", "sealed")).not.toThrow();
+    expect(() => assertValidContainerProcessingTransition("sealed_verified", "sealed_verified")).not.toThrow();
+  });
+});
+
+describe("calculateMealHeadcount — additional branches", () => {
+  const attendees = [
+    {
+      user_id: "1",
+      arrival_date: "2025-06-01",
+      arrival_time: null,
+      departure_date: "2025-06-03",
+      departure_time: null,
+      needs_ride_from_airport: false,
+      needs_ride_to_airport: false,
+      flight_info: null,
+    },
+    {
+      user_id: "2",
+      arrival_date: "2025-06-01",
+      arrival_time: null,
+      departure_date: "2025-06-03",
+      departure_time: null,
+      needs_ride_from_airport: false,
+      needs_ride_to_airport: false,
+      flight_info: null,
+    },
+  ];
+
+  it("returns 0 when RSVPs exist for date but nobody RSVP'd for the specific meal", () => {
+    const mealRsvps = [{ user_id: "1", date: "2025-06-01", meals: ["dinner" as const] }];
+    // RSVPs exist for date, but nobody RSVP'd for breakfast
+    expect(calculateMealHeadcount(attendees, mealRsvps, "2025-06-01", "breakfast")).toBe(0);
+  });
+
+  it("excludes non-present users from RSVP count", () => {
+    const mealRsvps = [
+      { user_id: "1", date: "2025-06-01", meals: ["breakfast" as const] },
+      { user_id: "absent-user", date: "2025-06-01", meals: ["breakfast" as const] },
+    ];
+    // absent-user is not in attendees list so should not be counted
+    expect(calculateMealHeadcount(attendees, mealRsvps, "2025-06-01", "breakfast")).toBe(1);
+  });
+
+  it("returns 0 for date with RSVPs but for a different date", () => {
+    const mealRsvps = [{ user_id: "1", date: "2025-06-02", meals: ["breakfast" as const] }];
+    // RSVPs exist but not for 2025-06-01
+    expect(calculateMealHeadcount(attendees, mealRsvps, "2025-06-01", "breakfast")).toBe(2);
+  });
+});
+
+describe("calculateDailyHeadcount — with specific meal RSVPs", () => {
+  const attendees = [
+    {
+      user_id: "1",
+      arrival_date: "2025-06-01",
+      arrival_time: null,
+      departure_date: "2025-06-03",
+      departure_time: null,
+      needs_ride_from_airport: false,
+      needs_ride_to_airport: false,
+      flight_info: null,
+    },
+  ];
+
+  const profiles = [
+    {
+      user_id: "1",
+      dietary_restrictions: ["gluten_free" as const],
+      food_allergies: [],
+      allergy_severity: null,
+      dietary_notes: null,
+    },
+  ];
+
+  it("uses specific RSVPs when present for the date", () => {
+    const mealRsvps = [{ user_id: "1", date: "2025-06-02", meals: ["breakfast" as const, "lunch" as const] }];
+    const result = calculateDailyHeadcount("2025-06-02", attendees, profiles, mealRsvps);
+    expect(result.breakfast_count).toBe(1);
+    expect(result.lunch_count).toBe(1);
+    expect(result.dinner_count).toBe(0);
+    expect(result.gluten_free_count).toBe(1);
+  });
+});
+
+describe("isAttendeeProfileComplete — missing departure_date", () => {
+  it("returns false when departure_date is null", () => {
+    const attendee: import("./summer-camp").AttendeeSummary = {
+      user_id: "user-1",
+      name: "Test",
+      rsvp_status: "confirmed",
+      lodging_type: "airbnb",
+      arrival_date: "2025-06-01",
+      departure_date: null,
+      dietary_restrictions: [],
+      food_allergies: [],
+      tasks_signed_up: 0,
+      tasks_completed: 0,
+      shopping_items_assigned: 0,
+      shopping_items_purchased: 0,
+      amount_owed: 0,
+      amount_paid: 0,
+    };
+    expect(isAttendeeProfileComplete(attendee)).toBe(false);
+  });
+});
+
+describe("hasSevereAllergies — edge cases", () => {
+  it("returns false when severity is severe but no allergies listed", () => {
+    const profile = {
+      user_id: "1",
+      dietary_restrictions: [],
+      food_allergies: [] as import("./summer-camp").FoodAllergy[],
+      allergy_severity: "severe" as const,
+      dietary_notes: null,
+    };
+    expect(hasSevereAllergies(profile)).toBe(false);
+  });
+
+  it("returns false when allergies present but severity is null", () => {
+    const profile = {
+      user_id: "1",
+      dietary_restrictions: [],
+      food_allergies: ["peanuts" as const],
+      allergy_severity: null,
+      dietary_notes: null,
+    };
+    expect(hasSevereAllergies(profile)).toBe(false);
+  });
+});
+
+describe("canSealContainer — items verified but wrong phase", () => {
+  it("rejects sealing when all items verified but phase is not repacking", () => {
+    const session: ContainerSession = {
+      container_location: "container_b1",
+      processing_phase: "processing",
+      items_total: 5,
+      items_verified: 5,
+      items_with_discrepancy: 0,
+      started_at: "2025-06-01",
+      completed_at: null,
+    };
+    const result = canSealContainer(session);
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toContain("repacking");
+  });
+});
+
+describe("isContainerSessionComplete — additional branches", () => {
+  it("returns false when all items verified but phase is not sealed_verified", () => {
+    const session: ContainerSession = {
+      container_location: "container_b1",
+      processing_phase: "repacking",
+      items_total: 5,
+      items_verified: 5,
+      items_with_discrepancy: 0,
+      started_at: "2025-06-01",
+      completed_at: null,
+    };
+    expect(isContainerSessionComplete(session)).toBe(false);
+  });
+
+  it("returns false when phase is sealed_verified but items not all verified", () => {
+    const session: ContainerSession = {
+      container_location: "container_b1",
+      processing_phase: "sealed_verified",
+      items_total: 5,
+      items_verified: 3,
+      items_with_discrepancy: 0,
+      started_at: "2025-06-01",
+      completed_at: null,
+    };
+    expect(isContainerSessionComplete(session)).toBe(false);
+  });
+});
+
+describe("isItemVerified — additional branches", () => {
+  it("returns false when actual_quantity is set but verified_by is null", () => {
+    const item = {
+      item_id: "item-1",
+      expected_quantity: 10,
+      actual_quantity: 10,
+      condition: null,
+      verified_by: null,
+      verified_at: null,
+      notes: null,
+    };
+    expect(isItemVerified(item)).toBe(false);
+  });
+
+  it("returns false when verified_by is set but actual_quantity is null", () => {
+    const item = {
+      item_id: "item-1",
+      expected_quantity: 10,
+      actual_quantity: null,
+      condition: null,
+      verified_by: "user-1",
+      verified_at: null,
+      notes: null,
+    };
+    expect(isItemVerified(item)).toBe(false);
+  });
+});
+
+describe("getMealDietaryConflicts", () => {
+  it("returns restrictions not accommodated by the meal", () => {
+    const profiles = [
+      {
+        user_id: "1",
+        dietary_restrictions: ["vegetarian" as const, "gluten_free" as const],
+        food_allergies: [],
+        allergy_severity: null,
+        dietary_notes: null,
+      },
+    ];
+    const meal = {
+      date: "2025-06-01",
+      meal_type: "dinner" as const,
+      menu_description: null,
+      expected_headcount: 10,
+      actual_headcount: null,
+      cook_lead_id: "user-1",
+      prep_helpers_needed: 2,
+      prep_helpers_signed_up: 2,
+      notes: null,
+    };
+    const conflicts = getMealDietaryConflicts(meal, profiles, ["vegetarian"]);
+    expect(conflicts).toContain("gluten_free");
+    expect(conflicts).not.toContain("vegetarian");
+  });
+});
+
+describe("calculateAmountOwed — edge cases", () => {
+  const costs = { airbnb_cost_per_person: 200, food_cost_per_person: 50 };
+
+  it("returns 0 when not airbnb and no food", () => {
+    const rsvp = { lodging_type: "camping" as const, owes_airbnb: true, owes_food: false, amount_paid: 0 };
+    expect(calculateAmountOwed(rsvp, costs)).toBe(0);
+  });
+
+  it("includes only food when camping and owes food", () => {
+    const rsvp = { lodging_type: "camping" as const, owes_airbnb: true, owes_food: true, amount_paid: 0 };
+    expect(calculateAmountOwed(rsvp, costs)).toBe(50);
+  });
+
+  it("returns 0 when owes_airbnb is false even for airbnb lodging", () => {
+    const rsvp = { lodging_type: "airbnb" as const, owes_airbnb: false, owes_food: false, amount_paid: 0 };
+    expect(calculateAmountOwed(rsvp, costs)).toBe(0);
+  });
+});

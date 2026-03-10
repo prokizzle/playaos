@@ -143,6 +143,16 @@ describe("sendApplicationMessage", () => {
     expect(result).toEqual({ error: "Applicant email not found" });
   });
 
+  it("returns error when profile is not found at all", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce(mockApplication) // application found
+      .mockResolvedValueOnce(null); // profile not found
+
+    const result = await sendApplicationMessage("app-123", "Subj", "Body");
+
+    expect(result).toEqual({ error: "Applicant email not found" });
+  });
+
   it("returns third-party service error for valid application with email", async () => {
     mockFindFirst
       .mockResolvedValueOnce(mockApplication) // application found
@@ -247,5 +257,155 @@ describe("getApplicationActivity", () => {
     expect(result).toHaveLength(1);
     expect(result[0].type).toBe("message");
     expect(result[0].actor_name).toBe("noreply@example.com");
+  });
+
+  it("reports message fetch error to logger and continues with audit logs", async () => {
+    const { logError } = await import("@/lib/errors/logger");
+    const { db } = await import("@/lib/drizzle");
+
+    // First select succeeds (audit logs), second throws (messages)
+    vi.mocked(db.select)
+      .mockReturnValueOnce(makeSelectChain(mockAuditLogs) as never)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          where: vi.fn(() => ({
+            orderBy: vi.fn(() => Promise.reject(new Error("Message fetch failed"))),
+          })),
+        })),
+      } as never)
+      .mockReturnValueOnce(makeSelectChain(mockProfileRows) as never);
+
+    const result = await getApplicationActivity("app-123");
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "getApplicationActivity" }),
+    );
+    expect(result.some((r) => r.type === "audit")).toBe(true);
+  });
+
+  it("uses 'System' when audit log actorUserId is null", async () => {
+    const nullActorLog = [
+      {
+        id: "a2",
+        action: "auto_processed",
+        details: {},
+        createdAt: "2024-01-15T10:00:00Z",
+        actorUserId: null,
+      },
+    ];
+    selectResults.push(nullActorLog, []);
+
+    const result = await getApplicationActivity("app-123");
+
+    expect(result).toHaveLength(1);
+    expect(result[0].actor_name).toBe("System");
+  });
+
+  it("uses fromEmail when message senderUserId is null", async () => {
+    const nullSenderMsg = [
+      {
+        id: "m2",
+        direction: "inbound",
+        subject: "Reply",
+        body: "Thanks",
+        fromEmail: "user@example.com",
+        sentAt: "2024-01-15T11:00:00Z",
+        senderUserId: null,
+      },
+    ];
+    selectResults.push([], nullSenderMsg);
+
+    const result = await getApplicationActivity("app-123");
+
+    expect(result).toHaveLength(1);
+    expect(result[0].actor_name).toBe("user@example.com");
+  });
+
+  it("falls back to current timestamp when audit log createdAt is null", async () => {
+    const nullTimestampLog = [
+      {
+        id: "a3",
+        action: "created",
+        details: {},
+        createdAt: null,
+        actorUserId: null,
+      },
+    ];
+    selectResults.push(nullTimestampLog, []);
+
+    const before = new Date().toISOString();
+    const result = await getApplicationActivity("app-123");
+    const after = new Date().toISOString();
+
+    expect(result).toHaveLength(1);
+    expect(result[0].timestamp >= before).toBe(true);
+    expect(result[0].timestamp <= after).toBe(true);
+  });
+
+  it("falls back to current timestamp when message sentAt is null", async () => {
+    const nullSentAtMsg = [
+      {
+        id: "m3",
+        direction: "outbound",
+        subject: "Test",
+        body: "Body",
+        fromEmail: "admin@example.com",
+        sentAt: null,
+        senderUserId: null,
+      },
+    ];
+    selectResults.push([], nullSentAtMsg);
+
+    const before = new Date().toISOString();
+    const result = await getApplicationActivity("app-123");
+    const after = new Date().toISOString();
+
+    expect(result).toHaveLength(1);
+    expect(result[0].timestamp >= before).toBe(true);
+    expect(result[0].timestamp <= after).toBe(true);
+  });
+
+  it("skips profile fetch when no userIds are collected", async () => {
+    const { db } = await import("@/lib/drizzle");
+    const nullActorLog = [
+      {
+        id: "a4",
+        action: "system_event",
+        details: {},
+        createdAt: "2024-01-15T10:00:00Z",
+        actorUserId: null,
+      },
+    ];
+    const nullSenderMsg = [
+      {
+        id: "m4",
+        direction: "inbound",
+        subject: "Hi",
+        body: "Body",
+        fromEmail: "user@example.com",
+        sentAt: "2024-01-15T11:00:00Z",
+        senderUserId: null,
+      },
+    ];
+    selectResults.push(nullActorLog, nullSenderMsg);
+
+    vi.mocked(db.select).mockClear();
+
+    const result = await getApplicationActivity("app-123");
+
+    // db.select should be called exactly 2 times (audit + messages), NOT 3 (no profile fetch)
+    expect(vi.mocked(db.select)).toHaveBeenCalledTimes(2);
+    expect(result).toHaveLength(2);
+    expect(result[0].actor_name).toBe("user@example.com"); // message (more recent)
+    expect(result[1].actor_name).toBe("System"); // audit log with null actorUserId
+  });
+
+  it("returns empty array when both audit logs and messages are empty", async () => {
+    selectResults.push([], []);
+
+    const result = await getApplicationActivity("app-123");
+
+    expect(result).toEqual([]);
   });
 });

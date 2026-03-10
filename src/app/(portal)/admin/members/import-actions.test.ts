@@ -54,6 +54,7 @@ vi.mock("@/lib/cache", () => ({
 const mockFindMany = vi.fn();
 const mockFindFirst = vi.fn();
 const mockInsertValues = vi.fn();
+const mockOnConflictDoNothing = vi.fn();
 const mockUpdateSet = vi.fn();
 const mockUpdateWhere = vi.fn();
 
@@ -68,7 +69,7 @@ vi.mock("@/lib/drizzle", () => ({
     insert: () => ({
       values: (...args: unknown[]) => {
         mockInsertValues(...args);
-        return { onConflictDoNothing: vi.fn() };
+        return { onConflictDoNothing: mockOnConflictDoNothing };
       },
     }),
     update: () => ({
@@ -82,8 +83,17 @@ vi.mock("@/lib/drizzle", () => ({
 
 import { invalidate } from "@/lib/cache";
 import type { ImportRow } from "@/lib/csv/parse";
+import { logError } from "@/lib/errors/logger";
 
-import { bulkCreateUsers, sendWelcomeBroadcast, validateImportEmails } from "./import-actions";
+import {
+  bulkCreateUsers,
+  getUninvitedCount,
+  getUninvitedMembers,
+  sendInviteBroadcast,
+  sendInviteToMember,
+  sendWelcomeBroadcast,
+  validateImportEmails,
+} from "./import-actions";
 
 describe("validateImportEmails", () => {
   beforeEach(() => {
@@ -203,5 +213,333 @@ describe("sendWelcomeBroadcast", () => {
     const rows: ImportRow[] = [{ name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" }];
     const result = await sendWelcomeBroadcast(rows);
     expect(result).toEqual({ error: "Broadcasts and bulk email are handled by a third-party service." });
+  });
+});
+
+describe("bulkCreateUsers — edge cases", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
+    mockInsertValues.mockResolvedValue(undefined);
+  });
+
+  it("handles row with empty name gracefully", async () => {
+    const rows: ImportRow[] = [{ name: "", email: "noname@example.com", role: "member", status: "active" }];
+
+    const result = await bulkCreateUsers(rows);
+
+    expect(result).toEqual({ created: 1, failed: 0, errors: [] });
+    expect(mockCreateUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        emailAddress: ["noname@example.com"],
+        firstName: undefined,
+        lastName: undefined,
+      }),
+    );
+  });
+
+  it("handles row with single-word name (no last name)", async () => {
+    const rows: ImportRow[] = [{ name: "Madonna", email: "madonna@example.com", role: "member", status: "active" }];
+
+    const result = await bulkCreateUsers(rows);
+
+    expect(result).toEqual({ created: 1, failed: 0, errors: [] });
+    expect(mockCreateUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstName: "Madonna",
+        lastName: undefined,
+      }),
+    );
+  });
+
+  it("handles row with multi-part last name", async () => {
+    const rows: ImportRow[] = [
+      { name: "Jean Claude Van Damme", email: "jcvd@example.com", role: "member", status: "active" },
+    ];
+
+    const result = await bulkCreateUsers(rows);
+
+    expect(mockCreateUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        firstName: "Jean",
+        lastName: "Claude Van Damme",
+      }),
+    );
+  });
+
+  it("passes optional fields (phone, playa_name) to profile insert", async () => {
+    const rows: ImportRow[] = [
+      {
+        name: "Alice Smith",
+        email: "alice@example.com",
+        phone: "555-1234",
+        playa_name: "Sparkle",
+        role: "member",
+        status: "active",
+      },
+    ];
+
+    await bulkCreateUsers(rows);
+
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phone: "555-1234",
+        playaName: "Sparkle",
+      }),
+    );
+  });
+
+  it("tracks failure when form_identifier_exists and getUserList throws", async () => {
+    mockCreateUser.mockRejectedValueOnce({
+      errors: [{ code: "form_identifier_exists", message: "already exists" }],
+    });
+    mockGetUserList.mockRejectedValueOnce(new Error("Clerk API down"));
+
+    const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
+
+    const result = await bulkCreateUsers(rows);
+
+    if (!("error" in result)) {
+      expect(result.failed).toBe(1);
+      expect(result.errors[0]).toContain("alice@example.com");
+      expect(result.errors[0]).toContain("Clerk API down");
+    }
+  });
+
+  it("handles Clerk error without structured errors array", async () => {
+    mockCreateUser.mockRejectedValueOnce(new Error("Network timeout"));
+
+    const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
+
+    const result = await bulkCreateUsers(rows);
+
+    if (!("error" in result)) {
+      expect(result.failed).toBe(1);
+      expect(result.errors[0]).toContain("alice@example.com");
+    }
+  });
+
+  it("logs error but still counts as created when DB insert fails", async () => {
+    mockOnConflictDoNothing.mockRejectedValueOnce(new Error("DB insert failed"));
+
+    const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
+
+    const result = await bulkCreateUsers(rows);
+
+    // The function catches insert errors and still increments `created`
+    if (!("error" in result)) {
+      expect(result.created).toBe(1);
+    }
+    expect(logError).toHaveBeenCalled();
+  });
+
+  it("processes multiple rows and tracks mixed success/failure", async () => {
+    mockCreateUser
+      .mockResolvedValueOnce({ id: "clerk-1" })
+      .mockRejectedValueOnce({ errors: [{ code: "rate_limited", message: "Too many requests" }] })
+      .mockResolvedValueOnce({ id: "clerk-3" });
+
+    const rows: ImportRow[] = [
+      { name: "Alice", email: "alice@example.com", role: "member", status: "active" },
+      { name: "Bob", email: "bob@example.com", role: "member", status: "active" },
+      { name: "Carol", email: "carol@example.com", role: "member", status: "active" },
+    ];
+
+    const result = await bulkCreateUsers(rows);
+
+    if (!("error" in result)) {
+      expect(result.created).toBe(2);
+      expect(result.failed).toBe(1);
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]).toContain("bob@example.com");
+    }
+  });
+});
+
+describe("getUninvitedCount", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns the count of uninvited members", async () => {
+    mockFindMany.mockResolvedValue([{ id: "1" }, { id: "2" }, { id: "3" }]);
+
+    const count = await getUninvitedCount();
+
+    expect(count).toBe(3);
+    expect(mockFindMany).toHaveBeenCalled();
+  });
+
+  it("returns 0 when no uninvited members exist", async () => {
+    mockFindMany.mockResolvedValue([]);
+
+    const count = await getUninvitedCount();
+
+    expect(count).toBe(0);
+  });
+
+  it("returns 0 and logs error when database query fails", async () => {
+    mockFindMany.mockRejectedValue(new Error("DB connection lost"));
+
+    const count = await getUninvitedCount();
+
+    expect(count).toBe(0);
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "getUninvitedCount" });
+  });
+});
+
+describe("getUninvitedMembers", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns list of uninvited members with mapped fields", async () => {
+    mockFindMany.mockResolvedValue([
+      { id: "u1", name: "Alice Smith", email: "alice@example.com" },
+      { id: "u2", name: "Bob Jones", email: "bob@example.com" },
+    ]);
+
+    const members = await getUninvitedMembers();
+
+    expect(members).toEqual([
+      { id: "u1", name: "Alice Smith", email: "alice@example.com" },
+      { id: "u2", name: "Bob Jones", email: "bob@example.com" },
+    ]);
+  });
+
+  it("returns 'Unknown' for members with null name", async () => {
+    mockFindMany.mockResolvedValue([{ id: "u1", name: null, email: "noname@example.com" }]);
+
+    const members = await getUninvitedMembers();
+
+    expect(members).toEqual([{ id: "u1", name: "Unknown", email: "noname@example.com" }]);
+  });
+
+  it("returns empty array when no uninvited members exist", async () => {
+    mockFindMany.mockResolvedValue([]);
+
+    const members = await getUninvitedMembers();
+
+    expect(members).toEqual([]);
+  });
+
+  it("returns empty array and logs error when database query fails", async () => {
+    mockFindMany.mockRejectedValue(new Error("Query timeout"));
+
+    const members = await getUninvitedMembers();
+
+    expect(members).toEqual([]);
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "getUninvitedMembers" });
+  });
+});
+
+describe("sendInviteBroadcast", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("marks all uninvited members as invited and returns sent count", async () => {
+    mockFindMany.mockResolvedValue([
+      { id: "u1", name: "Alice", email: "alice@example.com" },
+      { id: "u2", name: "Bob", email: "bob@example.com" },
+    ]);
+    mockUpdateWhere.mockResolvedValue(undefined);
+
+    const result = await sendInviteBroadcast();
+
+    expect(result).toEqual({ sent: 2, failed: 0 });
+    expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ invitedAt: expect.any(String) }));
+    expect(invalidate.adminProfiles).toHaveBeenCalled();
+  });
+
+  it("returns error when no uninvited members found", async () => {
+    mockFindMany.mockResolvedValue([]);
+
+    const result = await sendInviteBroadcast();
+
+    expect(result).toEqual({ sent: 0, failed: 0, error: "No uninvited members found" });
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("still returns sent count even when update fails (logs error)", async () => {
+    mockFindMany.mockResolvedValue([{ id: "u1", name: "Alice", email: "alice@example.com" }]);
+    mockUpdateWhere.mockRejectedValue(new Error("Update failed"));
+
+    const result = await sendInviteBroadcast();
+
+    // The function catches the update error and continues
+    expect(result).toEqual({ sent: 1, failed: 0 });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "sendInviteBroadcast.updateInvitedAt" });
+    expect(invalidate.adminProfiles).toHaveBeenCalled();
+  });
+
+  it("returns error when the initial query fails", async () => {
+    mockFindMany.mockRejectedValue(new Error("DB unavailable"));
+
+    const result = await sendInviteBroadcast();
+
+    expect(result).toEqual({ sent: 0, failed: 0, error: "DB unavailable" });
+  });
+});
+
+describe("sendInviteToMember", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("marks a member as invited and returns success", async () => {
+    mockFindFirst.mockResolvedValue({
+      id: "u1",
+      name: "Alice",
+      email: "alice@example.com",
+      invitedAt: null,
+    });
+    mockUpdateWhere.mockResolvedValue(undefined);
+
+    const result = await sendInviteToMember("u1");
+
+    expect(result).toEqual({ success: true });
+    expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ invitedAt: expect.any(String) }));
+    expect(invalidate.adminProfiles).toHaveBeenCalled();
+  });
+
+  it("returns error when profile is not found", async () => {
+    mockFindFirst.mockResolvedValue(undefined);
+
+    const result = await sendInviteToMember("nonexistent");
+
+    expect(result).toEqual({ success: false, error: "Profile not found" });
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+    expect(invalidate.adminProfiles).not.toHaveBeenCalled();
+  });
+
+  it("returns error when member has already been invited", async () => {
+    mockFindFirst.mockResolvedValue({
+      id: "u1",
+      name: "Alice",
+      email: "alice@example.com",
+      invitedAt: "2026-01-15T00:00:00.000Z",
+    });
+
+    const result = await sendInviteToMember("u1");
+
+    expect(result).toEqual({ success: false, error: "Member has already been invited" });
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("logs error but still returns success when DB update fails", async () => {
+    mockFindFirst.mockResolvedValue({
+      id: "u1",
+      name: "Alice",
+      email: "alice@example.com",
+      invitedAt: null,
+    });
+    mockUpdateWhere.mockRejectedValue(new Error("Update failed"));
+
+    const result = await sendInviteToMember("u1");
+
+    expect(result).toEqual({ success: true });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "sendInviteToMember.updateInvitedAt" });
+    expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 });

@@ -316,6 +316,32 @@ describe("Dues Contracts", () => {
     });
   });
 
+  describe("error message snapshots", () => {
+    it("assertValidPaymentAmount zero amount message format", () => {
+      expect(() => assertValidPaymentAmount(0)).toThrowErrorMatchingInlineSnapshot(
+        `[ContractError: Contract violation (precondition): Payment amount must be positive, got: 0]`,
+      );
+    });
+
+    it("assertValidPaymentAmount negative amount message format", () => {
+      expect(() => assertValidPaymentAmount(-5)).toThrowErrorMatchingInlineSnapshot(
+        `[ContractError: Contract violation (precondition): Payment amount must be positive, got: -5]`,
+      );
+    });
+
+    it("assertValidRvAmperage invalid amperage message format", () => {
+      expect(() => assertValidRvAmperage(40)).toThrowErrorMatchingInlineSnapshot(
+        `[ContractError: Contract violation (precondition): Invalid RV amperage: 40. Must be one of: [30, 50]]`,
+      );
+    });
+
+    it("assertValidDuesType invalid dues type message format", () => {
+      expect(() => assertValidDuesType("membership")).toThrowErrorMatchingInlineSnapshot(
+        `[ContractError: Contract violation (precondition): Invalid dues type: membership. Valid types: [base_dues, rv_30amp, rv_50amp, donation]]`,
+      );
+    });
+  });
+
   describe("constants", () => {
     it("DUES_TYPES contains expected values", () => {
       expect(DUES_TYPES).toContain("base_dues");
@@ -339,6 +365,176 @@ describe("Dues Contracts", () => {
       expect(PAYMENT_METHODS).toContain("givebutter");
       expect(PAYMENT_METHODS).toContain("manual");
       expect(PAYMENT_METHODS).toContain("cash");
+    });
+  });
+});
+
+describe("return value snapshots", () => {
+  describe("getNextPaymentStatuses", () => {
+    it("pending", () => {
+      expect(getNextPaymentStatuses("pending")).toMatchInlineSnapshot(`
+        [
+          "succeeded",
+          "failed",
+        ]
+      `);
+    });
+
+    it("succeeded", () => {
+      expect(getNextPaymentStatuses("succeeded")).toMatchInlineSnapshot(`
+        [
+          "refunded",
+        ]
+      `);
+    });
+
+    it("failed", () => {
+      expect(getNextPaymentStatuses("failed")).toMatchInlineSnapshot(`
+        [
+          "pending",
+        ]
+      `);
+    });
+
+    it("refunded", () => {
+      expect(getNextPaymentStatuses("refunded")).toMatchInlineSnapshot(`[]`);
+    });
+  });
+
+  describe("getRvDuesType", () => {
+    it("30 amp", () => {
+      expect(getRvDuesType(30)).toMatchInlineSnapshot(`"rv_30amp"`);
+    });
+
+    it("50 amp", () => {
+      expect(getRvDuesType(50)).toMatchInlineSnapshot(`"rv_50amp"`);
+    });
+  });
+
+  describe("getRequiredDuesTypes", () => {
+    it("non-RV owner", () => {
+      expect(getRequiredDuesTypes(false, null)).toMatchInlineSnapshot(`
+        [
+          "base_dues",
+        ]
+      `);
+    });
+
+    it("30amp RV owner", () => {
+      expect(getRequiredDuesTypes(true, 30)).toMatchInlineSnapshot(`
+        [
+          "base_dues",
+          "rv_30amp",
+        ]
+      `);
+    });
+
+    it("50amp RV owner", () => {
+      expect(getRequiredDuesTypes(true, 50)).toMatchInlineSnapshot(`
+        [
+          "base_dues",
+          "rv_50amp",
+        ]
+      `);
+    });
+  });
+
+  describe("hasMetDuesRequirements", () => {
+    it("non-RV, base paid", () => {
+      expect(hasMetDuesRequirements(false, null, true, false)).toMatchInlineSnapshot(`
+        {
+          "met": true,
+          "missing": [],
+        }
+      `);
+    });
+
+    it("non-RV, base not paid", () => {
+      expect(hasMetDuesRequirements(false, null, false, false)).toMatchInlineSnapshot(`
+        {
+          "met": false,
+          "missing": [
+            "base_dues",
+          ],
+        }
+      `);
+    });
+
+    it("30amp RV, all paid", () => {
+      expect(hasMetDuesRequirements(true, 30, true, true)).toMatchInlineSnapshot(`
+        {
+          "met": true,
+          "missing": [],
+        }
+      `);
+    });
+
+    it("30amp RV, rv not paid", () => {
+      expect(hasMetDuesRequirements(true, 30, true, false)).toMatchInlineSnapshot(`
+        {
+          "met": false,
+          "missing": [
+            "rv_30amp",
+          ],
+        }
+      `);
+    });
+
+    it("50amp RV, nothing paid", () => {
+      expect(hasMetDuesRequirements(true, 50, false, false)).toMatchInlineSnapshot(`
+        {
+          "met": false,
+          "missing": [
+            "base_dues",
+            "rv_50amp",
+          ],
+        }
+      `);
+    });
+  });
+
+  describe("canActivateMember", () => {
+    it("pending + base paid (not approved)", () => {
+      expect(canActivateMember("pending", true, false, false)).toMatchInlineSnapshot(`
+        {
+          "allowed": false,
+          "reason": "Member must be in "approved" status to activate, current status: pending",
+        }
+      `);
+    });
+
+    it("approved + base not paid", () => {
+      expect(canActivateMember("approved", false, false, false)).toMatchInlineSnapshot(`
+        {
+          "allowed": false,
+          "reason": "Member has not paid base dues",
+        }
+      `);
+    });
+
+    it("approved + base paid, no RV", () => {
+      expect(canActivateMember("approved", true, false, false)).toMatchInlineSnapshot(`
+        {
+          "allowed": true,
+        }
+      `);
+    });
+
+    it("approved + base paid + has RV + rv not paid", () => {
+      expect(canActivateMember("approved", true, true, false)).toMatchInlineSnapshot(`
+        {
+          "allowed": false,
+          "reason": "Member owns an RV but has not paid RV dues",
+        }
+      `);
+    });
+
+    it("approved + all paid with RV", () => {
+      expect(canActivateMember("approved", true, true, true)).toMatchInlineSnapshot(`
+        {
+          "allowed": true,
+        }
+      `);
     });
   });
 });

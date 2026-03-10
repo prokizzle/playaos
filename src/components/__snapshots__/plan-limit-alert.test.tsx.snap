@@ -1,0 +1,75 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`PlanLimitAlert snapshots > renders correctly for members limit type 1`] = `
+<div
+  class="alert alert-warning"
+  role="alert"
+>
+  <div>
+    <p>
+      Your 
+      Camp
+       plan allows 
+      10
+       
+      members
+      .
+       
+      <span>
+        Ask your organization owner to upgrade.
+      </span>
+    </p>
+  </div>
+</div>
+`;
+
+exports[`PlanLimitAlert snapshots > renders correctly for regular member role (shows ask org owner text) 1`] = `
+<div
+  class="alert alert-warning"
+  role="alert"
+>
+  <div>
+    <p>
+      Your 
+      Free
+       plan allows 
+      25
+       
+      members
+      .
+       
+      <span>
+        Ask your organization owner to upgrade.
+      </span>
+    </p>
+  </div>
+</div>
+`;
+
+exports[`PlanLimitAlert snapshots > renders correctly for super_admin role (includes upgrade link) 1`] = `
+<div
+  class="alert alert-warning"
+  role="alert"
+>
+  <div>
+    <p>
+      Your 
+      Free
+       plan allows 
+      25
+       
+      members
+      .
+       
+      <a
+        class="link font-semibold"
+        href="/billing"
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        Upgrade your plan
+      </a>
+    </p>
+  </div>
+</div>
+`;

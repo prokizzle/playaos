@@ -26,6 +26,10 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
+vi.mock("@/lib/errors/logger", () => ({
+  logError: vi.fn(),
+}));
+
 vi.mock("@/lib/drizzle", () => ({
   db: {
     query: {
@@ -68,6 +72,49 @@ function mockAdminAuth() {
   });
 }
 
+function mockSuperAdminAuth() {
+  vi.mocked(getAuthenticatedUser).mockResolvedValue({
+    user: {
+      id: "sa-1",
+      role: "super_admin",
+      orgId: "org-1",
+      email: "sa@example.com",
+      name: "Super Admin",
+      clerkUserId: "clerk-sa-1",
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+    } as any,
+    error: null,
+  });
+}
+
+function mockMemberAuth() {
+  vi.mocked(getAuthenticatedUser).mockResolvedValue({
+    user: {
+      id: "member-1",
+      role: "member",
+      orgId: "org-1",
+      email: "member@example.com",
+      name: "Member User",
+      clerkUserId: "clerk-member-1",
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+    } as any,
+    error: null,
+  });
+}
+
+function setupUpdateMock() {
+  const whereMock = vi.fn().mockResolvedValue([]);
+  const setMock = vi.fn().mockReturnValue({ where: whereMock });
+  mockUpdate.mockReturnValue({ set: setMock });
+  return { setMock, whereMock };
+}
+
+function setupDeleteMock() {
+  const whereMock = vi.fn().mockResolvedValue([]);
+  mockDelete.mockReturnValue({ where: whereMock });
+  return { whereMock };
+}
+
 const promiseParams = Promise.resolve({ id: BIKE_ID });
 
 // =============================================================================
@@ -86,6 +133,46 @@ describe("PATCH /api/admin/bikes/:id", () => {
     expect(res.status).toBe(401);
   });
 
+  it("returns 401 with default message when error is falsy but user is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await PATCH(makeRequest("PATCH", { status: "maintenance" }), { params: promiseParams });
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 403 for non-admin role", async () => {
+    mockMemberAuth();
+    const res = await PATCH(makeRequest("PATCH", { status: "maintenance" }), { params: promiseParams });
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error).toBe("Admin access required");
+  });
+
+  it("returns 403 when user role is null/undefined", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: {
+        id: "u-1",
+        role: null,
+        orgId: "org-1",
+        email: "test@example.com",
+        // biome-ignore lint/suspicious/noExplicitAny: test mock
+      } as any,
+      error: null,
+    });
+    const res = await PATCH(makeRequest("PATCH", { status: "maintenance" }), { params: promiseParams });
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 400 for invalid body (bad status value)", async () => {
+    mockAdminAuth();
+    const res = await PATCH(makeRequest("PATCH", { status: "flying" }), { params: promiseParams });
+    expect(res.status).toBe(400);
+  });
+
   it("returns 404 if bike not found", async () => {
     mockAdminAuth();
     mockQueryBikeInventoryFindFirst.mockResolvedValue(null);
@@ -97,13 +184,85 @@ describe("PATCH /api/admin/bikes/:id", () => {
   it("updates bike status successfully", async () => {
     mockAdminAuth();
     mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID });
-
-    const whereMock = vi.fn().mockResolvedValue([]);
-    const setMock = vi.fn().mockReturnValue({ where: whereMock });
-    mockUpdate.mockReturnValue({ set: setMock });
+    setupUpdateMock();
 
     const res = await PATCH(makeRequest("PATCH", { status: "maintenance" }), { params: promiseParams });
     expect(res.status).toBe(200);
+  });
+
+  it("clears currentRenterId when setting status to available", async () => {
+    mockAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID });
+    const { setMock } = setupUpdateMock();
+
+    const res = await PATCH(makeRequest("PATCH", { status: "available" }), { params: promiseParams });
+    expect(res.status).toBe(200);
+    // Verify that the set call included currentRenterId: null
+    const setArg = setMock.mock.calls[0][0];
+    expect(setArg.currentRenterId).toBeNull();
+    expect(setArg.status).toBe("available");
+  });
+
+  it("does not clear currentRenterId for non-available status", async () => {
+    mockAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID });
+    const { setMock } = setupUpdateMock();
+
+    const res = await PATCH(makeRequest("PATCH", { status: "retired" }), { params: promiseParams });
+    expect(res.status).toBe(200);
+    const setArg = setMock.mock.calls[0][0];
+    expect(setArg.currentRenterId).toBeUndefined();
+  });
+
+  it("updates notes field", async () => {
+    mockAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID });
+    const { setMock } = setupUpdateMock();
+
+    const res = await PATCH(makeRequest("PATCH", { notes: "Flat tire" }), { params: promiseParams });
+    expect(res.status).toBe(200);
+    const setArg = setMock.mock.calls[0][0];
+    expect(setArg.notes).toBe("Flat tire");
+  });
+
+  it("allows setting notes to null", async () => {
+    mockAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID });
+    const { setMock } = setupUpdateMock();
+
+    const res = await PATCH(makeRequest("PATCH", { notes: null }), { params: promiseParams });
+    expect(res.status).toBe(200);
+    const setArg = setMock.mock.calls[0][0];
+    expect(setArg.notes).toBeNull();
+  });
+
+  it("works with super_admin role", async () => {
+    mockSuperAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID });
+    setupUpdateMock();
+
+    const res = await PATCH(makeRequest("PATCH", { status: "maintenance" }), { params: promiseParams });
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 500 with Error message on unexpected error", async () => {
+    mockAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockRejectedValue(new Error("DB connection lost"));
+
+    const res = await PATCH(makeRequest("PATCH", { status: "maintenance" }), { params: promiseParams });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB connection lost");
+  });
+
+  it("returns 500 with default message on non-Error throw", async () => {
+    mockAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockRejectedValue("string error");
+
+    const res = await PATCH(makeRequest("PATCH", { status: "maintenance" }), { params: promiseParams });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to update bike");
   });
 });
 
@@ -121,6 +280,40 @@ describe("DELETE /api/admin/bikes/:id", () => {
     });
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(401);
+  });
+
+  it("returns 401 with default message when error is falsy but user is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 403 for non-admin role", async () => {
+    mockMemberAuth();
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error).toBe("Admin access required");
+  });
+
+  it("returns 403 when user role is null/undefined", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: {
+        id: "u-1",
+        role: null,
+        orgId: "org-1",
+        email: "test@example.com",
+        // biome-ignore lint/suspicious/noExplicitAny: test mock
+      } as any,
+      error: null,
+    });
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(403);
   });
 
   it("returns 404 if bike not found", async () => {
@@ -142,13 +335,58 @@ describe("DELETE /api/admin/bikes/:id", () => {
   it("deletes bike successfully", async () => {
     mockAdminAuth();
     mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID, status: "available" });
-
-    const whereMock = vi.fn().mockResolvedValue([]);
-    mockDelete.mockReturnValue({ where: whereMock });
+    setupDeleteMock();
 
     const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
+  });
+
+  it("deletes bike in maintenance status", async () => {
+    mockAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID, status: "maintenance" });
+    setupDeleteMock();
+
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(200);
+  });
+
+  it("deletes bike in retired status", async () => {
+    mockAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID, status: "retired" });
+    setupDeleteMock();
+
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(200);
+  });
+
+  it("works with super_admin role", async () => {
+    mockSuperAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockResolvedValue({ id: BIKE_ID, status: "available" });
+    setupDeleteMock();
+
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 500 with Error message on unexpected error", async () => {
+    mockAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockRejectedValue(new Error("DB timeout"));
+
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB timeout");
+  });
+
+  it("returns 500 with default message on non-Error throw", async () => {
+    mockAdminAuth();
+    mockQueryBikeInventoryFindFirst.mockRejectedValue(42);
+
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to remove bike");
   });
 });

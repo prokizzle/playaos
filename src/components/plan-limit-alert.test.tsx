@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -42,5 +44,32 @@ describe("PlanLimitAlert", () => {
       <PlanLimitAlert limitName="broadcasts" currentCount={100} maxAllowed={100} planName="Free" userRole="admin" />,
     );
     expect(screen.getByText(/100 monthly broadcasts/)).toBeInTheDocument();
+  });
+});
+
+describe("PlanLimitAlert snapshots", () => {
+  const baseProps: ComponentProps<typeof PlanLimitAlert> = {
+    limitName: "members",
+    currentCount: 25,
+    maxAllowed: 25,
+    planName: "Free",
+    userRole: "member",
+  };
+
+  it("renders correctly for super_admin role (includes upgrade link)", () => {
+    const { container } = render(<PlanLimitAlert {...baseProps} userRole="super_admin" />);
+    expect(container.firstChild).toMatchSnapshot();
+  });
+
+  it("renders correctly for regular member role (shows ask org owner text)", () => {
+    const { container } = render(<PlanLimitAlert {...baseProps} userRole="member" />);
+    expect(container.firstChild).toMatchSnapshot();
+  });
+
+  it("renders correctly for members limit type", () => {
+    const { container } = render(
+      <PlanLimitAlert limitName="members" currentCount={10} maxAllowed={10} planName="Camp" userRole="admin" />,
+    );
+    expect(container.firstChild).toMatchSnapshot();
   });
 });

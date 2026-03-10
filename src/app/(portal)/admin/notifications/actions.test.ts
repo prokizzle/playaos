@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock next/cache
 vi.mock("next/cache", () => ({
@@ -48,12 +48,42 @@ vi.mock("@/lib/auth/clerk", () => ({
 const mockFindFirst = vi.hoisted(() => vi.fn());
 const mockInsert = vi.hoisted(() => vi.fn());
 
+const mockSelect = vi.hoisted(() => vi.fn());
+const mockSelectFrom = vi.hoisted(() => vi.fn());
+const mockSelectWhere = vi.hoisted(() => vi.fn());
+const mockSelectOrderBy = vi.hoisted(() => vi.fn());
+const mockSelectLimit = vi.hoisted(() => vi.fn());
+
 vi.mock("@/lib/drizzle", () => ({
   db: {
     query: {
       profiles: { findFirst: mockFindFirst },
     },
     insert: mockInsert,
+    select: (...args: unknown[]) => {
+      mockSelect(...args);
+      return {
+        from: (...fArgs: unknown[]) => {
+          mockSelectFrom(...fArgs);
+          return {
+            where: (...wArgs: unknown[]) => {
+              mockSelectWhere(...wArgs);
+              return {
+                orderBy: (...oArgs: unknown[]) => {
+                  mockSelectOrderBy(...oArgs);
+                  return {
+                    limit: (...lArgs: unknown[]) => {
+                      mockSelectLimit(...lArgs);
+                      return mockSelectLimit.mock.results[mockSelectLimit.mock.calls.length - 1]?.value ?? [];
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
   },
 }));
 
@@ -68,9 +98,17 @@ vi.mock("@/lib/gates/plan-limits", () => ({
   checkPlanLimit: mockCheckPlanLimit,
 }));
 
-import { sendPushNotification } from "./actions";
+import { sendOneSignalNotification } from "@/lib/notifications/onesignal";
+
+import { getNotificationHistory, sendPushNotification } from "./actions";
 
 describe("sendPushNotification", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCheckPlanLimit.mockResolvedValue(undefined);
+    mockFindFirst.mockResolvedValue({ role: "admin" });
+    mockInsert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) });
+  });
   it("rejects when monthly broadcast limit reached", async () => {
     const { PlanLimitError } = await import("@/lib/errors/errors");
     mockCheckPlanLimit.mockRejectedValueOnce(
@@ -86,13 +124,128 @@ describe("sendPushNotification", () => {
   });
 
   it("sends notification when under broadcast limit", async () => {
-    mockCheckPlanLimit.mockResolvedValue(undefined);
-    mockFindFirst.mockResolvedValue({ role: "admin" });
-    mockInsert.mockReturnValue({
-      values: vi.fn().mockResolvedValue(undefined),
+    const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects non-admin role", async () => {
+    mockFindFirst.mockResolvedValue({ role: "member" });
+
+    const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Admin access required");
+  });
+
+  it("rejects when profile not found", async () => {
+    mockFindFirst.mockResolvedValue(null);
+
+    const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects title over 100 characters", async () => {
+    const result = await sendPushNotification({
+      segments: ["All"],
+      title: "A".repeat(101),
+      body: "Test",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Title");
+  });
+
+  it("rejects empty title", async () => {
+    const result = await sendPushNotification({
+      segments: ["All"],
+      title: "",
+      body: "Test",
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects body over 500 characters", async () => {
+    const result = await sendPushNotification({
+      segments: ["All"],
+      title: "Test",
+      body: "B".repeat(501),
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Body");
+  });
+
+  it("rejects empty segments", async () => {
+    const result = await sendPushNotification({
+      segments: [],
+      title: "Test",
+      body: "Test body",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("segment");
+  });
+
+  it("logs failure when OneSignal returns error", async () => {
+    vi.mocked(sendOneSignalNotification).mockResolvedValueOnce({
+      success: false,
+      error: "API error",
     });
 
     const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
-    expect(result.success).toBe(true);
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("API error");
+    expect(mockInsert).toHaveBeenCalled();
+  });
+});
+
+describe("getNotificationHistory", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns mapped notification log entries", async () => {
+    mockSelectLimit.mockReturnValueOnce([
+      {
+        id: "n-1",
+        category: "admin_broadcast",
+        title: "Test",
+        body: "Test body",
+        data: { segments: ["All"] },
+        status: "sent",
+        error: null,
+        sentAt: "2026-03-10T00:00:00Z",
+        createdAt: "2026-03-10T00:00:00Z",
+      },
+    ]);
+
+    const result = await getNotificationHistory();
+
+    expect(result).toHaveLength(1);
+    expect(result[0].id).toBe("n-1");
+    expect(result[0].sent_at).toBe("2026-03-10T00:00:00Z");
+    expect(result[0].created_at).toBe("2026-03-10T00:00:00Z");
+  });
+
+  it("returns empty array when no logs", async () => {
+    mockSelectLimit.mockReturnValueOnce([]);
+
+    const result = await getNotificationHistory();
+    expect(result).toEqual([]);
+  });
+
+  it("handles null data field", async () => {
+    mockSelectLimit.mockReturnValueOnce([
+      {
+        id: "n-2",
+        category: "admin_broadcast",
+        title: "Test",
+        body: "Body",
+        data: null,
+        status: "sent",
+        error: null,
+        sentAt: null,
+        createdAt: "2026-03-10T00:00:00Z",
+      },
+    ]);
+
+    const result = await getNotificationHistory();
+    expect(result[0].data).toEqual({});
   });
 });
