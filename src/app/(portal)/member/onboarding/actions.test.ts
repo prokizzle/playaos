@@ -75,6 +75,22 @@ vi.mock("@/lib/queries/camp-years", () => ({
   upsertCampYear: (...args: unknown[]) => mockUpsertCampYear(...args),
 }));
 
+// Mock fee calculator
+const mockCalculateMemberFees = vi.fn().mockResolvedValue({
+  feeTierId: "tier-rv-30",
+  tierName: "rv_30amp",
+  baseAmount: 150,
+  discountAmount: 0,
+  finalAmount: 150,
+  pricingWindow: "early",
+  discountCodeId: null,
+});
+const mockUpdateMemberFees = vi.fn().mockResolvedValue(undefined);
+vi.mock("@/lib/services/fee-calculator", () => ({
+  calculateMemberFees: (...args: unknown[]) => mockCalculateMemberFees(...args),
+  updateMemberFees: (...args: unknown[]) => mockUpdateMemberFees(...args),
+}));
+
 // Drizzle mock helpers — use vi.hoisted so they're available inside vi.mock factories
 const { mockUpdateWhere, mockInsertReturning, mockInsertValues, mockQueryFindFirst, mockDb } = vi.hoisted(() => {
   const mockUpdateWhere = vi.fn();
@@ -96,6 +112,7 @@ const { mockUpdateWhere, mockInsertReturning, mockInsertValues, mockQueryFindFir
 vi.mock("@/lib/drizzle", () => ({ db: mockDb }));
 
 import {
+  createRvShelterAndMarkWizardDone,
   createShelterAndMarkWizardDone,
   markShelterWizardDone,
   setAttendanceResponse,
@@ -356,6 +373,141 @@ describe("createShelterAndMarkWizardDone", () => {
       name: "Mystery Shelter",
       maxOccupants: 1,
       shelterDescription: null,
+    });
+
+    expect(result.success).toBe(false);
+    expect(mockInsertReturning).not.toHaveBeenCalled();
+  });
+});
+
+describe("createRvShelterAndMarkWizardDone", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsertValues.mockImplementation(() => ({ returning: mockInsertReturning }));
+    mockInsertReturning.mockResolvedValue([{ id: "shelter-rv-1" }]);
+    mockQueryFindFirst.mockResolvedValue(null);
+    mockUpsertCampYear.mockResolvedValue(undefined);
+  });
+
+  it("creates RV shelter, owner assignment, calculates fees, and marks wizard done", async () => {
+    const result = await createRvShelterAndMarkWizardDone({
+      shelterType: "rv",
+      name: "Big Blue",
+      rvLengthFt: 25,
+      rvAmperage: 30,
+      maxOccupants: 2,
+      rvDuesPayerUserId: null,
+      mateUserIds: [],
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockInsertReturning).toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledTimes(2); // shelter + owner assignment
+    // Fee calculation for owner (self-paying)
+    expect(mockCalculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 30, null);
+    expect(mockUpdateMemberFees).toHaveBeenCalled();
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(
+      "user-123",
+      new Date().getFullYear(),
+      "org-1",
+      expect.objectContaining({ shelterWizardDone: true }),
+    );
+  });
+
+  it("adds confirmed assignment for the dues payer and assigns fees to them", async () => {
+    const result = await createRvShelterAndMarkWizardDone({
+      shelterType: "rv",
+      name: "Rolling Home",
+      rvLengthFt: 30,
+      rvAmperage: 50,
+      maxOccupants: 4,
+      rvDuesPayerUserId: "payer-456",
+      mateUserIds: [],
+    });
+
+    expect(result.success).toBe(true);
+    // shelter + owner assignment + dues payer assignment
+    expect(mockInsertValues).toHaveBeenCalledTimes(3);
+    // Fee calculated for the dues payer, not the owner
+    expect(mockCalculateMemberFees).toHaveBeenCalledWith("payer-456", "rv", 50, null);
+  });
+
+  it("deduplicates when dues payer is also in mates list", async () => {
+    const result = await createRvShelterAndMarkWizardDone({
+      shelterType: "rv",
+      name: "Rolling Home",
+      rvLengthFt: 30,
+      rvAmperage: 50,
+      maxOccupants: 4,
+      rvDuesPayerUserId: "mate-789",
+      mateUserIds: ["mate-789"],
+    });
+
+    expect(result.success).toBe(true);
+    // shelter + owner + one unique additional (not duplicated)
+    expect(mockInsertValues).toHaveBeenCalledTimes(3);
+  });
+
+  it("returns error for non-RV shelter type", async () => {
+    const result = await createRvShelterAndMarkWizardDone({
+      // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+      shelterType: "tent" as any,
+      name: "",
+      rvLengthFt: null,
+      rvAmperage: 30,
+      maxOccupants: 1,
+      rvDuesPayerUserId: null,
+      mateUserIds: [],
+    });
+
+    expect(result.success).toBe(false);
+    expect(mockInsertReturning).not.toHaveBeenCalled();
+  });
+
+  it("returns error when user already has a shelter this year", async () => {
+    mockQueryFindFirst.mockResolvedValueOnce({ id: "existing-shelter" });
+
+    const result = await createRvShelterAndMarkWizardDone({
+      shelterType: "rv",
+      name: "Duplicate",
+      rvLengthFt: null,
+      rvAmperage: 30,
+      maxOccupants: 1,
+      rvDuesPayerUserId: null,
+      mateUserIds: [],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/already/i);
+    expect(mockInsertReturning).not.toHaveBeenCalled();
+  });
+
+  it("returns error when mates exceed max occupants", async () => {
+    const result = await createRvShelterAndMarkWizardDone({
+      shelterType: "rv",
+      name: "Tiny RV",
+      rvLengthFt: null,
+      rvAmperage: 30,
+      maxOccupants: 2,
+      rvDuesPayerUserId: null,
+      mateUserIds: ["mate-1", "mate-2"], // 1 owner + 2 mates = 3 > maxOccupants of 2
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/too many occupants/i);
+    expect(mockInsertReturning).not.toHaveBeenCalled();
+  });
+
+  it("returns error for invalid amperage", async () => {
+    const result = await createRvShelterAndMarkWizardDone({
+      shelterType: "rv",
+      name: "",
+      rvLengthFt: null,
+      // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+      rvAmperage: 40 as any,
+      maxOccupants: 1,
+      rvDuesPayerUserId: null,
+      mateUserIds: [],
     });
 
     expect(result.success).toBe(false);
