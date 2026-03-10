@@ -25,6 +25,7 @@ import type { AttendanceResponse } from "@/lib/queries/camp-years";
 
 import { createSigningRequestForDocument, signDocument } from "./documents/actions";
 import {
+  createRvShelterAndMarkWizardDone,
   createShelterAndMarkWizardDone,
   markShelterWizardDone,
   setAttendanceResponse,
@@ -227,7 +228,8 @@ export default async function MemberLayout({ children }: { children: React.React
     mainContent = (
       <ShelterWizard
         memberName={firstName}
-        actions={{ markShelterWizardDone, createShelterAndMarkWizardDone }}
+        currentUserId={profileId}
+        actions={{ markShelterWizardDone, createShelterAndMarkWizardDone, createRvShelterAndMarkWizardDone }}
         logoSrc={logo.src}
       />
     );
