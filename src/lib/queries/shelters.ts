@@ -29,7 +29,7 @@ export async function getShelterById(id: string, orgId: string) {
   return db.query.shelters.findFirst({
     where: and(eq(shelters.id, id), eq(shelters.orgId, orgId)),
     with: {
-      profile: {
+      profile_ownerUserId: {
         columns: { id: true, name: true, email: true },
       },
     },
@@ -70,7 +70,7 @@ export async function listShelters(orgId: string, filters: ShelterFilters = {}) 
   return db.query.shelters.findMany({
     where: and(...conditions),
     with: {
-      profile: {
+      profile_ownerUserId: {
         columns: { id: true, name: true, email: true },
       },
     },
