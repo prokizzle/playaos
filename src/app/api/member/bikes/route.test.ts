@@ -185,4 +185,163 @@ describe("POST /api/member/bikes", () => {
     expect(body.status).toBe("pending_payment");
     expect(body.waiverSigned).toBe(true);
   });
+
+  it("returns 401 with 'Unauthorized' when user is null and error is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 400 for invalid body", async () => {
+    mockMemberAuth();
+    const res = await POST(makePostRequest({}));
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 400 for invalid UUID format", async () => {
+    mockMemberAuth();
+    const res = await POST(makePostRequest({ bikeTypeId: "not-a-uuid" }));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain("Invalid bike type ID");
+  });
+
+  it("returns 404 when bike type not found", async () => {
+    mockMemberAuth();
+    mockFindFirstBikeType.mockResolvedValue(null);
+
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.error).toContain("Bike type not found");
+  });
+
+  it("creates reservation without waiver doc (no waiver required)", async () => {
+    mockMemberAuth();
+    mockFindFirstBikeType.mockResolvedValue({ depositAmount: 50 });
+    mockFindFirstBikeRental.mockResolvedValue(null);
+    mockFindFirstDocument.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-rental-3", status: "pending_waiver" }]);
+    const valuesMock = vi.fn(() => ({ returning: returningMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
+
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.waiverSigned).toBe(false);
+  });
+
+  it("returns 500 when db throws", async () => {
+    mockMemberAuth();
+    mockFindFirstBikeType.mockRejectedValue(new Error("DB failure"));
+
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to reserve bike");
+  });
+});
+
+// =============================================================================
+// Additional GET branch coverage
+// =============================================================================
+
+describe("GET /api/member/bikes — additional branches", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("returns 401 with 'Unauthorized' when user is null and error is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns hasSignedWaiver false when no waiver doc exists", async () => {
+    mockMemberAuth();
+    mockFindManyBikeTypes.mockResolvedValue(bikeTypes);
+    mockFindFirstDocument.mockResolvedValue(null);
+
+    const limitMock = vi.fn().mockResolvedValue([]);
+    const whereMock = vi.fn(() => ({ limit: limitMock }));
+    const leftJoinMock2 = vi.fn(() => ({ where: whereMock }));
+    const leftJoinMock1 = vi.fn(() => ({ leftJoin: leftJoinMock2 }));
+    const fromMock = vi.fn(() => ({ leftJoin: leftJoinMock1 }));
+    mockSelectChain.mockReturnValue({ from: fromMock });
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.hasSignedWaiver).toBe(false);
+  });
+
+  it("returns hasSignedWaiver false when waiver exists but not signed", async () => {
+    mockMemberAuth();
+    mockFindManyBikeTypes.mockResolvedValue(bikeTypes);
+    mockFindFirstDocument.mockResolvedValue({ id: "waiver-1", documentType: "bike_waiver", isActive: true });
+    mockFindFirstDocumentSignature.mockResolvedValue(null);
+
+    const limitMock = vi.fn().mockResolvedValue([]);
+    const whereMock = vi.fn(() => ({ limit: limitMock }));
+    const leftJoinMock2 = vi.fn(() => ({ where: whereMock }));
+    const leftJoinMock1 = vi.fn(() => ({ leftJoin: leftJoinMock2 }));
+    const fromMock = vi.fn(() => ({ leftJoin: leftJoinMock1 }));
+    mockSelectChain.mockReturnValue({ from: fromMock });
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.hasSignedWaiver).toBe(false);
+  });
+
+  it("returns currentRental when rental exists with null fields", async () => {
+    mockMemberAuth();
+    mockFindManyBikeTypes.mockResolvedValue(bikeTypes);
+    mockFindFirstDocument.mockResolvedValue(null);
+
+    const rentalData = [
+      {
+        id: "rental-1",
+        status: "checked_out",
+        depositAmount: 50,
+        depositPaid: true,
+        checkedOutAt: "2026-02-08T10:00:00Z",
+        bikeTypeName: null,
+        inventoryBikeId: null,
+      },
+    ];
+
+    const limitMock = vi.fn().mockResolvedValue(rentalData);
+    const whereMock = vi.fn(() => ({ limit: limitMock }));
+    const leftJoinMock2 = vi.fn(() => ({ where: whereMock }));
+    const leftJoinMock1 = vi.fn(() => ({ leftJoin: leftJoinMock2 }));
+    const fromMock = vi.fn(() => ({ leftJoin: leftJoinMock1 }));
+    mockSelectChain.mockReturnValue({ from: fromMock });
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.currentRental).not.toBeNull();
+    expect(body.currentRental.bikeTypeName).toBeNull();
+    expect(body.currentRental.bikeId).toBeNull();
+  });
+
+  it("returns 500 when db throws", async () => {
+    mockMemberAuth();
+    mockFindManyBikeTypes.mockRejectedValue(new Error("DB failure"));
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to fetch bike data");
+  });
 });

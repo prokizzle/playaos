@@ -178,6 +178,43 @@ describe("POST /api/member/devices", () => {
     const res = await POST(makePostRequest({ token: "android-token", platform: "android", environment: "sandbox" }));
     expect(res.status).toBe(201);
   });
+
+  it("returns 500 with error message when POST throws Error", async () => {
+    mockAuth();
+    const returningMock = vi.fn().mockRejectedValue(new Error("DB insert failed"));
+    const onConflictMock = vi.fn(() => ({ returning: returningMock }));
+    const valuesMock = vi.fn(() => ({ onConflictDoUpdate: onConflictMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
+
+    const res = await POST(makePostRequest({ token: "abc123token", platform: "ios" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB insert failed");
+  });
+
+  it("returns 500 with default message when POST throws non-Error", async () => {
+    mockAuth();
+    const returningMock = vi.fn().mockRejectedValue("string-error");
+    const onConflictMock = vi.fn(() => ({ returning: returningMock }));
+    const valuesMock = vi.fn(() => ({ onConflictDoUpdate: onConflictMock }));
+    mockInsertChain.mockReturnValue({ values: valuesMock });
+
+    const res = await POST(makePostRequest({ token: "abc123token", platform: "ios" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to register device");
+  });
+
+  it("returns 401 with default message when error is null but user is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await POST(makePostRequest({ token: "abc", platform: "ios" }));
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
 });
 
 // =============================================================================
@@ -213,5 +250,79 @@ describe("DELETE /api/member/devices", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.unregistered).toBe(true);
+  });
+
+  it("returns 500 with error message when DELETE throws Error", async () => {
+    mockAuth();
+    const whereMock = vi.fn().mockRejectedValue(new Error("DB delete failed"));
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
+
+    const res = await DELETE(makeDeleteRequest({ token: "abc123token" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB delete failed");
+  });
+
+  it("returns 500 with default message when DELETE throws non-Error", async () => {
+    mockAuth();
+    const whereMock = vi.fn().mockRejectedValue("string-error");
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
+
+    const res = await DELETE(makeDeleteRequest({ token: "abc123token" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to unregister device");
+  });
+
+  it("returns 401 with default message when DELETE error is null but user is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await DELETE(makeDeleteRequest({ token: "abc" }));
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+});
+
+// =============================================================================
+// GET /api/member/devices - additional coverage
+// =============================================================================
+
+describe("GET /api/member/devices - error handling", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("returns 500 when findMany throws", async () => {
+    mockAuth();
+    mockFindMany.mockRejectedValue(new Error("DB read failed"));
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to fetch devices");
+  });
+
+  it("returns 401 with default message when GET error is null but user is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns empty devices array when no tokens exist", async () => {
+    mockAuth();
+    mockFindMany.mockResolvedValue([]);
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.devices).toEqual([]);
   });
 });

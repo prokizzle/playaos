@@ -232,4 +232,109 @@ describe("DELETE /api/member/profile/photo", () => {
     expect(res.status).toBe(200);
     expect(mockDeleteFile).not.toHaveBeenCalled();
   });
+
+  it("succeeds when profile not found at all", async () => {
+    mockMemberAuth();
+    setupUpdateMock();
+
+    mockFindFirstProfile.mockResolvedValue(null);
+
+    const res = await DELETE(makeDeleteRequest());
+    expect(res.status).toBe(200);
+    expect(mockDeleteFile).not.toHaveBeenCalled();
+  });
+
+  it("skips R2 delete when R2_PUBLIC_URL is empty", async () => {
+    mockMemberAuth();
+    setupUpdateMock();
+
+    mockFindFirstProfile.mockResolvedValue({
+      profilePhotoPath: "https://cdn.example.com/user-1.jpg",
+    });
+
+    vi.stubEnv("R2_PUBLIC_URL", "");
+
+    const res = await DELETE(makeDeleteRequest());
+    expect(res.status).toBe(200);
+    expect(mockDeleteFile).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 when user is null and error is null (DELETE)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+
+    const res = await DELETE(makeDeleteRequest());
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 500 with Error message when DELETE throws Error", async () => {
+    mockMemberAuth();
+    mockFindFirstProfile.mockRejectedValue(new Error("DB connection lost"));
+
+    const res = await DELETE(makeDeleteRequest());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB connection lost");
+  });
+
+  it("returns 500 with default message when DELETE throws non-Error", async () => {
+    mockMemberAuth();
+    mockFindFirstProfile.mockRejectedValue("string error");
+
+    const res = await DELETE(makeDeleteRequest());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to delete photo");
+  });
+});
+
+describe("POST /api/member/profile/photo - additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 401 when user is null and error is null (POST)", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+
+    const res = await POST(makeUploadRequest());
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 500 with default message when POST throws non-Error", async () => {
+    mockMemberAuth();
+    // Create a valid file that will pass validation
+    const file = createTestFile("photo.jpg", "image/jpeg", 1024);
+    mockGetPresignedUploadUrl.mockRejectedValue("non-error-value");
+
+    const res = await POST(makeUploadRequest(file));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to upload photo");
+  });
+
+  it("returns 400 for zero-byte file", async () => {
+    mockMemberAuth();
+    const file = createTestFile("empty.jpg", "image/jpeg", 0);
+    const res = await POST(makeUploadRequest(file));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain("No file provided");
+  });
+
+  it("uses correct extension for PNG files", async () => {
+    mockMemberAuth();
+    setupUpdateMock();
+
+    mockGetPresignedUploadUrl.mockResolvedValue("https://r2.example.com/presigned-upload-url");
+    mockGetPublicUrl.mockReturnValue("https://storage.example.com/photos/user-1.png");
+    mockFetch.mockResolvedValue({ ok: true, status: 200 });
+
+    const file = createTestFile("photo.png", "image/png", 1024);
+    const res = await POST(makeUploadRequest(file));
+    expect(res.status).toBe(200);
+    expect(mockGetPresignedUploadUrl).toHaveBeenCalledWith(expect.any(String), "user-1.png", "image/png");
+  });
 });

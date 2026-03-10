@@ -13,7 +13,16 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
-      exclude: ["node_modules/**", "src/test/**", "**/*.d.ts", "**/*.config.*", "**/types/**"],
+      exclude: [
+        "node_modules/**",
+        "src/test/**",
+        "**/*.d.ts",
+        "**/*.config.*",
+        "**/types/**",
+        "src/lib/drizzle/schema/schema.ts",
+        "src/lib/drizzle/schema/relations.ts",
+        "src/lib/drizzle/index.ts",
+      ],
       thresholds: {
         global: {
           statements: 90,

@@ -132,6 +132,74 @@ describe("GET /api/member/preferences", () => {
       logistics: true,
     });
   });
+
+  it("includes admin notification prefs for super_admin users", async () => {
+    mockAuth();
+    mockFindFirstProfile.mockResolvedValue({
+      emailMarketingOptIn: true,
+      adminNotificationPrefs: null,
+      role: "super_admin",
+    });
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    // When adminNotificationPrefs is null, defaults are used
+    expect(body.adminNotifications).toEqual({
+      applications: true,
+      payments: true,
+      shifts: true,
+      logistics: true,
+    });
+  });
+
+  it("returns emailMarketingOptIn as false when null", async () => {
+    mockAuth();
+    mockFindFirstProfile.mockResolvedValue({
+      emailMarketingOptIn: null,
+      adminNotificationPrefs: null,
+      role: "member",
+    });
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.emailMarketingOptIn).toBe(false);
+  });
+
+  it("returns 404 when profile not found", async () => {
+    mockAuth();
+    mockFindFirstProfile.mockResolvedValue(undefined);
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.error).toBe("Profile not found");
+  });
+
+  it("returns 500 when database throws", async () => {
+    mockAuth();
+    mockFindFirstProfile.mockRejectedValue(new Error("DB connection failed"));
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to fetch preferences");
+  });
+
+  it("returns 401 with default message when error is null but user is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
 });
 
 describe("PATCH /api/member/preferences", () => {
@@ -219,5 +287,69 @@ describe("PATCH /api/member/preferences", () => {
       }),
     );
     expect(res.status).toBe(403);
+  });
+
+  it("returns 403 when profile not found for admin notifications", async () => {
+    mockAuth();
+    mockFindFirstProfile.mockResolvedValue(undefined);
+
+    const res = await PATCH(
+      makePatchRequest({
+        emailMarketingOptIn: true,
+        adminNotifications: { applications: true, payments: true, shifts: true, logistics: true },
+      }),
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 400 for invalid admin notification schema", async () => {
+    mockAuth();
+    mockFindFirstProfile.mockResolvedValue({ role: "admin" });
+
+    const res = await PATCH(
+      makePatchRequest({
+        emailMarketingOptIn: true,
+        adminNotifications: { applications: "not-a-boolean" },
+      }),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 500 with error message when PATCH throws", async () => {
+    mockAuth();
+    setupUpdateMock();
+    // Make request.json() work but db.update throw
+    const whereMock = vi.fn().mockRejectedValue(new Error("DB write failed"));
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
+
+    const res = await PATCH(makePatchRequest({ emailMarketingOptIn: true }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB write failed");
+  });
+
+  it("returns 500 with default message when PATCH throws non-Error", async () => {
+    mockAuth();
+    const whereMock = vi.fn().mockRejectedValue("string-error");
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
+
+    const res = await PATCH(makePatchRequest({ emailMarketingOptIn: true }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to update preferences");
+  });
+
+  it("returns 401 with default message when PATCH error is null but user is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+
+    const res = await PATCH(makePatchRequest({ emailMarketingOptIn: true }));
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
   });
 });

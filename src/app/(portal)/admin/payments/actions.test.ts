@@ -310,6 +310,114 @@ describe("applyDiscount", () => {
   });
 });
 
+describe("recordManualPayment — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsertReturning.mockResolvedValue([{ id: "pay-1" }]);
+    mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
+    mockInsertValues.mockReturnValue(undefined);
+    mockFindFirst.mockResolvedValue({ status: "approved" });
+    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "paid" }] });
+    mockUpdateWhere.mockResolvedValue(undefined);
+  });
+
+  it("does not create dues_payment when paid_for_user_id equals payerId", async () => {
+    mockFindFirst.mockResolvedValue({ status: "active" });
+    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "unpaid" }] });
+
+    const fd = buildFormData({ paid_for_user_id: "payer-1" }); // same as user_id
+    const result = await recordManualPayment(fd);
+
+    expect(result.success).toBe(true);
+    // insert called only once for payments, not for duesPayments
+    expect(mockInsertValues).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not activate member when payment status is not paid", async () => {
+    mockFindFirst.mockResolvedValue({ status: "approved" });
+    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "unpaid" }] });
+
+    const result = await recordManualPayment(buildFormData());
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("does not activate when profile is null", async () => {
+    mockFindFirst.mockResolvedValue(null);
+    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "paid" }] });
+
+    const result = await recordManualPayment(buildFormData());
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("does not activate when payment status row is null", async () => {
+    mockFindFirst.mockResolvedValue({ status: "approved" });
+    mockExecute.mockResolvedValue({ rows: [] });
+
+    const result = await recordManualPayment(buildFormData());
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("uses recipient (paid_for_user_id) for profile lookup when paying for another user", async () => {
+    mockFindFirst.mockResolvedValue({ status: "approved" });
+    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "paid" }] });
+
+    const fd = buildFormData({ paid_for_user_id: "recipient-2" });
+    const result = await recordManualPayment(fd);
+
+    expect(result.success).toBe(true);
+    // Profile lookup should be for recipient-2, not payer-1
+    expect(mockFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.anything() }));
+    expect(mockUpdateWhere).toHaveBeenCalled();
+  });
+});
+
+describe("applyDiscount — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsertValues.mockReturnValue(undefined);
+    mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
+  });
+
+  it("returns friendly error for duplicate discount (duplicate keyword)", async () => {
+    mockInsertValues.mockImplementationOnce(() => {
+      throw new Error("duplicate key value violates unique constraint");
+    });
+
+    const result = await applyDiscount("user-1", "discount-1", "admin-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("This discount has already been applied");
+  });
+
+  it("returns friendly error for unique constraint keyword", async () => {
+    mockInsertValues.mockImplementationOnce(() => {
+      throw new Error("unique constraint violated");
+    });
+
+    const result = await applyDiscount("user-1", "discount-1", "admin-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("This discount has already been applied");
+  });
+
+  it("handles non-Error thrown values", async () => {
+    mockInsertValues.mockImplementationOnce(() => {
+      throw "string error";
+    });
+
+    const result = await applyDiscount("user-1", "discount-1", "admin-1");
+
+    expect(result.success).toBe(false);
+    // Non-Error objects fall through to re-throw
+  });
+});
+
 describe("exportForMonarch", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -353,5 +461,249 @@ describe("exportForMonarch", () => {
     expect(csv).toContain("Date,Merchant,Category,Amount");
     expect(csv).toContain("Alice Smith");
     expect(csv).toContain("250.00");
+  });
+
+  it("throws ForbiddenError when user lacks finance role", async () => {
+    const { hasAdminRole } = await import("@/lib/auth/roles");
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    await expect(exportForMonarch()).rejects.toThrow("Finance role required");
+  });
+
+  it("falls back to email when profileName is null", async () => {
+    const { db } = await import("@/lib/drizzle");
+    const mockSelect = vi.mocked(db.select);
+    mockSelect
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn(() => ({
+              orderBy: vi.fn().mockResolvedValue([
+                {
+                  id: "pay-1",
+                  userId: "user-1",
+                  amount: "100.00",
+                  paymentDate: "2024-06-01T00:00:00Z",
+                  paymentMethod: "stripe",
+                  profileName: null,
+                  profileEmail: "bob@example.com",
+                },
+              ]),
+            })),
+          })),
+        })),
+      } as never)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn().mockResolvedValue([]),
+          })),
+        })),
+      } as never);
+
+    const csv = await exportForMonarch();
+    expect(csv).toContain("bob@example.com");
+  });
+
+  it("uses 'Unknown Member' when both profileName and profileEmail are null", async () => {
+    const { db } = await import("@/lib/drizzle");
+    const mockSelect = vi.mocked(db.select);
+    mockSelect
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn(() => ({
+              orderBy: vi.fn().mockResolvedValue([
+                {
+                  id: "pay-1",
+                  userId: "user-1",
+                  amount: "50.00",
+                  paymentDate: "2024-07-01T00:00:00Z",
+                  paymentMethod: "cash",
+                  profileName: null,
+                  profileEmail: null,
+                },
+              ]),
+            })),
+          })),
+        })),
+      } as never)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn().mockResolvedValue([]),
+          })),
+        })),
+      } as never);
+
+    const csv = await exportForMonarch();
+    expect(csv).toContain("Unknown Member");
+  });
+
+  it("defaults to 'Camp Dues' when user has no fee assignment", async () => {
+    const { db } = await import("@/lib/drizzle");
+    const mockSelect = vi.mocked(db.select);
+    mockSelect
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn(() => ({
+              orderBy: vi.fn().mockResolvedValue([
+                {
+                  id: "pay-1",
+                  userId: "user-no-fee",
+                  amount: "200.00",
+                  paymentDate: "2024-05-01T00:00:00Z",
+                  paymentMethod: "check",
+                  profileName: "Charlie",
+                  profileEmail: "charlie@example.com",
+                },
+              ]),
+            })),
+          })),
+        })),
+      } as never)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn().mockResolvedValue([]), // no fee assignments
+          })),
+        })),
+      } as never);
+
+    const csv = await exportForMonarch();
+    expect(csv).toContain("Camp Dues");
+  });
+
+  it("handles null paymentDate gracefully", async () => {
+    const { db } = await import("@/lib/drizzle");
+    const mockSelect = vi.mocked(db.select);
+    mockSelect
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn(() => ({
+              orderBy: vi.fn().mockResolvedValue([
+                {
+                  id: "pay-1",
+                  userId: "user-1",
+                  amount: "75.00",
+                  paymentDate: null,
+                  paymentMethod: "stripe",
+                  profileName: "Alice",
+                  profileEmail: "alice@example.com",
+                },
+              ]),
+            })),
+          })),
+        })),
+      } as never)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn().mockResolvedValue([]),
+          })),
+        })),
+      } as never);
+
+    const csv = await exportForMonarch();
+    // Empty date field
+    expect(csv).toContain(",Alice,Camp Dues,75.00");
+  });
+
+  it("escapes CSV fields containing commas and quotes", async () => {
+    const { db } = await import("@/lib/drizzle");
+    const mockSelect = vi.mocked(db.select);
+    mockSelect
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn(() => ({
+              orderBy: vi.fn().mockResolvedValue([
+                {
+                  id: "pay-1",
+                  userId: "user-1",
+                  amount: "300.00",
+                  paymentDate: "2024-08-15T00:00:00Z",
+                  paymentMethod: "stripe",
+                  profileName: 'O"Brien, Alice',
+                  profileEmail: "alice@example.com",
+                },
+              ]),
+            })),
+          })),
+        })),
+      } as never)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn().mockResolvedValue([]),
+          })),
+        })),
+      } as never);
+
+    const csv = await exportForMonarch();
+    // Name with commas and quotes should be escaped
+    expect(csv).toContain('"O""Brien, Alice"');
+  });
+
+  it("handles null amount gracefully (defaults to 0.00)", async () => {
+    const { db } = await import("@/lib/drizzle");
+    const mockSelect = vi.mocked(db.select);
+    mockSelect
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn(() => ({
+              orderBy: vi.fn().mockResolvedValue([
+                {
+                  id: "pay-1",
+                  userId: "user-1",
+                  amount: null,
+                  paymentDate: "2024-08-15T00:00:00Z",
+                  paymentMethod: "stripe",
+                  profileName: "Alice",
+                  profileEmail: "alice@example.com",
+                },
+              ]),
+            })),
+          })),
+        })),
+      } as never)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn().mockResolvedValue([]),
+          })),
+        })),
+      } as never);
+
+    const csv = await exportForMonarch();
+    expect(csv).toContain("0.00");
+  });
+
+  it("accepts custom date range options", async () => {
+    const { db } = await import("@/lib/drizzle");
+    const mockSelect = vi.mocked(db.select);
+    mockSelect
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn(() => ({
+              orderBy: vi.fn().mockResolvedValue([]),
+            })),
+          })),
+        })),
+      } as never)
+      .mockReturnValueOnce({
+        from: vi.fn(() => ({
+          leftJoin: vi.fn(() => ({
+            where: vi.fn().mockResolvedValue([]),
+          })),
+        })),
+      } as never);
+
+    const csv = await exportForMonarch({ startDate: "2024-01-01", endDate: "2024-12-31" });
+    expect(csv).toBe("Date,Merchant,Category,Amount");
   });
 });

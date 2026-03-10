@@ -13,6 +13,7 @@ import {
   getRvAddonTierKey,
   RV_ADDON_TIER_KEYS,
   resolveWidgetId,
+  VALID_TIER_KEYS,
   WIDGET_CATEGORIES,
   type WidgetConfig,
 } from "./givebutter-widgets";
@@ -193,6 +194,66 @@ describe("Givebutter Widget Contracts", () => {
 
     it("returns 'all' for unexpected values", () => {
       expect(getRvAddonTierKey(20)).toBe("all");
+    });
+  });
+
+  describe("return value snapshots", () => {
+    it("VALID_TIER_KEYS — locks in valid keys per category", () => {
+      expect(VALID_TIER_KEYS).toMatchInlineSnapshot(`
+        {
+          "donation": [
+            "default",
+          ],
+          "dues": [
+            "base",
+            "standard",
+            "supporter",
+            "patron",
+            "default",
+          ],
+          "rv_addon": [
+            "30",
+            "50",
+            "all",
+          ],
+        }
+      `);
+    });
+
+    it("FALLBACK_TIER_KEYS — locks in fallback key constants", () => {
+      expect(FALLBACK_TIER_KEYS).toMatchInlineSnapshot(`
+        {
+          "donation": "default",
+          "dues": "default",
+          "rv_addon": "all",
+        }
+      `);
+    });
+
+    it("getDuesTierKey — snapshot all meaningful inputs", () => {
+      expect(getDuesTierKey("base")).toMatchInlineSnapshot(`"base"`);
+      expect(getDuesTierKey("standard")).toMatchInlineSnapshot(`"standard"`);
+      expect(getDuesTierKey(null)).toMatchInlineSnapshot(`"default"`);
+      expect(getDuesTierKey("unknown")).toMatchInlineSnapshot(`"default"`);
+    });
+
+    it("getRvAddonTierKey — snapshot all inputs", () => {
+      expect(getRvAddonTierKey(30)).toMatchInlineSnapshot(`"30"`);
+      expect(getRvAddonTierKey(50)).toMatchInlineSnapshot(`"50"`);
+      expect(getRvAddonTierKey(null)).toMatchInlineSnapshot(`"all"`);
+    });
+
+    it("resolveWidgetId — snapshot with realistic widget config", () => {
+      const widgets: WidgetConfig[] = [
+        makeWidget({ category: "dues", tier_key: "base", widget_id: "widget-1" }),
+        makeWidget({ category: "dues", tier_key: "default", widget_id: "widget-default" }),
+        makeWidget({ category: "rv_addon", tier_key: "30", widget_id: "rv-30-widget" }),
+      ];
+
+      expect(resolveWidgetId(widgets, "dues", "base")).toMatchInlineSnapshot(`"widget-1"`);
+      expect(resolveWidgetId(widgets, "dues", "standard")).toMatchInlineSnapshot(`"widget-default"`);
+      expect(resolveWidgetId(widgets, "rv_addon", "30")).toMatchInlineSnapshot(`"rv-30-widget"`);
+      expect(resolveWidgetId([], "donation", "default")).toMatchInlineSnapshot(`"pd5yyj"`);
     });
   });
 

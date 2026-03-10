@@ -503,4 +503,333 @@ describe("sendMagicLink", () => {
     expect(result).toEqual({ success: true });
     expect(mockUpdateWhere).toHaveBeenCalled();
   });
+
+  it("returns error when database throws", async () => {
+    mockFindFirst.mockRejectedValueOnce(new Error("DB connection failed"));
+
+    const result = await sendMagicLink("user@example.com", true);
+
+    expect(result).toEqual({ error: "Failed to send magic link. Please try again." });
+  });
+});
+
+describe("submitApplication – additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFindFirst.mockResolvedValue(null);
+    mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
+    mockInsertValues.mockResolvedValue(undefined);
+    mockInsertOnConflictDoNothing.mockResolvedValue(undefined);
+    mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
+    mockUpdateWhere.mockResolvedValue(undefined);
+  });
+
+  it("returns error when getOrCreateUserForEmail fails", async () => {
+    // No existing profile in submitApplication's check
+    mockFindFirst.mockResolvedValueOnce(null);
+    // getOrCreateUserForEmail: no existing profile
+    mockFindFirst.mockResolvedValueOnce(null);
+    // Clerk createUser throws a non-form_identifier_exists error
+    mockCreateUser.mockRejectedValueOnce(new Error("Clerk service unavailable"));
+
+    const result = await submitApplication(validApplicationData);
+
+    expect(result).toEqual({ error: "Failed to create user" });
+  });
+
+  it("handles form_identifier_exists by finding existing DB profile", async () => {
+    // submitApplication: no existing profile
+    mockFindFirst.mockResolvedValueOnce(null);
+    // getOrCreateUserForEmail: no existing profile initially
+    mockFindFirst.mockResolvedValueOnce(null);
+    // Clerk createUser throws form_identifier_exists
+    mockCreateUser.mockRejectedValueOnce({ errors: [{ code: "form_identifier_exists" }] });
+    // getOrCreateUserForEmail: finds existing DB profile on retry
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-profile-id" });
+
+    const result = await submitApplication(validApplicationData);
+
+    expect(result).toEqual({ success: true });
+  });
+
+  it("handles form_identifier_exists by looking up Clerk user when no DB profile", async () => {
+    // submitApplication: no existing profile
+    mockFindFirst.mockResolvedValueOnce(null);
+    // getOrCreateUserForEmail: no existing profile initially
+    mockFindFirst.mockResolvedValueOnce(null);
+    // Clerk createUser throws form_identifier_exists
+    mockCreateUser.mockRejectedValueOnce({ errors: [{ code: "form_identifier_exists" }] });
+    // getOrCreateUserForEmail: no DB profile on retry
+    mockFindFirst.mockResolvedValueOnce(null);
+    // Clerk getUserList returns existing user
+    mockGetUserList.mockResolvedValueOnce({ data: [{ id: "clerk-existing-id" }] });
+
+    const result = await submitApplication(validApplicationData);
+
+    expect(result).toEqual({ success: true });
+    expect(mockGetUserList).toHaveBeenCalled();
+  });
+
+  it("returns error when form_identifier_exists and no user found in Clerk or DB", async () => {
+    // submitApplication: no existing profile
+    mockFindFirst.mockResolvedValueOnce(null);
+    // getOrCreateUserForEmail: no existing profile initially
+    mockFindFirst.mockResolvedValueOnce(null);
+    // Clerk createUser throws form_identifier_exists
+    mockCreateUser.mockRejectedValueOnce({ errors: [{ code: "form_identifier_exists" }] });
+    // getOrCreateUserForEmail: no DB profile on retry
+    mockFindFirst.mockResolvedValueOnce(null);
+    // Clerk getUserList returns empty
+    mockGetUserList.mockResolvedValueOnce({ data: [] });
+
+    const result = await submitApplication(validApplicationData);
+
+    expect(result).toEqual({ error: "Failed to create user" });
+  });
+
+  it("allows submission when existing profile has no application", async () => {
+    // Profile exists
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-id", status: "pending" });
+    // No application for this year
+    mockFindFirst.mockResolvedValueOnce(null);
+    // getOrCreateUserForEmail: finds existing profile
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-id" });
+
+    const result = await submitApplication(validApplicationData);
+
+    expect(result).toEqual({ success: true });
+  });
+
+  it("returns unexpected error when outer try/catch fires", async () => {
+    // Make getDefaultOrgId work but then profile query throws
+    mockFindFirst.mockRejectedValueOnce(new Error("Unexpected DB failure"));
+
+    const result = await submitApplication(validApplicationData);
+
+    expect(result).toEqual({ error: "An unexpected error occurred" });
+  });
+});
+
+describe("getReferrerByCode – additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 'Unknown' when referrer name is null", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "member-1", name: null });
+
+    const result = await getReferrerByCode("some-code");
+
+    expect(result).toEqual({ id: "member-1", displayName: "Unknown" });
+  });
+
+  it("returns 'Unknown' when referrer name is empty string", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "member-1", name: "" });
+
+    const result = await getReferrerByCode("some-code");
+
+    expect(result).toEqual({ id: "member-1", displayName: "Unknown" });
+  });
+});
+
+describe("saveDraft – additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFindFirst.mockResolvedValue(null);
+    mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
+    mockInsertValues.mockResolvedValue(undefined);
+    mockInsertOnConflictDoNothing.mockResolvedValue(undefined);
+    mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
+    mockUpdateWhere.mockResolvedValue(undefined);
+  });
+
+  it("returns error when application upsert fails", async () => {
+    // getOrCreateUserForEmail: finds existing profile
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-user-id" });
+    // Application insert throws
+    mockInsertOnConflictDoUpdate.mockRejectedValueOnce(new Error("Constraint violation"));
+
+    const result = await saveDraft("test@example.com", { first_name: "Test", last_name: "User" }, 1);
+
+    expect(result.error).toContain("Failed to save draft");
+    expect(result.error).toContain("Constraint violation");
+  });
+
+  it("returns error with 'Unknown error' when upsert throws non-Error", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-user-id" });
+    mockInsertOnConflictDoUpdate.mockRejectedValueOnce("string error");
+
+    const result = await saveDraft("test@example.com", { first_name: "Test", last_name: "User" }, 1);
+
+    expect(result.error).toContain("Failed to save draft: Unknown error");
+  });
+
+  it("skips profile update when first_name is missing", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-user-id" });
+
+    const result = await saveDraft("test@example.com", { last_name: "User" }, 1);
+
+    expect(result).toEqual({ success: true });
+    // Profile update should not be called (only insert for the application)
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("skips profile update when last_name is missing", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-user-id" });
+
+    const result = await saveDraft("test@example.com", { first_name: "Test" }, 1);
+
+    expect(result).toEqual({ success: true });
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("updates profile when both first and last name provided", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-user-id" });
+
+    const result = await saveDraft(
+      "test@example.com",
+      { first_name: "Test", last_name: "User", phone: "555-1234", birthday: "1990-01-01", hometown: "NYC" },
+      3,
+    );
+
+    expect(result).toEqual({ success: true });
+    expect(mockUpdateWhere).toHaveBeenCalled();
+  });
+
+  it("returns error with message when outer catch fires with Error", async () => {
+    // Make getOrCreateUserForEmail succeed
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-user-id" });
+    // Application upsert succeeds
+    mockInsertOnConflictDoUpdate.mockResolvedValueOnce(undefined);
+    // Profile update throws (outer catch)
+    mockUpdateWhere.mockRejectedValueOnce(new Error("Profile update failed"));
+
+    const result = await saveDraft("test@example.com", { first_name: "Test", last_name: "User" }, 1);
+
+    expect(result.error).toContain("Failed to save draft: Profile update failed");
+  });
+
+  it("returns error with 'Unknown error' when outer catch fires with non-Error", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "existing-user-id" });
+    mockInsertOnConflictDoUpdate.mockResolvedValueOnce(undefined);
+    mockUpdateWhere.mockRejectedValueOnce(42);
+
+    const result = await saveDraft("test@example.com", { first_name: "Test", last_name: "User" }, 1);
+
+    expect(result.error).toContain("Failed to save draft: Unknown error");
+  });
+});
+
+describe("getCurrentUserApplication – additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns no_user when user has no email", async () => {
+    const { requireAuth } = await import("@/lib/errors/helpers");
+    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: null, role: "member" } as any);
+
+    const result = await getCurrentUserApplication();
+
+    expect(result).toEqual({ status: "no_user", email: null, draft: null });
+  });
+
+  it("returns draft status with form data when application is a draft", async () => {
+    const { requireAuth } = await import("@/lib/errors/helpers");
+    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
+
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "user-1",
+        firstName: "Draft",
+        lastName: "User",
+        phone: "555-0000",
+        birthday: "1990-06-15",
+        homeCity: "Portland",
+      })
+      .mockResolvedValueOnce({
+        status: "draft",
+        draftStep: 3,
+        howHeard: "Social media",
+        burningManBefore: false,
+        burningManExperience: null,
+        shelterType: "van",
+        shelterMates: "My friend",
+        ticketStatus: "looking",
+        buildAvailable: true,
+        buildSkills: "Carpentry",
+        strikeAvailable: true,
+        strikeHelp: "Loading trucks",
+        whyJoin: "I love community",
+        socials: "@draft_user",
+        agreesToPrinciples: true,
+      });
+
+    const result = await getCurrentUserApplication();
+
+    expect(result.status).toBe("draft");
+    expect(result.email).toBe("test@example.com");
+    expect(result.draft).not.toBeNull();
+    expect(result.draft?.step).toBe(3);
+    expect(result.draft?.formData.first_name).toBe("Draft");
+    expect(result.draft?.formData.last_name).toBe("User");
+    expect(result.draft?.formData.phone).toBe("555-0000");
+    expect(result.draft?.formData.birthday).toBe("1990-06-15");
+    expect(result.draft?.formData.hometown).toBe("Portland");
+    expect(result.draft?.formData.how_heard).toBe("Social media");
+    expect(result.draft?.formData.burning_man_before).toBe("no");
+    expect(result.draft?.formData.shelter_type).toBe("van");
+    expect(result.draft?.formData.shelter_mates).toBe("My friend");
+    expect(result.draft?.formData.ticket_status).toBe("looking");
+    expect(result.draft?.formData.build_available).toBe(true);
+    expect(result.draft?.formData.build_skills).toBe("Carpentry");
+    expect(result.draft?.formData.strike_available).toBe(true);
+    expect(result.draft?.formData.strike_help).toBe("Loading trucks");
+    expect(result.draft?.formData.about_yourself).toBe("I love community");
+    expect(result.draft?.formData.socials).toBe("@draft_user");
+    expect(result.draft?.formData.agrees_to_principles).toBe(true);
+  });
+
+  it("returns draft with step 1 when draftStep is null", async () => {
+    const { requireAuth } = await import("@/lib/errors/helpers");
+    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
+
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "user-1",
+        firstName: null,
+        lastName: null,
+        phone: null,
+        birthday: null,
+        homeCity: null,
+      })
+      .mockResolvedValueOnce({
+        status: "draft",
+        draftStep: null,
+        howHeard: null,
+        burningManBefore: null,
+        burningManExperience: null,
+        shelterType: null,
+        shelterMates: null,
+        ticketStatus: null,
+        buildAvailable: null,
+        buildSkills: null,
+        strikeAvailable: null,
+        strikeHelp: null,
+        whyJoin: null,
+        socials: null,
+        agreesToPrinciples: null,
+      });
+
+    const result = await getCurrentUserApplication();
+
+    expect(result.status).toBe("draft");
+    expect(result.draft?.step).toBe(1);
+    expect(result.draft?.formData.first_name).toBe("");
+    expect(result.draft?.formData.burning_man_before).toBe("no");
+    expect(result.draft?.formData.build_available).toBe(false);
+    expect(result.draft?.formData.strike_available).toBe(false);
+    expect(result.draft?.formData.agrees_to_principles).toBe(false);
+  });
 });

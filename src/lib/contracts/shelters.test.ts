@@ -934,6 +934,212 @@ describe("Placement Rules", () => {
   });
 });
 
+// =============================================================================
+// ADDITIONAL BRANCH COVERAGE TESTS
+// =============================================================================
+
+describe("Shelter Validation — additional branches", () => {
+  describe("assertValidShelterUpdate — null name", () => {
+    it("accepts null name for update", () => {
+      expect(() => assertValidShelterUpdate("rv", { name: null })).not.toThrow();
+    });
+  });
+
+  describe("assertValidShelterUpdate — RV null amperage/length", () => {
+    it("skips validation when rv_amperage is null in update", () => {
+      expect(() => assertValidShelterUpdate("rv", { rv_amperage: null })).not.toThrow();
+    });
+
+    it("skips validation when rv_length_ft is null in update", () => {
+      expect(() => assertValidShelterUpdate("rv", { rv_length_ft: null })).not.toThrow();
+    });
+
+    it("skips validation when rv_amperage is undefined in update", () => {
+      expect(() => assertValidShelterUpdate("rv", {})).not.toThrow();
+    });
+  });
+
+  describe("assertValidShelterUpdate — non-RV type does not validate RV fields", () => {
+    it("skips RV amperage validation for tent type", () => {
+      // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+      expect(() => assertValidShelterUpdate("tent", { rv_amperage: 99 } as any)).not.toThrow();
+    });
+  });
+
+  describe("assertValidShelterUpdate — non-dimensioned type skips dimension validation", () => {
+    it("skips dimension checks for rv type", () => {
+      expect(() =>
+        assertValidShelterUpdate("rv", {
+          shelter_length_ft: 10,
+          shelter_width_ft: 8,
+          shelter_height_ft: 6,
+        }),
+      ).not.toThrow();
+    });
+
+    it("skips dimension checks for other type", () => {
+      expect(() =>
+        assertValidShelterUpdate("other", {
+          shelter_length_ft: 10,
+        }),
+      ).not.toThrow();
+    });
+  });
+
+  describe("assertValidShelterUpdate — 'other' type does not check description when not provided", () => {
+    it("accepts 'other' update without shelter_description field", () => {
+      expect(() => assertValidShelterUpdate("other", { name: "Updated" })).not.toThrow();
+    });
+  });
+
+  describe("assertValidShelterUpdate — non-'other' type skips description check", () => {
+    it("does not enforce description for tent update", () => {
+      expect(() =>
+        assertValidShelterUpdate("tent", {
+          shelter_description: "",
+        }),
+      ).not.toThrow();
+    });
+  });
+});
+
+describe("assertValidAssignmentTransition — null with invalid status", () => {
+  it("throws when from is null and to is invalid", () => {
+    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+    expect(() => assertValidAssignmentTransition(null, "invalid_status" as any)).toThrow(ContractError);
+  });
+});
+
+describe("assertDimensionsIfRequired — additional branches", () => {
+  it("rejects undefined width for dimensioned type", () => {
+    expect(() => assertDimensionsIfRequired("tent", 10, undefined, 6)).toThrow(ContractError);
+  });
+
+  it("rejects undefined height for dimensioned type", () => {
+    expect(() => assertDimensionsIfRequired("tent", 10, 8, undefined)).toThrow(ContractError);
+  });
+
+  it("rejects width below minimum", () => {
+    expect(() => assertDimensionsIfRequired("tent", 10, SHELTER_DIMENSION_CONSTRAINTS.min - 1, 6)).toThrow(
+      ContractError,
+    );
+  });
+
+  it("rejects width above maximum", () => {
+    expect(() => assertDimensionsIfRequired("tent", 10, SHELTER_DIMENSION_CONSTRAINTS.max + 1, 6)).toThrow(
+      ContractError,
+    );
+  });
+
+  it("rejects height below minimum", () => {
+    expect(() => assertDimensionsIfRequired("tent", 10, 8, SHELTER_DIMENSION_CONSTRAINTS.min - 1)).toThrow(
+      ContractError,
+    );
+  });
+
+  it("rejects height above maximum", () => {
+    expect(() => assertDimensionsIfRequired("tent", 10, 8, SHELTER_DIMENSION_CONSTRAINTS.max + 1)).toThrow(
+      ContractError,
+    );
+  });
+});
+
+describe("assertShelterDescriptionIfOther — undefined description", () => {
+  it("rejects undefined description for 'other' type", () => {
+    expect(() =>
+      assertValidShelterData({
+        shelter_type: "other",
+        max_occupants: 2,
+        // shelter_description intentionally absent
+      }),
+    ).toThrow(ContractError);
+  });
+});
+
+describe("calculateShelterStatistics — RV with non-30/non-50 amperage", () => {
+  it("counts total amperage for non-standard RV amperage values", () => {
+    const shelters: ShelterSummary[] = [
+      { id: "1", shelter_type: "rv", max_occupants: 2, current_occupants: 1, rv_amperage: 15 },
+    ];
+    const stats = calculateShelterStatistics(shelters);
+    expect(stats.rv_30amp_count).toBe(0);
+    expect(stats.rv_50amp_count).toBe(0);
+    expect(stats.total_rv_amperage).toBe(15);
+  });
+
+  it("does not count amperage for RV with null amperage", () => {
+    const shelters: ShelterSummary[] = [
+      { id: "1", shelter_type: "rv", max_occupants: 2, current_occupants: 1, rv_amperage: null },
+    ];
+    const stats = calculateShelterStatistics(shelters);
+    expect(stats.rv_30amp_count).toBe(0);
+    expect(stats.rv_50amp_count).toBe(0);
+    expect(stats.total_rv_amperage).toBe(0);
+  });
+
+  it("does not count amperage for rv_amperage 0 (falsy)", () => {
+    const shelters: ShelterSummary[] = [
+      { id: "1", shelter_type: "rv", max_occupants: 2, current_occupants: 1, rv_amperage: 0 },
+    ];
+    const stats = calculateShelterStatistics(shelters);
+    expect(stats.total_rv_amperage).toBe(0);
+  });
+});
+
+describe("Placement — isPlacedOnMap partial null", () => {
+  it("returns false when only mapX is provided", () => {
+    expect(isPlacedOnMap(100, null)).toBe(false);
+  });
+
+  it("returns false when only mapY is provided", () => {
+    expect(isPlacedOnMap(null, 200)).toBe(false);
+  });
+});
+
+describe("error message snapshots", () => {
+  it("assertValidShelterType message format", () => {
+    expect(() => assertValidShelterType("motorhome")).toThrowErrorMatchingInlineSnapshot(
+      `[ContractError: Contract violation (precondition): Invalid shelter type: motorhome. Must be one of: rv, shiftpod, tent, hexayurt, other, car, truck, van, trailer]`,
+    );
+  });
+
+  it("assertValidMaxOccupants zero occupants message format", () => {
+    expect(() => assertValidMaxOccupants(0)).toThrowErrorMatchingInlineSnapshot(
+      `[ContractError: Contract violation (precondition): Max occupants must be at least 1]`,
+    );
+  });
+
+  it("assertValidMaxOccupants exceeds max message format", () => {
+    expect(() => assertValidMaxOccupants(21)).toThrowErrorMatchingInlineSnapshot(
+      `[ContractError: Contract violation (precondition): Max occupants cannot exceed 20]`,
+    );
+  });
+
+  it("assertValidRvLength too short message format", () => {
+    expect(() => assertValidRvLength(5)).toThrowErrorMatchingInlineSnapshot(
+      `[ContractError: Contract violation (precondition): RV length must be between 10 and 50 feet]`,
+    );
+  });
+
+  it("assertValidRvLength too long message format", () => {
+    expect(() => assertValidRvLength(60)).toThrowErrorMatchingInlineSnapshot(
+      `[ContractError: Contract violation (precondition): RV length must be between 10 and 50 feet]`,
+    );
+  });
+
+  it("assertValidMapCoordinates negative x message format", () => {
+    expect(() => assertValidMapCoordinates(-1, 0)).toThrowErrorMatchingInlineSnapshot(
+      `[ContractError: Contract violation (precondition): Map X coordinate must be between 0 and 1000]`,
+    );
+  });
+
+  it("assertValidShelterName too long message format", () => {
+    expect(() => assertValidShelterName("x".repeat(101))).toThrowErrorMatchingInlineSnapshot(
+      `[ContractError: Contract violation (precondition): Shelter name is too long (max 100 characters)]`,
+    );
+  });
+});
+
 describe("Constants", () => {
   it("SHELTER_TYPES includes expected values", () => {
     expect(SHELTER_TYPES).toContain("rv");
@@ -979,5 +1185,267 @@ describe("Constants", () => {
   it("RV_AMPERAGE_OPTIONS includes expected values", () => {
     expect(RV_AMPERAGE_OPTIONS).toContain(30);
     expect(RV_AMPERAGE_OPTIONS).toContain(50);
+  });
+});
+
+describe("return value snapshots", () => {
+  describe("shelter type classification — per type", () => {
+    it("rv classification", () => {
+      expect({
+        isRv: isRvType("rv"),
+        requiresPower: requiresPower("rv"),
+        isVehicle: isVehicleType("rv"),
+        isDimensioned: isDimensionedType("rv"),
+      }).toMatchInlineSnapshot(`
+        {
+          "isDimensioned": false,
+          "isRv": true,
+          "isVehicle": false,
+          "requiresPower": true,
+        }
+      `);
+    });
+
+    it("shiftpod classification", () => {
+      expect({
+        isRv: isRvType("shiftpod"),
+        requiresPower: requiresPower("shiftpod"),
+        isVehicle: isVehicleType("shiftpod"),
+        isDimensioned: isDimensionedType("shiftpod"),
+      }).toMatchInlineSnapshot(`
+        {
+          "isDimensioned": true,
+          "isRv": false,
+          "isVehicle": false,
+          "requiresPower": true,
+        }
+      `);
+    });
+
+    it("tent classification", () => {
+      expect({
+        isRv: isRvType("tent"),
+        requiresPower: requiresPower("tent"),
+        isVehicle: isVehicleType("tent"),
+        isDimensioned: isDimensionedType("tent"),
+      }).toMatchInlineSnapshot(`
+        {
+          "isDimensioned": true,
+          "isRv": false,
+          "isVehicle": false,
+          "requiresPower": false,
+        }
+      `);
+    });
+
+    it("hexayurt classification", () => {
+      expect({
+        isRv: isRvType("hexayurt"),
+        requiresPower: requiresPower("hexayurt"),
+        isVehicle: isVehicleType("hexayurt"),
+        isDimensioned: isDimensionedType("hexayurt"),
+      }).toMatchInlineSnapshot(`
+        {
+          "isDimensioned": true,
+          "isRv": false,
+          "isVehicle": false,
+          "requiresPower": false,
+        }
+      `);
+    });
+
+    it("other classification", () => {
+      expect({
+        isRv: isRvType("other"),
+        requiresPower: requiresPower("other"),
+        isVehicle: isVehicleType("other"),
+        isDimensioned: isDimensionedType("other"),
+      }).toMatchInlineSnapshot(`
+        {
+          "isDimensioned": false,
+          "isRv": false,
+          "isVehicle": false,
+          "requiresPower": false,
+        }
+      `);
+    });
+
+    it("car classification", () => {
+      expect({
+        isRv: isRvType("car"),
+        requiresPower: requiresPower("car"),
+        isVehicle: isVehicleType("car"),
+        isDimensioned: isDimensionedType("car"),
+      }).toMatchInlineSnapshot(`
+        {
+          "isDimensioned": true,
+          "isRv": false,
+          "isVehicle": true,
+          "requiresPower": false,
+        }
+      `);
+    });
+
+    it("truck classification", () => {
+      expect({
+        isRv: isRvType("truck"),
+        requiresPower: requiresPower("truck"),
+        isVehicle: isVehicleType("truck"),
+        isDimensioned: isDimensionedType("truck"),
+      }).toMatchInlineSnapshot(`
+        {
+          "isDimensioned": true,
+          "isRv": false,
+          "isVehicle": true,
+          "requiresPower": false,
+        }
+      `);
+    });
+
+    it("van classification", () => {
+      expect({
+        isRv: isRvType("van"),
+        requiresPower: requiresPower("van"),
+        isVehicle: isVehicleType("van"),
+        isDimensioned: isDimensionedType("van"),
+      }).toMatchInlineSnapshot(`
+        {
+          "isDimensioned": true,
+          "isRv": false,
+          "isVehicle": true,
+          "requiresPower": false,
+        }
+      `);
+    });
+
+    it("trailer classification", () => {
+      expect({
+        isRv: isRvType("trailer"),
+        requiresPower: requiresPower("trailer"),
+        isVehicle: isVehicleType("trailer"),
+        isDimensioned: isDimensionedType("trailer"),
+      }).toMatchInlineSnapshot(`
+        {
+          "isDimensioned": false,
+          "isRv": true,
+          "isVehicle": false,
+          "requiresPower": true,
+        }
+      `);
+    });
+  });
+
+  describe("getOwnerAssignmentDefaults", () => {
+    it("returns owner defaults", () => {
+      expect(getOwnerAssignmentDefaults()).toMatchInlineSnapshot(`
+        {
+          "is_owner": true,
+          "status": "confirmed",
+        }
+      `);
+    });
+  });
+
+  describe("getJoinerAssignmentDefaults", () => {
+    it("returns joiner defaults", () => {
+      expect(getJoinerAssignmentDefaults()).toMatchInlineSnapshot(`
+        {
+          "is_owner": false,
+          "status": "pending",
+        }
+      `);
+    });
+  });
+
+  describe("getPlacementStatus", () => {
+    it("placed (0, 0)", () => {
+      expect(getPlacementStatus(0, 0)).toMatchInlineSnapshot(`"placed"`);
+    });
+
+    it("unplaced (null, null)", () => {
+      expect(getPlacementStatus(null, null)).toMatchInlineSnapshot(`"unplaced"`);
+    });
+
+    it("unplaced (null, 5)", () => {
+      expect(getPlacementStatus(null, 5)).toMatchInlineSnapshot(`"unplaced"`);
+    });
+  });
+
+  describe("calculateShelterStatistics", () => {
+    it("empty list", () => {
+      expect(calculateShelterStatistics([])).toMatchInlineSnapshot(`
+        {
+          "available_spots": 0,
+          "by_type": {
+            "car": 0,
+            "hexayurt": 0,
+            "other": 0,
+            "rv": 0,
+            "shiftpod": 0,
+            "tent": 0,
+            "trailer": 0,
+            "truck": 0,
+            "van": 0,
+          },
+          "rv_30amp_count": 0,
+          "rv_50amp_count": 0,
+          "total_capacity": 0,
+          "total_occupants": 0,
+          "total_rv_amperage": 0,
+          "total_shelters": 0,
+        }
+      `);
+    });
+
+    it("mixed shelters", () => {
+      expect(
+        calculateShelterStatistics([
+          { id: "s1", shelter_type: "rv", max_occupants: 2, current_occupants: 1, rv_amperage: 30 },
+          { id: "s2", shelter_type: "tent", max_occupants: 4, current_occupants: 3, rv_amperage: null },
+          { id: "s3", shelter_type: "rv", max_occupants: 1, current_occupants: 1, rv_amperage: 50 },
+        ]),
+      ).toMatchInlineSnapshot(`
+        {
+          "available_spots": 2,
+          "by_type": {
+            "car": 0,
+            "hexayurt": 0,
+            "other": 0,
+            "rv": 2,
+            "shiftpod": 0,
+            "tent": 1,
+            "trailer": 0,
+            "truck": 0,
+            "van": 0,
+          },
+          "rv_30amp_count": 1,
+          "rv_50amp_count": 1,
+          "total_capacity": 7,
+          "total_occupants": 5,
+          "total_rv_amperage": 80,
+          "total_shelters": 3,
+        }
+      `);
+    });
+  });
+
+  describe("SHELTER_ASSIGNMENT_TRANSITIONS snapshot", () => {
+    it("full state machine graph", () => {
+      expect(SHELTER_ASSIGNMENT_TRANSITIONS).toMatchInlineSnapshot(`
+        {
+          "confirmed": [],
+          "declined": [
+            "invited",
+          ],
+          "invited": [
+            "confirmed",
+            "declined",
+          ],
+          "pending": [
+            "confirmed",
+          ],
+        }
+      `);
+    });
   });
 });

@@ -191,9 +191,10 @@ vi.mock("@/lib/drizzle", () => {
   return { db: mockDb };
 });
 
+import { track } from "@/lib/analytics";
 import { db } from "@/lib/drizzle";
 import { sendEmail } from "@/lib/email/client";
-import { logInfo } from "@/lib/errors/logger";
+import { logError, logInfo } from "@/lib/errors/logger";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 
 import type { GivebutterPayload, GivebutterTicketPayload } from "./givebutter";
@@ -264,6 +265,7 @@ function setupPaymentQueues(opts?: {
   hasLineItems?: boolean; // set to false when line_items is empty (skips existingDues select)
   extraSelectsBefore?: unknown[][]; // pushed before recipient list (e.g., scholarship)
   extraSelectsAfter?: unknown[][]; // pushed after recipient activation checks
+  feeTierResult?: unknown[]; // result for resolveTierDues feeTiers select (default [])
 }) {
   const payer = opts?.payer ?? { id: PAYER.id, name: PAYER.name, email: PAYER.email, status: PAYER.status };
   const hasPaid = opts?.hasPaidBaseDues ?? false;
@@ -274,6 +276,10 @@ function setupPaymentQueues(opts?: {
   // Only push existingDues when line_items is non-empty (default true for backwards compat)
   if (opts?.hasLineItems !== false) {
     drizzleSelectQueue.push(opts?.existingDues ?? []); // existing dues for this description
+    // When no existing dues found, resolveTierDues fires a feeTiers select
+    if (!opts?.existingDues || opts.existingDues.length === 0) {
+      drizzleSelectQueue.push(opts?.feeTierResult ?? []); // feeTiers select for resolveTierDues
+    }
   }
   // Extra selects before recipient list (e.g., scholarship query)
   if (opts?.extraSelectsBefore) {
@@ -1696,6 +1702,658 @@ describe("processGivebutterPayment — refund processing", () => {
 
     expect(mockCalls.webhookLogsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ processingStatus: "processed" }),
+    );
+  });
+
+  it("creates refunded payment when no existing payment found", async () => {
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }]);
+    drizzleSelectQueue.push(
+      [], // no existing payment
+      [{ id: PAYER.id }], // payer profile for fallback
+    );
+    const payload = makeRefundPayload();
+    const result = await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(result).toEqual(expect.objectContaining({ success: true, refund: true, userId: PAYER.id }));
+    expect(mockCalls.paymentsInsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paymentStatus: "refunded",
+        givebutterTransactionId: "txn-refund-1",
+      }),
+    );
+  });
+
+  it("creates refunded payment with null userId when payer not found", async () => {
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }]);
+    drizzleSelectQueue.push(
+      [], // no existing payment
+      [], // no payer found
+    );
+    const payload = makeRefundPayload();
+    const result = await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(result).toEqual(expect.objectContaining({ success: true, refund: true, userId: null }));
+  });
+
+  it("uses payer email as memberName when payer name is null", async () => {
+    setupRefundQueues({ payerStatus: "active" });
+    // Override the payer select to have null name
+    drizzleSelectQueue.length = 0;
+    drizzleInsertReturningQueue.length = 0;
+    drizzleExecuteQueue.length = 0;
+    drizzleUpdateReturningQueue.length = 0;
+
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }]);
+    drizzleSelectQueue.push(
+      [{ id: "payment-1" }], // existing payment
+      [{ id: PAYER.id, name: null, email: PAYER.email, status: "active" }], // payer with null name
+    );
+    drizzleExecuteQueue.push([{ payment_status: "succeeded" }]);
+    drizzleUpdateReturningQueue.push([{ userId: PAYER.id, duesType: "base_dues" }]);
+    drizzleSelectQueue.push(
+      [], // bike rental
+      [], // scholarship
+      [{ hasPaidBaseDues: false }], // dues status
+      [{ id: PAYER.id, status: "active" }], // profile for deactivation
+    );
+
+    const payload = makeRefundPayload();
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: PAYER.email }));
+  });
+
+  it("reverses scholarship without discount code on refund", async () => {
+    setupRefundQueues({ scholarship: [{ id: "scholarship-1", discountCodeId: null }] });
+    const payload = makeRefundPayload();
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(mockCalls.scholarshipsUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "assigned", usedAt: null }),
+    );
+    expect(mockCalls.discountCodesUpdate).not.toHaveBeenCalled();
+  });
+
+  it("does not deactivate non-active member on refund", async () => {
+    setupRefundQueues({ hasPaidBaseDues: false, payerStatus: "approved" });
+    const payload = makeRefundPayload();
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    // Profile status is "approved", not "active", so no deactivation update
+    expect(mockCalls.profilesUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ status: "approved" }));
+  });
+});
+
+describe("determineDuesType — tier dues branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("determines patron_dues for patron title", async () => {
+    setupPaymentQueues();
+    const payload = makeTransactionPayload({
+      transactions: [
+        {
+          id: "txn-123",
+          amount: 300,
+          line_items: [
+            { type: "ticket", description: "Patron Tier Dues", price: 300, discount: 0, total: 300, quantity: 1 },
+          ],
+        },
+      ],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+    expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "patron_dues" }));
+  });
+
+  it("determines supporter_dues for supporter title", async () => {
+    setupPaymentQueues();
+    const payload = makeTransactionPayload({
+      transactions: [
+        {
+          id: "txn-123",
+          amount: 200,
+          line_items: [
+            { type: "ticket", description: "Supporter Tier Dues", price: 200, discount: 0, total: 200, quantity: 1 },
+          ],
+        },
+      ],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+    expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "supporter_dues" }));
+  });
+
+  it("determines standard_dues for standard title", async () => {
+    setupPaymentQueues();
+    const payload = makeTransactionPayload({
+      transactions: [
+        {
+          id: "txn-123",
+          amount: 150,
+          line_items: [
+            { type: "ticket", description: "Standard Tier Dues", price: 150, discount: 0, total: 150, quantity: 1 },
+          ],
+        },
+      ],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+    expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "standard_dues" }));
+  });
+});
+
+describe("resolveTierDues — fee tier resolution", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("resolves to tier_dues with feeTierId when fee tier is found", async () => {
+    setupPaymentQueues({ feeTierResult: [{ id: "ft-standard-1" }] });
+    const payload = makeTransactionPayload({
+      transactions: [
+        {
+          id: "txn-123",
+          amount: 150,
+          line_items: [
+            { type: "ticket", description: "Standard Tier Dues", price: 150, discount: 0, total: 150, quantity: 1 },
+          ],
+        },
+      ],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+    expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
+      expect.objectContaining({ duesType: "tier_dues", feeTierId: "ft-standard-1" }),
+    );
+  });
+
+  it("keeps original duesType when fee tier is not found", async () => {
+    setupPaymentQueues({ feeTierResult: [] });
+    const payload = makeTransactionPayload({
+      transactions: [
+        {
+          id: "txn-123",
+          amount: 150,
+          line_items: [
+            { type: "ticket", description: "Standard Tier Dues", price: 150, discount: 0, total: 150, quantity: 1 },
+          ],
+        },
+      ],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+    expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "standard_dues" }));
+  });
+
+  it("skips fee tier lookup for non-tier dues types", async () => {
+    setupPaymentQueues();
+    const payload = makeTransactionPayload({
+      transactions: [
+        {
+          id: "txn-123",
+          amount: 50,
+          line_items: [
+            { type: "donation", description: "Donation to Camp", price: 50, discount: 0, total: 50, quantity: 1 },
+          ],
+        },
+      ],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+    expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "donation" }));
+  });
+});
+
+describe("processGivebutterPayment — scholarship without discountCodeId", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("marks scholarship as used but skips discount code sync when no discountCodeId", async () => {
+    setupPaymentQueues({
+      extraSelectsBefore: [[{ id: "scholarship-1", discountCodeId: null }]],
+    });
+    const payload = makeTransactionPayload({
+      transactions: [
+        {
+          id: "txn-123",
+          amount: 75,
+          line_items: [
+            { type: "ticket", description: "Base Dues 2026", price: 100, discount: 25, total: 75, quantity: 1 },
+          ],
+        },
+      ],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(mockCalls.scholarshipsUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: "used" }));
+    expect(mockCalls.discountCodesUpdate).not.toHaveBeenCalled();
+  });
+
+  it("skips scholarship when no assigned scholarship exists", async () => {
+    setupPaymentQueues({
+      extraSelectsBefore: [
+        [], // no scholarship found
+      ],
+    });
+    const payload = makeTransactionPayload({
+      transactions: [
+        {
+          id: "txn-123",
+          amount: 75,
+          line_items: [
+            { type: "ticket", description: "Base Dues 2026", price: 100, discount: 25, total: 75, quantity: 1 },
+          ],
+        },
+      ],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(mockCalls.scholarshipsUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("processGivebutterPayment — donation-only email path", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("sends donation thanks email when all line items are donations", async () => {
+    setupPaymentQueues();
+    const payload = makeTransactionPayload({
+      transactions: [
+        {
+          id: "txn-123",
+          amount: 50,
+          line_items: [
+            { type: "donation", description: "Donation to Camp", price: 50, discount: 0, total: 50, quantity: 1 },
+          ],
+        },
+      ],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ emailType: "donation_thanks" }));
+  });
+});
+
+describe("processGivebutterPayment — side effect error handling", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("skips recipient when profile not found in side effects", async () => {
+    resetDrizzleMock();
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }], [{ id: "pay-1" }]);
+    drizzleSelectQueue.push(
+      [{ id: PAYER.id, name: PAYER.name, email: PAYER.email, status: PAYER.status }],
+      [{ userId: PAYER.id }], // all dues
+      [{ id: PAYER.id, status: PAYER.status }],
+      [{ hasPaidBaseDues: false }],
+      [], // profile not found in side effects → continue
+    );
+    const payload = makeTransactionPayload({
+      transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("processGivebutterPayment — non-Error thrown in catch", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("captures 'Unknown error' when non-Error is thrown", async () => {
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }]);
+    mockTransaction().mockRejectedValueOnce("string error");
+
+    const payload = makeTransactionPayload();
+    await expect(processGivebutterPayment(payload, JSON.stringify(payload))).rejects.toBe("string error");
+
+    expect(mockCalls.webhookLogsUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        processingStatus: "failed",
+        errorMessage: "Unknown error",
+      }),
+    );
+  });
+});
+
+describe("processGivebutterTicket — non-Error thrown in catch", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("captures 'Unknown error' when non-Error is thrown", async () => {
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }]);
+    mockTransaction().mockRejectedValueOnce("string error");
+
+    const payload = makeTicketPayload();
+    await expect(processGivebutterTicket(payload, JSON.stringify(payload))).rejects.toBe("string error");
+
+    expect(mockCalls.webhookLogsUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        processingStatus: "failed",
+        errorMessage: "Unknown error",
+      }),
+    );
+  });
+});
+
+describe("processGivebutterTicket — duesStatus edge cases", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("does not activate when duesStatus is not found (undefined)", async () => {
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }], [{ id: "pay-1" }]);
+    drizzleSelectQueue.push(
+      [{ id: PAYER.id, name: PAYER.name, status: "approved" }], // profile
+      [], // feeTiers (resolveTierDues)
+      [], // duesStatus not found
+    );
+    drizzleExecuteQueue.push([], []); // ticket check, unlinked check
+
+    const payload = makeTicketPayload();
+    await processGivebutterTicket(payload, JSON.stringify(payload));
+
+    expect(mockCalls.profilesUpdate).not.toHaveBeenCalledWith({ status: "active" });
+  });
+
+  it("does not activate when app status is not found after activation", async () => {
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }], [{ id: "pay-1" }]);
+    drizzleSelectQueue.push(
+      [{ id: PAYER.id, name: PAYER.name, status: "approved" }], // profile
+      [], // feeTiers
+      [{ hasPaidBaseDues: true }], // duesStatus — triggers activation
+      [], // application not found — app?.status is falsy, skip assertApplicationProfileSync
+    );
+    drizzleExecuteQueue.push([], []); // ticket check, unlinked check
+
+    const payload = makeTicketPayload();
+    await processGivebutterTicket(payload, JSON.stringify(payload));
+
+    expect(mockCalls.profilesUpdate).toHaveBeenCalledWith({ status: "active" });
+  });
+});
+
+describe("processGivebutterPayment — activation app status edge cases", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("skips assertApplicationProfileSync when no application exists", async () => {
+    resetDrizzleMock();
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }], [{ id: "pay-1" }]);
+    drizzleSelectQueue.push(
+      [{ id: PAYER.id, name: PAYER.name, email: PAYER.email, status: "approved" }],
+      [{ userId: PAYER.id }], // all dues
+      [{ id: PAYER.id, status: "approved" }], // recipient profile
+      [{ hasPaidBaseDues: true }], // triggers activation
+      [], // no application found — skip sync assert
+      [{ id: PAYER.id, name: PAYER.name, email: PAYER.email }], // email side effect
+      [{ hasPaidBaseDues: true }],
+    );
+    const payload = makeTransactionPayload({
+      transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(mockCalls.profilesUpdate).toHaveBeenCalledWith({ status: "active" });
+  });
+});
+
+describe("categorizeLineItem — amp-only branch", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("categorizes amp-containing title as rv_dues", async () => {
+    setupPaymentQueues();
+    const payload = makeTransactionPayload({
+      transactions: [
+        {
+          id: "txn-123",
+          amount: 150,
+          line_items: [
+            { type: "ticket", description: "30 Amp Hookup Fee", price: 150, discount: 0, total: 150, quantity: 1 },
+          ],
+        },
+      ],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+    expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ category: "rv_dues" }));
+  });
+});
+
+describe("processGivebutterPayment — refund payer not found for existing payment", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("throws when payer not found for refund with existing payment", async () => {
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }]);
+    drizzleSelectQueue.push(
+      [{ id: "payment-1" }], // existing payment
+      [], // payer not found
+    );
+    const payload = makeRefundPayload();
+
+    await expect(processGivebutterPayment(payload, JSON.stringify(payload))).rejects.toThrow(
+      "Profile not found for payer: alice@example.com",
+    );
+  });
+});
+
+describe("processGivebutterPayment — inner side-effect error catch", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("logs error and continues when sendEmail throws for a recipient", async () => {
+    setupPaymentQueues({ hasLineItems: false });
+    vi.mocked(sendEmail).mockRejectedValueOnce(new Error("email service down"));
+    const payload = makeTransactionPayload({
+      transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
+    });
+    const result = await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(result).toEqual(expect.objectContaining({ success: true }));
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "processGivebutterPayment.sideEffects" }),
+    );
+  });
+});
+
+describe("processGivebutterPayment — refund payer not in affectedUserIds", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("adds payer to affectedUserIds when not in refunded dues", async () => {
+    // Set up refund where refunded dues only contain a different user
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }]);
+    drizzleSelectQueue.push(
+      [{ id: "payment-1" }], // existing payment
+      [{ id: PAYER.id, name: PAYER.name, email: PAYER.email, status: "active" }], // payer
+    );
+    drizzleExecuteQueue.push([{ payment_status: "succeeded" }]);
+    // Refunded dues return a DIFFERENT user, not the payer
+    drizzleUpdateReturningQueue.push([{ userId: ATTENDEE.id, duesType: "base_dues" }]);
+    drizzleSelectQueue.push(
+      [], // bike rental
+      [], // scholarship
+      // Dues status checks for attendee (first in affectedUserIds)
+      [{ hasPaidBaseDues: false }], // attendee dues status
+      [{ id: ATTENDEE.id, status: "active" }], // attendee profile
+      // Dues status checks for payer (appended to affectedUserIds)
+      [{ hasPaidBaseDues: false }], // payer dues status
+      [{ id: PAYER.id, status: "active" }], // payer profile
+    );
+
+    const payload = makeRefundPayload();
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    // Both should be deactivated
+    expect(mockCalls.profilesUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: "approved" }));
+    expect(mockCalls.profilesUpdate).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("processGivebutterPayment — refund with no-existing-payment continued", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("uses refunded_at from transaction when null in no-existing-payment path", async () => {
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }]);
+    drizzleSelectQueue.push(
+      [], // no existing payment
+      [{ id: PAYER.id }], // payer
+    );
+    const payload = makeRefundPayload({
+      transactions: [{ id: "txn-refund-1", amount: 200, line_items: [], refunded: true, refunded_at: null }],
+    });
+    const result = await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(result).toEqual(expect.objectContaining({ success: true, refund: true }));
+    expect(mockCalls.paymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ refundedAt: expect.any(String) }));
+  });
+});
+
+describe("processGivebutterPayment — outer side-effect error catch", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("logs error and returns success when track() throws in side effects", async () => {
+    setupPaymentQueues({ hasLineItems: false });
+    vi.mocked(track).mockImplementationOnce(() => {
+      throw new Error("analytics service down");
+    });
+    const payload = makeTransactionPayload({
+      transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
+    });
+    const result = await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(result).toEqual(expect.objectContaining({ success: true }));
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "processGivebutterPayment.sideEffects" }),
+    );
+  });
+});
+
+describe("processGivebutterPayment — recipient not found in activation loop", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("skips activation when recipient profile not found in tx", async () => {
+    resetDrizzleMock();
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }], [{ id: "pay-1" }]);
+    drizzleSelectQueue.push(
+      [{ id: PAYER.id, name: PAYER.name, email: PAYER.email, status: PAYER.status }], // payer
+      // no line items, skip existingDues
+      [{ userId: "ghost-user" }, { userId: PAYER.id }], // all dues — ghost-user + payer
+      [], // ghost-user profile not found in tx → continue
+      [{ id: PAYER.id, status: PAYER.status }], // payer profile
+      [{ hasPaidBaseDues: false }], // payer dues status
+      // side-effect emails
+      [{ id: PAYER.id, name: PAYER.name, email: PAYER.email }],
+      [{ hasPaidBaseDues: false }],
+    );
+    const payload = makeTransactionPayload({
+      transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    // Only payer should get email, ghost-user was skipped
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: PAYER.email }));
+  });
+});
+
+describe("processGivebutterPayment — refund with empty dues types", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("reports 'none' for affected dues types when no dues were refunded", async () => {
+    drizzleInsertReturningQueue.push([{ id: "wh-1" }]);
+    drizzleSelectQueue.push(
+      [{ id: "payment-1" }], // existing payment
+      [{ id: PAYER.id, name: PAYER.name, email: PAYER.email, status: "active" }], // payer
+    );
+    drizzleExecuteQueue.push([{ payment_status: "succeeded" }]);
+    // No dues were refunded (empty returning)
+    drizzleUpdateReturningQueue.push([]);
+    drizzleSelectQueue.push(
+      [], // bike rental
+      [], // scholarship
+      // Payer added to affectedUserIds since no one from refundedDues
+      [{ hasPaidBaseDues: true }], // payer dues status — still paid
+      [{ id: PAYER.id, status: "active" }], // payer profile
+    );
+
+    const payload = makeRefundPayload();
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changeDetails: expect.arrayContaining([expect.stringContaining("none")]),
+      }),
     );
   });
 });

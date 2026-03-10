@@ -117,4 +117,96 @@ describe("requirePortalAuth", () => {
 
     await expect(requirePortalAuth()).rejects.toThrow(AuthError);
   });
+
+  it("defaults to 'member' role when profile.role is null", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({ id: "org-1", slug: "waffles", name: "Waffles" });
+    mockDbQuery.profiles.findFirst.mockResolvedValue({
+      id: "profile-1",
+      email: "test@example.com",
+      role: null,
+      clerkUserId: "clerk-user-1",
+    });
+
+    const result = await requirePortalAuth();
+    expect(result.role).toBeNull();
+    // buildOrgAbility should be called with "member" fallback
+    expect(mockBuildOrgAbility).toHaveBeenCalledWith("member", expect.any(Array));
+  });
+
+  it("passes inverted rule property to buildOrgAbility", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({ id: "org-1", slug: "waffles", name: "Waffles" });
+    mockDbQuery.profiles.findFirst.mockResolvedValue({
+      id: "profile-1",
+      email: "test@example.com",
+      role: "admin",
+      clerkUserId: "clerk-user-1",
+    });
+    mockDbQuery.orgAbilities.findMany.mockResolvedValue([
+      { action: "manage", subject: "all", conditions: null, inverted: true },
+      { action: "read", subject: "Profile", conditions: { orgId: "org-1" }, inverted: null },
+    ]);
+
+    await requirePortalAuth();
+    expect(mockBuildOrgAbility).toHaveBeenCalledWith("admin", [
+      { action: "manage", subject: "all", conditions: null, inverted: true },
+      { action: "read", subject: "Profile", conditions: { orgId: "org-1" }, inverted: undefined },
+    ]);
+  });
+
+  it("skips clerkUserId backfill when matched profile already has clerkUserId", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({ id: "org-1", slug: "waffles", name: "Waffles" });
+    // No match by clerkUserId, then match by email with existing clerkUserId
+    mockDbQuery.profiles.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: "profile-2",
+      email: "invited@example.com",
+      role: "member",
+      clerkUserId: "already-set",
+    });
+    mockCurrentUser.mockResolvedValue({
+      emailAddresses: [{ emailAddress: "invited@example.com" }],
+    });
+
+    const result = await requirePortalAuth();
+    expect(result.profileId).toBe("profile-2");
+    // Should NOT update since clerkUserId is already set
+    expect(mockDbUpdate).not.toHaveBeenCalled();
+  });
+
+  it("handles currentUser returning null", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({ id: "org-1", slug: "waffles", name: "Waffles" });
+    mockDbQuery.profiles.findFirst.mockResolvedValue(null);
+    mockCurrentUser.mockResolvedValue(null);
+
+    await expect(requirePortalAuth()).rejects.toThrow(AuthError);
+  });
+
+  it("tries multiple email addresses until a match is found", async () => {
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({ id: "org-1", slug: "waffles", name: "Waffles" });
+    mockDbQuery.profiles.findFirst
+      .mockResolvedValueOnce(null) // No match by clerkUserId
+      .mockResolvedValueOnce(null) // First email doesn't match
+      .mockResolvedValueOnce({
+        id: "profile-3",
+        email: "second@example.com",
+        role: "member",
+        clerkUserId: null,
+      }); // Second email matches
+    mockCurrentUser.mockResolvedValue({
+      emailAddresses: [{ emailAddress: "first@example.com" }, { emailAddress: "second@example.com" }],
+    });
+
+    const result = await requirePortalAuth();
+    expect(result.profileId).toBe("profile-3");
+    expect(mockDbUpdate).toHaveBeenCalled();
+  });
 });
