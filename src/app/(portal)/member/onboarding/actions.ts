@@ -113,3 +113,18 @@ export async function skipPasswordGate() {
     { action: "skipPasswordGate" },
   );
 }
+
+export async function markShelterWizardDone() {
+  return withErrorHandling(
+    async () => {
+      const user = await requireAuth();
+      const { orgId } = await requireOrgContext();
+      const currentYear = new Date().getFullYear();
+
+      await upsertCampYear(user.id, currentYear, orgId, { shelterWizardDone: true });
+
+      invalidate.memberProfile();
+    },
+    { action: "markShelterWizardDone" },
+  );
+}
