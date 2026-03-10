@@ -7,6 +7,7 @@ const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 // Routes that never need auth — check both portal and platform paths
 const isPublicRoute = createRouteMatcher([
   "/",
+  "/m",
   "/apply(.*)",
   "/api/webhooks/(.*)",
   "/api/cron/(.*)",
@@ -56,6 +57,10 @@ export default clerkMiddleware(async (auth, request) => {
     // Portal routes don't belong on the marketing site
     if (isPortalRoute(request)) {
       return NextResponse.redirect(new URL("/", request.url));
+    }
+    // Rewrite root to static marketing page (URL stays as /)
+    if (request.nextUrl.pathname === "/") {
+      return NextResponse.rewrite(new URL("/m", request.url));
     }
     return NextResponse.next();
   }

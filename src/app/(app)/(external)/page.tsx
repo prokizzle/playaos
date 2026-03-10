@@ -3,6 +3,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 
 import { auth } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
@@ -16,11 +17,6 @@ import { profiles } from "@/lib/drizzle/schema/schema";
 import { type ResolvedOrg, resolveOrgFromHost } from "@/lib/org-context";
 
 import { LandingSections } from "./blocks";
-import { MarketingPage } from "./marketing-page";
-
-const MARKETING_TITLE = "PlayaOS — The operating system for Burning Man theme camps";
-const MARKETING_DESCRIPTION =
-  "Applications, dues, shifts, logistics, documents — one platform so camp leads can stop wrangling spreadsheets and start building community.";
 
 function getLandingDescription(): string {
   return getCampFeatures().offersMeals
@@ -40,26 +36,7 @@ const getOrg = cache(async (): Promise<ResolvedOrg | null> => {
 
 export async function generateMetadata(): Promise<Metadata> {
   const org = await getOrg();
-
-  if (!org) {
-    return {
-      title: MARKETING_TITLE,
-      description: MARKETING_DESCRIPTION,
-      openGraph: {
-        title: MARKETING_TITLE,
-        description: MARKETING_DESCRIPTION,
-        siteName: "PlayaOS",
-        locale: "en_US",
-        type: "website",
-      },
-      twitter: {
-        card: "summary_large_image",
-        title: MARKETING_TITLE,
-        description: MARKETING_DESCRIPTION,
-      },
-    };
-  }
-
+  if (!org) return {};
   const title = `${org.name} | Theme Camp`;
   const description = getLandingDescription();
 
@@ -90,7 +67,7 @@ export default async function Home({
 }) {
   const org = await getOrg();
   if (!org) {
-    return <MarketingPage />;
+    notFound();
   }
 
   const params = await searchParams;

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { format, parseISO } from "date-fns";
 
-import type { RosterShelter, ShiftRole } from "@/app/(portal)/admin/shifts/actions";
+import type { RosterShelter, ShiftRole } from "@/app/(app)/(portal)/admin/shifts/actions";
 import type { Result } from "@/lib/errors/result";
 
 import { AssignMemberModal } from "./assign-member-modal";

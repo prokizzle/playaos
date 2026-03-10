@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CheckSquare, Square, UserPlus, Users } from "lucide-react";
 
-import type { RosterMember, RosterShelter } from "@/app/(portal)/admin/shifts/actions";
+import type { RosterMember, RosterShelter } from "@/app/(app)/(portal)/admin/shifts/actions";
 import { usePollShifts } from "@/hooks/use-poll-shifts";
 import { logError } from "@/lib/errors/logger";
 

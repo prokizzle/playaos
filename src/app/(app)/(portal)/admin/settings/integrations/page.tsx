@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
-import { setupContactSync, triggerContactSync } from "@/app/(portal)/admin/email/actions";
+import { setupContactSync, triggerContactSync } from "@/app/(app)/(portal)/admin/email/actions";
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";

@@ -9,7 +9,7 @@ import {
   approveShelterAssignment,
   removeShelterAssignment,
   updateShelter,
-} from "@/app/(portal)/admin/shelters/actions";
+} from "@/app/(app)/(portal)/admin/shelters/actions";
 import { DIMENSIONED_SHELTER_TYPES } from "@/lib/contracts/shelters";
 
 interface ShelterMember {
