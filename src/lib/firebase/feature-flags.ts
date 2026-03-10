@@ -18,23 +18,41 @@ export type FeatureFlag = keyof typeof DEFAULT_FEATURE_FLAGS;
 // Context for feature flag overrides (useful for testing)
 export const FeatureFlagContext = createContext<Record<string, boolean> | null>(null);
 
+let initPromise: Promise<boolean> | null = null;
+
 /**
  * Initialize Remote Config and fetch latest values.
  * Returns true if fetch was successful, false otherwise.
+ * Uses a singleton promise to prevent concurrent fetches (e.g., React StrictMode double-mount).
  */
-export async function initializeFeatureFlags(): Promise<boolean> {
-  const remoteConfig = getFirebaseRemoteConfig();
-  if (!remoteConfig) return false;
+export function initializeFeatureFlags(): Promise<boolean> {
+  if (initPromise) return initPromise;
 
-  try {
-    // Set default values
-    remoteConfig.defaultConfig = DEFAULT_FEATURE_FLAGS;
-    await fetchAndActivate(remoteConfig);
-    return true;
-  } catch (_error) {
-    logWarning("Failed to fetch feature flags", { action: "initializeFeatureFlags" });
-    return false;
-  }
+  initPromise = (async () => {
+    const remoteConfig = getFirebaseRemoteConfig();
+    if (!remoteConfig) {
+      logWarning("Firebase Remote Config unavailable — feature flags will use defaults", {
+        action: "initializeFeatureFlags",
+      });
+      initPromise = null;
+      return false;
+    }
+
+    try {
+      remoteConfig.defaultConfig = DEFAULT_FEATURE_FLAGS;
+      await fetchAndActivate(remoteConfig);
+      return true;
+    } catch (error) {
+      logWarning("Failed to fetch feature flags", {
+        action: "initializeFeatureFlags",
+        extra: { error: error instanceof Error ? error.message : String(error) },
+      });
+      initPromise = null;
+      return false;
+    }
+  })();
+
+  return initPromise;
 }
 
 /**
@@ -49,7 +67,11 @@ export function getFeatureFlag(flag: FeatureFlag, remoteConfig?: RemoteConfig | 
 
   try {
     return getBoolean(config, flag);
-  } catch {
+  } catch (error) {
+    logWarning("Failed to read feature flag, using default", {
+      action: "getFeatureFlag",
+      extra: { flag, error: error instanceof Error ? error.message : String(error) },
+    });
     return DEFAULT_FEATURE_FLAGS[flag];
   }
 }
