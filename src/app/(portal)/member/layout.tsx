@@ -25,6 +25,7 @@ import type { AttendanceResponse } from "@/lib/queries/camp-years";
 
 import { createSigningRequestForDocument, signDocument } from "./documents/actions";
 import {
+  createShelterAndMarkWizardDone,
   markShelterWizardDone,
   setAttendanceResponse,
   setPasswordAndMarkDone,
@@ -223,7 +224,13 @@ export default async function MemberLayout({ children }: { children: React.React
   } else if (hasIncompleteProfile) {
     mainContent = <ProfileGate profile={profileFields} actions={{ updateRequiredFields }} logoSrc={logo.src} />;
   } else if (needsShelterWizard) {
-    mainContent = <ShelterWizard memberName={firstName} actions={{ markShelterWizardDone }} logoSrc={logo.src} />;
+    mainContent = (
+      <ShelterWizard
+        memberName={firstName}
+        actions={{ markShelterWizardDone, createShelterAndMarkWizardDone }}
+        logoSrc={logo.src}
+      />
+    );
   } else {
     mainContent = children;
   }

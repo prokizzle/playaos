@@ -6,10 +6,18 @@ import { and, eq } from "drizzle-orm";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { assertValidAttendanceResponse } from "@/lib/contracts";
+import {
+  assertShelterDescriptionIfOther,
+  assertValidMaxOccupants,
+  assertValidShelterName,
+  assertValidShelterType,
+  isRvType,
+  type ShelterType,
+} from "@/lib/contracts/shelters";
 import { db } from "@/lib/drizzle";
-import { profiles } from "@/lib/drizzle/schema/schema";
+import { profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
+import { ConflictError, NotFoundError, withErrorHandling } from "@/lib/errors";
 import { ValidationError } from "@/lib/errors/errors";
-import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
 import { upsertCampYear } from "@/lib/queries/camp-years";
@@ -111,6 +119,72 @@ export async function skipPasswordGate() {
       invalidate.memberProfile();
     },
     { action: "skipPasswordGate" },
+  );
+}
+
+export type TentShelterType = Exclude<ShelterType, "rv" | "trailer">;
+
+export interface TentShelterData {
+  shelterType: TentShelterType;
+  name: string;
+  maxOccupants: number;
+  shelterDescription?: string | null;
+}
+
+export async function createShelterAndMarkWizardDone(data: TentShelterData) {
+  return withErrorHandling(
+    async () => {
+      const { orgId, userId } = await requireOrgContext();
+      const currentYear = new Date().getFullYear();
+
+      assertValidShelterType(data.shelterType);
+      if (isRvType(data.shelterType as ShelterType)) {
+        throw new ValidationError("Use the RV path for RV/trailer shelters");
+      }
+      assertValidShelterName(data.name || null);
+      assertValidMaxOccupants(data.maxOccupants);
+      assertShelterDescriptionIfOther(data.shelterType as ShelterType, data.shelterDescription ?? null);
+
+      const existingShelter = await db.query.shelters.findFirst({
+        where: and(eq(shelters.ownerUserId, userId), eq(shelters.year, currentYear), eq(shelters.orgId, orgId)),
+        columns: { id: true },
+      });
+
+      if (existingShelter) {
+        throw new ConflictError("You already have a shelter registered for this year");
+      }
+
+      await db.transaction(async (tx) => {
+        const [shelter] = await tx
+          .insert(shelters)
+          .values({
+            ownerUserId: userId,
+            name: data.name || null,
+            shelterType: data.shelterType,
+            maxOccupants: data.maxOccupants,
+            year: currentYear,
+            orgId,
+            shelterDescription: data.shelterDescription || null,
+          })
+          .returning();
+
+        if (!shelter) throw new NotFoundError("Shelter");
+
+        await tx.insert(shelterAssignments).values({
+          shelterId: shelter.id,
+          userId,
+          isOwner: true,
+          status: "confirmed",
+          orgId,
+        });
+      });
+
+      await upsertCampYear(userId, currentYear, orgId, { shelterWizardDone: true });
+
+      invalidate.memberProfile();
+      invalidate.memberShelter();
+    },
+    { action: "createShelterAndMarkWizardDone" },
   );
 }
 
