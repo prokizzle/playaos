@@ -10,6 +10,8 @@ import { invalidate } from "@/lib/cache";
 import { createSigningRequest, getTemplateRecipientId } from "@/lib/documenso/actions";
 import { db } from "@/lib/drizzle";
 import { documentSignatures, documents, profiles } from "@/lib/drizzle/schema/schema";
+import { ConflictError } from "@/lib/errors/errors";
+import { withErrorHandling } from "@/lib/errors/handler";
 import { getPresignedDownloadUrl } from "@/lib/storage/client";
 
 export async function createSigningRequestForDocument(
@@ -42,39 +44,39 @@ export async function createSigningRequestForDocument(
 }
 
 export async function signDocument(documentId: string) {
-  const { orgId, profileId } = await requireOrgContext();
+  return withErrorHandling(
+    async () => {
+      const { orgId, profileId } = await requireOrgContext();
 
-  // Check not already signed
-  const existing = await db.query.documentSignatures.findFirst({
-    where: and(
-      eq(documentSignatures.documentId, documentId),
-      eq(documentSignatures.userId, profileId),
-      eq(documentSignatures.orgId, orgId),
-    ),
-    columns: { id: true },
-  });
+      // Check not already signed
+      const existing = await db.query.documentSignatures.findFirst({
+        where: and(
+          eq(documentSignatures.documentId, documentId),
+          eq(documentSignatures.userId, profileId),
+          eq(documentSignatures.orgId, orgId),
+        ),
+        columns: { id: true },
+      });
 
-  if (existing) return { error: "Already signed" };
+      if (existing) throw new ConflictError("Already signed");
 
-  // Get IP address for audit
-  const headersList = await headers();
-  const ip = headersList.get("x-forwarded-for")?.split(",")[0] || "unknown";
+      // Get IP address for audit
+      const headersList = await headers();
+      const ip = headersList.get("x-forwarded-for")?.split(",")[0] || "unknown";
 
-  try {
-    await db.insert(documentSignatures).values({
-      documentId,
-      userId: profileId,
-      ipAddress: ip,
-      orgId,
-    });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Failed to sign document" };
-  }
+      await db.insert(documentSignatures).values({
+        documentId,
+        userId: profileId,
+        ipAddress: ip,
+        orgId,
+      });
 
-  invalidate.memberDocuments();
-  identifyFromDb(profileId);
-  track(profileId, EVENTS.DOCUMENT_SIGNED, { documentId });
-  return { success: true };
+      invalidate.memberDocuments();
+      identifyFromDb(profileId);
+      track(profileId, EVENTS.DOCUMENT_SIGNED, { documentId });
+    },
+    { action: "signDocument" },
+  );
 }
 
 export async function getDocumentDownloadUrl(filePath: string) {

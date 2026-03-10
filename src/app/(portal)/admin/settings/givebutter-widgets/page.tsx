@@ -143,12 +143,22 @@ export default async function AdminGivebutterWidgetsPage() {
                             </span>
                           </td>
                           <td className="flex gap-2">
-                            <form action={toggleWidget.bind(null, w.id, !w.is_active)}>
+                            <form
+                              action={async () => {
+                                "use server";
+                                await toggleWidget(w.id, !w.is_active);
+                              }}
+                            >
                               <button type="submit" className="btn btn-outline btn-sm">
                                 {w.is_active ? "Deactivate" : "Activate"}
                               </button>
                             </form>
-                            <form action={deleteWidget.bind(null, w.id)}>
+                            <form
+                              action={async () => {
+                                "use server";
+                                await deleteWidget(w.id);
+                              }}
+                            >
                               <button type="submit" className="btn btn-outline btn-error btn-sm">
                                 Delete
                               </button>
@@ -166,7 +176,13 @@ export default async function AdminGivebutterWidgetsPage() {
                 <h3 className="mb-3 font-medium text-sm">
                   {categoryWidgets.length > 0 ? "Add or Update Widget" : "Add Widget"}
                 </h3>
-                <form action={upsertWidget} className="grid gap-4 md:grid-cols-4">
+                <form
+                  action={async (fd: FormData) => {
+                    "use server";
+                    await upsertWidget(fd);
+                  }}
+                  className="grid gap-4 md:grid-cols-4"
+                >
                   <input type="hidden" name="category" value={config.category} />
                   <fieldset className="fieldset">
                     <label className="fieldset-legend" htmlFor={`tier_key_${config.category}`}>

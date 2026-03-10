@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { getDietaryBadges, getShiftCoverageStatus } from "@/app/(portal)/admin/shifts/utils";
+import type { Result } from "@/lib/errors/result";
 
 interface Signup {
   id: string;
@@ -63,7 +64,7 @@ interface ShiftTableViewProps {
     userId: string,
     adminUserId: string,
     options?: { forceAssign?: boolean },
-  ) => Promise<{ error?: string; success?: boolean; conflictType?: string }>;
+  ) => Promise<Result<{ conflictType?: "availability"; error?: string } | undefined>>;
   onUpdateRole?: (signupId: string, role: string) => Promise<{ error?: string; success?: boolean }>;
   fetchAvailableMembers?: (shiftDate: string) => Promise<{
     members?: Array<{
@@ -353,6 +354,7 @@ export function ShiftTableView({
   const [editingShiftId, setEditingShiftId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ max_slots: 0, notes: "", start_time: "", end_time: "" });
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [addMemberError, setAddMemberError] = useState<string | null>(null);
 
   // Filter available members by search query
   const filteredMembers = useMemo(() => {
@@ -501,6 +503,7 @@ export function ShiftTableView({
 
   async function prepareAddMember(shift: Shift) {
     setAddingToShiftId(shift.id);
+    setAddMemberError(null);
     setIsFetchingMembers(true);
     setAvailableMembers([]);
     setSelectedMemberId("");
@@ -519,9 +522,16 @@ export function ShiftTableView({
   async function handleAddMember(shiftId: string) {
     if (!selectedMemberId || !onAssignMember || !currentUserId) return;
 
-    // We need logic to close the add UI or show loading.
-    // For now, fire and forget-ish (optimistic update would be better but simple first).
-    await onAssignMember(shiftId, selectedMemberId, currentUserId);
+    setAddMemberError(null);
+    const result = await onAssignMember(shiftId, selectedMemberId, currentUserId);
+    if (!result.success) {
+      setAddMemberError(result.error);
+      return;
+    }
+    if (result.data?.conflictType === "availability") {
+      setAddMemberError(result.data.error ?? "Member is unavailable for this shift date");
+      return;
+    }
     setAddingToShiftId(null);
   }
 
@@ -863,63 +873,78 @@ export function ShiftTableView({
 
                   {/* Add Member Row */}
                   {addingToShiftId === shift.id ? (
-                    <div className="mt-2 flex items-center gap-2 rounded bg-base-200 p-2">
-                      <div className="relative flex-1" ref={dropdownRef}>
-                        <input
-                          type="text"
-                          className="input input-bordered input-sm w-full"
-                          placeholder={isFetchingMembers ? "Loading members..." : "Search by name or email..."}
-                          value={memberSearch}
-                          onChange={(e) => {
-                            setMemberSearch(e.target.value);
-                            setSelectedMemberId("");
-                            setShowMemberDropdown(true);
+                    <div className="mt-2 rounded bg-base-200 p-2">
+                      {addMemberError && (
+                        <div className="alert alert-warning mb-2 py-2 text-sm">
+                          <AlertTriangle className="h-4 w-4" />
+                          <span>{addMemberError}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1" ref={dropdownRef}>
+                          <input
+                            type="text"
+                            className="input input-bordered input-sm w-full"
+                            placeholder={isFetchingMembers ? "Loading members..." : "Search by name or email..."}
+                            value={memberSearch}
+                            onChange={(e) => {
+                              setMemberSearch(e.target.value);
+                              setSelectedMemberId("");
+                              setShowMemberDropdown(true);
+                            }}
+                            onFocus={() => setShowMemberDropdown(true)}
+                            disabled={isFetchingMembers}
+                          />
+                          {showMemberDropdown && filteredMembers.length > 0 && (
+                            <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-box border border-base-300 bg-base-100 shadow-lg">
+                              {filteredMembers.slice(0, 20).map((m) => (
+                                <li key={m.id}>
+                                  <button
+                                    type="button"
+                                    className={`flex w-full flex-col px-3 py-2 text-left hover:bg-base-200 ${selectedMemberId === m.id ? "bg-primary/10" : ""}`}
+                                    onClick={() => {
+                                      setSelectedMemberId(m.id);
+                                      setMemberSearch(m.name);
+                                      setShowMemberDropdown(false);
+                                    }}
+                                  >
+                                    <span className="font-medium text-sm">{m.name}</span>
+                                    {m.email && <span className="text-base-content/50 text-xs">{m.email}</span>}
+                                  </button>
+                                </li>
+                              ))}
+                              {filteredMembers.length > 20 && (
+                                <li className="px-3 py-2 text-base-content/50 text-xs">
+                                  {filteredMembers.length - 20} more — type to narrow results
+                                </li>
+                              )}
+                            </ul>
+                          )}
+                          {showMemberDropdown && !isFetchingMembers && filteredMembers.length === 0 && memberSearch && (
+                            <div className="absolute z-20 mt-1 w-full rounded-box border border-base-300 bg-base-100 px-3 py-2 text-base-content/50 text-sm shadow-lg">
+                              No members found
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={!selectedMemberId}
+                          onClick={() => handleAddMember(shift.id)}
+                        >
+                          Add
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => {
+                            setAddingToShiftId(null);
+                            setAddMemberError(null);
                           }}
-                          onFocus={() => setShowMemberDropdown(true)}
-                          disabled={isFetchingMembers}
-                        />
-                        {showMemberDropdown && filteredMembers.length > 0 && (
-                          <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-box border border-base-300 bg-base-100 shadow-lg">
-                            {filteredMembers.slice(0, 20).map((m) => (
-                              <li key={m.id}>
-                                <button
-                                  type="button"
-                                  className={`flex w-full flex-col px-3 py-2 text-left hover:bg-base-200 ${selectedMemberId === m.id ? "bg-primary/10" : ""}`}
-                                  onClick={() => {
-                                    setSelectedMemberId(m.id);
-                                    setMemberSearch(m.name);
-                                    setShowMemberDropdown(false);
-                                  }}
-                                >
-                                  <span className="font-medium text-sm">{m.name}</span>
-                                  {m.email && <span className="text-base-content/50 text-xs">{m.email}</span>}
-                                </button>
-                              </li>
-                            ))}
-                            {filteredMembers.length > 20 && (
-                              <li className="px-3 py-2 text-base-content/50 text-xs">
-                                {filteredMembers.length - 20} more — type to narrow results
-                              </li>
-                            )}
-                          </ul>
-                        )}
-                        {showMemberDropdown && !isFetchingMembers && filteredMembers.length === 0 && memberSearch && (
-                          <div className="absolute z-20 mt-1 w-full rounded-box border border-base-300 bg-base-100 px-3 py-2 text-base-content/50 text-sm shadow-lg">
-                            No members found
-                          </div>
-                        )}
+                        >
+                          Cancel
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={!selectedMemberId}
-                        onClick={() => handleAddMember(shift.id)}
-                      >
-                        Add
-                      </button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAddingToShiftId(null)}>
-                        Cancel
-                      </button>
                     </div>
                   ) : (
                     <button

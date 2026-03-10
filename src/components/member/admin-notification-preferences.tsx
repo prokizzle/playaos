@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import type { Result } from "@/lib/errors/result";
+
 export type AdminNotificationPrefs = {
   applications: boolean;
   payments: boolean;
@@ -11,7 +13,7 @@ export type AdminNotificationPrefs = {
 
 export interface AdminNotificationPreferencesProps {
   prefs: AdminNotificationPrefs;
-  onUpdate: (prefs: AdminNotificationPrefs) => Promise<{ error?: string }>;
+  onUpdate: (prefs: AdminNotificationPrefs) => Promise<Result<void>>;
 }
 
 const NOTIFICATION_TYPES = [
@@ -49,7 +51,7 @@ export function AdminNotificationPreferences({ prefs, onUpdate }: AdminNotificat
     const newPrefs = { ...localPrefs, [key]: !localPrefs[key] };
     const result = await onUpdate(newPrefs);
 
-    if (result.error) {
+    if (!result.success) {
       setError(result.error);
     } else {
       setLocalPrefs(newPrefs);

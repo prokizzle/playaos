@@ -79,7 +79,7 @@ describe("approveShelterAssignment", () => {
   it("updates assignment status to confirmed and invalidates cache", async () => {
     const result = await approveShelterAssignment("assignment-1");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateSet).toHaveBeenCalledWith({ status: "confirmed" });
     expect(invalidate.adminShelters).toHaveBeenCalled();
   });
@@ -97,7 +97,7 @@ describe("adminAssignToShelter", () => {
 
     const result = await adminAssignToShelter("shelter-1", "user-1");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         shelterId: "shelter-1",
@@ -117,9 +117,8 @@ describe("adminAssignToShelter", () => {
 
     const result = await adminAssignToShelter("shelter-1", "user-1");
 
-    expect(result).toEqual({
-      error: "Member is already assigned to this shelter",
-    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Member is already assigned to this shelter");
     expect(mockInsertValues).not.toHaveBeenCalled();
     expect(invalidate.adminShelters).not.toHaveBeenCalled();
   });
@@ -147,7 +146,7 @@ describe("updateShelter", () => {
 
     const result = await updateShelter("shelter-1", data);
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(assertValidShelterUpdate).toHaveBeenCalledWith("rv", data);
     expect(invalidate.adminShelters).toHaveBeenCalled();
     expect(identifyFromDb).toHaveBeenCalledWith("owner-1");
@@ -156,8 +155,10 @@ describe("updateShelter", () => {
   it("returns error when shelter not found", async () => {
     mockFindFirst.mockResolvedValueOnce(null);
 
-    // NotFoundError is thrown by the action, which propagates
-    await expect(updateShelter("shelter-1", { name: "Test" })).rejects.toThrow("Shelter not found");
+    const result = await updateShelter("shelter-1", { name: "Test" });
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Shelter not found");
   });
 
   it("returns error when validation fails", async () => {
@@ -169,7 +170,8 @@ describe("updateShelter", () => {
 
     const result = await updateShelter("shelter-1", { name: "Test" });
 
-    expect(result).toEqual({ error: "RV length is required" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("RV length is required");
     expect(invalidate.adminShelters).not.toHaveBeenCalled();
   });
 });
@@ -189,14 +191,17 @@ describe("adminDeleteShelter", () => {
 
     const result = await adminDeleteShelter("shelter-1");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(invalidate.adminShelters).toHaveBeenCalled();
   });
 
-  it("throws error when shelter not found", async () => {
+  it("returns error when shelter not found", async () => {
     mockFindFirst.mockResolvedValueOnce(null);
 
-    await expect(adminDeleteShelter("shelter-1")).rejects.toThrow("Shelter not found");
+    const result = await adminDeleteShelter("shelter-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Shelter not found");
   });
 
   it("cleans up RV fee assignments before deleting", async () => {
@@ -208,7 +213,7 @@ describe("adminDeleteShelter", () => {
 
     const result = await adminDeleteShelter("shelter-1");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     // delete called twice: once for fee_assignments, once for shelters
     expect(mockDeleteWhere).toHaveBeenCalledTimes(2);
     expect(invalidate.adminShelters).toHaveBeenCalled();

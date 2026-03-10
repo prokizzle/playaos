@@ -32,7 +32,13 @@ export default async function AdminDiscountsPage() {
       <div className="card border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Create New Code</h2>
-          <form action={createDiscountCode} className="grid gap-4 md:grid-cols-4">
+          <form
+            action={async (fd: FormData) => {
+              "use server";
+              await createDiscountCode(fd);
+            }}
+            className="grid gap-4 md:grid-cols-4"
+          >
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="code">
                 Code
@@ -126,7 +132,12 @@ export default async function AdminDiscountsPage() {
                     </span>
                   </td>
                   <td>
-                    <form action={toggleDiscountCode.bind(null, code.id, !code.isActive)}>
+                    <form
+                      action={async () => {
+                        "use server";
+                        await toggleDiscountCode(code.id, !code.isActive);
+                      }}
+                    >
                       <button type="submit" className="btn btn-outline btn-sm">
                         {code.isActive ? "Deactivate" : "Activate"}
                       </button>

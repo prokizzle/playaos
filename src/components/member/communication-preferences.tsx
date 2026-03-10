@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 
+import type { Result } from "@/lib/errors/result";
+
 export interface CommunicationPreferencesProps {
   emailMarketingOptIn: boolean;
-  onToggle: (optIn: boolean) => Promise<{ error?: string }>;
+  onToggle: (optIn: boolean) => Promise<Result<void>>;
 }
 
 export function CommunicationPreferences({ emailMarketingOptIn, onToggle }: CommunicationPreferencesProps) {
@@ -19,7 +21,7 @@ export function CommunicationPreferences({ emailMarketingOptIn, onToggle }: Comm
     const newValue = !optIn;
     const result = await onToggle(newValue);
 
-    if (result.error) {
+    if (!result.success) {
       setError(result.error);
     } else {
       setOptIn(newValue);

@@ -17,7 +17,7 @@ export function InviteUserForm() {
 
     const result = await inviteUser(formData);
 
-    if (result.error) {
+    if (!result.success) {
       setError(result.error);
     }
 

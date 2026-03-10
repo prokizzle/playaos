@@ -47,7 +47,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
     setRoleStatus(null);
     const result = await updateProfileRole(profileId, newRole);
     setLoading(false);
-    if (result.error) {
+    if (!result.success) {
       setRoleStatus({ error: result.error });
     } else {
       setRoleStatus({ success: true });
@@ -62,7 +62,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
     setRoleStatus(null);
     const result = await updateProfileStatus(profileId, newStatus);
     setLoading(false);
-    if (result.error) {
+    if (!result.success) {
       setRoleStatus({ error: result.error });
     } else {
       setRoleStatus({ success: true });
@@ -83,12 +83,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
   }
 
   async function handleSave(data: ProfileFormData) {
-    const result = await updateProfileFull(profileId, data);
-    // Bridge Result<void> to the shape ProfileForm expects
-    if (result.success) {
-      return { success: true };
-    }
-    return { error: result.error };
+    return updateProfileFull(profileId, data);
   }
 
   return (

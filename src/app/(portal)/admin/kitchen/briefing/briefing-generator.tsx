@@ -58,7 +58,11 @@ export function BriefingGenerator({ dates, menuByDate, headcountByDate }: Briefi
         },
       });
 
-      setBriefing(result);
+      if (result.success) {
+        setBriefing(result.data);
+      } else {
+        setBriefing(`Failed to generate briefing: ${result.error}`);
+      }
     } catch (error) {
       logError(error, { action: "generateBriefing" });
       setBriefing("Failed to generate briefing. Please check that the ANTHROPIC_API_KEY is configured.");
