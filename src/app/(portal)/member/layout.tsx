@@ -13,11 +13,19 @@ import { ToastProvider } from "@/components/ui/toast";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { getLogoProps } from "@/lib/cms/site-settings";
 import { db } from "@/lib/drizzle";
-import { documentSignatures, documents, memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
+import {
+  documentSignatures,
+  documents,
+  memberCampYears,
+  profiles,
+  shelterAssignments,
+  shelters,
+} from "@/lib/drizzle/schema/schema";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
 
 import { createSigningRequestForDocument, signDocument } from "./documents/actions";
 import {
+  markShelterWizardDone,
   setAttendanceResponse,
   setPasswordAndMarkDone,
   skipPasswordGate,
@@ -27,6 +35,7 @@ import { AttendanceGate } from "./onboarding/attendance-gate";
 import { DocumentSigningGate } from "./onboarding/document-signing-gate";
 import { PasswordGate } from "./onboarding/password-gate";
 import { ProfileGate } from "./onboarding/profile-gate";
+import { ShelterWizard } from "./onboarding/shelter-wizard";
 
 export default async function MemberLayout({ children }: { children: React.ReactNode }) {
   // Sanity draft preview: render children directly with minimal shell when ?_sanity_c is present
@@ -68,13 +77,14 @@ export default async function MemberLayout({ children }: { children: React.React
         eq(memberCampYears.year, currentYear),
         eq(memberCampYears.orgId, orgId),
       ),
-      columns: { transportMode: true, attendanceResponse: true },
+      columns: { transportMode: true, attendanceResponse: true, shelterWizardDone: true },
     }),
   ]);
 
   const campYear = campYearData as {
     transportMode?: string | null;
     attendanceResponse?: AttendanceResponse | null;
+    shelterWizardDone?: boolean | null;
   } | null;
 
   const hasAnsweredAttendance = campYear?.attendanceResponse != null;
@@ -168,6 +178,32 @@ export default async function MemberLayout({ children }: { children: React.React
       !profileFields.tshirt_size ||
       !profileFields.transport_mode);
 
+  // Shelter wizard gate: shown after profile gate when member has no confirmed shelter assignment for the current year
+  let needsShelterWizard = false;
+  if (
+    !needsPasswordSetup &&
+    !needsAttendanceConfirmation &&
+    !hasUnsignedDocs &&
+    !hasIncompleteProfile &&
+    profile?.role !== "applicant" &&
+    !campYear?.shelterWizardDone
+  ) {
+    const confirmedAssignment = await db
+      .select({ id: shelterAssignments.id })
+      .from(shelterAssignments)
+      .innerJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+      .where(
+        and(
+          eq(shelterAssignments.userId, profileId),
+          eq(shelterAssignments.orgId, orgId),
+          eq(shelterAssignments.status, "confirmed"),
+          eq(shelters.year, currentYear),
+        ),
+      )
+      .limit(1);
+    needsShelterWizard = confirmedAssignment.length === 0;
+  }
+
   // Determine what to render in the main content area
   let mainContent: React.ReactNode;
   if (needsPasswordSetup) {
@@ -186,6 +222,8 @@ export default async function MemberLayout({ children }: { children: React.React
     );
   } else if (hasIncompleteProfile) {
     mainContent = <ProfileGate profile={profileFields} actions={{ updateRequiredFields }} logoSrc={logo.src} />;
+  } else if (needsShelterWizard) {
+    mainContent = <ShelterWizard memberName={firstName} actions={{ markShelterWizardDone }} logoSrc={logo.src} />;
   } else {
     mainContent = children;
   }
