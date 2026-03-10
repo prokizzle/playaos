@@ -33,14 +33,18 @@ vi.mock("@clerk/nextjs/server", () => ({
   }),
 }));
 
-// Mock contracts
-vi.mock("@/lib/contracts", () => ({
-  assertValidAttendanceResponse: vi.fn((response: string) => {
-    if (!["attending", "not_attending", "undecided"].includes(response) || !response) {
-      throw new Error(`Invalid attendance response: ${response}`);
-    }
-  }),
-}));
+// Mock contracts — use real implementations except for assertValidAttendanceResponse
+vi.mock("@/lib/contracts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/contracts")>();
+  return {
+    ...actual,
+    assertValidAttendanceResponse: vi.fn((response: string) => {
+      if (!["attending", "not_attending", "undecided"].includes(response) || !response) {
+        throw new Error(`Invalid attendance response: ${response}`);
+      }
+    }),
+  };
+});
 
 // Mock withErrorHandling
 vi.mock("@/lib/errors/handler", () => ({
@@ -61,6 +65,7 @@ vi.mock("@/lib/errors/handler", () => ({
 vi.mock("@/lib/cache", () => ({
   invalidate: {
     memberProfile: vi.fn(),
+    memberShelter: vi.fn(),
   },
 }));
 
@@ -70,20 +75,28 @@ vi.mock("@/lib/queries/camp-years", () => ({
   upsertCampYear: (...args: unknown[]) => mockUpsertCampYear(...args),
 }));
 
-// Drizzle mock helpers
-const mockUpdateWhere = vi.fn();
+// Drizzle mock helpers — use vi.hoisted so they're available inside vi.mock factories
+const { mockUpdateWhere, mockInsertReturning, mockInsertValues, mockQueryFindFirst, mockDb } = vi.hoisted(() => {
+  const mockUpdateWhere = vi.fn();
+  const mockInsertReturning = vi.fn().mockResolvedValue([{ id: "shelter-1" }]);
+  const mockInsertValues = vi.fn().mockImplementation(() => ({ returning: mockInsertReturning }));
+  const mockQueryFindFirst = vi.fn().mockResolvedValue(null);
 
-vi.mock("@/lib/drizzle", () => ({
-  db: {
-    update: () => ({
-      set: () => ({
-        where: (...args: unknown[]) => mockUpdateWhere(...args),
-      }),
-    }),
-  },
-}));
+  const mockDb: Record<string, unknown> = {};
+  Object.assign(mockDb, {
+    update: () => ({ set: () => ({ where: (...args: unknown[]) => mockUpdateWhere(...args) }) }),
+    insert: () => ({ values: (...args: unknown[]) => mockInsertValues(...args) }),
+    query: { shelters: { findFirst: (...args: unknown[]) => mockQueryFindFirst(...args) } },
+    transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockDb)),
+  });
+
+  return { mockUpdateWhere, mockInsertReturning, mockInsertValues, mockQueryFindFirst, mockDb };
+});
+
+vi.mock("@/lib/drizzle", () => ({ db: mockDb }));
 
 import {
+  createShelterAndMarkWizardDone,
   markShelterWizardDone,
   setAttendanceResponse,
   setPasswordAndMarkDone,
@@ -285,5 +298,67 @@ describe("markShelterWizardDone", () => {
     const result = await markShelterWizardDone();
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("createShelterAndMarkWizardDone", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsertValues.mockImplementation(() => ({ returning: mockInsertReturning }));
+    mockInsertReturning.mockResolvedValue([{ id: "shelter-1" }]);
+    mockQueryFindFirst.mockResolvedValue(null);
+    mockUpsertCampYear.mockResolvedValue(undefined);
+  });
+
+  it("creates shelter, owner assignment, and marks wizard done", async () => {
+    const result = await createShelterAndMarkWizardDone({
+      shelterType: "tent",
+      name: "Camp Cozy",
+      maxOccupants: 3,
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockInsertReturning).toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledTimes(2); // shelter + assignment
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(
+      "user-123",
+      new Date().getFullYear(),
+      "org-1",
+      expect.objectContaining({ shelterWizardDone: true }),
+    );
+  });
+
+  it("returns error when user already has a shelter this year", async () => {
+    mockQueryFindFirst.mockResolvedValueOnce({ id: "existing-shelter" });
+
+    const result = await createShelterAndMarkWizardDone({
+      shelterType: "tent",
+      name: "Second Shelter",
+      maxOccupants: 1,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/already/i);
+    expect(mockInsertReturning).not.toHaveBeenCalled();
+  });
+
+  it("returns error for RV shelter type", async () => {
+    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+    const result = await createShelterAndMarkWizardDone({ shelterType: "rv" as any, name: "", maxOccupants: 1 });
+
+    expect(result.success).toBe(false);
+    expect(mockInsertReturning).not.toHaveBeenCalled();
+  });
+
+  it("requires description for 'other' type", async () => {
+    const result = await createShelterAndMarkWizardDone({
+      shelterType: "other",
+      name: "Mystery Shelter",
+      maxOccupants: 1,
+      shelterDescription: null,
+    });
+
+    expect(result.success).toBe(false);
+    expect(mockInsertReturning).not.toHaveBeenCalled();
   });
 });

@@ -7,10 +7,14 @@ import { useRouter } from "next/navigation";
 
 import type { Result } from "@/lib/errors/result";
 
+import type { TentShelterData } from "./actions";
+import { TentShelterForm } from "./tent-shelter-form";
+
 export type ShelterPath = "own_shelter" | "rv" | "sharing" | "undecided";
 
 export interface ShelterWizardActions {
   markShelterWizardDone: () => Promise<Result<void>>;
+  createShelterAndMarkWizardDone: (data: TentShelterData) => Promise<Result<void>>;
 }
 
 const PATHS: { value: ShelterPath; emoji: string; label: string; description: string; primary?: boolean }[] = [
@@ -43,6 +47,8 @@ const PATHS: { value: ShelterPath; emoji: string; label: string; description: st
   },
 ];
 
+type Step = "select" | "tent";
+
 export function ShelterWizard({
   memberName,
   actions,
@@ -53,25 +59,20 @@ export function ShelterWizard({
   logoSrc?: string;
 }) {
   const router = useRouter();
+  const [step, setStep] = useState<Step>("select");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSelect(path: ShelterPath) {
-    setIsSubmitting(true);
-    setError(null);
-
-    if (path === "undecided") {
-      const result = await actions.markShelterWizardDone();
-      if (result.success) {
-        router.refresh();
-      } else {
-        setError(result.error ?? "Something went wrong. Please try again.");
-        setIsSubmitting(false);
-      }
+    if (path === "own_shelter") {
+      setStep("tent");
       return;
     }
 
-    // Other paths will be handled by subsequent tasks — for now treat as undecided
+    setIsSubmitting(true);
+    setError(null);
+
+    // rv and sharing paths implemented in subsequent tasks — skip wizard for now
     const result = await actions.markShelterWizardDone();
     if (result.success) {
       router.refresh();
@@ -79,6 +80,17 @@ export function ShelterWizard({
       setError(result.error ?? "Something went wrong. Please try again.");
       setIsSubmitting(false);
     }
+  }
+
+  if (step === "tent") {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center p-8">
+        <TentShelterForm
+          actions={{ createShelterAndMarkWizardDone: actions.createShelterAndMarkWizardDone }}
+          onBack={() => setStep("select")}
+        />
+      </div>
+    );
   }
 
   return (
