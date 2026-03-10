@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
-import { logError, logInfo } from "@/lib/errors/logger";
+import { logError, logInfo, logWarning } from "@/lib/errors/logger";
 
 /**
  * Stale Interview Bookings Cleanup Cron
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
 
   if (!cronSecret) {
-    logError("CRON_SECRET not configured", { action: "cron:stale-bookings" });
+    logWarning("CRON_SECRET not configured", { action: "cron:stale-bookings" });
     return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
   }
 

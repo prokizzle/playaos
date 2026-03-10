@@ -10,4 +10,19 @@ export async function register() {
   }
 }
 
-export const onRequestError = Sentry.captureRequestError;
+// Expected auth errors that the portal layout handles gracefully (shows <NotAMember /> or redirects).
+// Filter these from Sentry to avoid noisy error reports for normal control flow.
+const EXPECTED_AUTH_MESSAGES = [
+  "Not authenticated",
+  "No organization context",
+  "Organization not found",
+  "Profile not found",
+];
+
+export const onRequestError: typeof Sentry.captureRequestError = (...args) => {
+  const error = args[0];
+  if (error instanceof Error && error.name === "ActionError" && EXPECTED_AUTH_MESSAGES.includes(error.message)) {
+    return;
+  }
+  Sentry.captureRequestError(...args);
+};
