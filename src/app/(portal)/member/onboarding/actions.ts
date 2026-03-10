@@ -7,6 +7,7 @@ import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { assertValidAttendanceResponse } from "@/lib/contracts";
 import {
+  assertRvFieldsIfRequired,
   assertShelterDescriptionIfOther,
   assertValidMaxOccupants,
   assertValidShelterName,
@@ -21,6 +22,7 @@ import { ValidationError } from "@/lib/errors/errors";
 import { requireAuth } from "@/lib/errors/helpers";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
 import { upsertCampYear } from "@/lib/queries/camp-years";
+import { calculateMemberFees, updateMemberFees } from "@/lib/services/fee-calculator";
 
 export interface RequiredProfileFields {
   first_name: string;
@@ -185,6 +187,102 @@ export async function createShelterAndMarkWizardDone(data: TentShelterData) {
       invalidate.memberShelter();
     },
     { action: "createShelterAndMarkWizardDone" },
+  );
+}
+
+export interface RvShelterData {
+  shelterType: "rv" | "trailer";
+  name: string;
+  rvLengthFt: number | null;
+  rvAmperage: number;
+  maxOccupants: number;
+  rvDuesPayerUserId: string | null;
+  mateUserIds: string[];
+}
+
+export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
+  return withErrorHandling(
+    async () => {
+      const { orgId, userId } = await requireOrgContext();
+      const currentYear = new Date().getFullYear();
+
+      assertValidShelterType(data.shelterType);
+      if (!isRvType(data.shelterType)) {
+        throw new ValidationError("Use the tent path for non-RV shelters");
+      }
+      assertValidShelterName(data.name || null);
+      assertValidMaxOccupants(data.maxOccupants);
+      assertRvFieldsIfRequired(data.shelterType, data.rvLengthFt, data.rvAmperage);
+
+      // Enforce capacity: owner + unique additional members must fit
+      const additionalUserIds = new Set<string>(data.mateUserIds);
+      if (data.rvDuesPayerUserId && data.rvDuesPayerUserId !== userId) {
+        additionalUserIds.add(data.rvDuesPayerUserId);
+      }
+      const totalOccupants = 1 + additionalUserIds.size;
+      if (totalOccupants > data.maxOccupants) {
+        throw new ValidationError(`Too many occupants (${totalOccupants}) for max capacity of ${data.maxOccupants}`);
+      }
+
+      const existingShelter = await db.query.shelters.findFirst({
+        where: and(eq(shelters.ownerUserId, userId), eq(shelters.year, currentYear), eq(shelters.orgId, orgId)),
+        columns: { id: true },
+      });
+
+      if (existingShelter) {
+        throw new ConflictError("You already have a shelter registered for this year");
+      }
+
+      await db.transaction(async (tx) => {
+        const [shelter] = await tx
+          .insert(shelters)
+          .values({
+            ownerUserId: userId,
+            name: data.name || null,
+            shelterType: data.shelterType,
+            rvLengthFt: data.rvLengthFt,
+            rvAmperage: data.rvAmperage,
+            maxOccupants: data.maxOccupants,
+            year: currentYear,
+            orgId,
+            rvDuesPayerUserId: data.rvDuesPayerUserId,
+          })
+          .returning();
+
+        if (!shelter) throw new NotFoundError("Shelter");
+
+        // Owner assignment
+        await tx.insert(shelterAssignments).values({
+          shelterId: shelter.id,
+          userId,
+          isOwner: true,
+          status: "confirmed",
+          orgId,
+        });
+
+        // Insert confirmed assignments for dues payer (if different) + mates
+        for (const mateId of additionalUserIds) {
+          await tx.insert(shelterAssignments).values({
+            shelterId: shelter.id,
+            userId: mateId,
+            isOwner: false,
+            status: "confirmed",
+            orgId,
+          });
+        }
+      });
+
+      // Calculate and assign RV placement fees to the payer
+      const feePayerId = data.rvDuesPayerUserId ?? userId;
+      const fees = await calculateMemberFees(feePayerId, data.shelterType, data.rvAmperage, null);
+      await updateMemberFees(feePayerId, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon");
+
+      await upsertCampYear(userId, currentYear, orgId, { shelterWizardDone: true });
+
+      invalidate.memberProfile();
+      invalidate.memberShelter();
+    },
+    { action: "createRvShelterAndMarkWizardDone" },
   );
 }
 

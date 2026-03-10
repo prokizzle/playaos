@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 
 import type { Result } from "@/lib/errors/result";
 
-import type { TentShelterData } from "./actions";
+import type { RvShelterData, TentShelterData } from "./actions";
+import { RvShelterForm } from "./rv-shelter-form";
 import { TentShelterForm } from "./tent-shelter-form";
 
 export type ShelterPath = "own_shelter" | "rv" | "sharing" | "undecided";
@@ -15,6 +16,7 @@ export type ShelterPath = "own_shelter" | "rv" | "sharing" | "undecided";
 export interface ShelterWizardActions {
   markShelterWizardDone: () => Promise<Result<void>>;
   createShelterAndMarkWizardDone: (data: TentShelterData) => Promise<Result<void>>;
+  createRvShelterAndMarkWizardDone: (data: RvShelterData) => Promise<Result<void>>;
 }
 
 const PATHS: { value: ShelterPath; emoji: string; label: string; description: string; primary?: boolean }[] = [
@@ -47,14 +49,16 @@ const PATHS: { value: ShelterPath; emoji: string; label: string; description: st
   },
 ];
 
-type Step = "select" | "tent";
+type Step = "select" | "tent" | "rv";
 
 export function ShelterWizard({
   memberName,
+  currentUserId,
   actions,
   logoSrc,
 }: {
   memberName: string;
+  currentUserId: string;
   actions: ShelterWizardActions;
   logoSrc?: string;
 }) {
@@ -69,10 +73,15 @@ export function ShelterWizard({
       return;
     }
 
+    if (path === "rv") {
+      setStep("rv");
+      return;
+    }
+
     setIsSubmitting(true);
     setError(null);
 
-    // rv and sharing paths implemented in subsequent tasks — skip wizard for now
+    // sharing path implemented in a subsequent task — skip wizard for now
     const result = await actions.markShelterWizardDone();
     if (result.success) {
       router.refresh();
@@ -88,6 +97,21 @@ export function ShelterWizard({
         <TentShelterForm
           actions={{ createShelterAndMarkWizardDone: actions.createShelterAndMarkWizardDone }}
           onBack={() => setStep("select")}
+        />
+      </div>
+    );
+  }
+
+  if (step === "rv") {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center p-8">
+        <RvShelterForm
+          actions={{
+            createRvShelterAndMarkWizardDone: actions.createRvShelterAndMarkWizardDone,
+            markShelterWizardDone: actions.markShelterWizardDone,
+          }}
+          onBack={() => setStep("select")}
+          currentUserId={currentUserId}
         />
       </div>
     );
@@ -136,7 +160,7 @@ export function ShelterWizard({
                   <span className="text-xl">{path.emoji}</span>
                   <span className="flex flex-col items-start text-left">
                     <span className="font-semibold">{path.label}</span>
-                    <span className="text-xs font-normal opacity-60">{path.description}</span>
+                    <span className="font-normal text-xs opacity-60">{path.description}</span>
                   </span>
                 </>
               )}
