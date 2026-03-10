@@ -4,57 +4,92 @@ import { useState } from "react";
 
 import { Mail } from "lucide-react";
 
-import { sendMagicLink } from "../actions";
+import { useApplyAuth } from "../hooks/use-apply-auth";
 
 export function EmailGate() {
   const [email, setEmail] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState("");
   const [marketingOptIn, setMarketingOptIn] = useState(false);
+  const { sendCode, verifyCode, resendCode, status, error, isFetching, clerkReady } = useApplyAuth();
 
-  async function handleSubmit(e: React.FormEvent) {
+  const isLoading = status === "sending" || status === "success" || isFetching;
+
+  async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setIsLoading(true);
-    setError(null);
-
-    const result = await sendMagicLink(email, marketingOptIn);
-
-    if (result.error) {
-      setError(result.error);
-      setIsLoading(false);
-    } else {
-      setSent(true);
-      setIsLoading(false);
-    }
+    await sendCode(email, marketingOptIn);
   }
 
-  if (sent) {
+  async function handleCodeSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await verifyCode(code);
+  }
+
+  if (status === "verifying") {
     return (
-      <div className="space-y-4 text-center">
+      <div className="space-y-4">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
           <Mail className="h-6 w-6 text-primary" />
         </div>
-        <div>
+        <div className="text-center">
           <h3 className="font-semibold text-lg">Check Your Email</h3>
-          <p className="text-base-content/60 text-sm">We sent a magic link to {email}</p>
+          <p className="text-base-content/60 text-sm">We sent a verification code to {email}</p>
         </div>
-        <div className="space-y-2 text-base-content/60 text-sm">
-          <p>Click the link in the email to continue your application. The link expires in 1 hour.</p>
-          <p>
-            Didn&apos;t receive it?{" "}
-            <button
-              type="button"
-              className="text-primary underline hover:no-underline"
-              onClick={() => {
-                setSent(false);
-                setEmail("");
-              }}
-            >
-              Try again
-            </button>
-          </p>
+
+        <form onSubmit={handleCodeSubmit} className="space-y-4">
+          {error && (
+            <div role="alert" className="alert alert-error">
+              <span>{error}</span>
+            </div>
+          )}
+
+          <fieldset className="fieldset">
+            <legend className="fieldset-legend text-base-content text-sm">Verification Code</legend>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="Enter 6-digit code"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className="input input-bordered w-full text-center font-mono tracking-widest"
+              maxLength={6}
+              required
+            />
+          </fieldset>
+
+          <button type="submit" className="btn btn-primary w-full" disabled={isFetching || code.length < 6}>
+            {isFetching ? (
+              <>
+                <span className="loading loading-spinner loading-sm" />
+                Verifying...
+              </>
+            ) : (
+              "Verify & Continue"
+            )}
+          </button>
+        </form>
+
+        <p className="text-center text-base-content/60 text-sm">
+          Didn&apos;t receive it?{" "}
+          <button type="button" className="text-primary underline hover:no-underline" onClick={resendCode}>
+            Resend code
+          </button>
+        </p>
+      </div>
+    );
+  }
+
+  if (status === "success") {
+    return (
+      <div className="space-y-4 text-center">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10">
+          <Mail className="h-6 w-6 text-success" />
         </div>
+        <div>
+          <h3 className="font-semibold text-lg">Verified!</h3>
+          <p className="text-base-content/60 text-sm">Loading your application...</p>
+        </div>
+        <span className="loading loading-spinner loading-md" />
       </div>
     );
   }
@@ -66,23 +101,9 @@ export function EmailGate() {
         <p className="text-base-content/60 text-sm">Enter your email to begin or continue your application</p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleEmailSubmit} className="space-y-4">
         {error && (
           <div role="alert" className="alert alert-error">
-            <svg
-              aria-hidden="true"
-              xmlns="http://www.w3.org/2000/svg"
-              className="size-6 shrink-0 stroke-current"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
             <span>{error}</span>
           </div>
         )}
@@ -112,7 +133,7 @@ export function EmailGate() {
           <span className="text-base-content/80 text-sm">Send me updates about camp events and community news</span>
         </label>
 
-        <button type="submit" className="btn btn-primary w-full" disabled={isLoading || !email}>
+        <button type="submit" className="btn btn-primary w-full" disabled={isLoading || !email || !clerkReady}>
           {isLoading ? (
             <>
               <span className="loading loading-spinner loading-sm" />
@@ -124,9 +145,12 @@ export function EmailGate() {
         </button>
 
         <p className="text-center text-base-content/60 text-xs">
-          We&apos;ll send you a secure link to access your application. No password needed.
+          We&apos;ll send you a verification code to access your application.
         </p>
       </form>
+
+      {/* Required for sign-up flows — Clerk's bot protection */}
+      <div id="clerk-captcha" />
     </div>
   );
 }
