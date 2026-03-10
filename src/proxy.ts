@@ -52,6 +52,10 @@ export default clerkMiddleware(async (auth, request) => {
 
   // --- Marketing site (www. or base domain) ---
   if (hostname === BASE_DOMAIN || hostname === `www.${BASE_DOMAIN}`) {
+    // Portal routes don't belong on the marketing site
+    if (isPortalRoute(request)) {
+      return NextResponse.redirect(new URL("/", request.url));
+    }
     return NextResponse.next();
   }
 

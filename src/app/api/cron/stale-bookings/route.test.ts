@@ -15,6 +15,7 @@ vi.mock("@/lib/drizzle", () => ({
 
 vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
+  logWarning: vi.fn(),
   logInfo: vi.fn(),
 }));
 

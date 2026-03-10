@@ -6,15 +6,15 @@ import { logError } from "@/lib/errors/logger";
 
 export default function PortalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    // Only redirect to login for session-related errors, not "profile not found"
-    const isSessionError =
-      error.message?.includes("not authenticated") ||
-      error.message?.includes("session") ||
-      error.message?.includes("NEXT_REDIRECT");
+    // Expected auth errors are handled by the portal layout (shows <NotAMember /> or redirects).
+    // Don't log these — they're normal control flow, not bugs.
+    const isExpectedAuthError =
+      error.message?.includes("Not authenticated") ||
+      error.message?.includes("No organization context") ||
+      error.message?.includes("Organization not found") ||
+      error.message?.includes("Profile not found");
 
-    const isProfileMissing = error.message?.includes("Profile not found");
-
-    if (isSessionError && !isProfileMissing) {
+    if (isExpectedAuthError) {
       window.location.href = "/login";
       return;
     }

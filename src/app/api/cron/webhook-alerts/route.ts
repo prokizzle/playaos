@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
 
   if (!cronSecret) {
-    logError("CRON_SECRET not configured", { action: "cron:webhook-alerts" });
+    logWarning("CRON_SECRET not configured", { action: "cron:webhook-alerts" });
     return NextResponse.json({ error: "Server misconfigured" }, { status: 500 });
   }
 
