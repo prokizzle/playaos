@@ -98,7 +98,7 @@ export async function fetchAllMemberReadiness(): Promise<MemberReadiness[]> {
     LEFT JOIN LATERAL (
       SELECT s.owner_user_id, s.rv_length_ft, s.rv_amperage
       FROM shelters s
-      WHERE s.owner_user_id = p.id
+      WHERE (s.owner_user_id = p.id OR s.rv_dues_payer_user_id = p.id)
         AND s.shelter_type IN ('rv', 'trailer')
         AND s.year = ${year}
       LIMIT 1
