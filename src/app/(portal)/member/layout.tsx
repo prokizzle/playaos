@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
 
+import { currentUser } from "@clerk/nextjs/server";
 import { and, eq } from "drizzle-orm";
 import { Menu } from "lucide-react";
 
@@ -16,9 +17,15 @@ import { documentSignatures, documents, memberCampYears, profiles } from "@/lib/
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
 
 import { createSigningRequestForDocument, signDocument } from "./documents/actions";
-import { setAttendanceResponse, updateRequiredFields } from "./onboarding/actions";
+import {
+  setAttendanceResponse,
+  setPasswordAndMarkDone,
+  skipPasswordGate,
+  updateRequiredFields,
+} from "./onboarding/actions";
 import { AttendanceGate } from "./onboarding/attendance-gate";
 import { DocumentSigningGate } from "./onboarding/document-signing-gate";
+import { PasswordGate } from "./onboarding/password-gate";
 import { ProfileGate } from "./onboarding/profile-gate";
 
 export default async function MemberLayout({ children }: { children: React.ReactNode }) {
@@ -28,7 +35,11 @@ export default async function MemberLayout({ children }: { children: React.React
     return <main className="flex-1 p-4 md:p-8">{children}</main>;
   }
 
-  const [{ profileId, orgId }, logo] = await Promise.all([requireOrgContext(), getLogoProps()]);
+  const [{ profileId, orgId }, logo, clerkUser] = await Promise.all([
+    requireOrgContext(),
+    getLogoProps(),
+    currentUser(),
+  ]);
 
   // Profile id = auth user id (1:1 relationship)
   // Note: is_developer grants admin portal access without changing role
@@ -48,6 +59,7 @@ export default async function MemberLayout({ children }: { children: React.React
         emergencyContactPhone: true,
         dietaryRestrictions: true,
         tshirtSize: true,
+        onboardingPasswordDone: true,
       },
     }),
     db.query.memberCampYears.findFirst({
@@ -80,19 +92,26 @@ export default async function MemberLayout({ children }: { children: React.React
     emergencyContactPhone?: string | null;
     dietaryRestrictions?: string[] | null;
     tshirtSize?: string | null;
+    onboardingPasswordDone?: boolean | null;
   } | null;
 
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin" || profile?.isDeveloper === true;
 
+  // Password gate: prompt magic-link users to set a password (first gate).
+  // Only show for users without a password in Clerk, and who haven't completed/skipped the gate.
+  // Skip for applicants (still in application process).
+  const needsPasswordSetup =
+    profile?.role !== "applicant" && !profile?.onboardingPasswordDone && clerkUser?.passwordEnabled === false;
+
   // Onboarding gate: require an attendance response before accessing member portal
   // Skip for applicants (still in application process)
-  const needsAttendanceConfirmation = profile?.role !== "applicant" && !hasAnsweredAttendance;
+  const needsAttendanceConfirmation = !needsPasswordSetup && profile?.role !== "applicant" && !hasAnsweredAttendance;
   const firstName = (profile?.name ?? "").split(" ")[0];
 
   // Document signing gate: check for unsigned e-signable required documents (only after attendance confirmed)
   // Only documents with requires_esignature = true block portal access (uses embedded Documenso signing)
   let unsignedDocs: { id: string; name: string; description: string | null; requires_esignature?: boolean }[] = [];
-  if (!needsAttendanceConfirmation && profile?.role !== "applicant") {
+  if (!needsPasswordSetup && !needsAttendanceConfirmation && profile?.role !== "applicant") {
     const year = new Date().getFullYear();
     const [requiredDocs, signatures] = await Promise.all([
       db.query.documents.findMany({
@@ -136,6 +155,7 @@ export default async function MemberLayout({ children }: { children: React.React
     transport_mode: campYear?.transportMode ?? null,
   };
   const hasIncompleteProfile =
+    !needsPasswordSetup &&
     !needsAttendanceConfirmation &&
     !hasUnsignedDocs &&
     profile?.role !== "applicant" &&
@@ -150,7 +170,11 @@ export default async function MemberLayout({ children }: { children: React.React
 
   // Determine what to render in the main content area
   let mainContent: React.ReactNode;
-  if (needsAttendanceConfirmation) {
+  if (needsPasswordSetup) {
+    mainContent = (
+      <PasswordGate memberName={firstName} actions={{ setPasswordAndMarkDone, skipPasswordGate }} logoSrc={logo.src} />
+    );
+  } else if (needsAttendanceConfirmation) {
     mainContent = <AttendanceGate memberName={firstName} actions={{ setAttendanceResponse }} logoSrc={logo.src} />;
   } else if (hasUnsignedDocs) {
     mainContent = (

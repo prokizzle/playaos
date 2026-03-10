@@ -23,6 +23,16 @@ vi.mock("@/lib/errors/helpers", () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: "user-123", email: "user@test.com", role: "member" }),
 }));
 
+// Mock Clerk client
+const mockUpdateUser = vi.fn().mockResolvedValue({});
+vi.mock("@clerk/nextjs/server", () => ({
+  clerkClient: vi.fn().mockResolvedValue({
+    users: {
+      updateUser: (...args: unknown[]) => mockUpdateUser(...args),
+    },
+  }),
+}));
+
 // Mock contracts
 vi.mock("@/lib/contracts", () => ({
   assertValidAttendanceResponse: vi.fn((response: string) => {
@@ -73,7 +83,7 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-import { setAttendanceResponse, updateRequiredFields } from "./actions";
+import { setAttendanceResponse, setPasswordAndMarkDone, skipPasswordGate, updateRequiredFields } from "./actions";
 
 describe("updateRequiredFields", () => {
   beforeEach(() => {
@@ -179,5 +189,68 @@ describe("setAttendanceResponse", () => {
 
     expect(result.success).toBe(false);
     expect(mockUpsertCampYear).not.toHaveBeenCalled();
+  });
+});
+
+describe("setPasswordAndMarkDone", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpdateWhere.mockResolvedValue(undefined);
+    mockUpdateUser.mockResolvedValue({});
+  });
+
+  it("sets password via Clerk and marks onboarding done", async () => {
+    const result = await setPasswordAndMarkDone("securepassword");
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateUser).toHaveBeenCalledWith("clerk-user-123", { password: "securepassword" });
+    expect(mockUpdateWhere).toHaveBeenCalled();
+  });
+
+  it("returns error when password is too short", async () => {
+    const result = await setPasswordAndMarkDone("short");
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/8 characters/);
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it("returns error when password is empty", async () => {
+    const result = await setPasswordAndMarkDone("");
+
+    expect(result.success).toBe(false);
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it("returns error when Clerk update fails", async () => {
+    mockUpdateUser.mockRejectedValueOnce(new Error("Clerk error"));
+
+    const result = await setPasswordAndMarkDone("securepassword");
+
+    expect(result.success).toBe(false);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+});
+
+describe("skipPasswordGate", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpdateWhere.mockResolvedValue(undefined);
+  });
+
+  it("marks onboarding password done without setting a password", async () => {
+    const result = await skipPasswordGate();
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it("returns error when database update fails", async () => {
+    mockUpdateWhere.mockRejectedValueOnce(new Error("DB error"));
+
+    const result = await skipPasswordGate();
+
+    expect(result.success).toBe(false);
   });
 });
