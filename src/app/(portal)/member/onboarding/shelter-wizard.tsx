@@ -1,0 +1,137 @@
+"use client";
+
+import { useState } from "react";
+
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+
+import type { Result } from "@/lib/errors/result";
+
+export type ShelterPath = "own_shelter" | "rv" | "sharing" | "undecided";
+
+export interface ShelterWizardActions {
+  markShelterWizardDone: () => Promise<Result<void>>;
+}
+
+const PATHS: { value: ShelterPath; emoji: string; label: string; description: string; primary?: boolean }[] = [
+  {
+    value: "own_shelter",
+    emoji: "🏠",
+    label: "I'm bringing my own tent or shelter",
+    description: "You'll set up your own tent, shade structure, or other shelter.",
+    primary: true,
+  },
+  {
+    value: "rv",
+    emoji: "🚛",
+    label: "I'm bringing an RV or trailer",
+    description: "You'll arrive in a motorhome, trailer, or other vehicle with sleeping quarters.",
+    primary: true,
+  },
+  {
+    value: "sharing",
+    emoji: "👥",
+    label: "I'm sharing with another camper",
+    description: "You'll be sleeping in someone else's RV, tent, or shelter.",
+    primary: true,
+  },
+  {
+    value: "undecided",
+    emoji: "❓",
+    label: "I haven't decided yet",
+    description: "Skip for now — you can update this later.",
+  },
+];
+
+export function ShelterWizard({
+  memberName,
+  actions,
+  logoSrc,
+}: {
+  memberName: string;
+  actions: ShelterWizardActions;
+  logoSrc?: string;
+}) {
+  const router = useRouter();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSelect(path: ShelterPath) {
+    setIsSubmitting(true);
+    setError(null);
+
+    if (path === "undecided") {
+      const result = await actions.markShelterWizardDone();
+      if (result.success) {
+        router.refresh();
+      } else {
+        setError(result.error ?? "Something went wrong. Please try again.");
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    // Other paths will be handled by subsequent tasks — for now treat as undecided
+    const result = await actions.markShelterWizardDone();
+    if (result.success) {
+      router.refresh();
+    } else {
+      setError(result.error ?? "Something went wrong. Please try again.");
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center p-8">
+      <div className="w-full max-w-lg space-y-6 text-center">
+        <div className="flex justify-center">
+          <Image
+            src={logoSrc ?? "/logo-nav.png"}
+            alt=""
+            width={1024}
+            height={1024}
+            className="fade-in h-48 w-48 animate-in object-contain drop-shadow-xl duration-700 sm:h-64 sm:w-64"
+            priority
+          />
+        </div>
+
+        <div>
+          <h1 className="font-bold text-2xl">Where are you sleeping{memberName ? `, ${memberName}` : ""}?</h1>
+          <p className="mt-2 text-base-content/60">
+            Tell us about your shelter situation so we can help you get set up.
+          </p>
+        </div>
+
+        {error && (
+          <div className="alert alert-error text-sm">
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div className="space-y-3 text-left">
+          {PATHS.map((path) => (
+            <button
+              key={path.value}
+              type="button"
+              onClick={() => handleSelect(path.value)}
+              disabled={isSubmitting}
+              className={`btn btn-lg w-full justify-start gap-3 ${path.primary ? "btn-outline" : "btn-ghost"}`}
+            >
+              {isSubmitting ? (
+                <span className="loading loading-spinner" />
+              ) : (
+                <>
+                  <span className="text-xl">{path.emoji}</span>
+                  <span className="flex flex-col items-start text-left">
+                    <span className="font-semibold">{path.label}</span>
+                    <span className="text-xs font-normal opacity-60">{path.description}</span>
+                  </span>
+                </>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

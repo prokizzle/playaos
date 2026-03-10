@@ -83,7 +83,13 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-import { setAttendanceResponse, setPasswordAndMarkDone, skipPasswordGate, updateRequiredFields } from "./actions";
+import {
+  markShelterWizardDone,
+  setAttendanceResponse,
+  setPasswordAndMarkDone,
+  skipPasswordGate,
+  updateRequiredFields,
+} from "./actions";
 
 describe("updateRequiredFields", () => {
   beforeEach(() => {
@@ -250,6 +256,33 @@ describe("skipPasswordGate", () => {
     mockUpdateWhere.mockRejectedValueOnce(new Error("DB error"));
 
     const result = await skipPasswordGate();
+
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("markShelterWizardDone", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpsertCampYear.mockResolvedValue(undefined);
+  });
+
+  it("upserts shelter_wizard_done on member_camp_years for the authenticated user", async () => {
+    const result = await markShelterWizardDone();
+
+    expect(result.success).toBe(true);
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(
+      "user-123",
+      new Date().getFullYear(),
+      "org-1",
+      expect.objectContaining({ shelterWizardDone: true }),
+    );
+  });
+
+  it("returns error when upsert fails", async () => {
+    mockUpsertCampYear.mockRejectedValueOnce(new Error("DB error"));
+
+    const result = await markShelterWizardDone();
 
     expect(result.success).toBe(false);
   });
