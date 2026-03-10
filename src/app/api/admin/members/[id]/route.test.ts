@@ -175,6 +175,46 @@ describe("GET /api/admin/members/:id", () => {
     expect(res.status).toBe(404);
   });
 
+  it("returns 401 with fallback message when user is null and error is also null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await GET(makeRequest("GET"), { params: promiseParams });
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 500 when an exception is thrown", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockRejectedValue(new Error("DB error"));
+    mockGetCampYear.mockResolvedValue(null);
+    mockGetYearsAttended.mockResolvedValue([]);
+
+    const res = await GET(makeRequest("GET"), { params: promiseParams });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to fetch member");
+  });
+
+  it("returns member with null camp year fields when campYear is undefined", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue(sampleProfile);
+    mockGetCampYear.mockResolvedValue(undefined);
+    mockGetYearsAttended.mockResolvedValue([]);
+
+    const res = await GET(makeRequest("GET"), { params: promiseParams });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.isAttendingThisYear).toBe(false);
+    expect(body.arrivalDate).toBeNull();
+    expect(body.departureDate).toBeNull();
+    expect(body.transportMode).toBeNull();
+    expect(body.wantsBikeRental).toBeNull();
+    expect(body.ticketStatus).toBeNull();
+  });
+
   it("returns full member profile", async () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue(sampleProfile);
@@ -307,6 +347,86 @@ describe("PATCH /api/admin/members/:id", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns 403 if not admin", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "member-1", role: "member", orgId: "org-1" } as any,
+      error: null,
+    });
+    const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "admin" }), {
+      params: promiseParams,
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 401 with fallback message when user is null and error is also null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "admin" }), {
+      params: promiseParams,
+    });
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 500 when an Error is thrown", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockRejectedValue(new Error("DB write failed"));
+
+    const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "admin" }), {
+      params: promiseParams,
+    });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB write failed");
+  });
+
+  it("returns 500 with default message when non-Error is thrown", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockRejectedValue("string error");
+
+    const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "admin" }), {
+      params: promiseParams,
+    });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to update member");
+  });
+
+  it("edits profile with all optional fields including nullable ones", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const setMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockUpdate.mockReturnValue({ set: setMock });
+
+    const res = await PATCH(
+      makeRequest("PATCH", {
+        action: "edit_profile",
+        firstName: "New",
+        lastName: "Name",
+        phone: null,
+        playaName: null,
+        bio: "Updated bio",
+        adminTitle: "Lead",
+      }),
+      { params: promiseParams },
+    );
+    expect(res.status).toBe(200);
+    expect(setMock).toHaveBeenCalledWith({
+      firstName: "New",
+      lastName: "Name",
+      phone: null,
+      playaName: null,
+      bio: "Updated bio",
+      adminTitle: "Lead",
+    });
+  });
+
   it("updates admin roles", async () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "admin", status: "active" });
@@ -365,5 +485,46 @@ describe("DELETE /api/admin/members/:id", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
+  });
+
+  it("returns 403 if not admin", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "member-1", role: "member", orgId: "org-1" } as any,
+      error: null,
+    });
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 500 when an Error is thrown", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockRejectedValue(new Error("DB connection lost"));
+
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB connection lost");
+  });
+
+  it("returns 500 with default message when non-Error is thrown", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockRejectedValue("string error");
+
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to delete member");
+  });
+
+  it("returns 401 with fallback message when user is null and error is also null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await DELETE(makeRequest("DELETE"), { params: promiseParams });
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
   });
 });

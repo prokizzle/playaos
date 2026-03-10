@@ -60,6 +60,9 @@ const mockWebhookLogUpdateSet = vi.fn();
 const mockEmailBroadcastUpdateSet = vi.fn();
 const mockEmailLogsUpdateSet = vi.fn();
 
+// Track timestamp-field update calls to distinguish broadcast recipients from email_logs
+let timestampUpdateCallCount = 0;
+
 // Query mocks
 const mockFindFirstApplicationExistence = vi.fn();
 const mockFindFirstApplicationInterviewer = vi.fn();
@@ -118,7 +121,11 @@ vi.mock("@/lib/drizzle", () => ({
             return mockWebhookLogUpdateSet(d);
           }
           if ("deliveredAt" in d || "openedAt" in d || "clickedAt" in d || "bouncedAt" in d) {
-            return mockEmailBroadcastUpdateSet(d);
+            timestampUpdateCallCount++;
+            if (timestampUpdateCallCount === 1) {
+              return mockEmailBroadcastUpdateSet(d);
+            }
+            return mockEmailLogsUpdateSet(d);
           }
           return mockEmailLogsUpdateSet(d);
         },
@@ -173,6 +180,7 @@ describe("POST /api/webhooks/resend", () => {
     vi.clearAllMocks();
     appFindFirstCallCount = 0;
     insertCallCount = 0;
+    timestampUpdateCallCount = 0;
 
     // Default webhook log insert returns a log ID
     mockWebhookLogInsertValues.mockResolvedValue([{ id: "log-1" }]);
@@ -657,6 +665,309 @@ describe("POST /api/webhooks/resend", () => {
         emailType: "interview_reply_forward",
       }),
     );
+  });
+
+  it("processes email.complained tracking event (maps to bouncedAt)", async () => {
+    const payload = {
+      type: "email.complained",
+      created_at: "2024-01-15T12:00:00Z",
+      data: {
+        email_id: "email-1",
+        to: ["recipient@example.com"],
+        tags: [{ name: "broadcast_id", value: "broadcast-789" }],
+      },
+    };
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.processed).toBe(true);
+    expect(json.type).toBe("email.complained");
+    expect(mockEmailBroadcastUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ bouncedAt: expect.any(String) }),
+    );
+  });
+
+  it("processes email.bounced tracking event", async () => {
+    const payload = {
+      type: "email.bounced",
+      created_at: "2024-01-15T12:00:00Z",
+      data: {
+        email_id: "email-1",
+        to: ["recipient@example.com"],
+        tags: [{ name: "broadcast_id", value: "broadcast-bounce" }],
+      },
+    };
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.processed).toBe(true);
+    expect(json.type).toBe("email.bounced");
+    expect(mockEmailBroadcastUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ bouncedAt: expect.any(String) }),
+    );
+    // email.bounced should NOT update email_logs (only opened/clicked do)
+    expect(mockEmailLogsUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("updates email_logs for email.opened with broadcastId", async () => {
+    const payload = {
+      type: "email.opened",
+      created_at: "2024-01-15T12:00:00Z",
+      data: {
+        email_id: "email-1",
+        to: ["recipient@example.com"],
+        tags: [{ name: "broadcast_id", value: "broadcast-open" }],
+      },
+    };
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    // Should update both broadcast recipients AND email_logs
+    expect(mockEmailBroadcastUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ openedAt: expect.any(String) }));
+    expect(mockEmailLogsUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ openedAt: expect.any(String) }));
+  });
+
+  it("updates email_logs for email.clicked with broadcastId", async () => {
+    const payload = {
+      type: "email.clicked",
+      created_at: "2024-01-15T12:00:00Z",
+      data: {
+        email_id: "email-1",
+        to: ["recipient@example.com"],
+        tags: [{ name: "broadcast_id", value: "broadcast-click" }],
+      },
+    };
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    expect(mockEmailBroadcastUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ clickedAt: expect.any(String) }),
+    );
+    expect(mockEmailLogsUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ clickedAt: expect.any(String) }));
+  });
+
+  it("skips broadcast recipient update when broadcastId is missing", async () => {
+    const payload = {
+      type: "email.delivered",
+      created_at: "2024-01-15T12:00:00Z",
+      data: {
+        email_id: "email-1",
+        to: ["recipient@example.com"],
+        // no tags at all
+      },
+    };
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    expect(mockEmailBroadcastUpdateSet).not.toHaveBeenCalled();
+    expect(mockEmailLogsUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("skips email_logs update for email.opened when broadcastId is missing", async () => {
+    const payload = {
+      type: "email.opened",
+      created_at: "2024-01-15T12:00:00Z",
+      data: {
+        email_id: "email-1",
+        to: ["recipient@example.com"],
+        // no tags — broadcastId is undefined
+      },
+    };
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    expect(mockEmailBroadcastUpdateSet).not.toHaveBeenCalled();
+    expect(mockEmailLogsUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("handles webhookLogId being null in tracking event path", async () => {
+    // Make the webhook log insert return empty array so webhookLogId is null
+    mockWebhookLogInsertValues.mockResolvedValueOnce([]);
+
+    const payload = {
+      type: "email.delivered",
+      created_at: "2024-01-15T12:00:00Z",
+      data: {
+        email_id: "email-1",
+        to: ["recipient@example.com"],
+        tags: [{ name: "broadcast_id", value: "broadcast-123" }],
+      },
+    };
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    // Should not attempt to update webhook log when ID is null
+    expect(mockWebhookLogUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("handles webhookLogId being null for non-email.received event", async () => {
+    mockWebhookLogInsertValues.mockResolvedValueOnce([]);
+
+    const payload = { type: "some.unknown.event", data: {} };
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.processed).toBe(false);
+    expect(mockWebhookLogUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("handles webhookLogId being null for invalid reply address", async () => {
+    mockWebhookLogInsertValues.mockResolvedValueOnce([]);
+
+    const payload = {
+      type: "email.received",
+      data: {
+        email_id: "email-123",
+        from: "someone@example.com",
+        to: ["support@example.com"],
+        subject: "Hello",
+        text: "Hi",
+      },
+    };
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(400);
+    expect(mockWebhookLogUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("handles webhookLogId being null for application not found", async () => {
+    mockWebhookLogInsertValues.mockResolvedValueOnce([]);
+    mockFindFirstApplicationExistence.mockResolvedValue(null);
+
+    const payload = createInboundPayload();
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(404);
+    expect(mockWebhookLogUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("handles webhookLogId being null in success path for inbound email", async () => {
+    mockWebhookLogInsertValues.mockResolvedValueOnce([]);
+
+    const payload = createInboundPayload();
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.processed).toBe(true);
+    expect(mockWebhookLogUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("handles webhookLogId being null in error path", async () => {
+    mockWebhookLogInsertValues.mockResolvedValueOnce([]);
+    mockFindFirstApplicationInterviewer.mockRejectedValueOnce(new Error("DB error"));
+
+    const payload = createInboundPayload();
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(500);
+    expect(mockWebhookLogUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("continues processing when webhook log insert throws", async () => {
+    mockWebhookLogInsertValues.mockRejectedValueOnce(new Error("Insert failed"));
+
+    const payload = createInboundPayload();
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    // Should still process the email despite webhook log failure
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.processed).toBe(true);
+  });
+
+  it("logs error when sendEmail fails for interview forward", async () => {
+    const { logError: mockLogError } = await import("@/lib/errors/logger");
+
+    mockFindFirstApplicationInterviewer.mockResolvedValue({ assignedInterviewerId: "interviewer-1" });
+    mockFindFirstInterviewer.mockResolvedValue({ userId: "user-interviewer-1" });
+    mockFindFirstProfile.mockResolvedValue({ email: "interviewer@example.com" });
+    mockSendEmail.mockResolvedValueOnce({ success: false, error: "Send failed" });
+
+    const payload = createInboundPayload();
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    expect(mockLogError).toHaveBeenCalledWith(
+      "Failed to forward interview reply to interviewer",
+      expect.objectContaining({ action: "webhook:resend" }),
+    );
+  });
+
+  it("stores empty body when neither text nor html is provided in inbound email", async () => {
+    const payload = {
+      type: "email.received",
+      data: {
+        email_id: "email-123",
+        from: "applicant@example.com",
+        to: ["reply-550e8400-e29b-41d4-a716-446655440000@inbound.example.com"],
+        subject: "Re: Application",
+        // no text, no html
+      },
+    };
+
+    const req = createSignedRequest(payload);
+    await POST(req);
+
+    expect(mockMessageInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: "",
+      }),
+    );
+  });
+
+  it("handles recipient update error gracefully for tracking events", async () => {
+    mockEmailBroadcastUpdateSet.mockRejectedValueOnce(new Error("DB update failed"));
+
+    const payload = {
+      type: "email.delivered",
+      created_at: "2024-01-15T12:00:00Z",
+      data: {
+        email_id: "email-1",
+        to: ["recipient@example.com"],
+        tags: [{ name: "broadcast_id", value: "broadcast-err" }],
+      },
+    };
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    // Should still return 200 (error is caught internally)
+    expect(res.status).toBe(200);
+  });
+
+  it("handles email_logs update error gracefully for opened event", async () => {
+    mockEmailLogsUpdateSet.mockRejectedValueOnce(new Error("DB log update failed"));
+
+    const payload = {
+      type: "email.opened",
+      created_at: "2024-01-15T12:00:00Z",
+      data: {
+        email_id: "email-1",
+        to: ["recipient@example.com"],
+        tags: [{ name: "broadcast_id", value: "broadcast-open-err" }],
+      },
+    };
+    const req = createSignedRequest(payload);
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
   });
 });
 

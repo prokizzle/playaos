@@ -64,11 +64,19 @@ vi.mock("@/lib/analytics", () => ({
   track: vi.fn(),
 }));
 
-import { identifyFromDb } from "@/lib/analytics";
+import { identifyFromDb, track } from "@/lib/analytics";
 import { invalidate } from "@/lib/cache";
 import { assertValidShelterUpdate } from "@/lib/contracts/shelters";
 
-import { adminAssignToShelter, adminDeleteShelter, approveShelterAssignment, updateShelter } from "./actions";
+import {
+  adminAssignToShelter,
+  adminDeleteShelter,
+  approveShelterAssignment,
+  clearShelterPlacement,
+  removeShelterAssignment,
+  updateShelter,
+  updateShelterPlacement,
+} from "./actions";
 
 describe("approveShelterAssignment", () => {
   beforeEach(() => {
@@ -81,6 +89,65 @@ describe("approveShelterAssignment", () => {
 
     expect(result.success).toBe(true);
     expect(mockUpdateSet).toHaveBeenCalledWith({ status: "confirmed" });
+    expect(invalidate.adminShelters).toHaveBeenCalled();
+  });
+});
+
+describe("removeShelterAssignment", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDeleteWhere.mockResolvedValue([]);
+  });
+
+  it("deletes assignment and tracks removal when userId exists", async () => {
+    mockFindFirst.mockResolvedValueOnce({ userId: "user-1" });
+
+    const result = await removeShelterAssignment("assignment-1");
+
+    expect(result.success).toBe(true);
+    expect(mockDeleteWhere).toHaveBeenCalled();
+    expect(identifyFromDb).toHaveBeenCalledWith("user-1");
+    expect(track).toHaveBeenCalledWith("user-1", "Shelter Assignment Removed", { assignmentId: "assignment-1" });
+    expect(invalidate.adminShelters).toHaveBeenCalled();
+  });
+
+  it("skips tracking when assignment has no userId", async () => {
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    const result = await removeShelterAssignment("assignment-1");
+
+    expect(result.success).toBe(true);
+    expect(identifyFromDb).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateShelterPlacement", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpdateWhere.mockResolvedValue([]);
+  });
+
+  it("updates shelter map coordinates", async () => {
+    const result = await updateShelterPlacement("shelter-1", 10, 20);
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateSet).toHaveBeenCalledWith({ mapX: 10, mapY: 20 });
+    expect(invalidate.adminShelters).toHaveBeenCalled();
+  });
+});
+
+describe("clearShelterPlacement", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpdateWhere.mockResolvedValue([]);
+  });
+
+  it("clears shelter map coordinates", async () => {
+    const result = await clearShelterPlacement("shelter-1");
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateSet).toHaveBeenCalledWith({ mapX: null, mapY: null });
     expect(invalidate.adminShelters).toHaveBeenCalled();
   });
 });
@@ -159,6 +226,78 @@ describe("updateShelter", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Shelter not found");
+  });
+
+  it("includes dimension fields for dimensioned shelter types", async () => {
+    mockFindFirst.mockResolvedValueOnce({ shelterType: "tent" }).mockResolvedValueOnce({ ownerUserId: "owner-1" });
+
+    const data = {
+      name: "My Tent",
+      max_occupants: 4,
+      shelter_length_ft: 10,
+      shelter_width_ft: 8,
+      shelter_height_ft: 6,
+    };
+
+    const result = await updateShelter("shelter-1", data);
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shelterLengthFt: "10",
+        shelterWidthFt: "8",
+        shelterHeightFt: "6",
+      }),
+    );
+  });
+
+  it("includes needs_power/needs_pumping for vehicle types", async () => {
+    mockFindFirst.mockResolvedValueOnce({ shelterType: "van" }).mockResolvedValueOnce({ ownerUserId: "owner-1" });
+
+    const data = {
+      name: "Van Life",
+      max_occupants: 2,
+      needs_power: true,
+      needs_pumping: false,
+    };
+
+    const result = await updateShelter("shelter-1", data);
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        needsPower: true,
+        needsPumping: false,
+      }),
+    );
+  });
+
+  it("includes shelter_description for other type", async () => {
+    mockFindFirst.mockResolvedValueOnce({ shelterType: "other" }).mockResolvedValueOnce({ ownerUserId: "owner-1" });
+
+    const data = {
+      name: "Custom",
+      max_occupants: 1,
+      shelter_description: "A custom shelter",
+    };
+
+    const result = await updateShelter("shelter-1", data);
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shelterDescription: "A custom shelter",
+      }),
+    );
+  });
+
+  it("skips identify when no ownerUserId after update", async () => {
+    mockFindFirst.mockResolvedValueOnce({ shelterType: "tent" }).mockResolvedValueOnce(null);
+
+    const result = await updateShelter("shelter-1", { name: "Test", max_occupants: 1 });
+
+    expect(result.success).toBe(true);
+    expect(identifyFromDb).not.toHaveBeenCalled();
   });
 
   it("returns error when validation fails", async () => {

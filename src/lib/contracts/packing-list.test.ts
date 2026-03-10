@@ -692,6 +692,225 @@ describe("Packing Readiness", () => {
   });
 });
 
+describe("Packing Urgency — additional branches", () => {
+  const makeProgress = (overrides: Partial<ReturnType<typeof calculatePackingProgress>> = {}) => ({
+    total_items: 10,
+    packed_count: 5,
+    camp_has_count: 0,
+    have_count: 0,
+    need_count: 5,
+    review_count: 0,
+    na_count: 0,
+    must_total: 10,
+    must_ready: 0,
+    nice_total: 0,
+    nice_ready: 0,
+    ...overrides,
+  });
+
+  function daysFromNow(days: number): string {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString();
+  }
+
+  it("returns normal when 14-30 days out and must-haves >= 50%", () => {
+    const result = getPackingUrgency(daysFromNow(20), makeProgress({ must_total: 10, must_ready: 5 }));
+    expect(result.urgency).toBe("normal");
+  });
+
+  it("returns urgent when 14-30 days out and must-haves < 50%", () => {
+    const result = getPackingUrgency(daysFromNow(20), makeProgress({ must_total: 10, must_ready: 4 }));
+    expect(result.urgency).toBe("urgent");
+  });
+
+  it("returns normal when 7-14 days out and must-haves >= 80%", () => {
+    const result = getPackingUrgency(daysFromNow(10), makeProgress({ must_total: 10, must_ready: 8 }));
+    expect(result.urgency).toBe("normal");
+  });
+
+  it("returns urgent when 7-14 days out and must-haves < 80%", () => {
+    const result = getPackingUrgency(daysFromNow(10), makeProgress({ must_total: 10, must_ready: 7 }));
+    expect(result.urgency).toBe("urgent");
+  });
+
+  it("returns critical when 3-7 days out and must-haves < 100%", () => {
+    const result = getPackingUrgency(daysFromNow(5), makeProgress({ must_total: 10, must_ready: 9 }));
+    expect(result.urgency).toBe("critical");
+  });
+
+  it("returns urgent when 3-7 days out, must-haves 100%, overall < 80%", () => {
+    const result = getPackingUrgency(
+      daysFromNow(5),
+      makeProgress({ must_total: 10, must_ready: 10, packed_count: 3, camp_has_count: 0, na_count: 0 }),
+    );
+    expect(result.urgency).toBe("urgent");
+  });
+
+  it("returns normal when 3-7 days out, must-haves 100%, overall >= 80%", () => {
+    const result = getPackingUrgency(
+      daysFromNow(5),
+      makeProgress({ must_total: 10, must_ready: 10, packed_count: 8, camp_has_count: 0, na_count: 0 }),
+    );
+    expect(result.urgency).toBe("normal");
+  });
+
+  it("returns urgent when <= 3 days out and must-haves 100%", () => {
+    const result = getPackingUrgency(daysFromNow(2), makeProgress({ must_total: 10, must_ready: 10 }));
+    expect(result.urgency).toBe("urgent");
+  });
+
+  it("returns critical when <= 3 days out and must-haves < 100%", () => {
+    const result = getPackingUrgency(daysFromNow(2), makeProgress({ must_total: 10, must_ready: 9 }));
+    expect(result.urgency).toBe("critical");
+  });
+});
+
+describe("calculatePackingProgress — nice priority branches", () => {
+  const createItem = (overrides: Partial<PackingItem> = {}): PackingItem => ({
+    id: "1",
+    name: "Test Item",
+    category_id: "cat-1",
+    priority: "must",
+    status: "review",
+    notes: null,
+    is_custom: false,
+    ...overrides,
+  });
+
+  it("counts nice items total and ready", () => {
+    const items = [
+      createItem({ id: "1", priority: "nice", status: "packed" }),
+      createItem({ id: "2", priority: "nice", status: "camp_has" }),
+      createItem({ id: "3", priority: "nice", status: "need" }),
+      createItem({ id: "4", priority: "optional", status: "packed" }),
+    ];
+
+    const progress = calculatePackingProgress(items);
+    expect(progress.nice_total).toBe(3);
+    expect(progress.nice_ready).toBe(2);
+  });
+
+  it("does not count optional priority in must or nice totals", () => {
+    const items = [createItem({ id: "1", priority: "optional", status: "packed" })];
+
+    const progress = calculatePackingProgress(items);
+    expect(progress.must_total).toBe(0);
+    expect(progress.nice_total).toBe(0);
+  });
+});
+
+describe("calculateCategoryProgress — additional branches", () => {
+  const createItem = (overrides: Partial<PackingItem> = {}): PackingItem => ({
+    id: "1",
+    name: "Test Item",
+    category_id: "cat-1",
+    category_name: "Test Category",
+    priority: "must",
+    status: "review",
+    notes: null,
+    is_custom: false,
+    ...overrides,
+  });
+
+  it("counts items with 'have' status (not ready, need, or review)", () => {
+    const items = [
+      createItem({ id: "1", status: "have", priority: "must" }),
+      createItem({ id: "2", status: "need", priority: "must" }),
+      createItem({ id: "3", status: "review", priority: "must" }),
+      createItem({ id: "4", status: "packed", priority: "must" }),
+    ];
+
+    const progress = calculateCategoryProgress(items);
+    expect(progress).toHaveLength(1);
+    // 4 total items, 1 ready (packed), 1 need, 1 review
+    // "have" falls through all branches (not na, not ready, not need, not review)
+    expect(progress[0].ready_count).toBe(1);
+    expect(progress[0].need_count).toBe(1);
+    expect(progress[0].review_count).toBe(1);
+    expect(progress[0].total_items).toBe(4);
+  });
+
+  it("handles category with all N/A items (100% complete)", () => {
+    const items = [
+      createItem({ id: "1", priority: "na", status: "review" }),
+      createItem({ id: "2", priority: "na", status: "need" }),
+    ];
+
+    const progress = calculateCategoryProgress(items);
+    expect(progress[0].completion_percentage).toBe(100);
+  });
+
+  it("handles multiple categories with mixed items", () => {
+    const items = [
+      createItem({ id: "1", category_id: "c1", category_name: "Cat A", status: "packed", priority: "must" }),
+      createItem({ id: "2", category_id: "c1", category_name: "Cat A", status: "camp_has", priority: "nice" }),
+      createItem({ id: "3", category_id: "c2", category_name: "Cat B", status: "need", priority: "must" }),
+      createItem({ id: "4", category_id: "c2", category_name: "Cat B", status: "have", priority: "optional" }),
+    ];
+
+    const progress = calculateCategoryProgress(items);
+    expect(progress).toHaveLength(2);
+    const catA = progress.find((p) => p.category_name === "Cat A");
+    const catB = progress.find((p) => p.category_name === "Cat B");
+    expect(catA?.completion_percentage).toBe(100); // 2/2 ready
+    expect(catB?.completion_percentage).toBe(0); // 0/2 ready
+  });
+});
+
+describe("assessPackingReadiness — individual warning branches", () => {
+  const createItem = (overrides: Partial<PackingItem> = {}): PackingItem => ({
+    id: "1",
+    name: "Test",
+    category_id: "c1",
+    priority: "must",
+    status: "packed",
+    notes: null,
+    is_custom: false,
+    ...overrides,
+  });
+
+  it("only warns about must-haves when review and shopping are complete", () => {
+    const items = [
+      createItem({ id: "1", priority: "must", status: "have" }), // not ready
+    ];
+    const readiness = assessPackingReadiness(items);
+    expect(readiness.must_haves_ready).toBe(false);
+    expect(readiness.all_reviewed).toBe(true);
+    expect(readiness.shopping_complete).toBe(true);
+    expect(readiness.warnings).toHaveLength(1);
+    expect(readiness.warnings[0]).toContain("must-have");
+  });
+
+  it("only warns about review when must-haves and shopping are done", () => {
+    const items = [createItem({ id: "1", priority: "nice", status: "review" })];
+    const readiness = assessPackingReadiness(items);
+    expect(readiness.must_haves_ready).toBe(true);
+    expect(readiness.all_reviewed).toBe(false);
+    expect(readiness.shopping_complete).toBe(true);
+    expect(readiness.warnings).toHaveLength(1);
+    expect(readiness.warnings[0]).toContain("review");
+  });
+
+  it("only warns about shopping when must-haves are ready and all reviewed", () => {
+    const items = [createItem({ id: "1", priority: "nice", status: "need" })];
+    const readiness = assessPackingReadiness(items);
+    expect(readiness.must_haves_ready).toBe(true);
+    expect(readiness.all_reviewed).toBe(true);
+    expect(readiness.shopping_complete).toBe(false);
+    expect(readiness.warnings).toHaveLength(1);
+    expect(readiness.warnings[0]).toContain("acquired");
+  });
+});
+
+describe("assertValidPackingStatusTransition — same status branch", () => {
+  it("does not throw when from === to", () => {
+    for (const status of PACKING_STATUSES) {
+      expect(() => assertValidPackingStatusTransition(status, status)).not.toThrow();
+    }
+  });
+});
+
 describe("Constants", () => {
   it("has all default categories", () => {
     expect(DEFAULT_PACKING_CATEGORIES).toContain("Shelter & Sleeping");

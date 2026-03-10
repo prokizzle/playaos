@@ -92,4 +92,83 @@ describe("resolveOrgFromHost", () => {
     const result = await resolveOrgFromHost("playaos.app");
     expect(result).toBeNull();
   });
+
+  it("returns null when subdomain slug not found in DB", async () => {
+    vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce(undefined);
+
+    const result = await resolveOrgFromHost("unknown.playaos.app");
+    expect(result).toBeNull();
+  });
+
+  it("returns null when custom domain not found in DB", async () => {
+    vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce(undefined);
+
+    const result = await resolveOrgFromHost("custom.example.com");
+    expect(result).toBeNull();
+  });
+
+  it("defaults features to {} when null", async () => {
+    vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce({
+      id: "org-3",
+      slug: "test",
+      customDomain: null,
+      name: "Test",
+      features: null,
+      preset: null,
+      plan: "free",
+      // biome-ignore lint/suspicious/noExplicitAny: mock
+    } as any);
+
+    const result = await resolveOrgFromHost("test.playaos.app");
+    expect(result?.features).toEqual({});
+  });
+
+  it("defaults plan to 'free' when null", async () => {
+    vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce({
+      id: "org-4",
+      slug: "test2",
+      customDomain: null,
+      name: "Test2",
+      features: { foo: true },
+      preset: null,
+      plan: null,
+      // biome-ignore lint/suspicious/noExplicitAny: mock
+    } as any);
+
+    const result = await resolveOrgFromHost("test2.playaos.app");
+    expect(result?.plan).toBe("free");
+  });
+
+  it("defaults plan and features for custom domain lookup", async () => {
+    vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce({
+      id: "org-5",
+      slug: "custom",
+      customDomain: "my.domain.com",
+      name: "Custom",
+      features: null,
+      preset: null,
+      plan: null,
+      // biome-ignore lint/suspicious/noExplicitAny: mock
+    } as any);
+
+    const result = await resolveOrgFromHost("my.domain.com");
+    expect(result?.features).toEqual({});
+    expect(result?.plan).toBe("free");
+  });
+
+  it("strips port from host in resolveOrgFromHost", async () => {
+    vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce({
+      id: "org-1",
+      slug: "waffles",
+      customDomain: null,
+      name: "Waffles",
+      features: {},
+      preset: null,
+      plan: "camp",
+      // biome-ignore lint/suspicious/noExplicitAny: mock
+    } as any);
+
+    const result = await resolveOrgFromHost("waffles.playaos.app:3000");
+    expect(result?.slug).toBe("waffles");
+  });
 });

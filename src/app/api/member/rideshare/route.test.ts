@@ -81,6 +81,8 @@ function buildSelectChain(data: unknown) {
   return new Proxy({}, handler);
 }
 
+const { GET } = await import("./route");
+
 // ─── GET /api/member/rideshare ────────────────────────────────────────────
 
 describe("GET /api/member/rideshare", () => {
@@ -88,7 +90,6 @@ describe("GET /api/member/rideshare", () => {
 
   it("returns 401 when not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized" });
-    const { GET } = await import("./route");
     const res = await GET(makeRequest("/api/member/rideshare"));
     expect(res.status).toBe(401);
   });
@@ -125,7 +126,6 @@ describe("GET /api/member/rideshare", () => {
       return buildSelectChain([]);
     });
 
-    const { GET } = await import("./route");
     const res = await GET(makeRequest("/api/member/rideshare"));
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -133,6 +133,89 @@ describe("GET /api/member/rideshare", () => {
     expect(body.offers[0].departureCity).toBe("SF");
     expect(body.offers[0].isOwner).toBe(true);
     expect(body.requests).toHaveLength(0);
+  });
+
+  it("falls back to 'Unknown' for null driver/passenger names and handles isOwner false", async () => {
+    mockAuth();
+
+    const offersData = [
+      {
+        id: "offer-2",
+        driverId: "other-user",
+        driverName: null,
+        driverPhoto: "photo.jpg",
+        departureCity: "Reno",
+        departureState: "NV",
+        departureDate: "2026-08-21",
+        departureTime: "10:00",
+        destination: "BRC",
+        seatsAvailable: 1,
+        seatsTotal: 2,
+        cargoSpace: null,
+        vehicleDescription: null,
+        hasVehiclePass: false,
+        notes: "test",
+      },
+    ];
+
+    const requestsData = [
+      {
+        id: "req-1",
+        passengerId: "other-user-2",
+        passengerName: null,
+        passengerPhoto: null,
+        pickupCity: "LA",
+        pickupState: "CA",
+        preferredDate: "2026-08-19",
+        flexibleDates: true,
+        passengersCount: 2,
+        cargoNeeds: "small",
+        notes: null,
+      },
+    ];
+
+    let callCount = 0;
+    mockSelectChain.mockImplementation(() => {
+      callCount++;
+      if (callCount === 1) {
+        return buildSelectChain(offersData);
+      }
+      return buildSelectChain(requestsData);
+    });
+
+    const res = await GET(makeRequest("/api/member/rideshare"));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+
+    // Offer: null driverName → "Unknown", isOwner false (different driverId)
+    expect(body.offers[0].driverName).toBe("Unknown");
+    expect(body.offers[0].driverPhoto).toBe("photo.jpg");
+    expect(body.offers[0].isOwner).toBe(false);
+
+    // Request: null passengerName → "Unknown", null photo stays null, isOwner false
+    expect(body.requests[0].passengerName).toBe("Unknown");
+    expect(body.requests[0].passengerPhoto).toBeNull();
+    expect(body.requests[0].isOwner).toBe(false);
+  });
+
+  it("returns 401 when user is null and error is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+    const res = await GET(makeRequest("/api/member/rideshare"));
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 500 when db throws", async () => {
+    mockAuth();
+    mockSelectChain.mockImplementation(() => {
+      throw new Error("DB error");
+    });
+
+    const res = await GET(makeRequest("/api/member/rideshare"));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to fetch rideshare data");
   });
 });
 

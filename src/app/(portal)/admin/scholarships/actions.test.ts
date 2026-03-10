@@ -125,10 +125,7 @@ vi.mock("@/lib/drizzle", () => ({
     }),
     update: () => ({
       set: () => ({
-        where: (...args: unknown[]) => {
-          mockUpdateWhere(...args);
-          return { returning: mockUpdateReturning };
-        },
+        where: mockUpdateWhere,
       }),
     }),
     delete: () => ({
@@ -140,9 +137,19 @@ vi.mock("@/lib/drizzle", () => ({
 import { hasAdminRole } from "@/lib/auth/roles";
 import { invalidate } from "@/lib/cache";
 import { assertValidScholarshipTransition } from "@/lib/contracts";
+import { logError } from "@/lib/errors/logger";
 import { deactivateDiscountCode, reactivateDiscountCode, syncDiscountCodeUsage } from "@/lib/services/scholarship-sync";
 
-import { createScholarship, deleteScholarship, getScholarshipStats, updateScholarshipStatus } from "./actions";
+import {
+  createScholarship,
+  createScholarshipFromForm,
+  deleteScholarship,
+  deleteScholarshipFromForm,
+  getScholarshipStats,
+  markScholarshipExpired,
+  markScholarshipUsed,
+  updateScholarshipStatus,
+} from "./actions";
 
 // ── Tests ─────────────────────────────────────────────────────────────────
 
@@ -249,6 +256,7 @@ describe("createScholarship", () => {
 describe("updateScholarshipStatus", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUpdateWhere.mockReturnValue({ returning: mockUpdateReturning });
     mockUpdateReturning.mockResolvedValue([{ id: "sch-1", status: "used" }]);
   });
 
@@ -433,5 +441,502 @@ describe("getScholarshipStats", () => {
     await getScholarshipStats();
 
     expect(mockFindMany).toHaveBeenCalled();
+  });
+
+  it("requires scholarship admin role", async () => {
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    const result = await getScholarshipStats(2025);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Finance admin access required");
+  });
+});
+
+// ── createScholarship edge cases ──────────────────────────────────────────
+
+describe("createScholarship - edge cases", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("uses current year when no year provided", async () => {
+    mockInsertReturning
+      .mockResolvedValueOnce([{ id: "dc-1" }])
+      .mockResolvedValueOnce([{ id: "sch-1", status: "assigned" }]);
+
+    await createScholarship({
+      userId: "u1",
+      promoCode: "TEST",
+      discountAmount: 100,
+    });
+
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: new Date().getFullYear() }));
+  });
+
+  it("uses provided year when specified", async () => {
+    mockInsertReturning
+      .mockResolvedValueOnce([{ id: "dc-1" }])
+      .mockResolvedValueOnce([{ id: "sch-1", status: "assigned" }]);
+
+    await createScholarship({
+      userId: "u1",
+      promoCode: "TEST",
+      discountAmount: 100,
+      year: 2024,
+    });
+
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: 2024 }));
+  });
+
+  it("returns error when discount code insert returns empty array", async () => {
+    mockInsertReturning.mockResolvedValueOnce([]);
+
+    const result = await createScholarship({
+      userId: "u1",
+      promoCode: "FAIL",
+      discountAmount: 100,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Failed to create discount code");
+  });
+
+  it("returns error when scholarship insert returns empty array", async () => {
+    mockInsertReturning.mockResolvedValueOnce([{ id: "dc-1" }]).mockResolvedValueOnce([]);
+
+    const result = await createScholarship({
+      userId: "u1",
+      promoCode: "TEST",
+      discountAmount: 100,
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it("handles non-Error thrown during duplicate check", async () => {
+    mockInsertReturning.mockRejectedValueOnce("string error");
+
+    const result = await createScholarship({
+      userId: "u1",
+      promoCode: "TEST",
+      discountAmount: 100,
+    });
+
+    // Non-Error that doesn't match duplicate patterns should re-throw
+    expect(result.success).toBe(false);
+  });
+
+  it("sets reason to null when not provided", async () => {
+    mockInsertReturning
+      .mockResolvedValueOnce([{ id: "dc-1" }])
+      .mockResolvedValueOnce([{ id: "sch-1", status: "assigned" }]);
+
+    await createScholarship({
+      userId: "u1",
+      promoCode: "TEST",
+      discountAmount: 100,
+    });
+
+    // Second call to insertValues is for the scholarship
+    const scholarshipValues = mockInsertValues.mock.calls[1]?.[0];
+    expect(scholarshipValues).toEqual(expect.objectContaining({ reason: null }));
+  });
+});
+
+// ── createScholarshipFromForm ─────────────────────────────────────────────
+
+describe("createScholarshipFromForm", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("creates scholarship from form data", async () => {
+    mockInsertReturning
+      .mockResolvedValueOnce([{ id: "dc-1" }])
+      .mockResolvedValueOnce([{ id: "sch-1", status: "assigned" }]);
+
+    const formData = new FormData();
+    formData.set("user_id", "u1");
+    formData.set("promo_code", "CAMP2025");
+    formData.set("discount_amount", "200");
+    formData.set("reason", "Merit-based");
+
+    await createScholarshipFromForm(formData);
+
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ code: "CAMP2025" }));
+  });
+
+  it("handles empty reason field", async () => {
+    mockInsertReturning
+      .mockResolvedValueOnce([{ id: "dc-1" }])
+      .mockResolvedValueOnce([{ id: "sch-1", status: "assigned" }]);
+
+    const formData = new FormData();
+    formData.set("user_id", "u1");
+    formData.set("promo_code", "CAMP2025");
+    formData.set("discount_amount", "200");
+    formData.set("reason", "");
+
+    await createScholarshipFromForm(formData);
+
+    // Second insertValues call is for the scholarship - reason should be null
+    const scholarshipValues = mockInsertValues.mock.calls[1]?.[0];
+    expect(scholarshipValues).toEqual(expect.objectContaining({ reason: null }));
+  });
+
+  it("logs error when createScholarship fails", async () => {
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    const formData = new FormData();
+    formData.set("user_id", "u1");
+    formData.set("promo_code", "FAIL");
+    formData.set("discount_amount", "100");
+    formData.set("reason", "");
+
+    await createScholarshipFromForm(formData);
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.stringContaining("Finance admin access required"),
+      expect.objectContaining({ action: "createScholarshipFromForm" }),
+    );
+  });
+});
+
+// ── markScholarshipExpired ────────────────────────────────────────────────
+
+describe("markScholarshipExpired", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpdateWhere.mockResolvedValue(undefined); // form actions don't call .returning()
+  });
+
+  it("marks scholarship as expired and deactivates discount code", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-1",
+      discountCodeId: "dc-1",
+      status: "assigned",
+    });
+
+    await markScholarshipExpired("sch-1");
+
+    expect(assertValidScholarshipTransition).toHaveBeenCalledWith("assigned", "expired");
+    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(deactivateDiscountCode).toHaveBeenCalledWith("dc-1");
+    expect(invalidate.adminScholarships).toHaveBeenCalled();
+    expect(invalidate.settingsDiscounts).toHaveBeenCalled();
+  });
+
+  it("returns early when user lacks finance role", async () => {
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    await markScholarshipExpired("sch-1");
+
+    expect(mockFindFirst).not.toHaveBeenCalled();
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("logs error and returns when scholarship not found", async () => {
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    await markScholarshipExpired("nonexistent");
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "markScholarshipExpired" }),
+    );
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("does not deactivate discount code when none linked", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-2",
+      discountCodeId: null,
+      status: "assigned",
+    });
+
+    await markScholarshipExpired("sch-2");
+
+    expect(deactivateDiscountCode).not.toHaveBeenCalled();
+    expect(invalidate.adminScholarships).toHaveBeenCalled();
+  });
+
+  it("logs error and returns when db update fails", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-3",
+      discountCodeId: "dc-3",
+      status: "assigned",
+    });
+    mockUpdateWhere.mockRejectedValueOnce(new Error("DB write error"));
+
+    await markScholarshipExpired("sch-3");
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "markScholarshipExpired" }),
+    );
+    expect(deactivateDiscountCode).not.toHaveBeenCalled();
+    expect(invalidate.adminScholarships).not.toHaveBeenCalled();
+  });
+
+  it("validates status transition via contract", async () => {
+    vi.mocked(assertValidScholarshipTransition).mockImplementationOnce(() => {
+      throw new Error("Invalid transition");
+    });
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-4",
+      discountCodeId: "dc-4",
+      status: "used",
+    });
+
+    await expect(markScholarshipExpired("sch-4")).rejects.toThrow("Invalid transition");
+
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+});
+
+// ── markScholarshipUsed ───────────────────────────────────────────────────
+
+describe("markScholarshipUsed", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpdateWhere.mockResolvedValue(undefined); // form actions don't call .returning()
+  });
+
+  it("marks scholarship as used and syncs discount code", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "sch-1",
+        userId: "u1",
+        year: 2025,
+        discountCodeId: "dc-1",
+        status: "assigned",
+      })
+      .mockResolvedValueOnce({ orgId: "org-1" });
+
+    await markScholarshipUsed("sch-1");
+
+    expect(assertValidScholarshipTransition).toHaveBeenCalledWith("assigned", "used");
+    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(syncDiscountCodeUsage).toHaveBeenCalledWith("dc-1", "u1", 2025, "org-1");
+    expect(invalidate.adminScholarships).toHaveBeenCalled();
+    expect(invalidate.settingsDiscounts).toHaveBeenCalled();
+  });
+
+  it("returns early when user lacks finance role", async () => {
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    await markScholarshipUsed("sch-1");
+
+    expect(mockFindFirst).not.toHaveBeenCalled();
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("logs error and returns when scholarship not found", async () => {
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    await markScholarshipUsed("nonexistent");
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "markScholarshipUsed" }),
+    );
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("does not sync when no discount code linked", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-2",
+      userId: "u2",
+      year: 2025,
+      discountCodeId: null,
+      status: "assigned",
+    });
+
+    await markScholarshipUsed("sch-2");
+
+    expect(syncDiscountCodeUsage).not.toHaveBeenCalled();
+    expect(invalidate.adminScholarships).toHaveBeenCalled();
+  });
+
+  it("logs error and returns when db update fails", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-3",
+      userId: "u3",
+      year: 2025,
+      discountCodeId: "dc-3",
+      status: "assigned",
+    });
+    mockUpdateWhere.mockRejectedValueOnce(new Error("DB write error"));
+
+    await markScholarshipUsed("sch-3");
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "markScholarshipUsed" }),
+    );
+    expect(syncDiscountCodeUsage).not.toHaveBeenCalled();
+    expect(invalidate.adminScholarships).not.toHaveBeenCalled();
+  });
+
+  it("does not sync discount code when scholarship row lookup returns null", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "sch-5",
+        userId: "u5",
+        year: 2025,
+        discountCodeId: "dc-5",
+        status: "assigned",
+      })
+      .mockResolvedValueOnce(null); // orgId lookup returns null
+
+    await markScholarshipUsed("sch-5");
+
+    expect(syncDiscountCodeUsage).not.toHaveBeenCalled();
+    expect(invalidate.adminScholarships).toHaveBeenCalled();
+  });
+
+  it("validates status transition via contract", async () => {
+    vi.mocked(assertValidScholarshipTransition).mockImplementationOnce(() => {
+      throw new Error("Invalid transition");
+    });
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-4",
+      userId: "u4",
+      year: 2025,
+      discountCodeId: "dc-4",
+      status: "expired",
+    });
+
+    await expect(markScholarshipUsed("sch-4")).rejects.toThrow("Invalid transition");
+
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("handles non-Error thrown during db update", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-6",
+      userId: "u6",
+      year: 2025,
+      discountCodeId: "dc-6",
+      status: "assigned",
+    });
+    mockUpdateWhere.mockRejectedValueOnce("string error");
+
+    await markScholarshipUsed("sch-6");
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "markScholarshipUsed" }),
+    );
+  });
+});
+
+// ── deleteScholarshipFromForm ─────────────────────────────────────────────
+
+describe("deleteScholarshipFromForm", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDeleteWhere.mockResolvedValue(undefined);
+  });
+
+  it("deletes scholarship via form action", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-1",
+      discountCodeId: "dc-1",
+    });
+
+    await deleteScholarshipFromForm("sch-1");
+
+    expect(mockDeleteWhere).toHaveBeenCalled();
+    expect(deactivateDiscountCode).toHaveBeenCalledWith("dc-1");
+    expect(invalidate.adminScholarships).toHaveBeenCalled();
+  });
+
+  it("returns early when user lacks finance role", async () => {
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    await deleteScholarshipFromForm("sch-1");
+
+    expect(mockFindFirst).not.toHaveBeenCalled();
+    expect(mockDeleteWhere).not.toHaveBeenCalled();
+  });
+
+  it("logs error when deleteScholarship fails", async () => {
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    await deleteScholarshipFromForm("nonexistent");
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ action: "deleteScholarshipFromForm" }),
+    );
+  });
+});
+
+// ── updateScholarshipStatus edge cases ────────────────────────────────────
+
+describe("updateScholarshipStatus - edge cases", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpdateWhere.mockReturnValue({ returning: mockUpdateReturning });
+  });
+
+  it("requires scholarship admin role", async () => {
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    const result = await updateScholarshipStatus("sch-1", "used");
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Finance admin access required");
+  });
+
+  it("returns error when update returns empty array", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-1",
+      userId: "u1",
+      year: 2025,
+      discountCodeId: "dc-1",
+      status: "assigned",
+    });
+    mockUpdateReturning.mockResolvedValueOnce([]);
+
+    const result = await updateScholarshipStatus("sch-1", "used");
+
+    expect(result.success).toBe(false);
+  });
+
+  it("sets usedAt to null when status is not used", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-1",
+      userId: "u1",
+      year: 2025,
+      discountCodeId: "dc-1",
+      status: "assigned",
+    });
+    mockUpdateReturning.mockResolvedValueOnce([{ id: "sch-1", status: "expired" }]);
+
+    await updateScholarshipStatus("sch-1", "expired");
+
+    // The update happened - verify via the mock chain
+    expect(mockUpdateWhere).toHaveBeenCalled();
+  });
+
+  it("throws on invalid status transition", async () => {
+    vi.mocked(assertValidScholarshipTransition).mockImplementationOnce(() => {
+      throw new Error("Invalid transition from used to assigned");
+    });
+    mockFindFirst.mockResolvedValueOnce({
+      id: "sch-1",
+      userId: "u1",
+      year: 2025,
+      discountCodeId: "dc-1",
+      status: "used",
+    });
+
+    const result = await updateScholarshipStatus("sch-1", "assigned");
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Invalid transition");
   });
 });

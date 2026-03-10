@@ -846,3 +846,131 @@ describe("Constants", () => {
     expect(SHIFT_SIGNUP_TRANSITIONS.completed).toEqual([]);
   });
 });
+
+// =============================================================================
+// ADDITIONAL BRANCH COVERAGE TESTS
+// =============================================================================
+
+import { isCurrentlyInRange } from "./important-dates";
+
+describe("assertShiftCanPublish — whitespace-only title", () => {
+  it("rejects shift with whitespace-only title", () => {
+    expect(() =>
+      assertShiftCanPublish({ title: "   ", date: "2026-08-25", start_time: "08:00", max_signups: 5 }),
+    ).toThrow(ContractError);
+  });
+
+  it("rejects shift with null max_signups", () => {
+    expect(() =>
+      assertShiftCanPublish({ title: "Kitchen Duty", date: "2026-08-25", start_time: "08:00", max_signups: null }),
+    ).toThrow(ContractError);
+  });
+});
+
+describe("assertValidShiftData — partial time fields", () => {
+  it("accepts shift with only start_time (no end_time)", () => {
+    expect(() =>
+      assertValidShiftData({
+        shift_date: "2025-08-25",
+        start_time: "10:00",
+        end_time: null,
+        max_slots: 6,
+        year: 2025,
+      }),
+    ).not.toThrow();
+  });
+
+  it("accepts shift with only end_time (no start_time)", () => {
+    expect(() =>
+      assertValidShiftData({
+        shift_date: "2025-08-25",
+        start_time: null,
+        end_time: "13:00",
+        max_slots: 6,
+        year: 2025,
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe("assertValidImportantDateData — without notify_days_before", () => {
+  it("accepts data without notify_days_before field", () => {
+    expect(() =>
+      assertValidImportantDateData({
+        title: "Dues Deadline",
+        date: "2025-06-01",
+        category: "dues",
+        year: 2025,
+      }),
+    ).not.toThrow();
+  });
+
+  it("accepts data with empty notify_days_before", () => {
+    expect(() =>
+      assertValidImportantDateData({
+        title: "Dues Deadline",
+        date: "2025-06-01",
+        category: "dues",
+        year: 2025,
+        notify_days_before: [],
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe("assertValidShiftSignupTransition — null with invalid status", () => {
+  it("throws when from is null and to is an invalid status", () => {
+    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
+    expect(() => assertValidShiftSignupTransition(null, "bogus" as any)).toThrow(ContractError);
+  });
+});
+
+describe("Shift Signup Transition — same-state early return", () => {
+  it("allows same-state shift signup transition", () => {
+    expect(() => assertValidShiftSignupTransition("signed_up", "signed_up")).not.toThrow();
+    expect(() => assertValidShiftSignupTransition("completed", "completed")).not.toThrow();
+    expect(() => assertValidShiftSignupTransition("no_show", "no_show")).not.toThrow();
+  });
+});
+
+describe("isCurrentlyInRange", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2025, 5, 15, 12, 0, 0));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("returns true when current time is within range", () => {
+    expect(isCurrentlyInRange("2025-06-01T00:00:00Z", "2025-06-30T00:00:00Z")).toBe(true);
+  });
+
+  it("returns false when current time is before range", () => {
+    expect(isCurrentlyInRange("2025-07-01T00:00:00Z", "2025-07-30T00:00:00Z")).toBe(false);
+  });
+
+  it("returns false when current time is after range", () => {
+    expect(isCurrentlyInRange("2025-01-01T00:00:00Z", "2025-02-01T00:00:00Z")).toBe(false);
+  });
+});
+
+describe("assertValidNotifyDays — days exceeding max", () => {
+  it("rejects days above max", () => {
+    expect(() => assertValidNotifyDays([REMINDER_CONSTRAINTS.maxDays + 1])).toThrow(ContractError);
+  });
+});
+
+describe("assertValidTimestampRange — same time", () => {
+  it("rejects when start equals end", () => {
+    expect(() => assertValidTimestampRange("2025-06-01T10:00:00Z", "2025-06-01T10:00:00Z")).toThrow(ContractError);
+  });
+});
+
+describe("calculateShiftDuration — minutes carry", () => {
+  it("handles minute carry correctly (e.g. 10:45 to 12:15)", () => {
+    // 12:15 - 10:45 = 1.5 hours
+    expect(calculateShiftDuration("10:45", "12:15")).toBe(1.5);
+  });
+});

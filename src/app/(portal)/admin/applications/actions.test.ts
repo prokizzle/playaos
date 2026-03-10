@@ -223,6 +223,9 @@ function resetDrizzleMock() {
   drizzleFindManyQueue.length = 0;
 }
 
+import { track } from "@/lib/analytics";
+import { sendBrevoEvent } from "@/lib/analytics/destinations/brevo";
+import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { sendEmail } from "@/lib/email/client";
 import { sendPush } from "@/lib/notifications/push";
@@ -870,6 +873,707 @@ describe("getInterviewerWorkload", () => {
     const result = await getInterviewerWorkload();
 
     expect(result).toEqual([]);
+  });
+});
+
+// ========================================================================
+// Additional branch coverage tests
+// ========================================================================
+
+describe("getApplications - additional filters", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+  });
+
+  it("accepts object filters with status field", async () => {
+    const mockApp = {
+      application: { id: "app-1", status: "pending" },
+      profile: { id: "user-1", name: "Test User", email: "test@example.com", phone: null },
+      referred_by: null,
+    };
+    drizzleSelectQueue.push([mockApp]);
+
+    const result = await getApplications({ status: "pending" });
+
+    expect(result).toHaveLength(1);
+    expect(result[0].id).toBe("app-1");
+  });
+
+  it("filters by virginBurner true", async () => {
+    drizzleSelectQueue.push([]);
+
+    const result = await getApplications({ virginBurner: true });
+
+    expect(result).toEqual([]);
+  });
+
+  it("filters by virginBurner false", async () => {
+    drizzleSelectQueue.push([]);
+
+    const result = await getApplications({ virginBurner: false });
+
+    expect(result).toEqual([]);
+  });
+
+  it("filters by hasReferral true (isNotNull)", async () => {
+    drizzleSelectQueue.push([]);
+
+    const result = await getApplications({ hasReferral: true });
+
+    expect(result).toEqual([]);
+  });
+
+  it("filters by hasReferral false (isNull)", async () => {
+    drizzleSelectQueue.push([]);
+
+    const result = await getApplications({ hasReferral: false });
+
+    expect(result).toEqual([]);
+  });
+
+  it("search matches by email when name does not match", async () => {
+    const mockApps = [
+      {
+        application: { id: "app-1", status: "pending" },
+        profile: { id: "user-1", name: "Alice Jones", email: "alice-special@example.com", phone: null },
+        referred_by: null,
+      },
+      {
+        application: { id: "app-2", status: "pending" },
+        profile: { id: "user-2", name: "Bob Smith", email: "bob@example.com", phone: null },
+        referred_by: null,
+      },
+    ];
+    drizzleSelectQueue.push(mockApps);
+
+    const result = await getApplications({ search: "alice-special" });
+
+    expect(result).toHaveLength(1);
+    expect(result[0].profile?.email).toBe("alice-special@example.com");
+  });
+
+  it("search filters out apps with null profile", async () => {
+    const mockApps = [
+      {
+        application: { id: "app-1", status: "pending" },
+        profile: null,
+        referred_by: null,
+      },
+    ];
+    drizzleSelectQueue.push(mockApps);
+
+    const result = await getApplications({ search: "test" });
+
+    expect(result).toHaveLength(0);
+  });
+
+  it("search filters out apps with null name and null email", async () => {
+    const mockApps = [
+      {
+        application: { id: "app-1", status: "pending" },
+        profile: { id: "user-1", name: null, email: undefined, phone: null },
+        referred_by: null,
+      },
+    ];
+    drizzleSelectQueue.push(mockApps);
+
+    const result = await getApplications({ search: "test" });
+
+    expect(result).toHaveLength(0);
+  });
+
+  it("returns all when called with no arguments", async () => {
+    drizzleSelectQueue.push([]);
+
+    const result = await getApplications();
+
+    expect(result).toEqual([]);
+  });
+
+  it("returns all when called with undefined", async () => {
+    drizzleSelectQueue.push([]);
+
+    const result = await getApplications(undefined);
+
+    expect(result).toEqual([]);
+  });
+});
+
+describe("sendInterviewInvite - additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("skips email when profile has no email", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
+      [{ status: "pending" }], // profile status
+      [{ name: null, email: null }], // profile with no email
+    );
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendPush).not.toHaveBeenCalled();
+  });
+
+  it("uses 'Applicant' as firstName when profileName is null", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
+      [{ status: "pending" }], // profile status
+      [{ name: null, email: "test@example.com" }], // no name but has email
+    );
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "test@example.com",
+      }),
+    );
+  });
+
+  it("auto-assigns interviewer via get_next_interviewer when none assigned", async () => {
+    drizzleExecuteQueue.push({ rows: [{ interviewer_id: "auto-interviewer-1" }] });
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
+      [{ status: "pending" }], // profile status
+      // interviewer lookup for auto-assigned interviewer
+      [{ schedulingType: "default", externalSchedulingUrl: null }],
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ success: true });
+  });
+
+  it("auto-assigns interviewer returns null when get_next_interviewer returns no rows", async () => {
+    drizzleExecuteQueue.push({ rows: [] });
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
+      [{ status: "pending" }], // profile status
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ success: true });
+  });
+
+  it("returns 'Unknown error' when non-Error is thrown", async () => {
+    mockTransaction().mockRejectedValueOnce("string error");
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ error: "Unknown error" });
+  });
+
+  it("uses default booking URL when interviewer has non-external, non-manual scheduling type", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
+      [{ status: "pending" }], // profile status
+      [{ schedulingType: "default", externalSchedulingUrl: null }], // default scheduling
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "test@example.com",
+        replyTo: undefined,
+      }),
+    );
+  });
+
+  it("does not use external URL when schedulingType is external but URL is null", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: "interviewer-1" }],
+      [{ status: "pending" }], // profile status
+      [{ schedulingType: "external", externalSchedulingUrl: null }], // external but no URL
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ success: true });
+    // Should use the default booking URL, not external
+    expect(sendEmail).toHaveBeenCalled();
+  });
+
+  it("sends push notification after email when profile has email", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
+      [{ status: "pending" }], // profile status
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userIds: ["user-1"],
+        category: "interview_invite",
+      }),
+    );
+  });
+
+  it("calls invalidate and track on success", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
+      [{ status: "pending" }], // profile status
+      [{ name: null, email: null }], // no email
+    );
+
+    await sendInterviewInvite("app-1");
+
+    expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(track).toHaveBeenCalled();
+  });
+});
+
+describe("approveApplication - additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("skips email and brevo when profile has no email", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
+      [{ status: "interviewed" }], // profile status
+      [{ name: null, email: null }], // no email
+    );
+
+    const result = await approveApplication("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendPush).not.toHaveBeenCalled();
+    expect(sendBrevoEvent).not.toHaveBeenCalled();
+  });
+
+  it("sends brevo event when profile has email", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
+      [{ status: "interviewed" }], // profile status
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await approveApplication("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendBrevoEvent).toHaveBeenCalledWith("test@example.com", "member_approved");
+  });
+
+  it("uses 'Camper' as firstName when profileName is null", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
+      [{ status: "interviewed" }], // profile status
+      [{ name: null, email: "test@example.com" }], // no name
+    );
+
+    const result = await approveApplication("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalled();
+  });
+
+  it("returns 'Unknown error' when non-Error is thrown", async () => {
+    mockTransaction().mockRejectedValueOnce(42);
+
+    const result = await approveApplication("app-1");
+
+    expect(result).toEqual({ error: "Unknown error" });
+  });
+
+  it("sends push notification on approval", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
+      [{ status: "interviewed" }], // profile status
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await approveApplication("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userIds: ["user-1"],
+        category: "application_approved",
+      }),
+    );
+  });
+
+  it("calls invalidate and track on success", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
+      [{ status: "interviewed" }], // profile status
+      [{ name: null, email: null }], // no email
+    );
+
+    await approveApplication("app-1");
+
+    expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(track).toHaveBeenCalled();
+  });
+});
+
+describe("rejectApplication - additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("skips email when profile has no email", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending" }],
+      [{ status: "pending" }], // profile status
+      [{ name: null, email: null }], // no email
+    );
+
+    const result = await rejectApplication("app-1", "Not a good fit");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendPush).not.toHaveBeenCalled();
+  });
+
+  it("uses 'Applicant' as firstName when profileName is null", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending" }],
+      [{ status: "pending" }], // profile status
+      [{ name: null, email: "test@example.com" }], // no name
+    );
+
+    const result = await rejectApplication("app-1", "reason");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalled();
+  });
+
+  it("returns 'Unknown error' when non-Error is thrown", async () => {
+    mockTransaction().mockRejectedValueOnce(null);
+
+    const result = await rejectApplication("app-1", "reason");
+
+    expect(result).toEqual({ error: "Unknown error" });
+  });
+
+  it("sends push notification on rejection", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending" }],
+      [{ status: "pending" }], // profile status
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await rejectApplication("app-1", "reason");
+
+    expect(result).toEqual({ success: true });
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userIds: ["user-1"],
+        category: "application_rejected",
+      }),
+    );
+  });
+
+  it("calls invalidate and track on success", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending" }],
+      [{ status: "pending" }], // profile status
+      [{ name: null, email: null }],
+    );
+
+    await rejectApplication("app-1", "reason");
+
+    expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(track).toHaveBeenCalled();
+  });
+});
+
+describe("waitlistApplication - additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("waitlists with a reason", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending" }],
+      [{ status: "pending" }], // profile status
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await waitlistApplication("app-1", "At capacity");
+
+    expect(result).toEqual({ success: true });
+  });
+
+  it("waitlists without a reason (empty details)", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending" }],
+      [{ status: "pending" }], // profile status
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await waitlistApplication("app-1");
+
+    expect(result).toEqual({ success: true });
+  });
+
+  it("skips email when profile has no email", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending" }],
+      [{ status: "pending" }], // profile status
+      [{ name: null, email: null }], // no email
+    );
+
+    const result = await waitlistApplication("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendPush).not.toHaveBeenCalled();
+  });
+
+  it("uses 'Applicant' as firstName when profileName is null", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending" }],
+      [{ status: "pending" }], // profile status
+      [{ name: null, email: "test@example.com" }], // no name
+    );
+
+    const result = await waitlistApplication("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendEmail).toHaveBeenCalled();
+  });
+
+  it("returns 'Unknown error' when non-Error is thrown", async () => {
+    mockTransaction().mockRejectedValueOnce(undefined);
+
+    const result = await waitlistApplication("app-1");
+
+    expect(result).toEqual({ error: "Unknown error" });
+  });
+
+  it("sends push notification on waitlist", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending" }],
+      [{ status: "pending" }], // profile status
+      [{ name: "Test User", email: "test@example.com" }], // profile for email
+    );
+
+    const result = await waitlistApplication("app-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userIds: ["user-1"],
+        category: "application_waitlisted",
+      }),
+    );
+  });
+
+  it("calls invalidate and track on success", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "pending" }],
+      [{ status: "pending" }], // profile status
+      [{ name: null, email: null }],
+    );
+
+    await waitlistApplication("app-1");
+
+    expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(track).toHaveBeenCalled();
+  });
+});
+
+describe("markInterviewComplete - additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("returns 'Unknown error' when non-Error is thrown", async () => {
+    mockTransaction().mockRejectedValueOnce(123);
+
+    const result = await markInterviewComplete("app-1");
+
+    expect(result).toEqual({ error: "Unknown error" });
+  });
+
+  it("calls invalidate and track on success", async () => {
+    drizzleSelectQueue.push(
+      [{ userId: "user-1", status: "invite_sent" }],
+      [{ status: "invite_sent" }], // profile status
+    );
+
+    await markInterviewComplete("app-1");
+
+    expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(track).toHaveBeenCalled();
+  });
+
+  it("returns error when canMarkInterviewComplete reason is undefined", async () => {
+    const { canMarkInterviewComplete } = await import("@/lib/contracts");
+    vi.mocked(canMarkInterviewComplete).mockReturnValueOnce({
+      allowed: false,
+      reason: undefined,
+    } as ReturnType<typeof canMarkInterviewComplete>);
+    drizzleSelectQueue.push([{ userId: "user-1", status: "approved" }]);
+
+    const result = await markInterviewComplete("app-1");
+
+    expect(result).toEqual({ error: "Cannot mark interview complete" });
+  });
+});
+
+describe("assignInterviewer - additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+  });
+
+  it("returns error when db operation throws", async () => {
+    vi.mocked(db.update).mockImplementationOnce(() => {
+      throw new Error("DB connection failed");
+    });
+
+    const result = await assignInterviewer("app-1", "interviewer-1");
+
+    expect(result).toEqual({ error: "DB connection failed" });
+  });
+
+  it("returns 'Unknown error' when non-Error is thrown in catch", async () => {
+    vi.mocked(db.update).mockImplementationOnce(() => {
+      throw "string error";
+    });
+
+    const result = await assignInterviewer("app-1", "interviewer-1");
+
+    expect(result).toEqual({ error: "Unknown error" });
+  });
+
+  it("uses 'an applicant' when application has no userId", async () => {
+    drizzleFindFirstQueue.push(
+      { userId: "interviewer-user-1" }, // interviewer
+      { userId: null }, // application with no userId
+    );
+
+    const result = await assignInterviewer("app-1", "interviewer-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: "You've been assigned to interview an applicant",
+      }),
+    );
+  });
+
+  it("uses 'an applicant' when applicant profile has no name", async () => {
+    drizzleFindFirstQueue.push(
+      { userId: "interviewer-user-1" }, // interviewer
+      { userId: "user-1" }, // application
+      { name: null }, // profile with no name
+    );
+
+    const result = await assignInterviewer("app-1", "interviewer-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: "You've been assigned to interview an applicant",
+      }),
+    );
+  });
+
+  it("uses 'an applicant' when applicant profile has empty string name", async () => {
+    drizzleFindFirstQueue.push(
+      { userId: "interviewer-user-1" }, // interviewer
+      { userId: "user-1" }, // application
+      { name: "" }, // profile with empty name
+    );
+
+    const result = await assignInterviewer("app-1", "interviewer-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: "You've been assigned to interview an applicant",
+      }),
+    );
+  });
+
+  it("does not look up application when interviewer is not found", async () => {
+    drizzleFindFirstQueue.push(null); // interviewer not found
+
+    const result = await assignInterviewer("app-1", "interviewer-1");
+
+    expect(result).toEqual({ success: true });
+    expect(sendPush).not.toHaveBeenCalled();
+  });
+});
+
+describe("addInterviewNote - additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+  });
+
+  it("uses 'Unknown' when actor profile is not found", async () => {
+    drizzleFindFirstQueue.push(
+      null, // actor profile not found
+      { interviewerNotes: [] }, // application
+    );
+
+    const result = await addInterviewNote("app-1", "A note");
+
+    expect(result).toEqual({ success: true });
+  });
+
+  it("uses 'Unknown' when actor profile has no name", async () => {
+    drizzleFindFirstQueue.push(
+      { id: "admin-user", name: null }, // actor profile with null name
+      { interviewerNotes: [] }, // application
+    );
+
+    const result = await addInterviewNote("app-1", "A note");
+
+    expect(result).toEqual({ success: true });
+  });
+});
+
+describe("sendInterviewInvite - canSendInterviewInvite reason fallback", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  it("returns fallback error when canSendInterviewInvite reason is undefined", async () => {
+    const { canSendInterviewInvite } = await import("@/lib/contracts");
+    vi.mocked(canSendInterviewInvite).mockReturnValueOnce({
+      allowed: false,
+      reason: undefined,
+    } as ReturnType<typeof canSendInterviewInvite>);
+    drizzleSelectQueue.push([{ userId: "user-1", status: "approved", assignedInterviewerId: null }]);
+
+    const result = await sendInterviewInvite("app-1");
+
+    expect(result).toEqual({ error: "Cannot send interview invite" });
   });
 });
 

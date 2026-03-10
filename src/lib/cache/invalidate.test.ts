@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
+  revalidateTag: vi.fn(),
 }));
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 
 import { invalidate as invalidateFromIndex } from "@/lib/cache";
 
@@ -279,6 +280,92 @@ describe("invalidate", () => {
     it("settingsCron invalidates cron settings page", () => {
       invalidate.settingsCron();
       expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/cron");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("settingsIntegrations invalidates integrations and scheduling", () => {
+      invalidate.settingsIntegrations();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/integrations");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/scheduling");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
+
+    it("settingsServices invalidates services, shifts, inventory, tasks", () => {
+      invalidate.settingsServices();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/services");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/shifts");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/inventory");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/tasks");
+      expect(revalidatePath).toHaveBeenCalledTimes(4);
+    });
+
+    it("settingsAuth invalidates auth settings and login", () => {
+      invalidate.settingsAuth();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/auth");
+      expect(revalidatePath).toHaveBeenCalledWith("/login");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("additional admin paths", () => {
+    it("adminMeetings invalidates /admin/meetings", () => {
+      invalidate.adminMeetings();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/meetings");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminCalendar invalidates /admin/calendar", () => {
+      invalidate.adminCalendar();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/calendar");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminDashboard invalidates /admin/dashboard", () => {
+      invalidate.adminDashboard();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/dashboard");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminContactsSync invalidates /admin/contacts", () => {
+      invalidate.adminContactsSync();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/contacts");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("adminDrive invalidates /admin/drive", () => {
+      invalidate.adminDrive();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/drive");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("additional member paths", () => {
+    it("memberChecklist invalidates /member/checklist", () => {
+      invalidate.memberChecklist();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/checklist");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("memberMeetings invalidates /member/meetings and /member/dashboard", () => {
+      invalidate.memberMeetings();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/meetings");
+      expect(revalidatePath).toHaveBeenCalledWith("/member/dashboard");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("CMS invalidation", () => {
+    it("sanityContent invalidates tag and multiple pages", () => {
+      invalidate.sanityContent();
+      expect(revalidateTag).toHaveBeenCalled();
+      expect(revalidatePath).toHaveBeenCalledWith("/");
+      expect(revalidatePath).toHaveBeenCalledWith("/login");
+      expect(revalidatePath).toHaveBeenCalledWith("/apply");
+    });
+
+    it("emailContent invalidates email preview", () => {
+      invalidate.emailContent();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/email/preview");
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
   });

@@ -91,4 +91,37 @@ describe("checkPlanLimit", () => {
 
     await expect(checkPlanLimit("org-1", "members")).resolves.toBeUndefined();
   });
+
+  it("checks broadcast count for broadcasts limit", async () => {
+    mockFindFirst.mockResolvedValue({ plan: "free" });
+    const chain = mockCountChain();
+    chain.where.mockResolvedValue([{ count: 100 }]);
+
+    await expect(checkPlanLimit("org-1", "broadcasts")).rejects.toThrow("monthly broadcasts");
+  });
+
+  it("passes broadcasts when under limit on camp plan", async () => {
+    mockFindFirst.mockResolvedValue({ plan: "camp" });
+    const chain = mockCountChain();
+    chain.where.mockResolvedValue([{ count: 5 }]);
+
+    await expect(checkPlanLimit("org-1", "broadcasts")).resolves.toBeUndefined();
+  });
+
+  it("defaults to free plan when org is not found", async () => {
+    mockFindFirst.mockResolvedValue(undefined);
+    const chain = mockCountChain();
+    chain.where.mockResolvedValue([{ count: 10 }]);
+
+    await expect(checkPlanLimit("org-1", "members")).rejects.toThrow("Free");
+  });
+
+  it("handles unknown plan gracefully", async () => {
+    mockFindFirst.mockResolvedValue({ plan: "unknown_plan" });
+    const chain = mockCountChain();
+    chain.where.mockResolvedValue([{ count: 10 }]);
+
+    // Falls back to PLANS.free
+    await expect(checkPlanLimit("org-1", "members")).rejects.toThrow("Free");
+  });
 });

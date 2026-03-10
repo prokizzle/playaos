@@ -175,6 +175,9 @@ function makeShelterFormData(overrides: Record<string, string> = {}): FormData {
   if (overrides.rv_length_ft) fd.set("rv_length_ft", overrides.rv_length_ft);
   if (overrides.rv_amperage) fd.set("rv_amperage", overrides.rv_amperage);
   if (overrides.shelter_description) fd.set("shelter_description", overrides.shelter_description);
+  if (overrides.shelter_length_ft) fd.set("shelter_length_ft", overrides.shelter_length_ft);
+  if (overrides.shelter_width_ft) fd.set("shelter_width_ft", overrides.shelter_width_ft);
+  if (overrides.shelter_height_ft) fd.set("shelter_height_ft", overrides.shelter_height_ft);
   return fd;
 }
 
@@ -652,5 +655,636 @@ describe("deleteShelter", () => {
     expect(result).toEqual({ success: true, data: undefined });
     // delete was called (for fee cleanup + shelter)
     expect(mockDeleteWhere).toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Additional branch coverage tests
+// ---------------------------------------------------------------------------
+
+describe("createShelter — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsertReturning.mockResolvedValue([{ id: "shelter-1" }]);
+    mockInsertValues.mockReturnValue(undefined);
+    mockDeleteWhere.mockResolvedValue(undefined);
+  });
+
+  it("returns error when insert returns empty array (shelter not created)", async () => {
+    mockFindFirst.mockResolvedValueOnce(null); // no existing shelter
+    mockInsertReturning.mockResolvedValue([]); // insert returns empty
+
+    const result = await createShelter(makeShelterFormData());
+
+    expect(result).toEqual({
+      success: false,
+      error: expect.stringContaining("Shelter"),
+    });
+  });
+
+  it("creates shelter with dimension fields when provided", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce(null) // no existing shelter
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await createShelter(
+      makeShelterFormData({
+        shelter_type: "tent",
+        shelter_length_ft: "10",
+        shelter_width_ft: "8",
+        shelter_height_ft: "6",
+      }),
+    );
+
+    expect(result).toEqual({ success: true, data: { shelterId: "shelter-1" } });
+    // Verify insert was called with stringified dimensions
+    expect(mockInsertValues).toHaveBeenCalled();
+  });
+
+  it("creates shelter with null dimensions when not provided", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce(null) // no existing shelter
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await createShelter(makeShelterFormData({ shelter_type: "other" }));
+
+    expect(result).toEqual({ success: true, data: { shelterId: "shelter-1" } });
+  });
+
+  it("creates RV shelter without amperage — does not calculate fees", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce(null) // no existing shelter
+      .mockResolvedValueOnce({ name: "RV Owner" }); // profile
+
+    const result = await createShelter(
+      makeShelterFormData({
+        shelter_type: "rv",
+        rv_length_ft: "30",
+        // no rv_amperage
+      }),
+    );
+
+    expect(result).toEqual({ success: true, data: { shelterId: "shelter-1" } });
+    expect(calculateMemberFees).not.toHaveBeenCalled();
+  });
+
+  it("creates trailer shelter with amperage — calculates fees", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce(null) // no existing shelter
+      .mockResolvedValueOnce({ name: "Trailer Owner" }); // profile
+
+    const result = await createShelter(
+      makeShelterFormData({
+        shelter_type: "trailer",
+        rv_length_ft: "25",
+        rv_amperage: "50",
+      }),
+    );
+
+    expect(result).toEqual({ success: true, data: { shelterId: "shelter-1" } });
+    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "trailer", 50, null);
+    expect(updateMemberFees).toHaveBeenCalled();
+  });
+
+  it("uses 'A member' when profile has no name", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce(null) // no existing shelter
+      .mockResolvedValueOnce({ name: null }); // profile with no name
+
+    await createShelter(makeShelterFormData());
+
+    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
+  });
+
+  it("uses 'A member' when profile lookup returns null", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce(null) // no existing shelter
+      .mockResolvedValueOnce(null); // no profile found
+
+    await createShelter(makeShelterFormData());
+
+    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
+  });
+
+  it("creates shelter with shelter_description", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce(null) // no existing shelter
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await createShelter(
+      makeShelterFormData({
+        shelter_type: "other",
+        shelter_description: "Custom structure",
+      }),
+    );
+
+    expect(result).toEqual({ success: true, data: { shelterId: "shelter-1" } });
+  });
+
+  it("handles needs_power=true and needs_pumping=true", async () => {
+    mockFindFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ name: "User" });
+
+    const result = await createShelter(
+      makeShelterFormData({
+        needs_power: "true",
+        needs_pumping: "true",
+      }),
+    );
+
+    expect(result).toEqual({ success: true, data: { shelterId: "shelter-1" } });
+  });
+
+  it("parses max_occupants as 1 when value is not a number", async () => {
+    mockFindFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ name: "User" });
+
+    const result = await createShelter(makeShelterFormData({ max_occupants: "invalid" }));
+
+    expect(result).toEqual({ success: true, data: { shelterId: "shelter-1" } });
+  });
+});
+
+describe("joinShelter — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsertValues.mockReturnValue(undefined);
+  });
+
+  it("defaults currentOccupants to 0 when countResult is null/empty", async () => {
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([null]),
+      })),
+    } as never);
+
+    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", maxOccupants: 4 }).mockResolvedValueOnce(null); // no existing assignment
+
+    const result = await joinShelter("shelter-1");
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("defaults maxOccupants to 1 when shelter.maxOccupants is null", async () => {
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([{ count: 1 }]),
+      })),
+    } as never);
+
+    // maxOccupants is null → defaults to 1, and count is 1, so at capacity
+    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", maxOccupants: null });
+
+    const result = await joinShelter("shelter-1");
+
+    expect(result).toEqual({
+      success: false,
+      error: "Shelter is at capacity",
+    });
+  });
+
+  it("defaults maxOccupants to 1 when shelter.maxOccupants is null and count is 0 — allows join", async () => {
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([{ count: 0 }]),
+      })),
+    } as never);
+
+    mockFindFirst.mockResolvedValueOnce({ id: "shelter-1", maxOccupants: null }).mockResolvedValueOnce(null); // no existing assignment
+
+    const result = await joinShelter("shelter-1");
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+});
+
+describe("inviteToShelter — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsertValues.mockReturnValue(undefined);
+  });
+
+  it("returns error when shelter not found", async () => {
+    mockFindFirst.mockResolvedValueOnce(null); // shelter not found
+
+    const result = await inviteToShelter("nonexistent", "invitee-1");
+
+    expect(result).toEqual({
+      success: false,
+      error: "Shelter not found",
+    });
+  });
+
+  it("returns error when invitee already assigned (confirmed status)", async () => {
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([{ count: 1 }]),
+      })),
+    } as never);
+
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", maxOccupants: 4 })
+      .mockResolvedValueOnce({ id: "existing-1", status: "confirmed" }); // already confirmed
+
+    const result = await inviteToShelter("shelter-1", "invitee-1");
+
+    expect(result).toEqual({
+      success: false,
+      error: "Already assigned to this shelter",
+    });
+  });
+
+  it("defaults maxOccupants to 1 when shelter.maxOccupants is null (at capacity)", async () => {
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([{ count: 1 }]),
+      })),
+    } as never);
+
+    mockFindFirst.mockResolvedValueOnce({
+      id: "shelter-1",
+      ownerUserId: "user-123",
+      maxOccupants: null, // defaults to 1
+    });
+
+    const result = await inviteToShelter("shelter-1", "invitee-1");
+
+    expect(result).toEqual({
+      success: false,
+      error: "Shelter is at capacity",
+    });
+  });
+
+  it("defaults countResult to 0 when null and allows invite", async () => {
+    const { db } = await import("@/lib/drizzle");
+    vi.mocked(db.select).mockReturnValueOnce({
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([null]),
+      })),
+    } as never);
+
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", maxOccupants: 4 })
+      .mockResolvedValueOnce(null); // no existing assignment
+
+    const result = await inviteToShelter("shelter-1", "invitee-1");
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+});
+
+describe("updateShelter — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpdateWhere.mockResolvedValue(undefined);
+  });
+
+  it("updates dimension fields for dimensioned shelter type (shiftpod)", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "shiftpod" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      shelter_length_ft: 10,
+      shelter_width_ft: 8,
+      shelter_height_ft: 6,
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("sets null dimension fields when values are null for dimensioned type", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      shelter_length_ft: null,
+      shelter_width_ft: null,
+      shelter_height_ft: null,
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("updates vehicle-specific fields for car type", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "car" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      needs_power: true,
+      needs_pumping: true,
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("updates vehicle-specific fields for truck type", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "truck" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      needs_power: false,
+      needs_pumping: false,
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("updates vehicle-specific fields for van type", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "van" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {});
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("updates shelter_description for 'other' type", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "other" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      shelter_description: "A yurt",
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("sets null shelter_description for 'other' type when not provided", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "other" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      shelter_description: null,
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("does not update RV fields for non-RV type", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      rv_amperage: 30,
+      rv_length_ft: 25,
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+    expect(calculateMemberFees).not.toHaveBeenCalled();
+  });
+
+  it("updates RV fields without amperage — skips fee recalculation", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "rv" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      rv_length_ft: 30,
+      rv_amperage: null,
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+    expect(calculateMemberFees).not.toHaveBeenCalled();
+  });
+
+  it("updates trailer shelter with amperage — recalculates fees", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "trailer" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      rv_amperage: 50,
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 50, null);
+  });
+
+  it("defaults name to null when falsy", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      name: "",
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("defaults max_occupants to 1 when falsy (0)", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      max_occupants: 0,
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("uses 'A member' when profile has no name", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
+      .mockResolvedValueOnce({ name: null }); // profile with no name
+
+    await updateShelter("shelter-1", { name: "Updated" });
+
+    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
+  });
+
+  it("uses 'A member' when profile not found", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
+      .mockResolvedValueOnce(null); // no profile found
+
+    await updateShelter("shelter-1", { name: "Updated" });
+
+    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
+  });
+
+  it("does not set dimension fields for non-dimensioned type (hexayurt is dimensioned, other is not)", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "rv" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      shelter_length_ft: 10,
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("does not update vehicle fields for non-vehicle type", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "hexayurt" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      needs_power: true,
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("does not set shelter_description for non-other type", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "tent" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      shelter_description: "something",
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("handles needs_power and needs_pumping undefined for vehicle type (defaults to false)", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "car" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", {
+      name: "My Car",
+    });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("handles shelter_description undefined for 'other' type (defaults to null)", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({ id: "shelter-1", ownerUserId: "user-123", shelterType: "other" })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await updateShelter("shelter-1", { name: "Custom" });
+
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+});
+
+describe("deleteShelter — additional branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDeleteWhere.mockResolvedValue(undefined);
+  });
+
+  it("cleans up fee assignment for trailer shelter type", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "shelter-1",
+        ownerUserId: "user-123",
+        shelterType: "trailer",
+        rvAmperage: 50,
+        name: "My Trailer",
+      })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await deleteShelter("shelter-1");
+
+    expect(result).toEqual({ success: true, data: undefined });
+    // Two delete calls: fee cleanup + shelter deletion
+    expect(mockDeleteWhere).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not clean up fee assignment for non-RV shelter type", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "shelter-1",
+        ownerUserId: "user-123",
+        shelterType: "tent",
+        rvAmperage: null,
+        name: "My Tent",
+      })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    const result = await deleteShelter("shelter-1");
+
+    expect(result).toEqual({ success: true, data: undefined });
+    // Only one delete call: shelter deletion (no fee cleanup)
+    expect(mockDeleteWhere).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses 'A member' when profile has no name", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "shelter-1",
+        ownerUserId: "user-123",
+        shelterType: "tent",
+        rvAmperage: null,
+        name: "My Tent",
+      })
+      .mockResolvedValueOnce({ name: null }); // no name
+
+    await deleteShelter("shelter-1");
+
+    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
+  });
+
+  it("uses 'A member' when profile not found", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "shelter-1",
+        ownerUserId: "user-123",
+        shelterType: "tent",
+        rvAmperage: null,
+        name: "My Tent",
+      })
+      .mockResolvedValueOnce(null); // no profile
+
+    await deleteShelter("shelter-1");
+
+    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
+  });
+
+  it("uses 'Unnamed' when shelter has no name", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "shelter-1",
+        ownerUserId: "user-123",
+        shelterType: "tent",
+        rvAmperage: null,
+        name: null,
+      })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    await deleteShelter("shelter-1");
+
+    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changeDetails: ['Deleted their tent shelter "Unnamed"'],
+      }),
+    );
+  });
+
+  it("uses empty string shelter name falls back to 'Unnamed'", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "shelter-1",
+        ownerUserId: "user-123",
+        shelterType: "rv",
+        rvAmperage: 30,
+        name: "",
+      })
+      .mockResolvedValueOnce({ name: "User" }); // profile
+
+    await deleteShelter("shelter-1");
+
+    expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changeDetails: ['Deleted their rv shelter "Unnamed"'],
+      }),
+    );
   });
 });

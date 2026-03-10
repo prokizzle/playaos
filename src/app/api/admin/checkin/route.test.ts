@@ -246,4 +246,182 @@ describe("POST /api/admin/checkin", () => {
     const body = await res.json();
     expect(body.checkinId).toBe("new-checkin");
   });
+
+  it("returns 401 with 'Unauthorized' when user is null and error is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await POST(makePostRequest({ userId: "00000000-0000-0000-0000-000000000001" }));
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 500 when db insert throws a non-Error value", async () => {
+    mockAdminAuth();
+    mockQueryCheckinLogFindFirst.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockRejectedValue("string error");
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
+
+    const res = await POST(
+      makePostRequest({
+        userId: "00000000-0000-0000-0000-000000000001",
+        type: "general",
+      }),
+    );
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to check in member");
+  });
+
+  it("returns 500 with error message when db insert throws an Error", async () => {
+    mockAdminAuth();
+    mockQueryCheckinLogFindFirst.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockRejectedValue(new Error("connection refused"));
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
+
+    const res = await POST(
+      makePostRequest({
+        userId: "00000000-0000-0000-0000-000000000001",
+        type: "general",
+      }),
+    );
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("connection refused");
+  });
+
+  it("checks in with default type when type not provided", async () => {
+    mockAdminAuth();
+    mockQueryCheckinLogFindFirst.mockResolvedValue(null);
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-checkin", checkedInAt: "2026-02-08T10:00:00Z" }]);
+    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
+    mockInsert.mockReturnValue({ values: valuesMock });
+
+    const res = await POST(
+      makePostRequest({
+        userId: "00000000-0000-0000-0000-000000000001",
+      }),
+    );
+    expect(res.status).toBe(201);
+  });
+});
+
+// =============================================================================
+// Additional GET branch coverage
+// =============================================================================
+
+describe("GET /api/admin/checkin — additional branches", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("returns 401 with 'Unauthorized' when user is null and error is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 403 when user has undefined role", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "user-1", role: undefined, orgId: "org-1" } as any,
+      error: null,
+    });
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 500 when db throws", async () => {
+    mockAdminAuth();
+    mockSelectFrom.mockImplementation(() => {
+      throw new Error("DB connection failed");
+    });
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to fetch check-in data");
+  });
+
+  it("falls back to 'Unknown' and '' for null profile fields in presence", async () => {
+    mockAdminAuth();
+
+    const presenceData = [
+      {
+        id: "checkin-1",
+        userId: "user-1",
+        type: "general",
+        checkedInAt: "2026-02-08T10:00:00Z",
+        notes: null,
+        profileName: null,
+        profileEmail: null,
+      },
+    ];
+
+    const orderByMock = vi.fn().mockResolvedValue(presenceData);
+    const whereMock = vi.fn().mockReturnValue({ orderBy: orderByMock });
+    const leftJoinMock = vi.fn().mockReturnValue({ where: whereMock });
+    const fromMock = vi.fn().mockReturnValue({ leftJoin: leftJoinMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.presence[0].name).toBe("Unknown");
+    expect(body.presence[0].email).toBe("");
+  });
+
+  it("falls back to 'Unknown' and '' for null profile fields in history", async () => {
+    mockAdminAuth();
+
+    const historyData = [
+      {
+        id: "checkin-1",
+        userId: "user-1",
+        type: "general",
+        checkedInAt: "2026-02-08T10:00:00Z",
+        checkedOutAt: "2026-02-08T18:00:00Z",
+        notes: null,
+        profileName: null,
+        profileEmail: null,
+      },
+    ];
+
+    const limitMock = vi.fn().mockResolvedValue(historyData);
+    const orderByMock = vi.fn().mockReturnValue({ limit: limitMock });
+    const whereMock = vi.fn().mockReturnValue({ orderBy: orderByMock });
+    const leftJoinMock = vi.fn().mockReturnValue({ where: whereMock });
+    const fromMock = vi.fn().mockReturnValue({ leftJoin: leftJoinMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
+
+    const res = await GET(makeGetRequest({ history: "true" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.history[0].name).toBe("Unknown");
+    expect(body.history[0].email).toBe("");
+  });
+
+  it("respects limit query parameter for history", async () => {
+    mockAdminAuth();
+
+    const limitMock = vi.fn().mockResolvedValue([]);
+    const orderByMock = vi.fn().mockReturnValue({ limit: limitMock });
+    const whereMock = vi.fn().mockReturnValue({ orderBy: orderByMock });
+    const leftJoinMock = vi.fn().mockReturnValue({ where: whereMock });
+    const fromMock = vi.fn().mockReturnValue({ leftJoin: leftJoinMock });
+    mockSelectFrom.mockReturnValue({ from: fromMock });
+
+    const res = await GET(makeGetRequest({ history: "true", limit: "10" }));
+    expect(res.status).toBe(200);
+    expect(limitMock).toHaveBeenCalledWith(10);
+  });
 });
