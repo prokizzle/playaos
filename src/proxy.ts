@@ -16,10 +16,11 @@ const isPublicRoute = createRouteMatcher([
   "/privacy",
   "/unsubscribed",
   "/studio(.*)",
-  "/sign-in(.*)",
-  "/sign-up(.*)",
+  "/sign(.*)",
   "/login(.*)",
   "/waitlist(.*)",
+  "/_axiom(.*)",
+  "/monitoring(.*)",
 ]);
 
 // Routes that belong exclusively to each domain
