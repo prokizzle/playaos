@@ -41,10 +41,10 @@ export function PhotoUpload({ currentPhotoUrl, gravatarUrl, name }: PhotoUploadP
 
     const result = await uploadPhoto(formData);
 
-    if (result.error) {
+    if (!result.success) {
       setError(result.error);
-    } else if (result.success && result.url) {
-      setPhotoUrl(result.url);
+    } else if (result.data?.url) {
+      setPhotoUrl(result.data.url);
     }
 
     setIsUploading(false);

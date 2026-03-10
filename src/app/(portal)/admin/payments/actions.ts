@@ -17,83 +17,88 @@ import {
   profiles,
   userPaymentStatus,
 } from "@/lib/drizzle/schema/schema";
-import { ForbiddenError } from "@/lib/errors/errors";
+import { ConflictError, ForbiddenError } from "@/lib/errors/errors";
+import { withErrorHandling } from "@/lib/errors/handler";
 import { logError } from "@/lib/errors/logger";
 
 export async function recordManualPayment(formData: FormData) {
-  const { orgId } = await requireOrgContext();
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireOrgContext();
 
-  const payerId = formData.get("user_id") as string;
-  const paidForUserId = formData.get("paid_for_user_id") as string | null;
-  const amount = parseFloat(formData.get("amount") as string);
-  const method = formData.get("method") as string;
-  const notes = formData.get("notes") as string;
+      const payerId = formData.get("user_id") as string;
+      const paidForUserId = formData.get("paid_for_user_id") as string | null;
+      const amount = parseFloat(formData.get("amount") as string);
+      const method = formData.get("method") as string;
+      const notes = formData.get("notes") as string;
 
-  // The recipient is either the explicit paid_for user or the payer themselves
-  const recipientId = paidForUserId || payerId;
+      // The recipient is either the explicit paid_for user or the payer themselves
+      const recipientId = paidForUserId || payerId;
 
-  // Record the payment (user_id = payer)
-  const [payment] = await db
-    .insert(payments)
-    .values({
-      userId: payerId,
-      amount: amount.toString(),
-      paymentMethod: method,
-      paymentStatus: "succeeded",
-      paymentDate: new Date().toISOString(),
-      rawWebhookData: { manual: true, notes, paid_for_user_id: paidForUserId },
-      orgId,
-    })
-    .returning({ id: payments.id });
+      // Record the payment (user_id = payer)
+      const [payment] = await db
+        .insert(payments)
+        .values({
+          userId: payerId,
+          amount: amount.toString(),
+          paymentMethod: method,
+          paymentStatus: "succeeded",
+          paymentDate: new Date().toISOString(),
+          rawWebhookData: { manual: true, notes, paid_for_user_id: paidForUserId },
+          orgId,
+        })
+        .returning({ id: payments.id });
 
-  if (!payment) {
-    return { error: "Failed to record payment" };
-  }
+      if (!payment) {
+        throw new Error("Failed to record payment");
+      }
 
-  // If paying for someone else, create a dues_payment with paid_by tracking
-  if (paidForUserId && paidForUserId !== payerId) {
-    const currentYear = new Date().getFullYear();
-    await db.insert(duesPayments).values({
-      paymentId: payment.id,
-      userId: paidForUserId,
-      paidByUserId: payerId,
-      description: notes || "Manual payment",
-      itemType: "manual",
-      price: amount.toString(),
-      discount: "0",
-      total: amount.toString(),
-      quantity: 1,
-      category: "base_dues",
-      duesType: "base_dues",
-      year: currentYear,
-      orgId,
-    });
-  }
+      // If paying for someone else, create a dues_payment with paid_by tracking
+      if (paidForUserId && paidForUserId !== payerId) {
+        const currentYear = new Date().getFullYear();
+        await db.insert(duesPayments).values({
+          paymentId: payment.id,
+          userId: paidForUserId,
+          paidByUserId: payerId,
+          description: notes || "Manual payment",
+          itemType: "manual",
+          price: amount.toString(),
+          discount: "0",
+          total: amount.toString(),
+          quantity: 1,
+          category: "base_dues",
+          duesType: "base_dues",
+          year: currentYear,
+          orgId,
+        });
+      }
 
-  // Check if recipient should be activated
-  const profile = await db.query.profiles.findFirst({
-    where: eq(profiles.id, recipientId),
-    columns: { status: true },
-  });
+      // Check if recipient should be activated
+      const profile = await db.query.profiles.findFirst({
+        where: eq(profiles.id, recipientId),
+        columns: { status: true },
+      });
 
-  const paymentStatusRows = await db.execute<{ get_payment_status: string }>(
-    sql`SELECT get_payment_status(${recipientId}::uuid, ${new Date().getFullYear()}::int) AS get_payment_status`,
+      const paymentStatusRows = await db.execute<{ get_payment_status: string }>(
+        sql`SELECT get_payment_status(${recipientId}::uuid, ${new Date().getFullYear()}::int) AS get_payment_status`,
+      );
+      const paymentStatusResult = paymentStatusRows.rows[0];
+
+      if (profile?.status === "approved" && paymentStatusResult?.get_payment_status === "paid") {
+        // Contract: Validate profile status transition (approved -> active)
+        assertValidProfileTransition(profile.status as ProfileStatus, "active");
+        await db.update(profiles).set({ status: "active", role: "member" }).where(eq(profiles.id, recipientId));
+
+        // Postcondition: application stays approved while profile becomes active
+        assertApplicationProfileSync("approved", "active");
+      }
+
+      invalidate.adminPayments();
+      invalidate.adminProfiles();
+      track(recipientId, EVENTS.MANUAL_PAYMENT_RECORDED, { amount, method });
+    },
+    { action: "recordManualPayment" },
   );
-  const paymentStatusResult = paymentStatusRows.rows[0];
-
-  if (profile?.status === "approved" && paymentStatusResult?.get_payment_status === "paid") {
-    // Contract: Validate profile status transition (approved -> active)
-    assertValidProfileTransition(profile.status as ProfileStatus, "active");
-    await db.update(profiles).set({ status: "active", role: "member" }).where(eq(profiles.id, recipientId));
-
-    // Postcondition: application stays approved while profile becomes active
-    assertApplicationProfileSync("approved", "active");
-  }
-
-  invalidate.adminPayments();
-  invalidate.adminProfiles();
-  track(recipientId, EVENTS.MANUAL_PAYMENT_RECORDED, { amount, method });
-  return { success: true };
 }
 
 export async function getPaymentSummary() {
@@ -127,61 +132,64 @@ export async function assignFeeTier(
   adminUserId: string,
   feeType: "base" | "addon" = "base",
 ) {
-  const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireOrgContext();
+      const year = new Date().getFullYear();
 
-  // Constraint changed in migration 00057: UNIQUE(user_id, fee_type, year)
-  try {
-    await db
-      .insert(feeAssignments)
-      .values({
-        userId,
-        year,
-        feeTierId,
-        feeType,
-        assignedBy: adminUserId,
-        orgId,
-      })
-      .onConflictDoUpdate({
-        target: [feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
-        set: {
+      // Constraint changed in migration 00057: UNIQUE(user_id, fee_type, year)
+      await db
+        .insert(feeAssignments)
+        .values({
+          userId,
+          year,
           feeTierId,
+          feeType,
           assignedBy: adminUserId,
-        },
-      });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return { error: message };
-  }
+          orgId,
+        })
+        .onConflictDoUpdate({
+          target: [feeAssignments.userId, feeAssignments.year, feeAssignments.feeType],
+          set: {
+            feeTierId,
+            assignedBy: adminUserId,
+          },
+        });
 
-  invalidate.adminPayments();
-  track(adminUserId, EVENTS.FEE_TIER_ASSIGNED, { userId, feeTierId, feeType });
-  return { success: true };
+      invalidate.adminPayments();
+      track(adminUserId, EVENTS.FEE_TIER_ASSIGNED, { userId, feeTierId, feeType });
+    },
+    { action: "assignFeeTier" },
+  );
 }
 
 export async function applyDiscount(userId: string, discountCodeId: string, adminUserId: string) {
-  const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireOrgContext();
+      const year = new Date().getFullYear();
 
-  try {
-    await db.insert(discountsApplied).values({
-      userId,
-      year,
-      discountCodeId,
-      appliedBy: adminUserId,
-      orgId,
-    });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    if (message.includes("23505") || message.includes("duplicate") || message.includes("unique")) {
-      return { error: "This discount has already been applied" };
-    }
-    return { error: message };
-  }
+      try {
+        await db.insert(discountsApplied).values({
+          userId,
+          year,
+          discountCodeId,
+          appliedBy: adminUserId,
+          orgId,
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Unknown error";
+        if (message.includes("23505") || message.includes("duplicate") || message.includes("unique")) {
+          throw new ConflictError("This discount has already been applied");
+        }
+        throw err;
+      }
 
-  invalidate.adminPayments();
-  track(adminUserId, EVENTS.DISCOUNT_APPLIED, { userId, discountCodeId });
-  return { success: true };
+      invalidate.adminPayments();
+      track(adminUserId, EVENTS.DISCOUNT_APPLIED, { userId, discountCodeId });
+    },
+    { action: "applyDiscount" },
+  );
 }
 
 interface ExportOptions {

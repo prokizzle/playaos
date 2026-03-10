@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { ChevronDown, ChevronRight, ExternalLink, Trash2 } from "lucide-react";
 
+import type { Result } from "@/lib/errors/result";
+
 import { ChatGroupForm } from "./chat-group-form";
 import { InviteMembersButton, InviteMembersModal } from "./invite-members-modal";
 import { InvitedMembersList } from "./invited-members-list";
@@ -27,13 +29,13 @@ interface ChatGroupRowProps {
   invitationCount: number;
   platformLabel: string;
   actions: {
-    deleteChatGroup: (id: string) => Promise<void>;
+    deleteChatGroup: (id: string) => Promise<Result<void>>;
     inviteMembersToChatGroup: (input: {
       chatGroupId: string;
       userIds: string[];
       sendEmail: boolean;
       sendPush: boolean;
-    }) => Promise<{ error?: string; success?: boolean; count?: number }>;
+    }) => Promise<{ success: true; data: { count: number } } | { success: false; error: string }>;
     fetchAvailableMembersForChat: (
       chatGroupId: string,
       onlyAttending: boolean,
@@ -60,13 +62,17 @@ interface ChatGroupRowProps {
       }>;
       error?: string;
     }>;
-    removeInvitation: (chatGroupId: string, userId: string) => Promise<{ error?: string; success?: boolean }>;
+    removeInvitation: (
+      chatGroupId: string,
+      userId: string,
+    ) => Promise<{ success: true; data: unknown } | { success: false; error: string }>;
   };
 }
 
 export function ChatGroupRow({ group, accessCount, invitationCount, platformLabel, actions }: ChatGroupRowProps) {
   const [showMembers, setShowMembers] = useState(false);
   const [inviteModalGroup, setInviteModalGroup] = useState<{ id: string; name: string } | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   return (
     <>
@@ -120,12 +126,18 @@ export function ChatGroupRow({ group, accessCount, invitationCount, platformLabe
             <a href={group.inviteLink} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm">
               <ExternalLink className="h-4 w-4" />
             </a>
-            <form action={actions.deleteChatGroup.bind(null, group.id)}>
-              <button type="submit" className="btn btn-ghost btn-sm text-error hover:text-error">
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </form>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm text-error hover:text-error"
+              onClick={async () => {
+                const result = await actions.deleteChatGroup(group.id);
+                if (!result.success) setDeleteError(result.error);
+              }}
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
           </div>
+          {deleteError && <p className="mt-1 text-error text-xs">{deleteError}</p>}
         </td>
       </tr>
 

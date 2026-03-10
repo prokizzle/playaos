@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { Users, X } from "lucide-react";
 
 import type { RosterShelter, ShelterForShift, ShiftRole } from "@/app/(portal)/admin/shifts/actions";
+import type { Result } from "@/lib/errors/result";
 
 import { BatchAssignModal } from "./batch-assign-modal";
 import { ShiftRosterTab } from "./shift-roster-tab";
@@ -48,7 +49,7 @@ interface ShiftSpreadsheetViewProps {
     userId: string,
     adminUserId: string,
     options?: { forceAssign?: boolean },
-  ) => Promise<{ error?: string; success?: boolean; conflictType?: string }>;
+  ) => Promise<Result<{ conflictType?: "availability"; error?: string } | undefined>>;
   onDeleteShift?: (shiftId: string) => Promise<{ error?: string; success?: boolean }>;
   onUpdateShift?: (
     shiftId: string,

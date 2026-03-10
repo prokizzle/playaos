@@ -6,7 +6,8 @@ import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { chatGroupInvitations, chatGroups, memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
+import { NotFoundError } from "@/lib/errors/errors";
+import { withErrorHandling } from "@/lib/errors/handler";
 import { sendPush } from "@/lib/notifications/push";
 
 interface ChatGroupData {
@@ -21,58 +22,68 @@ interface ChatGroupData {
   display_order: number;
 }
 
-export async function createChatGroup(data: ChatGroupData): Promise<{ success: boolean; error?: string }> {
-  const { orgId } = await requireAdminContext();
+export async function createChatGroup(data: ChatGroupData) {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
 
-  await db.insert(chatGroups).values({
-    platform: data.platform,
-    name: data.name,
-    description: data.description,
-    inviteLink: data.invite_link,
-    roleRequired: data.role_required,
-    requiresBuildCrew: data.requires_build_crew,
-    requiresAttending: data.requires_attending,
-    isActive: data.is_active,
-    displayOrder: data.display_order,
-    orgId,
-  });
+      await db.insert(chatGroups).values({
+        platform: data.platform,
+        name: data.name,
+        description: data.description,
+        inviteLink: data.invite_link,
+        roleRequired: data.role_required,
+        requiresBuildCrew: data.requires_build_crew,
+        requiresAttending: data.requires_attending,
+        isActive: data.is_active,
+        displayOrder: data.display_order,
+        orgId,
+      });
 
-  invalidate.adminChat();
-  return { success: true };
+      invalidate.adminChat();
+    },
+    { action: "createChatGroup" },
+  );
 }
 
-export async function updateChatGroup(
-  id: string,
-  data: Partial<ChatGroupData>,
-): Promise<{ success: boolean; error?: string }> {
-  const { orgId } = await requireAdminContext();
+export async function updateChatGroup(id: string, data: Partial<ChatGroupData>) {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
 
-  const setData: Record<string, unknown> = {};
-  if (data.platform !== undefined) setData.platform = data.platform;
-  if (data.name !== undefined) setData.name = data.name;
-  if (data.description !== undefined) setData.description = data.description;
-  if (data.invite_link !== undefined) setData.inviteLink = data.invite_link;
-  if (data.role_required !== undefined) setData.roleRequired = data.role_required;
-  if (data.requires_build_crew !== undefined) setData.requiresBuildCrew = data.requires_build_crew;
-  if (data.requires_attending !== undefined) setData.requiresAttending = data.requires_attending;
-  if (data.is_active !== undefined) setData.isActive = data.is_active;
-  if (data.display_order !== undefined) setData.displayOrder = data.display_order;
+      const setData: Record<string, unknown> = {};
+      if (data.platform !== undefined) setData.platform = data.platform;
+      if (data.name !== undefined) setData.name = data.name;
+      if (data.description !== undefined) setData.description = data.description;
+      if (data.invite_link !== undefined) setData.inviteLink = data.invite_link;
+      if (data.role_required !== undefined) setData.roleRequired = data.role_required;
+      if (data.requires_build_crew !== undefined) setData.requiresBuildCrew = data.requires_build_crew;
+      if (data.requires_attending !== undefined) setData.requiresAttending = data.requires_attending;
+      if (data.is_active !== undefined) setData.isActive = data.is_active;
+      if (data.display_order !== undefined) setData.displayOrder = data.display_order;
 
-  await db
-    .update(chatGroups)
-    .set(setData)
-    .where(and(eq(chatGroups.id, id), eq(chatGroups.orgId, orgId)));
+      await db
+        .update(chatGroups)
+        .set(setData)
+        .where(and(eq(chatGroups.id, id), eq(chatGroups.orgId, orgId)));
 
-  invalidate.adminChat();
-  return { success: true };
+      invalidate.adminChat();
+    },
+    { action: "updateChatGroup" },
+  );
 }
 
-export async function deleteChatGroup(id: string): Promise<void> {
-  const { orgId } = await requireAdminContext();
+export async function deleteChatGroup(id: string) {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
 
-  await db.delete(chatGroups).where(and(eq(chatGroups.id, id), eq(chatGroups.orgId, orgId)));
+      await db.delete(chatGroups).where(and(eq(chatGroups.id, id), eq(chatGroups.orgId, orgId)));
 
-  invalidate.adminChat();
+      invalidate.adminChat();
+    },
+    { action: "deleteChatGroup" },
+  );
 }
 
 // ============================================
@@ -87,85 +98,93 @@ interface InviteMembersInput {
 }
 
 export async function inviteMembersToChatGroup(input: InviteMembersInput) {
-  const { orgId, profileId } = await requireAdminContext();
+  return withErrorHandling(
+    async () => {
+      const { orgId, profileId } = await requireAdminContext();
 
-  // Get chat group details
-  const chatGroup = await db.query.chatGroups.findFirst({
-    where: and(eq(chatGroups.id, input.chatGroupId), eq(chatGroups.orgId, orgId)),
-    columns: { id: true, name: true, platform: true, description: true, inviteLink: true },
-  });
-
-  if (!chatGroup) {
-    logError(new Error("Chat group not found"), { action: "inviteMembersToChatGroup.fetchGroup" });
-    return { error: "Chat group not found" };
-  }
-
-  // Get member details for notifications
-  const members = await db
-    .select({ id: profiles.id, name: profiles.name, email: profiles.email })
-    .from(profiles)
-    .where(inArray(profiles.id, input.userIds));
-
-  // Insert invitations (upsert)
-  for (const userId of input.userIds) {
-    await db
-      .insert(chatGroupInvitations)
-      .values({
-        chatGroupId: input.chatGroupId,
-        userId,
-        invitedByUserId: profileId,
-        notificationSentEmail: input.sendEmail,
-        notificationSentPush: input.sendPush,
-        orgId,
-      })
-      .onConflictDoUpdate({
-        target: [chatGroupInvitations.chatGroupId, chatGroupInvitations.userId],
-        set: {
-          invitedByUserId: profileId,
-          notificationSentEmail: input.sendEmail,
-          notificationSentPush: input.sendPush,
-        },
+      // Get chat group details
+      const chatGroup = await db.query.chatGroups.findFirst({
+        where: and(eq(chatGroups.id, input.chatGroupId), eq(chatGroups.orgId, orgId)),
+        columns: { id: true, name: true, platform: true, description: true, inviteLink: true },
       });
-  }
 
-  // Chat group invitation emails are handled by a third-party service.
+      if (!chatGroup) {
+        throw new NotFoundError("Chat group");
+      }
 
-  // Send push notifications
-  if (input.sendPush && members.length > 0) {
-    const userIdsForPush = members.map((m) => m.id);
+      // Get member details for notifications
+      const members = await db
+        .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+        .from(profiles)
+        .where(inArray(profiles.id, input.userIds));
 
-    if (userIdsForPush.length > 0) {
-      sendPush({
-        userIds: userIdsForPush,
-        title: `Join ${chatGroup.name}`,
-        body: `You've been invited to join the ${chatGroup.name} chat group!`,
-        category: "chat_group_invitation",
-        data: { type: "chat_invitation", chat_group_id: chatGroup.id },
-      }).catch(() => {
-        // ignore notification errors — chat invite still succeeds
-      });
-    }
-  }
+      // Insert invitations (upsert)
+      for (const userId of input.userIds) {
+        await db
+          .insert(chatGroupInvitations)
+          .values({
+            chatGroupId: input.chatGroupId,
+            userId,
+            invitedByUserId: profileId,
+            notificationSentEmail: input.sendEmail,
+            notificationSentPush: input.sendPush,
+            orgId,
+          })
+          .onConflictDoUpdate({
+            target: [chatGroupInvitations.chatGroupId, chatGroupInvitations.userId],
+            set: {
+              invitedByUserId: profileId,
+              notificationSentEmail: input.sendEmail,
+              notificationSentPush: input.sendPush,
+            },
+          });
+      }
 
-  invalidate.adminChat();
-  return { success: true, count: input.userIds.length };
+      // Chat group invitation emails are handled by a third-party service.
+
+      // Send push notifications
+      if (input.sendPush && members.length > 0) {
+        const userIdsForPush = members.map((m) => m.id);
+
+        if (userIdsForPush.length > 0) {
+          sendPush({
+            userIds: userIdsForPush,
+            title: `Join ${chatGroup.name}`,
+            body: `You've been invited to join the ${chatGroup.name} chat group!`,
+            category: "chat_group_invitation",
+            data: { type: "chat_invitation", chat_group_id: chatGroup.id },
+          }).catch(() => {
+            // ignore notification errors — chat invite still succeeds
+          });
+        }
+      }
+
+      invalidate.adminChat();
+      return { count: input.userIds.length };
+    },
+    { action: "inviteMembersToChatGroup" },
+  );
 }
 
 export async function removeInvitation(chatGroupId: string, userId: string) {
-  const { orgId } = await requireAdminContext();
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
 
-  await db
-    .delete(chatGroupInvitations)
-    .where(
-      and(
-        eq(chatGroupInvitations.chatGroupId, chatGroupId),
-        eq(chatGroupInvitations.userId, userId),
-        eq(chatGroupInvitations.orgId, orgId),
-      ),
-    );
+      await db
+        .delete(chatGroupInvitations)
+        .where(
+          and(
+            eq(chatGroupInvitations.chatGroupId, chatGroupId),
+            eq(chatGroupInvitations.userId, userId),
+            eq(chatGroupInvitations.orgId, orgId),
+          ),
+        );
 
-  invalidate.adminChat();
-  return { success: true };
+      invalidate.adminChat();
+    },
+    { action: "removeInvitation" },
+  );
 }
 
 export async function fetchAvailableMembersForChat(chatGroupId: string, onlyAttending = false) {

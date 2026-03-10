@@ -40,7 +40,13 @@ export default async function AdminFeesPage() {
               <div className="card-body">
                 <h2 className="card-title">{tier.displayName}</h2>
                 <p className="text-base-content/60 text-sm">Slug: {tier.name}</p>
-                <form action={updateFeeTier.bind(null, tier.id)} className="space-y-4">
+                <form
+                  action={async (fd: FormData) => {
+                    "use server";
+                    await updateFeeTier.bind(null, tier.id)(fd);
+                  }}
+                  className="space-y-4"
+                >
                   <fieldset className="fieldset">
                     <label className="fieldset-legend" htmlFor={`display_name_${tier.id}`}>
                       Display Name
@@ -101,7 +107,13 @@ export default async function AdminFeesPage() {
       <div className="card border border-base-300 bg-base-100 shadow-sm">
         <div className="card-body">
           <h2 className="card-title">Add tier</h2>
-          <form action={createFeeTier} className="space-y-4">
+          <form
+            action={async (fd: FormData) => {
+              "use server";
+              await createFeeTier(fd);
+            }}
+            className="space-y-4"
+          >
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="new_tier_name">
                 Slug (lowercase, no spaces)

@@ -126,7 +126,7 @@ describe("createShiftType", () => {
 
     const result = await createShiftType(formData);
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "Service Shift",
@@ -181,7 +181,7 @@ describe("createShift", () => {
 
     const result = await createShift(formData);
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         shiftTypeId: "type-123",
@@ -226,7 +226,7 @@ describe("bulkCreateShifts", () => {
 
     const result = await bulkCreateShifts("type-123", dates, "09:00", "12:00", 6);
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
@@ -254,7 +254,7 @@ describe("deleteShift", () => {
   it("deletes shift and its signups successfully", async () => {
     const result = await deleteShift("shift-123");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     // Should call delete twice (signups then shift)
     expect(mockDeleteFn).toHaveBeenCalledTimes(2);
     expect(invalidate.adminShifts).toHaveBeenCalled();
@@ -270,7 +270,7 @@ describe("updateShift", () => {
   it("updates shift max_slots", async () => {
     const result = await updateShift("shift-123", { max_slots: 10 });
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ maxSlots: 10 }));
     expect(invalidate.adminShifts).toHaveBeenCalled();
   });
@@ -283,7 +283,7 @@ describe("updateShift", () => {
       end_time: "14:00",
     });
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({
         maxSlots: 15,
@@ -304,7 +304,7 @@ describe("updateShiftType", () => {
   it("updates shift type name", async () => {
     const result = await updateShiftType("type-123", { name: "New Name" });
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ name: "New Name" }));
     expect(invalidate.adminShifts).toHaveBeenCalled();
   });
@@ -322,7 +322,7 @@ describe("deleteShiftType", () => {
 
     const result = await deleteShiftType("type-123");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(invalidate.adminShifts).toHaveBeenCalled();
   });
 
@@ -331,7 +331,8 @@ describe("deleteShiftType", () => {
 
     const result = await deleteShiftType("type-in-use");
 
-    expect(result).toEqual({ error: "Cannot delete: 5 shift(s) use this type. Delete those shifts first." });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Cannot delete: 5 shift(s) use this type");
   });
 });
 
@@ -344,7 +345,7 @@ describe("removeShiftSignup", () => {
   it("removes signup successfully", async () => {
     const result = await removeShiftSignup("signup-123");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(invalidate.adminShifts).toHaveBeenCalled();
   });
 });
@@ -358,7 +359,7 @@ describe("updateSignupRole", () => {
   it("updates signup role to lead", async () => {
     const result = await updateSignupRole("signup-123", "lead");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ role: "lead" }));
     expect(invalidate.adminShifts).toHaveBeenCalled();
   });
@@ -366,25 +367,25 @@ describe("updateSignupRole", () => {
   it("updates signup role to grill_master", async () => {
     const result = await updateSignupRole("signup-123", "grill_master");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
   });
 
   it("updates signup role to volunteer", async () => {
     const result = await updateSignupRole("signup-123", "volunteer");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
   });
 
   it("updates signup role to camp role (water)", async () => {
     const result = await updateSignupRole("signup-123", "water");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
   });
 
   it("updates signup role to camp role (pump_trucks)", async () => {
     const result = await updateSignupRole("signup-123", "pump_trucks");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
   });
 });
 
@@ -401,7 +402,7 @@ describe("clearShiftsForDate", () => {
     const result = await clearShiftsForDate("2025-08-28");
 
     expect(result.success).toBe(true);
-    expect(result.deletedCount).toBe(2);
+    if (result.success) expect(result.data.deletedCount).toBe(2);
   });
 
   it("returns zero count when no shifts on date", async () => {
@@ -409,7 +410,8 @@ describe("clearShiftsForDate", () => {
 
     const result = await clearShiftsForDate("2025-08-28");
 
-    expect(result).toEqual({ success: true, deletedCount: 0 });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.deletedCount).toBe(0);
   });
 });
 
@@ -432,7 +434,8 @@ describe("copyShiftDay", () => {
 
     const result = await copyShiftDay("2025-08-28", "2025-08-29");
 
-    expect(result).toEqual({ success: true, copiedCount: 1 });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.copiedCount).toBe(1);
     expect(mockInsertValues).toHaveBeenCalled();
   });
 
@@ -441,7 +444,8 @@ describe("copyShiftDay", () => {
 
     const result = await copyShiftDay("2025-08-28", "2025-08-29");
 
-    expect(result).toEqual({ error: "No shifts found on source date" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("No shifts found on source date");
   });
 });
 

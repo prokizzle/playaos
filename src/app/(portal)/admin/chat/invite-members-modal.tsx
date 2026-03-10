@@ -21,7 +21,7 @@ interface InviteMembersModalProps {
     userIds: string[];
     sendEmail: boolean;
     sendPush: boolean;
-  }) => Promise<{ error?: string; success?: boolean; count?: number }>;
+  }) => Promise<{ success: true; data: { count: number } } | { success: false; error: string }>;
   fetchAvailableMembers: (
     chatGroupId: string,
     onlyAttending: boolean,
@@ -130,11 +130,11 @@ export function InviteMembersModal({
       });
 
       if (result.success) {
-        setSuccessMessage(`Invited ${result.count} member${result.count !== 1 ? "s" : ""}`);
+        setSuccessMessage(`Invited ${result.data.count} member${result.data.count !== 1 ? "s" : ""}`);
         setSelectedIds(new Set());
         // Reload to remove newly invited members from the list
         loadMembers();
-      } else if (result.error) {
+      } else if (!result.success) {
         setError(result.error);
       }
     });

@@ -19,7 +19,10 @@ interface InvitedMembersListProps {
   chatGroupId: string;
   onInviteClick: () => void;
   fetchInvitedMembers: (chatGroupId: string) => Promise<{ invitations?: Invitation[]; error?: string }>;
-  onRemoveInvitation: (chatGroupId: string, userId: string) => Promise<{ error?: string; success?: boolean }>;
+  onRemoveInvitation: (
+    chatGroupId: string,
+    userId: string,
+  ) => Promise<{ success: true; data: unknown } | { success: false; error: string }>;
 }
 
 export function InvitedMembersList({
@@ -59,7 +62,7 @@ export function InvitedMembersList({
 
       if (result.success) {
         setInvitations((prev) => prev.filter((i) => i.user_id !== userId));
-      } else if (result.error) {
+      } else if (!result.success) {
         setError(result.error);
       }
     });

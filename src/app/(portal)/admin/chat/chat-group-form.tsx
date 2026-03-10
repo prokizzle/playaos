@@ -50,7 +50,7 @@ export function ChatGroupForm({ editGroup }: ChatGroupFormProps) {
 
     setLoading(false);
 
-    if (result.error) {
+    if (!result.success) {
       setError(result.error);
     } else {
       dialogRef.current?.close();

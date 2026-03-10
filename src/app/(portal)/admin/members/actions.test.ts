@@ -226,7 +226,7 @@ describe("updateProfileRole", () => {
 
     const result = await updateProfileRole("profile-1", "admin");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
@@ -239,7 +239,8 @@ describe("updateProfileRole", () => {
 
     const result = await updateProfileRole("profile-1", "admin");
 
-    expect(result).toEqual({ error: "Update failed" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Update failed");
   });
 
   it("rejects admin role assignment when plan limit reached", async () => {
@@ -250,8 +251,8 @@ describe("updateProfileRole", () => {
     );
 
     const result = await updateProfileRole("profile-1", "admin");
-    expect(result).toHaveProperty("error");
-    expect((result as { error: string }).error).toContain("Free plan allows 1 admin user");
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Free plan allows 1 admin user");
   });
 
   it("skips plan check when demoting to member", async () => {
@@ -264,7 +265,7 @@ describe("updateProfileRole", () => {
 
     const result = await updateProfileRole("profile-1", "member");
     expect(checkPlanLimit).not.toHaveBeenCalled();
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
   });
 });
 
@@ -287,16 +288,15 @@ describe("updateProfileStatus", () => {
 
     const result = await updateProfileStatus("profile-1", "active");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
   it("returns error for invalid status value", async () => {
     const result = await updateProfileStatus("profile-1", "nonexistent_status");
 
-    expect(result).toEqual({
-      error: "Invalid status: nonexistent_status",
-    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Invalid profile status: nonexistent_status");
   });
 
   it("returns error when profile not found", async () => {
@@ -304,7 +304,8 @@ describe("updateProfileStatus", () => {
 
     const result = await updateProfileStatus("profile-1", "active");
 
-    expect(result).toEqual({ error: "Profile not found" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("not found");
   });
 
   it("returns error for invalid status transition", async () => {
@@ -312,9 +313,8 @@ describe("updateProfileStatus", () => {
 
     const result = await updateProfileStatus("profile-1", "active");
 
-    expect(result).toEqual({
-      error: "Invalid transition from suspended to active",
-    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Invalid transition from suspended to active");
   });
 });
 
@@ -339,14 +339,14 @@ describe("updateProfile", () => {
       last_name: "Doe",
     });
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
   it("returns success when no fields to update", async () => {
     const result = await updateProfile("profile-1", {});
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
   });
 
   it("returns error when database update fails", async () => {
@@ -360,7 +360,8 @@ describe("updateProfile", () => {
       first_name: "Jane",
     });
 
-    expect(result).toEqual({ error: "Update failed" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Update failed");
   });
 });
 
@@ -382,7 +383,7 @@ describe("updateAdminRoles", () => {
 
     const result = await updateAdminRoles("profile-1", ["logistics", "finance"]);
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 });
@@ -420,7 +421,7 @@ describe("inviteUser", () => {
 
     const result = await inviteUser(makeFormData());
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockCreateUser).toHaveBeenCalled();
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
@@ -432,9 +433,8 @@ describe("inviteUser", () => {
 
     const result = await inviteUser(makeFormData());
 
-    expect(result).toEqual({
-      error: "A user with this email already exists",
-    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("A user with this email already exists");
   });
 
   it("returns generic error for other create failures", async () => {
@@ -444,7 +444,8 @@ describe("inviteUser", () => {
 
     const result = await inviteUser(makeFormData());
 
-    expect(result).toEqual({ error: "Service unavailable" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Service unavailable");
   });
 });
 
@@ -611,7 +612,7 @@ describe("deleteProfile", () => {
 
     const result = await deleteProfile("profile-1");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(mockDeleteUser).toHaveBeenCalledWith("clerk-user-1");
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
@@ -625,7 +626,8 @@ describe("deleteProfile", () => {
 
     const result = await deleteProfile("profile-1");
 
-    expect(result).toEqual({ error: "Cannot delete user" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Cannot delete user");
     expect(invalidate.adminProfiles).not.toHaveBeenCalled();
   });
 });

@@ -110,7 +110,7 @@ describe("signDocument", () => {
 
     const result = await signDocument("doc-1");
 
-    expect(result).toEqual({ success: true });
+    expect(result.success).toBe(true);
     expect(invalidate.memberDocuments).toHaveBeenCalled();
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -127,7 +127,8 @@ describe("signDocument", () => {
 
     const result = await signDocument("doc-1");
 
-    expect(result).toEqual({ error: "Already signed" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Already signed");
     expect(invalidate.memberDocuments).not.toHaveBeenCalled();
   });
 
@@ -141,7 +142,8 @@ describe("signDocument", () => {
 
     const result = await signDocument("doc-1");
 
-    expect(result).toEqual({ error: "Insert failed" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Insert failed");
     expect(invalidate.memberDocuments).not.toHaveBeenCalled();
   });
 

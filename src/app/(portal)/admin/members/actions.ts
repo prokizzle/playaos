@@ -10,6 +10,7 @@ import { invalidate } from "@/lib/cache";
 import { assertValidProfileStatus, assertValidProfileTransition, type ProfileStatus } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
 import { applications, profileEditLogs, profiles, shiftSignups } from "@/lib/drizzle/schema/schema";
+import { ConflictError, NotFoundError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError, logInfo } from "@/lib/errors/logger";
@@ -85,70 +86,59 @@ export async function getProfiles(filters?: {
 export const getMembers = getProfiles;
 
 export async function updateProfileRole(profileId: string, role: string) {
-  const { orgId, userId } = await requireAdminContext();
+  return withErrorHandling(
+    async () => {
+      const { orgId, userId } = await requireAdminContext();
 
-  try {
-    if (role === "admin" || role === "super_admin") {
-      await checkPlanLimit(orgId, "admins");
-    }
+      if (role === "admin" || role === "super_admin") {
+        await checkPlanLimit(orgId, "admins");
+      }
 
-    await db
-      .update(profiles)
-      .set({ role })
-      .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+      await db
+        .update(profiles)
+        .set({ role })
+        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
 
-    invalidate.adminProfiles();
-    identifyFromDb(profileId);
-    track(userId, EVENTS.PROFILE_ROLE_UPDATED, { profileId, role });
-    return { success: true };
-  } catch (error) {
-    return { error: (error as Error).message };
-  }
+      invalidate.adminProfiles();
+      identifyFromDb(profileId);
+      track(userId, EVENTS.PROFILE_ROLE_UPDATED, { profileId, role });
+    },
+    { action: "updateProfileRole" },
+  );
 }
 
 // Alias for backward compatibility
 export const updateMemberRole = updateProfileRole;
 
 export async function updateProfileStatus(profileId: string, status: string) {
-  const { orgId, userId } = await requireAdminContext();
+  return withErrorHandling(
+    async () => {
+      const { orgId, userId } = await requireAdminContext();
 
-  // Contract: Validate the target status is a known value
-  try {
-    assertValidProfileStatus(status);
-  } catch {
-    return { error: `Invalid status: ${status}` };
-  }
+      assertValidProfileStatus(status);
 
-  // Fetch current status to validate the transition
-  const profile = await db.query.profiles.findFirst({
-    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-    columns: { status: true },
-  });
+      const profile = await db.query.profiles.findFirst({
+        where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+        columns: { status: true },
+      });
 
-  if (!profile) {
-    return { error: "Profile not found" };
-  }
+      if (!profile) {
+        throw new NotFoundError("Profile", profileId);
+      }
 
-  // Contract: Validate status transition
-  try {
-    assertValidProfileTransition(profile.status as ProfileStatus, status);
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
+      assertValidProfileTransition(profile.status as ProfileStatus, status);
 
-  try {
-    await db
-      .update(profiles)
-      .set({ status })
-      .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+      await db
+        .update(profiles)
+        .set({ status })
+        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
 
-    invalidate.adminProfiles();
-    identifyFromDb(profileId);
-    track(userId, EVENTS.PROFILE_STATUS_UPDATED, { profileId, status });
-    return { success: true };
-  } catch (error) {
-    return { error: (error as Error).message };
-  }
+      invalidate.adminProfiles();
+      identifyFromDb(profileId);
+      track(userId, EVENTS.PROFILE_STATUS_UPDATED, { profileId, status });
+    },
+    { action: "updateProfileStatus" },
+  );
 }
 
 // Alias for backward compatibility
@@ -158,107 +148,114 @@ export async function updateProfile(
   profileId: string,
   data: { first_name?: string; last_name?: string; phone?: string | null },
 ) {
-  const { orgId, userId } = await requireAdminContext();
+  return withErrorHandling(
+    async () => {
+      const { orgId, userId } = await requireAdminContext();
 
-  const updates: Record<string, unknown> = {};
-  if (data.first_name !== undefined) updates.firstName = data.first_name;
-  if (data.last_name !== undefined) updates.lastName = data.last_name;
-  if (data.phone !== undefined) updates.phone = data.phone;
+      const updates: Record<string, unknown> = {};
+      if (data.first_name !== undefined) updates.firstName = data.first_name;
+      if (data.last_name !== undefined) updates.lastName = data.last_name;
+      if (data.phone !== undefined) updates.phone = data.phone;
 
-  if (Object.keys(updates).length === 0) {
-    return { success: true };
-  }
+      if (Object.keys(updates).length === 0) return;
 
-  try {
-    await db
-      .update(profiles)
-      .set(updates)
-      .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+      await db
+        .update(profiles)
+        .set(updates)
+        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
 
-    invalidate.adminProfiles();
-    identifyFromDb(profileId);
-    track(userId, EVENTS.PROFILE_UPDATED_ADMIN, { profileId });
-    return { success: true };
-  } catch (error) {
-    return { error: (error as Error).message };
-  }
+      invalidate.adminProfiles();
+      identifyFromDb(profileId);
+      track(userId, EVENTS.PROFILE_UPDATED_ADMIN, { profileId });
+    },
+    { action: "updateProfile" },
+  );
 }
 
 export async function updateAdminRoles(profileId: string, adminRoles: string[]) {
-  const { orgId } = await requireAdminContext();
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
 
-  try {
-    await db
-      .update(profiles)
-      .set({ adminRoles })
-      .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+      await db
+        .update(profiles)
+        .set({ adminRoles })
+        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
 
-    invalidate.adminProfiles();
-    return { success: true };
-  } catch (error) {
-    return { error: (error as Error).message };
-  }
+      invalidate.adminProfiles();
+    },
+    { action: "updateAdminRoles" },
+  );
 }
 
 export async function inviteUser(formData: FormData) {
-  const { orgId, userId } = await requireAdminContext();
+  return withErrorHandling(
+    async () => {
+      const { orgId, userId } = await requireAdminContext();
 
-  const firstName = formData.get("first_name") as string;
-  const lastName = formData.get("last_name") as string;
-  const email = formData.get("email") as string;
-  const phone = formData.get("phone") as string;
-  const role = formData.get("role") as string;
-  const status = formData.get("status") as string;
+      const firstName = formData.get("first_name") as string;
+      const lastName = formData.get("last_name") as string;
+      const email = formData.get("email") as string;
+      const phone = formData.get("phone") as string;
+      const role = formData.get("role") as string;
+      const status = formData.get("status") as string;
+      const virginBurner = formData.get("virgin_burner") === "on";
 
-  const virginBurner = formData.get("virgin_burner") === "on";
+      // Create user in Clerk
+      let clerkUserId: string;
+      try {
+        const clerk = await clerkClient();
+        const clerkUser = await clerk.users.createUser({
+          emailAddress: [email],
+          firstName,
+          lastName,
+          skipPasswordRequirement: true,
+          publicMetadata: { role: "applicant" },
+        });
+        clerkUserId = clerkUser.id;
+      } catch (err: unknown) {
+        const errObj = err as { errors?: { code: string; message: string }[]; message?: string };
+        const code = errObj?.errors?.[0]?.code;
+        if (code === "form_identifier_exists") {
+          throw new ConflictError("A user with this email already exists");
+        }
+        throw new Error(errObj?.errors?.[0]?.message ?? errObj?.message ?? "Failed to create user");
+      }
 
-  // Create user in Clerk
-  let clerkUserId: string;
-  try {
-    const clerk = await clerkClient();
-    const clerkUser = await clerk.users.createUser({
-      emailAddress: [email],
-      firstName,
-      lastName,
-      skipPasswordRequirement: true,
-      publicMetadata: { role: "applicant" },
-    });
-    clerkUserId = clerkUser.id;
-  } catch (err: unknown) {
-    const errObj = err as { errors?: { code: string; message: string }[]; message?: string };
-    const code = errObj?.errors?.[0]?.code;
-    if (code === "form_identifier_exists") {
-      return { error: "A user with this email already exists" };
-    }
-    return { error: errObj?.errors?.[0]?.message ?? errObj?.message ?? "Failed to create user" };
-  }
+      // Create profile in DB (Clerk webhook is async; create synchronously here)
+      const profileId = crypto.randomUUID();
+      try {
+        await db
+          .insert(profiles)
+          .values({
+            id: profileId,
+            clerkUserId,
+            email,
+            firstName,
+            lastName,
+            phone: phone || null,
+            role,
+            status,
+            burningManBefore: !virginBurner,
+            orgId,
+            referralCode: crypto.randomUUID().slice(0, 8),
+          })
+          .onConflictDoNothing();
+      } catch (dbError) {
+        try {
+          const client = await clerkClient();
+          await client.users.deleteUser(clerkUserId);
+        } catch {
+          // Compensation failed — log but don't swallow original error
+        }
+        throw dbError;
+      }
 
-  // Create profile in DB (Clerk webhook is async; create synchronously here)
-  const profileId = crypto.randomUUID();
-  try {
-    await db
-      .insert(profiles)
-      .values({
-        id: profileId,
-        clerkUserId,
-        email,
-        firstName,
-        lastName,
-        phone: phone || null,
-        role,
-        status,
-        burningManBefore: !virginBurner,
-        orgId,
-        referralCode: crypto.randomUUID().slice(0, 8),
-      })
-      .onConflictDoNothing();
-  } catch (insertError) {
-    logError(insertError, { action: "inviteUser.insertProfile" });
-  }
-
-  invalidate.adminProfiles();
-  track(userId, EVENTS.USER_INVITED, { email });
-  return { success: true };
+      invalidate.adminProfiles();
+      track(userId, EVENTS.USER_INVITED, { email });
+    },
+    { action: "inviteUser" },
+  );
 }
 
 // Alias for backward compatibility
@@ -468,42 +465,41 @@ export async function getProfileById(profileId: string) {
 }
 
 export async function deleteProfile(profileId: string) {
-  const { orgId, userId } = await requireAdminContext();
+  return withErrorHandling(
+    async () => {
+      const { orgId, userId } = await requireAdminContext();
 
-  // Fetch clerkUserId and email before deleting
-  const profile = await db.query.profiles.findFirst({
-    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-    columns: { clerkUserId: true, email: true },
-  });
+      // Fetch clerkUserId and email before deleting
+      const profile = await db.query.profiles.findFirst({
+        where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+        columns: { clerkUserId: true, email: true },
+      });
 
-  // Delete related records first (cascades should handle most, but being explicit)
-  await db.delete(applications).where(and(eq(applications.userId, profileId), eq(applications.orgId, orgId)));
-  await db.delete(shiftSignups).where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, orgId)));
+      // Delete related records first (cascades should handle most, but being explicit)
+      await db.delete(applications).where(and(eq(applications.userId, profileId), eq(applications.orgId, orgId)));
+      await db.delete(shiftSignups).where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, orgId)));
 
-  // Delete from Clerk if linked, otherwise just deactivate
-  if (profile?.clerkUserId) {
-    try {
-      const clerk = await clerkClient();
-      await clerk.users.deleteUser(profile.clerkUserId);
-    } catch (err) {
-      logError(err, { action: "deleteProfile.clerkDelete" });
-      return { error: (err as Error).message };
-    }
-  } else {
-    // No Clerk user linked (e.g. imported profile) — delete the profile record directly
-    await db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
-  }
+      // Delete from Clerk if linked, otherwise just deactivate
+      if (profile?.clerkUserId) {
+        const clerk = await clerkClient();
+        await clerk.users.deleteUser(profile.clerkUserId);
+      } else {
+        // No Clerk user linked (e.g. imported profile) — delete the profile record directly
+        await db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+      }
 
-  // Fire-and-forget: remove from Resend contact list without delaying the response
-  if (profile?.email && process.env.RESEND_API_KEY) {
-    const { enqueueResendFireAndForget, getResend } = await import("@/lib/email/resend-client");
-    const resend = getResend();
-    enqueueResendFireAndForget(() => resend.contacts.remove({ email: profile.email }));
-  }
+      // Fire-and-forget: remove from Resend contact list without delaying the response
+      if (profile?.email && process.env.RESEND_API_KEY) {
+        const { enqueueResendFireAndForget, getResend } = await import("@/lib/email/resend-client");
+        const resend = getResend();
+        enqueueResendFireAndForget(() => resend.contacts.remove({ email: profile.email }));
+      }
 
-  invalidate.adminProfiles();
-  track(userId, EVENTS.PROFILE_DELETED, { profileId });
-  return { success: true };
+      invalidate.adminProfiles();
+      track(userId, EVENTS.PROFILE_DELETED, { profileId });
+    },
+    { action: "deleteProfile" },
+  );
 }
 
 // Alias for backward compatibility

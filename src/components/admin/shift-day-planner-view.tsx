@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
 
 import type { RosterShelter, ShiftRole } from "@/app/(portal)/admin/shifts/actions";
+import type { Result } from "@/lib/errors/result";
 
 import { AssignMemberModal } from "./assign-member-modal";
 
@@ -37,7 +38,7 @@ interface ShiftDayPlannerViewProps {
     userId: string,
     adminUserId: string,
     options?: { forceAssign?: boolean },
-  ) => Promise<{ error?: string; success?: boolean; conflictType?: string }>;
+  ) => Promise<Result<{ conflictType?: "availability"; error?: string } | undefined>>;
   onDeleteShift: (shiftId: string) => Promise<{ error?: string; success?: boolean }>;
   onUpdateShift: (
     shiftId: string,

@@ -98,7 +98,7 @@ describe("updatePricingWindow", () => {
 
     await updatePricingWindow("pw-1", formData);
 
-    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "pricing" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "updatePricingWindow" });
     expect(invalidate.settingsPricing).not.toHaveBeenCalled();
   });
 });
@@ -147,7 +147,7 @@ describe("createPricingWindow", () => {
 
     await createPricingWindow(formData);
 
-    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "pricing" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "createPricingWindow" });
     expect(invalidate.settingsPricing).not.toHaveBeenCalled();
   });
 });

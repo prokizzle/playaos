@@ -7,6 +7,7 @@ import { useStore } from "@tanstack/react-store";
 import { ChevronDown, Eye, Facebook, Instagram, Twitter, X } from "lucide-react";
 
 import { DirectoryProfileCard } from "@/components/member/directory-profile-card";
+import type { Result } from "@/lib/errors/result";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
 
 import { type ProfileFormData, updateProfile } from "./actions";
@@ -52,7 +53,7 @@ interface ProfileFormProps {
   member: Profile;
   initialReferrer: Referrer | null;
   gravatarUrl?: string | null;
-  onSave?: (data: ProfileFormData) => Promise<{ error?: string; success?: boolean }>;
+  onSave?: (data: ProfileFormData) => Promise<Result<void>>;
 }
 
 export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSave }: ProfileFormProps) {
@@ -127,7 +128,7 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
       const save = onSave ?? updateProfile;
       const result = await save(value);
 
-      if (result.error) {
+      if (!result.success) {
         setError(result.error);
       } else {
         setSuccess(true);
