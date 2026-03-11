@@ -74,12 +74,10 @@ export default async function Home({
   const isDraft = params.draft === "true";
   const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const [{ userId: clerkUserId }, landingStory, logo, hero] = await Promise.all([
-    auth(),
-    getLandingStory(version),
-    getLogoProps(),
-    getHeroProps(),
-  ]);
+  const logo = getLogoProps(org);
+  const hero = getHeroProps(org);
+
+  const [{ userId: clerkUserId }, landingStory] = await Promise.all([auth(), getLandingStory(version)]);
 
   const sections = landingStory?.content.sections;
 
@@ -114,7 +112,7 @@ export default async function Home({
             {sections && sections.length > 0 ? (
               <LandingSections sections={sections} dashboardHref={dashboardHref} />
             ) : (
-              <LandingPageFallback dashboardHref={dashboardHref} heroSrc={hero.src} heroAlt={hero.alt} />
+              <LandingPageFallback dashboardHref={dashboardHref} heroSrc={hero.src} heroAlt={hero.alt} org={org} />
             )}
           </div>
         </div>
@@ -138,10 +136,12 @@ function LandingPageFallback({
   dashboardHref,
   heroSrc,
   heroAlt,
+  org,
 }: {
   dashboardHref: string | null;
   heroSrc: string;
   heroAlt: string;
+  org: ResolvedOrg;
 }) {
   const d = getLandingDefaults().hero;
 
@@ -149,8 +149,8 @@ function LandingPageFallback({
     <>
       {/* Hero section */}
       <div className="text-center">
-        <h1 className="mb-2 font-bold text-3xl">{d.title}</h1>
-        <p className="text-base-content/80">{d.subtitle}</p>
+        <h1 className="mb-2 font-bold text-3xl">{org.name}</h1>
+        <p className="text-base-content/80">{org.tagline ?? d.subtitle}</p>
       </div>
 
       {/* Camp photo */}
@@ -162,12 +162,14 @@ function LandingPageFallback({
 
       {/* About */}
       <div className="space-y-3 text-center">
-        <p className="text-base-content/80 text-sm">{d.description}</p>
-        <ul className="space-y-1 text-base-content/60 text-sm">
-          {d.perks.map((perk) => (
-            <li key={perk}>{perk}</li>
-          ))}
-        </ul>
+        <p className="text-base-content/80 text-sm">{org.description ?? d.description}</p>
+        {!org.description && (
+          <ul className="space-y-1 text-base-content/60 text-sm">
+            {d.perks.map((perk) => (
+              <li key={perk}>{perk}</li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* CTA buttons */}

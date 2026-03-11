@@ -163,6 +163,9 @@ export default async function AdvancedSettingsPage() {
             <Link href="/admin/settings/scheduling" className="rounded-md border p-3 text-sm hover:bg-base-200">
               Interview Scheduling
             </Link>
+            <Link href="/admin/settings/branding" className="rounded-md border p-3 text-sm hover:bg-base-200">
+              Camp Branding
+            </Link>
           </div>
         </div>
       </div>

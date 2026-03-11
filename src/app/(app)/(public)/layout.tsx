@@ -7,7 +7,8 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { getLogoProps } from "@/lib/cms/site-settings";
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
-  const [{ userId }, logo] = await Promise.all([auth(), getLogoProps()]);
+  const logo = getLogoProps();
+  const { userId } = await auth();
 
   return (
     <div data-theme="lemonade" className="min-h-screen bg-base-100">
