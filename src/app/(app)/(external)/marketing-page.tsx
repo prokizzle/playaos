@@ -222,7 +222,7 @@ export function MarketingPage() {
         <div className="relative mx-auto max-w-5xl px-6">
           <div className="overflow-hidden rounded-xl border border-gray-200 shadow-2xl shadow-violet-200/50">
             <Image
-              src="/marketing/hero-desert.png"
+              src="/marketing/hero-desert.webp"
               alt="Aerial view of a desert festival at golden hour"
               width={1920}
               height={1024}
@@ -333,7 +333,7 @@ export function MarketingPage() {
             </div>
             <div className="overflow-hidden rounded-2xl border border-gray-200 shadow-xl">
               <Image
-                src="/marketing/feature-dashboard.png"
+                src="/marketing/feature-dashboard.webp"
                 alt="Playa OS admin dashboard showing member management and analytics"
                 width={1200}
                 height={800}
@@ -394,7 +394,7 @@ export function MarketingPage() {
         <div className="mx-auto max-w-4xl px-6 text-center">
           <div className="mx-auto mb-8 h-20 w-20 overflow-hidden rounded-2xl border-2 border-white/20">
             <Image
-              src="/marketing/feature-community.png"
+              src="/marketing/feature-community.webp"
               alt="Abstract community network illustration"
               width={800}
               height={800}

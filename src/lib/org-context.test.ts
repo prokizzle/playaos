@@ -156,6 +156,79 @@ describe("resolveOrgFromHost", () => {
     expect(result?.plan).toBe("free");
   });
 
+  it("returns branding fields when present", async () => {
+    const mockOrg = {
+      id: "org-brand",
+      slug: "branded",
+      customDomain: null,
+      name: "Branded Camp",
+      features: {},
+      preset: "theme_camp",
+      plan: "pro",
+      logoUrl: "https://cdn.example.com/logo.png",
+      heroUrl: "https://cdn.example.com/hero.jpg",
+      tagline: "The best camp ever",
+      description: "A wonderful camp in the desert",
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: mock partial org shape
+    vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce(mockOrg as any);
+
+    const result = await resolveOrgFromHost("branded.playaos.app");
+    expect(result).toEqual(mockOrg);
+    expect(result?.logoUrl).toBe("https://cdn.example.com/logo.png");
+    expect(result?.heroUrl).toBe("https://cdn.example.com/hero.jpg");
+    expect(result?.tagline).toBe("The best camp ever");
+    expect(result?.description).toBe("A wonderful camp in the desert");
+  });
+
+  it("returns null branding fields when not set", async () => {
+    const mockOrg = {
+      id: "org-no-brand",
+      slug: "plain",
+      customDomain: null,
+      name: "Plain Camp",
+      features: {},
+      preset: null,
+      plan: "free",
+      logoUrl: null,
+      heroUrl: null,
+      tagline: null,
+      description: null,
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: mock partial org shape
+    vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce(mockOrg as any);
+
+    const result = await resolveOrgFromHost("plain.playaos.app");
+    expect(result?.logoUrl).toBeNull();
+    expect(result?.heroUrl).toBeNull();
+    expect(result?.tagline).toBeNull();
+    expect(result?.description).toBeNull();
+  });
+
+  it("returns branding fields via custom domain lookup", async () => {
+    const mockOrg = {
+      id: "org-custom-brand",
+      slug: "fancy",
+      customDomain: "fancy.camp",
+      name: "Fancy Camp",
+      features: {},
+      preset: null,
+      plan: "pro",
+      logoUrl: "https://cdn.example.com/fancy-logo.png",
+      heroUrl: null,
+      tagline: "Stay fancy",
+      description: null,
+    };
+    // biome-ignore lint/suspicious/noExplicitAny: mock partial org shape
+    vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce(mockOrg as any);
+
+    const result = await resolveOrgFromHost("fancy.camp");
+    expect(result?.logoUrl).toBe("https://cdn.example.com/fancy-logo.png");
+    expect(result?.heroUrl).toBeNull();
+    expect(result?.tagline).toBe("Stay fancy");
+    expect(result?.description).toBeNull();
+  });
+
   it("strips port from host in resolveOrgFromHost", async () => {
     vi.mocked(db.query.organizations.findFirst).mockResolvedValueOnce({
       id: "org-1",
