@@ -32,6 +32,10 @@ export type ResolvedOrg = {
   features: Record<string, unknown>;
   preset: string | null;
   plan: string;
+  logoUrl: string | null;
+  heroUrl: string | null;
+  tagline: string | null;
+  description: string | null;
 };
 
 /**
@@ -53,7 +57,19 @@ export async function resolveOrgFromHost(host: string): Promise<ResolvedOrg | nu
   if (!subdomain) {
     const row = await db.query.organizations.findFirst({
       where: eq(organizations.customDomain, hostname),
-      columns: { id: true, slug: true, name: true, customDomain: true, features: true, preset: true, plan: true },
+      columns: {
+        id: true,
+        slug: true,
+        name: true,
+        customDomain: true,
+        features: true,
+        preset: true,
+        plan: true,
+        logoUrl: true,
+        heroUrl: true,
+        tagline: true,
+        description: true,
+      },
     });
     if (!row) return null;
     return { ...row, features: (row.features ?? {}) as Record<string, unknown>, plan: row.plan ?? "free" };
@@ -62,7 +78,19 @@ export async function resolveOrgFromHost(host: string): Promise<ResolvedOrg | nu
   // Subdomain match
   const row = await db.query.organizations.findFirst({
     where: eq(organizations.slug, subdomain),
-    columns: { id: true, slug: true, name: true, customDomain: true, features: true, preset: true, plan: true },
+    columns: {
+      id: true,
+      slug: true,
+      name: true,
+      customDomain: true,
+      features: true,
+      preset: true,
+      plan: true,
+      logoUrl: true,
+      heroUrl: true,
+      tagline: true,
+      description: true,
+    },
   });
   if (!row) return null;
   return { ...row, features: (row.features ?? {}) as Record<string, unknown>, plan: row.plan ?? "free" };

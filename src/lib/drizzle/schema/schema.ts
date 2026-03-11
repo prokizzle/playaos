@@ -3082,31 +3082,6 @@ export const payments = pgTable(
   ],
 );
 
-export const organizations = pgTable(
-  "organizations",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    clerkOrgId: text("clerk_org_id").notNull(),
-    name: text().notNull(),
-    slug: text().notNull(),
-    settings: jsonb().default({}),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    preset: text(),
-    customDomain: text("custom_domain"),
-    features: jsonb().default({}),
-    plan: text().default("free"),
-    planExpiresAt: timestamp("plan_expires_at", { withTimezone: true, mode: "string" }),
-    ownerClerkUserId: text("owner_clerk_user_id"),
-    onboardingDismissed: boolean("onboarding_dismissed").default(false),
-  },
-  (table) => [
-    uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId.asc().nullsLast().op("text_ops")),
-    uniqueIndex("organizations_custom_domain_key").using("btree", table.customDomain.asc().nullsLast().op("text_ops")),
-    uniqueIndex("organizations_slug_key").using("btree", table.slug.asc().nullsLast().op("text_ops")),
-  ],
-);
-
 export const pushQueue = pgTable(
   "push_queue",
   {
@@ -4099,6 +4074,35 @@ export const orgIntegrations = pgTable(
     }).onDelete("cascade"),
   ],
 );
+
+export const organizations = pgTable(
+  "organizations",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    clerkOrgId: text("clerk_org_id").notNull(),
+    name: text().notNull(),
+    slug: text().notNull(),
+    settings: jsonb().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
+    preset: text(),
+    customDomain: text("custom_domain"),
+    features: jsonb().default({}),
+    plan: text().default("free"),
+    planExpiresAt: timestamp("plan_expires_at", { withTimezone: true, mode: "string" }),
+    ownerClerkUserId: text("owner_clerk_user_id"),
+    onboardingDismissed: boolean("onboarding_dismissed").default(false),
+    logoUrl: text("logo_url"),
+    heroUrl: text("hero_url"),
+    tagline: text(),
+    description: text(),
+  },
+  (table) => [
+    uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId.asc().nullsLast().op("text_ops")),
+    uniqueIndex("organizations_custom_domain_key").using("btree", table.customDomain.asc().nullsLast().op("text_ops")),
+    uniqueIndex("organizations_slug_key").using("btree", table.slug.asc().nullsLast().op("text_ops")),
+  ],
+);
 export const bikeFleetAvailability = pgView("bike_fleet_availability", {
   typeId: uuid("type_id"),
   typeName: text("type_name"),
@@ -4231,7 +4235,7 @@ export const inventoryShoppingList = pgView("inventory_shopping_list", {
   lastAuditedAt: timestamp("last_audited_at", { withTimezone: true, mode: "string" }),
   lastAuditedBy: uuid("last_audited_by"),
 }).as(
-  sql`SELECT i.id, i.name, i.category, i.quantity_on_hand, i.quantity_needed, GREATEST(0, i.quantity_needed - i.quantity_on_hand) AS quantity_to_buy, i.unit_cost, GREATEST(0, i.quantity_needed - i.quantity_on_hand)::numeric * COALESCE(i.unit_cost, 0::numeric) AS estimated_cost, i.purchase_url, i.notes, i.location, al.audited_at AS last_audited_at, al.audited_by AS last_audited_by FROM inventory_items i LEFT JOIN LATERAL ( SELECT inventory_audit_logs.audited_at, inventory_audit_logs.audited_by FROM inventory_audit_logs WHERE inventory_audit_logs.item_id = i.id ORDER BY inventory_audit_logs.audited_at DESC LIMIT 1) al ON true WHERE i.quantity_on_hand < i.quantity_needed ORDER BY i.category, i.name`,
+  sql`SELECT i.id, i.org_id, i.name, i.category, i.quantity_on_hand, i.quantity_needed, GREATEST(0, i.quantity_needed - i.quantity_on_hand) AS quantity_to_buy, i.unit_cost, GREATEST(0, i.quantity_needed - i.quantity_on_hand)::numeric * COALESCE(i.unit_cost, 0::numeric) AS estimated_cost, i.purchase_url, i.notes, i.location, al.audited_at AS last_audited_at, al.audited_by AS last_audited_by FROM inventory_items i LEFT JOIN LATERAL ( SELECT inventory_audit_logs.audited_at, inventory_audit_logs.audited_by FROM inventory_audit_logs WHERE inventory_audit_logs.item_id = i.id ORDER BY inventory_audit_logs.audited_at DESC LIMIT 1) al ON true WHERE i.quantity_on_hand < i.quantity_needed ORDER BY i.category, i.name`,
 );
 
 export const kitchenAllergyAlerts = pgView("kitchen_allergy_alerts", {
@@ -4582,8 +4586,8 @@ export const userPaymentBreakdown = pgView("user_payment_breakdown", {
 );
 
 export const userPaymentStatus = pgView("user_payment_status", {
-  orgId: uuid("org_id"),
   userId: uuid("user_id"),
+  orgId: uuid("org_id"),
   name: text(),
   email: text(),
   year: integer(),
@@ -4592,7 +4596,7 @@ export const userPaymentStatus = pgView("user_payment_status", {
   balance: numeric(),
   paymentStatus: text("payment_status"),
 }).as(
-  sql`SELECT id AS user_id, name, email, EXTRACT(year FROM now())::integer AS year, 0::numeric AS amount_owed, 0::numeric AS amount_paid, 0::numeric AS balance, 'unknown'::text AS payment_status FROM profiles p`,
+  sql`SELECT id AS user_id, org_id, name, email, EXTRACT(year FROM now())::integer AS year, 0::numeric AS amount_owed, 0::numeric AS amount_paid, 0::numeric AS balance, 'unknown'::text AS payment_status FROM profiles p`,
 );
 
 export const userShiftEligibility = pgView("user_shift_eligibility", {

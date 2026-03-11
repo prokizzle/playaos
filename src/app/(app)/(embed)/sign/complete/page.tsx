@@ -2,8 +2,8 @@ import Image from "next/image";
 
 import { getLogoProps } from "@/lib/cms/site-settings";
 
-export default async function SignCompletePage() {
-  const logo = await getLogoProps();
+export default function SignCompletePage() {
+  const logo = getLogoProps();
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 p-6">
       <Image src={logo.src} alt={logo.alt} width={64} height={64} className="rounded-lg" />

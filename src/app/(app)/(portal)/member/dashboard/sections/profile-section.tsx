@@ -15,12 +15,12 @@ export async function ProfileSection() {
   try {
     const { profileId, orgId } = await requireOrgContext();
 
-    const [profile, yearsAttended, logo] = await Promise.all([
+    const logo = getLogoProps();
+    const [profile, yearsAttended] = await Promise.all([
       db.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
       }),
       getYearsAttended(profileId, orgId),
-      getLogoProps(),
     ]);
 
     if (!profile) redirect("/login");

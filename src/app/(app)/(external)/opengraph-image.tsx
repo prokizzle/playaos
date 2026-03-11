@@ -23,7 +23,7 @@ export default async function OgImage() {
   }
 
   const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
-  const subtitle = org.customDomain ?? `${org.slug}.${BASE_DOMAIN}`;
+  const subtitle = org.tagline ?? org.customDomain ?? `${org.slug}.${BASE_DOMAIN}`;
 
   // Camp page — generate dynamic OG image
   return new ImageResponse(

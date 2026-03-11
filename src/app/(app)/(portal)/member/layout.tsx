@@ -46,11 +46,8 @@ export default async function MemberLayout({ children }: { children: React.React
     return <main className="flex-1 p-4 md:p-8">{children}</main>;
   }
 
-  const [{ profileId, orgId }, logo, clerkUser] = await Promise.all([
-    requireOrgContext(),
-    getLogoProps(),
-    currentUser(),
-  ]);
+  const logo = getLogoProps();
+  const [{ profileId, orgId }, clerkUser] = await Promise.all([requireOrgContext(), currentUser()]);
 
   // Profile id = auth user id (1:1 relationship)
   // Note: is_developer grants admin portal access without changing role

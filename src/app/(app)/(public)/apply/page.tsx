@@ -81,27 +81,19 @@ export default async function ApplyPage({
   const isDraft = params.draft === "true";
   const version = isDraft ? ("draft" as const) : ("published" as const);
 
-  const [
-    { userId: clerkUserId },
-    signupStory,
-    step0Story,
-    step1Story,
-    step2Story,
-    step3Story,
-    step4Story,
-    step5Story,
-    hero,
-  ] = await Promise.all([
-    auth(),
-    getApplySignupStory(version),
-    getApplyStep0Story(version),
-    getApplyStep1Story(version),
-    getApplyStep2Story(version),
-    getApplyStep3Story(version),
-    getApplyStep4Story(version),
-    getApplyStep5Story(version),
-    getHeroProps(),
-  ]);
+  const hero = getHeroProps();
+
+  const [{ userId: clerkUserId }, signupStory, step0Story, step1Story, step2Story, step3Story, step4Story, step5Story] =
+    await Promise.all([
+      auth(),
+      getApplySignupStory(version),
+      getApplyStep0Story(version),
+      getApplyStep1Story(version),
+      getApplyStep2Story(version),
+      getApplyStep3Story(version),
+      getApplyStep4Story(version),
+      getApplyStep5Story(version),
+    ]);
 
   const signupSections = signupStory?.content.sections;
 

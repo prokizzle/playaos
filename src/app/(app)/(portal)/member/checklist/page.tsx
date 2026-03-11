@@ -33,7 +33,8 @@ interface Item {
 }
 
 export default async function MemberChecklistPage() {
-  const [{ profileId, orgId }, logo] = await Promise.all([requireOrgContext(), getLogoProps()]);
+  const logo = getLogoProps();
+  const { profileId, orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
   // Check if member is a first-timer (never been to Burning Man before)

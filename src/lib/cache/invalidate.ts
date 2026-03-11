@@ -111,4 +111,8 @@ export const invalidate = {
     revalidatePath("/admin/settings/auth");
     revalidatePath("/login");
   },
+  settingsBranding: () => {
+    revalidatePath("/admin/settings/branding");
+    revalidatePath("/");
+  },
 };

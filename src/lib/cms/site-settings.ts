@@ -1,6 +1,6 @@
 /**
  * Site-wide settings (logo, hero image).
- * Sanity removed — falls back to static assets from config/public.
+ * Accepts optional org branding, falls back to static assets from config/camp.
  */
 
 import { DEFAULT_CAMP_ASSETS } from "@/config/camp";
@@ -13,10 +13,41 @@ export interface ImageProps {
   height?: number;
 }
 
-export async function getLogoProps(): Promise<ImageProps> {
-  return { src: DEFAULT_CAMP_ASSETS.icon, alt: "Logo" };
+export interface OrgBranding {
+  logoUrl?: string | null;
+  heroUrl?: string | null;
+  name?: string;
 }
 
-export async function getHeroProps(): Promise<ImageProps> {
-  return { src: DEFAULT_CAMP_ASSETS.campPhoto, alt: "Hero" };
+/**
+ * Allowed remote image hosts for next/image. Must match next.config.mjs remotePatterns.
+ * Relative paths (starting with /) are always allowed (same-origin).
+ */
+const ALLOWED_IMAGE_HOSTS = ["www.gravatar.com"];
+const ALLOWED_IMAGE_SUFFIXES = [".public.blob.vercel-storage.com"];
+
+function isAllowedImageSrc(url: string | null | undefined): url is string {
+  if (!url) return false;
+  if (url.startsWith("/")) return true;
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+    if (ALLOWED_IMAGE_HOSTS.includes(hostname)) return true;
+    return ALLOWED_IMAGE_SUFFIXES.some((suffix) => hostname.endsWith(suffix));
+  } catch {
+    return false;
+  }
+}
+
+export function getLogoProps(org?: OrgBranding): ImageProps {
+  return {
+    src: isAllowedImageSrc(org?.logoUrl) ? org.logoUrl : DEFAULT_CAMP_ASSETS.icon,
+    alt: org?.name ? `${org.name} logo` : "Logo",
+  };
+}
+
+export function getHeroProps(org?: OrgBranding): ImageProps {
+  return {
+    src: isAllowedImageSrc(org?.heroUrl) ? org.heroUrl : DEFAULT_CAMP_ASSETS.campPhoto,
+    alt: org?.name ? `${org.name} hero` : "Hero",
+  };
 }
