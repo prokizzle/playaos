@@ -1,0 +1,32 @@
+{
+  "name": "@playa-os/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "build": "tsc",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@playa-os/shared": "workspace:*",
+    "@aws-sdk/client-dynamodb": "^3.800.0",
+    "@aws-sdk/lib-dynamodb": "^3.800.0",
+    "@hono/node-server": "^1.13.0",
+    "@hono/trpc-server": "^0.3.0",
+    "@hono/zod-openapi": "^0.19.0",
+    "@neondatabase/serverless": "^1.0.2",
+    "@trpc/server": "^11.1.0",
+    "drizzle-orm": "^0.45.1",
+    "hono": "^4.11.10",
+    "jose": "^6.1.3",
+    "superjson": "^2.2.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.7",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

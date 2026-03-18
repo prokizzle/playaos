@@ -35,12 +35,14 @@
       "**",
       "!.github",
       "!.husky",
+      "!.claude",
       "!node_modules",
       "!.next",
       "!dist",
       "!out",
       "!supabase/templates",
-      "!supabase/functions"
+      "!supabase/functions",
+      "!**/*.astro"
     ]
   },
   "formatter": {

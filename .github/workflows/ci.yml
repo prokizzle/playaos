@@ -1,0 +1,152 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "20"
+  PNPM_VERSION: "9"
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Biome
+        run: npx biome check
+
+  typecheck:
+    name: Type Check
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check packages
+        run: |
+          pnpm --filter @playaos/shared exec tsc --noEmit
+          pnpm --filter @playaos/db exec tsc --noEmit
+          pnpm --filter @playaos/auth exec tsc --noEmit
+          pnpm --filter @playaos/api-client exec tsc --noEmit
+          pnpm --filter @playaos/ui exec tsc --noEmit
+
+      - name: Type check services
+        run: |
+          pnpm --filter @playaos/api exec tsc --noEmit
+          pnpm --filter @playaos/workers exec tsc --noEmit
+          pnpm --filter @playaos/ai exec tsc --noEmit
+
+      - name: Type check apps
+        run: |
+          pnpm --filter @playaos/platform exec tsc --noEmit
+          pnpm --filter @playaos/portal exec tsc --noEmit
+          pnpm --filter @playaos/marketing exec tsc --noEmit
+
+  test:
+    name: Unit Tests
+    runs-on: self-hosted
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run unit tests
+        run: pnpm test -- --run --pool=forks
+
+  build:
+    name: Build
+    runs-on: self-hosted
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Platform (Next.js)
+        run: pnpm --filter @playaos/platform run build
+        env:
+          NEXT_PUBLIC_APP_URL: https://app.playaos.app
+
+      - name: Build Portal (Next.js)
+        run: pnpm --filter @playaos/portal run build
+        env:
+          NEXT_PUBLIC_APP_URL: https://playaos.app
+
+      - name: Build Marketing (Astro)
+        run: pnpm --filter @playaos/marketing run build
+
+      - name: Build API Service
+        run: pnpm --filter @playaos/api exec tsc
+
+      - name: Build Workers Service
+        run: pnpm --filter @playaos/workers exec tsc
+
+      - name: Build AI Service
+        run: pnpm --filter @playaos/ai exec tsc

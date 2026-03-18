@@ -1,0 +1,89 @@
+name: Deploy to Railway
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-railway
+  cancel-in-progress: false
+
+env:
+  RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.changes.outputs.api }}
+      platform: ${{ steps.changes.outputs.platform }}
+      portal: ${{ steps.changes.outputs.portal }}
+      workers: ${{ steps.changes.outputs.workers }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: changes
+        with:
+          filters: |
+            api:
+              - 'services/api/**'
+              - 'packages/db/**'
+              - 'packages/shared/**'
+            platform:
+              - 'apps/platform/**'
+              - 'packages/auth/**'
+              - 'packages/api-client/**'
+              - 'packages/ui/**'
+            portal:
+              - 'apps/portal/**'
+              - 'packages/auth/**'
+              - 'packages/api-client/**'
+              - 'packages/ui/**'
+            workers:
+              - 'services/workers/**'
+              - 'packages/db/**'
+              - 'packages/shared/**'
+
+  deploy-api:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+      - name: Deploy API
+        run: railway up --service api --detach
+
+  deploy-platform:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.platform == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+      - name: Deploy Platform
+        run: railway up --service platform --detach
+
+  deploy-portal:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.portal == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+      - name: Deploy Portal
+        run: railway up --service portal --detach
+
+  deploy-workers:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.workers == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+      - name: Deploy Workers
+        run: railway up --service workers --detach

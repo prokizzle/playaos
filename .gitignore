@@ -1,23 +1,33 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-/node_modules
-/.pnp
+node_modules/
+.pnp
 .pnp.js
 .yarn/install-state.gz
 
 # testing
-/coverage
-/playwright-report/
-/test-results/
+coverage/
+playwright-report/
+test-results/
 e2e/.auth/
 
 # next.js
-/.next/
-/out/
+.next/
+out/
 
 # production
-/build
+build/
+dist/
+
+# CDK
+infra/cdk/cdk.out/
+
+# Astro
+apps/marketing/dist/
+
+# Railway
+.railway/
 
 # misc
 .DS_Store
