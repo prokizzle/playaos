@@ -1,0 +1,61 @@
+/** Known error codes for programmatic handling */
+export type ErrorCode =
+  | "AUTH_REQUIRED"
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "VALIDATION"
+  | "CONFLICT"
+  | "PLAN_LIMIT"
+  | "DATABASE"
+  | "UNKNOWN";
+
+/** Base class for all API errors */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public code: ErrorCode,
+    public statusCode: number,
+    public extra?: Record<string, unknown>,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+/** User is not authenticated */
+export class UnauthenticatedError extends ApiError {
+  constructor(message = "Not authenticated") {
+    super(message, "AUTH_REQUIRED", 401);
+  }
+}
+
+/** User lacks permission for this action */
+export class ForbiddenError extends ApiError {
+  constructor(message = "Permission denied") {
+    super(message, "FORBIDDEN", 403);
+  }
+}
+
+/** Resource not found */
+export class NotFoundError extends ApiError {
+  constructor(resource: string, id?: string) {
+    super(id ? `${resource} not found: ${id}` : `${resource} not found`, "NOT_FOUND", 404);
+  }
+}
+
+/** Input validation failed */
+export class ValidationError extends ApiError {
+  constructor(
+    message: string,
+    public fields?: Record<string, string>,
+  ) {
+    super(message, "VALIDATION", 400, fields ? { fields } : undefined);
+  }
+}
+
+/** Business rule violation (capacity, duplicates, etc.) */
+export class ConflictError extends ApiError {
+  constructor(message: string) {
+    super(message, "CONFLICT", 409);
+  }
+}

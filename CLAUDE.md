@@ -106,6 +106,13 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 
 - Tailwind + DaisyUI. Fields: `<fieldset className="fieldset">`, `<label className="fieldset-legend">`. Use `cn()` / clsx for conditional classes.
 
+## Parity Port Context
+
+- **PlayaOS** is a port of the **waffles-admin** app. Many Linear issues are "Parity" tasks that reference specific waffles-admin PRs and commits.
+- **Parity issue format:** "Parity: <description>" with description referencing `PR #NNN, ref <commit-hash>`.
+- **Sentry bugs from waffles-admin** should be investigated in PlayaOS — the same bugs likely exist since the codebase was ported. Even issues auto-created by Cursor bot with empty descriptions are real bugs to investigate; the bot simply lacked environment setup.
+- **When triaging parity items:** Check the referenced PR description for context, then verify whether the feature/fix already exists in PlayaOS or still needs porting.
+
 ---
 
 For full detail, ADRs, and episodic memory instructions, see **CLAUDE.md**. For per-topic rules (server actions, API, cache, tests, email, schema regen), see **.cursor/rules/*.mdc**.

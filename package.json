@@ -35,12 +35,15 @@
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:debug": "playwright test --debug",
     "test:e2e:report": "playwright show-report",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "build:packages": "pnpm --filter './packages/**' build",
+    "build:services": "pnpm --filter './services/**' build",
+    "typecheck:all": "pnpm -r typecheck",
+    "dev:packages": "pnpm --filter './packages/**' dev",
+    "clean:all": "pnpm -r exec rm -rf dist"
   },
   "lint-staged": {
-    "*.{js,ts,jsx,tsx}": [
-      "biome check --write --no-errors-on-unmatched"
-    ]
+    "*.{js,ts,jsx,tsx}": ["biome check --write --no-errors-on-unmatched"]
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.23",
@@ -61,6 +64,7 @@
     "@headlessui/react": "^2.2.9",
     "@heroicons/react": "^2.2.0",
     "@neondatabase/serverless": "^1.0.2",
+    "@playa-os/db": "workspace:*",
     "@pipedream/sdk": "^2.3.7",
     "@react-email/components": "^1.0.6",
     "@react-email/render": "^2.0.4",

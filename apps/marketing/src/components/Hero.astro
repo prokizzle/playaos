@@ -1,0 +1,30 @@
+---
+const appUrl = import.meta.env.APP_URL || "https://app.playaos.app";
+---
+
+<section class="px-4 py-20 lg:px-8 lg:py-32">
+  <div class="mx-auto max-w-4xl text-center">
+    <div class="mb-6 inline-block rounded-full bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary">
+      Built for camp organizers
+    </div>
+    <h1 class="text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+      Camp Management,<br />
+      <span class="text-primary">Simplified</span>
+    </h1>
+    <p class="mx-auto mt-6 max-w-2xl text-lg text-base-content/70 lg:text-xl">
+      PlayaOS is the all-in-one platform for running your camp. Manage members, applications,
+      shelters, shifts, payments, and kitchen operations from a single dashboard.
+    </p>
+    <div class="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
+      <a href={`${appUrl}/login`} class="btn btn-primary btn-lg px-8 shadow-lg">
+        Start Free
+      </a>
+      <a href="/pricing" class="btn btn-outline btn-lg px-8">
+        See Pricing
+      </a>
+    </div>
+    <p class="mt-4 text-sm text-base-content/50">
+      Free for 1 camp. No credit card required.
+    </p>
+  </div>
+</section>

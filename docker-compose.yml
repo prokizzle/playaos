@@ -1,0 +1,164 @@
+# version removed - obsolete in modern Docker Compose
+
+# PlayaOS Local Development Environment
+# Mimics the AWS production architecture locally.
+# Usage: docker compose up -d
+# Full setup: ./scripts/setup-local.sh
+
+services:
+  # ---------- Databases ----------
+
+  # PostgreSQL (replaces Aurora Serverless v2)
+  postgres:
+    image: postgres:15-alpine
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: playaos
+      POSTGRES_USER: playaos
+      POSTGRES_PASSWORD: playaos_dev
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U playaos -d playaos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # DynamoDB Local (config/settings store)
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    ports:
+      - "8000:8000"
+    command: "-jar DynamoDBLocal.jar -sharedDb -dbPath /data"
+    volumes:
+      - dynamodb_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/shell/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ---------- AWS Service Emulation ----------
+
+  # LocalStack (S3, SES, SNS, SQS)
+  localstack:
+    image: localstack/localstack:3
+    ports:
+      - "4566:4566"       # Gateway
+      - "4510-4559:4510-4559"  # External service ports
+    environment:
+      SERVICES: s3,ses,sns,sqs
+      DEFAULT_REGION: us-east-1
+      PERSISTENCE: 1
+    volumes:
+      - localstack_data:/var/lib/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal s3 ls 2>/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ---------- Application Services ----------
+
+  # API Service (business logic — all DB access goes through here)
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: development
+      PORT: "4000"
+      DATABASE_URL: postgresql://playaos:playaos_dev@postgres:5432/playaos
+      DYNAMODB_ENDPOINT: http://dynamodb-local:8000
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      S3_BUCKET_UPLOADS: playaos-uploads
+      S3_BUCKET_ASSETS: playaos-assets
+      SES_FROM_EMAIL: noreply@playaos.local
+      SNS_TOPIC_PUSH: arn:aws:sns:us-east-1:000000000000:playaos-push
+      SQS_QUEUE_WEBHOOKS: http://localstack:4566/000000000000/playaos-webhooks
+      COGNITO_USER_POOL_ID: us-east-1_LOCAL
+      COGNITO_CLIENT_ID: local-client-id
+      SENTRY_DSN: ""
+      LOG_LEVEL: debug
+    depends_on:
+      postgres:
+        condition: service_healthy
+      dynamodb-local:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    volumes:
+      - ./services/api/src:/app/services/api/src
+      - ./packages:/app/packages
+
+  # Platform App (org management console — app.playaos.app)
+  platform:
+    build:
+      context: .
+      dockerfile: apps/platform/Dockerfile
+    ports:
+      - "3100:3100"
+    environment:
+      NODE_ENV: development
+      PORT: "3100"
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_APP_URL: http://localhost:3100
+      NEXT_PUBLIC_PORTAL_DOMAIN: localhost:3200
+      COGNITO_USER_POOL_ID: us-east-1_LOCAL
+      COGNITO_CLIENT_ID: local-platform-client
+      SENTRY_DSN: ""
+    depends_on:
+      - api
+    volumes:
+      - ./apps/platform/src:/app/apps/platform/src
+      - ./packages:/app/packages
+
+  # Portal App (per-camp portal — {slug}.playaos.app)
+  portal:
+    build:
+      context: .
+      dockerfile: apps/portal/Dockerfile
+    ports:
+      - "3200:3200"
+    environment:
+      NODE_ENV: development
+      PORT: "3200"
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_APP_URL: http://localhost:3200
+      NEXT_PUBLIC_BASE_DOMAIN: localhost:3200
+      COGNITO_USER_POOL_ID: us-east-1_LOCAL
+      COGNITO_CLIENT_ID: local-portal-client
+      SENTRY_DSN: ""
+    depends_on:
+      - api
+    volumes:
+      - ./apps/portal/src:/app/apps/portal/src
+      - ./packages:/app/packages
+
+  # Marketing Site (Astro — playaos.app)
+  marketing:
+    build:
+      context: .
+      dockerfile: apps/marketing/Dockerfile
+    ports:
+      - "4321:4321"
+    environment:
+      NODE_ENV: development
+      PUBLIC_API_URL: http://localhost:4000
+      PUBLIC_SITE_URL: http://localhost:4321
+    depends_on:
+      - api
+    volumes:
+      - ./apps/marketing/src:/app/apps/marketing/src
+
+volumes:
+  postgres_data:
+  dynamodb_data:
+  localstack_data:
