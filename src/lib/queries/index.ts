@@ -1,7 +1,35 @@
-// Drizzle-based query helpers with org_id filtering
+// Re-export from shared package for backwards compatibility
+// The source of truth is now packages/db/src/queries/
 
-export * from "./applications";
-export * from "./camp-years";
-export * from "./payments";
-export * from "./profiles";
-export * from "./shelters";
+export {
+  countApplicationsByStatus,
+  // applications
+  getApplicationById,
+  getApplicationByUserId,
+  getCampYear,
+  getFeeAssignment,
+  // payments
+  getPaymentById,
+  getProfileByEmail,
+  // profiles
+  getProfileById,
+  getRvAmperageTotals,
+  getShelterAssignment,
+  // shelters
+  getShelterById,
+  getShelterByOwnerId,
+  getShelterOccupancy,
+  getShelterTypeDistribution,
+  getUserPaymentStatus,
+  getYearsAttended,
+  isAttending,
+  listApplications,
+  listFeeAssignments,
+  listPayments,
+  listProfiles,
+  listShelterAssignments,
+  listShelters,
+  sumPaymentsForUser,
+  // camp-years
+  upsertCampYear,
+} from "@playa-os/db";

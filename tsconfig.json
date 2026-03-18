@@ -23,5 +23,15 @@
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],
-  "exclude": ["node_modules", "supabase/functions", "e2e", "**/*.test.ts", "**/*.test.tsx", "drizzle.config.ts"]
+  "exclude": [
+    "node_modules",
+    "supabase/functions",
+    "e2e",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "drizzle.config.ts",
+    "apps",
+    "packages",
+    "services"
+  ]
 }
