@@ -16,8 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       api: ${{ steps.changes.outputs.api }}
-      platform: ${{ steps.changes.outputs.platform }}
-      portal: ${{ steps.changes.outputs.portal }}
       workers: ${{ steps.changes.outputs.workers }}
     steps:
       - uses: actions/checkout@v4
@@ -29,16 +27,6 @@ jobs:
               - 'services/api/**'
               - 'packages/db/**'
               - 'packages/shared/**'
-            platform:
-              - 'apps/platform/**'
-              - 'packages/auth/**'
-              - 'packages/api-client/**'
-              - 'packages/ui/**'
-            portal:
-              - 'apps/portal/**'
-              - 'packages/auth/**'
-              - 'packages/api-client/**'
-              - 'packages/ui/**'
             workers:
               - 'services/workers/**'
               - 'packages/db/**'
@@ -54,28 +42,6 @@ jobs:
         run: npm install -g @railway/cli
       - name: Deploy API
         run: railway up --service api --detach
-
-  deploy-platform:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.platform == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Railway CLI
-        run: npm install -g @railway/cli
-      - name: Deploy Platform
-        run: railway up --service platform --detach
-
-  deploy-portal:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.portal == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Railway CLI
-        run: npm install -g @railway/cli
-      - name: Deploy Portal
-        run: railway up --service portal --detach
 
   deploy-workers:
     needs: detect-changes
