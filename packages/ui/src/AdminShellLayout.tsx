@@ -7,6 +7,9 @@ import { Menu, User } from "lucide-react";
 export interface NavItem {
   href: string;
   label: string;
+  /** When true, renders a plain <a> tag instead of Next's <Link>.
+   * Use for cross-zone links in zone apps that set a basePath. */
+  external?: boolean;
 }
 
 export interface AdminShellLayoutProps {
@@ -59,7 +62,7 @@ export function AdminShellLayout({ navItems, orgName, profileName, children }: A
             <ul className="menu w-full">
               {navItems.map((item) => (
                 <li key={item.href}>
-                  <Link href={item.href}>{item.label}</Link>
+                  {item.external ? <a href={item.href}>{item.label}</a> : <Link href={item.href}>{item.label}</Link>}
                 </li>
               ))}
             </ul>

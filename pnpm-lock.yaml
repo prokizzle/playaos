@@ -462,6 +462,58 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  apps/portal-admin-members:
+    dependencies:
+      '@playa-os/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
+      '@playa-os/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@playa-os/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@playa-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      daisyui:
+        specifier: ^5.5.14
+        version: 5.5.14
+      lucide-react:
+        specifier: ^0.562.0
+        version: 0.562.0(react@19.2.3)
+      next:
+        specifier: ^16.1.5
+        version: 16.1.6(@babel/core@7.28.6)(@opentelemetry/api@1.9.0)(@playwright/test@1.58.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.77.4)
+      react:
+        specifier: ^19.2.3
+        version: 19.2.3
+      react-dom:
+        specifier: ^19.2.3
+        version: 19.2.3(react@19.2.3)
+    devDependencies:
+      '@tailwindcss/postcss':
+        specifier: ^4.1.18
+        version: 4.1.18
+      '@types/node':
+        specifier: ^22.19.7
+        version: 22.19.7
+      '@types/react':
+        specifier: ^19.2.9
+        version: 19.2.9
+      '@types/react-dom':
+        specifier: ^19.2.3
+        version: 19.2.3(@types/react@19.2.9)
+      postcss:
+        specifier: ^8.5.6
+        version: 8.5.6
+      tailwindcss:
+        specifier: ^4.1.5
+        version: 4.2.2
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   packages/api-client:
     dependencies:
       '@tanstack/react-query':
@@ -11692,7 +11744,7 @@ snapshots:
     dependencies:
       '@react-email/text': 0.1.6(react@19.2.3)
       react: 19.2.3
-      tailwindcss: 4.1.18
+      tailwindcss: 4.2.2
     optionalDependencies:
       '@react-email/body': 0.2.1(react@19.2.3)
       '@react-email/button': 0.2.1(react@19.2.3)
