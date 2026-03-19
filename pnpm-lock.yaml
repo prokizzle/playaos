@@ -536,7 +536,17 @@ importers:
         specifier: ^3.700.0
         version: 3.1001.0
 
-  packages/ui: {}
+  packages/ui:
+    dependencies:
+      lucide-react:
+        specifier: '>=0.500.0'
+        version: 0.562.0(react@19.2.3)
+      next:
+        specifier: '>=15.0.0'
+        version: 16.1.6(@babel/core@7.28.6)(@opentelemetry/api@1.9.0)(@playwright/test@1.58.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.77.4)
+      react:
+        specifier: '>=19.0.0'
+        version: 19.2.3
 
   services/ai:
     dependencies:
@@ -15999,7 +16009,7 @@ snapshots:
       '@next/env': 16.1.6
       '@swc/helpers': 0.5.15
       baseline-browser-mapping: 2.9.17
-      caniuse-lite: 1.0.30001766
+      caniuse-lite: 1.0.30001779
       postcss: 8.4.31
       react: 19.2.3
       react-dom: 19.2.3(react@19.2.3)
@@ -17754,7 +17764,7 @@ snapshots:
       acorn-import-phases: 1.0.4(acorn@8.15.0)
       browserslist: 4.28.1
       chrome-trace-event: 1.0.4
-      enhanced-resolve: 5.18.4
+      enhanced-resolve: 5.20.1
       es-module-lexer: 2.0.0
       eslint-scope: 5.1.1
       events: 3.3.0
