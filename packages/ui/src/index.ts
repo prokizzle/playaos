@@ -1,4 +1,4 @@
 // @playa-os/ui — shared React components
-// This is a placeholder. Code will be extracted from src/components/ in a later phase.
 
-export {};
+export type { AdminShellLayoutProps, NavItem } from "./AdminShellLayout";
+export { AdminShellLayout } from "./AdminShellLayout";
