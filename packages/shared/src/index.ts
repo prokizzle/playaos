@@ -2,5 +2,6 @@
 // Code will be extracted from src/lib/ in a later phase.
 
 export * from "./feature-flags";
-export * from "./storage";
+// storage is not exported from the barrel — import directly from "@playa-os/shared/storage"
+// to avoid eagerly executing the module (and crashing if S3 env vars are missing).
 export * from "./types";
