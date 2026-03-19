@@ -1,6 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { ProfileFormData } from "../actions";
 import { ArrivalDepartureSection } from "./arrival-departure-section";

@@ -624,11 +624,13 @@ export const applicationsRouter = router({
       const { db, orgId, profileId: actorUserId } = ctx;
       const { applicationId, note } = input;
 
+      if (!actorUserId) throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found" });
+
       // Get actor profile name
       const [actorProfile] = await db
         .select({ id: profiles.id, name: profiles.name })
         .from(profiles)
-        .where(and(eq(profiles.id, actorUserId!), eq(profiles.orgId, orgId)));
+        .where(and(eq(profiles.id, actorUserId), eq(profiles.orgId, orgId)));
 
       // Read current notes
       const [application] = await db

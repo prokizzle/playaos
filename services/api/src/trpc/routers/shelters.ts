@@ -22,8 +22,6 @@ const RV_TYPES = ["rv", "trailer"] as const;
 const DIMENSIONED_TYPES = ["shiftpod", "tent", "hexayurt"] as const;
 const VEHICLE_TYPES = ["car", "truck", "van"] as const;
 
-type ShelterType = "rv" | "shiftpod" | "tent" | "hexayurt" | "other" | "car" | "truck" | "van" | "trailer";
-
 function isRvType(type: string): boolean {
   return (RV_TYPES as readonly string[]).includes(type);
 }

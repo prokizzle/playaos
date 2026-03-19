@@ -75,6 +75,7 @@ async function generate(prompt: string, system: string): Promise<string> {
   try {
     return await bedrockGenerate(prompt, { system, temperature: 0.3 });
   } catch (err) {
+    // biome-ignore lint/suspicious/noConsole: Lambda logs go to CloudWatch
     console.warn("Bedrock call failed, falling back to direct Anthropic API:", err);
     return await anthropicGenerate(prompt, { system, temperature: 0.3 });
   }
@@ -118,6 +119,7 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
 
     return successResponse(result);
   } catch (err) {
+    // biome-ignore lint/suspicious/noConsole: Lambda logs go to CloudWatch
     console.error("shift-recommendations handler error:", err);
     const message = err instanceof Error ? err.message : "Internal server error";
     return errorResponse(500, message);

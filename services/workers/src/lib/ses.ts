@@ -12,7 +12,7 @@ export interface SendEmailParams {
   from?: string;
 }
 
-export async function sendEmail({ to, subject, html, from }: SendEmailParams): Promise<void> {
+export async function sendEmail(_params: SendEmailParams): Promise<void> {
   if (process.env.NODE_ENV === "production") {
     throw new Error("SES stub called in production — configure real SES or use email.ts adapter");
   }
