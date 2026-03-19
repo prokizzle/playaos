@@ -6,6 +6,10 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 
 - Use **[docs/glossary.md](docs/glossary.md)** for domain terms. Use them consistently in code, UI, and docs. Add new concepts there.
 
+## Quality Standards
+
+**Fix everything, not just what changed.** When lint, type checks, or tests fail — even in files unrelated to the current PR — fix them. No "not my problem" attitude. The codebase should always be in a fully passing state.
+
 ## Commands
 
 | Purpose | Command |
