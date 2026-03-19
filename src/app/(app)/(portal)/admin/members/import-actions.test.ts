@@ -257,7 +257,7 @@ describe("bulkCreateUsers — edge cases", () => {
       { name: "Jean Claude Van Damme", email: "jcvd@example.com", role: "member", status: "active" },
     ];
 
-    const result = await bulkCreateUsers(rows);
+    await bulkCreateUsers(rows);
 
     expect(mockCreateUser).toHaveBeenCalledWith(
       expect.objectContaining({

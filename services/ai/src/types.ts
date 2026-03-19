@@ -96,13 +96,13 @@ export interface ShiftRecommendationsOutput {
 
 // --- Lambda response ---
 
-export interface LambdaResponse<T = unknown> {
+export interface LambdaResponse {
   statusCode: number;
   headers: Record<string, string>;
   body: string;
 }
 
-export function successResponse<T>(data: T): LambdaResponse<T> {
+export function successResponse<T>(data: T): LambdaResponse {
   return {
     statusCode: 200,
     headers: { "Content-Type": "application/json" },

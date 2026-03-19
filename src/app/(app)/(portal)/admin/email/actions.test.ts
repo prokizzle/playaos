@@ -55,7 +55,7 @@ vi.mock("@/lib/email/preview-config", () => ({
   EMAIL_PREVIEW_TEMPLATES: [
     {
       id: "application_received",
-      getElement: vi.fn((opts?: { baseContent?: unknown }) => "mock-element"),
+      getElement: vi.fn((_opts?: { baseContent?: unknown }) => "mock-element"),
     },
   ],
 }));

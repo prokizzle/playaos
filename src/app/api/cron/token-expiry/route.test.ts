@@ -283,7 +283,6 @@ describe("GET /api/cron/token-expiry", () => {
   });
 
   it("returns 500 when CRON_SECRET is undefined", async () => {
-    // biome-ignore lint/performance/noDelete: testing undefined env var
     delete process.env.CRON_SECRET;
     const res = await GET(makeRequest("Bearer anything"));
     expect(res.status).toBe(500);

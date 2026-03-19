@@ -311,7 +311,7 @@ export const exportsRouter = router({
   }),
 
   /** Export all packets at once. */
-  exportAllPackets: adminProcedure.mutation(async ({ ctx }) => {
+  exportAllPackets: adminProcedure.mutation(async () => {
     // Note: We can't easily call sibling procedures from within a procedure,
     // so we inline the logic. For now, return a placeholder that the client
     // can use to call individual export endpoints.

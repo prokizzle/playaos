@@ -6,6 +6,12 @@ import {
 
 const client = new AppConfigDataClient({ region: process.env.AWS_REGION || "us-east-1" });
 
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+}
+
 // Cache config locally with TTL
 let cachedConfig: Record<string, unknown> | null = null;
 let lastFetch = 0;
@@ -18,15 +24,17 @@ export async function getFeatureFlags(): Promise<Record<string, unknown>> {
   if (!sessionToken) {
     const session = await client.send(
       new StartConfigurationSessionCommand({
-        ApplicationIdentifier: process.env.APPCONFIG_APP_ID!,
-        EnvironmentIdentifier: process.env.APPCONFIG_ENV_ID!,
-        ConfigurationProfileIdentifier: process.env.APPCONFIG_PROFILE_ID!,
+        ApplicationIdentifier: requireEnv("APPCONFIG_APP_ID"),
+        EnvironmentIdentifier: requireEnv("APPCONFIG_ENV_ID"),
+        ConfigurationProfileIdentifier: requireEnv("APPCONFIG_PROFILE_ID"),
       }),
     );
+    // biome-ignore lint/style/noNonNullAssertion: AWS SDK guarantees token presence on success
     sessionToken = session.InitialConfigurationToken!;
   }
 
   const response = await client.send(new GetLatestConfigurationCommand({ ConfigurationToken: sessionToken }));
+  // biome-ignore lint/style/noNonNullAssertion: AWS SDK guarantees token presence on success
   sessionToken = response.NextPollConfigurationToken!;
 
   if (response.Configuration && response.Configuration.length > 0) {

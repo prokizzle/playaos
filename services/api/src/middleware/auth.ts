@@ -1,16 +1,9 @@
+import { verifyToken } from "@clerk/backend";
 import type { Role } from "@playa-os/shared";
 import type { Context, MiddlewareHandler } from "hono";
-import { createRemoteJWKSet, decodeJwt, jwtVerify } from "jose";
 
 import { UnauthenticatedError } from "../lib/errors.js";
 
-const COGNITO_REGION = process.env.AWS_REGION || "us-east-1";
-const COGNITO_USER_POOL_ID = process.env.COGNITO_USER_POOL_ID;
-
-/**
- * User info extracted from JWT claims.
- * Mirrors the canonical DecodedToken from @playa-os/auth.
- */
 export interface AuthUser {
   sub: string;
   email: string;
@@ -19,27 +12,11 @@ export interface AuthUser {
   profileId: string | null;
 }
 
-/** Cached JWKS key set — created once, reused across requests */
-let cachedJWKS: ReturnType<typeof createRemoteJWKSet> | null = null;
-
-/**
- * Returns the cached Cognito JWKS key set. Returns null when
- * COGNITO_USER_POOL_ID is not configured (dev mode).
- */
-function getJWKS(): ReturnType<typeof createRemoteJWKSet> | null {
-  if (!cachedJWKS && COGNITO_USER_POOL_ID) {
-    const jwksUrl = `https://cognito-idp.${COGNITO_REGION}.amazonaws.com/${COGNITO_USER_POOL_ID}/.well-known/jwks.json`;
-    cachedJWKS = createRemoteJWKSet(new URL(jwksUrl));
-  }
-  return cachedJWKS;
-}
-
 /**
  * Auth middleware for Hono REST routes.
  *
- * Validates Bearer token from Authorization header using Cognito JWKS.
- * Falls back to decode-without-verification when COGNITO_USER_POOL_ID
- * is not set (local development).
+ * Validates Clerk Bearer token from Authorization header.
+ * Extracts user info from Clerk session claims.
  */
 export function authMiddleware(): MiddlewareHandler {
   return async (c: Context, next) => {
@@ -56,82 +33,52 @@ export function authMiddleware(): MiddlewareHandler {
   };
 }
 
-/**
- * Validate and decode a JWT token against Cognito JWKS.
- *
- * When COGNITO_USER_POOL_ID is set, verifies signature and issuer.
- * Supports both Cognito access tokens and ID tokens.
- * Falls back to decode-without-verification for local dev.
- */
 export async function validateToken(token: string): Promise<AuthUser> {
-  const keySet = getJWKS();
+  const secretKey = process.env.CLERK_SECRET_KEY;
 
-  if (!keySet) {
+  if (!secretKey) {
     if (process.env.NODE_ENV === "production") {
-      throw new Error("COGNITO_USER_POOL_ID must be set in production");
+      throw new Error("CLERK_SECRET_KEY must be set in production");
     }
+    // Dev fallback: decode without verification
     return decodeWithoutVerification(token);
   }
 
   try {
-    const issuer = `https://cognito-idp.${COGNITO_REGION}.amazonaws.com/${COGNITO_USER_POOL_ID}`;
-    const { payload } = await jwtVerify(token, keySet, { issuer });
+    const session = await verifyToken(token, { secretKey });
 
-    if (!payload.sub) {
-      throw new UnauthenticatedError("Token missing subject claim");
-    }
-
-    return extractClaims(payload);
+    return {
+      sub: session.sub,
+      email: ((session as Record<string, unknown>).email as string) ?? "",
+      orgId: ((session as Record<string, unknown>).org_id as string) ?? null,
+      role: ((session as Record<string, unknown>).role as Role) ?? null,
+      profileId: ((session as Record<string, unknown>).profile_id as string) ?? null,
+    };
   } catch (error) {
-    if (error instanceof UnauthenticatedError) {
-      throw error;
-    }
-    const detail = error instanceof Error ? error.message : "unknown error";
+    const detail = error instanceof Error ? error.message : "unknown";
     throw new UnauthenticatedError(`Token validation failed: ${detail}`);
   }
 }
 
-/**
- * Decode a JWT without signature verification.
- * Used only in development when COGNITO_USER_POOL_ID is not configured.
- */
 function decodeWithoutVerification(token: string): AuthUser {
   try {
-    const claims = decodeJwt(token);
-
-    if (!claims.sub) {
-      throw new UnauthenticatedError("Token missing subject claim");
-    }
-
-    return extractClaims(claims);
-  } catch (error) {
-    if (error instanceof UnauthenticatedError) {
-      throw error;
-    }
+    const parts = token.split(".");
+    if (parts.length !== 3) throw new Error("Invalid JWT format");
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString());
+    return {
+      sub: payload.sub ?? "dev-user",
+      email: payload.email ?? "dev@example.com",
+      orgId: payload.org_id ?? null,
+      role: payload.role ?? null,
+      profileId: payload.profile_id ?? null,
+    };
+  } catch {
     throw new UnauthenticatedError("Invalid token: failed to decode JWT");
   }
 }
 
-/**
- * Extract AuthUser fields from JWT claims.
- * Handles both access token and ID token claim shapes,
- * including custom attributes set by pre-token-generation trigger.
- */
-function extractClaims(claims: Record<string, unknown>): AuthUser {
-  return {
-    sub: claims.sub as string,
-    email: ((claims.email || claims["custom:email"]) as string) ?? "",
-    orgId: (claims["custom:org_id"] as string) ?? (claims["custom:orgId"] as string) ?? null,
-    role: (claims["custom:role"] as Role) ?? null,
-    profileId: (claims["custom:profile_id"] as string) ?? (claims["custom:profileId"] as string) ?? null,
-  };
-}
-
-/** Helper to get the authenticated user from Hono context */
 export function getUser(c: Context): AuthUser {
   const user = c.get("user") as AuthUser | undefined;
-  if (!user) {
-    throw new UnauthenticatedError("No authenticated user in context");
-  }
+  if (!user) throw new UnauthenticatedError("No authenticated user in context");
   return user;
 }

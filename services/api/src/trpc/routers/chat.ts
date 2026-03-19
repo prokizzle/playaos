@@ -237,7 +237,7 @@ export const chatRouter = router({
       .where(and(eq(chatGroupInvitations.chatGroupId, input.chatGroupId), eq(chatGroupInvitations.orgId, ctx.orgId)));
 
     // Resolve inviter names
-    const inviterIds = [...new Set(invitations.filter((i) => i.invitedByUserId).map((i) => i.invitedByUserId!))];
+    const inviterIds = [...new Set(invitations.flatMap((i) => (i.invitedByUserId ? [i.invitedByUserId] : [])))];
     const inviters =
       inviterIds.length > 0
         ? await ctx.db

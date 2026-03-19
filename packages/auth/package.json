@@ -14,12 +14,13 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@playa-os/shared": "workspace:*",
-    "jose": "^5.9.6",
-    "amazon-cognito-identity-js": "^6.3.12"
+    "@clerk/backend": "^1.0.0",
+    "@clerk/nextjs": "^6.0.0",
+    "@playa-os/shared": "workspace:*"
   },
   "peerDependencies": {
     "next": ">=14.0.0"
@@ -28,5 +29,8 @@
     "next": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "vitest": "^4.0.18"
   }
 }
