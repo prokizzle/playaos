@@ -5,4 +5,5 @@ const config = {
   },
 };
 
-export default config;
+// biome-ignore lint/style/noCommonJs: Next.js webpack requires CJS for postcss config
+module.exports = config;

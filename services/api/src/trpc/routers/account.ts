@@ -23,7 +23,7 @@ export const accountRouter = router({
         reason: z.string().optional(),
       }),
     )
-    .mutation(async ({ input }) => {
+    .mutation(async () => {
       // TODO: Requires email service integration (Resend/SES) to send deletion request
       // to camp admin contact email. For now, log the request.
       // The original implementation sends an email to the camp admin.

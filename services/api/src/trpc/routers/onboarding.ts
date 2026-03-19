@@ -118,7 +118,7 @@ export const onboardingRouter = router({
   /** Set password and mark onboarding password step as done. */
   setPasswordAndMarkDone: protectedProcedure
     .input(z.object({ password: z.string().min(8) }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ ctx }) => {
       const userId = ctx.profileId;
       if (!userId) {
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });

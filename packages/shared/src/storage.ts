@@ -2,7 +2,14 @@ import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } fro
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const s3 = new S3Client({ region: process.env.AWS_REGION || "us-east-1" });
-const BUCKET = process.env.S3_UPLOADS_BUCKET!;
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+}
+
+const BUCKET = requireEnv("S3_UPLOADS_BUCKET");
 
 export async function getPresignedUploadUrl(key: string, contentType: string, expiresIn = 300): Promise<string> {
   const command = new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: contentType });

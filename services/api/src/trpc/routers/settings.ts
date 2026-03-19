@@ -283,7 +283,7 @@ const yearsRouter = router({
 // Google API calls are left as TODOs pending external service integration.
 // ---------------------------------------------------------------------------
 const googleDataRouter = router({
-  getSummary: protectedProcedure.query(async ({ ctx }) => {
+  getSummary: protectedProcedure.query(async () => {
     // TODO: Requires Google OAuth tokens and scope checking.
     // In the API service, Google integration will use a different auth flow.
     // Return a placeholder indicating the service is not yet wired.
@@ -297,15 +297,13 @@ const googleDataRouter = router({
     };
   }),
 
-  deleteCalendarSyncedEvents: protectedProcedure
-    .input(z.object({ calendarId: z.string() }))
-    .mutation(async ({ input, ctx }) => {
-      // TODO: Requires Google Calendar API access to list and delete synced events.
-      // Will need: getValidGoogleAccessToken, listEvents, cancelCalendarEvent.
-      return { deleted: 0, total: 0 };
-    }),
+  deleteCalendarSyncedEvents: protectedProcedure.input(z.object({ calendarId: z.string() })).mutation(async () => {
+    // TODO: Requires Google Calendar API access to list and delete synced events.
+    // Will need: getValidGoogleAccessToken, listEvents, cancelCalendarEvent.
+    return { deleted: 0, total: 0 };
+  }),
 
-  getCalendarIds: protectedProcedure.query(async ({ ctx }) => {
+  getCalendarIds: protectedProcedure.query(async () => {
     // TODO: Requires Google Calendar API access to list calendars.
     // Will need: getValidGoogleAccessToken, listCalendars.
     return [];

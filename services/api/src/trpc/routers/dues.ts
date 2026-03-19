@@ -47,7 +47,7 @@ export const duesRouter = router({
 
   sendBulkPaymentNudge: adminProcedure
     .input(z.object({ userIds: z.array(z.string()).min(1) }))
-    .mutation(async ({ ctx, input }) => {
+    .mutation(async ({ input }) => {
       if (input.userIds.length === 0) return { sent: 0, failed: 0 };
 
       // TODO: Send bulk payment reminder emails via SES when email service is migrated

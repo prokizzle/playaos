@@ -10,13 +10,14 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@playa-os/shared": "workspace:*",
     "@aws-sdk/client-dynamodb": "^3.800.0",
     "@aws-sdk/lib-dynamodb": "^3.800.0",
+    "@clerk/backend": "^3.2.1",
     "@hono/node-server": "^1.13.0",
     "@hono/trpc-server": "^0.3.0",
     "@hono/zod-openapi": "^0.19.0",
     "@neondatabase/serverless": "^1.0.2",
+    "@playa-os/shared": "workspace:*",
     "@trpc/server": "^11.1.0",
     "drizzle-orm": "^0.45.1",
     "hono": "^4.11.10",

@@ -46,6 +46,7 @@ async function generate(prompt: string, system: string): Promise<string> {
   try {
     return await bedrockGenerate(prompt, { system });
   } catch (err) {
+    // biome-ignore lint/suspicious/noConsole: Lambda logs go to CloudWatch
     console.warn("Bedrock call failed, falling back to direct Anthropic API:", err);
     return await anthropicGenerate(prompt, { system });
   }
@@ -94,6 +95,7 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
 
     return successResponse(result);
   } catch (err) {
+    // biome-ignore lint/suspicious/noConsole: Lambda logs go to CloudWatch
     console.error("shopping-list handler error:", err);
     const message = err instanceof Error ? err.message : "Internal server error";
     return errorResponse(500, message);

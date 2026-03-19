@@ -21,7 +21,7 @@ export const calendarRouter = router({
   // ---------------------------------------------------------------------------
 
   /** Port from src/app/(app)/(portal)/admin/calendar/actions.ts — getCalendars */
-  getCalendars: adminProcedure.query(async ({ ctx }) => {
+  getCalendars: adminProcedure.query(async () => {
     // TODO: Requires Google Calendar API — listCalendars(accessToken).
     // Will need Google OAuth token management in the standalone API service.
     return [];
@@ -36,7 +36,7 @@ export const calendarRouter = router({
         endDate: z.string().optional(),
       }),
     )
-    .query(async ({ input, ctx }) => {
+    .query(async () => {
       // TODO: Requires Google Calendar API — listEvents(accessToken, calendarId, timeMin, timeMax).
       return [];
     }),
@@ -56,7 +56,7 @@ export const calendarRouter = router({
         }),
       }),
     )
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async () => {
       // TODO: Requires Google Calendar API — createCampEvent(accessToken, calendarId, event).
       return null;
     }),
@@ -64,12 +64,12 @@ export const calendarRouter = router({
   /** Port from src/app/(app)/(portal)/admin/calendar/actions.ts — deleteEvent */
   deleteCalendarEvent: adminProcedure
     .input(z.object({ calendarId: z.string(), eventId: z.string() }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async () => {
       // TODO: Requires Google Calendar API — cancelCalendarEvent(accessToken, calendarId, eventId).
     }),
 
   /** Port from src/app/(app)/(portal)/admin/calendar/actions.ts — syncBirthdays */
-  syncBirthdays: adminProcedure.input(z.object({ calendarId: z.string() })).mutation(async ({ input, ctx }) => {
+  syncBirthdays: adminProcedure.input(z.object({ calendarId: z.string() })).mutation(async ({ ctx }) => {
     // Step 1: Fetch attending members for current year (DB query — works without Google API)
     const currentYear = new Date().getFullYear();
 
@@ -102,7 +102,7 @@ export const calendarRouter = router({
   }),
 
   /** Port from src/app/(app)/(portal)/admin/calendar/actions.ts — syncTravelDates */
-  syncTravelDates: adminProcedure.input(z.object({ calendarId: z.string() })).mutation(async ({ input, ctx }) => {
+  syncTravelDates: adminProcedure.input(z.object({ calendarId: z.string() })).mutation(async ({ ctx }) => {
     // Step 1: Fetch attending members with travel dates (DB query — works without Google API)
     const currentYear = new Date().getFullYear();
 

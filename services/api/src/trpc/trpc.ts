@@ -41,16 +41,18 @@ const enforceAuth = middleware(async ({ ctx, next }) => {
   if (!ctx.user || !ctx.orgId) {
     throw new TRPCError({
       code: "UNAUTHORIZED",
-      message: "Not authenticated — valid Cognito token with org context required",
+      message: "Not authenticated — valid Clerk token with org context required",
     });
   }
 
+  // Rebuild ctx explicitly without spreading TRPCContext's nullable types so
+  // TypeScript sees orgId: string (not string | null) in procedure handlers.
   return next({
     ctx: {
-      ...ctx,
+      db: ctx.db,
       user: ctx.user,
       orgId: ctx.orgId,
-      profileId: ctx.user?.profileId ?? null,
+      profileId: ctx.user.profileId ?? null,
     },
   });
 });
@@ -71,7 +73,9 @@ const enforceAdminRole = middleware(async ({ ctx, next }) => {
       message: "Admin access required",
     });
   }
-  return next({ ctx });
+  // Call next() without ctx to preserve the narrowed context from enforceAuth.
+  // Passing ctx here would re-widen orgId back to string | null.
+  return next();
 });
 
 /** Admin procedure — requires admin or super_admin role */

@@ -180,7 +180,7 @@ export const kitchenRouter = router({
         }),
       }),
     )
-    .mutation(async ({ input }) => {
+    .mutation(async () => {
       // TODO: Wire up AI call (Bedrock/Anthropic) to generate kitchen briefing.
       // The Next.js app uses `generateKitchenBriefing()` from `@/lib/ai`.
       // In the API service, this will call AWS Bedrock or Anthropic API directly.
@@ -211,7 +211,7 @@ export const kitchenRouter = router({
         budgetRemaining: z.number(),
       }),
     )
-    .mutation(async ({ input }) => {
+    .mutation(async () => {
       // TODO: Wire up AI call (Bedrock/Anthropic) to generate optimized shopping list.
       // The Next.js app uses `generateShoppingList()` from `@/lib/ai`.
       // In the API service, this will call AWS Bedrock or Anthropic API directly.
