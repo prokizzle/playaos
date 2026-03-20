@@ -12,6 +12,7 @@
  *   - webhook-alerts:    every 6 hours
  */
 
+import type { ScheduledEvent } from "aws-lambda";
 import cron from "node-cron";
 
 import {
@@ -22,11 +23,11 @@ import {
   webhookAlertsHandler,
 } from "./cron";
 
-function wrapHandler(_name: string, handler: (event: unknown) => Promise<unknown>) {
+function wrapHandler(_name: string, handler: (event: ScheduledEvent) => Promise<void>) {
   return async () => {
     const _start = Date.now();
     try {
-      await handler({});
+      await handler({} as ScheduledEvent);
     } catch (_error) {
       // errors are logged by individual handlers
     }
