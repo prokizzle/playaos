@@ -4,11 +4,13 @@ import { redirect } from "next/navigation";
 
 import { and, asc, eq, inArray } from "drizzle-orm";
 
+import { NoActiveYearBanner } from "@/app/(app)/(portal)/admin/bookkeeping/components/no-active-year-banner";
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
 import { campYears, vendorPayments, vendorQuotes, vendors } from "@/lib/drizzle/schema/schema";
+import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
 import { createVendor } from "./actions";
 import type { VendorTableRow } from "./types";
@@ -33,10 +35,22 @@ export default async function AdminVendorsPage({
   }
 
   const params = await searchParams;
-  const currentYear = params.year ? Number.parseInt(params.year, 10) : new Date().getFullYear();
   const typeFilter = params.type ?? "all";
 
   const { orgId } = await requireOrgContext();
+
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    const planningYear = await getPlanningYear(orgId);
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Vendors</h1>
+        <NoActiveYearBanner hasPlanningYear={!!planningYear} />
+      </div>
+    );
+  }
+
+  const currentYear = params.year ? Number.parseInt(params.year, 10) : activeYear.year;
 
   // Fetch camp years for the filter dropdown
   const campYearsRows = await db

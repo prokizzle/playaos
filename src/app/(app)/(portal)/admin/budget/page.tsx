@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { and, eq } from "drizzle-orm";
 
+import { NoActiveYearBanner } from "@/app/(app)/(portal)/admin/bookkeeping/components/no-active-year-banner";
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
@@ -9,6 +10,7 @@ import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { budgetItems, budgetSummary, budgetTotals, vendors } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
 import { BudgetItemForm } from "./budget-item-form";
 
@@ -107,7 +109,19 @@ export default async function AdminBudgetPage() {
   }
 
   const { orgId } = await requireOrgContext();
-  const currentYear = new Date().getFullYear();
+
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    const planningYear = await getPlanningYear(orgId);
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Budget</h1>
+        <NoActiveYearBanner hasPlanningYear={!!planningYear} />
+      </div>
+    );
+  }
+
+  const currentYear = activeYear.year;
 
   // Get budget totals
   const totalsRows = await db
