@@ -2,12 +2,14 @@ import { redirect } from "next/navigation";
 
 import { and, asc, eq } from "drizzle-orm";
 
+import { NoActiveYearBanner } from "@/app/(app)/(portal)/admin/bookkeeping/components/no-active-year-banner";
 import { UnpaidMembers } from "@/components/admin/unpaid-members";
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
 import { duesSummary, memberDuesStatus } from "@/lib/drizzle/schema/schema";
+import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
 import { sendBulkPaymentNudge, sendPaymentNudge } from "./actions";
 
@@ -45,6 +47,17 @@ export default async function AdminDuesPage() {
   }
 
   const { orgId } = await requireOrgContext();
+
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    const planningYear = await getPlanningYear(orgId);
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Dues</h1>
+        <NoActiveYearBanner hasPlanningYear={!!planningYear} />
+      </div>
+    );
+  }
 
   // Get member dues status from the view
   const memberDues: DuesMember[] = await db
