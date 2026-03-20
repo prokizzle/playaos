@@ -3,11 +3,13 @@ import { redirect } from "next/navigation";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { NoActiveYearBanner } from "@/app/(app)/(portal)/admin/bookkeeping/components/no-active-year-banner";
 import { RecordPaymentDialog, type RecordPaymentDialogActions } from "@/components/admin/record-payment-dialog";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
 import { duesPayments, duesSummary, payments, profiles } from "@/lib/drizzle/schema/schema";
+import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
 import { recordManualPayment } from "./actions";
 import { MonarchExportButton } from "./monarch-export-button";
@@ -41,7 +43,19 @@ export default async function AdminTransactionsPage() {
     redirect("/admin");
   }
   const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    const planningYear = await getPlanningYear(orgId);
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Payments</h1>
+        <NoActiveYearBanner hasPlanningYear={!!planningYear} />
+      </div>
+    );
+  }
+
+  const year = activeYear.year;
 
   // Get transaction records from dues_payments with explicit joins to avoid TypeScript recursion
   const memberProfiles = alias(profiles, "member_profiles");
