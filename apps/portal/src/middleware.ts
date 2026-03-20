@@ -1,54 +1,48 @@
-import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
+import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+
 /**
- * Portal middleware — resolves org from subdomain and enforces auth.
+ * Portal middleware — resolves org from subdomain and enforces Clerk auth.
  *
- * In the AWS architecture, auth is handled by @playa-os/auth (Cognito).
- * The middleware extracts the subdomain from the host header and forwards it
- * as x-org-host so server components can resolve the org context.
+ * Extracts the subdomain slug from the host header and forwards it as
+ * x-org-host so server components can resolve org context via getOrgContext().
+ * Must use NextResponse.next({ request: { headers } }) to forward headers to
+ * server components — setting headers on the response sends them to the browser only.
  */
 
-const PUBLIC_ROUTES = ["/login", "/login/sso-callback", "/apply"];
+const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
-function isPublicRoute(pathname: string): boolean {
-  return PUBLIC_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
-}
+const isPublicRoute = createRouteMatcher(["/login(.*)", "/login/sso-callback(.*)", "/apply(.*)"]);
 
-export default async function middleware(request: NextRequest) {
-  const host = request.headers.get("host") || "";
+export default clerkMiddleware(async (auth, request) => {
+  const host = request.headers.get("host") ?? "";
   const hostname = host.split(":")[0]; // strip port for local dev
 
-  // Extract subdomain: "camp-name.playaos.app" -> "camp-name"
-  const baseDomain = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
-  let subdomain = hostname;
-  if (hostname.endsWith(`.${baseDomain}`)) {
-    subdomain = hostname.replace(`.${baseDomain}`, "");
+  // Extract subdomain slug: "camp-name.playaos.app" -> "camp-name"
+  let subdomain: string;
+  if (hostname.endsWith(`.${BASE_DOMAIN}`)) {
+    subdomain = hostname.slice(0, hostname.length - BASE_DOMAIN.length - 1);
   } else if (hostname === "localhost" || hostname === "127.0.0.1") {
-    // Local dev: use a default or env-provided org slug
     subdomain = process.env.DEV_ORG_SLUG ?? "dev";
+  } else {
+    subdomain = hostname;
   }
 
-  // Forward x-org-host as a REQUEST header so server components can read it via headers().
-  // Must use NextResponse.next({ request: { headers } }) — setting on response headers
-  // sends them to the browser only, not to server components.
+  // Forward x-org-host as a request header so server components can read it via headers()
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-org-host", subdomain);
 
-  // TODO: Integrate @playa-os/auth middleware for Cognito session validation
-  // For now, public routes are accessible without auth; all others will need auth.
-  if (!isPublicRoute(request.nextUrl.pathname)) {
-    // TODO: Validate Cognito session token
-    // const session = await validateSession(request);
-    // if (!session) {
-    //   return NextResponse.redirect(new URL("/login", request.url));
-    // }
+  if (!isPublicRoute(request)) {
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("redirect", request.nextUrl.pathname);
+    await auth.protect({ unauthenticatedUrl: loginUrl.toString() });
   }
 
   return NextResponse.next({
     request: { headers: requestHeaders },
   });
-}
+});
 
 export const config = {
   matcher: [

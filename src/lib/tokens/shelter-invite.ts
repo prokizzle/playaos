@@ -70,8 +70,8 @@ export function verifyShelterInviteToken(token: string): VerifyResult {
   let payload: TokenPayload;
   try {
     payload = JSON.parse(b64urlDecode(payloadEncoded)) as TokenPayload;
-  } catch (err) {
-    console.warn("shelter-invite token parse failed", err);
+  } catch {
+    // Token parse failure — expected for tampered/expired tokens, not an error to log
     return { ok: false, reason: "invalid" };
   }
 
