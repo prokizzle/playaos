@@ -61,6 +61,11 @@ vi.mock("@/lib/errors/handler", () => ({
   }),
 }));
 
+// Mock logger
+vi.mock("@/lib/errors/logger", () => ({
+  logError: vi.fn(),
+}));
+
 // Mock cache
 vi.mock("@/lib/cache", () => ({
   invalidate: {
@@ -92,29 +97,74 @@ vi.mock("@/lib/services/fee-calculator", () => ({
 }));
 
 // Drizzle mock helpers — use vi.hoisted so they're available inside vi.mock factories
-const { mockUpdateWhere, mockInsertReturning, mockInsertValues, mockQueryFindFirst, mockDb } = vi.hoisted(() => {
+const {
+  mockUpdateWhere,
+  mockInsertReturning,
+  mockInsertValues,
+  mockQueryFindFirst,
+  mockQueryAssignmentFindFirst,
+  mockQueryAssignmentFindMany,
+  mockQueryProfileFindFirst,
+  mockDb,
+} = vi.hoisted(() => {
   const mockUpdateWhere = vi.fn();
   const mockInsertReturning = vi.fn().mockResolvedValue([{ id: "shelter-1" }]);
   const mockInsertValues = vi.fn().mockImplementation(() => ({ returning: mockInsertReturning }));
   const mockQueryFindFirst = vi.fn().mockResolvedValue(null);
+  const mockQueryAssignmentFindFirst = vi.fn().mockResolvedValue(null);
+  const mockQueryAssignmentFindMany = vi.fn().mockResolvedValue([]);
+  const mockQueryProfileFindFirst = vi.fn().mockResolvedValue(null);
 
   const mockDb: Record<string, unknown> = {};
   Object.assign(mockDb, {
     update: () => ({ set: () => ({ where: (...args: unknown[]) => mockUpdateWhere(...args) }) }),
     insert: () => ({ values: (...args: unknown[]) => mockInsertValues(...args) }),
-    query: { shelters: { findFirst: (...args: unknown[]) => mockQueryFindFirst(...args) } },
+    query: {
+      shelters: { findFirst: (...args: unknown[]) => mockQueryFindFirst(...args) },
+      shelterAssignments: {
+        findFirst: (...args: unknown[]) => mockQueryAssignmentFindFirst(...args),
+        findMany: (...args: unknown[]) => mockQueryAssignmentFindMany(...args),
+      },
+      profiles: { findFirst: (...args: unknown[]) => mockQueryProfileFindFirst(...args) },
+    },
     transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockDb)),
   });
 
-  return { mockUpdateWhere, mockInsertReturning, mockInsertValues, mockQueryFindFirst, mockDb };
+  return {
+    mockUpdateWhere,
+    mockInsertReturning,
+    mockInsertValues,
+    mockQueryFindFirst,
+    mockQueryAssignmentFindFirst,
+    mockQueryAssignmentFindMany,
+    mockQueryProfileFindFirst,
+    mockDb,
+  };
 });
 
 vi.mock("@/lib/drizzle", () => ({ db: mockDb }));
+
+// Mock sendEmail
+const mockSendEmail = vi.fn().mockResolvedValue({ success: true, id: "email-1" });
+vi.mock("@/lib/email/client", () => ({
+  sendEmail: (...args: unknown[]) => mockSendEmail(...args),
+}));
+
+// Mock token signing
+vi.mock("@/lib/tokens/shelter-invite", () => ({
+  signShelterInviteToken: vi.fn().mockReturnValue("signed-token"),
+}));
+
+// Mock app URL
+vi.mock("@/lib/app-url", () => ({
+  getAppUrl: vi.fn().mockReturnValue("https://test.example.com"),
+}));
 
 import {
   createRvShelterAndMarkWizardDone,
   createShelterAndMarkWizardDone,
   markShelterWizardDone,
+  requestShelterJoin,
   setAttendanceResponse,
   setPasswordAndMarkDone,
   skipPasswordGate,
@@ -512,5 +562,118 @@ describe("createRvShelterAndMarkWizardDone", () => {
 
     expect(result.success).toBe(false);
     expect(mockInsertReturning).not.toHaveBeenCalled();
+  });
+});
+
+describe("requestShelterJoin", () => {
+  const SHELTER_ID = "shelter-abc";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Default: shelter exists, owned by someone else, under capacity
+    mockQueryFindFirst.mockResolvedValue({
+      id: SHELTER_ID,
+      name: "The Boneyard",
+      ownerUserId: "owner-456",
+      maxOccupants: 4,
+    });
+    mockQueryAssignmentFindFirst.mockResolvedValue(null);
+    mockQueryAssignmentFindMany.mockResolvedValue([]); // 0 confirmed = under capacity
+    // Profile is queried twice in parallel: once for owner, once for requester
+    mockQueryProfileFindFirst
+      .mockResolvedValueOnce({ email: "owner@test.com", firstName: "Alice" }) // owner
+      .mockResolvedValueOnce({ name: "Jane Doe" }); // requester
+    mockSendEmail.mockResolvedValue({ success: true, id: "email-1" });
+    mockUpsertCampYear.mockResolvedValue(undefined);
+    mockInsertValues.mockImplementation(() => ({ returning: mockInsertReturning }));
+  });
+
+  it("sends email first, then inserts pending assignment and marks wizard done", async () => {
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(true);
+    // Email is sent before DB writes
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "owner@test.com", emailType: "shelter_join_request" }),
+    );
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ shelterId: SHELTER_ID, status: "pending", isOwner: false }),
+    );
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(
+      "user-123",
+      new Date().getFullYear(),
+      "org-1",
+      expect.objectContaining({ shelterWizardDone: true }),
+    );
+  });
+
+  it("returns error when trying to join own shelter", async () => {
+    mockQueryFindFirst.mockResolvedValue({
+      id: SHELTER_ID,
+      name: "My Shelter",
+      ownerUserId: "user-123", // same as authenticated user
+      maxOccupants: 4,
+    });
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("cannot request to join your own shelter");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("returns error when already confirmed to shelter", async () => {
+    mockQueryAssignmentFindFirst.mockResolvedValue({ id: "assign-1", status: "confirmed" });
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("already assigned");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("returns error when pending request already exists", async () => {
+    mockQueryAssignmentFindFirst.mockResolvedValue({ id: "assign-1", status: "pending" });
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("already have a pending request");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("returns error when shelter is at capacity", async () => {
+    mockQueryAssignmentFindMany.mockResolvedValue([{ id: "a1" }, { id: "a2" }, { id: "a3" }, { id: "a4" }]);
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("capacity");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("returns error when owner email is missing", async () => {
+    // Reset and re-queue so the owner returns null email
+    mockQueryProfileFindFirst.mockReset();
+    mockQueryProfileFindFirst
+      .mockResolvedValueOnce({ email: null, firstName: "Alice" }) // owner
+      .mockResolvedValueOnce({ name: "Jane Doe" }); // requester
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(false);
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("returns error when email send fails and does not write to DB (no orphaned assignment)", async () => {
+    mockSendEmail.mockResolvedValue({ success: false, error: "SMTP timeout" });
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("Failed to send confirmation email");
+    // DB must NOT be written — email-first ordering prevents orphaned pending assignments
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(mockUpsertCampYear).not.toHaveBeenCalled();
   });
 });

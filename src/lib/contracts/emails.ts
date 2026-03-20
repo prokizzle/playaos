@@ -49,6 +49,7 @@ export const EMAIL_TYPES = [
   "bulk_import_welcome",
   "travel_date_nudge",
   "meeting_invitation",
+  "shelter_join_request",
 ] as const;
 
 export type EmailType = (typeof EMAIL_TYPES)[number];
@@ -70,6 +71,7 @@ export const TRANSACTIONAL_EMAIL_TYPES: EmailType[] = [
   "interview_reply_forward",
   "payment_confirmation",
   "donation_thanks",
+  "shelter_join_request",
 ];
 
 // ---------------------------------------------------------------------------

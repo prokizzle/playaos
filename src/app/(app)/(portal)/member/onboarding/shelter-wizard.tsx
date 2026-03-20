@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import type { Result } from "@/lib/errors/result";
 
 import type { RvShelterData, TentShelterData } from "./actions";
+import { JoinShelterForm } from "./join-shelter-form";
 import { RvShelterForm } from "./rv-shelter-form";
 import { TentShelterForm } from "./tent-shelter-form";
 
@@ -17,6 +18,7 @@ export interface ShelterWizardActions {
   markShelterWizardDone: () => Promise<Result<void>>;
   createShelterAndMarkWizardDone: (data: TentShelterData) => Promise<Result<void>>;
   createRvShelterAndMarkWizardDone: (data: RvShelterData) => Promise<Result<void>>;
+  requestShelterJoin: (shelterId: string) => Promise<Result<void>>;
 }
 
 const PATHS: { value: ShelterPath; emoji: string; label: string; description: string; primary?: boolean }[] = [
@@ -49,7 +51,7 @@ const PATHS: { value: ShelterPath; emoji: string; label: string; description: st
   },
 ];
 
-type Step = "select" | "tent" | "rv";
+type Step = "select" | "tent" | "rv" | "join";
 
 export function ShelterWizard({
   memberName,
@@ -78,10 +80,15 @@ export function ShelterWizard({
       return;
     }
 
+    if (path === "sharing") {
+      setStep("join");
+      return;
+    }
+
+    // undecided — skip wizard and mark done
     setIsSubmitting(true);
     setError(null);
 
-    // sharing path implemented in a subsequent task — skip wizard for now
     const result = await actions.markShelterWizardDone();
     if (result.success) {
       router.refresh();
@@ -89,6 +96,17 @@ export function ShelterWizard({
       setError(result.error ?? "Something went wrong. Please try again.");
       setIsSubmitting(false);
     }
+  }
+
+  if (step === "join") {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center p-8">
+        <JoinShelterForm
+          actions={{ requestShelterJoin: actions.requestShelterJoin }}
+          onBack={() => setStep("select")}
+        />
+      </div>
+    );
   }
 
   if (step === "tent") {
