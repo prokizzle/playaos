@@ -1,15 +1,10 @@
 import type { ReactNode } from "react";
 
-import Link from "next/link";
-
 import { Menu, User } from "lucide-react";
 
 export interface NavItem {
   href: string;
   label: string;
-  /** When true, renders a plain <a> tag instead of Next's <Link>.
-   * Use for cross-zone links in zone apps that set a basePath. */
-  external?: boolean;
 }
 
 export interface AdminShellLayoutProps {
@@ -57,12 +52,14 @@ export function AdminShellLayout({ navItems, orgName, profileName, children }: A
             <p className="text-base-content/60 text-sm">{profileName}</p>
           </div>
 
-          {/* Navigation */}
+          {/* Navigation — plain <a> tags work for both same-zone and cross-zone links.
+           * Wrap this component with PrefetchCrossZoneLinks from @vercel/microfrontends
+           * in zone apps to enable hover-prefetching of cross-zone assets. */}
           <nav>
             <ul className="menu w-full">
               {navItems.map((item) => (
                 <li key={item.href}>
-                  {item.external ? <a href={item.href}>{item.label}</a> : <Link href={item.href}>{item.label}</Link>}
+                  <a href={item.href}>{item.label}</a>
                 </li>
               ))}
             </ul>
@@ -70,10 +67,10 @@ export function AdminShellLayout({ navItems, orgName, profileName, children }: A
 
           {/* Member View Link */}
           <div className="mt-8 border-t pt-4">
-            <Link href="/member" className="btn btn-outline w-full">
+            <a href="/member" className="btn btn-outline w-full">
               <User className="mr-2 h-4 w-4" />
               Member View
-            </Link>
+            </a>
           </div>
         </aside>
       </div>
