@@ -63,7 +63,7 @@ export const handler = async (event: CustomMessageTriggerEvent): Promise<CustomM
           branding,
           userName,
           codeParameter,
-          event.request.usernameParameter,
+          event.request.usernameParameter ?? event.userName,
         );
         break;
 

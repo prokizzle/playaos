@@ -17,35 +17,29 @@ export const handler = async (_event: ScheduledEvent): Promise<void> => {
   const db = getDb();
   const now = new Date().toISOString();
 
-  // Atomic: expire stale bookings and revert their applications in one transaction
-  const result = await db.transaction(async (tx) => {
-    // Expire confirmed bookings past their end time, return application IDs
-    const expired = await tx.execute<{ id: string; application_id: string }>(sql`
-        UPDATE interview_bookings
-        SET status = 'expired'
-        WHERE status = 'confirmed' AND ends_at < ${now}
-        RETURNING id, application_id
-      `);
+  // Atomic: expire stale bookings and revert their applications in a single statement (HTTP driver-safe)
+  const result = await db.execute<{ expired: number; reverted: number }>(sql`
+    WITH expired AS (
+      UPDATE interview_bookings
+      SET status = 'expired'
+      WHERE status = 'confirmed' AND ends_at < ${now}
+      RETURNING application_id
+    ),
+    reverted AS (
+      UPDATE applications
+      SET status = 'invite_sent'
+      WHERE id IN (SELECT application_id FROM expired)
+        AND status = 'interview_scheduled'
+      RETURNING id
+    )
+    SELECT
+      (SELECT COUNT(*)::int FROM expired) AS expired,
+      (SELECT COUNT(*)::int FROM reverted) AS reverted
+  `);
 
-    const expiredRows = expired.rows;
-    if (expiredRows.length === 0) {
-      return { expired: 0, reverted: 0 };
-    }
+  const summary = result.rows[0] ?? { expired: 0, reverted: 0 };
 
-    // Revert application statuses from 'interview_scheduled' to 'invite_sent'
-    const appIds = expiredRows.map((r) => r.application_id);
-    const reverted = await tx.execute<{ id: string }>(sql`
-        UPDATE applications
-        SET status = 'invite_sent'
-        WHERE id = ANY(${appIds}::uuid[])
-          AND status = 'interview_scheduled'
-        RETURNING id
-      `);
-
-    return { expired: expiredRows.length, reverted: reverted.rows.length };
-  });
-
-  if (result.expired > 0) {
+  if (summary.expired > 0) {
     // TODO: notify admins of expired bookings
   }
 };
