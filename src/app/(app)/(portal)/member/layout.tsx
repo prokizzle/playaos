@@ -28,6 +28,7 @@ import {
   createRvShelterAndMarkWizardDone,
   createShelterAndMarkWizardDone,
   markShelterWizardDone,
+  requestShelterJoin,
   setAttendanceResponse,
   setPasswordAndMarkDone,
   skipPasswordGate,
@@ -226,7 +227,12 @@ export default async function MemberLayout({ children }: { children: React.React
       <ShelterWizard
         memberName={firstName}
         currentUserId={profileId}
-        actions={{ markShelterWizardDone, createShelterAndMarkWizardDone, createRvShelterAndMarkWizardDone }}
+        actions={{
+          markShelterWizardDone,
+          createShelterAndMarkWizardDone,
+          createRvShelterAndMarkWizardDone,
+          requestShelterJoin,
+        }}
         logoSrc={logo.src}
       />
     );
