@@ -12,6 +12,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { requirePortalAuth } from "@/lib/auth/portal";
 import { db } from "@/lib/drizzle";
 import { organizations, profiles } from "@/lib/drizzle/schema/schema";
+import { getPlanningYear } from "@/lib/queries/active-year";
 
 // Roles with admin access (hierarchy: super_admin > admin)
 const ADMIN_ROLES = ["admin", "super_admin"];
@@ -75,6 +76,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   const isSuperAdmin = profile.role === "super_admin" || isDeveloper;
 
+  const planningYearRow = effectiveRoles.includes("finance") ? await getPlanningYear(orgId) : null;
+
   return (
     <ToastProvider>
       <NotificationToastListener targetRole="admin" />
@@ -116,7 +119,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             </div>
 
             {/* Navigation */}
-            <AdminNav adminRoles={effectiveRoles} isFullAdmin={ADMIN_ROLES.includes(profile?.role ?? "")} />
+            <AdminNav
+              adminRoles={effectiveRoles}
+              isFullAdmin={ADMIN_ROLES.includes(profile?.role ?? "") || isDeveloper}
+              planningYear={planningYearRow?.year ?? null}
+            />
 
             {/* Super Admin Only: Advanced Settings */}
             {isSuperAdmin && (
