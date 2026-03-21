@@ -50,7 +50,8 @@ export default async function AdminVendorsPage({
     );
   }
 
-  const currentYear = params.year ? Number.parseInt(params.year, 10) : activeYear.year;
+  const requestedYear = params.year && /^\d+$/.test(params.year) ? Number(params.year) : Number.NaN;
+  const currentYear = Number.isFinite(requestedYear) ? requestedYear : activeYear.year;
 
   // Fetch camp years for the filter dropdown
   const campYearsRows = await db

@@ -45,7 +45,9 @@ const categoryLabels: Record<BudgetCategory, string> = {
 async function createBudgetItem(formData: FormData) {
   "use server";
   const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) return; // Page gates access; this is a safety check
+  const year = activeYear.year;
 
   try {
     await db.insert(budgetItems).values({

@@ -70,7 +70,7 @@ export default async function AdminDuesPage() {
   const duesSummaryRows: DuesSummaryRow[] = await db
     .select()
     .from(duesSummary)
-    .where(and(eq(duesSummary.year, new Date().getFullYear()), eq(duesSummary.orgId, orgId)));
+    .where(and(eq(duesSummary.year, activeYear.year), eq(duesSummary.orgId, orgId)));
 
   const members = memberDues || [];
   const summary = duesSummaryRows || [];
