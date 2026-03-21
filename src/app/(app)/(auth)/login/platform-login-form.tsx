@@ -9,7 +9,12 @@ import { useAuth } from "@clerk/nextjs";
 
 import { useEmailPasswordSignIn } from "@/hooks/use-email-password-sign-in";
 
-export function PlatformLoginForm() {
+interface PlatformLoginFormProps {
+  googleEnabled: boolean;
+  appleEnabled: boolean;
+}
+
+export function PlatformLoginForm({ googleEnabled, appleEnabled }: PlatformLoginFormProps) {
   const { isSignedIn } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -142,25 +147,33 @@ export function PlatformLoginForm() {
           </button>
         </form>
 
-        <div className="divider">or</div>
+        {(googleEnabled || appleEnabled) && (
+          <>
+            <div className="divider">or</div>
 
-        <button
-          type="button"
-          className="btn btn-outline btn-block mb-2"
-          onClick={() => signInWithOAuth("oauth_google")}
-          disabled={isLoading}
-        >
-          Continue with Google
-        </button>
+            {googleEnabled && (
+              <button
+                type="button"
+                className="btn btn-outline btn-block mb-2"
+                onClick={() => signInWithOAuth("oauth_google")}
+                disabled={isLoading}
+              >
+                Continue with Google
+              </button>
+            )}
 
-        <button
-          type="button"
-          className="btn btn-outline btn-block"
-          onClick={() => signInWithOAuth("oauth_apple")}
-          disabled={isLoading}
-        >
-          Continue with Apple
-        </button>
+            {appleEnabled && (
+              <button
+                type="button"
+                className="btn btn-outline btn-block"
+                onClick={() => signInWithOAuth("oauth_apple")}
+                disabled={isLoading}
+              >
+                Continue with Apple
+              </button>
+            )}
+          </>
+        )}
 
         <p className="mt-4 text-center text-base-content/60 text-sm">
           Don&apos;t have an account?{" "}
