@@ -224,6 +224,14 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledWith("/admin/budget");
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
+
+    it("adminBookkeeping invalidates bookkeeping, archive, and setup", () => {
+      invalidate.adminBookkeeping();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/bookkeeping");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/bookkeeping/archive");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/bookkeeping/setup");
+      expect(revalidatePath).toHaveBeenCalledTimes(3);
+    });
   });
 
   describe("settings paths", () => {
