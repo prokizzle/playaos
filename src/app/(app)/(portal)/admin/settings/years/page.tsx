@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { and, count, desc, eq } from "drizzle-orm";
@@ -83,6 +84,16 @@ export default async function YearsSettingsPage() {
         <p className="mt-1 text-base-content/70">
           Manage year lifecycle — finalize completed years and roll data forward to start planning the next one.
         </p>
+      </div>
+
+      <div className="alert">
+        <span>
+          Year lifecycle management (finalize, rollover, activate) has moved to{" "}
+          <Link href="/admin/bookkeeping" className="link link-primary">
+            Bookkeeping
+          </Link>
+          .
+        </span>
       </div>
 
       <YearCards years={yearsWithContext} />
