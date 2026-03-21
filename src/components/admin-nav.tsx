@@ -4,9 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import {
+  Archive,
   BarChart3,
   Bell,
   Bike,
+  BookOpen,
   Building2,
   Calendar,
   CalendarDays,
@@ -87,6 +89,13 @@ const navSections: NavSection[] = [
         requiredFeature: "BudgetManagement",
       },
       { href: "/admin/vendors", label: "Vendors", icon: Building2, requiredRole: "finance" },
+    ],
+  },
+  {
+    title: "Bookkeeping",
+    items: [
+      { href: "/admin/bookkeeping", label: "Active Year", icon: BookOpen, requiredRole: "finance" },
+      { href: "/admin/bookkeeping/archive", label: "Year Archive", icon: Archive, requiredRole: "finance" },
     ],
   },
   {
@@ -206,9 +215,10 @@ const settingsItems: SettingsItem[] = [
 interface AdminNavProps {
   adminRoles: string[];
   isFullAdmin?: boolean; // true for admin/super_admin role, false for role-based access only
+  planningYear?: number | null; // Year number if a planning year exists (for dynamic nav item)
 }
 
-export function AdminNav({ adminRoles, isFullAdmin = false }: AdminNavProps) {
+export function AdminNav({ adminRoles, isFullAdmin = false, planningYear }: AdminNavProps) {
   const pathname = usePathname();
 
   // Filter items based on required roles
@@ -223,8 +233,25 @@ export function AdminNav({ adminRoles, isFullAdmin = false }: AdminNavProps) {
     return requiredRole && adminRoles.includes(requiredRole);
   };
 
+  // Add dynamic "[Year] Setup" item to Bookkeeping section when a planning year exists
+  const sectionsWithDynamicItems = navSections.map((section) => {
+    if (section.title === "Bookkeeping" && planningYear && canSeeItem("finance")) {
+      const setupItem: NavItem = {
+        href: "/admin/bookkeeping/setup",
+        label: `${planningYear} Setup`,
+        icon: Settings,
+        requiredRole: "finance",
+      };
+      return {
+        ...section,
+        items: [...section.items, setupItem],
+      };
+    }
+    return section;
+  });
+
   // Filter sections to only include those with visible items
-  const visibleSections = navSections
+  const visibleSections = sectionsWithDynamicItems
     .map((section) => ({
       ...section,
       items: section.items.filter((item) => canSeeItem(item.requiredRole)),
