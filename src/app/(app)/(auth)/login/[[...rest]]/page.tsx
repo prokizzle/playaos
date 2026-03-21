@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import type { Metadata } from "next";
 
 import { type ResolvedOrg, resolveOrgFromHost } from "@/lib/org-context";
+import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
 
 import { PlatformLoginForm } from "../platform-login-form";
 import { PortalLoginForm } from "../portal-login-form";
@@ -25,19 +26,23 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function LoginPage() {
-  const org = await getLoginOrg();
+  const [org, authSettings] = await Promise.all([getLoginOrg(), getAuthSignInSettings()]);
 
   if (!org) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-base-200">
-        <PlatformLoginForm />
+        <PlatformLoginForm googleEnabled={authSettings.googleEnabled} appleEnabled={authSettings.appleEnabled} />
       </div>
     );
   }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-base-200">
-      <PortalLoginForm orgName={org.name} />
+      <PortalLoginForm
+        orgName={org.name}
+        googleEnabled={authSettings.googleEnabled}
+        appleEnabled={authSettings.appleEnabled}
+      />
     </div>
   );
 }
