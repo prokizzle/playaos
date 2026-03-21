@@ -9,7 +9,12 @@ import { useAuth } from "@clerk/nextjs";
 
 import { useEmailPasswordSignUp } from "@/hooks/use-email-password-sign-up";
 
-export function SignUpForm() {
+interface SignUpFormProps {
+  googleEnabled: boolean;
+  appleEnabled: boolean;
+}
+
+export function SignUpForm({ googleEnabled, appleEnabled }: SignUpFormProps) {
   const { isSignedIn } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -147,25 +152,33 @@ export function SignUpForm() {
           </button>
         </form>
 
-        <div className="divider">or</div>
+        {(googleEnabled || appleEnabled) && (
+          <>
+            <div className="divider">or</div>
 
-        <button
-          type="button"
-          className="btn btn-outline btn-block mb-2"
-          onClick={() => signUpWithOAuth("oauth_google")}
-          disabled={isLoading}
-        >
-          Continue with Google
-        </button>
+            {googleEnabled && (
+              <button
+                type="button"
+                className="btn btn-outline btn-block mb-2"
+                onClick={() => signUpWithOAuth("oauth_google")}
+                disabled={isLoading}
+              >
+                Continue with Google
+              </button>
+            )}
 
-        <button
-          type="button"
-          className="btn btn-outline btn-block"
-          onClick={() => signUpWithOAuth("oauth_apple")}
-          disabled={isLoading}
-        >
-          Continue with Apple
-        </button>
+            {appleEnabled && (
+              <button
+                type="button"
+                className="btn btn-outline btn-block"
+                onClick={() => signUpWithOAuth("oauth_apple")}
+                disabled={isLoading}
+              >
+                Continue with Apple
+              </button>
+            )}
+          </>
+        )}
 
         <p className="mt-4 text-center text-base-content/60 text-sm">
           Already have an account?{" "}
