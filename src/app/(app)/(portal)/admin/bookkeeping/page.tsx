@@ -8,6 +8,7 @@ import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
+import { CloseYearButton } from "./components/close-year-button";
 import { NoActiveYearBanner } from "./components/no-active-year-banner";
 import { YearSummaryCards } from "./components/year-summary-cards";
 
@@ -41,7 +42,10 @@ export default async function BookkeepingPage() {
           <h1 className="font-bold text-2xl">Active Year: {activeYear.year}</h1>
           <p className="text-base-content/70">Financial overview for the current camp year.</p>
         </div>
-        <div className="flex gap-2">{/* Export and Close Year buttons — wired in PLA-142 and PLA-143 */}</div>
+        <div className="flex gap-2">
+          {/* Export button — wired in PLA-142 */}
+          <CloseYearButton year={activeYear.year} />
+        </div>
       </div>
 
       <Suspense fallback={<div className="skeleton h-32 w-full" />}>

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { and, asc, eq } from "drizzle-orm";
-import { ArrowRight, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import type { Metadata } from "next";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
@@ -10,6 +10,8 @@ import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
 import { feeTiers, pricingWindows } from "@/lib/drizzle/schema/schema";
 import { getPlanningYear } from "@/lib/queries/active-year";
+
+import { ActivateYearButton } from "../components/activate-year-button";
 
 export const metadata: Metadata = {
   title: "Year Setup | Bookkeeping",
@@ -158,12 +160,7 @@ export default async function YearSetupPage() {
             </div>
           ) : (
             <div className="card-actions mt-2">
-              {/* Activate button — wired in PLA-143 */}
-              <button type="button" className="btn btn-primary" disabled>
-                <ArrowRight className="h-4 w-4" />
-                Activate {year}
-              </button>
-              <p className="text-base-content/50 text-xs">Button will be enabled once lifecycle actions are wired.</p>
+              <ActivateYearButton year={year} />
             </div>
           )}
         </div>
