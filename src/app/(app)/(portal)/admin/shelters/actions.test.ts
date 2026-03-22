@@ -50,6 +50,7 @@ vi.mock("@/lib/cache", () => ({
 }));
 
 vi.mock("@/lib/contracts/shelters", () => ({
+  assertValidAssignmentTransition: vi.fn(),
   assertValidShelterUpdate: vi.fn(),
   isRvType: vi.fn((type: string) => ["rv", "trailer", "fifth_wheel"].includes(type)),
   isDimensionedType: vi.fn((type: string) => ["shiftpod", "tent", "hexayurt", "car", "truck", "van"].includes(type)),
@@ -85,6 +86,7 @@ describe("approveShelterAssignment", () => {
   });
 
   it("updates assignment status to confirmed and invalidates cache", async () => {
+    mockFindFirst.mockResolvedValueOnce({ status: "pending" });
     const result = await approveShelterAssignment("assignment-1");
 
     expect(result.success).toBe(true);

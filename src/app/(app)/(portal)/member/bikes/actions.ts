@@ -5,6 +5,7 @@ import { and, eq, notInArray } from "drizzle-orm";
 import { EVENTS, track } from "@/lib/analytics";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { assertValidRentalStatusTransition, type RentalStatus } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
 import { bikeRentals, bikeTypes, documentSignatures, documents } from "@/lib/drizzle/schema/schema";
 import { ConflictError, NotFoundError } from "@/lib/errors";
@@ -85,6 +86,14 @@ export async function cancelBikeRental(rentalId: string) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireOrgContext();
+
+      const rental = await db.query.bikeRentals.findFirst({
+        where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)),
+        columns: { status: true },
+      });
+      if (!rental) throw new NotFoundError("Bike rental");
+
+      assertValidRentalStatusTransition(rental.status as RentalStatus, "cancelled");
 
       await db
         .update(bikeRentals)
