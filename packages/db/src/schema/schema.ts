@@ -723,35 +723,6 @@ export const campGamesTeams = pgTable(
   ],
 );
 
-export const campHistory = pgTable(
-  "camp_history",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    campName: text("camp_name").notNull(),
-    bmCampId: text("bm_camp_id"),
-    years: integer().array().notNull(),
-    notes: text(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    userId: uuid("user_id").notNull(),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_camp_history_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_camp_history_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "camp_history_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [profiles.id],
-      name: "camp_history_user_id_fkey",
-    }).onDelete("cascade"),
-  ],
-);
-
 export const campSettings = pgTable(
   "camp_settings",
   {
@@ -866,47 +837,6 @@ export const campGamesRoles = pgTable(
   ],
 );
 
-export const campaigns = pgTable(
-  "campaigns",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    subject: text().notNull(),
-    htmlBody: text("html_body"),
-    textBody: text("text_body"),
-    segmentSql: text("segment_sql")
-      .default(
-        "SELECT p.id, p.email FROM profiles p JOIN user_profiles up ON up.id = p.id WHERE up.unsubscribed_at IS NULL AND up.bounced_at IS NULL",
-      )
-      .notNull(),
-    segmentYear: integer("segment_year"),
-    pushEnabled: boolean("push_enabled").default(false),
-    pushTitle: text("push_title"),
-    pushBody: text("push_body"),
-    pushData: jsonb("push_data").default({}),
-    status: text().default("draft").notNull(),
-    scheduledAt: timestamp("scheduled_at", { withTimezone: true, mode: "string" }),
-    sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    createdBy: uuid("created_by"),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_campaigns_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_campaigns_scheduled_at").using("btree", table.scheduledAt.asc().nullsLast().op("timestamptz_ops")),
-    index("idx_campaigns_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "campaigns_org_id_organizations_id_fk",
-    }),
-    check(
-      "campaigns_status_check",
-      sql`status = ANY (ARRAY['draft'::text, 'pending'::text, 'sending'::text, 'completed'::text, 'failed'::text])`,
-    ),
-  ],
-);
-
 export const caravanVehicles = pgTable(
   "caravan_vehicles",
   {
@@ -967,43 +897,6 @@ export const chatGroupAccessLogs = pgTable(
       foreignColumns: [profiles.id],
       name: "chat_group_access_logs_user_id_fkey",
     }).onDelete("cascade"),
-  ],
-);
-
-export const campaignEmailLogs = pgTable(
-  "campaign_email_logs",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    campaignId: uuid("campaign_id").notNull(),
-    userId: uuid("user_id").notNull(),
-    sesMessageId: text("ses_message_id"),
-    status: text().default("sent").notNull(),
-    sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_campaign_email_logs_campaign_id").using("btree", table.campaignId.asc().nullsLast().op("uuid_ops")),
-    index("idx_campaign_email_logs_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "campaign_email_logs_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.campaignId],
-      foreignColumns: [campaigns.id],
-      name: "campaign_email_logs_campaign_id_fkey",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.userId],
-      foreignColumns: [userProfiles.id],
-      name: "campaign_email_logs_user_id_fkey",
-    }).onDelete("cascade"),
-    unique("campaign_email_logs_campaign_id_user_id_key").on(table.campaignId, table.userId),
-    check(
-      "campaign_email_logs_status_check",
-      sql`status = ANY (ARRAY['sent'::text, 'bounced'::text, 'complained'::text])`,
-    ),
   ],
 );
 
@@ -1429,35 +1322,6 @@ export const emailBroadcasts = pgTable(
       foreignColumns: [profiles.id],
       name: "email_broadcasts_sent_by_fkey",
     }).onDelete("set null"),
-  ],
-);
-
-export const emailFilterPresets = pgTable(
-  "email_filter_presets",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    name: text().notNull(),
-    description: text(),
-    filters: jsonb().notNull(),
-    isSystem: boolean("is_system").default(false),
-    createdBy: uuid("created_by"),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_email_filter_presets_created_by").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_email_filter_presets_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_email_filter_presets_system").using("btree", table.isSystem.asc().nullsLast().op("bool_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "email_filter_presets_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.createdBy],
-      foreignColumns: [profiles.id],
-      name: "email_filter_presets_created_by_fkey",
-    }),
   ],
 );
 
@@ -2411,76 +2275,6 @@ export const memberTagAssignments = pgTable(
   ],
 );
 
-export const membersBackup = pgTable(
-  "members_backup",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    authUserId: uuid("auth_user_id"),
-    name: text().notNull(),
-    email: text().notNull(),
-    phone: text(),
-    emergencyContact: text("emergency_contact"),
-    birthday: date(),
-    profilePhotoPath: text("profile_photo_path"),
-    role: text().default("applicant"),
-    status: text().default("registered"),
-    isAttendingThisYear: boolean("is_attending_this_year").default(false),
-    yearJoined: integer("year_joined"),
-    yearsAttended: integer("years_attended").array(),
-    referralCode: varchar("referral_code", { length: 12 }).notNull(),
-    arrivalDate: date("arrival_date"),
-    departureDate: date("departure_date"),
-    isBuildWeek: boolean("is_build_week").default(false),
-    buildArrivalDate: date("build_arrival_date"),
-    isStrike: boolean("is_strike").default(false),
-    dietaryRestrictions: text("dietary_restrictions").array(),
-    hasEpipen: boolean("has_epipen").default(false),
-    tshirtSize: text("tshirt_size"),
-    cookOrCleanPreference: text("cook_or_clean_preference"),
-    feeTierId: uuid("fee_tier_id"),
-    discountCodeId: uuid("discount_code_id"),
-    amountOwed: numeric("amount_owed", { precision: 10, scale: 2 }),
-    amountPaid: numeric("amount_paid", { precision: 10, scale: 2 }).default("0"),
-    paymentStatus: text("payment_status").default("unpaid"),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_members_backup_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "members_backup_org_id_organizations_id_fk",
-    }),
-    foreignKey({
-      columns: [table.discountCodeId],
-      foreignColumns: [discountCodes.id],
-      name: "members_discount_code_id_fkey",
-    }),
-    foreignKey({
-      columns: [table.feeTierId],
-      foreignColumns: [feeTiers.id],
-      name: "members_fee_tier_id_fkey",
-    }),
-    unique("members_email_key").on(table.email),
-    unique("members_referral_code_key").on(table.referralCode),
-    check(
-      "members_cook_or_clean_preference_check",
-      sql`cook_or_clean_preference = ANY (ARRAY['cook'::text, 'clean'::text, 'no_preference'::text])`,
-    ),
-    check(
-      "members_payment_status_check",
-      sql`payment_status = ANY (ARRAY['unpaid'::text, 'partial'::text, 'paid'::text, 'scholarship'::text])`,
-    ),
-    check("members_role_check", sql`role = ANY (ARRAY['applicant'::text, 'member'::text, 'admin'::text])`),
-    check(
-      "members_status_check",
-      sql`status = ANY (ARRAY['registered'::text, 'pending'::text, 'invite_sent'::text, 'interview_scheduled'::text, 'approved'::text, 'active'::text, 'rejected'::text, 'inactive'::text])`,
-    ),
-  ],
-);
-
 export const menuIngredients = pgTable(
   "menu_ingredients",
   {
@@ -3290,27 +3084,6 @@ export const scholarships = pgTable(
   ],
 );
 
-export const segmentTemplates = pgTable(
-  "segment_templates",
-  {
-    id: uuid().defaultRandom().primaryKey().notNull(),
-    name: text().notNull(),
-    description: text(),
-    sqlTemplate: text("sql_template").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    rules: jsonb(),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_segment_templates_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "segment_templates_org_id_organizations_id_fk",
-    }),
-  ],
-);
-
 export const rideshareOffers = pgTable(
   "rideshare_offers",
   {
@@ -3832,32 +3605,6 @@ export const vendors = pgTable(
       name: "vendors_org_id_organizations_id_fk",
     }),
     check("vendors_vendor_type_check", sql`vendor_type = ANY (ARRAY['contractor'::text, 'on_playa'::text])`),
-  ],
-);
-
-export const userProfiles = pgTable(
-  "user_profiles",
-  {
-    id: uuid().primaryKey().notNull(),
-    email: text().notNull(),
-    unsubscribedAt: timestamp("unsubscribed_at", { withTimezone: true, mode: "string" }),
-    bouncedAt: timestamp("bounced_at", { withTimezone: true, mode: "string" }),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
-    orgId: uuid("org_id").notNull(),
-  },
-  (table) => [
-    index("idx_user_profiles_bounced").using("btree", table.bouncedAt.asc().nullsLast().op("timestamptz_ops")),
-    index("idx_user_profiles_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_user_profiles_unsubscribed").using(
-      "btree",
-      table.unsubscribedAt.asc().nullsLast().op("timestamptz_ops"),
-    ),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "user_profiles_org_id_organizations_id_fk",
-    }),
   ],
 );
 
