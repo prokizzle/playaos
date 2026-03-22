@@ -49,9 +49,9 @@ export function CloseYearButton({ year }: CloseYearButtonProps) {
       <dialog ref={dialogRef} className="modal">
         <div className="modal-box">
           <h3 className="font-bold text-lg">Close {year}?</h3>
-          <div className="py-4 space-y-3">
+          <div className="space-y-3 py-4">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
               <div className="text-sm">
                 <p className="font-medium">This action cannot be undone.</p>
                 <ul className="mt-2 list-disc pl-4 text-base-content/70">

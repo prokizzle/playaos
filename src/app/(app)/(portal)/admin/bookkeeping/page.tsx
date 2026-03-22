@@ -9,6 +9,7 @@ import { hasAdminRole } from "@/lib/auth/roles";
 import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
 import { CloseYearButton } from "./components/close-year-button";
+import { ExportButton } from "./components/export-button";
 import { NoActiveYearBanner } from "./components/no-active-year-banner";
 import { YearSummaryCards } from "./components/year-summary-cards";
 
@@ -43,7 +44,7 @@ export default async function BookkeepingPage() {
           <p className="text-base-content/70">Financial overview for the current camp year.</p>
         </div>
         <div className="flex gap-2">
-          {/* Export button — wired in PLA-142 */}
+          <ExportButton year={activeYear.year} />
           <CloseYearButton year={activeYear.year} />
         </div>
       </div>
