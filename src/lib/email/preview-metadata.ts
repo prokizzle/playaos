@@ -131,12 +131,6 @@ export const EMAIL_PREVIEW_METADATA = [
     category: "Document",
   },
   {
-    id: "chat_group_invitation",
-    name: "Chat Group Invitation",
-    description: "Invite to join a camp chat group",
-    category: "Communication",
-  },
-  {
     id: "kitchen_briefing",
     name: "Kitchen Briefing",
     description: "AI-generated daily kitchen prep briefing",

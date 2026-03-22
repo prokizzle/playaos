@@ -495,15 +495,6 @@ const SLUG_VARIABLES: Record<string, string> = {
     `{{signUrl}} — URL to sign the document`,
   ].join("\n"),
 
-  "chat-group-invitation": [
-    `{{firstName}} — Recipient's first name`,
-    `{{groupName}} — Chat group name`,
-    `{{platform}} — Platform name (e.g., whatsapp, signal)`,
-    `{{description}} — Optional group description`,
-    `{{inviteLink}} — Invite URL`,
-    `{{invitedByName}} — Name of person who invited`,
-  ].join("\n"),
-
   "onboarding-reminder": [
     `{{firstName}} — Member's first name`,
     `(Pending items are rendered dynamically — not editable via CMS)`,
@@ -876,25 +867,6 @@ Due: {{deadline}}
 This document is required for your participation in camp. If you have any questions about the contents, please reach out.`,
       cta_text: "Sign Document Now",
       cta_url: "{{signUrl}}",
-    },
-  },
-  {
-    name: "Chat Group Invitation",
-    slug: "chat-group-invitation",
-    content: {
-      subject: "Join {{groupName}}",
-      preview_text: "Join {{groupName}} on {{platform}}",
-      heading: "You're invited to join {{groupName}}",
-      body: `Hi {{firstName}},
-
-{{invitedByName}} has invited you to join the "{{groupName}}" chat group.
-
-{{description}}
-
-If the button doesn't work, you can copy and paste this link into your browser:
-{{inviteLink}}`,
-      cta_text: "Join Group",
-      cta_url: "{{inviteLink}}",
     },
   },
   {

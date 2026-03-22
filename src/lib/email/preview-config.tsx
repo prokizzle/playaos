@@ -11,7 +11,6 @@ import { ApplicationReceivedEmail } from "@/lib/email/templates/application-rece
 import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
 import { BroadcastEmail } from "@/lib/email/templates/broadcast";
 import { BulkImportWelcomeEmail } from "@/lib/email/templates/bulk-import-welcome";
-import { ChatGroupInvitationEmail } from "@/lib/email/templates/chat-group-invitation";
 import { DocumentReminderEmail } from "@/lib/email/templates/document-reminder";
 import { DonationThanksEmail } from "@/lib/email/templates/donation-thanks";
 import { InterviewCancellationEmail } from "@/lib/email/templates/interview-cancellation";
@@ -288,20 +287,6 @@ Cheers, The Membership Team`}
         deadline="July 1, 2025"
         signUrl={previewUrl("/member/documents")}
         reminderType="overdue"
-        baseContent={baseContent}
-      />
-    ),
-  },
-  {
-    id: "chat_group_invitation",
-    getElement: ({ baseContent } = {}) => (
-      <ChatGroupInvitationEmail
-        firstName="Jordan"
-        groupName="Camp Members"
-        platform="whatsapp"
-        description="The main camp chat for coordinating logistics, sharing updates, and getting hyped!"
-        inviteLink="https://chat.whatsapp.com/abc123"
-        invitedByName="Rowan"
         baseContent={baseContent}
       />
     ),

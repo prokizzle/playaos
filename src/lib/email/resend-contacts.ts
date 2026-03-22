@@ -65,7 +65,6 @@ export async function setupResendContactSync(): Promise<{
     { key: "has_logged_in", type: "string" as const, fallbackValue: "false" },
     { key: "ticket_status", type: "string" as const, fallbackValue: "unknown" },
     { key: "is_build_week", type: "string" as const, fallbackValue: "false" },
-    { key: "attending_summer_camp", type: "string" as const, fallbackValue: "false" },
     { key: "has_unsigned_documents", type: "string" as const, fallbackValue: "false" },
   ];
 
