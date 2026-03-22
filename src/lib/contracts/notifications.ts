@@ -32,7 +32,6 @@ export const NOTIFICATION_CATEGORIES = [
   "document_reminder",
   "onboarding_reminder",
   "member_logistics_notification",
-  "chat_group_invitation",
   "admin_broadcast",
 ] as const;
 

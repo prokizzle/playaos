@@ -137,15 +137,6 @@ export const TEMPLATE_VARIABLE_MAP: Partial<Record<EmailType, VariableDefinition
     { key: "messageBody", type: "string", description: "Message content (may contain newlines)", formatting: "nl2br" },
   ],
 
-  chat_group_invitation: [
-    { key: "firstName", type: "string", description: "Recipient's first name" },
-    { key: "groupName", type: "string", description: "Chat group name" },
-    { key: "platform", type: "string", description: "Platform name (e.g., whatsapp, signal)" },
-    { key: "description", type: "string", description: "Optional group description" },
-    { key: "inviteLink", type: "string", description: "Invite URL" },
-    { key: "invitedByName", type: "string", description: "Name of person who invited" },
-  ],
-
   payment_confirmation: [
     { key: "firstName", type: "string", description: "Member's first name" },
     { key: "amount", type: "string", description: "Payment amount (pre-formatted)", formatting: "currency" },

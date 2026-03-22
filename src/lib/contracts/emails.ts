@@ -33,7 +33,6 @@ export const EMAIL_TYPES = [
   "interview_cancellation",
   "interview_cancellation_notification",
   "interview_reply_forward",
-  "chat_group_invitation",
   "payment_confirmation",
   "payment_reminder",
   "payment_nudge",

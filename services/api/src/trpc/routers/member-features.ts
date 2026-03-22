@@ -20,15 +20,12 @@ import { ConflictError, NotFoundError } from "../../lib/errors.js";
 import { protectedProcedure, router } from "../trpc.js";
 
 /**
- * Member features router — checklist, packing, playa resources, summer camp,
- * rideshare, bikes (member + admin sides), and admin packing list management.
+ * Member features router — checklist, packing, playa resources, bikes.
  *
  * Sources:
  *   - src/app/(app)/(portal)/member/checklist/actions.ts
  *   - src/app/(app)/(portal)/member/packing/actions.ts
  *   - src/app/(app)/(portal)/member/playa/actions.ts
- *   - src/app/(app)/(portal)/member/summer-camp/actions.ts
- *   - src/app/(app)/(portal)/member/rideshare/actions.ts
  *   - src/app/(app)/(portal)/member/bikes/actions.ts
  *   - src/app/(app)/(portal)/admin/packing-list/actions.ts
  *   - src/app/(app)/(portal)/admin/bikes/actions.ts

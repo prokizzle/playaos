@@ -21,7 +21,6 @@ function toResendProperties(traits: Record<string, unknown>): Record<string, str
     hasLoggedIn: "has_logged_in",
     ticketStatus: "ticket_status",
     isBuildWeek: "is_build_week",
-    attendingSummerCamp: "attending_summer_camp",
     hasUnsignedDocuments: "has_unsigned_documents",
   };
 

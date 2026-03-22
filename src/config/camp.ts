@@ -100,8 +100,6 @@ export const DEFAULT_CAMP_ASSETS = {
   appleIcon: "/logo-nav.png",
   /** Landing page hero image (hero-playa block). */
   campPhoto: "/hero-playa.webp",
-  /** Default hero when a summer camp event has no hero_image_url. */
-  summerCampHero: "/summer-camp-hero-default.webp",
 } as const;
 
 /** Cookie domain derived from app URL (e.g. ".example.com"). Returns empty string when origin is localhost or unresolvable. */
