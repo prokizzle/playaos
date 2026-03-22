@@ -13,11 +13,6 @@ import {
   bikeTypes,
   bookingLinks,
   budgetItems,
-  campGamesEvents,
-  campGamesMedals,
-  campGamesRoles,
-  campGamesTeamMembers,
-  campGamesTeams,
   campSettings,
   campYears,
   caravans,
@@ -130,13 +125,8 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   bookingLinks: many(bookingLinks),
   budgetItems: many(budgetItems),
   bikeTypes: many(bikeTypes),
-  campGamesEvents: many(campGamesEvents),
-  campGamesTeamMembers: many(campGamesTeamMembers),
-  campGamesTeams: many(campGamesTeams),
   campSettings: many(campSettings),
   campYears: many(campYears),
-  campGamesMedals: many(campGamesMedals),
-  campGamesRoles: many(campGamesRoles),
   caravanVehicles: many(caravanVehicles),
   chatGroupAccessLogs: many(chatGroupAccessLogs),
   chatGroupInvitations: many(chatGroupInvitations),
@@ -258,8 +248,6 @@ export const profilesRelations = relations(profiles, ({ one, many }) => ({
   bikeRentals_returnedTo: many(bikeRentals, {
     relationName: "bikeRentals_returnedTo_profiles_id",
   }),
-  campGamesTeamMembers: many(campGamesTeamMembers),
-  campGamesRoles: many(campGamesRoles),
   chatGroupAccessLogs: many(chatGroupAccessLogs),
   chatGroupInvitations_invitedByUserId: many(chatGroupInvitations, {
     relationName: "chatGroupInvitations_invitedByUserId_profiles_id",
@@ -550,37 +538,6 @@ export const vendorsRelations = relations(vendors, ({ one, many }) => ({
   vendorQuotes: many(vendorQuotes),
 }));
 
-export const campGamesEventsRelations = relations(campGamesEvents, ({ one, many }) => ({
-  organization: one(organizations, {
-    fields: [campGamesEvents.orgId],
-    references: [organizations.id],
-  }),
-  campGamesRoles: many(campGamesRoles),
-}));
-
-export const campGamesTeamMembersRelations = relations(campGamesTeamMembers, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [campGamesTeamMembers.orgId],
-    references: [organizations.id],
-  }),
-  campGamesTeam: one(campGamesTeams, {
-    fields: [campGamesTeamMembers.teamId],
-    references: [campGamesTeams.id],
-  }),
-  profile: one(profiles, {
-    fields: [campGamesTeamMembers.userId],
-    references: [profiles.id],
-  }),
-}));
-
-export const campGamesTeamsRelations = relations(campGamesTeams, ({ one, many }) => ({
-  campGamesTeamMembers: many(campGamesTeamMembers),
-  organization: one(organizations, {
-    fields: [campGamesTeams.orgId],
-    references: [organizations.id],
-  }),
-}));
-
 export const campSettingsRelations = relations(campSettings, ({ one }) => ({
   organization: one(organizations, {
     fields: [campSettings.orgId],
@@ -600,28 +557,6 @@ export const campYearsRelations = relations(campYears, ({ one, many }) => ({
   }),
   campYears: many(campYears, {
     relationName: "campYears_rolledFromYear_campYears_year",
-  }),
-}));
-
-export const campGamesMedalsRelations = relations(campGamesMedals, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [campGamesMedals.orgId],
-    references: [organizations.id],
-  }),
-}));
-
-export const campGamesRolesRelations = relations(campGamesRoles, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [campGamesRoles.orgId],
-    references: [organizations.id],
-  }),
-  campGamesEvent: one(campGamesEvents, {
-    fields: [campGamesRoles.eventId],
-    references: [campGamesEvents.id],
-  }),
-  profile: one(profiles, {
-    fields: [campGamesRoles.userId],
-    references: [profiles.id],
   }),
 }));
 
