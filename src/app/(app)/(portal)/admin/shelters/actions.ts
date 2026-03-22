@@ -5,7 +5,14 @@ import { and, eq } from "drizzle-orm";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
-import { assertValidShelterUpdate, isDimensionedType, isRvType, type ShelterType } from "@/lib/contracts/shelters";
+import {
+  assertValidAssignmentTransition,
+  assertValidShelterUpdate,
+  isDimensionedType,
+  isRvType,
+  type ShelterAssignmentStatus,
+  type ShelterType,
+} from "@/lib/contracts/shelters";
 import { db } from "@/lib/drizzle";
 import { feeAssignments, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
@@ -15,6 +22,14 @@ export async function approveShelterAssignment(assignmentId: string) {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireOrgContext();
+
+      const assignment = await db.query.shelterAssignments.findFirst({
+        where: and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)),
+        columns: { status: true },
+      });
+      if (!assignment) throw new NotFoundError("Shelter assignment");
+
+      assertValidAssignmentTransition(assignment.status as ShelterAssignmentStatus, "confirmed");
 
       await db
         .update(shelterAssignments)

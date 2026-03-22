@@ -5,6 +5,7 @@ import { and, count, eq } from "drizzle-orm";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
+import { assertValidRsvpTransition, type RsvpStatus } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
 import { summerCampRsvps, summerCampTaskSignups, summerCampTasks } from "@/lib/drizzle/schema/schema";
 import { ConflictError, NotFoundError } from "@/lib/errors/errors";
@@ -40,10 +41,12 @@ export async function submitRSVP(userId: string, eventId: string, formData: Form
           eq(summerCampRsvps.eventId, eventId),
           eq(summerCampRsvps.orgId, orgId),
         ),
-        columns: { id: true },
+        columns: { id: true, status: true },
       });
 
       if (existing) {
+        // Skip transition check: submitting the RSVP form is an intentional user action
+        // that can go from any non-terminal state to confirmed (including re-RSVP after cancel)
         await db
           .update(summerCampRsvps)
           .set(values)
@@ -68,12 +71,14 @@ export async function cancelRSVP(rsvpId: string) {
       // Fetch user_id before updating so we can sync contact properties
       const rsvp = await db.query.summerCampRsvps.findFirst({
         where: and(eq(summerCampRsvps.id, rsvpId), eq(summerCampRsvps.orgId, orgId)),
-        columns: { userId: true },
+        columns: { userId: true, status: true },
       });
 
       if (!rsvp) {
         throw new NotFoundError("RSVP");
       }
+
+      assertValidRsvpTransition(rsvp.status as RsvpStatus, "cancelled");
 
       await db
         .update(summerCampRsvps)
