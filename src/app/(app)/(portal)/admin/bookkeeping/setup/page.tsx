@@ -72,8 +72,8 @@ export default async function YearSetupPage() {
               <span>No fee tiers configured for {year}. Add fee tiers before activating this year.</span>
             </div>
           ) : (
-            <div className="overflow-x-auto mt-2">
-              <table className="table table-sm">
+            <div className="mt-2 overflow-x-auto">
+              <table className="table-sm table">
                 <thead>
                   <tr>
                     <th>Tier</th>
@@ -114,8 +114,8 @@ export default async function YearSetupPage() {
           {windows.length === 0 ? (
             <p className="mt-2 text-base-content/60 text-sm">No pricing windows configured for {year}.</p>
           ) : (
-            <div className="overflow-x-auto mt-2">
-              <table className="table table-sm">
+            <div className="mt-2 overflow-x-auto">
+              <table className="table-sm table">
                 <thead>
                   <tr>
                     <th>Window</th>
@@ -147,7 +147,7 @@ export default async function YearSetupPage() {
       </div>
 
       {/* Activate Year */}
-      <div className="card bg-base-100 border border-primary/30">
+      <div className="card border border-primary/30 bg-base-100">
         <div className="card-body">
           <h2 className="card-title text-lg">Ready to activate?</h2>
           <p className="text-base-content/70 text-sm">

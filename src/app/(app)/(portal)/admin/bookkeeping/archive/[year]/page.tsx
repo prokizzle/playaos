@@ -11,6 +11,7 @@ import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
 import { campYears } from "@/lib/drizzle/schema/schema";
 
+import { ExportButton } from "../../components/export-button";
 import { YearSummaryCards } from "../../components/year-summary-cards";
 
 export async function generateMetadata({ params }: { params: Promise<{ year: string }> }): Promise<Metadata> {
@@ -65,7 +66,9 @@ export default async function YearArchiveDetailPage({ params }: { params: Promis
               : "—"}
           </p>
         </div>
-        <div className="flex gap-2">{/* Export button — wired in PLA-142 */}</div>
+        <div className="flex gap-2">
+          <ExportButton year={year} />
+        </div>
       </div>
 
       <Suspense fallback={<div className="skeleton h-32 w-full" />}>
