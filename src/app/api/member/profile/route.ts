@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
       // Experience
       yearJoined: profile.yearJoined,
       yearsAttended,
-      is747Alumni: profile.is747Alumni,
+      customFields: profile.customFields,
       // Admin fields
       adminTitle: profile.adminTitle,
       adminRoles: profile.adminRoles,

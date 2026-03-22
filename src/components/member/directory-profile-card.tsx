@@ -12,7 +12,7 @@ export interface DirectoryProfileCardProps {
   homeCity: string | null;
   adminTitle: string | null;
   role: string | null;
-  is747Alumni: boolean | null;
+  customFields: Record<string, unknown> | null;
   isAttendingThisYear: boolean | null;
   yearJoined: number | null;
   yearsAttended: number[] | null;
@@ -32,7 +32,7 @@ export function DirectoryProfileCard({
   homeCity,
   adminTitle,
   role,
-  is747Alumni,
+  customFields,
   isAttendingThisYear,
   yearJoined,
   yearsAttended,
@@ -90,7 +90,7 @@ export function DirectoryProfileCard({
 
             {/* Badges */}
             <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
-              {is747Alumni && (
+              {customFields?.is747Alumni === true && (
                 <span className="badge badge-secondary gap-1">
                   <Plane className="h-3 w-3" />
                   747 Alumni

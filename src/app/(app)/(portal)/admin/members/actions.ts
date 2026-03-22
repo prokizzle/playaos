@@ -94,10 +94,28 @@ export async function updateProfileRole(profileId: string, role: string) {
         await checkPlanLimit(orgId, "admins");
       }
 
+      const profile = await db.query.profiles.findFirst({
+        where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+        columns: { clerkUserId: true },
+      });
+
       await db
         .update(profiles)
         .set({ role })
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+
+      // Sync role to Clerk publicMetadata for middleware auth checks
+      if (profile?.clerkUserId) {
+        try {
+          const clerk = await clerkClient();
+          const clerkUser = await clerk.users.getUser(profile.clerkUserId);
+          await clerk.users.updateUserMetadata(profile.clerkUserId, {
+            publicMetadata: { ...clerkUser.publicMetadata, role },
+          });
+        } catch (error) {
+          logError(error, { action: "updateProfileRole.clerkSync", extra: { profileId, role } });
+        }
+      }
 
       invalidate.adminProfiles();
       identifyFromDb(profileId);
@@ -119,7 +137,7 @@ export async function updateProfileStatus(profileId: string, status: string) {
 
       const profile = await db.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-        columns: { status: true },
+        columns: { status: true, clerkUserId: true },
       });
 
       if (!profile) {
@@ -132,6 +150,19 @@ export async function updateProfileStatus(profileId: string, status: string) {
         .update(profiles)
         .set({ status })
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+
+      // Sync status to Clerk publicMetadata so middleware can reject deactivated users
+      if (profile.clerkUserId) {
+        try {
+          const clerk = await clerkClient();
+          const clerkUser = await clerk.users.getUser(profile.clerkUserId);
+          await clerk.users.updateUserMetadata(profile.clerkUserId, {
+            publicMetadata: { ...clerkUser.publicMetadata, status },
+          });
+        } catch (error) {
+          logError(error, { action: "updateProfileStatus.clerkSync", extra: { profileId, status } });
+        }
+      }
 
       invalidate.adminProfiles();
       identifyFromDb(profileId);
@@ -210,7 +241,7 @@ export async function inviteUser(formData: FormData) {
           firstName,
           lastName,
           skipPasswordRequirement: true,
-          publicMetadata: { role: "applicant" },
+          publicMetadata: { role: role || "applicant", status: status || "registered" },
         });
         clerkUserId = clerkUser.id;
       } catch (err: unknown) {

@@ -77,7 +77,7 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
         homeCity={member.homeCity}
         adminTitle={member.adminTitle}
         role={member.role}
-        is747Alumni={member.is747Alumni}
+        customFields={member.customFields as Record<string, unknown> | null}
         isAttendingThisYear={campYear !== null && campYear !== undefined}
         yearJoined={member.yearJoined}
         yearsAttended={yearsAttended}

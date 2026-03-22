@@ -148,7 +148,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
                       <div>
                         <div className="flex items-center gap-2">
                           <h3 className="font-semibold">{displayName}</h3>
-                          {admin.is747Alumni && (
+                          {(admin.customFields as Record<string, unknown> | null)?.is747Alumni === true && (
                             <span className="badge badge-secondary badge-xs gap-0.5">
                               <Plane className="h-2.5 w-2.5" />
                               747
@@ -229,7 +229,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
                   />
                   <div className="flex items-center gap-2">
                     <h3 className="font-semibold">{displayName}</h3>
-                    {member.is747Alumni && (
+                    {(member.customFields as Record<string, unknown> | null)?.is747Alumni === true && (
                       <span className="badge badge-secondary badge-xs gap-0.5">
                         <Plane className="h-2.5 w-2.5" />
                         747

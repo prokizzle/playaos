@@ -78,7 +78,15 @@ export default clerkMiddleware(async (auth, request) => {
   requestHeaders.set("x-org-host", host);
 
   if (!isPublicRoute(request)) {
-    await auth.protect();
+    const session = await auth.protect();
+
+    // Check profile status from Clerk publicMetadata — blocks deactivated users
+    // without a DB call. Status is synced when admins change it.
+    const metadata = session.sessionClaims?.publicMetadata as { status?: string } | undefined;
+    const status = metadata?.status;
+    if (status === "inactive" || status === "rejected") {
+      return NextResponse.redirect(new URL("/login?error=account_deactivated", request.url));
+    }
   }
 
   return NextResponse.next({
