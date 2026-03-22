@@ -8,14 +8,12 @@ import { ChevronDown, Eye, Facebook, Instagram, Twitter, X } from "lucide-react"
 
 import { DirectoryProfileCard } from "@/components/member/directory-profile-card";
 import type { Result } from "@/lib/errors/result";
-import type { AttendanceResponse } from "@/lib/queries/camp-years";
 
 import { type ProfileFormData, updateProfile } from "./actions";
 import { ArrivalDepartureSection } from "./components/arrival-departure-section";
 import { BasicInfoSection } from "./components/basic-info-section";
 import type { Profile } from "./profile.types";
-
-type SocialMedia = { instagram?: string; twitter?: string; tiktok?: string; facebook?: string };
+import { profileToFormData, toggleDietaryRestriction } from "./profile-transforms";
 
 const dietaryOptions = [
   { id: "none", label: "No dietary restrictions or allergies" },
@@ -62,54 +60,7 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
   const [isSubmitting, setIsSubmitting] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const defaultValues: ProfileFormData = {
-    first_name: member.firstName || "",
-    last_name: member.lastName || "",
-    playa_name: member.playaName || "",
-    phone: member.phone || "",
-    referred_by_user_id: member.referredByUserId || null,
-    emergency_contact_name: member.emergencyContactName || "",
-    emergency_contact_relationship: member.emergencyContactRelationship || "",
-    emergency_contact_phone: member.emergencyContactPhone || "",
-    birthday: member.birthday || "",
-    arrival_date: member.arrival_date || "",
-    arrival_time: (member.arrival_time as "" | "morning" | "afternoon" | "evening") || "",
-    departure_date: member.departure_date || "",
-    departure_time: (member.departure_time as "" | "morning" | "afternoon" | "evening") || "",
-    attendance_response: (member.attendance_response as AttendanceResponse | null) ?? "undecided",
-    is_build_week: member.is_build_week || false,
-    build_arrival_date: member.build_arrival_date || "",
-    is_strike: member.is_strike || false,
-    transport_mode: (member.transport_mode as ProfileFormData["transport_mode"]) || undefined,
-    burner_bus_arrival_date: member.burner_bus_arrival_date || "",
-    burner_bus_arrival_time: member.burner_bus_arrival_time || "",
-    departure_transport_mode:
-      (member.departure_transport_mode as ProfileFormData["departure_transport_mode"]) || undefined,
-    burner_bus_departure_date: (member.burner_bus_departure_date as string) || "",
-    burner_bus_departure_time: (member.burner_bus_departure_time as string) || "",
-    container_service: (member.container_service as string) || "",
-    container_item_count: member.container_item_count || 0,
-    container_shipping_notes: member.container_shipping_notes || "",
-    dietary_restrictions: member.dietaryRestrictions || [],
-    other_allergies: member.otherAllergies || "",
-    has_epipen: member.hasEpipen || false,
-    wants_bike_rental: member.wants_bike_rental || false,
-    bike_type_preference: (member.bike_type_preference as "ebike" | "pedal") || undefined,
-    tshirt_size: member.tshirtSize || "",
-    cook_or_clean_preference: (member.cook_or_clean_preference as "cook" | "clean" | "no_preference") || undefined,
-    team_interests: member.teamInterests || [],
-    admin_title: member.adminTitle || "",
-    bio: member.bio || "",
-    home_city: member.homeCity || "",
-    social_media: {
-      instagram: (member.socialMedia as SocialMedia | null)?.instagram || "",
-      twitter: (member.socialMedia as SocialMedia | null)?.twitter || "",
-      tiktok: (member.socialMedia as SocialMedia | null)?.tiktok || "",
-      facebook: (member.socialMedia as SocialMedia | null)?.facebook || "",
-    },
-    show_socials_in_directory: member.showSocialsInDirectory || false,
-    directory_name_display: (member.directoryNameDisplay || "name") as "name" | "playa_name" | "both",
-  };
+  const defaultValues: ProfileFormData = profileToFormData(member);
 
   const form = useForm({
     defaultValues,
@@ -182,7 +133,7 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
             homeCity={watchedValues.home_city ?? null}
             adminTitle={watchedValues.admin_title ?? null}
             role={member.role}
-            is747Alumni={member.is747Alumni}
+            customFields={member.customFields as Record<string, unknown> | null}
             isAttendingThisYear={watchedValues.attendance_response === "attending"}
             yearJoined={member.yearJoined}
             yearsAttended={(member.years_attended as number[] | null) ?? null}
@@ -410,19 +361,10 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
                       checked={(watchedValues.dietary_restrictions || []).includes(option.id)}
                       onChange={(e) => {
                         const current = form.getFieldValue("dietary_restrictions") || [];
-                        if (e.target.checked) {
-                          if (option.id === "none") {
-                            form.setFieldValue("dietary_restrictions", ["none"]);
-                          } else {
-                            const filtered = current.filter((d: string) => d !== "none");
-                            form.setFieldValue("dietary_restrictions", [...filtered, option.id]);
-                          }
-                        } else {
-                          form.setFieldValue(
-                            "dietary_restrictions",
-                            current.filter((d: string) => d !== option.id),
-                          );
-                        }
+                        form.setFieldValue(
+                          "dietary_restrictions",
+                          toggleDietaryRestriction(current, option.id, e.target.checked),
+                        );
                       }}
                     />
                     <label htmlFor={option.id}>{option.label}</label>

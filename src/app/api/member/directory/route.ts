@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
           role: profiles.role,
           bio: profiles.bio,
           adminTitle: profiles.adminTitle,
-          is747Alumni: profiles.is747Alumni,
+          is747Alumni: sql<boolean>`(${profiles.customFields} ->> 'is747Alumni')::boolean`,
         })
         .from(profiles)
         .where(and(...conditions))
