@@ -31,7 +31,6 @@ import {
   Shirt,
   Tag,
   Ticket,
-  Trophy,
   Truck,
   Users,
   UtensilsCrossed,
@@ -179,7 +178,6 @@ const navSections: NavSection[] = [
     items: [
       { href: "/admin/meetings", label: "Meetings", icon: Calendar },
       { href: "/admin/calendar", label: "Calendar", icon: Calendar },
-      { href: "/admin/camp-events", label: "Camp Events", icon: Trophy },
     ],
   },
   {

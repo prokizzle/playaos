@@ -176,12 +176,6 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
 
-    it("adminCampEvents invalidates /admin/camp-events", () => {
-      invalidate.adminCampEvents();
-      expect(revalidatePath).toHaveBeenCalledWith("/admin/camp-events");
-      expect(revalidatePath).toHaveBeenCalledTimes(1);
-    });
-
     it("adminKitchen invalidates /admin/kitchen", () => {
       invalidate.adminKitchen();
       expect(revalidatePath).toHaveBeenCalledWith("/admin/kitchen");
