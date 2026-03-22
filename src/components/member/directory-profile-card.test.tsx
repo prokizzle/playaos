@@ -19,7 +19,7 @@ const baseProps: DirectoryProfileCardProps = {
   homeCity: null,
   adminTitle: null,
   role: "member",
-  is747Alumni: null,
+  customFields: null,
   isAttendingThisYear: null,
   yearJoined: null,
   yearsAttended: null,
@@ -110,17 +110,17 @@ describe("DirectoryProfileCard", () => {
   });
 
   it("shows 747 Alumni badge", async () => {
-    await renderCard({ is747Alumni: true });
+    await renderCard({ customFields: { is747Alumni: true } });
     expect(screen.getByText("747 Alumni")).toBeDefined();
   });
 
   it("does not show 747 Alumni badge when false", async () => {
-    await renderCard({ is747Alumni: false });
+    await renderCard({ customFields: { is747Alumni: false } });
     expect(screen.queryByText("747 Alumni")).toBeNull();
   });
 
-  it("does not show 747 Alumni badge when null", async () => {
-    await renderCard({ is747Alumni: null });
+  it("does not show 747 Alumni badge when null customFields", async () => {
+    await renderCard({ customFields: null });
     expect(screen.queryByText("747 Alumni")).toBeNull();
   });
 
