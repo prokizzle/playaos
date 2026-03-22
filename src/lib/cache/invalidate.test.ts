@@ -128,12 +128,6 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(2);
     });
 
-    it("adminChat invalidates /admin/chat", () => {
-      invalidate.adminChat();
-      expect(revalidatePath).toHaveBeenCalledWith("/admin/chat");
-      expect(revalidatePath).toHaveBeenCalledTimes(1);
-    });
-
     it("adminScholarships invalidates /admin/scholarships", () => {
       invalidate.adminScholarships();
       expect(revalidatePath).toHaveBeenCalledWith("/admin/scholarships");
@@ -155,12 +149,6 @@ describe("invalidate", () => {
     it("adminCheckin invalidates /admin/checkin", () => {
       invalidate.adminCheckin();
       expect(revalidatePath).toHaveBeenCalledWith("/admin/checkin");
-      expect(revalidatePath).toHaveBeenCalledTimes(1);
-    });
-
-    it("adminCaravans invalidates /admin/caravans", () => {
-      invalidate.adminCaravans();
-      expect(revalidatePath).toHaveBeenCalledWith("/admin/caravans");
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
 

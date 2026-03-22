@@ -83,7 +83,6 @@ export * from "./login-redirect";
 export * from "./notifications";
 export * from "./packing-list";
 export * from "./profile-status";
-export * from "./rideshare-matching";
 export * from "./scholarship-status";
 export * from "./shelters";
 export * from "./shift-signup";
