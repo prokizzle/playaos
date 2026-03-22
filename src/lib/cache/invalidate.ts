@@ -44,7 +44,6 @@ export const invalidate = {
   adminCaravans: () => revalidatePath("/admin/caravans"),
   adminTickets: () => revalidatePath("/admin/tickets"),
   adminMemberTags: () => revalidatePath("/admin/member-tags"),
-  adminCampEvents: () => revalidatePath("/admin/camp-events"),
   adminKitchen: () => revalidatePath("/admin/kitchen"),
   adminPackingList: () => {
     revalidatePath("/admin/packing-list");
