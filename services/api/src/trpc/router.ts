@@ -1,8 +1,6 @@
 import { accountRouter } from "./routers/account.js";
 import { applicationsRouter } from "./routers/applications.js";
 import { calendarRouter } from "./routers/calendar.js";
-import { caravansRouter } from "./routers/caravans.js";
-import { chatRouter } from "./routers/chat.js";
 import { checkinRouter } from "./routers/checkin.js";
 import { contactsRouter } from "./routers/contacts.js";
 import { documentsRouter } from "./routers/documents.js";
@@ -35,8 +33,6 @@ export const appRouter = router({
   account: accountRouter,
   applications: applicationsRouter,
   calendar: calendarRouter,
-  caravans: caravansRouter,
-  chat: chatRouter,
   checkin: checkinRouter,
   contacts: contactsRouter,
   documents: documentsRouter,

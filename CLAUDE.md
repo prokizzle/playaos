@@ -60,7 +60,7 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 - **Drizzle** (`db` from `@/lib/drizzle`): All queries use Drizzle ORM against Neon Postgres. All fields are **camelCase** (Drizzle convention). Always filter by `orgId` for tenant-scoped tables.
 - **Neon project**: `cold-forest-37529452` in org `org-muddy-night-73283546` ("Vercel: Feeling Mindful"). Database: `neondb`.
 - **Query helpers:** `getProfileById()`, `getProfileByEmail()`, `listProfiles()` from `@/lib/queries` — use Drizzle, accept `orgId`.
-- **After migrations:** Run `pnpm db:pull`. After `db:pull` apply: (1) Replace `unknown("search_vector")` with `tsvector("search_vector")`, remove tsvector TODO; (2) `.default(')` → `.default('')`. Full steps: `.claude/skills/db-regen/SKILL.md`.
+- **After migrations:** Create a Neon dev branch (`neonctl branches create --name dev/<name> --parent main --project-id cold-forest-37529452`), run migration against it (`psql $(neonctl connection-string dev/<name>) < migrations/NNN-name.sql`), then `DATABASE_URL=<dev-branch-url> pnpm db:pull`. After `db:pull` apply post-pull fixes: (1) `.default(')` → `.default('')`; (2) Remove `pgStatStatements`/`pgStatStatementsInfo` system views if pulled; (3) Add `orgId: uuid("org_id")` back to any views that lost it. Delete the dev branch when done: `neonctl branches delete dev/<name>`. Full steps: `.claude/skills/db-regen/SKILL.md`.
 - **Multi-tenancy:** Every tenant-scoped table has `orgId`. Always include `eq(table.orgId, orgId)` in queries.
 
 ## Cache
