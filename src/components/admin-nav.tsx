@@ -23,7 +23,6 @@ import {
   LayoutDashboard,
   LogIn,
   Mail,
-  MessageCircle,
   Package,
   PiggyBank,
   Receipt,
@@ -31,7 +30,6 @@ import {
   Shirt,
   Tag,
   Ticket,
-  Truck,
   Users,
   UtensilsCrossed,
 } from "lucide-react";
@@ -157,7 +155,6 @@ const navSections: NavSection[] = [
     items: [
       { href: "/admin/tickets", label: "Tickets", icon: Ticket },
       { href: "/admin/sap", label: "Early Arrival", icon: Car },
-      { href: "/admin/caravans", label: "Caravans", icon: Truck },
       { href: "/admin/bikes", label: "Bike Fleet", icon: Bike, requiredFeature: "VehicleRegistration" },
       { href: "/admin/checkin", label: "Check-In", icon: LogIn },
     ],
@@ -167,7 +164,6 @@ const navSections: NavSection[] = [
     items: [
       { href: "/admin/documents", label: "Documents", icon: FileText },
       { href: "/admin/email", label: "Email", icon: Mail },
-      { href: "/admin/chat-groups", label: "Chat Groups", icon: MessageCircle },
       { href: "/admin/notifications", label: "Notifications", icon: Bell },
       { href: "/admin/contacts", label: "Contacts", icon: Users },
       { href: "/admin/drive", label: "Google Drive", icon: FileText },

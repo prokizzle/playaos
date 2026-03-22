@@ -8,8 +8,6 @@ import {
   memberDuesStatus,
   profiles,
   shelters,
-  summerCampEvents,
-  summerCampRsvps,
 } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
@@ -61,7 +59,7 @@ export async function identifyFromDbAsync(userId: string): Promise<void> {
   }
 
   // Run independent queries in parallel for lower latency
-  const [campYear, yearsRows, duesRows, shelterRows, rsvpRows, requiredDocsRows, signedDocsRows] = await Promise.all([
+  const [campYear, yearsRows, duesRows, shelterRows, requiredDocsRows, signedDocsRows] = await Promise.all([
     db.query.memberCampYears.findFirst({
       where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, currentYear)),
       columns: { ticketStatus: true, isBuildWeek: true, attendanceResponse: true },
@@ -86,18 +84,6 @@ export async function identifyFromDbAsync(userId: string): Promise<void> {
       .where(and(eq(shelters.ownerUserId, userId), eq(shelters.year, currentYear)))
       .limit(1),
     db
-      .select({ id: summerCampRsvps.id })
-      .from(summerCampRsvps)
-      .innerJoin(summerCampEvents, eq(summerCampRsvps.eventId, summerCampEvents.id))
-      .where(
-        and(
-          eq(summerCampRsvps.userId, userId),
-          eq(summerCampRsvps.status, "confirmed"),
-          eq(summerCampEvents.year, currentYear),
-        ),
-      )
-      .limit(1),
-    db
       .select({ id: documents.id })
       .from(documents)
       .where(
@@ -112,7 +98,6 @@ export async function identifyFromDbAsync(userId: string): Promise<void> {
   const yearsAttended = yearsRows.map((r) => r.year);
   const duesStatus = duesRows[0] ?? null;
   const shelter = shelterRows[0] ?? null;
-  const summerCampRsvp = rsvpRows[0] ?? null;
   const requiredDocs = requiredDocsRows;
   const signedDocs = signedDocsRows;
 
@@ -143,7 +128,6 @@ export async function identifyFromDbAsync(userId: string): Promise<void> {
     shelterType: shelter?.shelterType ?? "none",
     hasLoggedIn: true,
     isBuildWeek: campYear?.isBuildWeek ?? false,
-    attendingSummerCamp: summerCampRsvp != null,
     hasUnsignedDocuments: hasUnsigned,
   };
 

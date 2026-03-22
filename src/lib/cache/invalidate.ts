@@ -28,9 +28,6 @@ export const invalidate = {
     revalidatePath("/admin/email");
     revalidatePath("/admin/email/history");
   },
-  adminChat: () => {
-    revalidatePath("/admin/chat");
-  },
   adminScholarships: () => {
     revalidatePath("/admin/scholarships");
   },
@@ -41,7 +38,6 @@ export const invalidate = {
     revalidatePath("/admin/cms-accounts");
   },
   adminCheckin: () => revalidatePath("/admin/checkin"),
-  adminCaravans: () => revalidatePath("/admin/caravans"),
   adminTickets: () => revalidatePath("/admin/tickets"),
   adminMemberTags: () => revalidatePath("/admin/member-tags"),
   adminKitchen: () => revalidatePath("/admin/kitchen"),
