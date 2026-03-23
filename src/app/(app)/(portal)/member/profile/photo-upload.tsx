@@ -63,8 +63,8 @@ export function PhotoUpload({ currentPhotoUrl, gravatarUrl, name }: PhotoUploadP
           </div>
         </div>
         {isUploading && (
-          <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50">
-            <Loader2 className="h-6 w-6 animate-spin text-white" />
+          <div className="absolute inset-0 flex items-center justify-center rounded-full bg-neutral/50">
+            <Loader2 className="h-6 w-6 animate-spin text-neutral-content" />
           </div>
         )}
       </div>

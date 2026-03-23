@@ -86,7 +86,7 @@ export function DocumentList({ requiredDocuments, resourceDocuments, pastYearGro
                 <div className="card-body flex-row items-center justify-between p-4">
                   <div className="flex items-center gap-4">
                     {doc.is_signed ? (
-                      <CheckCircle className="h-8 w-8 text-green-600" />
+                      <CheckCircle className="h-8 w-8 text-success" />
                     ) : (
                       <DocumentIcon name={doc.name} className="h-8 w-8 text-base-content/60" />
                     )}

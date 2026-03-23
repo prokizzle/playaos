@@ -6,9 +6,9 @@ export default function SubmittedPage() {
   return (
     <div className="w-full max-w-md sm:max-w-lg">
       <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
-        <div className="space-y-6 bg-white px-6 py-8 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-green-100">
-            <CheckCircle className="h-6 w-6 text-green-600" />
+        <div className="space-y-6 bg-base-100 px-6 py-8 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10">
+            <CheckCircle className="h-6 w-6 text-success" />
           </div>
           <div>
             <h1 className="font-semibold text-base-content text-xl">Application Submitted!</h1>

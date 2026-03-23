@@ -39,13 +39,11 @@ export function PaymentSummary({ member, givebutterUrl }: PaymentSummaryProps) {
             <p className="text-base-content/60 text-sm">Total Due</p>
           </div>
           <div>
-            <p className="font-bold text-2xl text-green-600">${member.amount_paid.toFixed(2)}</p>
+            <p className="font-bold text-2xl text-success">${member.amount_paid.toFixed(2)}</p>
             <p className="text-base-content/60 text-sm">Paid</p>
           </div>
           <div>
-            <p className={`font-bold text-2xl ${balance > 0 ? "text-red-600" : "text-green-600"}`}>
-              ${balance.toFixed(2)}
-            </p>
+            <p className={`font-bold text-2xl ${balance > 0 ? "text-error" : "text-success"}`}>${balance.toFixed(2)}</p>
             <p className="text-base-content/60 text-sm">Balance</p>
           </div>
         </div>
