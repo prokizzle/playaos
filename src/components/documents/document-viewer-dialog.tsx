@@ -168,7 +168,7 @@ export function DocumentViewerDialog({
           )}
 
           {signedUrl && !loading && !error && isVideoFile(fileName) && (
-            <div className="flex h-full items-center justify-center bg-black p-4">
+            <div className="flex h-full items-center justify-center bg-neutral p-4">
               {/* biome-ignore lint/a11y/useMediaCaption: user-uploaded content, no captions available */}
               <video controls className="max-h-full max-w-full" src={signedUrl} />
             </div>

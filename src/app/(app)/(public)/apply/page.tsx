@@ -117,7 +117,7 @@ export default async function ApplyPage({
     return (
       <div className="w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl">
         <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
-          <div className="space-y-6 bg-white px-4 py-6 sm:px-6 sm:py-8 md:px-8 md:py-10">
+          <div className="space-y-6 bg-base-100 px-4 py-6 sm:px-6 sm:py-8 md:px-8 md:py-10">
             {signupSections && signupSections.length > 0 ? (
               <SignupSections sections={signupSections} heroSrc={hero.src} />
             ) : (
@@ -192,7 +192,7 @@ export default async function ApplyPage({
   return (
     <div className="w-full max-w-md sm:max-w-lg md:max-w-2xl lg:max-w-3xl">
       <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
-        <div className="space-y-6 bg-white px-4 py-6 sm:px-6 sm:py-8 md:px-8 md:py-10">
+        <div className="space-y-6 bg-base-100 px-4 py-6 sm:px-6 sm:py-8 md:px-8 md:py-10">
           <div className="text-center">
             <h1 className="mb-2 font-bold text-3xl">Camper Application</h1>
             <p className="text-base-content/80">Join our community for Burning Man {new Date().getFullYear()}</p>

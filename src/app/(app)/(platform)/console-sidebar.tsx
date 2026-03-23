@@ -91,7 +91,7 @@ export function ConsoleSidebar() {
         <>
           <button
             type="button"
-            className="fixed inset-0 z-50 cursor-pointer bg-black/40"
+            className="fixed inset-0 z-50 cursor-pointer bg-neutral/40"
             onClick={() => setMobileOpen(false)}
             onKeyDown={(e) => e.key === "Escape" && setMobileOpen(false)}
             aria-label="Close navigation"
