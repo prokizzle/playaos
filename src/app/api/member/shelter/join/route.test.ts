@@ -135,4 +135,37 @@ describe("POST /api/member/shelter/join", () => {
     const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(201);
   });
+
+  it("returns 500 with Error message on unexpected Error", async () => {
+    mockAuth();
+    mockFindFirstShelter.mockRejectedValue(new Error("DB connection failed"));
+
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB connection failed");
+  });
+
+  it("returns 500 with fallback message when non-Error is thrown", async () => {
+    mockAuth();
+    mockFindFirstShelter.mockRejectedValue("unexpected string");
+
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to join shelter");
+  });
+
+  it("uses maxOccupants fallback of 1 when null", async () => {
+    mockAuth();
+    mockFindFirstShelter.mockResolvedValue({ id: "shelter-1", maxOccupants: null });
+
+    // 1 existing occupant = at capacity (maxOccupants defaults to 1)
+    mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }]));
+
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("Shelter is at capacity");
+  });
 });

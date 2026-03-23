@@ -86,6 +86,14 @@ describe("GET /api/member/notifications", () => {
     expect(res.status).toBe(401);
   });
 
+  it("returns 401 with default Unauthorized message when error is null and user is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
   it("returns default preferences when no prefs stored", async () => {
     mockAuth();
     mockFindFirstProfile.mockResolvedValue({ pushNotificationPrefs: null });
@@ -151,6 +159,14 @@ describe("PATCH /api/member/notifications", () => {
     expect(res.status).toBe(401);
   });
 
+  it("returns 401 with default Unauthorized message when error is null and user is null", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
+    const res = await PATCH(makePatchRequest({ shift_reminders: false }));
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
   it("returns 400 for empty update", async () => {
     mockAuth();
     const res = await PATCH(makePatchRequest({}));
@@ -207,11 +223,69 @@ describe("PATCH /api/member/notifications", () => {
     expect(res.status).toBe(400);
   });
 
+  it("merges with defaults when profile has no stored prefs (null profile)", async () => {
+    mockAuth();
+
+    // profile is null → current prefs default to {}
+    mockFindFirstProfile.mockResolvedValue(null);
+
+    const whereMock = vi.fn().mockResolvedValue(undefined);
+    const setMock = vi.fn(() => ({ where: whereMock }));
+    mockUpdateChain.mockReturnValue({ set: setMock });
+
+    const res = await PATCH(makePatchRequest({ shift_reminders: false }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const shiftTopic = body.topics.find((t: { id: string }) => t.id === "shift_reminders");
+    expect(shiftTopic.enabled).toBe(false);
+    // Other topics remain at default true
+    const eventTopic = body.topics.find((t: { id: string }) => t.id === "event_updates");
+    expect(eventTopic.enabled).toBe(true);
+  });
+
   it("ignores unknown topic keys", async () => {
     mockAuth();
     // Zod strips unknown keys, so only valid topics pass through
     // If only unknown keys provided, result is empty → 400
     const res = await PATCH(makePatchRequest({ unknown_topic: true }));
     expect(res.status).toBe(400);
+  });
+
+  it("returns 500 with generic message for non-Error throws in PATCH", async () => {
+    mockAuth();
+    mockFindFirstProfile.mockRejectedValue("string error");
+
+    const res = await PATCH(makePatchRequest({ shift_reminders: false }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to update notification preferences");
+  });
+
+  it("returns 500 when db throws in PATCH", async () => {
+    mockAuth();
+    mockFindFirstProfile.mockRejectedValue(new Error("DB connection failed"));
+
+    const res = await PATCH(makePatchRequest({ shift_reminders: false }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB connection failed");
+  });
+});
+
+// =============================================================================
+// GET error handling
+// =============================================================================
+
+describe("GET /api/member/notifications - error handling", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("returns 500 when db throws in GET", async () => {
+    mockAuth();
+    mockFindFirstProfile.mockRejectedValue(new Error("DB connection failed"));
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to fetch notification preferences");
   });
 });

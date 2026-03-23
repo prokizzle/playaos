@@ -110,6 +110,21 @@ describe("POST /api/member/documents/signing-url", () => {
     expect(res.status).toBe(404);
   });
 
+  it("returns 400 if document is not active", async () => {
+    mockMemberAuth();
+    mockFindFirstDocument.mockResolvedValue({
+      id: DOC_ID,
+      name: "Waiver",
+      documensoTemplateId: "tmpl-1",
+      isActive: false,
+    });
+
+    const res = await POST(makeRequest({ documentId: DOC_ID }));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain("no longer active");
+  });
+
   it("returns 400 if document has no Documenso template", async () => {
     mockMemberAuth();
     mockFindFirstDocument.mockResolvedValue({
@@ -123,6 +138,74 @@ describe("POST /api/member/documents/signing-url", () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toContain("e-signature");
+  });
+
+  it("returns 404 if profile has no email", async () => {
+    mockMemberAuth();
+    mockFindFirstDocument.mockResolvedValue({
+      id: DOC_ID,
+      name: "Waiver",
+      documensoTemplateId: "tmpl-1",
+      isActive: true,
+    });
+    mockFindFirstProfile.mockResolvedValue({ email: null, name: "Test Member" });
+
+    const res = await POST(makeRequest({ documentId: DOC_ID }));
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.error).toBe("Profile not found");
+  });
+
+  it("uses email as name fallback when profile has no name", async () => {
+    mockMemberAuth();
+    mockFindFirstDocument.mockResolvedValue({
+      id: DOC_ID,
+      name: "Waiver",
+      documensoTemplateId: "tmpl-1",
+      isActive: true,
+    });
+    mockFindFirstProfile.mockResolvedValue({
+      email: "member@waffles.local",
+      name: null,
+    });
+
+    vi.mocked(getTemplateRecipientId).mockResolvedValue(42);
+    vi.mocked(createSigningRequest).mockResolvedValue({
+      token: "sign-token-abc",
+      documensoDocumentId: 123,
+      host: "https://documenso.example.com",
+    });
+
+    const res = await POST(makeRequest({ documentId: DOC_ID }));
+    expect(res.status).toBe(200);
+    // Verify createSigningRequest was called with email as name fallback
+    expect(vi.mocked(createSigningRequest)).toHaveBeenCalledWith(
+      "tmpl-1",
+      42,
+      "member@waffles.local",
+      "member@waffles.local",
+    );
+  });
+
+  it("returns 500 with fallback message when non-Error is thrown", async () => {
+    mockMemberAuth();
+    mockFindFirstDocument.mockResolvedValue({
+      id: DOC_ID,
+      name: "Waiver",
+      documensoTemplateId: "tmpl-1",
+      isActive: true,
+    });
+    mockFindFirstProfile.mockResolvedValue({
+      email: "member@waffles.local",
+      name: "Test Member",
+    });
+
+    vi.mocked(getTemplateRecipientId).mockRejectedValue("non-error object");
+
+    const res = await POST(makeRequest({ documentId: DOC_ID }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to generate signing URL");
   });
 
   it("returns signingUrl on success", async () => {

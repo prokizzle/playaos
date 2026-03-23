@@ -415,4 +415,30 @@ describe("GET /api/admin/bikes — additional branches", () => {
     const body = await res.json();
     expect(body.error).toBe("Failed to fetch fleet status");
   });
+
+  it("returns 403 on GET when user.role is undefined", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "member-1", role: undefined, orgId: "org-1" } as any,
+      error: null,
+    });
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error).toBe("Admin access required");
+  });
+
+  it("returns 403 on POST when user.role is undefined", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      user: { id: "member-1", role: undefined, orgId: "org-1" } as any,
+      error: null,
+    });
+
+    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-0000-0000-000000000001" }));
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error).toBe("Admin access required");
+  });
 });

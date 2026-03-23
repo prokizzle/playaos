@@ -1,6 +1,10 @@
 // src/lib/email/unsubscribe.test.ts
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/app-url", () => ({
+  getAppUrl: vi.fn().mockReturnValue("https://app.example.com"),
+}));
+
 // Mock jose before importing the module
 vi.mock("jose", () => ({
   SignJWT: class {
@@ -19,7 +23,7 @@ vi.mock("jose", () => ({
 
 import { jwtVerify } from "jose";
 
-import { generateUnsubscribeToken, verifyUnsubscribeToken } from "./unsubscribe";
+import { generateUnsubscribeToken, generateUnsubscribeUrl, verifyUnsubscribeToken } from "./unsubscribe";
 
 describe("unsubscribe tokens", () => {
   beforeEach(() => {
@@ -56,5 +60,12 @@ describe("unsubscribe tokens", () => {
 
     const userId = await verifyUnsubscribeToken("wrong-type-token");
     expect(userId).toBeNull();
+  });
+});
+
+describe("generateUnsubscribeUrl", () => {
+  it("returns a URL with the token as a query param", () => {
+    const url = generateUnsubscribeUrl("user-123", "my-token");
+    expect(url).toBe("https://app.example.com/api/unsubscribe?token=my-token");
   });
 });

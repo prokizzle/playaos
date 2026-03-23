@@ -141,4 +141,66 @@ describe("POST /api/member/dues", () => {
     expect(body.selectedTier).toBe("supporter");
     expect(body.amount).toBe(2747);
   });
+
+  it("returns 401 when user is null with no error message", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: null,
+    });
+
+    const res = await POST(makeRequest({ tier: "base" }));
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error).toBe("Unauthorized");
+  });
+
+  it("returns 400 when tier is missing from body", async () => {
+    mockAuth(null, null);
+
+    const res = await POST(makeRequest({}));
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 404 when profile is not found", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: {
+        id: "user-1",
+        role: "member",
+        orgId: "org-1",
+        email: "member@example.com",
+        name: "Test Member",
+        clerkUserId: "clerk-1",
+        // biome-ignore lint/suspicious/noExplicitAny: test mock
+      } as any,
+      error: null,
+    });
+    mockFindFirstCampYear.mockResolvedValue(null);
+    mockFindFirstProfile.mockResolvedValue(null);
+
+    const res = await POST(makeRequest({ tier: "base" }));
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.error).toBe("Profile not found");
+  });
+
+  it("returns 500 on unexpected error", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: {
+        id: "user-1",
+        role: "member",
+        orgId: "org-1",
+        email: "member@example.com",
+        name: "Test Member",
+        clerkUserId: "clerk-1",
+        // biome-ignore lint/suspicious/noExplicitAny: test mock
+      } as any,
+      error: null,
+    });
+    mockFindFirstCampYear.mockRejectedValue(new Error("DB error"));
+
+    const res = await POST(makeRequest({ tier: "base" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to select dues tier");
+  });
 });

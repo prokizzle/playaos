@@ -1,6 +1,27 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getBroadcastRole, getLinkForCategory } from "./broadcast";
+const { mockInsertValues } = vi.hoisted(() => ({
+  mockInsertValues: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    insert: vi.fn().mockReturnValue({ values: mockInsertValues }),
+  },
+}));
+
+vi.mock("@/lib/drizzle/schema/schema", () => ({
+  notificationLog: Symbol("notificationLog"),
+}));
+
+vi.mock("@/lib/errors/logger", () => ({
+  logError: vi.fn(),
+}));
+
+import { db } from "@/lib/drizzle";
+import { logError } from "@/lib/errors/logger";
+
+import { broadcastNotification, getBroadcastRole, getLinkForCategory } from "./broadcast";
 
 describe("getBroadcastRole", () => {
   it("returns explicit role when provided", () => {
@@ -41,5 +62,63 @@ describe("getLinkForCategory", () => {
 
   it("returns undefined for unknown categories", () => {
     expect(getLinkForCategory("unknown")).toBeUndefined();
+  });
+});
+
+describe("broadcastNotification", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("inserts a notification_log row when orgId is provided", async () => {
+    await broadcastNotification({
+      role: "admin",
+      title: "New Application",
+      body: "Someone applied",
+      category: "application_received",
+      link: "/admin/applications",
+      orgId: "org-1",
+    });
+
+    expect(db.insert).toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "New Application",
+        body: "Someone applied",
+        category: "application_received",
+        orgId: "org-1",
+        status: "sent",
+      }),
+    );
+  });
+
+  it("returns without inserting when orgId is missing", async () => {
+    await broadcastNotification({
+      role: "member",
+      title: "Hello",
+      body: "World",
+      category: "some_category",
+    });
+
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+
+  it("does not throw when DB insert fails, logs error instead", async () => {
+    mockInsertValues.mockRejectedValueOnce(new Error("DB error"));
+
+    await expect(
+      broadcastNotification({
+        role: "admin",
+        title: "Fail",
+        body: "body",
+        category: "admin_broadcast",
+        orgId: "org-1",
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "broadcastNotification" }),
+    );
   });
 });

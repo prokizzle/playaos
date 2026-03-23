@@ -261,6 +261,28 @@ describe("getCheckinHistory", () => {
 
     expect(result).toEqual([]);
   });
+
+  it("falls back to 'Unknown' and '' for null profile fields in history", async () => {
+    const mockData = [
+      {
+        id: "checkin-1",
+        userId: "user-1",
+        type: "general",
+        checkedInAt: "2025-08-25T10:00:00Z",
+        checkedOutAt: null,
+        notes: null,
+        profileName: null,
+        profileEmail: null,
+      },
+    ];
+
+    mockSelectChainResults.push(mockData);
+
+    const result = await getCheckinHistory();
+
+    expect(result[0].name).toBe("Unknown");
+    expect(result[0].email).toBe("");
+  });
 });
 
 describe("checkIn", () => {

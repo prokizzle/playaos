@@ -56,4 +56,36 @@ describe("SmtpProvider", () => {
     });
     expect(provider.name).toBe("smtp");
   });
+
+  it("includes attachments when provided", async () => {
+    mockSendMail.mockResolvedValue({ messageId: "smtp-attach-1" });
+
+    const provider = new SmtpProvider({
+      host: "smtp.example.com",
+      port: 587,
+      secure: false,
+      user: "user",
+      pass: "pass",
+    });
+
+    await provider.sendEmail({
+      from: "Camp <noreply@camp.com>",
+      to: "user@example.com",
+      subject: "Invoice",
+      react: {} as React.ReactElement,
+      attachments: [
+        { filename: "invoice.pdf", content: Buffer.from("pdf-data"), contentType: "application/pdf" },
+        { filename: "receipt.txt", content: Buffer.from("receipt") },
+      ],
+    });
+
+    expect(mockSendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attachments: [
+          { filename: "invoice.pdf", content: Buffer.from("pdf-data"), contentType: "application/pdf" },
+          { filename: "receipt.txt", content: Buffer.from("receipt") },
+        ],
+      }),
+    );
+  });
 });
