@@ -65,7 +65,7 @@ type PreferencePersistenceConfig = {
  * Default preference values on first load.
  */
 export const PREFERENCE_DEFAULTS: PreferenceValueMap = {
-  theme_mode: "light",
+  theme_mode: "system",
   font: "inter",
   content_layout: "centered",
   navbar_style: "sticky",

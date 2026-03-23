@@ -15,6 +15,14 @@ export function applyThemeMode(mode: ThemeMode): ResolvedThemeMode {
   doc.classList.add("disable-transitions");
   doc.classList.toggle("dark", resolved === "dark");
   doc.style.colorScheme = resolved;
+
+  // Switch DaisyUI theme unless a camp-specific theme is active
+  const currentTheme = doc.getAttribute("data-theme") || "";
+  const isBlackRock = currentTheme.startsWith("blackrock") || currentTheme === "";
+  if (isBlackRock) {
+    doc.setAttribute("data-theme", resolved === "dark" ? "blackrock-dark" : "blackrock");
+  }
+
   requestAnimationFrame(() => {
     doc.classList.remove("disable-transitions");
   });

@@ -11,7 +11,7 @@ export default async function PublicLayout({ children }: { children: React.React
   const { userId } = await auth();
 
   return (
-    <div data-theme="lemonade" className="min-h-screen bg-base-100">
+    <div className="min-h-screen bg-base-100">
       <main className="container flex flex-col items-center px-4 py-8">
         {/* Logo */}
         <div className="mb-8">
