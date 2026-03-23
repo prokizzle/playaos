@@ -34,7 +34,7 @@ vi.mock("@/lib/drizzle", () => ({
 }));
 
 vi.mock("@/lib/auth/clerk", () => ({
-  requireOrgContext: vi.fn().mockResolvedValue({
+  requireAdminContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-user",
     userId: "admin-user",
