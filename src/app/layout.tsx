@@ -31,8 +31,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html
       lang="en"
-      data-theme="lemonade"
-      data-theme-mode="light"
+      data-theme="blackrock"
+      data-theme-mode="system"
       data-content-layout={content_layout}
       data-navbar-style={navbar_style}
       data-sidebar-variant={sidebar_variant}

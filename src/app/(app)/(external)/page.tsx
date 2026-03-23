@@ -100,7 +100,7 @@ export default async function Home({
   }
 
   return (
-    <div data-theme="lemonade" className="flex min-h-screen flex-col items-center bg-base-100 px-4 py-8">
+    <div className="flex min-h-screen flex-col items-center bg-base-100 px-4 py-8">
       {/* Logo */}
       <div className="mb-8">
         <Image src={logo.src} alt={logo.alt} width={200} height={200} className="rounded-2xl" />
