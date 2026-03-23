@@ -974,3 +974,52 @@ describe("calculateShiftDuration — minutes carry", () => {
     expect(calculateShiftDuration("10:45", "12:15")).toBe(1.5);
   });
 });
+
+describe("getNextPricingWindow — sort comparator", () => {
+  const MAR_1_NOON = new Date(2025, 2, 1, 12, 0, 0);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(MAR_1_NOON);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("returns the earliest future window when multiple exist", () => {
+    const windows = [
+      { name: "final", starts_at: "2025-06-01T00:00:00Z", ends_at: "2025-07-01T00:00:00Z" },
+      { name: "late", starts_at: "2025-04-01T00:00:00Z", ends_at: "2025-06-01T00:00:00Z" },
+      { name: "regular", starts_at: "2025-03-15T00:00:00Z", ends_at: "2025-04-01T00:00:00Z" },
+    ];
+    expect(getNextPricingWindow(windows)?.name).toBe("regular");
+  });
+});
+
+describe("getPastDates — sort comparator", () => {
+  const JUNE_15_NOON = new Date(2025, 5, 15, 12, 0, 0);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(JUNE_15_NOON);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("returns most recent past dates first when multiple past dates exist", () => {
+    const dates = [
+      { id: "1", title: "Old Event", date: "2025-06-01", category: "event" as const, is_visible: true },
+      { id: "2", title: "Very Old Event", date: "2025-05-01", category: "event" as const, is_visible: true },
+      { id: "3", title: "Recent Past", date: "2025-06-10", category: "event" as const, is_visible: true },
+    ];
+    const timeline = buildTimeline(dates);
+    const past = getPastDates(timeline);
+    // Most recent past first: June 10 (-5), June 1 (-14), May 1 (-45)
+    expect(past[0].title).toBe("Recent Past");
+    expect(past[1].title).toBe("Old Event");
+    expect(past[2].title).toBe("Very Old Event");
+  });
+});

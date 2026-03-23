@@ -852,3 +852,55 @@ describe("Task Status Transition — same-state early return", () => {
     expect(() => assertValidTaskStatusTransition("cancelled", "cancelled")).not.toThrow();
   });
 });
+
+// =============================================================================
+// BRANCH COVERAGE: valid non-same-state transitions and visited node path
+// =============================================================================
+
+describe("assertValidTaskStatusTransition — valid non-same-state transition", () => {
+  it("does not throw for a valid non-same-state task status transition", () => {
+    // Exercises the false branch of `if (!isValidTaskStatusTransition(from, to))`
+    expect(() => assertValidTaskStatusTransition("not_started", "in_progress")).not.toThrow();
+    expect(() => assertValidTaskStatusTransition("in_progress", "completed")).not.toThrow();
+    expect(() => assertValidTaskStatusTransition("blocked", "in_progress")).not.toThrow();
+  });
+});
+
+describe("assertNoCircularDependencies — visited node short-circuit", () => {
+  it("handles diamond dependency graph without false cycle detection", () => {
+    // 'a' -> ['b', 'c'], 'b' -> ['d'], 'c' -> ['d'], 'd' -> []
+    // When checking 'a', node 'd' is visited via 'b' first, then skipped via 'c'
+    // This exercises the `if (visited.has(id)) return false` true branch
+    const map = new Map([
+      ["a", ["b", "c"]],
+      ["b", ["d"]],
+      ["c", ["d"]],
+      ["d", []],
+    ]);
+    expect(() => assertNoCircularDependencies("a", map)).not.toThrow();
+  });
+});
+
+describe("canCompleteTask — safety-critical with all deps completed", () => {
+  it("allows completing a safety-critical task when all dependencies are done", () => {
+    // Exercises the `if (blocking.length > 0)` false branch inside safety-critical check
+    const task = {
+      status: "in_progress" as const,
+      is_safety_critical: true,
+      dependencies: [
+        { id: "1", status: "completed" as const, title: "Done dep" },
+        { id: "2", status: "completed" as const, title: "Also done" },
+      ],
+    };
+    expect(canCompleteTask(task).allowed).toBe(true);
+  });
+
+  it("allows completing a safety-critical task with no dependencies", () => {
+    const task = {
+      status: "in_progress" as const,
+      is_safety_critical: true,
+      dependencies: [],
+    };
+    expect(canCompleteTask(task).allowed).toBe(true);
+  });
+});

@@ -717,6 +717,46 @@ describe("Rental Status Transition — same-state early return", () => {
   });
 });
 
+// =============================================================================
+// BRANCH COVERAGE: valid non-same-state transitions (false branch of if (!isValid...))
+// =============================================================================
+
+describe("assertValidConditionTransition — valid non-same-state transition", () => {
+  it("does not throw for a valid non-same-state transition", () => {
+    // Exercises the false branch of `if (!isValidConditionTransition(from, to))`
+    expect(() => assertValidConditionTransition("functional", "needs_repair")).not.toThrow();
+    expect(() => assertValidConditionTransition("needs_repair", "functional")).not.toThrow();
+    expect(() => assertValidConditionTransition("broken", "needs_repair")).not.toThrow();
+  });
+});
+
+describe("assertValidBikeStatusTransition — valid non-same-state transition", () => {
+  it("does not throw for a valid bike status transition", () => {
+    // Exercises the false branch of `if (!isValidBikeStatusTransition(from, to))`
+    expect(() => assertValidBikeStatusTransition("available", "rented")).not.toThrow();
+    expect(() => assertValidBikeStatusTransition("rented", "available")).not.toThrow();
+    expect(() => assertValidBikeStatusTransition("maintenance", "available")).not.toThrow();
+  });
+});
+
+describe("isValidRentalStatusTransition — same-state returns true", () => {
+  it("returns true for same-state rental transitions", () => {
+    // Exercises the `if (from === to) return true` branch in isValidRentalStatusTransition
+    for (const status of RENTAL_STATUSES) {
+      expect(isValidRentalStatusTransition(status, status)).toBe(true);
+    }
+  });
+});
+
+describe("assertValidRentalStatusTransition — valid non-same-state transition", () => {
+  it("does not throw for a valid non-same-state rental transition", () => {
+    // Exercises the false branch of `if (!isValidRentalStatusTransition(from, to))`
+    expect(() => assertValidRentalStatusTransition("pending_waiver", "cancelled")).not.toThrow();
+    expect(() => assertValidRentalStatusTransition("reserved", "checked_out")).not.toThrow();
+    expect(() => assertValidRentalStatusTransition("checked_out", "returned")).not.toThrow();
+  });
+});
+
 describe("Constants", () => {
   it("has all expected inventory categories", () => {
     expect(INVENTORY_CATEGORIES).toContain("infrastructure");

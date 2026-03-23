@@ -105,4 +105,72 @@ describe("POST /api/admin/checkin/checkout", () => {
     expect(body.success).toBe(true);
     expect(body.checkedOutAt).toBeDefined();
   });
+
+  it("returns 403 if user is not admin", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: {
+        id: "member-1",
+        role: "member",
+        orgId: "org-1",
+        email: "member@example.com",
+        name: "Regular Member",
+        clerkUserId: "clerk-member-1",
+        // biome-ignore lint/suspicious/noExplicitAny: test mock
+      } as any,
+      error: null,
+    });
+
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    expect(res.status).toBe(403);
+  });
+
+  it("allows super_admin to check out", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: {
+        id: "super-admin-1",
+        role: "super_admin",
+        orgId: "org-1",
+        email: "super@example.com",
+        name: "Super Admin",
+        clerkUserId: "clerk-super-1",
+        // biome-ignore lint/suspicious/noExplicitAny: test mock
+      } as any,
+      error: null,
+    });
+    mockQueryCheckinLogFindFirst.mockResolvedValue({ id: "checkin-1", checkedOutAt: null });
+
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const setMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockUpdate.mockReturnValue({ set: setMock });
+
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    expect(res.status).toBe(200);
+  });
+
+  it("returns 400 if checkinId is not a valid UUID", async () => {
+    mockAdminAuth();
+
+    const res = await POST(makeRequest({ checkinId: "not-a-uuid" }));
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 500 with error message on unexpected Error", async () => {
+    mockAdminAuth();
+    mockQueryCheckinLogFindFirst.mockRejectedValue(new Error("DB connection failed"));
+
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB connection failed");
+  });
+
+  it("returns 500 with fallback message on non-Error thrown", async () => {
+    mockAdminAuth();
+    mockQueryCheckinLogFindFirst.mockRejectedValue("some string error");
+
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to check out member");
+  });
 });

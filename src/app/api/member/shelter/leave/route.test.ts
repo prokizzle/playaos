@@ -87,4 +87,31 @@ describe("POST /api/member/shelter/leave", () => {
     const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
     expect(res.status).toBe(200);
   });
+
+  it("returns 400 for invalid assignmentId", async () => {
+    mockAuth();
+
+    const res = await POST(makeRequest({ assignmentId: "not-a-uuid" }));
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 500 with Error message on unexpected Error", async () => {
+    mockAuth();
+    mockFindFirstAssignment.mockRejectedValue(new Error("DB failure"));
+
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("DB failure");
+  });
+
+  it("returns 500 with fallback message when non-Error is thrown", async () => {
+    mockAuth();
+    mockFindFirstAssignment.mockRejectedValue("unexpected string");
+
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to leave shelter");
+  });
 });

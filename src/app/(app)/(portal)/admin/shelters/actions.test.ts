@@ -93,6 +93,16 @@ describe("approveShelterAssignment", () => {
     expect(mockUpdateSet).toHaveBeenCalledWith({ status: "confirmed" });
     expect(invalidate.adminShelters).toHaveBeenCalled();
   });
+
+  it("returns error when assignment is not found", async () => {
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    const result = await approveShelterAssignment("missing-assignment");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("not found");
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+  });
 });
 
 describe("removeShelterAssignment", () => {
@@ -314,6 +324,72 @@ describe("updateShelter", () => {
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("RV length is required");
     expect(invalidate.adminShelters).not.toHaveBeenCalled();
+  });
+
+  it("uses generic 'Validation failed' message when non-Error is thrown by validation", async () => {
+    mockFindFirst.mockResolvedValueOnce({ shelterType: "tent" });
+
+    (assertValidShelterUpdate as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+      throw "string error";
+    });
+
+    const result = await updateShelter("shelter-1", { name: "Test" });
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Validation failed");
+  });
+
+  it("stores null name when name is empty string", async () => {
+    mockFindFirst.mockResolvedValueOnce({ shelterType: "tent" }).mockResolvedValueOnce({ ownerUserId: "owner-1" });
+
+    const result = await updateShelter("shelter-1", { name: "", max_occupants: 2 });
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: null,
+      }),
+    );
+  });
+
+  it("defaults maxOccupants to 1 when max_occupants is zero/falsy", async () => {
+    mockFindFirst.mockResolvedValueOnce({ shelterType: "tent" }).mockResolvedValueOnce({ ownerUserId: "owner-1" });
+
+    const result = await updateShelter("shelter-1", { name: "Minimal", max_occupants: 0 });
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        maxOccupants: 1,
+      }),
+    );
+  });
+
+  it("defaults needs_power and needs_pumping to false when undefined for car type", async () => {
+    mockFindFirst.mockResolvedValueOnce({ shelterType: "car" }).mockResolvedValueOnce({ ownerUserId: "owner-1" });
+
+    const result = await updateShelter("shelter-1", { name: "Car Camp", max_occupants: 2 });
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        needsPower: false,
+        needsPumping: false,
+      }),
+    );
+  });
+
+  it("defaults shelter_description to null when undefined for other type", async () => {
+    mockFindFirst.mockResolvedValueOnce({ shelterType: "other" }).mockResolvedValueOnce({ ownerUserId: "owner-1" });
+
+    const result = await updateShelter("shelter-1", { name: "Other Shelter", max_occupants: 1 });
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shelterDescription: null,
+      }),
+    );
   });
 });
 

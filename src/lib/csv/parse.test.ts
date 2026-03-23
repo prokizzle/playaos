@@ -17,6 +17,18 @@ describe("parseCSV", () => {
     expect(result.rows[0][0]).toBe("Last, First");
   });
 
+  it("handles escaped quotes (doubled quote) inside quoted fields", () => {
+    const csv = 'name,bio\n"John ""The Legend"" Doe",bio text';
+    const result = parseCSV(csv);
+    expect(result.rows[0][0]).toBe('John "The Legend" Doe');
+  });
+
+  it("returns empty headers and rows for empty input", () => {
+    const result = parseCSV("");
+    expect(result.headers).toEqual([]);
+    expect(result.rows).toEqual([]);
+  });
+
   it("trims whitespace from values", () => {
     const csv = "name , email \n  Alice  , alice@example.com  ";
     const result = parseCSV(csv);
@@ -107,5 +119,48 @@ describe("validateRows", () => {
     const result = validateRows(rows, mapping);
     expect(result[0].data.role).toBe("member");
     expect(result[0].data.status).toBe("active");
+  });
+
+  it("parses attending_this_year true values", () => {
+    const fullMapping = { name: 0, email: 1, attending_this_year: 2 };
+    const trueValues = ["true", "yes", "1"];
+    for (const val of trueValues) {
+      const rows = [["Alice", "alice@example.com", val]];
+      const result = validateRows(rows, fullMapping);
+      expect(result[0].data.attending_this_year).toBe(true);
+    }
+  });
+
+  it("parses attending_this_year false values", () => {
+    const fullMapping = { name: 0, email: 1, attending_this_year: 2 };
+    const rows = [["Alice", "alice@example.com", "false"]];
+    const result = validateRows(rows, fullMapping);
+    expect(result[0].data.attending_this_year).toBe(false);
+  });
+
+  it("returns undefined for attending_this_year when empty", () => {
+    const fullMapping = { name: 0, email: 1, attending_this_year: 2 };
+    const rows = [["Alice", "alice@example.com", ""]];
+    const result = validateRows(rows, fullMapping);
+    expect(result[0].data.attending_this_year).toBeUndefined();
+  });
+
+  it("handles unmapped optional fields returning empty string", () => {
+    // No phone/playa_name mapping - those fields should be undefined
+    const minMapping = { name: 0, email: 1 };
+    const rows = [["Alice", "alice@example.com"]];
+    const result = validateRows(rows, minMapping);
+    expect(result[0].valid).toBe(true);
+    expect(result[0].data.phone).toBeUndefined();
+    expect(result[0].data.playa_name).toBeUndefined();
+  });
+
+  it("handles row shorter than expected (idx out of bounds)", () => {
+    const fullMapping = { name: 0, email: 1, phone: 2 };
+    // Row has only 2 elements, but mapping expects phone at index 2
+    const rows = [["Alice", "alice@example.com"]];
+    const result = validateRows(rows, fullMapping);
+    // Should still be valid (phone is optional)
+    expect(result[0].valid).toBe(true);
   });
 });

@@ -192,6 +192,12 @@ describe("getCookieDomain", () => {
     process.env.NEXT_PUBLIC_APP_URL = "not-a-url";
     expect(getCookieDomain()).toBe("");
   });
+
+  it("returns empty string for single-part hostname that is not localhost", () => {
+    // Exercises the `parts.length >= 2` false branch (parts.length === 1)
+    process.env.NEXT_PUBLIC_APP_URL = "http://intranet";
+    expect(getCookieDomain()).toBe("");
+  });
 });
 
 describe("getIcalUidDomain", () => {

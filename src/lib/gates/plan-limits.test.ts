@@ -124,4 +124,41 @@ describe("checkPlanLimit", () => {
     // Falls back to PLANS.free
     await expect(checkPlanLimit("org-1", "members")).rejects.toThrow("Free");
   });
+
+  it("returns 0 for members when DB returns empty result array", async () => {
+    mockFindFirst.mockResolvedValue({ plan: "free" });
+    const chain = mockCountChain();
+    // Empty result → row is undefined → row?.count ?? 0 = 0 (under limit)
+    chain.where.mockResolvedValue([]);
+
+    // Free plan limit for members is 10; count 0 means under limit → passes
+    await expect(checkPlanLimit("org-1", "members")).resolves.toBeUndefined();
+  });
+
+  it("returns 0 for admins when DB returns empty result array", async () => {
+    mockFindFirst.mockResolvedValue({ plan: "free" });
+    const chain = mockCountChain();
+    chain.where.mockResolvedValue([]);
+
+    await expect(checkPlanLimit("org-1", "admins")).resolves.toBeUndefined();
+  });
+
+  it("returns 0 for broadcasts when DB returns empty result array", async () => {
+    // Use "camp" plan (has a broadcast limit > 0) so count=0 passes the limit check
+    mockFindFirst.mockResolvedValue({ plan: "camp" });
+    const chain = mockCountChain();
+    chain.where.mockResolvedValue([]);
+
+    await expect(checkPlanLimit("org-1", "broadcasts")).resolves.toBeUndefined();
+  });
+
+  it("handles unknown limitName via switch default in getLimitValue (returns 0 → no limit throws)", async () => {
+    // getLimitValue and countUsage switch default branches — only reachable via type coercion
+    // max returned is 0, count is also 0, so 0 >= 0 = true → throws PlanLimitError
+    mockFindFirst.mockResolvedValue({ plan: "free" });
+    mockCountChain();
+
+    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing runtime default branch
+    await expect(checkPlanLimit("org-1", "unknown_limit" as any)).rejects.toThrow();
+  });
 });
