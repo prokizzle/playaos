@@ -10,8 +10,8 @@ export type ResolvedThemeMode = "light" | "dark";
 
 // DaisyUI themes — keep in sync with globals.css @plugin "daisyui" themes list
 export const DAISYUI_THEME_OPTIONS = [
-  { label: "Light", value: "light", dark: false },
-  { label: "Dark", value: "dark", dark: true },
+  { label: "Black Rock", value: "blackrock", dark: false },
+  { label: "Black Rock Dark", value: "blackrock-dark", dark: true },
   { label: "Cupcake", value: "cupcake", dark: false },
   { label: "Lemonade", value: "lemonade", dark: false },
   { label: "Nord", value: "nord", dark: false },

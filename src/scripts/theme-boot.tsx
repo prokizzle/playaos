@@ -6,12 +6,14 @@
  * Runs early in <head> to apply the correct data attributes before hydration,
  * preventing layout or theme flicker and keeping RootLayout fully static.
  *
- * Note: Dark mode is disabled app-wide. Theme mode is always "light".
+ * Dark mode: respects system preference (prefers-color-scheme) by default.
+ * Uses "blackrock" (light) and "blackrock-dark" themes.
  */
 import { PREFERENCE_DEFAULTS, PREFERENCE_PERSISTENCE } from "@/lib/preferences/preferences-config";
 
 export function ThemeBootScript() {
   const persistence = JSON.stringify({
+    theme_mode: PREFERENCE_PERSISTENCE.theme_mode,
     font: PREFERENCE_PERSISTENCE.font,
     content_layout: PREFERENCE_PERSISTENCE.content_layout,
     navbar_style: PREFERENCE_PERSISTENCE.navbar_style,
@@ -20,6 +22,7 @@ export function ThemeBootScript() {
   });
 
   const defaults = JSON.stringify({
+    theme_mode: PREFERENCE_DEFAULTS.theme_mode,
     font: PREFERENCE_DEFAULTS.font,
     content_layout: PREFERENCE_DEFAULTS.content_layout,
     navbar_style: PREFERENCE_DEFAULTS.navbar_style,
@@ -80,11 +83,19 @@ export function ThemeBootScript() {
         var sidebarVariant = rawSidebarVariant || DEFAULTS.sidebar_variant;
         var sidebarCollapsible = rawSidebarCollapsible || DEFAULTS.sidebar_collapsible;
 
-        // Fixed site-wide theme: lemonade (no theme picker)
-        root.setAttribute("data-theme", "lemonade");
-        root.setAttribute("data-theme-mode", "light");
-        root.classList.remove("dark");
-        root.style.colorScheme = "light";
+        // Respect system preference for dark mode
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var themeMode = readPreference("theme_mode", DEFAULTS.theme_mode || "system");
+        var isDark = themeMode === "dark" || (themeMode === "system" && prefersDark);
+
+        // Only switch data-theme for blackrock themes; preserve camp-specific themes
+        var currentTheme = root.getAttribute("data-theme");
+        if (!currentTheme || currentTheme === "blackrock" || currentTheme === "blackrock-dark") {
+          root.setAttribute("data-theme", isDark ? "blackrock-dark" : "blackrock");
+        }
+        root.setAttribute("data-theme-mode", themeMode);
+        root.classList.toggle("dark", isDark);
+        root.style.colorScheme = isDark ? "dark" : "light";
 
         root.setAttribute("data-font", font);
         root.setAttribute("data-content-layout", contentLayout);

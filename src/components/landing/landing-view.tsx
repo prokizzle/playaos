@@ -41,7 +41,7 @@ export function LandingView({
   heroSrc,
 }: LandingViewProps): React.ReactElement {
   return (
-    <div data-theme="lemonade" className="min-h-screen bg-base-100">
+    <div className="min-h-screen bg-base-100">
       {/* Navbar: logo, Login + Apply (UI Pro Max: cursor-pointer, min 44px, focus ring) */}
       <header className="sticky top-0 z-20 border-base-300 border-b bg-base-100/95 backdrop-blur-sm">
         <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6" aria-label="Main">
