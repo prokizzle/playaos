@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { ContractError } from "./index";
 import {
   AUTH_CALLBACK_PATH,
   AUTH_REDIRECT_COOKIE_MAX_AGE,
@@ -16,6 +17,7 @@ import {
   REDIRECT_PATH_DEFAULT,
   REDIRECT_PATH_MEMBER_ACTIVE,
   REDIRECT_PATH_NO_PROFILE,
+  requireInternalRedirectPath,
 } from "./login-redirect";
 
 describe("login-redirect contract", () => {
@@ -144,5 +146,39 @@ describe("login-redirect contract", () => {
         "https://app.example.com/login?error=auth_failed",
       );
     });
+  });
+});
+
+describe("isAllowedExternalRedirectUrl — invalid URL", () => {
+  it("returns false for a non-URL string", () => {
+    expect(isAllowedExternalRedirectUrl("not-a-url")).toBe(false);
+    expect(isAllowedExternalRedirectUrl("")).toBe(false);
+  });
+});
+
+describe("getAllowedExternalOrigins — ALLOWED_REDIRECT_ORIGINS env", () => {
+  it("includes extra origins from ALLOWED_REDIRECT_ORIGINS", () => {
+    process.env.ALLOWED_REDIRECT_ORIGINS = "https://extra.example.com, https://other.example.com";
+    expect(isAllowedExternalRedirectUrl("https://extra.example.com/path")).toBe(true);
+    expect(isAllowedExternalRedirectUrl("https://other.example.com/path")).toBe(true);
+    delete process.env.ALLOWED_REDIRECT_ORIGINS;
+  });
+});
+
+describe("requireInternalRedirectPath", () => {
+  it("does not throw for valid internal redirect paths", () => {
+    expect(() => requireInternalRedirectPath("/apply", "redirectPath")).not.toThrow();
+    expect(() => requireInternalRedirectPath("/admin/dashboard", "redirectPath")).not.toThrow();
+    expect(() => requireInternalRedirectPath("/member/dashboard", "redirectPath")).not.toThrow();
+    expect(() => requireInternalRedirectPath("/apply/status", "redirectPath")).not.toThrow();
+  });
+
+  it("throws ContractError for an invalid path", () => {
+    expect(() => requireInternalRedirectPath("/unknown", "redirectPath")).toThrow(ContractError);
+    expect(() => requireInternalRedirectPath("/", "redirectPath")).toThrow(ContractError);
+  });
+
+  it("includes the name and invalid path in the error message", () => {
+    expect(() => requireInternalRedirectPath("/bad-path", "myParam")).toThrow(/myParam.*\/bad-path/);
   });
 });

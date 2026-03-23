@@ -1766,3 +1766,44 @@ describe("calculateAmountOwed — edge cases", () => {
     expect(calculateAmountOwed(rsvp, costs)).toBe(0);
   });
 });
+
+// =============================================================================
+// BRANCH COVERAGE: valid non-same-state transitions and same-state returns
+// =============================================================================
+
+describe("assertValidRsvpTransition — valid non-same-state transition", () => {
+  it("does not throw for a valid transition that is not same-state", () => {
+    // Exercises the false branch of `if (!isValidRsvpTransition(from, to))`
+    expect(() => assertValidRsvpTransition("pending", "confirmed")).not.toThrow();
+    expect(() => assertValidRsvpTransition("confirmed", "cancelled")).not.toThrow();
+    expect(() => assertValidRsvpTransition("cancelled", "pending")).not.toThrow();
+  });
+});
+
+describe("assertValidTaskSignupTransition — valid non-same-state transition", () => {
+  it("does not throw for a valid task signup transition that is not same-state", () => {
+    // Exercises the false branch of `if (!isValidTaskSignupTransition(from, to))`
+    expect(() => assertValidTaskSignupTransition("signed_up", "completed")).not.toThrow();
+    expect(() => assertValidTaskSignupTransition("signed_up", "no_show")).not.toThrow();
+    expect(() => assertValidTaskSignupTransition("no_show", "signed_up")).not.toThrow();
+  });
+});
+
+describe("isValidContainerProcessingTransition — same-state returns true", () => {
+  it("returns true for same-state container processing transitions", () => {
+    // Exercises the `if (from === to) return true` branch
+    for (const phase of CONTAINER_PROCESSING_PHASES) {
+      expect(isValidContainerProcessingTransition(phase, phase)).toBe(true);
+    }
+  });
+});
+
+describe("assertValidContainerProcessingTransition — valid non-same-state transition", () => {
+  it("does not throw for a valid non-same-state container processing transition", () => {
+    // Exercises the false branch of `if (!isValidContainerProcessingTransition(from, to))`
+    expect(() => assertValidContainerProcessingTransition("sealed", "unpacking")).not.toThrow();
+    expect(() => assertValidContainerProcessingTransition("unpacking", "processing")).not.toThrow();
+    expect(() => assertValidContainerProcessingTransition("processing", "repacking")).not.toThrow();
+    expect(() => assertValidContainerProcessingTransition("repacking", "sealed_verified")).not.toThrow();
+  });
+});

@@ -295,6 +295,13 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledWith("/login");
       expect(revalidatePath).toHaveBeenCalledTimes(2);
     });
+
+    it("settingsBranding invalidates branding settings and root path", () => {
+      invalidate.settingsBranding();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/branding");
+      expect(revalidatePath).toHaveBeenCalledWith("/");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe("additional admin paths", () => {

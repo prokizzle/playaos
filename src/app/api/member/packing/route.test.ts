@@ -153,9 +153,76 @@ describe("GET /api/member/packing", () => {
   });
 });
 
+describe("GET /api/member/packing - error cases", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 500 on unexpected GET error", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: {
+        id: "user-1",
+        role: "member",
+        orgId: "org-1",
+        email: "member@example.com",
+        name: "Test Member",
+        clerkUserId: "clerk-1",
+        // biome-ignore lint/suspicious/noExplicitAny: test mock
+      } as any,
+      error: null,
+    });
+    mockFindManyCategories.mockRejectedValue(new Error("DB failure"));
+    mockFindManyItems.mockResolvedValue([]);
+    mockFindManyMemberItems.mockResolvedValue([]);
+    mockFindManyCustomItems.mockResolvedValue([]);
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to fetch packing list");
+  });
+
+  it("uses sortOrder 0 fallback for categories and items with null sortOrder", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: {
+        id: "user-1",
+        role: "member",
+        orgId: "org-1",
+        email: "member@example.com",
+        name: "Test Member",
+        clerkUserId: "clerk-1",
+        // biome-ignore lint/suspicious/noExplicitAny: test mock
+      } as any,
+      error: null,
+    });
+    mockFindManyCategories.mockResolvedValue([{ id: "cat-1", name: "Shelter", sortOrder: null }]);
+    mockFindManyItems.mockResolvedValue([
+      { id: "item-1", categoryId: "cat-1", name: "Tent", priority: "must", notes: null, sortOrder: null },
+    ]);
+    mockFindManyMemberItems.mockResolvedValue([]);
+    mockFindManyCustomItems.mockResolvedValue([]);
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.categories[0].sortOrder).toBe(0);
+    expect(body.items[0].sortOrder).toBe(0);
+  });
+});
+
 describe("POST /api/member/packing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("returns 401 when not authenticated", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: null,
+      error: "Invalid or expired token",
+    });
+
+    const res = await POST(makePostRequest({ name: "Tent", categoryId: "550e8400-e29b-41d4-a716-446655440000" }));
+    expect(res.status).toBe(401);
   });
 
   it("returns 400 when name is missing", async () => {
@@ -183,5 +250,22 @@ describe("POST /api/member/packing", () => {
     const body = await res.json();
     expect(body.id).toBe("new-custom-1");
     expect(body.status).toBe("need");
+  });
+
+  it("returns 500 on unexpected POST error", async () => {
+    mockAuth();
+    mockInsertChain.mockImplementation(() => {
+      throw new Error("Insert failed");
+    });
+
+    const res = await POST(
+      makePostRequest({
+        name: "Solar charger",
+        categoryId: "550e8400-e29b-41d4-a716-446655440000",
+      }),
+    );
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to add custom item");
   });
 });

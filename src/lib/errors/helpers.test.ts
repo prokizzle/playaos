@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { AuthError } from "./errors";
-import { requireAuth } from "./helpers";
+import { AuthError, NotFoundError } from "./errors";
+import { requireAuth, unwrapQuery } from "./helpers";
 
 vi.mock("@clerk/nextjs/server", () => ({
   auth: vi.fn(),
@@ -57,5 +57,22 @@ describe("requireAuth", () => {
 
     await expect(requireAuth()).rejects.toThrow(AuthError);
     await expect(requireAuth()).rejects.toThrow("Profile not found");
+  });
+});
+
+describe("unwrapQuery", () => {
+  it("returns the value when present", () => {
+    const obj = { id: "abc", name: "test" };
+    expect(unwrapQuery(obj, "Resource")).toBe(obj);
+  });
+
+  it("throws NotFoundError when result is null", () => {
+    expect(() => unwrapQuery(null, "Profile")).toThrow(NotFoundError);
+    expect(() => unwrapQuery(null, "Profile")).toThrow("Profile");
+  });
+
+  it("throws NotFoundError when result is undefined", () => {
+    expect(() => unwrapQuery(undefined, "Record")).toThrow(NotFoundError);
+    expect(() => unwrapQuery(undefined, "Record")).toThrow("Record");
   });
 });

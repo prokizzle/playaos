@@ -398,6 +398,82 @@ describe("getDraft", () => {
 
     expect(result).toEqual({ draft: null });
   });
+
+  it("uses 'no' for burning_man_before when burningManBefore is false", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "user-1",
+        firstName: "Test",
+        lastName: "User",
+        phone: "123",
+        birthday: "1990-01-01",
+        homeCity: "Denver",
+      })
+      .mockResolvedValueOnce({
+        draftStep: 1,
+        howHeard: "Instagram",
+        burningManBefore: false,
+        shelterType: "tent",
+        shelterMates: "Alice",
+        ticketStatus: "have_ticket",
+        buildAvailable: null,
+        buildSkills: "carpentry",
+        strikeAvailable: null,
+        strikeHelp: "general",
+        whyJoin: "It looks fun",
+        socials: null,
+        agreesToPrinciples: null,
+        burningManExperience: "2022",
+      });
+
+    const result = await getDraft("user@example.com");
+
+    expect(result.draft).not.toBeNull();
+    expect(result.draft?.formData.burning_man_before).toBe("no");
+    expect(result.draft?.formData.build_available).toBe(false);
+    expect(result.draft?.formData.strike_available).toBe(false);
+    expect(result.draft?.formData.agrees_to_principles).toBe(false);
+  });
+
+  it("falls back to empty strings when draft fields are null", async () => {
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "user-1",
+        firstName: null,
+        lastName: null,
+        phone: null,
+        birthday: null,
+        homeCity: null,
+      })
+      .mockResolvedValueOnce({
+        draftStep: null,
+        howHeard: null,
+        burningManBefore: false,
+        shelterType: null,
+        shelterMates: null,
+        ticketStatus: null,
+        buildAvailable: null,
+        buildSkills: null,
+        strikeAvailable: null,
+        strikeHelp: null,
+        whyJoin: null,
+        socials: null,
+        agreesToPrinciples: null,
+        burningManExperience: null,
+      });
+
+    const result = await getDraft("user@example.com");
+
+    expect(result.draft).not.toBeNull();
+    expect(result.draft?.step).toBe(1);
+    expect(result.draft?.formData.first_name).toBe("");
+    expect(result.draft?.formData.last_name).toBe("");
+    expect(result.draft?.formData.phone).toBe("");
+    expect(result.draft?.formData.how_heard).toBe("");
+    expect(result.draft?.formData.shelter_type).toBeUndefined();
+    expect(result.draft?.formData.ticket_status).toBeUndefined();
+    expect(result.draft?.formData.about_yourself).toBe("");
+  });
 });
 
 describe("getCurrentUserApplication", () => {
@@ -473,6 +549,88 @@ describe("getCurrentUserApplication", () => {
     const result = await getCurrentUserApplication();
 
     expect(result).toEqual({ status: "error", email: null, draft: null });
+  });
+
+  it("returns draft with burning_man_before 'yes' when burningManBefore is true", async () => {
+    const { requireAuth } = await import("@/lib/errors/helpers");
+    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
+
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "user-1",
+        firstName: "Test",
+        lastName: "User",
+        phone: "123",
+        birthday: "1990-01-01",
+        homeCity: "Austin",
+      })
+      .mockResolvedValueOnce({
+        status: "draft",
+        draftStep: 2,
+        howHeard: "Friend",
+        burningManBefore: true,
+        shelterType: "tent",
+        shelterMates: "",
+        ticketStatus: "have_ticket",
+        buildAvailable: true,
+        buildSkills: "",
+        strikeAvailable: true,
+        strikeHelp: "",
+        whyJoin: "Excited",
+        socials: "",
+        agreesToPrinciples: true,
+        burningManExperience: "2023",
+      });
+
+    const result = await getCurrentUserApplication();
+
+    expect(result.status).toBe("draft");
+    expect(result.draft?.formData.burning_man_before).toBe("yes");
+  });
+
+  it("returns draft with null fields falling back to empty strings and defaults", async () => {
+    const { requireAuth } = await import("@/lib/errors/helpers");
+    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
+
+    mockFindFirst
+      .mockResolvedValueOnce({
+        id: "user-1",
+        firstName: null,
+        lastName: null,
+        phone: null,
+        birthday: null,
+        homeCity: null,
+      })
+      .mockResolvedValueOnce({
+        status: "draft",
+        draftStep: null,
+        howHeard: null,
+        burningManBefore: false,
+        shelterType: null,
+        shelterMates: null,
+        ticketStatus: null,
+        buildAvailable: null,
+        buildSkills: null,
+        strikeAvailable: null,
+        strikeHelp: null,
+        whyJoin: null,
+        socials: null,
+        agreesToPrinciples: null,
+        burningManExperience: null,
+      });
+
+    const result = await getCurrentUserApplication();
+
+    expect(result.status).toBe("draft");
+    expect(result.draft?.formData.burning_man_before).toBe("no");
+    expect(result.draft?.formData.build_available).toBe(false);
+    expect(result.draft?.formData.strike_available).toBe(false);
+    expect(result.draft?.formData.agrees_to_principles).toBe(false);
+    expect(result.draft?.formData.phone).toBe("");
+    expect(result.draft?.formData.shelter_type).toBeUndefined();
+    expect(result.draft?.formData.ticket_status).toBeUndefined();
+    expect(result.draft?.formData.about_yourself).toBe("");
+    expect(result.draft?.step).toBe(1);
   });
 });
 

@@ -193,6 +193,18 @@ describe("sendPushNotification", () => {
     if (!result.success) expect(result.error).toContain("API error");
     expect(mockInsert).toHaveBeenCalled();
   });
+
+  it("uses fallback 'Unknown error' and 'Failed to send notification' when OneSignal error is undefined", async () => {
+    vi.mocked(sendOneSignalNotification).mockResolvedValueOnce({
+      success: false,
+      error: undefined,
+    });
+
+    const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toBe("Failed to send notification");
+    expect(mockInsert).toHaveBeenCalled();
+  });
 });
 
 describe("getNotificationHistory", () => {

@@ -177,6 +177,48 @@ describe("updateRequiredFields", () => {
     mockUpdateWhere.mockResolvedValue(undefined);
   });
 
+  it("stores null transport_mode when value is empty string", async () => {
+    const result = await updateRequiredFields({
+      first_name: "Jane",
+      last_name: "Doe",
+      phone: "555-1234",
+      emergency_contact_name: "John Doe",
+      emergency_contact_phone: "555-5678",
+      dietary_restrictions: [],
+      tshirt_size: "M",
+      transport_mode: "",
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(
+      "user-123",
+      new Date().getFullYear(),
+      "org-1",
+      expect.objectContaining({ transportMode: null }),
+    );
+  });
+
+  it("stores null transport_mode when value is 'unsure'", async () => {
+    const result = await updateRequiredFields({
+      first_name: "Jane",
+      last_name: "Doe",
+      phone: "555-1234",
+      emergency_contact_name: "John Doe",
+      emergency_contact_phone: "555-5678",
+      dietary_restrictions: [],
+      tshirt_size: "M",
+      transport_mode: "unsure",
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockUpsertCampYear).toHaveBeenCalledWith(
+      "user-123",
+      new Date().getFullYear(),
+      "org-1",
+      expect.objectContaining({ transportMode: null }),
+    );
+  });
+
   it("updates profile fields and upserts camp year for authenticated user", { timeout: 15_000 }, async () => {
     const result = await updateRequiredFields({
       first_name: "Jane",
@@ -377,6 +419,17 @@ describe("createShelterAndMarkWizardDone", () => {
     mockUpsertCampYear.mockResolvedValue(undefined);
   });
 
+  it("stores null name when name is empty string", async () => {
+    const result = await createShelterAndMarkWizardDone({
+      shelterType: "tent",
+      name: "",
+      maxOccupants: 2,
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ name: null }));
+  });
+
   it("creates shelter, owner assignment, and marks wizard done", async () => {
     const result = await createShelterAndMarkWizardDone({
       shelterType: "tent",
@@ -428,6 +481,19 @@ describe("createShelterAndMarkWizardDone", () => {
     expect(result.success).toBe(false);
     expect(mockInsertReturning).not.toHaveBeenCalled();
   });
+
+  it("returns error when insert returns no shelter row", async () => {
+    mockInsertReturning.mockResolvedValueOnce([]); // empty array → shelter is undefined
+
+    const result = await createShelterAndMarkWizardDone({
+      shelterType: "tent",
+      name: "Ghost Shelter",
+      maxOccupants: 2,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("not found");
+  });
 });
 
 describe("createRvShelterAndMarkWizardDone", () => {
@@ -437,6 +503,21 @@ describe("createRvShelterAndMarkWizardDone", () => {
     mockInsertReturning.mockResolvedValue([{ id: "shelter-rv-1" }]);
     mockQueryFindFirst.mockResolvedValue(null);
     mockUpsertCampYear.mockResolvedValue(undefined);
+  });
+
+  it("stores null name for RV shelter when name is empty string", async () => {
+    const result = await createRvShelterAndMarkWizardDone({
+      shelterType: "rv",
+      name: "",
+      rvLengthFt: 25,
+      rvAmperage: 30,
+      maxOccupants: 2,
+      rvDuesPayerUserId: null,
+      mateUserIds: [],
+    });
+
+    expect(result.success).toBe(true);
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ name: null }));
   });
 
   it("creates RV shelter, owner assignment, calculates fees, and marks wizard done", async () => {
@@ -563,6 +644,23 @@ describe("createRvShelterAndMarkWizardDone", () => {
     expect(result.success).toBe(false);
     expect(mockInsertReturning).not.toHaveBeenCalled();
   });
+
+  it("returns error when RV insert returns no shelter row", async () => {
+    mockInsertReturning.mockResolvedValueOnce([]); // empty array → shelter is undefined
+
+    const result = await createRvShelterAndMarkWizardDone({
+      shelterType: "rv",
+      name: "Ghost RV",
+      rvLengthFt: 25,
+      rvAmperage: 30,
+      maxOccupants: 2,
+      rvDuesPayerUserId: null,
+      mateUserIds: [],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("not found");
+  });
 });
 
 describe("requestShelterJoin", () => {
@@ -607,6 +705,16 @@ describe("requestShelterJoin", () => {
     );
   });
 
+  it("returns error when shelter does not exist", async () => {
+    mockQueryFindFirst.mockResolvedValue(null);
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("not found");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
   it("returns error when trying to join own shelter", async () => {
     mockQueryFindFirst.mockResolvedValue({
       id: SHELTER_ID,
@@ -620,6 +728,29 @@ describe("requestShelterJoin", () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain("cannot request to join your own shelter");
     expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("allows re-request when existing assignment has a non-confirmed, non-pending status (declined)", async () => {
+    mockQueryAssignmentFindFirst.mockResolvedValue({ id: "assign-old", status: "declined" });
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(true);
+    expect(mockInsertValues).toHaveBeenCalled();
+  });
+
+  it("uses empty string for shelter name when name is null", async () => {
+    mockQueryFindFirst.mockResolvedValue({
+      id: SHELTER_ID,
+      name: null,
+      ownerUserId: "owner-456",
+      maxOccupants: 4,
+    });
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(true);
+    expect(mockSendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: "owner@test.com" }));
   });
 
   it("returns error when already confirmed to shelter", async () => {
@@ -675,5 +806,51 @@ describe("requestShelterJoin", () => {
     // DB must NOT be written — email-first ordering prevents orphaned pending assignments
     expect(mockInsertValues).not.toHaveBeenCalled();
     expect(mockUpsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("defaults maxOccupants to 1 when shelter.maxOccupants is null", async () => {
+    // Shelter with null maxOccupants — the null coalesce should default to 1
+    mockQueryFindFirst.mockResolvedValue({
+      id: SHELTER_ID,
+      name: "Tiny Shelter",
+      ownerUserId: "owner-456",
+      maxOccupants: null,
+    });
+    // 1 confirmed assignment fills the capacity of 1
+    mockQueryAssignmentFindMany.mockResolvedValue([{ id: "a1" }]);
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("capacity");
+  });
+
+  it("falls back to 'A camp member' when requester has no name", async () => {
+    mockQueryProfileFindFirst.mockReset();
+    mockQueryProfileFindFirst
+      .mockResolvedValueOnce({ email: "owner@test.com", firstName: null }) // owner with null firstName
+      .mockResolvedValueOnce(null); // requester profile missing
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(true);
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: "A camp member wants to join your shelter",
+      }),
+    );
+  });
+
+  it("falls back to owner email when owner firstName is null", async () => {
+    mockQueryProfileFindFirst.mockReset();
+    mockQueryProfileFindFirst
+      .mockResolvedValueOnce({ email: "owner@test.com", firstName: null }) // owner with null firstName
+      .mockResolvedValueOnce({ name: "Jane Doe" }); // requester
+
+    const result = await requestShelterJoin(SHELTER_ID);
+
+    expect(result.success).toBe(true);
+    // ShelterJoinRequestEmail is mocked in the email client mock, so just check email was sent
+    expect(mockSendEmail).toHaveBeenCalled();
   });
 });

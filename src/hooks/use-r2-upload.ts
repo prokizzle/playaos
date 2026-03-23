@@ -201,4 +201,4 @@ const useR2Upload = (options: UseR2UploadOptions) => {
   };
 };
 
-export { useR2Upload, type UseR2UploadOptions, type UseR2UploadReturn, type FileWithPreview };
+export { type FileWithPreview, type UseR2UploadOptions, type UseR2UploadReturn, useR2Upload };

@@ -256,4 +256,57 @@ describe("GET /api/member/playa/events", () => {
     expect(event).not.toHaveProperty("event_type");
     expect(event).not.toHaveProperty("hosted_by_camp");
   });
+
+  it("returns 200 with empty events when upstream API returns non-ok response", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false });
+
+    // With key set but API returning non-ok, fetchPlayaEvents returns []
+    // and since key IS set, the 503 guard doesn't fire
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.events).toHaveLength(0);
+  });
+
+  it("returns 500 when an unexpected error is thrown", async () => {
+    mockFetch.mockRejectedValueOnce(new Error("Network failure"));
+
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toBe("Failed to fetch playa events");
+  });
+
+  it("returns empty events list with api key present when api returns empty array", async () => {
+    // API key is set but upstream returns empty (off-season)
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve([]),
+    });
+
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.events).toHaveLength(0);
+    expect(body.pagination.totalCount).toBe(0);
+  });
+
+  it("uses in-memory cache on second request within same module instance", async () => {
+    // First request populates the cache
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve(sampleEvents),
+    });
+    const res1 = await GET(makeRequest());
+    expect(res1.status).toBe(200);
+
+    // Second request should use cache — fetch should NOT be called again
+    const res2 = await GET(makeRequest());
+    expect(res2.status).toBe(200);
+    // Fetch was only called once for both requests
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    const body = await res2.json();
+    expect(body.events).toHaveLength(3);
+  });
 });
