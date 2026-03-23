@@ -25,7 +25,7 @@ export function BikeTypeCard({ bikeType, userId, hasSignedWaiver }: BikeTypeCard
 
   async function handleReserve() {
     setLoading(true);
-    await reserveBike(userId, bikeType.id);
+    await reserveBike(bikeType.id);
     setLoading(false);
   }
 

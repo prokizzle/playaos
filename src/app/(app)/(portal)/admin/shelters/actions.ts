@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import {
   assertValidAssignmentTransition,
@@ -21,7 +21,7 @@ import { withErrorHandling } from "@/lib/errors/handler";
 export async function approveShelterAssignment(assignmentId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       const assignment = await db.query.shelterAssignments.findFirst({
         where: and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)),
@@ -45,7 +45,7 @@ export async function approveShelterAssignment(assignmentId: string) {
 export async function removeShelterAssignment(assignmentId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       // Fetch assignment before deleting so we can sync the user's contact
       const assignment = await db.query.shelterAssignments.findFirst({
@@ -71,7 +71,7 @@ export async function removeShelterAssignment(assignmentId: string) {
 export async function adminAssignToShelter(shelterId: string, userId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       // Check if already assigned
       const existing = await db.query.shelterAssignments.findFirst({
@@ -104,7 +104,7 @@ export async function adminAssignToShelter(shelterId: string, userId: string) {
 export async function updateShelterPlacement(shelterId: string, mapX: number, mapY: number) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       await db
         .update(shelters)
@@ -120,7 +120,7 @@ export async function updateShelterPlacement(shelterId: string, mapX: number, ma
 export async function clearShelterPlacement(shelterId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       await db
         .update(shelters)
@@ -150,7 +150,7 @@ export async function updateShelter(
 ) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       // Get shelter type to apply conditional field logic
       const shelter = await db.query.shelters.findFirst({
@@ -215,7 +215,7 @@ export async function updateShelter(
 export async function adminDeleteShelter(shelterId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireAdminContext();
 
       // Fetch shelter to get owner and type for fee cleanup
       const shelter = await db.query.shelters.findFirst({

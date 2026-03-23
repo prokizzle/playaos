@@ -11,10 +11,10 @@ import { bikeRentals, bikeTypes, documentSignatures, documents } from "@/lib/dri
 import { ConflictError, NotFoundError } from "@/lib/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 
-export async function reserveBike(userId: string, bikeTypeId: string) {
+export async function reserveBike(bikeTypeId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId, userId } = await requireOrgContext();
 
       // Get bike type details for deposit amount
       const bikeType = await db.query.bikeTypes.findFirst({
@@ -85,10 +85,10 @@ export async function reserveBike(userId: string, bikeTypeId: string) {
 export async function cancelBikeRental(rentalId: string) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId, userId } = await requireOrgContext();
 
       const rental = await db.query.bikeRentals.findFirst({
-        where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)),
+        where: and(eq(bikeRentals.id, rentalId), eq(bikeRentals.memberId, userId), eq(bikeRentals.orgId, orgId)),
         columns: { status: true },
       });
       if (!rental) throw new NotFoundError("Bike rental");
@@ -98,7 +98,7 @@ export async function cancelBikeRental(rentalId: string) {
       await db
         .update(bikeRentals)
         .set({ status: "cancelled" })
-        .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.orgId, orgId)));
+        .where(and(eq(bikeRentals.id, rentalId), eq(bikeRentals.memberId, userId), eq(bikeRentals.orgId, orgId)));
 
       invalidate.memberBikes();
     },
