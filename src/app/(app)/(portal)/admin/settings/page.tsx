@@ -33,10 +33,10 @@ export default async function AdvancedSettingsPage() {
       </div>
 
       {/* Warning Banner */}
-      <div className="card border-yellow-500/50 bg-yellow-500/10">
+      <div className="card border-warning/50 bg-warning/10">
         <div className="card-body flex-row items-center gap-3 py-4">
-          <AlertTriangle className="h-5 w-5 text-yellow-600" />
-          <p className="text-sm text-yellow-700 dark:text-yellow-400">
+          <AlertTriangle className="h-5 w-5 text-warning" />
+          <p className="text-sm text-warning">
             Changes made here affect the entire system. Please proceed with caution.
           </p>
         </div>

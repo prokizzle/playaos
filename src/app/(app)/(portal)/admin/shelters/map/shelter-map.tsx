@@ -24,16 +24,16 @@ const SCALE_MARKERS_X = Array.from({ length: CAMP_WIDTH_FT / 50 + 1 }, (_, i) =>
 const SCALE_MARKERS_Y = Array.from({ length: CAMP_HEIGHT_FT / 50 + 1 }, (_, i) => i * 50);
 
 // Shelter type dimensions (approximate footprint in feet)
-const SHELTER_SIZES: Record<string, { width: number; height: number; color: string }> = {
-  rv: { width: 30, height: 10, color: "bg-blue-500" },
-  shiftpod: { width: 12, height: 12, color: "bg-green-500" },
-  tent: { width: 10, height: 10, color: "bg-yellow-500" },
-  hexayurt: { width: 12, height: 12, color: "bg-purple-500" },
-  car: { width: 15, height: 6, color: "bg-orange-500" },
-  truck: { width: 20, height: 7, color: "bg-red-500" },
-  van: { width: 18, height: 7, color: "bg-amber-500" },
-  trailer: { width: 30, height: 10, color: "bg-cyan-500" },
-  other: { width: 10, height: 10, color: "bg-gray-500" },
+const SHELTER_SIZES: Record<string, { width: number; height: number; color: string; textColor: string }> = {
+  rv: { width: 30, height: 10, color: "bg-primary", textColor: "text-primary-content" },
+  shiftpod: { width: 12, height: 12, color: "bg-success", textColor: "text-success-content" },
+  tent: { width: 10, height: 10, color: "bg-warning", textColor: "text-warning-content" },
+  hexayurt: { width: 12, height: 12, color: "bg-secondary", textColor: "text-secondary-content" },
+  car: { width: 15, height: 6, color: "bg-accent", textColor: "text-accent-content" },
+  truck: { width: 20, height: 7, color: "bg-error", textColor: "text-error-content" },
+  van: { width: 18, height: 7, color: "bg-warning", textColor: "text-warning-content" },
+  trailer: { width: 30, height: 10, color: "bg-info", textColor: "text-info-content" },
+  other: { width: 10, height: 10, color: "bg-neutral", textColor: "text-neutral-content" },
 };
 
 interface Shelter {
@@ -404,7 +404,7 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
                     y1={0}
                     x2={i * GRID_SIZE_FT * zoom}
                     y2={gridHeight}
-                    stroke="#e5e7eb"
+                    stroke="oklch(var(--b3))"
                     strokeWidth={i % 5 === 0 ? 2 : 1}
                   />
                 ))}
@@ -415,17 +415,29 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
                     y1={i * GRID_SIZE_FT * zoom}
                     x2={gridWidth}
                     y2={i * GRID_SIZE_FT * zoom}
-                    stroke="#e5e7eb"
+                    stroke="oklch(var(--b3))"
                     strokeWidth={i % 5 === 0 ? 2 : 1}
                   />
                 ))}
                 {SCALE_MARKERS_X.map((feet) => (
-                  <text key={`scale-x-${feet}`} x={(feet / 50) * 50 * zoom} y={12} fontSize={10} fill="#6b7280">
+                  <text
+                    key={`scale-x-${feet}`}
+                    x={(feet / 50) * 50 * zoom}
+                    y={12}
+                    fontSize={10}
+                    fill="oklch(var(--bc) / 0.5)"
+                  >
                     {feet}'
                   </text>
                 ))}
                 {SCALE_MARKERS_Y.map((feet) => (
-                  <text key={`scale-y-${feet}`} x={4} y={(feet / 50) * 50 * zoom + 12} fontSize={10} fill="#6b7280">
+                  <text
+                    key={`scale-y-${feet}`}
+                    x={4}
+                    y={(feet / 50) * 50 * zoom + 12}
+                    fontSize={10}
+                    fill="oklch(var(--bc) / 0.5)"
+                  >
                     {feet}'
                   </text>
                 ))}
@@ -439,7 +451,7 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
                   <div
                     key={shelter.id}
                     onPointerDown={(e) => handlePlacedPointerDown(e, shelter)}
-                    className={`absolute cursor-move select-none ${size.color} group flex touch-none items-center justify-center rounded border-2 border-white font-medium text-white text-xs shadow-md ${isBeingDragged ? "opacity-30" : ""}`}
+                    className={`absolute cursor-move select-none ${size.color} ${size.textColor} group flex touch-none items-center justify-center rounded border-2 border-base-100 font-medium text-xs shadow-md ${isBeingDragged ? "opacity-30" : ""}`}
                     style={{
                       left: (shelter.map_x ?? 0) * zoom,
                       top: (shelter.map_y ?? 0) * zoom,
@@ -458,7 +470,7 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
                         e.stopPropagation();
                         handleClearPlacement(shelter.id);
                       }}
-                      className="-top-2 -right-2 absolute flex h-5 w-5 items-center justify-center rounded-full bg-error text-white opacity-0 transition-opacity group-hover:opacity-100 print:hidden"
+                      className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-error text-error-content opacity-0 transition-opacity group-hover:opacity-100 print:hidden"
                       title="Remove from map"
                     >
                       <RotateCcw className="h-3 w-3" />

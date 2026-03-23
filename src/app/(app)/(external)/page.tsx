@@ -108,7 +108,7 @@ export default async function Home({
 
       <div className="w-full max-w-md sm:max-w-lg">
         <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
-          <div className="space-y-6 bg-white px-4 py-6 sm:px-6 sm:py-8">
+          <div className="space-y-6 bg-base-100 px-4 py-6 sm:px-6 sm:py-8">
             {sections && sections.length > 0 ? (
               <LandingSections sections={sections} dashboardHref={dashboardHref} />
             ) : (

@@ -152,30 +152,30 @@ const BENEFITS = [
 
 export function MarketingPage() {
   return (
-    <div className="min-h-screen bg-white font-[family-name:var(--font-inter)]">
+    <div className="min-h-screen bg-base-100 font-[family-name:var(--font-inter)]">
       <JsonLd data={ORGANIZATION_JSONLD} />
       <JsonLd data={SOFTWARE_JSONLD} />
       <JsonLd data={FAQ_JSONLD} />
 
       {/* Nav */}
-      <nav className="fixed top-0 right-0 left-0 z-50 border-gray-100 border-b bg-white/90 backdrop-blur-sm">
+      <nav className="fixed top-0 right-0 left-0 z-50 border-base-300 border-b bg-base-100/90 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link
             href="/"
-            className="font-[family-name:var(--font-outfit)] font-bold text-gray-900 text-xl tracking-tight"
+            className="font-[family-name:var(--font-outfit)] font-bold text-base-content text-xl tracking-tight"
           >
-            Playa<span className="text-violet-600">OS</span>
+            Playa<span className="text-primary">OS</span>
           </Link>
           <div className="flex items-center gap-3">
             <Link
               href="/login"
-              className="cursor-pointer rounded-lg px-4 py-2 font-medium text-gray-600 text-sm transition-colors duration-200 hover:text-gray-900"
+              className="cursor-pointer rounded-lg px-4 py-2 font-medium text-base-content/60 text-sm transition-colors duration-200 hover:text-base-content"
             >
               Sign in
             </Link>
             <Link
               href="/orgs/new"
-              className="cursor-pointer rounded-lg bg-violet-600 px-4 py-2 font-medium text-sm text-white transition-colors duration-200 hover:bg-violet-700"
+              className="cursor-pointer rounded-lg bg-primary px-4 py-2 font-medium text-sm text-primary-content transition-colors duration-200 hover:bg-primary/80"
             >
               Get started
             </Link>
@@ -185,33 +185,33 @@ export function MarketingPage() {
 
       {/* Hero */}
       <section className="relative overflow-hidden pt-16">
-        <div className="absolute inset-0 bg-gradient-to-b from-violet-50 to-white" />
+        <div className="absolute inset-0 bg-gradient-to-b from-primary/5 to-base-100" />
         <div className="relative mx-auto max-w-6xl px-6 pt-20 pb-16 sm:pt-28 sm:pb-24">
           <div className="mx-auto max-w-3xl text-center">
-            <p className="mb-4 inline-block rounded-full bg-violet-100 px-4 py-1.5 font-medium text-sm text-violet-700">
+            <p className="mb-4 inline-block rounded-full bg-primary/10 px-4 py-1.5 font-medium text-sm text-primary">
               Camp management, finally organized
             </p>
-            <h1 className="mb-6 font-[family-name:var(--font-outfit)] font-extrabold text-4xl text-gray-900 leading-tight tracking-tight sm:text-6xl sm:leading-tight">
+            <h1 className="mb-6 font-[family-name:var(--font-outfit)] font-extrabold text-4xl text-base-content leading-tight tracking-tight sm:text-6xl sm:leading-tight">
               The operating system for{" "}
-              <span className="bg-gradient-to-r from-violet-600 to-orange-500 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
                 Burning Man theme camps
               </span>
             </h1>
-            <p className="mx-auto mb-10 max-w-2xl text-gray-600 text-lg leading-relaxed sm:text-xl">
+            <p className="mx-auto mb-10 max-w-2xl text-base-content/60 text-lg leading-relaxed sm:text-xl">
               Applications, dues, shifts, logistics, documents — one platform so camp leads can stop wrangling
               spreadsheets and start building community.
             </p>
             <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
               <Link
                 href="/orgs/new"
-                className="group flex cursor-pointer items-center gap-2 rounded-xl bg-violet-600 px-8 py-3.5 font-semibold text-white transition-colors duration-200 hover:bg-violet-700"
+                className="group flex cursor-pointer items-center gap-2 rounded-xl bg-primary px-8 py-3.5 font-semibold text-primary-content transition-colors duration-200 hover:bg-primary/80"
               >
                 Create your camp
                 <ArrowRightIcon className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Link>
               <Link
                 href="#features"
-                className="cursor-pointer rounded-xl border border-gray-200 bg-white px-8 py-3.5 font-semibold text-gray-700 transition-colors duration-200 hover:border-gray-300 hover:bg-gray-50"
+                className="cursor-pointer rounded-xl border border-base-300 bg-base-100 px-8 py-3.5 font-semibold text-base-content/70 transition-colors duration-200 hover:border-base-300 hover:bg-base-200"
               >
                 See features
               </Link>
@@ -220,7 +220,7 @@ export function MarketingPage() {
         </div>
         {/* Hero image */}
         <div className="relative mx-auto max-w-5xl px-6">
-          <div className="overflow-hidden rounded-xl border border-gray-200 shadow-2xl shadow-violet-200/50">
+          <div className="overflow-hidden rounded-xl border border-base-300 shadow-2xl shadow-primary/20">
             <Image
               src="/marketing/hero-desert.webp"
               alt="Aerial view of a desert festival at golden hour"
@@ -237,10 +237,10 @@ export function MarketingPage() {
       {/* Definition block — optimized for AI extraction */}
       <section className="mt-16 py-12">
         <div className="mx-auto max-w-3xl px-6 text-center">
-          <h2 className="mb-4 font-[family-name:var(--font-outfit)] font-bold text-2xl text-gray-900 sm:text-3xl">
+          <h2 className="mb-4 font-[family-name:var(--font-outfit)] font-bold text-2xl text-base-content sm:text-3xl">
             What is PlayaOS?
           </h2>
-          <p className="text-gray-600 text-lg leading-relaxed">
+          <p className="text-base-content/60 text-lg leading-relaxed">
             PlayaOS is a camp management platform built for Burning Man theme camps, art cars, and regional burn
             communities. It replaces the spreadsheets, group chats, and scattered docs most camps rely on with a single
             system for member applications, dues collection, shift scheduling, document signing, logistics coordination,
@@ -251,12 +251,14 @@ export function MarketingPage() {
       </section>
 
       {/* Social proof bar */}
-      <section className="border-gray-100 border-y bg-gray-50 py-10">
+      <section className="border-base-300 border-y bg-base-200 py-10">
         <div className="mx-auto max-w-4xl px-6 text-center">
-          <p className="mb-1 font-medium text-gray-400 text-sm uppercase tracking-wider">Trusted by theme camps</p>
-          <p className="text-gray-600 text-lg">
-            Built from <span className="font-semibold text-gray-900">real camp ops experience</span> — managing members,
-            meals, shifts, and logistics for 50+ person camps since 2019.
+          <p className="mb-1 font-medium text-base-content/40 text-sm uppercase tracking-wider">
+            Trusted by theme camps
+          </p>
+          <p className="text-base-content/60 text-lg">
+            Built from <span className="font-semibold text-base-content">real camp ops experience</span> — managing
+            members, meals, shifts, and logistics for 50+ person camps since 2019.
           </p>
         </div>
       </section>
@@ -265,11 +267,11 @@ export function MarketingPage() {
       <section id="features" className="scroll-mt-20 py-20 sm:py-28">
         <div className="mx-auto max-w-6xl px-6">
           <div className="mx-auto mb-16 max-w-2xl text-center">
-            <p className="mb-3 font-medium text-sm text-violet-600 uppercase tracking-wider">Features</p>
-            <h2 className="mb-4 font-[family-name:var(--font-outfit)] font-bold text-3xl text-gray-900 tracking-tight sm:text-4xl">
+            <p className="mb-3 font-medium text-sm text-primary uppercase tracking-wider">Features</p>
+            <h2 className="mb-4 font-[family-name:var(--font-outfit)] font-bold text-3xl text-base-content tracking-tight sm:text-4xl">
               Everything your camp needs, nothing it doesn&apos;t
             </h2>
-            <p className="text-gray-600 text-lg">
+            <p className="text-base-content/60 text-lg">
               From the first application to the last MOOP sweep — Playa OS covers the full camp lifecycle.
             </p>
           </div>
@@ -277,15 +279,15 @@ export function MarketingPage() {
             {FEATURES.map((feature) => (
               <div
                 key={feature.title}
-                className="group cursor-default rounded-2xl border border-gray-100 bg-white p-8 transition-all duration-200 hover:border-violet-200 hover:shadow-lg hover:shadow-violet-100/50"
+                className="group cursor-default rounded-2xl border border-base-300 bg-base-100 p-8 transition-all duration-200 hover:border-primary/20 hover:shadow-lg hover:shadow-primary/10"
               >
-                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-violet-50 text-violet-600 transition-colors duration-200 group-hover:bg-violet-100">
+                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/5 text-primary transition-colors duration-200 group-hover:bg-primary/10">
                   <feature.icon className="h-6 w-6" />
                 </div>
-                <h3 className="mb-2 font-[family-name:var(--font-outfit)] font-semibold text-gray-900 text-lg">
+                <h3 className="mb-2 font-[family-name:var(--font-outfit)] font-semibold text-base-content text-lg">
                   {feature.title}
                 </h3>
-                <p className="text-gray-600 text-sm leading-relaxed">{feature.description}</p>
+                <p className="text-base-content/60 text-sm leading-relaxed">{feature.description}</p>
               </div>
             ))}
           </div>
@@ -293,15 +295,15 @@ export function MarketingPage() {
       </section>
 
       {/* Dashboard preview */}
-      <section className="bg-gray-50 py-20 sm:py-28">
+      <section className="bg-base-200 py-20 sm:py-28">
         <div className="mx-auto max-w-6xl px-6">
           <div className="grid items-center gap-12 lg:grid-cols-2">
             <div>
-              <p className="mb-3 font-medium text-orange-600 text-sm uppercase tracking-wider">Admin Dashboard</p>
-              <h2 className="mb-6 font-[family-name:var(--font-outfit)] font-bold text-3xl text-gray-900 tracking-tight sm:text-4xl">
+              <p className="mb-3 font-medium text-secondary text-sm uppercase tracking-wider">Admin Dashboard</p>
+              <h2 className="mb-6 font-[family-name:var(--font-outfit)] font-bold text-3xl text-base-content tracking-tight sm:text-4xl">
                 See your whole camp at a glance
               </h2>
-              <p className="mb-6 text-gray-600 text-lg leading-relaxed">
+              <p className="mb-6 text-base-content/60 text-lg leading-relaxed">
                 Member status, payment tracking, shift coverage, headcounts, dietary needs — all surfaced in a dashboard
                 built for camp leads who are juggling a hundred things at once.
               </p>
@@ -312,8 +314,8 @@ export function MarketingPage() {
                   "Shift coverage gaps",
                   "Document signature progress",
                 ].map((item) => (
-                  <li key={item} className="flex items-center gap-3 text-gray-700">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-600">
+                  <li key={item} className="flex items-center gap-3 text-base-content/70">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                       <svg
                         className="h-3.5 w-3.5"
                         fill="none"
@@ -331,7 +333,7 @@ export function MarketingPage() {
                 ))}
               </ul>
             </div>
-            <div className="overflow-hidden rounded-2xl border border-gray-200 shadow-xl">
+            <div className="overflow-hidden rounded-2xl border border-base-300 shadow-xl">
               <Image
                 src="/marketing/feature-dashboard.webp"
                 alt="Playa OS admin dashboard showing member management and analytics"
@@ -348,21 +350,21 @@ export function MarketingPage() {
       <section className="py-20 sm:py-28">
         <div className="mx-auto max-w-6xl px-6">
           <div className="mx-auto mb-16 max-w-2xl text-center">
-            <p className="mb-3 font-medium text-sm text-violet-600 uppercase tracking-wider">Why Playa OS</p>
-            <h2 className="mb-4 font-[family-name:var(--font-outfit)] font-bold text-3xl text-gray-900 tracking-tight sm:text-4xl">
+            <p className="mb-3 font-medium text-sm text-primary uppercase tracking-wider">Why Playa OS</p>
+            <h2 className="mb-4 font-[family-name:var(--font-outfit)] font-bold text-3xl text-base-content tracking-tight sm:text-4xl">
               Stop building camp tools. Start building camp culture.
             </h2>
           </div>
           <div className="grid gap-8 sm:grid-cols-3">
             {BENEFITS.map((benefit) => (
               <div key={benefit.title} className="text-center">
-                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-orange-600">
+                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary/10 text-secondary">
                   <benefit.icon className="h-7 w-7" />
                 </div>
-                <h3 className="mb-2 font-[family-name:var(--font-outfit)] font-semibold text-gray-900 text-lg">
+                <h3 className="mb-2 font-[family-name:var(--font-outfit)] font-semibold text-base-content text-lg">
                   {benefit.title}
                 </h3>
-                <p className="text-gray-600 text-sm leading-relaxed">{benefit.description}</p>
+                <p className="text-base-content/60 text-sm leading-relaxed">{benefit.description}</p>
               </div>
             ))}
           </div>
@@ -370,19 +372,19 @@ export function MarketingPage() {
       </section>
 
       {/* FAQ */}
-      <section id="faq" className="scroll-mt-20 bg-gray-50 py-20 sm:py-28">
+      <section id="faq" className="scroll-mt-20 bg-base-200 py-20 sm:py-28">
         <div className="mx-auto max-w-3xl px-6">
           <div className="mb-12 text-center">
-            <p className="mb-3 font-medium text-sm text-violet-600 uppercase tracking-wider">FAQ</p>
-            <h2 className="font-[family-name:var(--font-outfit)] font-bold text-3xl text-gray-900 tracking-tight sm:text-4xl">
+            <p className="mb-3 font-medium text-sm text-primary uppercase tracking-wider">FAQ</p>
+            <h2 className="font-[family-name:var(--font-outfit)] font-bold text-3xl text-base-content tracking-tight sm:text-4xl">
               Frequently asked questions
             </h2>
           </div>
           <div className="space-y-6">
             {FAQS.map((faq) => (
-              <div key={faq.question} className="rounded-2xl border border-gray-200 bg-white p-6">
-                <h3 className="mb-2 font-semibold text-gray-900 text-lg">{faq.question}</h3>
-                <p className="text-gray-600 leading-relaxed">{faq.answer}</p>
+              <div key={faq.question} className="rounded-2xl border border-base-300 bg-base-100 p-6">
+                <h3 className="mb-2 font-semibold text-base-content text-lg">{faq.question}</h3>
+                <p className="text-base-content/60 leading-relaxed">{faq.answer}</p>
               </div>
             ))}
           </div>
@@ -390,9 +392,9 @@ export function MarketingPage() {
       </section>
 
       {/* Community image + CTA */}
-      <section className="bg-violet-600 py-20 sm:py-28">
+      <section className="bg-primary py-20 sm:py-28">
         <div className="mx-auto max-w-4xl px-6 text-center">
-          <div className="mx-auto mb-8 h-20 w-20 overflow-hidden rounded-2xl border-2 border-white/20">
+          <div className="mx-auto mb-8 h-20 w-20 overflow-hidden rounded-2xl border-2 border-primary-content/20">
             <Image
               src="/marketing/feature-community.webp"
               alt="Abstract community network illustration"
@@ -401,24 +403,24 @@ export function MarketingPage() {
               className="h-full w-full object-cover"
             />
           </div>
-          <h2 className="mb-4 font-[family-name:var(--font-outfit)] font-bold text-3xl text-white sm:text-5xl">
+          <h2 className="mb-4 font-[family-name:var(--font-outfit)] font-bold text-3xl text-primary-content sm:text-5xl">
             Ready to run your camp like a pro?
           </h2>
-          <p className="mx-auto mb-10 max-w-xl text-lg text-violet-200">
+          <p className="mx-auto mb-10 max-w-xl text-lg text-primary-content/70">
             Join theme camps who&apos;ve traded spreadsheet chaos for a single source of truth. Free to start, scales
             with your camp.
           </p>
           <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
             <Link
               href="/orgs/new"
-              className="group flex cursor-pointer items-center gap-2 rounded-xl bg-white px-8 py-3.5 font-semibold text-violet-700 transition-colors duration-200 hover:bg-violet-50"
+              className="group flex cursor-pointer items-center gap-2 rounded-xl bg-base-100 px-8 py-3.5 font-semibold text-primary transition-colors duration-200 hover:bg-primary/5"
             >
               Create your camp
               <ArrowRightIcon className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
             </Link>
             <Link
               href="/login"
-              className="cursor-pointer rounded-xl border border-white/30 px-8 py-3.5 font-semibold text-white transition-colors duration-200 hover:border-white/60 hover:bg-white/10"
+              className="cursor-pointer rounded-xl border border-primary-content/30 px-8 py-3.5 font-semibold text-primary-content transition-colors duration-200 hover:border-primary-content/60 hover:bg-primary-content/10"
             >
               Sign in to your camp
             </Link>
@@ -427,20 +429,20 @@ export function MarketingPage() {
       </section>
 
       {/* Footer */}
-      <footer className="border-gray-100 border-t bg-white py-12">
+      <footer className="border-base-300 border-t bg-base-100 py-12">
         <div className="mx-auto max-w-6xl px-6">
           <div className="flex flex-col items-center justify-between gap-6 sm:flex-row">
             <div>
-              <p className="font-[family-name:var(--font-outfit)] font-bold text-gray-900 text-lg">
-                Playa<span className="text-violet-600">OS</span>
+              <p className="font-[family-name:var(--font-outfit)] font-bold text-base-content text-lg">
+                Playa<span className="text-primary">OS</span>
               </p>
-              <p className="mt-1 text-gray-500 text-sm">Camp management for the desert and beyond.</p>
+              <p className="mt-1 text-base-content/50 text-sm">Camp management for the desert and beyond.</p>
             </div>
-            <div className="flex gap-6 text-gray-500 text-sm">
-              <Link href="/terms" className="cursor-pointer transition-colors duration-200 hover:text-gray-900">
+            <div className="flex gap-6 text-base-content/50 text-sm">
+              <Link href="/terms" className="cursor-pointer transition-colors duration-200 hover:text-base-content">
                 Terms
               </Link>
-              <Link href="/privacy" className="cursor-pointer transition-colors duration-200 hover:text-gray-900">
+              <Link href="/privacy" className="cursor-pointer transition-colors duration-200 hover:text-base-content">
                 Privacy
               </Link>
             </div>

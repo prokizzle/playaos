@@ -11,7 +11,7 @@ function CheckoutEmbed() {
   const widgetId = params.get("widget");
 
   if (!widgetId) {
-    return <div className="p-6 text-center text-gray-500">Missing widget parameter.</div>;
+    return <div className="p-6 text-center text-base-content/50">Missing widget parameter.</div>;
   }
 
   return (
