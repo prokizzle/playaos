@@ -99,6 +99,7 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
         width: widthFt * zoom,
         height: heightFt * zoom,
         color: base.color,
+        textColor: base.textColor,
       };
     },
     [zoom, getShelterSizeFt],
