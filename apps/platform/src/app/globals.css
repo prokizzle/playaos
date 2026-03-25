@@ -1,11 +1,77 @@
 @import "tailwindcss";
 
-@plugin "daisyui" {
-  themes:
-    light --default,
-    dark,
-    corporate;
+/* PlayaOS "Black Rock" palette — light */
+@plugin "daisyui/theme" {
+  name: "blackrock";
+  default: true;
+  color-scheme: light;
+  --color-base-100: oklch(0.995 0.005 75);
+  --color-base-200: oklch(0.955 0.012 75);
+  --color-base-300: oklch(0.92 0.015 75);
+  --color-base-content: oklch(0.16 0.03 260);
+  --color-primary: oklch(0.65 0.15 195);
+  --color-primary-content: oklch(0.99 0.005 195);
+  --color-secondary: oklch(0.72 0.14 65);
+  --color-secondary-content: oklch(0.18 0.04 65);
+  --color-accent: oklch(0.65 0.12 280);
+  --color-accent-content: oklch(0.98 0.005 280);
+  --color-neutral: oklch(0.35 0.02 260);
+  --color-neutral-content: oklch(0.93 0.01 260);
+  --color-info: oklch(0.65 0.15 240);
+  --color-info-content: oklch(0.98 0.005 240);
+  --color-success: oklch(0.6 0.18 145);
+  --color-success-content: oklch(0.98 0.005 145);
+  --color-warning: oklch(0.75 0.15 80);
+  --color-warning-content: oklch(0.2 0.05 80);
+  --color-error: oklch(0.55 0.2 25);
+  --color-error-content: oklch(0.98 0.005 25);
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.625rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
 }
+
+/* PlayaOS "Black Rock" palette — dark */
+@plugin "daisyui/theme" {
+  name: "blackrock-dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: oklch(0.24 0.025 260);
+  --color-base-200: oklch(0.2 0.02 260);
+  --color-base-300: oklch(0.17 0.02 260);
+  --color-base-content: oklch(0.93 0.01 260);
+  --color-primary: oklch(0.7 0.15 195);
+  --color-primary-content: oklch(0.14 0.03 195);
+  --color-secondary: oklch(0.7 0.14 65);
+  --color-secondary-content: oklch(0.14 0.04 65);
+  --color-accent: oklch(0.7 0.12 280);
+  --color-accent-content: oklch(0.14 0.03 280);
+  --color-neutral: oklch(0.32 0.02 260);
+  --color-neutral-content: oklch(0.93 0.01 260);
+  --color-info: oklch(0.7 0.15 240);
+  --color-info-content: oklch(0.14 0.03 240);
+  --color-success: oklch(0.65 0.18 145);
+  --color-success-content: oklch(0.14 0.03 145);
+  --color-warning: oklch(0.75 0.15 80);
+  --color-warning-content: oklch(0.2 0.05 80);
+  --color-error: oklch(0.65 0.2 25);
+  --color-error-content: oklch(0.14 0.03 25);
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.625rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+/* Enable DaisyUI component classes (btn, card, badge, etc.) */
+@plugin "daisyui";
 
 :root {
   --font-sans: system-ui, sans-serif;
@@ -13,7 +79,7 @@
 
 @layer base {
   body {
-    @apply bg-base-100 text-base-content;
+    @apply bg-base-200 text-base-content;
     font-family: var(--font-sans);
   }
 }
