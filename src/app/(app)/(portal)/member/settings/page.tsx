@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Bell, User } from "lucide-react";
+import { Bell, Palette, User } from "lucide-react";
 
 export default function MemberSettingsPage() {
   return (
@@ -10,7 +10,7 @@ export default function MemberSettingsPage() {
         <p className="mt-2 text-base-content/60">Manage your account and preferences</p>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {/* Profile Settings */}
         <Link href="/member/profile">
           <div className="card h-full border border-base-300 bg-base-100 shadow-sm transition-colors hover:border-primary/50">
@@ -20,9 +20,19 @@ export default function MemberSettingsPage() {
                 Profile
               </h2>
               <p className="text-base-content/60">Update your personal information and photo</p>
-              <p className="text-base-content/60 text-sm">
-                Edit your name, contact details, emergency contacts, and dietary preferences.
-              </p>
+            </div>
+          </div>
+        </Link>
+
+        {/* Appearance */}
+        <Link href="/member/settings/theme">
+          <div className="card h-full border border-base-300 bg-base-100 shadow-sm transition-colors hover:border-primary/50">
+            <div className="card-body">
+              <h2 className="card-title flex items-center gap-2">
+                <Palette className="h-5 w-5" />
+                Appearance
+              </h2>
+              <p className="text-base-content/60">Light mode, dark mode, or follow your system</p>
             </div>
           </div>
         </Link>
@@ -35,8 +45,7 @@ export default function MemberSettingsPage() {
                 <Bell className="h-5 w-5" />
                 Preferences
               </h2>
-              <p className="text-base-content/60">Notification and communication preferences</p>
-              <p className="text-base-content/60 text-sm">Manage email notifications and communication settings.</p>
+              <p className="text-base-content/60">Notification and communication settings</p>
             </div>
           </div>
         </Link>

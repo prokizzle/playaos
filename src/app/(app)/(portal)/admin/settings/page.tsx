@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { AlertTriangle, Calendar, Clock, Database, Key, Shield, Users } from "lucide-react";
+import { AlertTriangle, Calendar, Clock, Database, Key, Palette, Shield, Users } from "lucide-react";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 
@@ -44,6 +44,23 @@ export default async function AdvancedSettingsPage() {
 
       {/* Settings Sections */}
       <div className="grid gap-6 md:grid-cols-2">
+        {/* Appearance */}
+        <div className="card border border-base-300 bg-base-100 shadow-sm">
+          <div className="card-body">
+            <h2 className="card-title flex items-center gap-2">
+              <Palette className="h-5 w-5" />
+              Appearance
+            </h2>
+            <p className="text-base-content/60 text-sm">Light mode, dark mode, or follow your system</p>
+            <p className="mb-4 text-base-content/60 text-sm">
+              Choose your preferred color scheme for the admin portal.
+            </p>
+            <Link href="/admin/settings/theme" className="text-primary text-sm hover:underline">
+              Change appearance &rarr;
+            </Link>
+          </div>
+        </div>
+
         {/* User Management */}
         <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body">
