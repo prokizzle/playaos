@@ -3,6 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import type { AttendanceResponse as ContractAttendanceResponse } from "@/lib/contracts/attendance";
 import { db } from "@/lib/drizzle";
 import { memberCampYears } from "@/lib/drizzle/schema/schema";
+import { logError } from "@/lib/errors/logger";
 
 export type AttendanceResponse = ContractAttendanceResponse;
 
@@ -45,18 +46,25 @@ export async function getCampYear(userId: string, year: number, orgId: string) {
 /**
  * Get all years a member has attended (replaces years_attended array).
  *
+ * Non-throwing: returns [] on failure so it won't reject Promise.all callers.
+ *
  * NOTE: This intentionally treats any camp year row as an attended year,
  * regardless of attendance_response, to preserve historical semantics
  * where years_attended was a simple list of years the member camped.
  */
-export async function getYearsAttended(userId: string, orgId: string) {
-  const rows = await db.query.memberCampYears.findMany({
-    columns: { year: true },
-    where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.orgId, orgId)),
-    orderBy: [asc(memberCampYears.year)],
-  });
+export async function getYearsAttended(userId: string, orgId: string): Promise<number[]> {
+  try {
+    const rows = await db.query.memberCampYears.findMany({
+      columns: { year: true },
+      where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.orgId, orgId)),
+      orderBy: [asc(memberCampYears.year)],
+    });
 
-  return rows.map((r) => r.year);
+    return rows.map((r) => r.year);
+  } catch (error) {
+    logError(error, { action: "getYearsAttended", extra: { userId, orgId } });
+    return [];
+  }
 }
 
 /**
