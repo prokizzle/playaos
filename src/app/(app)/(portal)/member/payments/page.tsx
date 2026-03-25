@@ -10,6 +10,7 @@ import { memberDuesStatus, payments } from "@/lib/drizzle/schema/schema";
 
 export default async function MemberPaymentsPage() {
   const { profileId, orgId } = await requireOrgContext();
+  const currentYear = new Date().getFullYear();
 
   // Get dues status from the member_dues_status view
   const duesStatusRow = await db
@@ -22,7 +23,7 @@ export default async function MemberPaymentsPage() {
       rvAmperage: memberDuesStatus.rvAmperage,
     })
     .from(memberDuesStatus)
-    .where(eq(memberDuesStatus.userId, profileId))
+    .where(and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.year, currentYear)))
     .limit(1)
     .then((rows) => rows[0] ?? null);
 

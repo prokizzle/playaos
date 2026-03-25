@@ -54,7 +54,9 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
   const duesStatus = await db
     .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues, hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
     .from(memberDuesStatus)
-    .where(and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.orgId, orgId)))
+    .where(
+      and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, year)),
+    )
     .limit(1)
     .then((rows) => rows[0] ?? null);
 

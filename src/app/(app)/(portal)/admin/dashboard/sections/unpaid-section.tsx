@@ -5,12 +5,15 @@ import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberDuesStatus } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 import { sendBulkPaymentNudge, sendPaymentNudge } from "../../dues/actions";
 
 export async function UnpaidSection() {
   try {
     const { orgId } = await requireOrgContext();
+    const activeYear = await getActiveYear(orgId);
+    const currentYear = activeYear?.year ?? new Date().getFullYear();
 
     const unpaidMembers = await db
       .select({
@@ -21,7 +24,13 @@ export async function UnpaidSection() {
         totalPaid: memberDuesStatus.totalPaid,
       })
       .from(memberDuesStatus)
-      .where(and(eq(memberDuesStatus.hasPaidBaseDues, false), eq(memberDuesStatus.orgId, orgId)));
+      .where(
+        and(
+          eq(memberDuesStatus.hasPaidBaseDues, false),
+          eq(memberDuesStatus.orgId, orgId),
+          eq(memberDuesStatus.year, currentYear),
+        ),
+      );
 
     if (unpaidMembers.length === 0) return null;
 

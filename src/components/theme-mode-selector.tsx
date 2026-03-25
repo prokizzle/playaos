@@ -22,7 +22,7 @@ export function ThemeModeSelector() {
   }
 
   return (
-    <div className="flex gap-2" role="radiogroup" aria-label="Theme mode">
+    <fieldset className="flex gap-2 border-none p-0" aria-label="Theme mode">
       {THEME_MODE_OPTIONS.map((option) => {
         const Icon = ICONS[option.value];
         const isActive = themeMode === option.value;
@@ -30,8 +30,7 @@ export function ThemeModeSelector() {
           <button
             key={option.value}
             type="button"
-            role="radio"
-            aria-checked={isActive}
+            aria-pressed={isActive}
             onClick={() => handleChange(option.value)}
             className={`btn btn-sm gap-2 ${isActive ? "btn-primary" : "btn-ghost"}`}
           >
@@ -40,6 +39,6 @@ export function ThemeModeSelector() {
           </button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

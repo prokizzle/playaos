@@ -76,7 +76,7 @@ export async function identifyFromDbAsync(userId: string): Promise<void> {
         ownsRvShelter: memberDuesStatus.ownsRvShelter,
       })
       .from(memberDuesStatus)
-      .where(eq(memberDuesStatus.userId, userId))
+      .where(and(eq(memberDuesStatus.userId, userId), eq(memberDuesStatus.year, currentYear)))
       .limit(1),
     db
       .select({ shelterType: shelters.shelterType })
