@@ -136,7 +136,7 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
       db
         .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
         .from(memberDuesStatus)
-        .where(eq(memberDuesStatus.userId, userId))
+        .where(and(eq(memberDuesStatus.userId, userId), eq(memberDuesStatus.year, year)))
         .limit(1)
         .then((rows) => rows[0]),
 

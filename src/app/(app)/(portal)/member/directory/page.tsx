@@ -37,10 +37,11 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
   const isViewerAdmin = viewerProfile?.role === "admin" || viewerProfile?.role === "super_admin";
 
   if (!isViewerAdmin) {
+    const currentYear = new Date().getFullYear();
     const [duesStatusRow] = await db
       .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
       .from(memberDuesStatus)
-      .where(eq(memberDuesStatus.userId, profileId))
+      .where(and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.year, currentYear)))
       .limit(1);
     const duesStatus = duesStatusRow ?? null;
 

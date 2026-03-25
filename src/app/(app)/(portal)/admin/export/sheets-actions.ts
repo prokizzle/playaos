@@ -81,7 +81,7 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
             totalPaid: memberDuesStatus.totalPaid,
           })
           .from(memberDuesStatus)
-          .where(eq(memberDuesStatus.orgId, orgId)),
+          .where(and(eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, year))),
       ]);
 
       // Build camp year lookup and filter profiles to attending members only
