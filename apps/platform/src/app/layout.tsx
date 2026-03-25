@@ -7,9 +7,15 @@ export const metadata: Metadata = {
   description: "Organization management console for Playa OS",
 };
 
+const DARK_MODE_SCRIPT = `(function(){var d=window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches;if(d){document.documentElement.setAttribute("data-theme","blackrock-dark");document.documentElement.classList.add("dark");document.documentElement.style.colorScheme="dark"}window.matchMedia("(prefers-color-scheme:dark)").addEventListener("change",function(e){document.documentElement.setAttribute("data-theme",e.matches?"blackrock-dark":"blackrock");document.documentElement.classList.toggle("dark",e.matches);document.documentElement.style.colorScheme=e.matches?"dark":"light"})})()`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme="blackrock" data-theme-mode="system">
+      <head>
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: pre-hydration dark mode script */}
+        <script dangerouslySetInnerHTML={{ __html: DARK_MODE_SCRIPT }} />
+      </head>
       <body>
         <div className="flex min-h-screen bg-base-200">
           <Sidebar />

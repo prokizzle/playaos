@@ -19,7 +19,7 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
-<html lang="en" data-theme="lemonade">
+<html lang="en" data-theme="blackrock">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -50,6 +50,22 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   </head>
   <body class="flex min-h-screen flex-col">
+    <script is:inline>
+      // Respect system dark mode preference
+      (function() {
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        if (prefersDark) {
+          document.documentElement.setAttribute("data-theme", "blackrock-dark");
+          document.documentElement.classList.add("dark");
+          document.documentElement.style.colorScheme = "dark";
+        }
+        window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function(e) {
+          document.documentElement.setAttribute("data-theme", e.matches ? "blackrock-dark" : "blackrock");
+          document.documentElement.classList.toggle("dark", e.matches);
+          document.documentElement.style.colorScheme = e.matches ? "dark" : "light";
+        });
+      })();
+    </script>
     <Header />
     <main class="flex-1">
       <slot />
