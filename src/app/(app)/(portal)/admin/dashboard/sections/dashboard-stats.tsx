@@ -5,11 +5,13 @@ import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { applications, documents, duesSummary, memberDuesStatus, profiles, shifts } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 export async function DashboardStats() {
   try {
     const { orgId } = await requireOrgContext();
-    const year = new Date().getFullYear();
+    const activeYear = await getActiveYear(orgId);
+    const year = activeYear?.year ?? new Date().getFullYear();
 
     const [
       memberCountRow,
@@ -48,7 +50,13 @@ export async function DashboardStats() {
       db
         .select({ count: sql<number>`count(*)` })
         .from(memberDuesStatus)
-        .where(and(eq(memberDuesStatus.hasPaidBaseDues, false), eq(memberDuesStatus.orgId, orgId)))
+        .where(
+          and(
+            eq(memberDuesStatus.hasPaidBaseDues, false),
+            eq(memberDuesStatus.orgId, orgId),
+            eq(memberDuesStatus.year, year),
+          ),
+        )
         .then((rows) => rows[0]),
       db
         .select({

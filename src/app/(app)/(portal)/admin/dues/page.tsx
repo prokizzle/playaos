@@ -63,7 +63,7 @@ export default async function AdminDuesPage() {
   const memberDues: DuesMember[] = await db
     .select()
     .from(memberDuesStatus)
-    .where(eq(memberDuesStatus.orgId, orgId))
+    .where(and(eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, activeYear.year)))
     .orderBy(asc(memberDuesStatus.name));
 
   // Get dues summary by type

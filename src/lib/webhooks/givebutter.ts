@@ -202,6 +202,8 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
       // Dedup dues_payment by ticket_id using FOR UPDATE SKIP LOCKED
       const category = categorizeLineItem(payload.data.title);
       const rawDuesType = determineDuesType(payload.data.title);
+      // Webhook context: use calendar year since we don't have org-level activeYear here.
+      // The dues_payment.year records when the payment was made, not which camp year it's for.
       const currentYear = new Date().getFullYear();
       const { duesType, feeTierId } = await resolveTierDues(tx, rawDuesType, currentYear);
 
@@ -272,7 +274,13 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
       const [duesStatus] = await tx
         .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
         .from(memberDuesStatus)
-        .where(and(eq(memberDuesStatus.userId, attendee.id), eq(memberDuesStatus.orgId, orgId)));
+        .where(
+          and(
+            eq(memberDuesStatus.userId, attendee.id),
+            eq(memberDuesStatus.orgId, orgId),
+            eq(memberDuesStatus.year, currentYear),
+          ),
+        );
 
       if (attendee.status !== "active" && duesStatus?.hasPaidBaseDues === true) {
         await tx.update(profiles).set({ status: "active" }).where(eq(profiles.id, attendee.id));
@@ -322,6 +330,7 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
 
 export async function processGivebutterPayment(payload: GivebutterPayload, rawPayload: string) {
   const orgId = await getDefaultOrgId();
+  const currentYear = new Date().getFullYear();
 
   // 1. Log the raw webhook OUTSIDE transaction
   const [log] = await db
@@ -427,7 +436,6 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
 
       // Record/update line items in dues_payments
       const lineItems = transaction?.line_items ?? [];
-      const currentYear = new Date().getFullYear();
 
       for (const item of lineItems) {
         // Find ALL existing dues_payments for this payment + description
@@ -569,7 +577,13 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
         const [duesStatus] = await tx
           .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
           .from(memberDuesStatus)
-          .where(and(eq(memberDuesStatus.userId, recipientId), eq(memberDuesStatus.orgId, orgId)));
+          .where(
+            and(
+              eq(memberDuesStatus.userId, recipientId),
+              eq(memberDuesStatus.orgId, orgId),
+              eq(memberDuesStatus.year, currentYear),
+            ),
+          );
 
         if (recipientProfile.status !== "active" && duesStatus?.hasPaidBaseDues === true) {
           await tx.update(profiles).set({ status: "active" }).where(eq(profiles.id, recipientId));
@@ -623,7 +637,13 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
           const [duesStatus] = await db
             .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
             .from(memberDuesStatus)
-            .where(and(eq(memberDuesStatus.userId, recipientId), eq(memberDuesStatus.orgId, orgId)));
+            .where(
+              and(
+                eq(memberDuesStatus.userId, recipientId),
+                eq(memberDuesStatus.orgId, orgId),
+                eq(memberDuesStatus.year, currentYear),
+              ),
+            );
 
           const hasPaidDues = duesStatus?.hasPaidBaseDues === true;
           const firstName = recipientProfile.name?.split(" ")[0] || "there";
@@ -819,7 +839,13 @@ async function processRefund(
       const [duesStatus] = await tx
         .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
         .from(memberDuesStatus)
-        .where(and(eq(memberDuesStatus.userId, userId), eq(memberDuesStatus.orgId, orgId)));
+        .where(
+          and(
+            eq(memberDuesStatus.userId, userId),
+            eq(memberDuesStatus.orgId, orgId),
+            eq(memberDuesStatus.year, currentYear),
+          ),
+        );
 
       if (duesStatus?.hasPaidBaseDues === false) {
         const [profile] = await tx

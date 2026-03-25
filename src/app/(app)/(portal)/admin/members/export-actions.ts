@@ -91,7 +91,13 @@ export async function exportMembersForResend() {
           ownsRvShelter: memberDuesStatus.ownsRvShelter,
         })
         .from(memberDuesStatus)
-        .where(and(inArray(memberDuesStatus.userId, userIds), eq(memberDuesStatus.orgId, orgId)));
+        .where(
+          and(
+            inArray(memberDuesStatus.userId, userIds),
+            eq(memberDuesStatus.orgId, orgId),
+            eq(memberDuesStatus.year, currentYear),
+          ),
+        );
 
       const duesMap = new Map(duesRows.map((d) => [d.userId, d]));
 
