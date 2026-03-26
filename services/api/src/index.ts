@@ -17,12 +17,15 @@ app.use(
   cors({
     origin: (origin) => {
       if (!origin) return "*";
-      // Allow playaos.app subdomains, localhost for dev
+      // Allow playaos.app subdomains, org-scoped Vercel previews, localhost for dev
       if (
         origin.endsWith(".playaos.app") ||
         origin === "https://playaos.app" ||
-        origin.includes("localhost") ||
-        origin.includes("127.0.0.1")
+        origin.endsWith("-feeling-mindful.vercel.app") ||
+        origin.startsWith("http://localhost") ||
+        origin.startsWith("https://localhost") ||
+        origin.startsWith("http://127.0.0.1") ||
+        origin.startsWith("https://127.0.0.1")
       ) {
         return origin;
       }

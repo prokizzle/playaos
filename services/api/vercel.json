@@ -1,0 +1,5 @@
+{
+  "framework": "hono",
+  "installCommand": "pnpm install",
+  "buildCommand": "pnpm build"
+}
