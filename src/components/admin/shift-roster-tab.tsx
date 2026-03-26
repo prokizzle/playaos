@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckSquare, Square, UserPlus, Users } from "lucide-react";
 
 import type { RosterMember, RosterShelter } from "@/app/(app)/(portal)/admin/shifts/actions";
-import { usePollShifts } from "@/hooks/use-poll-shifts";
+import { useRealtimeShifts } from "@/hooks/use-realtime-shifts";
 import { logError } from "@/lib/errors/logger";
 
 type QuotaFilter = "all" | "needs_service" | "needs_dinner" | "unassigned";
@@ -60,22 +60,21 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
     });
   }, [loadRoster]);
 
-  // Auto-refresh roster when shift_signups change via polling
+  // Auto-refresh roster when shift_signups change via Realtime
   const loadRosterRef = useRef(loadRoster);
   loadRosterRef.current = loadRoster;
 
-  const currentYear = new Date().getFullYear();
-  const { data: pollData } = usePollShifts({ year: currentYear });
-  const prevPollDataRef = useRef(pollData);
+  const realtimeData = useRealtimeShifts({ initialData: [], enabled: true });
+  const prevRealtimeDataRef = useRef(realtimeData);
 
   useEffect(() => {
-    if (pollData !== prevPollDataRef.current && pollData !== undefined) {
-      prevPollDataRef.current = pollData;
+    if (realtimeData !== prevRealtimeDataRef.current && realtimeData !== undefined) {
+      prevRealtimeDataRef.current = realtimeData;
       loadRosterRef.current().catch((err) => {
-        logError(err, { action: "ShiftRosterTab.pollRefresh" });
+        logError(err, { action: "ShiftRosterTab.realtimeRefresh" });
       });
     }
-  }, [pollData]);
+  }, [realtimeData]);
 
   function matchesFilter(member: RosterMember): boolean {
     switch (filter) {
