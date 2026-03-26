@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+
 import { TransactionsTable } from "@/components/admin/transactions-table";
-import { usePollPayments } from "@/hooks/use-poll-payments";
+import { useRealtimePayments } from "@/hooks/use-realtime-payments";
 
 export interface PaymentTransaction {
   id: string;
@@ -41,14 +43,33 @@ export function PaymentsDashboardWrapper({
   typeBreakdown,
   year: _year,
 }: PaymentsDashboardWrapperProps) {
-  // Poll for payment changes in the background
-  usePollPayments();
+  // Use Realtime as a signal only — raw Realtime rows don't have enriched fields
+  // (memberName, memberEmail, etc.) that PaymentTransaction requires.
+  // Always use server-enriched data for display; show a banner when new rows arrive.
+  const realtimeSignal = useRealtimePayments({ initialData: [] });
+  const [hasNewPayments, setHasNewPayments] = useState(false);
+  const prevLengthRef = useRef(0);
 
+  useEffect(() => {
+    if (realtimeSignal.length > prevLengthRef.current) {
+      prevLengthRef.current = realtimeSignal.length;
+      setHasNewPayments(true);
+    }
+  }, [realtimeSignal.length]);
+
+  // Always display server-enriched data
   const transactions = initialTransactions;
   const stats = initialStats;
 
   return (
     <>
+      {/* New-payments notification banner */}
+      {hasNewPayments && (
+        <div role="alert" className="alert alert-info">
+          <span>New payments received — refresh to see updates.</span>
+        </div>
+      )}
+
       {/* Summary Cards */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="card border bg-base-100">

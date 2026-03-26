@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { usePollNotifications } from "@/hooks/use-poll-notifications";
+import { useRealtimeNotifications } from "@/hooks/use-realtime-notifications";
 
 import { useToast } from "./ui/toast";
 
@@ -18,11 +18,9 @@ export function NotificationToastListener({ targetRole: _targetRole }: Notificat
   const seenIds = useRef(new Set<string>());
   const initialized = useRef(false);
 
-  const { data: notifications } = usePollNotifications();
+  const notifications = useRealtimeNotifications({ initialData: [] });
 
   useEffect(() => {
-    if (!notifications || !Array.isArray(notifications)) return;
-
     // On first load, just record existing IDs without toasting
     if (!initialized.current) {
       for (const n of notifications) {
@@ -36,11 +34,12 @@ export function NotificationToastListener({ targetRole: _targetRole }: Notificat
       if (!n.id || seenIds.current.has(n.id)) continue;
       seenIds.current.add(n.id);
 
-      const title = n.title ?? "";
-      const body = n.body ?? "";
+      const title = (n.title as string | undefined) ?? "";
+      const body = (n.body as string | undefined) ?? "";
       toast(`${title}: ${body}`, "info");
 
-      const link = n.data?.link as string | undefined;
+      const data = n.data as Record<string, unknown> | undefined;
+      const link = data?.link as string | undefined;
       if (link) {
         router.prefetch(link);
       }
