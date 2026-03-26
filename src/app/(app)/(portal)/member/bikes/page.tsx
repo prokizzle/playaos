@@ -190,7 +190,6 @@ export default async function MemberBikesPage() {
                   daily_rate: Number(type.dailyRate),
                   deposit_amount: Number(type.depositAmount),
                 }}
-                userId={profileId}
                 hasSignedWaiver={hasSignedWaiver}
               />
             ))}

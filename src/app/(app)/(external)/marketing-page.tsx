@@ -175,7 +175,7 @@ export function MarketingPage() {
             </Link>
             <Link
               href="/orgs/new"
-              className="cursor-pointer rounded-lg bg-primary px-4 py-2 font-medium text-sm text-primary-content transition-colors duration-200 hover:bg-primary/80"
+              className="cursor-pointer rounded-lg bg-primary px-4 py-2 font-medium text-primary-content text-sm transition-colors duration-200 hover:bg-primary/80"
             >
               Get started
             </Link>
@@ -188,7 +188,7 @@ export function MarketingPage() {
         <div className="absolute inset-0 bg-gradient-to-b from-primary/5 to-base-100" />
         <div className="relative mx-auto max-w-6xl px-6 pt-20 pb-16 sm:pt-28 sm:pb-24">
           <div className="mx-auto max-w-3xl text-center">
-            <p className="mb-4 inline-block rounded-full bg-primary/10 px-4 py-1.5 font-medium text-sm text-primary">
+            <p className="mb-4 inline-block rounded-full bg-primary/10 px-4 py-1.5 font-medium text-primary text-sm">
               Camp management, finally organized
             </p>
             <h1 className="mb-6 font-[family-name:var(--font-outfit)] font-extrabold text-4xl text-base-content leading-tight tracking-tight sm:text-6xl sm:leading-tight">
@@ -267,7 +267,7 @@ export function MarketingPage() {
       <section id="features" className="scroll-mt-20 py-20 sm:py-28">
         <div className="mx-auto max-w-6xl px-6">
           <div className="mx-auto mb-16 max-w-2xl text-center">
-            <p className="mb-3 font-medium text-sm text-primary uppercase tracking-wider">Features</p>
+            <p className="mb-3 font-medium text-primary text-sm uppercase tracking-wider">Features</p>
             <h2 className="mb-4 font-[family-name:var(--font-outfit)] font-bold text-3xl text-base-content tracking-tight sm:text-4xl">
               Everything your camp needs, nothing it doesn&apos;t
             </h2>
@@ -350,7 +350,7 @@ export function MarketingPage() {
       <section className="py-20 sm:py-28">
         <div className="mx-auto max-w-6xl px-6">
           <div className="mx-auto mb-16 max-w-2xl text-center">
-            <p className="mb-3 font-medium text-sm text-primary uppercase tracking-wider">Why Playa OS</p>
+            <p className="mb-3 font-medium text-primary text-sm uppercase tracking-wider">Why Playa OS</p>
             <h2 className="mb-4 font-[family-name:var(--font-outfit)] font-bold text-3xl text-base-content tracking-tight sm:text-4xl">
               Stop building camp tools. Start building camp culture.
             </h2>
@@ -375,7 +375,7 @@ export function MarketingPage() {
       <section id="faq" className="scroll-mt-20 bg-base-200 py-20 sm:py-28">
         <div className="mx-auto max-w-3xl px-6">
           <div className="mb-12 text-center">
-            <p className="mb-3 font-medium text-sm text-primary uppercase tracking-wider">FAQ</p>
+            <p className="mb-3 font-medium text-primary text-sm uppercase tracking-wider">FAQ</p>
             <h2 className="font-[family-name:var(--font-outfit)] font-bold text-3xl text-base-content tracking-tight sm:text-4xl">
               Frequently asked questions
             </h2>

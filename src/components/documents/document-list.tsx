@@ -110,9 +110,7 @@ export function DocumentList({ requiredDocuments, resourceDocuments, pastYearGro
                     )}
 
                     {doc.is_signed ? (
-                      <span className="badge badge-primary">
-                        Signed {doc.signed_at && new Date(doc.signed_at).toLocaleDateString()}
-                      </span>
+                      <span className="badge badge-primary">Signed</span>
                     ) : (
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => setSigningDoc(doc)}>
                         Sign Now
