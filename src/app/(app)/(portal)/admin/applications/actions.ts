@@ -184,7 +184,7 @@ export async function sendInterviewInvite(applicationId: string) {
         const execResult = await tx.execute<{ interviewer_id: string }>(
           sql`SELECT get_next_interviewer() AS interviewer_id`,
         );
-        interviewerId = execResult.rows[0]?.interviewer_id ?? null;
+        interviewerId = execResult[0]?.interviewer_id ?? null;
       }
 
       let bookingUrl: string | null = `${BOOKING_BASE_URL}?applicationId=${applicationId}`;
@@ -350,7 +350,7 @@ export async function approveApplication(applicationId: string) {
           )
           SELECT COUNT(*)::int AS count FROM locked
         `);
-        const count = capacityResult.rows[0]?.count ?? 0;
+        const count = capacityResult[0]?.count ?? 0;
         if (count >= CAMP_CAPACITY) {
           throw new Error(`CAPACITY:Camp is at capacity (${count}/${CAMP_CAPACITY}). Consider waitlisting instead.`);
         }

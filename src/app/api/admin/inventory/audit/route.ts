@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
       ORDER BY i.packing_priority ASC NULLS LAST
     `);
 
-    const items = rows.rows.map((row) => ({
+    const items = rows.map((row) => ({
       id: row.id,
       name: row.name,
       category: row.category,

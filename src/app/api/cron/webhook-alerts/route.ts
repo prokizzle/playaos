@@ -36,8 +36,7 @@ export async function GET(request: NextRequest) {
       recent_events: { event_type: string; error_message: string | null; created_at: string }[];
     };
 
-    const failureRows = (
-      await db.execute<FailureRow>(sql`
+    const failureRows = await db.execute<FailureRow>(sql`
       SELECT
         COALESCE(provider, 'unknown') AS provider,
         COUNT(*)::int AS failure_count,
@@ -58,8 +57,7 @@ export async function GET(request: NextRequest) {
         AND created_at >= ${cutoff}
       GROUP BY provider
       ORDER BY failure_count DESC
-    `)
-    ).rows;
+    `);
 
     const failureCount = failureRows.reduce((sum, r) => sum + r.failure_count, 0);
 

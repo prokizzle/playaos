@@ -46,7 +46,7 @@ const CACHE_TTL = 60;
 async function fetchTaskPhasesUncached(): Promise<TaskPhase[]> {
   try {
     const result = await db.execute(sql`SELECT slug, label, sort_order FROM task_phases ORDER BY sort_order ASC`);
-    return (result.rows ?? []) as unknown as TaskPhase[];
+    return (result ?? []) as unknown as TaskPhase[];
   } catch {
     return getFallbackPhases();
   }
@@ -57,7 +57,7 @@ async function fetchTaskPrioritiesUncached(): Promise<TaskPriority[]> {
     const result = await db.execute(
       sql`SELECT slug, label, sort_order, badge_color FROM task_priorities ORDER BY sort_order ASC`,
     );
-    return (result.rows ?? []) as unknown as TaskPriority[];
+    return (result ?? []) as unknown as TaskPriority[];
   } catch {
     return getFallbackPriorities();
   }
@@ -68,7 +68,7 @@ async function fetchTaskStatusesUncached(): Promise<TaskStatusRow[]> {
     const result = await db.execute(
       sql`SELECT slug, label, sort_order, badge_color, is_completed, is_terminal FROM task_statuses ORDER BY sort_order ASC`,
     );
-    return (result.rows ?? []) as unknown as TaskStatusRow[];
+    return (result ?? []) as unknown as TaskStatusRow[];
   } catch {
     return getFallbackStatuses();
   }
@@ -77,7 +77,7 @@ async function fetchTaskStatusesUncached(): Promise<TaskStatusRow[]> {
 async function fetchTaskTeamsUncached(): Promise<TaskTeam[]> {
   try {
     const result = await db.execute(sql`SELECT slug, label, sort_order FROM task_teams ORDER BY sort_order ASC`);
-    return (result.rows ?? []) as unknown as TaskTeam[];
+    return (result ?? []) as unknown as TaskTeam[];
   } catch {
     return getFallbackTeams();
   }

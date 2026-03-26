@@ -186,7 +186,7 @@ vi.mock("@/lib/drizzle", () => {
     select: vi.fn(() => createSelectChain()),
     insert: vi.fn((tableRef: unknown) => createInsertChain(tableRef)),
     update: vi.fn((tableRef: unknown) => createUpdateChain(tableRef)),
-    execute: vi.fn(async () => ({ rows: drizzleExecuteQueue.shift() ?? [] })),
+    execute: vi.fn(async () => drizzleExecuteQueue.shift() ?? []),
   };
   return { db: mockDb };
 });

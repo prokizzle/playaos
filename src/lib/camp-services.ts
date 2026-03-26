@@ -40,7 +40,7 @@ async function fetchCampServicesUncached(activeOnly = false): Promise<CampServic
         ? sql`SELECT id, slug, name, description, sort_order, is_active, has_shifts, has_inventory, has_planning, has_tasks, nav_label, created_at, updated_at FROM camp_services WHERE is_active = true ORDER BY sort_order ASC`
         : sql`SELECT id, slug, name, description, sort_order, is_active, has_shifts, has_inventory, has_planning, has_tasks, nav_label, created_at, updated_at FROM camp_services ORDER BY sort_order ASC`,
     );
-    return (result.rows ?? []) as unknown as CampService[];
+    return (result ?? []) as unknown as CampService[];
   } catch {
     return [];
   }
