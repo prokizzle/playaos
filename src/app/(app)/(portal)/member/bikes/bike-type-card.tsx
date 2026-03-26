@@ -16,11 +16,10 @@ interface BikeType {
 
 interface BikeTypeCardProps {
   bikeType: BikeType;
-  userId: string;
   hasSignedWaiver: boolean;
 }
 
-export function BikeTypeCard({ bikeType, userId, hasSignedWaiver }: BikeTypeCardProps) {
+export function BikeTypeCard({ bikeType, hasSignedWaiver }: BikeTypeCardProps) {
   const [loading, setLoading] = useState(false);
 
   async function handleReserve() {
