@@ -82,7 +82,7 @@ export async function recordManualPayment(formData: FormData) {
       const paymentStatusRows = await db.execute<{ get_payment_status: string }>(
         sql`SELECT get_payment_status(${recipientId}::uuid, ${new Date().getFullYear()}::int) AS get_payment_status`,
       );
-      const paymentStatusResult = paymentStatusRows.rows[0];
+      const paymentStatusResult = paymentStatusRows[0];
 
       if (profile?.status === "approved" && paymentStatusResult?.get_payment_status === "paid") {
         // Contract: Validate profile status transition (approved -> active)

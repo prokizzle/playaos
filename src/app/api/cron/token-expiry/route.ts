@@ -44,15 +44,13 @@ export async function GET(request: NextRequest) {
     const now = new Date();
     const windowEnd = new Date(now.getTime() + EXPIRY_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
-    const rows = (
-      await db.execute<ExpiringToken>(sql`
+    const rows = await db.execute<ExpiringToken>(sql`
       SELECT gt.user_id, gt.refresh_token, gt.token_expires_at, p.first_name, p.email
       FROM admin_google_tokens gt
       JOIN profiles p ON p.id = gt.user_id
       WHERE gt.token_expires_at <= ${windowEnd}
         AND p.email IS NOT NULL
-    `)
-    ).rows;
+    `);
 
     const tokenCount = rows.length;
 

@@ -121,13 +121,13 @@ describe("recordManualPayment", () => {
     mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
     mockInsertValues.mockReturnValue(undefined);
     mockFindFirst.mockResolvedValue({ status: "approved" });
-    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "paid" }] });
+    mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
     mockUpdateWhere.mockResolvedValue(undefined);
   });
 
   it("inserts a payment and returns success", async () => {
     mockFindFirst.mockResolvedValue({ status: "active" }); // not approved, no activation needed
-    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "unpaid" }] });
+    mockExecute.mockResolvedValue([{ get_payment_status: "unpaid" }]);
 
     const result = await recordManualPayment(buildFormData());
 
@@ -149,7 +149,7 @@ describe("recordManualPayment", () => {
 
   it("creates dues_payment when paying for another user", async () => {
     mockFindFirst.mockResolvedValue({ status: "active" });
-    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "paid" }] });
+    mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
 
     const fd = buildFormData({ paid_for_user_id: "recipient-2" });
     const result = await recordManualPayment(fd);
@@ -161,7 +161,7 @@ describe("recordManualPayment", () => {
 
   it("activates member when approved + paid", async () => {
     mockFindFirst.mockResolvedValue({ status: "approved" });
-    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "paid" }] });
+    mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
 
     const result = await recordManualPayment(buildFormData());
 
@@ -171,7 +171,7 @@ describe("recordManualPayment", () => {
 
   it("does not activate member when not approved", async () => {
     mockFindFirst.mockResolvedValue({ status: "active" });
-    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "paid" }] });
+    mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
 
     const result = await recordManualPayment(buildFormData());
 
@@ -317,13 +317,13 @@ describe("recordManualPayment — additional branches", () => {
     mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
     mockInsertValues.mockReturnValue(undefined);
     mockFindFirst.mockResolvedValue({ status: "approved" });
-    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "paid" }] });
+    mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
     mockUpdateWhere.mockResolvedValue(undefined);
   });
 
   it("does not create dues_payment when paid_for_user_id equals payerId", async () => {
     mockFindFirst.mockResolvedValue({ status: "active" });
-    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "unpaid" }] });
+    mockExecute.mockResolvedValue([{ get_payment_status: "unpaid" }]);
 
     const fd = buildFormData({ paid_for_user_id: "payer-1" }); // same as user_id
     const result = await recordManualPayment(fd);
@@ -335,7 +335,7 @@ describe("recordManualPayment — additional branches", () => {
 
   it("does not activate member when payment status is not paid", async () => {
     mockFindFirst.mockResolvedValue({ status: "approved" });
-    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "unpaid" }] });
+    mockExecute.mockResolvedValue([{ get_payment_status: "unpaid" }]);
 
     const result = await recordManualPayment(buildFormData());
 
@@ -345,7 +345,7 @@ describe("recordManualPayment — additional branches", () => {
 
   it("does not activate when profile is null", async () => {
     mockFindFirst.mockResolvedValue(null);
-    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "paid" }] });
+    mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
 
     const result = await recordManualPayment(buildFormData());
 
@@ -355,7 +355,7 @@ describe("recordManualPayment — additional branches", () => {
 
   it("does not activate when payment status row is null", async () => {
     mockFindFirst.mockResolvedValue({ status: "approved" });
-    mockExecute.mockResolvedValue({ rows: [] });
+    mockExecute.mockResolvedValue([]);
 
     const result = await recordManualPayment(buildFormData());
 
@@ -365,7 +365,7 @@ describe("recordManualPayment — additional branches", () => {
 
   it("uses recipient (paid_for_user_id) for profile lookup when paying for another user", async () => {
     mockFindFirst.mockResolvedValue({ status: "approved" });
-    mockExecute.mockResolvedValue({ rows: [{ get_payment_status: "paid" }] });
+    mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
 
     const fd = buildFormData({ paid_for_user_id: "recipient-2" });
     const result = await recordManualPayment(fd);

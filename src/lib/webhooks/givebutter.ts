@@ -212,7 +212,7 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
         WHERE givebutter_ticket_id = ${payload.data.id}
         FOR UPDATE SKIP LOCKED
       `);
-      const existingByTicket = [...existingByTicketResult.rows];
+      const existingByTicket = [...existingByTicketResult];
 
       if (existingByTicket.length > 0) {
         // Already recorded by ticket_id — update attendee in case it was a placeholder
@@ -232,7 +232,7 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
           LIMIT 1
           FOR UPDATE SKIP LOCKED
         `);
-        const unlinked = [...unlinkedResult.rows];
+        const unlinked = [...unlinkedResult];
 
         if (unlinked.length > 0) {
           // Claim the placeholder: set attendee, ticket_id, and quantity=1
@@ -765,7 +765,7 @@ async function processRefund(
       WHERE id = ${paymentId}
       FOR UPDATE
     `);
-    const [payment] = [...paymentResult.rows];
+    const [payment] = [...paymentResult];
 
     if (payment?.payment_status === "refunded") {
       logInfo(`Payment ${paymentId} already refunded, skipping`, { action: "processRefund" });

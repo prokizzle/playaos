@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
       RETURNING id, user_id
     `);
 
-    const rows = deleted.rows;
+    const rows = deleted;
 
     if (rows.length > 0) {
       logInfo(`Draft cleanup: deleting ${rows.length} stale drafts`, {
