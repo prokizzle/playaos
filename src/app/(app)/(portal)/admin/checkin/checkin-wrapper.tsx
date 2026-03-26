@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Users } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { usePollCheckin } from "@/hooks/use-poll-checkin";
+import { useRealtimeCheckin } from "@/hooks/use-realtime-checkin";
 
 import { CheckinForm } from "./checkin-form";
 import { CheckinHistory } from "./checkin-history";
@@ -26,9 +26,19 @@ interface CheckinWrapperProps {
 
 export function CheckinWrapper({ initialPresence, members, history }: CheckinWrapperProps) {
   const [presence, setPresence] = useState<PresenceMember[]>(initialPresence);
+  const [hasNewCheckins, setHasNewCheckins] = useState(false);
 
-  // Poll for checkin changes in the background
-  usePollCheckin();
+  // Subscribe to checkin changes. Raw Realtime rows don't include enriched PresenceMember
+  // fields (name, email, etc.), so we use the signal to notify rather than as a data source.
+  const realtimeSignal = useRealtimeCheckin({ initialData: [] });
+  const prevRealtimeLengthRef = useRef(0);
+
+  useEffect(() => {
+    if (realtimeSignal.length > prevRealtimeLengthRef.current) {
+      prevRealtimeLengthRef.current = realtimeSignal.length;
+      setHasNewCheckins(true);
+    }
+  }, [realtimeSignal.length]);
 
   const addCheckin = useCallback((entry: PresenceMember) => {
     setPresence((prev) => {
@@ -45,6 +55,13 @@ export function CheckinWrapper({ initialPresence, members, history }: CheckinWra
 
   return (
     <>
+      {/* New-checkin notification banner */}
+      {hasNewCheckins && (
+        <div role="alert" className="alert alert-info">
+          <span>New check-in activity — refresh to see updates.</span>
+        </div>
+      )}
+
       {/* Headcount stat */}
       <div className="stats shadow">
         <div className="stat">

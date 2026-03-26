@@ -62,6 +62,5 @@ apiV1.get("/", (c) => {
 
 app.route("/api/v1", apiV1);
 
-export { app };
-
 export type { AppRouter } from "./trpc/router.js";
+export { app };
