@@ -27,9 +27,9 @@ export interface TRPCContext {
  * resolves org from header or JWT claim, and returns context
  * with db, user, orgId, and profileId.
  */
-export async function createContext(opts: FetchCreateContextFnOptions, _c: Context): Promise<Record<string, unknown>> {
+export async function createContext(_opts: FetchCreateContextFnOptions, c: Context): Promise<Record<string, unknown>> {
   const db = getDb();
-  const authHeader = opts.req.headers.get("Authorization");
+  const authHeader = c.req.header("Authorization");
 
   if (!authHeader?.startsWith("Bearer ")) {
     return { db, user: null, orgId: null, profileId: null } as unknown as Record<string, unknown>;
@@ -48,7 +48,7 @@ export async function createContext(opts: FetchCreateContextFnOptions, _c: Conte
     };
 
     // Org from x-org-host header or JWT claim
-    const orgHost = opts.req.headers.get("x-org-host");
+    const orgHost = c.req.header("x-org-host");
     const orgId = authUser.orgId;
 
     if (orgHost) {
