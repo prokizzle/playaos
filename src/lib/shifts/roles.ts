@@ -29,7 +29,7 @@ async function fetchShiftRolesUncached(): Promise<ShiftRole[]> {
     const result = await db.execute(
       sql`SELECT id, slug, label, role_group, is_lead_role, sort_order FROM shift_roles ORDER BY sort_order ASC`,
     );
-    const rows = (result.rows ?? []) as unknown as ShiftRole[];
+    const rows = (result ?? []) as unknown as ShiftRole[];
     if (!rows.length) return getFallbackRoles();
     return rows;
   } catch {

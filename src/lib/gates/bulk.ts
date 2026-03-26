@@ -110,7 +110,7 @@ export async function fetchAllMemberReadiness(): Promise<MemberReadiness[]> {
     ORDER BY p.name
   `);
 
-  return [...rows.rows].map((row) => {
+  return [...rows].map((row) => {
     const isAdmin = row.role === "admin" || row.role === "super_admin";
 
     // Determine interviewer setup status

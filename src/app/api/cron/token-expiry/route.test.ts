@@ -61,7 +61,7 @@ describe("GET /api/cron/token-expiry", () => {
   });
 
   it("returns zero expiring when no tokens are expiring", async () => {
-    mockExecute.mockResolvedValueOnce({ rows: [] });
+    mockExecute.mockResolvedValueOnce([]);
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
@@ -80,19 +80,17 @@ describe("GET /api/cron/token-expiry", () => {
 
     mockExecute
       // First call: SELECT expiring tokens
-      .mockResolvedValueOnce({
-        rows: [
-          {
-            user_id: "user-1",
-            refresh_token: "rt",
-            token_expires_at: futureDate,
-            first_name: "Alice",
-            email: "alice@test.com",
-          },
-        ],
-      })
+      .mockResolvedValueOnce([
+        {
+          user_id: "user-1",
+          refresh_token: "rt",
+          token_expires_at: futureDate,
+          first_name: "Alice",
+          email: "alice@test.com",
+        },
+      ])
       // Second call: UPDATE token after refresh
-      .mockResolvedValueOnce({ rows: [] });
+      .mockResolvedValueOnce([]);
 
     mockRefreshAccessToken.mockResolvedValueOnce({
       access_token: "new-at",
@@ -116,18 +114,16 @@ describe("GET /api/cron/token-expiry", () => {
     const pastDate = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
 
     mockExecute
-      .mockResolvedValueOnce({
-        rows: [
-          {
-            user_id: "user-2",
-            refresh_token: "rt",
-            token_expires_at: pastDate,
-            first_name: "Bob",
-            email: "bob@test.com",
-          },
-        ],
-      })
-      .mockResolvedValueOnce({ rows: [] });
+      .mockResolvedValueOnce([
+        {
+          user_id: "user-2",
+          refresh_token: "rt",
+          token_expires_at: pastDate,
+          first_name: "Bob",
+          email: "bob@test.com",
+        },
+      ])
+      .mockResolvedValueOnce([]);
 
     mockRefreshAccessToken.mockResolvedValueOnce({
       access_token: "new-at",
@@ -146,17 +142,15 @@ describe("GET /api/cron/token-expiry", () => {
     // Token expires in 5 days — within 7-day query window but outside 48h proactive window
     const futureDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
 
-    mockExecute.mockResolvedValueOnce({
-      rows: [
-        {
-          user_id: "user-3",
-          refresh_token: "rt",
-          token_expires_at: futureDate,
-          first_name: "Charlie",
-          email: "charlie@test.com",
-        },
-      ],
-    });
+    mockExecute.mockResolvedValueOnce([
+      {
+        user_id: "user-3",
+        refresh_token: "rt",
+        token_expires_at: futureDate,
+        first_name: "Charlie",
+        email: "charlie@test.com",
+      },
+    ]);
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
@@ -169,17 +163,15 @@ describe("GET /api/cron/token-expiry", () => {
   it("skips refresh when refresh_token is empty/whitespace", async () => {
     const futureDate = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
 
-    mockExecute.mockResolvedValueOnce({
-      rows: [
-        {
-          user_id: "user-4",
-          refresh_token: "   ",
-          token_expires_at: futureDate,
-          first_name: "Dave",
-          email: "dave@test.com",
-        },
-      ],
-    });
+    mockExecute.mockResolvedValueOnce([
+      {
+        user_id: "user-4",
+        refresh_token: "   ",
+        token_expires_at: futureDate,
+        first_name: "Dave",
+        email: "dave@test.com",
+      },
+    ]);
 
     const res = await GET(makeRequest("Bearer test-secret"));
     expect(res.status).toBe(200);
@@ -193,17 +185,15 @@ describe("GET /api/cron/token-expiry", () => {
     const futureDate = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
     const { GoogleAuthError } = await import("@/lib/google/errors");
 
-    mockExecute.mockResolvedValueOnce({
-      rows: [
-        {
-          user_id: "user-5",
-          refresh_token: "expired-rt",
-          token_expires_at: futureDate,
-          first_name: "Eve",
-          email: "eve@test.com",
-        },
-      ],
-    });
+    mockExecute.mockResolvedValueOnce([
+      {
+        user_id: "user-5",
+        refresh_token: "expired-rt",
+        token_expires_at: futureDate,
+        first_name: "Eve",
+        email: "eve@test.com",
+      },
+    ]);
 
     mockRefreshAccessToken.mockRejectedValueOnce(new GoogleAuthError("invalid_grant", "INVALID_GRANT"));
 
@@ -221,17 +211,15 @@ describe("GET /api/cron/token-expiry", () => {
   it("handles non-GoogleAuthError during refresh", async () => {
     const futureDate = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
 
-    mockExecute.mockResolvedValueOnce({
-      rows: [
-        {
-          user_id: "user-6",
-          refresh_token: "bad-rt",
-          token_expires_at: futureDate,
-          first_name: "Frank",
-          email: "frank@test.com",
-        },
-      ],
-    });
+    mockExecute.mockResolvedValueOnce([
+      {
+        user_id: "user-6",
+        refresh_token: "bad-rt",
+        token_expires_at: futureDate,
+        first_name: "Frank",
+        email: "frank@test.com",
+      },
+    ]);
 
     mockRefreshAccessToken.mockRejectedValueOnce(new Error("Network timeout"));
 
@@ -250,18 +238,16 @@ describe("GET /api/cron/token-expiry", () => {
     const futureDate = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
     mockExecute
-      .mockResolvedValueOnce({
-        rows: [
-          {
-            user_id: "user-7",
-            refresh_token: "rt",
-            token_expires_at: futureDate,
-            first_name: "Grace",
-            email: "grace@test.com",
-          },
-        ],
-      })
-      .mockResolvedValueOnce({ rows: [] });
+      .mockResolvedValueOnce([
+        {
+          user_id: "user-7",
+          refresh_token: "rt",
+          token_expires_at: futureDate,
+          first_name: "Grace",
+          email: "grace@test.com",
+        },
+      ])
+      .mockResolvedValueOnce([]);
 
     // Response has no refresh_token field (undefined)
     mockRefreshAccessToken.mockResolvedValueOnce({

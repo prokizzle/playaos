@@ -132,9 +132,9 @@ export const adminTeamMembers = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_admin_team_members_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_admin_team_members_team_id").using("btree", table.teamId.asc().nullsLast().op("uuid_ops")),
-    index("idx_admin_team_members_user_id").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_admin_team_members_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_admin_team_members_team_id").using("btree", table.teamId.asc().nullsLast()),
+    index("idx_admin_team_members_user_id").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -167,8 +167,8 @@ export const adminTeams = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_admin_teams_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_admin_teams_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_admin_teams_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_admin_teams_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -189,13 +189,10 @@ export const applicationAuditLogs = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_application_audit_logs_actor").using("btree", table.actorUserId.asc().nullsLast().op("uuid_ops")),
-    index("idx_application_audit_logs_application").using(
-      "btree",
-      table.applicationId.asc().nullsLast().op("uuid_ops"),
-    ),
-    index("idx_application_audit_logs_created").using("btree", table.createdAt.asc().nullsLast().op("timestamptz_ops")),
-    index("idx_application_audit_logs_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_application_audit_logs_actor").using("btree", table.actorUserId.asc().nullsLast()),
+    index("idx_application_audit_logs_application").using("btree", table.applicationId.asc().nullsLast()),
+    index("idx_application_audit_logs_created").using("btree", table.createdAt.asc().nullsLast()),
+    index("idx_application_audit_logs_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -258,23 +255,13 @@ export const applications = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_applications_assigned_interviewer").using(
-      "btree",
-      table.assignedInterviewerId.asc().nullsLast().op("uuid_ops"),
-    ),
-    index("idx_applications_decision_made_by").using(
-      "btree",
-      table.decisionMadeByUserId.asc().nullsLast().op("uuid_ops"),
-    ),
-    index("idx_applications_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_applications_referred_by").using("btree", table.referredByUserId.asc().nullsLast().op("uuid_ops")),
-    index("idx_applications_reviewed_by").using("btree", table.reviewedByUserId.asc().nullsLast().op("uuid_ops")),
-    index("idx_applications_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    index("idx_applications_year_status").using(
-      "btree",
-      table.year.asc().nullsLast().op("int4_ops"),
-      table.status.asc().nullsLast().op("int4_ops"),
-    ),
+    index("idx_applications_assigned_interviewer").using("btree", table.assignedInterviewerId.asc().nullsLast()),
+    index("idx_applications_decision_made_by").using("btree", table.decisionMadeByUserId.asc().nullsLast()),
+    index("idx_applications_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_applications_referred_by").using("btree", table.referredByUserId.asc().nullsLast()),
+    index("idx_applications_reviewed_by").using("btree", table.reviewedByUserId.asc().nullsLast()),
+    index("idx_applications_user").using("btree", table.userId.asc().nullsLast()),
+    index("idx_applications_year_status").using("btree", table.year.asc().nullsLast(), table.status.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -333,12 +320,12 @@ export const bikeInventory = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_bike_inventory_current_renter").using("btree", table.currentRenterId.asc().nullsLast().op("uuid_ops")),
-    index("idx_bike_inventory_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_bike_inventory_owner").using("btree", table.ownerId.asc().nullsLast().op("uuid_ops")),
-    index("idx_bike_inventory_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
-    index("idx_bike_inventory_type").using("btree", table.typeId.asc().nullsLast().op("uuid_ops")),
-    index("idx_bike_ownership").using("btree", table.ownershipType.asc().nullsLast().op("enum_ops")),
+    index("idx_bike_inventory_current_renter").using("btree", table.currentRenterId.asc().nullsLast()),
+    index("idx_bike_inventory_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_bike_inventory_owner").using("btree", table.ownerId.asc().nullsLast()),
+    index("idx_bike_inventory_status").using("btree", table.status.asc().nullsLast()),
+    index("idx_bike_inventory_type").using("btree", table.typeId.asc().nullsLast()),
+    index("idx_bike_ownership").using("btree", table.ownershipType.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -381,11 +368,11 @@ export const availabilityOverrides = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_availability_overrides_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_availability_overrides_org").using("btree", table.orgId.asc().nullsLast()),
     index("idx_overrides_date").using(
       "btree",
-      table.interviewerId.asc().nullsLast().op("date_ops"),
-      table.overrideDate.asc().nullsLast().op("date_ops"),
+      table.interviewerId.asc().nullsLast(),
+      table.overrideDate.asc().nullsLast(),
     ),
     foreignKey({
       columns: [table.orgId],
@@ -425,11 +412,11 @@ export const applicationMessages = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_application_messages_application").using("btree", table.applicationId.asc().nullsLast().op("uuid_ops")),
-    index("idx_application_messages_created").using("btree", table.createdAt.asc().nullsLast().op("timestamptz_ops")),
-    index("idx_application_messages_direction").using("btree", table.direction.asc().nullsLast().op("text_ops")),
-    index("idx_application_messages_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_application_messages_resend_id").using("btree", table.resendId.asc().nullsLast().op("text_ops")),
+    index("idx_application_messages_application").using("btree", table.applicationId.asc().nullsLast()),
+    index("idx_application_messages_created").using("btree", table.createdAt.asc().nullsLast()),
+    index("idx_application_messages_direction").using("btree", table.direction.asc().nullsLast()),
+    index("idx_application_messages_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_application_messages_resend_id").using("btree", table.resendId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -458,8 +445,8 @@ export const adminGoogleTokens = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_admin_google_tokens_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_admin_google_tokens_user_id").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_admin_google_tokens_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_admin_google_tokens_user_id").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -494,15 +481,15 @@ export const bikeRentals = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_bike_rentals_bike").using("btree", table.bikeId.asc().nullsLast().op("uuid_ops")),
-    index("idx_bike_rentals_checked_out_by").using("btree", table.checkedOutBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_bike_rentals_member").using("btree", table.memberId.asc().nullsLast().op("uuid_ops")),
-    index("idx_bike_rentals_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_bike_rentals_returned_to").using("btree", table.returnedTo.asc().nullsLast().op("uuid_ops")),
-    index("idx_bike_rentals_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
-    index("idx_bike_rentals_type").using("btree", table.typeId.asc().nullsLast().op("uuid_ops")),
-    index("idx_bike_rentals_waiver_doc").using("btree", table.waiverDocumentId.asc().nullsLast().op("uuid_ops")),
-    index("idx_bike_rentals_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_bike_rentals_bike").using("btree", table.bikeId.asc().nullsLast()),
+    index("idx_bike_rentals_checked_out_by").using("btree", table.checkedOutBy.asc().nullsLast()),
+    index("idx_bike_rentals_member").using("btree", table.memberId.asc().nullsLast()),
+    index("idx_bike_rentals_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_bike_rentals_returned_to").using("btree", table.returnedTo.asc().nullsLast()),
+    index("idx_bike_rentals_status").using("btree", table.status.asc().nullsLast()),
+    index("idx_bike_rentals_type").using("btree", table.typeId.asc().nullsLast()),
+    index("idx_bike_rentals_waiver_doc").using("btree", table.waiverDocumentId.asc().nullsLast()),
+    index("idx_bike_rentals_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -567,7 +554,7 @@ export const bookingLinks = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_booking_links_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_booking_links_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -593,10 +580,10 @@ export const budgetItems = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_budget_items_category").using("btree", table.category.asc().nullsLast().op("enum_ops")),
-    index("idx_budget_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_budget_items_vendor").using("btree", table.vendorId.asc().nullsLast().op("uuid_ops")),
-    index("idx_budget_items_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_budget_items_category").using("btree", table.category.asc().nullsLast()),
+    index("idx_budget_items_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_budget_items_vendor").using("btree", table.vendorId.asc().nullsLast()),
+    index("idx_budget_items_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -623,7 +610,7 @@ export const bikeTypes = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_bike_types_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_bike_types_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -644,7 +631,7 @@ export const campSettings = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_camp_settings_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_camp_settings_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -666,8 +653,8 @@ export const campYears = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_camp_years_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_camp_years_rolled_from").using("btree", table.rolledFromYear.asc().nullsLast().op("int4_ops")),
+    index("idx_camp_years_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_camp_years_rolled_from").using("btree", table.rolledFromYear.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -693,8 +680,8 @@ export const caravanVehicles = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_caravan_vehicles_caravan").using("btree", table.caravanId.asc().nullsLast().op("uuid_ops")),
-    index("idx_caravan_vehicles_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_caravan_vehicles_caravan").using("btree", table.caravanId.asc().nullsLast()),
+    index("idx_caravan_vehicles_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -724,9 +711,9 @@ export const chatGroupAccessLogs = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_chat_access_logs_group").using("btree", table.chatGroupId.asc().nullsLast().op("uuid_ops")),
-    index("idx_chat_access_logs_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    index("idx_chat_group_access_logs_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_chat_access_logs_group").using("btree", table.chatGroupId.asc().nullsLast()),
+    index("idx_chat_access_logs_user").using("btree", table.userId.asc().nullsLast()),
+    index("idx_chat_group_access_logs_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -759,19 +746,13 @@ export const chatGroupInvitations = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_chat_group_invitations_chat_group_id").using(
-      "btree",
-      table.chatGroupId.asc().nullsLast().op("uuid_ops"),
-    ),
-    index("idx_chat_group_invitations_invited_by").using(
-      "btree",
-      table.invitedByUserId.asc().nullsLast().op("uuid_ops"),
-    ),
+    index("idx_chat_group_invitations_chat_group_id").using("btree", table.chatGroupId.asc().nullsLast()),
+    index("idx_chat_group_invitations_invited_by").using("btree", table.invitedByUserId.asc().nullsLast()),
     index("idx_chat_group_invitations_joined_at")
-      .using("btree", table.joinedAt.asc().nullsLast().op("timestamptz_ops"))
+      .using("btree", table.joinedAt.asc().nullsLast())
       .where(sql`(joined_at IS NULL)`),
-    index("idx_chat_group_invitations_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_chat_group_invitations_user_id").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_chat_group_invitations_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_chat_group_invitations_user_id").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -812,9 +793,9 @@ export const caravans = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_caravans_created_by").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_caravans_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_caravans_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_caravans_created_by").using("btree", table.createdBy.asc().nullsLast()),
+    index("idx_caravans_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_caravans_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -847,9 +828,9 @@ export const chatGroups = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_chat_groups_active").using("btree", table.isActive.asc().nullsLast().op("bool_ops")),
-    index("idx_chat_groups_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_chat_groups_platform").using("btree", table.platform.asc().nullsLast().op("text_ops")),
+    index("idx_chat_groups_active").using("btree", table.isActive.asc().nullsLast()),
+    index("idx_chat_groups_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_chat_groups_platform").using("btree", table.platform.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -874,12 +855,12 @@ export const checkinLog = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_checkin_log_checked_in_at").using("btree", table.checkedInAt.asc().nullsLast().op("timestamptz_ops")),
-    index("idx_checkin_log_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_checkin_log_checked_in_at").using("btree", table.checkedInAt.asc().nullsLast()),
+    index("idx_checkin_log_org").using("btree", table.orgId.asc().nullsLast()),
     index("idx_checkin_log_presence")
-      .using("btree", table.checkedInAt.asc().nullsLast().op("timestamptz_ops"))
+      .using("btree", table.checkedInAt.asc().nullsLast())
       .where(sql`(checked_out_at IS NULL)`),
-    index("idx_checkin_log_user_id").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_checkin_log_user_id").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -911,12 +892,10 @@ export const deviceTokens = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_device_tokens_active")
-      .using("btree", table.isActive.asc().nullsLast().op("bool_ops"))
-      .where(sql`(is_active = true)`),
-    index("idx_device_tokens_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_device_tokens_platform").using("btree", table.platform.asc().nullsLast().op("text_ops")),
-    index("idx_device_tokens_user_id").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_device_tokens_active").using("btree", table.isActive.asc().nullsLast()).where(sql`(is_active = true)`),
+    index("idx_device_tokens_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_device_tokens_platform").using("btree", table.platform.asc().nullsLast()),
+    index("idx_device_tokens_user_id").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -940,8 +919,8 @@ export const checklistItems = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_checklist_items_category").using("btree", table.categoryId.asc().nullsLast().op("uuid_ops")),
-    index("idx_checklist_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_checklist_items_category").using("btree", table.categoryId.asc().nullsLast()),
+    index("idx_checklist_items_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -972,9 +951,9 @@ export const documentSignatures = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_document_signatures_document").using("btree", table.documentId.asc().nullsLast().op("uuid_ops")),
-    index("idx_document_signatures_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_document_signatures_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_document_signatures_document").using("btree", table.documentId.asc().nullsLast()),
+    index("idx_document_signatures_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_document_signatures_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1017,15 +996,13 @@ export const duesPayments = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_dues_payments_category").using("btree", table.category.asc().nullsLast().op("text_ops")),
-    index("idx_dues_payments_fee_tier").using("btree", table.feeTierId.asc().nullsLast().op("uuid_ops")),
-    index("idx_dues_payments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_dues_payments_paid_by").using("btree", table.paidByUserId.asc().nullsLast().op("uuid_ops")),
-    index("idx_dues_payments_payment").using("btree", table.paymentId.asc().nullsLast().op("uuid_ops")),
-    index("idx_dues_payments_refunded")
-      .using("btree", table.refunded.asc().nullsLast().op("bool_ops"))
-      .where(sql`(refunded = true)`),
-    index("idx_dues_payments_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_dues_payments_category").using("btree", table.category.asc().nullsLast()),
+    index("idx_dues_payments_fee_tier").using("btree", table.feeTierId.asc().nullsLast()),
+    index("idx_dues_payments_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_dues_payments_paid_by").using("btree", table.paidByUserId.asc().nullsLast()),
+    index("idx_dues_payments_payment").using("btree", table.paymentId.asc().nullsLast()),
+    index("idx_dues_payments_refunded").using("btree", table.refunded.asc().nullsLast()).where(sql`(refunded = true)`),
+    index("idx_dues_payments_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1079,10 +1056,8 @@ export const discountCodes = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_discount_codes_code")
-      .using("btree", table.code.asc().nullsLast().op("text_ops"))
-      .where(sql`(is_active = true)`),
-    index("idx_discount_codes_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_discount_codes_code").using("btree", table.code.asc().nullsLast()).where(sql`(is_active = true)`),
+    index("idx_discount_codes_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1112,12 +1087,9 @@ export const emailBroadcastRecipients = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_email_broadcast_recipients_broadcast").using(
-      "btree",
-      table.broadcastId.asc().nullsLast().op("uuid_ops"),
-    ),
-    index("idx_email_broadcast_recipients_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_email_broadcast_recipients_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_email_broadcast_recipients_broadcast").using("btree", table.broadcastId.asc().nullsLast()),
+    index("idx_email_broadcast_recipients_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_email_broadcast_recipients_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1153,10 +1125,10 @@ export const emailBroadcasts = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_email_broadcasts_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_email_broadcasts_sent_at").using("btree", table.sentAt.asc().nullsLast().op("timestamptz_ops")),
-    index("idx_email_broadcasts_sent_by").using("btree", table.sentBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_email_broadcasts_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_email_broadcasts_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_email_broadcasts_sent_at").using("btree", table.sentAt.asc().nullsLast()),
+    index("idx_email_broadcasts_sent_by").using("btree", table.sentBy.asc().nullsLast()),
+    index("idx_email_broadcasts_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1184,11 +1156,11 @@ export const emailLogs = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_email_logs_broadcast").using("btree", table.broadcastId.asc().nullsLast().op("uuid_ops")),
-    index("idx_email_logs_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_email_logs_sent_at").using("btree", table.sentAt.asc().nullsLast().op("timestamptz_ops")),
-    index("idx_email_logs_type").using("btree", table.emailType.asc().nullsLast().op("text_ops")),
-    index("idx_email_logs_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_email_logs_broadcast").using("btree", table.broadcastId.asc().nullsLast()),
+    index("idx_email_logs_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_email_logs_sent_at").using("btree", table.sentAt.asc().nullsLast()),
+    index("idx_email_logs_type").using("btree", table.emailType.asc().nullsLast()),
+    index("idx_email_logs_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1223,10 +1195,10 @@ export const emailTemplates = pgTable(
   (table) => [
     uniqueIndex("email_templates_org_template_key").using(
       "btree",
-      table.orgId.asc().nullsLast().op("text_ops"),
-      table.templateKey.asc().nullsLast().op("text_ops"),
+      table.orgId.asc().nullsLast(),
+      table.templateKey.asc().nullsLast(),
     ),
-    index("idx_email_templates_updated_by").using("btree", table.updatedBy.asc().nullsLast().op("uuid_ops")),
+    index("idx_email_templates_updated_by").using("btree", table.updatedBy.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1258,9 +1230,9 @@ export const documents = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_documents_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_documents_type").using("btree", table.documentType.asc().nullsLast().op("text_ops")),
-    index("idx_documents_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_documents_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_documents_type").using("btree", table.documentType.asc().nullsLast()),
+    index("idx_documents_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1282,14 +1254,14 @@ export const discountsApplied = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_discounts_applied_by").using("btree", table.appliedBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_discounts_applied_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_discounts_applied_by").using("btree", table.appliedBy.asc().nullsLast()),
+    index("idx_discounts_applied_org").using("btree", table.orgId.asc().nullsLast()),
     index("idx_discounts_applied_user_year").using(
       "btree",
-      table.userId.asc().nullsLast().op("int4_ops"),
-      table.year.asc().nullsLast().op("int4_ops"),
+      table.userId.asc().nullsLast(),
+      table.year.asc().nullsLast(),
     ),
-    index("idx_discounts_applied_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_discounts_applied_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1326,9 +1298,9 @@ export const documentReminders = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_document_reminders_document").using("btree", table.documentId.asc().nullsLast().op("uuid_ops")),
-    index("idx_document_reminders_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_document_reminders_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_document_reminders_document").using("btree", table.documentId.asc().nullsLast()),
+    index("idx_document_reminders_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_document_reminders_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1367,14 +1339,9 @@ export const givebutterWidgets = pgTable(
   },
   (table) => [
     index("idx_givebutter_widgets_lookup")
-      .using(
-        "btree",
-        table.category.asc().nullsLast().op("int4_ops"),
-        table.tierKey.asc().nullsLast().op("int4_ops"),
-        table.year.asc().nullsLast().op("text_ops"),
-      )
+      .using("btree", table.category.asc().nullsLast(), table.tierKey.asc().nullsLast(), table.year.asc().nullsLast())
       .where(sql`(is_active = true)`),
-    index("idx_givebutter_widgets_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_givebutter_widgets_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1403,15 +1370,11 @@ export const feeAssignments = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_fee_assignments_assigned_by").using("btree", table.assignedBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_fee_assignments_fee_tier").using("btree", table.feeTierId.asc().nullsLast().op("uuid_ops")),
-    index("idx_fee_assignments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_fee_assignments_user_year").using(
-      "btree",
-      table.userId.asc().nullsLast().op("uuid_ops"),
-      table.year.asc().nullsLast().op("int4_ops"),
-    ),
-    index("idx_fee_assignments_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_fee_assignments_assigned_by").using("btree", table.assignedBy.asc().nullsLast()),
+    index("idx_fee_assignments_fee_tier").using("btree", table.feeTierId.asc().nullsLast()),
+    index("idx_fee_assignments_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_fee_assignments_user_year").using("btree", table.userId.asc().nullsLast(), table.year.asc().nullsLast()),
+    index("idx_fee_assignments_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1453,7 +1416,7 @@ export const feeTiers = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_fee_tiers_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_fee_tiers_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1479,9 +1442,9 @@ export const importantDates = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_important_dates_date").using("btree", table.date.asc().nullsLast().op("date_ops")),
-    index("idx_important_dates_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_important_dates_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_important_dates_date").using("btree", table.date.asc().nullsLast()),
+    index("idx_important_dates_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_important_dates_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1516,21 +1479,13 @@ export const interviewBookings = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_bookings_application").using("btree", table.applicationId.asc().nullsLast().op("uuid_ops")),
+    index("idx_bookings_application").using("btree", table.applicationId.asc().nullsLast()),
     index("idx_bookings_interviewer_time")
-      .using(
-        "btree",
-        table.interviewerId.asc().nullsLast().op("timestamptz_ops"),
-        table.startsAt.asc().nullsLast().op("timestamptz_ops"),
-      )
+      .using("btree", table.interviewerId.asc().nullsLast(), table.startsAt.asc().nullsLast())
       .where(sql`(status = 'confirmed'::text)`),
-    index("idx_bookings_status").using(
-      "btree",
-      table.status.asc().nullsLast().op("timestamptz_ops"),
-      table.startsAt.asc().nullsLast().op("text_ops"),
-    ),
-    index("idx_interview_bookings_booking_link").using("btree", table.bookingLinkId.asc().nullsLast().op("uuid_ops")),
-    index("idx_interview_bookings_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_bookings_status").using("btree", table.status.asc().nullsLast(), table.startsAt.asc().nullsLast()),
+    index("idx_interview_bookings_booking_link").using("btree", table.bookingLinkId.asc().nullsLast()),
+    index("idx_interview_bookings_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1572,8 +1527,8 @@ export const interviewerAvailability = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_availability_interviewer").using("btree", table.interviewerId.asc().nullsLast().op("uuid_ops")),
-    index("idx_interviewer_availability_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_availability_interviewer").using("btree", table.interviewerId.asc().nullsLast()),
+    index("idx_interviewer_availability_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1603,15 +1558,15 @@ export const inventoryAuditLogs = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_audit_logs_audited_at").using("btree", table.auditedAt.desc().nullsFirst().op("timestamptz_ops")),
-    index("idx_audit_logs_item").using("btree", table.itemId.asc().nullsLast().op("uuid_ops")),
+    index("idx_audit_logs_audited_at").using("btree", table.auditedAt.desc().nullsFirst()),
+    index("idx_audit_logs_item").using("btree", table.itemId.asc().nullsLast()),
     index("idx_audit_logs_item_audited").using(
       "btree",
-      table.itemId.asc().nullsLast().op("timestamptz_ops"),
-      table.auditedAt.desc().nullsFirst().op("timestamptz_ops"),
+      table.itemId.asc().nullsLast(),
+      table.auditedAt.desc().nullsFirst(),
     ),
-    index("idx_inventory_audit_logs_audited_by").using("btree", table.auditedBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_inventory_audit_logs_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_inventory_audit_logs_audited_by").using("btree", table.auditedBy.asc().nullsLast()),
+    index("idx_inventory_audit_logs_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1654,16 +1609,16 @@ export const inventoryItems = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_inventory_condition").using("btree", table.conditionStatus.asc().nullsLast().op("enum_ops")),
-    index("idx_inventory_items_audited_by").using("btree", table.auditedBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_inventory_items_category").using("btree", table.category.asc().nullsLast().op("enum_ops")),
-    index("idx_inventory_items_location").using("btree", table.location.asc().nullsLast().op("enum_ops")),
-    index("idx_inventory_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_inventory_items_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_inventory_condition").using("btree", table.conditionStatus.asc().nullsLast()),
+    index("idx_inventory_items_audited_by").using("btree", table.auditedBy.asc().nullsLast()),
+    index("idx_inventory_items_category").using("btree", table.category.asc().nullsLast()),
+    index("idx_inventory_items_location").using("btree", table.location.asc().nullsLast()),
+    index("idx_inventory_items_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_inventory_items_year").using("btree", table.year.asc().nullsLast()),
     index("idx_inventory_load_order").using(
       "btree",
-      table.location.asc().nullsLast().op("int4_ops"),
-      table.packingPriority.asc().nullsLast().op("int4_ops"),
+      table.location.asc().nullsLast(),
+      table.packingPriority.asc().nullsLast(),
     ),
     foreignKey({
       columns: [table.orgId],
@@ -1693,9 +1648,9 @@ export const inventoryTransactions = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_inventory_transactions_item").using("btree", table.itemId.asc().nullsLast().op("uuid_ops")),
-    index("idx_inventory_transactions_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_inventory_transactions_performed_by").using("btree", table.performedBy.asc().nullsLast().op("uuid_ops")),
+    index("idx_inventory_transactions_item").using("btree", table.itemId.asc().nullsLast()),
+    index("idx_inventory_transactions_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_inventory_transactions_performed_by").using("btree", table.performedBy.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1732,10 +1687,8 @@ export const interviewers = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_interviewers_active")
-      .using("btree", table.isActive.asc().nullsLast().op("bool_ops"))
-      .where(sql`(is_active = true)`),
-    index("idx_interviewers_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_interviewers_active").using("btree", table.isActive.asc().nullsLast()).where(sql`(is_active = true)`),
+    index("idx_interviewers_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1770,9 +1723,9 @@ export const meetings = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_meetings_created_by").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_meetings_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_meetings_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_meetings_created_by").using("btree", table.createdBy.asc().nullsLast()),
+    index("idx_meetings_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_meetings_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1797,10 +1750,10 @@ export const meetingRsvps = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_meeting_rsvps_date_option").using("btree", table.dateOptionId.asc().nullsLast().op("uuid_ops")),
-    index("idx_meeting_rsvps_meeting").using("btree", table.meetingId.asc().nullsLast().op("uuid_ops")),
-    index("idx_meeting_rsvps_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_meeting_rsvps_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_meeting_rsvps_date_option").using("btree", table.dateOptionId.asc().nullsLast()),
+    index("idx_meeting_rsvps_meeting").using("btree", table.meetingId.asc().nullsLast()),
+    index("idx_meeting_rsvps_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_meeting_rsvps_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1838,11 +1791,11 @@ export const memberChecklistProgress = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_member_checklist_progress_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_member_checklist_progress_org").using("btree", table.orgId.asc().nullsLast()),
     index("idx_member_checklist_progress_user_year").using(
       "btree",
-      table.userId.asc().nullsLast().op("uuid_ops"),
-      table.year.asc().nullsLast().op("uuid_ops"),
+      table.userId.asc().nullsLast(),
+      table.year.asc().nullsLast(),
     ),
     foreignKey({
       columns: [table.orgId],
@@ -1880,13 +1833,9 @@ export const kitchenDailyNotes = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_kitchen_daily_notes_created_by").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_kitchen_daily_notes_date").using(
-      "btree",
-      table.year.asc().nullsLast().op("int4_ops"),
-      table.date.asc().nullsLast().op("date_ops"),
-    ),
-    index("idx_kitchen_daily_notes_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_kitchen_daily_notes_created_by").using("btree", table.createdBy.asc().nullsLast()),
+    index("idx_kitchen_daily_notes_date").using("btree", table.year.asc().nullsLast(), table.date.asc().nullsLast()),
+    index("idx_kitchen_daily_notes_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1913,8 +1862,8 @@ export const meetingDateOptions = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_meeting_date_options_meeting").using("btree", table.meetingId.asc().nullsLast().op("uuid_ops")),
-    index("idx_meeting_date_options_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_meeting_date_options_meeting").using("btree", table.meetingId.asc().nullsLast()),
+    index("idx_meeting_date_options_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -1942,15 +1891,12 @@ export const memberCustomChecklistItems = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_member_custom_checklist_items_category").using(
-      "btree",
-      table.categoryId.asc().nullsLast().op("uuid_ops"),
-    ),
-    index("idx_member_custom_checklist_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_member_custom_checklist_items_category").using("btree", table.categoryId.asc().nullsLast()),
+    index("idx_member_custom_checklist_items_org").using("btree", table.orgId.asc().nullsLast()),
     index("idx_member_custom_checklist_items_user_year").using(
       "btree",
-      table.userId.asc().nullsLast().op("uuid_ops"),
-      table.year.asc().nullsLast().op("int4_ops"),
+      table.userId.asc().nullsLast(),
+      table.year.asc().nullsLast(),
     ),
     foreignKey({
       columns: [table.orgId],
@@ -2018,12 +1964,12 @@ export const memberCampYears = pgTable(
     depositStatus: text("deposit_status").default("none"),
   },
   (table) => [
-    index("idx_member_camp_years_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_member_camp_years_org").using("btree", table.orgId.asc().nullsLast()),
     index("idx_member_camp_years_ticket")
-      .using("btree", table.ticketStatus.asc().nullsLast().op("enum_ops"))
+      .using("btree", table.ticketStatus.asc().nullsLast())
       .where(sql`(ticket_status IS NOT NULL)`),
-    index("idx_member_camp_years_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    index("idx_member_camp_years_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_member_camp_years_user").using("btree", table.userId.asc().nullsLast()),
+    index("idx_member_camp_years_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2060,11 +2006,11 @@ export const memberPackingItems = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_member_packing_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_member_packing_items_org").using("btree", table.orgId.asc().nullsLast()),
     index("idx_member_packing_items_user_year").using(
       "btree",
-      table.userId.asc().nullsLast().op("uuid_ops"),
-      table.year.asc().nullsLast().op("uuid_ops"),
+      table.userId.asc().nullsLast(),
+      table.year.asc().nullsLast(),
     ),
     foreignKey({
       columns: [table.orgId],
@@ -2100,10 +2046,10 @@ export const memberTagAssignments = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_member_tag_assignments_assigned_by").using("btree", table.assignedBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_member_tag_assignments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_member_tag_assignments_tag").using("btree", table.tagId.asc().nullsLast().op("uuid_ops")),
-    index("idx_member_tag_assignments_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_member_tag_assignments_assigned_by").using("btree", table.assignedBy.asc().nullsLast()),
+    index("idx_member_tag_assignments_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_member_tag_assignments_tag").using("btree", table.tagId.asc().nullsLast()),
+    index("idx_member_tag_assignments_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2141,8 +2087,8 @@ export const menuIngredients = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_menu_ingredients_item").using("btree", table.menuItemId.asc().nullsLast().op("uuid_ops")),
-    index("idx_menu_ingredients_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_menu_ingredients_item").using("btree", table.menuItemId.asc().nullsLast()),
+    index("idx_menu_ingredients_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2179,14 +2125,10 @@ export const menuItems = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_menu_items_created_by").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_menu_items_meal").using("btree", table.mealType.asc().nullsLast().op("text_ops")),
-    index("idx_menu_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_menu_items_year_date").using(
-      "btree",
-      table.year.asc().nullsLast().op("date_ops"),
-      table.date.asc().nullsLast().op("int4_ops"),
-    ),
+    index("idx_menu_items_created_by").using("btree", table.createdBy.asc().nullsLast()),
+    index("idx_menu_items_meal").using("btree", table.mealType.asc().nullsLast()),
+    index("idx_menu_items_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_menu_items_year_date").using("btree", table.year.asc().nullsLast(), table.date.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2217,11 +2159,11 @@ export const orgContent = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
   },
   (table) => [
-    index("idx_org_content_updated_by").using("btree", table.updatedBy.asc().nullsLast().op("uuid_ops")),
+    index("idx_org_content_updated_by").using("btree", table.updatedBy.asc().nullsLast()),
     uniqueIndex("org_content_org_id_key_key").using(
       "btree",
-      table.orgId.asc().nullsLast().op("text_ops"),
-      table.key.asc().nullsLast().op("text_ops"),
+      table.orgId.asc().nullsLast(),
+      table.key.asc().nullsLast(),
     ),
     foreignKey({
       columns: [table.orgId],
@@ -2252,9 +2194,9 @@ export const notificationLog = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_notification_log_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_notification_log_org").using("btree", table.orgId.asc().nullsLast()),
     index("idx_notification_log_status")
-      .using("btree", table.status.asc().nullsLast().op("text_ops"), table.createdAt.asc().nullsLast().op("text_ops"))
+      .using("btree", table.status.asc().nullsLast(), table.createdAt.asc().nullsLast())
       .where(sql`(status = 'pending'::text)`),
     foreignKey({
       columns: [table.orgId],
@@ -2277,11 +2219,7 @@ export const orgAbilities = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
   },
   (table) => [
-    index("idx_org_abilities_org_role").using(
-      "btree",
-      table.orgId.asc().nullsLast().op("text_ops"),
-      table.role.asc().nullsLast().op("text_ops"),
-    ),
+    index("idx_org_abilities_org_role").using("btree", table.orgId.asc().nullsLast(), table.role.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2306,12 +2244,12 @@ export const memberCustomPackingItems = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_member_custom_packing_items_category").using("btree", table.categoryId.asc().nullsLast().op("uuid_ops")),
-    index("idx_member_custom_packing_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_member_custom_packing_items_category").using("btree", table.categoryId.asc().nullsLast()),
+    index("idx_member_custom_packing_items_org").using("btree", table.orgId.asc().nullsLast()),
     index("idx_member_custom_packing_items_user_year").using(
       "btree",
-      table.userId.asc().nullsLast().op("uuid_ops"),
-      table.year.asc().nullsLast().op("int4_ops"),
+      table.userId.asc().nullsLast(),
+      table.year.asc().nullsLast(),
     ),
     foreignKey({
       columns: [table.orgId],
@@ -2350,7 +2288,7 @@ export const memberTags = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_member_tags_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_member_tags_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2373,8 +2311,8 @@ export const packingListItems = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_packing_list_items_category").using("btree", table.categoryId.asc().nullsLast().op("uuid_ops")),
-    index("idx_packing_list_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_packing_list_items_category").using("btree", table.categoryId.asc().nullsLast()),
+    index("idx_packing_list_items_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2411,9 +2349,9 @@ export const pushLogs = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_push_logs_campaign").using("btree", table.campaignId.asc().nullsLast().op("uuid_ops")),
-    index("idx_push_logs_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_push_logs_sent_at").using("btree", table.sentAt.asc().nullsLast().op("timestamptz_ops")),
+    index("idx_push_logs_campaign").using("btree", table.campaignId.asc().nullsLast()),
+    index("idx_push_logs_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_push_logs_sent_at").using("btree", table.sentAt.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2438,9 +2376,9 @@ export const phoneVerifications = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_phone_verifications_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_phone_verifications_phone").using("btree", table.phoneNumber.asc().nullsLast().op("text_ops")),
-    index("idx_phone_verifications_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_phone_verifications_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_phone_verifications_phone").using("btree", table.phoneNumber.asc().nullsLast()),
+    index("idx_phone_verifications_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2465,7 +2403,7 @@ export const packingListCategories = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_packing_list_categories_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_packing_list_categories_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2489,7 +2427,7 @@ export const playaResources = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_playa_resources_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_playa_resources_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2521,12 +2459,12 @@ export const pricingWindows = pgTable(
   (table) => [
     index("idx_pricing_windows_dates").using(
       "btree",
-      table.year.asc().nullsLast().op("int4_ops"),
-      table.startsAt.asc().nullsLast().op("int4_ops"),
-      table.endsAt.asc().nullsLast().op("int4_ops"),
+      table.year.asc().nullsLast(),
+      table.startsAt.asc().nullsLast(),
+      table.endsAt.asc().nullsLast(),
     ),
-    index("idx_pricing_windows_fee_tier").using("btree", table.feeTierId.asc().nullsLast().op("uuid_ops")),
-    index("idx_pricing_windows_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_pricing_windows_fee_tier").using("btree", table.feeTierId.asc().nullsLast()),
+    index("idx_pricing_windows_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2551,12 +2489,12 @@ export const profileEditLogs = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_profile_edit_logs_editor").using("btree", table.editorUserId.asc().nullsLast().op("uuid_ops")),
-    index("idx_profile_edit_logs_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_profile_edit_logs_editor").using("btree", table.editorUserId.asc().nullsLast()),
+    index("idx_profile_edit_logs_org").using("btree", table.orgId.asc().nullsLast()),
     index("idx_profile_edit_logs_profile").using(
       "btree",
-      table.profileId.asc().nullsLast().op("timestamptz_ops"),
-      table.createdAt.desc().nullsFirst().op("uuid_ops"),
+      table.profileId.asc().nullsLast(),
+      table.createdAt.desc().nullsFirst(),
     ),
     foreignKey({
       columns: [table.orgId],
@@ -2639,25 +2577,25 @@ END`),
     onboardingPasswordDone: boolean("onboarding_password_done").default(false).notNull(),
   },
   (table) => [
-    index("idx_profiles_admin_roles").using("gin", table.adminRoles.asc().nullsLast().op("array_ops")),
-    index("idx_profiles_email").using("btree", table.email.asc().nullsLast().op("text_ops")),
-    index("idx_profiles_first_name").using("btree", table.firstName.asc().nullsLast().op("text_ops")),
+    index("idx_profiles_admin_roles").using("gin", table.adminRoles.asc().nullsLast()),
+    index("idx_profiles_email").using("btree", table.email.asc().nullsLast()),
+    index("idx_profiles_first_name").using("btree", table.firstName.asc().nullsLast()),
     index("idx_profiles_is_developer")
-      .using("btree", table.isDeveloper.asc().nullsLast().op("bool_ops"))
+      .using("btree", table.isDeveloper.asc().nullsLast())
       .where(sql`(is_developer = true)`),
-    index("idx_profiles_last_name").using("btree", table.lastName.asc().nullsLast().op("text_ops")),
+    index("idx_profiles_last_name").using("btree", table.lastName.asc().nullsLast()),
     index("idx_profiles_onesignal_id")
-      .using("btree", table.onesignalSubscriptionId.asc().nullsLast().op("text_ops"))
+      .using("btree", table.onesignalSubscriptionId.asc().nullsLast())
       .where(sql`(onesignal_subscription_id IS NOT NULL)`),
-    index("idx_profiles_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_profiles_referred_by").using("btree", table.referredByUserId.asc().nullsLast().op("uuid_ops")),
-    index("idx_profiles_role").using("btree", table.role.asc().nullsLast().op("text_ops")),
-    index("idx_profiles_shift_capabilities").using("gin", table.shiftCapabilities.asc().nullsLast().op("array_ops")),
-    index("idx_profiles_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
+    index("idx_profiles_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_profiles_referred_by").using("btree", table.referredByUserId.asc().nullsLast()),
+    index("idx_profiles_role").using("btree", table.role.asc().nullsLast()),
+    index("idx_profiles_shift_capabilities").using("gin", table.shiftCapabilities.asc().nullsLast()),
+    index("idx_profiles_status").using("btree", table.status.asc().nullsLast()),
     uniqueIndex("profiles_clerk_user_id_org_id_key").using(
       "btree",
-      table.clerkUserId.asc().nullsLast().op("uuid_ops"),
-      table.orgId.asc().nullsLast().op("uuid_ops"),
+      table.clerkUserId.asc().nullsLast(),
+      table.orgId.asc().nullsLast(),
     ),
     foreignKey({
       columns: [table.orgId],
@@ -2705,12 +2643,12 @@ export const payments = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_payments_date").using("btree", table.paymentDate.asc().nullsLast().op("timestamptz_ops")),
-    index("idx_payments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_payments_date").using("btree", table.paymentDate.asc().nullsLast()),
+    index("idx_payments_org").using("btree", table.orgId.asc().nullsLast()),
     index("idx_payments_refunded_at")
-      .using("btree", table.refundedAt.asc().nullsLast().op("timestamptz_ops"))
+      .using("btree", table.refundedAt.asc().nullsLast())
       .where(sql`(refunded_at IS NOT NULL)`),
-    index("idx_payments_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_payments_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2751,13 +2689,13 @@ export const pushQueue = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_push_queue_campaign").using("btree", table.campaignId.asc().nullsLast().op("uuid_ops")),
-    index("idx_push_queue_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_push_queue_platform").using("btree", table.platform.asc().nullsLast().op("text_ops")),
+    index("idx_push_queue_campaign").using("btree", table.campaignId.asc().nullsLast()),
+    index("idx_push_queue_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_push_queue_platform").using("btree", table.platform.asc().nullsLast()),
     index("idx_push_queue_status")
-      .using("btree", table.status.asc().nullsLast().op("text_ops"))
+      .using("btree", table.status.asc().nullsLast())
       .where(sql`(status = 'pending'::text)`),
-    index("idx_push_queue_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_push_queue_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2791,10 +2729,10 @@ export const rideshareRequests = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_rideshare_requests_matched_offer").using("btree", table.matchedOfferId.asc().nullsLast().op("uuid_ops")),
-    index("idx_rideshare_requests_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_rideshare_requests_passenger").using("btree", table.passengerId.asc().nullsLast().op("uuid_ops")),
-    index("idx_rideshare_requests_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_rideshare_requests_matched_offer").using("btree", table.matchedOfferId.asc().nullsLast()),
+    index("idx_rideshare_requests_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_rideshare_requests_passenger").using("btree", table.passengerId.asc().nullsLast()),
+    index("idx_rideshare_requests_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2825,7 +2763,7 @@ export const sapAllocations = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_sap_allocations_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_sap_allocations_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2851,12 +2789,12 @@ export const sapAssignments = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_sap_assignments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_sap_assignments_org").using("btree", table.orgId.asc().nullsLast()),
     uniqueIndex("idx_sap_assignments_sap_number")
-      .using("btree", table.sapNumber.asc().nullsLast().op("text_ops"))
+      .using("btree", table.sapNumber.asc().nullsLast())
       .where(sql`(sap_number IS NOT NULL)`),
-    index("idx_sap_assignments_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    index("idx_sap_assignments_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_sap_assignments_user").using("btree", table.userId.asc().nullsLast()),
+    index("idx_sap_assignments_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2884,8 +2822,8 @@ export const sapDayAllocations = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_sap_day_allocations_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_sap_day_allocations_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_sap_day_allocations_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_sap_day_allocations_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2912,12 +2850,12 @@ export const scholarships = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_scholarships_discount_code").using("btree", table.discountCodeId.asc().nullsLast().op("uuid_ops")),
-    index("idx_scholarships_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_scholarships_promo_code").using("btree", table.promoCode.asc().nullsLast().op("text_ops")),
-    index("idx_scholarships_status").using("btree", table.status.asc().nullsLast().op("enum_ops")),
-    index("idx_scholarships_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-    index("idx_scholarships_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_scholarships_discount_code").using("btree", table.discountCodeId.asc().nullsLast()),
+    index("idx_scholarships_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_scholarships_promo_code").using("btree", table.promoCode.asc().nullsLast()),
+    index("idx_scholarships_status").using("btree", table.status.asc().nullsLast()),
+    index("idx_scholarships_user").using("btree", table.userId.asc().nullsLast()),
+    index("idx_scholarships_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2961,12 +2899,12 @@ export const rideshareOffers = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_rideshare_offers_date").using("btree", table.departureDate.asc().nullsLast().op("date_ops")),
-    index("idx_rideshare_offers_driver").using("btree", table.driverId.asc().nullsLast().op("uuid_ops")),
-    index("idx_rideshare_offers_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_rideshare_offers_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_rideshare_offers_date").using("btree", table.departureDate.asc().nullsLast()),
+    index("idx_rideshare_offers_driver").using("btree", table.driverId.asc().nullsLast()),
+    index("idx_rideshare_offers_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_rideshare_offers_year").using("btree", table.year.asc().nullsLast()),
     index("idx_rideshare_will_call")
-      .using("btree", table.willCallStop.asc().nullsLast().op("bool_ops"))
+      .using("btree", table.willCallStop.asc().nullsLast())
       .where(sql`(will_call_stop = true)`),
     foreignKey({
       columns: [table.orgId],
@@ -2995,7 +2933,7 @@ export const pushSettings = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_push_settings_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_push_settings_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3016,8 +2954,8 @@ export const ridesharePassengers = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_rideshare_passengers_offer").using("btree", table.offerId.asc().nullsLast().op("uuid_ops")),
-    index("idx_rideshare_passengers_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_rideshare_passengers_offer").using("btree", table.offerId.asc().nullsLast()),
+    index("idx_rideshare_passengers_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3052,9 +2990,9 @@ export const taskComments = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_task_comments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_task_comments_task").using("btree", table.taskId.asc().nullsLast().op("uuid_ops")),
-    index("idx_task_comments_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_task_comments_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_task_comments_task").using("btree", table.taskId.asc().nullsLast()),
+    index("idx_task_comments_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3088,11 +3026,11 @@ export const shiftSignups = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_shift_signups_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_shift_signups_role").using("btree", table.role.asc().nullsLast().op("text_ops")),
-    index("idx_shift_signups_shift").using("btree", table.shiftId.asc().nullsLast().op("uuid_ops")),
-    index("idx_shift_signups_signed_up_by").using("btree", table.signedUpByUserId.asc().nullsLast().op("uuid_ops")),
-    index("idx_shift_signups_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_shift_signups_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_shift_signups_role").using("btree", table.role.asc().nullsLast()),
+    index("idx_shift_signups_shift").using("btree", table.shiftId.asc().nullsLast()),
+    index("idx_shift_signups_signed_up_by").using("btree", table.signedUpByUserId.asc().nullsLast()),
+    index("idx_shift_signups_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3142,13 +3080,11 @@ export const shifts = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_shifts_date").using("btree", table.shiftDate.asc().nullsLast().op("date_ops")),
-    index("idx_shifts_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_shifts_published")
-      .using("btree", table.isPublished.asc().nullsLast().op("bool_ops"))
-      .where(sql`(is_published = true)`),
-    index("idx_shifts_shift_type").using("btree", table.shiftTypeId.asc().nullsLast().op("uuid_ops")),
-    index("idx_shifts_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_shifts_date").using("btree", table.shiftDate.asc().nullsLast()),
+    index("idx_shifts_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_shifts_published").using("btree", table.isPublished.asc().nullsLast()).where(sql`(is_published = true)`),
+    index("idx_shifts_shift_type").using("btree", table.shiftTypeId.asc().nullsLast()),
+    index("idx_shifts_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3191,8 +3127,8 @@ export const summerCampEvents = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_summer_camp_events_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_summer_camp_events_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_summer_camp_events_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_summer_camp_events_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3213,7 +3149,7 @@ export const shiftTypes = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_shift_types_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_shift_types_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3240,9 +3176,9 @@ export const summerCampRsvps = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_summer_camp_rsvps_event").using("btree", table.eventId.asc().nullsLast().op("uuid_ops")),
-    index("idx_summer_camp_rsvps_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_summer_camp_rsvps_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_summer_camp_rsvps_event").using("btree", table.eventId.asc().nullsLast()),
+    index("idx_summer_camp_rsvps_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_summer_camp_rsvps_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3278,9 +3214,9 @@ export const summerCampTaskSignups = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_summer_camp_task_signups_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_summer_camp_task_signups_task").using("btree", table.taskId.asc().nullsLast().op("uuid_ops")),
-    index("idx_summer_camp_task_signups_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_summer_camp_task_signups_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_summer_camp_task_signups_task").using("btree", table.taskId.asc().nullsLast()),
+    index("idx_summer_camp_task_signups_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3320,8 +3256,8 @@ export const summerCampTasks = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_summer_camp_tasks_event").using("btree", table.eventId.asc().nullsLast().op("uuid_ops")),
-    index("idx_summer_camp_tasks_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_summer_camp_tasks_event").using("btree", table.eventId.asc().nullsLast()),
+    index("idx_summer_camp_tasks_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3360,12 +3296,12 @@ export const shelters = pgTable(
     rvDuesPayerUserId: uuid("rv_dues_payer_user_id"),
   },
   (table) => [
-    index("idx_shelters_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_shelters_owner").using("btree", table.ownerUserId.asc().nullsLast().op("uuid_ops")),
+    index("idx_shelters_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_shelters_owner").using("btree", table.ownerUserId.asc().nullsLast()),
     index("idx_shelters_rv_dues_payer")
-      .using("btree", table.rvDuesPayerUserId.asc().nullsLast().op("uuid_ops"))
+      .using("btree", table.rvDuesPayerUserId.asc().nullsLast())
       .where(sql`(rv_dues_payer_user_id IS NOT NULL)`),
-    index("idx_shelters_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_shelters_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3403,9 +3339,9 @@ export const shelterAssignments = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_shelter_assignments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_shelter_assignments_shelter").using("btree", table.shelterId.asc().nullsLast().op("uuid_ops")),
-    index("idx_shelter_assignments_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    index("idx_shelter_assignments_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_shelter_assignments_shelter").using("btree", table.shelterId.asc().nullsLast()),
+    index("idx_shelter_assignments_user").using("btree", table.userId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3449,9 +3385,9 @@ export const vendors = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_vendors_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_vendors_service_type").using("btree", table.serviceType.asc().nullsLast().op("enum_ops")),
-    index("idx_vendors_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_vendors_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_vendors_service_type").using("btree", table.serviceType.asc().nullsLast()),
+    index("idx_vendors_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3471,7 +3407,7 @@ export const checklistCategories = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_checklist_categories_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_checklist_categories_org").using("btree", table.orgId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3509,18 +3445,18 @@ export const tasks = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_tasks_assignee").using("btree", table.assigneeId.asc().nullsLast().op("uuid_ops")),
-    index("idx_tasks_completed_by").using("btree", table.completedBy.asc().nullsLast().op("uuid_ops")),
-    index("idx_tasks_due_date").using("btree", table.dueDate.asc().nullsLast().op("date_ops")),
+    index("idx_tasks_assignee").using("btree", table.assigneeId.asc().nullsLast()),
+    index("idx_tasks_completed_by").using("btree", table.completedBy.asc().nullsLast()),
+    index("idx_tasks_due_date").using("btree", table.dueDate.asc().nullsLast()),
     index("idx_tasks_min_people")
-      .using("btree", table.minPeopleRequired.asc().nullsLast().op("int4_ops"))
+      .using("btree", table.minPeopleRequired.asc().nullsLast())
       .where(sql`(min_people_required > 1)`),
-    index("idx_tasks_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_tasks_parent").using("btree", table.parentTaskId.asc().nullsLast().op("uuid_ops")),
-    index("idx_tasks_phase").using("btree", table.phase.asc().nullsLast().op("enum_ops")),
-    index("idx_tasks_status").using("btree", table.status.asc().nullsLast().op("enum_ops")),
-    index("idx_tasks_team").using("btree", table.team.asc().nullsLast().op("enum_ops")),
-    index("idx_tasks_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_tasks_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_tasks_parent").using("btree", table.parentTaskId.asc().nullsLast()),
+    index("idx_tasks_phase").using("btree", table.phase.asc().nullsLast()),
+    index("idx_tasks_status").using("btree", table.status.asc().nullsLast()),
+    index("idx_tasks_team").using("btree", table.team.asc().nullsLast()),
+    index("idx_tasks_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3562,10 +3498,10 @@ export const vendorPayments = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_vendor_payments_due_date").using("btree", table.dueDate.asc().nullsLast().op("date_ops")),
-    index("idx_vendor_payments_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_vendor_payments_status").using("btree", table.status.asc().nullsLast().op("enum_ops")),
-    index("idx_vendor_payments_vendor_id").using("btree", table.vendorId.asc().nullsLast().op("uuid_ops")),
+    index("idx_vendor_payments_due_date").using("btree", table.dueDate.asc().nullsLast()),
+    index("idx_vendor_payments_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_vendor_payments_status").using("btree", table.status.asc().nullsLast()),
+    index("idx_vendor_payments_vendor_id").using("btree", table.vendorId.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3595,9 +3531,9 @@ export const vendorQuotes = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_vendor_quotes_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_vendor_quotes_vendor_id").using("btree", table.vendorId.asc().nullsLast().op("uuid_ops")),
-    index("idx_vendor_quotes_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
+    index("idx_vendor_quotes_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_vendor_quotes_vendor_id").using("btree", table.vendorId.asc().nullsLast()),
+    index("idx_vendor_quotes_year").using("btree", table.year.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3626,10 +3562,10 @@ export const webhookLogs = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
-    index("idx_webhook_logs_created").using("btree", table.createdAt.asc().nullsLast().op("timestamptz_ops")),
-    index("idx_webhook_logs_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
-    index("idx_webhook_logs_provider").using("btree", table.provider.asc().nullsLast().op("text_ops")),
-    index("idx_webhook_logs_status").using("btree", table.processingStatus.asc().nullsLast().op("text_ops")),
+    index("idx_webhook_logs_created").using("btree", table.createdAt.asc().nullsLast()),
+    index("idx_webhook_logs_org").using("btree", table.orgId.asc().nullsLast()),
+    index("idx_webhook_logs_provider").using("btree", table.provider.asc().nullsLast()),
+    index("idx_webhook_logs_status").using("btree", table.processingStatus.asc().nullsLast()),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -3661,7 +3597,7 @@ export const orgIntegrations = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
   (table) => [
-    index("idx_org_integrations_org_id").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    index("idx_org_integrations_org_id").using("btree", table.orgId.asc().nullsLast()),
     uniqueIndex("org_integrations_org_provider_key").using(
       "btree",
       sql`COALESCE(org_id, '00000000-0000-0000-0000-000000000000'::uuid)`,
@@ -3698,9 +3634,9 @@ export const organizations = pgTable(
     description: text(),
   },
   (table) => [
-    uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId.asc().nullsLast().op("text_ops")),
-    uniqueIndex("organizations_custom_domain_key").using("btree", table.customDomain.asc().nullsLast().op("text_ops")),
-    uniqueIndex("organizations_slug_key").using("btree", table.slug.asc().nullsLast().op("text_ops")),
+    uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId.asc().nullsLast()),
+    uniqueIndex("organizations_custom_domain_key").using("btree", table.customDomain.asc().nullsLast()),
+    uniqueIndex("organizations_slug_key").using("btree", table.slug.asc().nullsLast()),
   ],
 );
 export const bikeFleetAvailability = pgView("bike_fleet_availability", {
