@@ -7,6 +7,23 @@ import { sendBulkEmails, sendEmail } from "./client";
 const mockReactElement = React.createElement("div", null, "Hi");
 const mockReactSpan = React.createElement("span");
 
+const { mockIsQueueEnabled, mockEnqueue } = vi.hoisted(() => ({
+  mockIsQueueEnabled: vi.fn().mockReturnValue(false),
+  mockEnqueue: vi.fn(),
+}));
+
+vi.mock("@/lib/queue/config", () => ({
+  isQueueEnabled: mockIsQueueEnabled,
+}));
+
+vi.mock("@/lib/queue/producer", () => ({
+  enqueue: mockEnqueue,
+}));
+
+vi.mock("@react-email/components", () => ({
+  render: vi.fn().mockResolvedValue("<html>rendered</html>"),
+}));
+
 const { mockProviderSendEmail } = vi.hoisted(() => ({
   mockProviderSendEmail: vi.fn(),
 }));
@@ -43,9 +60,74 @@ vi.mock("@/lib/errors/logger", () => ({
   logInfo: (...args: unknown[]) => mockLogInfo(...args),
 }));
 
+describe("sendEmail (queue path)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsQueueEnabled.mockReturnValue(true);
+    mockValues.mockReturnValue(Promise.resolve());
+    mockInsert.mockReturnValue({ values: mockValues });
+  });
+
+  it("enqueues and returns queued id when queue enabled and no attachments", async () => {
+    mockEnqueue.mockResolvedValue({ msgId: 42 });
+
+    const result = await sendEmail({
+      to: "user@example.com",
+      subject: "Queued email",
+      react: mockReactElement,
+      emailType: "application_received",
+    });
+
+    expect(result).toEqual({ success: true, id: "queued:42" });
+    expect(mockEnqueue).toHaveBeenCalledWith(
+      "email",
+      expect.objectContaining({
+        type: "email",
+        to: "user@example.com",
+        subject: "Queued email",
+        emailType: "application_received",
+        html: "<html>rendered</html>",
+        retryCount: 0,
+      }),
+    );
+    expect(mockProviderSendEmail).not.toHaveBeenCalled();
+  });
+
+  it("falls through to direct send when attachments are present", async () => {
+    mockProviderSendEmail.mockResolvedValue({ id: "direct-123" });
+
+    const result = await sendEmail({
+      to: "user@example.com",
+      subject: "With attachment",
+      react: mockReactElement,
+      emailType: "document_reminder",
+      attachments: [{ content: "data", filename: "file.pdf" }],
+    });
+
+    expect(result).toEqual({ success: true, id: "direct-123" });
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(mockProviderSendEmail).toHaveBeenCalled();
+  });
+
+  it("returns failure when enqueue throws", async () => {
+    mockEnqueue.mockRejectedValue(new Error("pgmq unavailable"));
+
+    const result = await sendEmail({
+      to: "user@example.com",
+      subject: "Will fail",
+      react: mockReactElement,
+      emailType: "payment_reminder",
+    });
+
+    expect(result).toEqual({ success: false, error: "pgmq unavailable" });
+    expect(mockProviderSendEmail).not.toHaveBeenCalled();
+  });
+});
+
 describe("sendEmail", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsQueueEnabled.mockReturnValue(false);
     mockValues.mockReturnValue(Promise.resolve());
     mockInsert.mockReturnValue({ values: mockValues });
   });

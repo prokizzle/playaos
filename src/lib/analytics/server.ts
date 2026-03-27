@@ -1,4 +1,7 @@
 import { logError } from "@/lib/errors/logger";
+import { isQueueEnabled } from "@/lib/queue/config";
+import { enqueue } from "@/lib/queue/producer";
+import type { AnalyticsPayload } from "@/lib/queue/types";
 
 import { brevoDestination } from "./destinations/brevo";
 import { resendDestination } from "./destinations/resend";
@@ -32,6 +35,22 @@ export function identify(userId: string, traits: Record<string, unknown>) {
  * Fire-and-forget — errors are logged per-destination but never thrown.
  */
 export function track(userId: string, event: string, properties?: Record<string, unknown>) {
+  // Queue path: enqueue track event
+  if (isQueueEnabled("analytics")) {
+    const payload: AnalyticsPayload = {
+      type: "analytics",
+      action: "track",
+      userId,
+      event,
+      data: properties,
+      retryCount: 0,
+    };
+    enqueue("analytics", payload).catch((e) => {
+      logError(e, { action: "track.enqueue", extra: { event } });
+    });
+    return;
+  }
+
   for (const dest of destinations) {
     if (!dest.track) continue;
     try {
