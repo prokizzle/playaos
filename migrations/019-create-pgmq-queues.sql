@@ -3,23 +3,45 @@ CREATE EXTENSION IF NOT EXISTS pgmq;
 CREATE EXTENSION IF NOT EXISTS pg_cron;
 CREATE EXTENSION IF NOT EXISTS pg_net;
 
--- Create main queues
-SELECT pgmq.create('playaos_email_queue');
-SELECT pgmq.create('playaos_push_queue');
-SELECT pgmq.create('playaos_webhook_side_effects_queue');
-SELECT pgmq.create('playaos_admin_notification_queue');
-SELECT pgmq.create('playaos_analytics_queue');
+-- Create main queues (idempotent: check pgmq.meta before creating)
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pgmq.meta WHERE queue_name = 'playaos_email_queue') THEN
+    PERFORM pgmq.create('playaos_email_queue');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pgmq.meta WHERE queue_name = 'playaos_push_queue') THEN
+    PERFORM pgmq.create('playaos_push_queue');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pgmq.meta WHERE queue_name = 'playaos_webhook_side_effects_queue') THEN
+    PERFORM pgmq.create('playaos_webhook_side_effects_queue');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pgmq.meta WHERE queue_name = 'playaos_admin_notification_queue') THEN
+    PERFORM pgmq.create('playaos_admin_notification_queue');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pgmq.meta WHERE queue_name = 'playaos_analytics_queue') THEN
+    PERFORM pgmq.create('playaos_analytics_queue');
+  END IF;
 
--- Create dead letter queues
-SELECT pgmq.create('playaos_email_dlq');
-SELECT pgmq.create('playaos_push_dlq');
-SELECT pgmq.create('playaos_webhook_side_effects_dlq');
-SELECT pgmq.create('playaos_admin_notification_dlq');
-SELECT pgmq.create('playaos_analytics_dlq');
+  -- Dead letter queues
+  IF NOT EXISTS (SELECT 1 FROM pgmq.meta WHERE queue_name = 'playaos_email_dlq') THEN
+    PERFORM pgmq.create('playaos_email_dlq');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pgmq.meta WHERE queue_name = 'playaos_push_dlq') THEN
+    PERFORM pgmq.create('playaos_push_dlq');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pgmq.meta WHERE queue_name = 'playaos_webhook_side_effects_dlq') THEN
+    PERFORM pgmq.create('playaos_webhook_side_effects_dlq');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pgmq.meta WHERE queue_name = 'playaos_admin_notification_dlq') THEN
+    PERFORM pgmq.create('playaos_admin_notification_dlq');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pgmq.meta WHERE queue_name = 'playaos_analytics_dlq') THEN
+    PERFORM pgmq.create('playaos_analytics_dlq');
+  END IF;
+END $$;
 
--- RPC wrapper for enqueue (callable from supabase-js .rpc())
+-- RPC wrapper for enqueue (server-only: service_role key required via supabase-js .rpc())
 CREATE OR REPLACE FUNCTION pgmq_send(queue_name text, message jsonb)
-RETURNS bigint
+RETURNS SETOF bigint
 LANGUAGE sql
 SECURITY DEFINER
 AS $$
@@ -112,9 +134,13 @@ BEGIN
         retry_count integer := COALESCE(msg.read_ct, 0);
       BEGIN
         IF retry_count >= 3 THEN
-          PERFORM pgmq.send('playaos_analytics_dlq',
-            payload || jsonb_build_object('retryCount', retry_count, 'error', SQLERRM));
-          PERFORM pgmq.delete('playaos_analytics_queue', msg.msg_id);
+          BEGIN
+            PERFORM pgmq.send('playaos_analytics_dlq',
+              payload || jsonb_build_object('retryCount', retry_count, 'error', SQLERRM));
+            PERFORM pgmq.delete('playaos_analytics_queue', msg.msg_id);
+          EXCEPTION WHEN OTHERS THEN
+            RAISE WARNING 'process_analytics_queue: DLQ send failed for msg_id %, error: %', msg.msg_id, SQLERRM;
+          END;
         END IF;
       END;
     END;
@@ -125,6 +151,13 @@ REVOKE ALL ON FUNCTION process_analytics_queue() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION process_analytics_queue() TO service_role;
 
 -- pg_cron schedules (1-minute minimum on Supabase Free tier)
+-- Unschedule first for idempotency
+SELECT cron.unschedule('process-email-queue') WHERE EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'process-email-queue');
+SELECT cron.unschedule('process-push-queue') WHERE EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'process-push-queue');
+SELECT cron.unschedule('process-webhook-fx') WHERE EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'process-webhook-fx');
+SELECT cron.unschedule('process-admin-notif') WHERE EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'process-admin-notif');
+SELECT cron.unschedule('process-analytics') WHERE EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'process-analytics');
+
 -- NOTE: pg_cron schedules require these custom GUCs to be set in the database:
 --   ALTER DATABASE postgres SET app.settings.supabase_url = 'https://<project-ref>.supabase.co';
 --   ALTER DATABASE postgres SET app.settings.service_role_key = '<service-role-key>';
