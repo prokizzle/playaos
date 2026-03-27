@@ -12,7 +12,7 @@ import { db } from "@/lib/drizzle";
 import { documentSignatures, documents, profiles } from "@/lib/drizzle/schema/schema";
 import { ConflictError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { getPresignedDownloadUrl } from "@/lib/storage/client";
+import { getSignedDownloadUrl } from "@/lib/storage/client";
 
 export async function createSigningRequestForDocument(
   documentId: string,
@@ -80,10 +80,8 @@ export async function signDocument(documentId: string) {
 }
 
 export async function getDocumentDownloadUrl(filePath: string) {
-  const bucket = process.env.R2_BUCKET_DOCUMENTS ?? "";
-
   try {
-    const url = await getPresignedDownloadUrl(bucket, filePath);
+    const url = await getSignedDownloadUrl("documents", filePath);
     return { url };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Failed to generate download URL" };

@@ -23,15 +23,19 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-const mockGetPresignedUploadUrl = vi.fn();
+const mockUploadFile = vi.fn();
 const mockGetPublicUrl = vi.fn();
 const mockDeleteFile = vi.fn();
 
-vi.mock("@/lib/storage/client", () => ({
-  getPresignedUploadUrl: (...args: unknown[]) => mockGetPresignedUploadUrl(...args),
-  getPublicUrl: (...args: unknown[]) => mockGetPublicUrl(...args),
-  deleteFile: (...args: unknown[]) => mockDeleteFile(...args),
-}));
+vi.mock("@/lib/storage/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/storage/client")>();
+  return {
+    ...actual,
+    uploadFile: (...args: unknown[]) => mockUploadFile(...args),
+    getPublicUrl: (...args: unknown[]) => mockGetPublicUrl(...args),
+    deleteFile: (...args: unknown[]) => mockDeleteFile(...args),
+  };
+});
 
 const mockFindFirstProfile = vi.fn();
 const mockUpdateChain = vi.fn();
@@ -44,10 +48,6 @@ vi.mock("@/lib/drizzle", () => ({
     update: (...args: unknown[]) => mockUpdateChain(...args),
   },
 }));
-
-// Mock global fetch for R2 upload
-const mockFetch = vi.fn();
-vi.stubGlobal("fetch", mockFetch);
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
 const { POST, DELETE } = await import("./route");
@@ -145,10 +145,10 @@ describe("POST /api/member/profile/photo", () => {
   it("uploads photo and returns avatarUrl on success", async () => {
     mockMemberAuth();
     setupUpdateMock();
+    mockFindFirstProfile.mockResolvedValue(null);
 
-    mockGetPresignedUploadUrl.mockResolvedValue("https://r2.example.com/presigned-upload-url");
+    mockUploadFile.mockResolvedValue({ path: "user-1.jpg" });
     mockGetPublicUrl.mockReturnValue("https://storage.example.com/photos/user-1.jpg");
-    mockFetch.mockResolvedValue({ ok: true, status: 200 });
 
     const file = createTestFile("photo.jpg", "image/jpeg", 2048);
     const res = await POST(makeUploadRequest(file));
@@ -157,16 +157,17 @@ describe("POST /api/member/profile/photo", () => {
     const body = await res.json();
     expect(body.avatarUrl).toBe("https://storage.example.com/photos/user-1.jpg");
 
-    expect(mockGetPresignedUploadUrl).toHaveBeenCalledWith(expect.any(String), "user-1.jpg", "image/jpeg");
+    expect(mockUploadFile).toHaveBeenCalledWith("photos", "user-1.jpg", expect.any(File), "image/jpeg");
+    expect(mockGetPublicUrl).toHaveBeenCalledWith("photos", "user-1.jpg");
   });
 
   it("accepts WebP files", async () => {
     mockMemberAuth();
     setupUpdateMock();
+    mockFindFirstProfile.mockResolvedValue(null);
 
-    mockGetPresignedUploadUrl.mockResolvedValue("https://r2.example.com/presigned-upload-url");
+    mockUploadFile.mockResolvedValue({ path: "user-1.webp" });
     mockGetPublicUrl.mockReturnValue("https://storage.example.com/photos/user-1.webp");
-    mockFetch.mockResolvedValue({ ok: true, status: 200 });
 
     const file = createTestFile("photo.webp", "image/webp", 1024);
     const res = await POST(makeUploadRequest(file));
@@ -175,15 +176,15 @@ describe("POST /api/member/profile/photo", () => {
 
   it("returns 500 when storage upload fails", async () => {
     mockMemberAuth();
+    mockFindFirstProfile.mockResolvedValue(null);
 
-    mockGetPresignedUploadUrl.mockResolvedValue("https://r2.example.com/presigned-upload-url");
-    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+    mockUploadFile.mockRejectedValue(new Error("Storage upload failed: bucket not found"));
 
     const file = createTestFile("photo.png", "image/png", 1024);
     const res = await POST(makeUploadRequest(file));
     expect(res.status).toBe(500);
     const body = await res.json();
-    expect(body.error).toContain("R2 upload failed");
+    expect(body.error).toContain("Storage upload failed");
   });
 });
 
@@ -207,12 +208,9 @@ describe("DELETE /api/member/profile/photo", () => {
     setupUpdateMock();
 
     mockFindFirstProfile.mockResolvedValue({
-      profilePhotoPath: "https://cdn.example.com/user-1.jpg",
+      profilePhotoPath: "https://example.supabase.co/storage/v1/object/public/photos/user-1.jpg",
     });
     mockDeleteFile.mockResolvedValue(undefined);
-
-    // Set R2_PUBLIC_URL so key extraction works
-    vi.stubEnv("R2_PUBLIC_URL", "https://cdn.example.com");
 
     const res = await DELETE(makeDeleteRequest());
     expect(res.status).toBe(200);
@@ -220,7 +218,7 @@ describe("DELETE /api/member/profile/photo", () => {
     const body = await res.json();
     expect(body.success).toBe(true);
 
-    expect(mockDeleteFile).toHaveBeenCalledWith(expect.any(String), "user-1.jpg");
+    expect(mockDeleteFile).toHaveBeenCalledWith("photos", "user-1.jpg");
   });
 
   it("succeeds even if no photo exists", async () => {
@@ -245,15 +243,13 @@ describe("DELETE /api/member/profile/photo", () => {
     expect(mockDeleteFile).not.toHaveBeenCalled();
   });
 
-  it("skips R2 delete when R2_PUBLIC_URL is empty", async () => {
+  it("skips delete when URL does not contain Supabase storage path", async () => {
     mockMemberAuth();
     setupUpdateMock();
 
     mockFindFirstProfile.mockResolvedValue({
       profilePhotoPath: "https://cdn.example.com/user-1.jpg",
     });
-
-    vi.stubEnv("R2_PUBLIC_URL", "");
 
     const res = await DELETE(makeDeleteRequest());
     expect(res.status).toBe(200);
@@ -306,9 +302,10 @@ describe("POST /api/member/profile/photo - additional branches", () => {
 
   it("returns 500 with default message when POST throws non-Error", async () => {
     mockMemberAuth();
+    mockFindFirstProfile.mockResolvedValue(null);
     // Create a valid file that will pass validation
     const file = createTestFile("photo.jpg", "image/jpeg", 1024);
-    mockGetPresignedUploadUrl.mockRejectedValue("non-error-value");
+    mockUploadFile.mockRejectedValue("non-error-value");
 
     const res = await POST(makeUploadRequest(file));
     expect(res.status).toBe(500);
@@ -328,14 +325,14 @@ describe("POST /api/member/profile/photo - additional branches", () => {
   it("uses correct extension for PNG files", async () => {
     mockMemberAuth();
     setupUpdateMock();
+    mockFindFirstProfile.mockResolvedValue(null);
 
-    mockGetPresignedUploadUrl.mockResolvedValue("https://r2.example.com/presigned-upload-url");
+    mockUploadFile.mockResolvedValue({ path: "user-1.png" });
     mockGetPublicUrl.mockReturnValue("https://storage.example.com/photos/user-1.png");
-    mockFetch.mockResolvedValue({ ok: true, status: 200 });
 
     const file = createTestFile("photo.png", "image/png", 1024);
     const res = await POST(makeUploadRequest(file));
     expect(res.status).toBe(200);
-    expect(mockGetPresignedUploadUrl).toHaveBeenCalledWith(expect.any(String), "user-1.png", "image/png");
+    expect(mockUploadFile).toHaveBeenCalledWith("photos", "user-1.png", expect.any(File), "image/png");
   });
 });

@@ -1,30 +1,102 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-const s3 = new S3Client({
-  region: "auto",
-  endpoint: process.env.R2_ENDPOINT ?? "",
-  credentials: {
-    accessKeyId: process.env.R2_ACCESS_KEY_ID ?? "",
-    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? "",
-  },
-});
-
-export async function getPresignedUploadUrl(bucket: string, key: string, contentType: string) {
-  const command = new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType });
-  return getSignedUrl(s3, command, { expiresIn: 300 });
+/** Extract the storage key from a Supabase Storage public URL. */
+export function extractStorageKey(publicUrl: string, bucket: string): string | null {
+  try {
+    const url = new URL(publicUrl);
+    const prefix = `/storage/v1/object/public/${bucket}/`;
+    const idx = url.pathname.indexOf(prefix);
+    if (idx === -1) return null;
+    return url.pathname.slice(idx + prefix.length);
+  } catch {
+    return null;
+  }
 }
 
-export async function getPresignedDownloadUrl(bucket: string, key: string) {
-  const command = new GetObjectCommand({ Bucket: bucket, Key: key });
-  return getSignedUrl(s3, command, { expiresIn: 3600 });
+/**
+ * Upload a file to Supabase Storage.
+ * Uses upsert to overwrite existing files at the same path.
+ */
+export async function uploadFile(
+  bucket: string,
+  path: string,
+  file: File | ArrayBuffer | Buffer,
+  contentType: string,
+): Promise<{ path: string }> {
+  const supabase = createServerSupabaseClient();
+  const { data, error } = await supabase.storage.from(bucket).upload(path, file, {
+    contentType,
+    upsert: true,
+  });
+
+  if (error) {
+    throw new Error(`Storage upload failed: ${error.message}`);
+  }
+
+  return { path: data.path };
 }
 
-export async function deleteFile(bucket: string, key: string) {
-  const command = new DeleteObjectCommand({ Bucket: bucket, Key: key });
-  await s3.send(command);
+/**
+ * Delete a file from Supabase Storage.
+ */
+export async function deleteFile(bucket: string, path: string): Promise<void> {
+  const supabase = createServerSupabaseClient();
+  const { error } = await supabase.storage.from(bucket).remove([path]);
+
+  if (error) {
+    throw new Error(`Storage delete failed: ${error.message}`);
+  }
 }
 
-export function getPublicUrl(key: string) {
-  return `${process.env.R2_PUBLIC_URL}/${key}`;
+/**
+ * Get the public URL for a file in a public bucket.
+ */
+export function getPublicUrl(bucket: string, path: string): string {
+  const supabase = createServerSupabaseClient();
+  const { data } = supabase.storage.from(bucket).getPublicUrl(path);
+  if (!data.publicUrl) {
+    throw new Error(`Failed to generate public URL for ${bucket}/${path}`);
+  }
+  return data.publicUrl;
+}
+
+/**
+ * Get a signed download URL for a file in a private bucket.
+ */
+export async function getSignedDownloadUrl(bucket: string, path: string, expiresIn = 3600): Promise<string> {
+  const supabase = createServerSupabaseClient();
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, expiresIn);
+
+  if (error) {
+    throw new Error(`Signed URL creation failed: ${error.message}`);
+  }
+
+  return data.signedUrl;
+}
+
+/**
+ * Get a public URL with image transforms applied (resize, crop).
+ * Requires Supabase Pro tier for on-the-fly transforms.
+ */
+export function getTransformedUrl(bucket: string, path: string, options: { width?: number; height?: number }): string {
+  const supabase = createServerSupabaseClient();
+  return supabase.storage.from(bucket).getPublicUrl(path, { transform: options }).data.publicUrl;
+}
+
+/**
+ * Create a signed upload URL for client-side direct uploads.
+ * Returns a URL + token that the client can PUT to.
+ */
+export async function createSignedUploadUrl(
+  bucket: string,
+  path: string,
+): Promise<{ signedUrl: string; path: string; token: string }> {
+  const supabase = createServerSupabaseClient();
+  const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(path);
+
+  if (error) {
+    throw new Error(`Signed upload URL creation failed: ${error.message}`);
+  }
+
+  return data;
 }
