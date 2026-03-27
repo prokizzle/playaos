@@ -1,0 +1,52 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockRpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+const mockClient = { rpc: mockRpc };
+
+vi.mock("@/lib/supabase/server", () => ({
+  createServerSupabaseClient: vi.fn(() => mockClient),
+}));
+
+import { enqueue } from "./producer";
+import type { EmailQueuePayload, PushQueuePayload } from "./types";
+
+describe("enqueue", () => {
+  beforeEach(() => {
+    mockRpc.mockClear();
+    mockRpc.mockResolvedValue({ data: 1, error: null });
+  });
+
+  it("calls pgmq.send via Supabase RPC with correct args", async () => {
+    const payload: PushQueuePayload = {
+      type: "push",
+      title: "Test",
+      body: "Hello",
+      category: "test",
+      retryCount: 0,
+    };
+
+    const result = await enqueue("push", payload);
+
+    expect(mockRpc).toHaveBeenCalledWith("pgmq_send", {
+      queue_name: "playaos_push_queue",
+      message: payload,
+    });
+    expect(result).toEqual({ msgId: 1 });
+  });
+
+  it("throws on Supabase RPC error", async () => {
+    mockRpc.mockResolvedValue({ data: null, error: { message: "queue not found" } });
+
+    const payload: EmailQueuePayload = {
+      type: "email",
+      to: "test@example.com",
+      subject: "Test",
+      emailType: "transactional",
+      html: "<p>Hello</p>",
+      from: "noreply@example.com",
+      orgId: "org-1",
+      retryCount: 0,
+    };
+    await expect(enqueue("email", payload)).rejects.toThrow("queue not found");
+  });
+});

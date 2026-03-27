@@ -10,6 +10,9 @@ import {
   shelters,
 } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { isQueueEnabled } from "@/lib/queue/config";
+import { enqueue } from "@/lib/queue/producer";
+import type { AnalyticsPayload } from "@/lib/queue/types";
 
 import { identify } from "./server";
 
@@ -20,6 +23,20 @@ import { identify } from "./server";
  * Fire-and-forget (void return). Use identifyFromDbAsync() if you need to await.
  */
 export function identifyFromDb(userId: string) {
+  // Queue path: enqueue identify for async processing
+  if (isQueueEnabled("analytics")) {
+    const payload: AnalyticsPayload = {
+      type: "analytics",
+      action: "identify",
+      userId,
+      retryCount: 0,
+    };
+    enqueue("analytics", payload).catch((e) => {
+      logError(e, { action: "identifyFromDb.enqueue", extra: { userId } });
+    });
+    return;
+  }
+
   identifyFromDbAsync(userId).catch((e) => {
     logError(e, { action: "identifyFromDb", extra: { userId } });
   });

@@ -26,6 +26,9 @@ import { PaymentConfirmationEmail } from "@/lib/email/templates/payment-confirma
 import { logError, logInfo } from "@/lib/errors/logger";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
+import { isQueueEnabled } from "@/lib/queue/config";
+import { enqueue } from "@/lib/queue/producer";
+import type { WebhookSideEffectsPayload } from "@/lib/queue/types";
 
 interface GivebutterLineItem {
   type: string;
@@ -328,6 +331,37 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
   }
 }
 
+/**
+ * Enqueue all side effects for a processed webhook payment.
+ * Each recipient gets their own message so failures are independent.
+ */
+async function enqueueWebhookSideEffects(
+  recipientId: string,
+  recipientEmail: string,
+  recipientName: string,
+  payerAmount: number,
+  paymentMethod: string,
+  isDonationOnly: boolean,
+  hasPaidDues: boolean,
+  portalUrl: string,
+  orgId: string,
+): Promise<void> {
+  const payload: WebhookSideEffectsPayload = {
+    type: "webhook_side_effects",
+    recipientId,
+    recipientEmail,
+    recipientName,
+    payerAmount,
+    paymentMethod,
+    isDonationOnly,
+    hasPaidDues,
+    portalUrl,
+    orgId,
+    retryCount: 0,
+  };
+  await enqueue("webhook_side_effects", payload);
+}
+
 export async function processGivebutterPayment(payload: GivebutterPayload, rawPayload: string) {
   const orgId = await getDefaultOrgId();
   const currentYear = new Date().getFullYear();
@@ -618,115 +652,175 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
       .where(eq(webhookLogs.id, log.id));
 
     // 5. Side effects — only after transaction committed
-    // Wrapped in try/catch so individual failures don't crash the webhook response
-    try {
-      const isDonationOnly =
-        result.lineItems.length > 0 &&
-        result.lineItems.every((item) => categorizeLineItem(item.description) === "donation");
+    if (isQueueEnabled("webhook_side_effects")) {
+      // Queue path — enqueue each recipient as an independent message
+      try {
+        const isDonationOnly =
+          result.lineItems.length > 0 &&
+          result.lineItems.every((item) => categorizeLineItem(item.description) === "donation");
+        const portalUrl = `${getAppUrl()}/member/dashboard`;
 
-      for (const recipientId of result.recipientIds) {
-        try {
-          // Fetch profile data for email (read-only, after tx)
-          const [recipientProfile] = await db
-            .select({ id: profiles.id, name: profiles.name, email: profiles.email })
-            .from(profiles)
-            .where(eq(profiles.id, recipientId));
+        for (const recipientId of result.recipientIds) {
+          try {
+            // Fetch profile data for enqueue (same queries as direct path)
+            const [recipientProfile] = await db
+              .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+              .from(profiles)
+              .where(eq(profiles.id, recipientId));
 
-          if (!recipientProfile) continue;
+            if (!recipientProfile) continue;
 
-          const [duesStatus] = await db
-            .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
-            .from(memberDuesStatus)
-            .where(
-              and(
-                eq(memberDuesStatus.userId, recipientId),
-                eq(memberDuesStatus.orgId, orgId),
-                eq(memberDuesStatus.year, currentYear),
-              ),
-            );
+            // Sync contact to Resend (fire-and-forget, same as direct path)
+            identifyFromDb(recipientId);
 
-          const hasPaidDues = duesStatus?.hasPaidBaseDues === true;
-          const firstName = recipientProfile.name?.split(" ")[0] || "there";
-          const portalUrl = `${getAppUrl()}/member/dashboard`;
+            const [duesStatus] = await db
+              .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+              .from(memberDuesStatus)
+              .where(
+                and(
+                  eq(memberDuesStatus.userId, recipientId),
+                  eq(memberDuesStatus.orgId, orgId),
+                  eq(memberDuesStatus.year, currentYear),
+                ),
+              );
 
-          // Sync contact to Resend
-          identifyFromDb(recipientId);
+            const hasPaidDues = duesStatus?.hasPaidBaseDues === true;
 
-          if (isDonationOnly) {
-            const formattedAmount = payload.data.amount.toLocaleString("en-US", {
-              style: "currency",
-              currency: "USD",
-            });
-            const { subject, baseContent, templateContent } = await getEmailSendProps(
-              "donation_thanks",
-              { firstName, amount: formattedAmount },
-              {
-                defaultSubject: `Thank you for your donation! - ${(await import("@/config/camp")).getCampBranding().name}`,
-              },
-            );
-            await sendEmail({
-              to: recipientProfile.email,
-              subject,
-              react: DonationThanksEmail({
-                firstName,
-                amount: payload.data.amount,
-                content: templateContent,
-                baseContent,
-              }),
-              memberId: recipientProfile.id,
-              emailType: "donation_thanks",
+            await enqueueWebhookSideEffects(
+              recipientProfile.id,
+              recipientProfile.email,
+              recipientProfile.name ?? "",
+              payload.data.amount,
+              payload.data.payment_method,
+              isDonationOnly,
+              hasPaidDues,
+              portalUrl,
               orgId,
-            });
-          } else {
-            const templateId = hasPaidDues ? "payment_confirmation_full" : "payment_confirmation_partial";
-            const formattedAmount = payload.data.amount.toLocaleString("en-US", {
-              style: "currency",
-              currency: "USD",
-            });
-            const { subject, baseContent, templateContent } = await getEmailSendProps(
-              templateId,
-              { firstName, amount: formattedAmount, portalUrl },
-              {
-                defaultSubject: hasPaidDues
-                  ? `🎉 You're on the roster! - ${(await import("@/config/camp")).getCampBranding().name}`
-                  : `Payment received - ${(await import("@/config/camp")).getCampBranding().name}`,
-              },
             );
-            await sendEmail({
-              to: recipientProfile.email,
-              subject,
-              react: PaymentConfirmationEmail({
-                firstName,
-                amount: payload.data.amount,
-                isFullyPaid: hasPaidDues,
-                portalUrl,
-                content: templateContent,
-                baseContent,
-              }),
-              memberId: recipientProfile.id,
-              emailType: "payment_confirmation",
-              orgId,
-            });
+          } catch (sideEffectError) {
+            logError(sideEffectError, { action: "processGivebutterPayment.enqueue", extra: { recipientId } });
           }
-
-          sendPush({
-            userIds: [recipientProfile.id],
-            title: "Payment Received",
-            body: hasPaidDues ? "You're on the roster!" : `Payment of $${payload.data.amount} received`,
-            category: "payment_confirmation",
-            data: { type: "payment", amount: String(payload.data.amount), paymentUrl: portalUrl },
-          }).catch(pushNoop);
-        } catch (sideEffectError) {
-          logError(sideEffectError, { action: "processGivebutterPayment.sideEffects", extra: { recipientId } });
         }
-      }
 
-      track(result.payerId, EVENTS.PAYMENT_RECEIVED, {
-        amount: payload.data.amount,
-        method: payload.data.payment_method,
-      });
-    } catch (sideEffectError) {
-      logError(sideEffectError, { action: "processGivebutterPayment.sideEffects" });
+        track(result.payerId, EVENTS.PAYMENT_RECEIVED, {
+          amount: payload.data.amount,
+          method: payload.data.payment_method,
+        });
+      } catch (sideEffectError) {
+        logError(sideEffectError, { action: "processGivebutterPayment.enqueue" });
+      }
+    } else {
+      // Direct path — existing side effects code unchanged
+      // Wrapped in try/catch so individual failures don't crash the webhook response
+      try {
+        const isDonationOnly =
+          result.lineItems.length > 0 &&
+          result.lineItems.every((item) => categorizeLineItem(item.description) === "donation");
+
+        for (const recipientId of result.recipientIds) {
+          try {
+            // Fetch profile data for email (read-only, after tx)
+            const [recipientProfile] = await db
+              .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+              .from(profiles)
+              .where(eq(profiles.id, recipientId));
+
+            if (!recipientProfile) continue;
+
+            const [duesStatus] = await db
+              .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+              .from(memberDuesStatus)
+              .where(
+                and(
+                  eq(memberDuesStatus.userId, recipientId),
+                  eq(memberDuesStatus.orgId, orgId),
+                  eq(memberDuesStatus.year, currentYear),
+                ),
+              );
+
+            const hasPaidDues = duesStatus?.hasPaidBaseDues === true;
+            const firstName = recipientProfile.name?.split(" ")[0] || "there";
+            const portalUrl = `${getAppUrl()}/member/dashboard`;
+
+            // Sync contact to Resend
+            identifyFromDb(recipientId);
+
+            if (isDonationOnly) {
+              const formattedAmount = payload.data.amount.toLocaleString("en-US", {
+                style: "currency",
+                currency: "USD",
+              });
+              const { subject, baseContent, templateContent } = await getEmailSendProps(
+                "donation_thanks",
+                { firstName, amount: formattedAmount },
+                {
+                  defaultSubject: `Thank you for your donation! - ${(await import("@/config/camp")).getCampBranding().name}`,
+                },
+              );
+              await sendEmail({
+                to: recipientProfile.email,
+                subject,
+                react: DonationThanksEmail({
+                  firstName,
+                  amount: payload.data.amount,
+                  content: templateContent,
+                  baseContent,
+                }),
+                memberId: recipientProfile.id,
+                emailType: "donation_thanks",
+                orgId,
+              });
+            } else {
+              const templateId = hasPaidDues ? "payment_confirmation_full" : "payment_confirmation_partial";
+              const formattedAmount = payload.data.amount.toLocaleString("en-US", {
+                style: "currency",
+                currency: "USD",
+              });
+              const { subject, baseContent, templateContent } = await getEmailSendProps(
+                templateId,
+                { firstName, amount: formattedAmount, portalUrl },
+                {
+                  defaultSubject: hasPaidDues
+                    ? `🎉 You're on the roster! - ${(await import("@/config/camp")).getCampBranding().name}`
+                    : `Payment received - ${(await import("@/config/camp")).getCampBranding().name}`,
+                },
+              );
+              await sendEmail({
+                to: recipientProfile.email,
+                subject,
+                react: PaymentConfirmationEmail({
+                  firstName,
+                  amount: payload.data.amount,
+                  isFullyPaid: hasPaidDues,
+                  portalUrl,
+                  content: templateContent,
+                  baseContent,
+                }),
+                memberId: recipientProfile.id,
+                emailType: "payment_confirmation",
+                orgId,
+              });
+            }
+
+            sendPush({
+              userIds: [recipientProfile.id],
+              title: "Payment Received",
+              body: hasPaidDues ? "You're on the roster!" : `Payment of $${payload.data.amount} received`,
+              category: "payment_confirmation",
+              data: { type: "payment", amount: String(payload.data.amount), paymentUrl: portalUrl },
+            }).catch(pushNoop);
+          } catch (sideEffectError) {
+            logError(sideEffectError, { action: "processGivebutterPayment.sideEffects", extra: { recipientId } });
+          }
+        }
+
+        track(result.payerId, EVENTS.PAYMENT_RECEIVED, {
+          amount: payload.data.amount,
+          method: payload.data.payment_method,
+        });
+      } catch (sideEffectError) {
+        logError(sideEffectError, { action: "processGivebutterPayment.sideEffects" });
+      }
     }
 
     return { success: true, userId: result.payerId };
