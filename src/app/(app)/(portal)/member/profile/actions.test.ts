@@ -49,17 +49,13 @@ vi.mock("@/lib/queries/camp-years", () => ({
   getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
 }));
 
-// Mock R2 storage
-const mockGetPresignedUploadUrl = vi.fn();
+// Mock Supabase storage
+const mockUploadFile = vi.fn();
 const mockGetPublicUrl = vi.fn();
 vi.mock("@/lib/storage/client", () => ({
-  getPresignedUploadUrl: (...args: unknown[]) => mockGetPresignedUploadUrl(...args),
+  uploadFile: (...args: unknown[]) => mockUploadFile(...args),
   getPublicUrl: (...args: unknown[]) => mockGetPublicUrl(...args),
 }));
-
-// Global fetch mock for upload tests
-const mockFetch = vi.hoisted(() => vi.fn());
-vi.stubGlobal("fetch", mockFetch);
 
 /** Create a File-like object with arrayBuffer() support for jsdom environments. */
 function makeFile(content: string | Uint8Array, name: string, type: string): File {
@@ -665,9 +661,8 @@ describe("uploadPhoto", () => {
     vi.clearAllMocks();
     mockRequireOrgContext.mockResolvedValue(DEFAULT_ORG_CONTEXT);
     mockUpdateWhere.mockResolvedValue(undefined);
-    mockGetPresignedUploadUrl.mockResolvedValue("https://r2.example.com/upload?token=abc");
+    mockUploadFile.mockResolvedValue({ path: "user-123.jpg" });
     mockGetPublicUrl.mockReturnValue("https://cdn.example.com/user-123.jpg");
-    mockFetch.mockResolvedValue({ ok: true });
   });
 
   it("returns error when user is not authenticated", async () => {
@@ -710,8 +705,8 @@ describe("uploadPhoto", () => {
     if (!result.success) expect(result.error).toContain("File must be less than 5MB");
   });
 
-  it("returns error when R2 upload fails", async () => {
-    mockFetch.mockResolvedValueOnce({ ok: false });
+  it("returns error when storage upload fails", async () => {
+    mockUploadFile.mockRejectedValueOnce(new Error("Storage upload failed: bucket not found"));
 
     const formData = new FormData();
     const imageFile = makeFile("image", "photo.jpg", "image/jpeg");
@@ -720,7 +715,7 @@ describe("uploadPhoto", () => {
     const result = await uploadPhoto(formData);
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Photo upload failed");
+    if (!result.success) expect(result.error).toContain("Storage upload failed");
   });
 
   it("uploads photo successfully", async () => {
@@ -734,8 +729,8 @@ describe("uploadPhoto", () => {
 
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.url).toBe("https://cdn.example.com/user-123.jpg");
-    expect(mockGetPresignedUploadUrl).toHaveBeenCalledWith(expect.any(String), "user-123.jpg", "image/jpeg");
-    expect(mockGetPublicUrl).toHaveBeenCalledWith("user-123.jpg");
+    expect(mockUploadFile).toHaveBeenCalledWith("photos", "user-123.jpg", expect.any(File), "image/jpeg");
+    expect(mockGetPublicUrl).toHaveBeenCalledWith("photos", "user-123.jpg");
     expect(mockUpdateWhere).toHaveBeenCalled();
   });
 
@@ -748,7 +743,7 @@ describe("uploadPhoto", () => {
 
     const result = await uploadPhoto(formData);
 
-    expect(mockGetPresignedUploadUrl).toHaveBeenCalledWith(expect.any(String), "user-123.png", "image/png");
+    expect(mockUploadFile).toHaveBeenCalledWith("photos", "user-123.png", expect.any(File), "image/png");
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.url).toBe("https://cdn.example.com/user-123.png");
   });
@@ -787,7 +782,7 @@ describe("uploadPhoto", () => {
     const result = await uploadPhoto(formData);
 
     expect(result.success).toBe(true);
-    expect(mockGetPresignedUploadUrl).toHaveBeenCalledWith(expect.any(String), "user-123.webp", "image/webp");
+    expect(mockUploadFile).toHaveBeenCalledWith("photos", "user-123.webp", expect.any(File), "image/webp");
     if (result.success) expect(result.data.url).toBe("https://cdn.example.com/user-123.webp");
   });
 

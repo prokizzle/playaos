@@ -10,9 +10,10 @@ import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 import { ForbiddenError, ValidationError } from "@/lib/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
+import { logError } from "@/lib/errors/logger";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { type AttendanceResponse, getCampYear, getYearsAttended, upsertCampYear } from "@/lib/queries/camp-years";
-import { getPresignedUploadUrl, getPublicUrl } from "@/lib/storage/client";
+import { deleteFile, extractStorageKey, getPublicUrl, uploadFile } from "@/lib/storage/client";
 
 import type { Profile } from "./profile.types";
 
@@ -337,22 +338,34 @@ export async function uploadPhoto(formData: FormData) {
 
       const fileExt = ALLOWED_MIME_TYPES[file.type];
       const key = `${userId}.${fileExt}`;
-      const bucket = process.env.R2_BUCKET_PHOTOS ?? "";
+      const bucket = "photos";
 
-      // Upload to R2 via presigned URL
-      const uploadUrl = await getPresignedUploadUrl(bucket, key, file.type);
-      const arrayBuffer = await file.arrayBuffer();
-      const uploadRes = await fetch(uploadUrl, {
-        method: "PUT",
-        body: arrayBuffer,
-        headers: { "Content-Type": file.type },
+      // Delete previous photo if format changed (e.g., jpg→webp)
+      const existingProfile = await db.query.profiles.findFirst({
+        columns: { profilePhotoPath: true },
+        where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
       });
 
-      if (!uploadRes.ok) {
-        throw new Error("Photo upload failed. Please try again.");
+      if (existingProfile?.profilePhotoPath) {
+        try {
+          const oldKey = extractStorageKey(existingProfile.profilePhotoPath, bucket);
+          if (oldKey && oldKey !== key) {
+            await deleteFile(bucket, oldKey).catch((err) => {
+              logError(err, { action: "uploadPhoto.cleanupOldPhoto", extra: { oldKey } });
+            });
+          }
+        } catch (err) {
+          logError(err, {
+            action: "uploadPhoto.cleanupOldPhoto",
+            extra: { profilePhotoPath: existingProfile.profilePhotoPath },
+          });
+        }
       }
 
-      const publicUrl = getPublicUrl(key);
+      // Upload directly to Supabase Storage
+      await uploadFile(bucket, key, file, file.type);
+
+      const publicUrl = getPublicUrl(bucket, key);
 
       try {
         await db

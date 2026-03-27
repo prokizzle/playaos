@@ -11,7 +11,7 @@ interface FileWithPreview extends File {
 
 type UseR2UploadOptions = {
   /**
-   * R2 bucket to upload files to ("photos" or "documents")
+   * Storage bucket to upload files to ("photos" or "documents")
    */
   bucketName: "photos" | "documents";
   /**
@@ -117,9 +117,10 @@ const useR2Upload = (options: UseR2UploadOptions) => {
             return { name: file.name, message: err.error || "Failed to get upload URL", path: undefined };
           }
 
-          const { url, key } = await res.json();
+          // token is embedded in the Supabase signed URL — no need to pass it separately
+          const { url, key, token: _storageToken } = await res.json();
 
-          // Upload file directly to R2 via presigned URL
+          // Upload file directly to Supabase Storage via signed upload URL
           const uploadRes = await fetch(url, {
             method: "PUT",
             body: file,

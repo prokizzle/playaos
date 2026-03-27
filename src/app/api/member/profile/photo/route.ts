@@ -6,11 +6,11 @@ import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
-import { deleteFile, getPresignedUploadUrl, getPublicUrl } from "@/lib/storage/client";
+import { deleteFile, extractStorageKey, getPublicUrl, uploadFile } from "@/lib/storage/client";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
-const BUCKET = process.env.R2_BUCKET_PHOTOS ?? "";
+const BUCKET = "photos";
 
 /**
  * POST /api/member/profile/photo
@@ -46,20 +46,25 @@ export async function POST(request: NextRequest) {
     const fileExt = mimeToExt[file.type] || "jpg";
     const key = `${user.id}.${fileExt}`;
 
-    // Get presigned upload URL and upload directly to R2
-    const uploadUrl = await getPresignedUploadUrl(BUCKET, key, file.type);
-    const arrayBuffer = await file.arrayBuffer();
-    const uploadRes = await fetch(uploadUrl, {
-      method: "PUT",
-      body: arrayBuffer,
-      headers: { "Content-Type": file.type },
+    // Delete previous photo if it exists with a different key (e.g., user changed format jpg→webp)
+    const profile = await db.query.profiles.findFirst({
+      columns: { profilePhotoPath: true },
+      where: and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)),
     });
 
-    if (!uploadRes.ok) {
-      throw new Error(`R2 upload failed with status ${uploadRes.status}`);
+    if (profile?.profilePhotoPath) {
+      const oldKey = extractStorageKey(profile.profilePhotoPath, BUCKET);
+      if (oldKey && oldKey !== key) {
+        await deleteFile(BUCKET, oldKey).catch((err) => {
+          logError(err, { action: "member/profile/photo", extra: { oldKey } });
+        });
+      }
     }
 
-    const publicUrl = getPublicUrl(key);
+    // Upload directly to Supabase Storage
+    await uploadFile(BUCKET, key, file, file.type);
+
+    const publicUrl = getPublicUrl(BUCKET, key);
 
     // Update profile with the new photo URL
     await db
@@ -94,12 +99,15 @@ export async function DELETE(request: NextRequest) {
     });
 
     if (profile?.profilePhotoPath) {
-      // Extract key from the public URL
-      const publicUrlPrefix = process.env.R2_PUBLIC_URL ?? "";
-      const key = publicUrlPrefix ? profile.profilePhotoPath.replace(`${publicUrlPrefix}/`, "") : null;
+      const key = extractStorageKey(profile.profilePhotoPath, BUCKET);
 
       if (key) {
         await deleteFile(BUCKET, key);
+      } else {
+        logError(new Error("Could not extract storage key from profile photo URL"), {
+          action: "member/profile/photo/delete",
+          extra: { profilePhotoPath: profile.profilePhotoPath },
+        });
       }
     }
 

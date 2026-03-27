@@ -1,30 +1,48 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createClient } from "@supabase/supabase-js";
 
-const s3 = new S3Client({ region: process.env.AWS_REGION || "us-east-1" });
+function getSupabaseClient() {
+  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Missing required environment variable: ${name}`);
-  return value;
+  if (!url || !key) {
+    throw new Error("One of SUPABASE_URL or NEXT_PUBLIC_SUPABASE_URL, and SUPABASE_SERVICE_ROLE_KEY, must be set");
+  }
+
+  return createClient(url, key, { auth: { persistSession: false } });
 }
 
-const BUCKET = requireEnv("S3_UPLOADS_BUCKET");
+/**
+ * Create a signed upload URL. Note: _contentType and _expiresIn are accepted
+ * for API compatibility but ignored by Supabase Storage signed uploads.
+ */
+export async function getPresignedUploadUrl(key: string, _contentType: string, _expiresIn = 300): Promise<string> {
+  const supabase = getSupabaseClient();
+  const bucket = process.env.STORAGE_BUCKET || "documents";
+  const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(key);
 
-export async function getPresignedUploadUrl(key: string, contentType: string, expiresIn = 300): Promise<string> {
-  const command = new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: contentType });
-  return getSignedUrl(s3, command, { expiresIn });
+  if (error) throw new Error(`Signed upload URL failed: ${error.message}`);
+  return data.signedUrl;
 }
 
 export async function getPresignedDownloadUrl(key: string, expiresIn = 3600): Promise<string> {
-  const command = new GetObjectCommand({ Bucket: BUCKET, Key: key });
-  return getSignedUrl(s3, command, { expiresIn });
+  const supabase = getSupabaseClient();
+  const bucket = process.env.STORAGE_BUCKET || "documents";
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(key, expiresIn);
+
+  if (error) throw new Error(`Signed download URL failed: ${error.message}`);
+  return data.signedUrl;
 }
 
 export async function deleteFile(key: string): Promise<void> {
-  await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
+  const supabase = getSupabaseClient();
+  const bucket = process.env.STORAGE_BUCKET || "documents";
+  const { error } = await supabase.storage.from(bucket).remove([key]);
+
+  if (error) throw new Error(`Storage delete failed: ${error.message}`);
 }
 
 export function getPublicUrl(key: string): string {
-  return `${process.env.CDN_URL}/${key}`;
+  const supabase = getSupabaseClient();
+  const bucket = process.env.STORAGE_BUCKET || "photos";
+  return supabase.storage.from(bucket).getPublicUrl(key).data.publicUrl;
 }

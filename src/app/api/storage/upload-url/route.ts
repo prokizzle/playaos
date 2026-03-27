@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { z } from "zod";
 
-import { getPresignedUploadUrl } from "@/lib/storage/client";
+import { createSignedUploadUrl } from "@/lib/storage/client";
 
 const schema = z.object({
   bucket: z.enum(["photos", "documents"]),
@@ -15,16 +15,31 @@ export async function POST(request: NextRequest) {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const body = await request.json();
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.message }, { status: 400 });
+  try {
+    const body = await request.json();
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.message }, { status: 400 });
 
-  const { bucket, filename, contentType } = parsed.data;
-  const bucketName =
-    bucket === "photos" ? (process.env.R2_BUCKET_PHOTOS ?? "") : (process.env.R2_BUCKET_DOCUMENTS ?? "");
-  const key = `${userId}/${Date.now()}-${filename}`;
+    const { bucket, filename } = parsed.data;
 
-  const url = await getPresignedUploadUrl(bucketName, key, contentType);
+    // Sanitize filename: reject path traversal, preserve folder separators
+    const cleaned = filename.replace(/\.\./g, "").replace(/^\/+/, "");
+    if (!cleaned) return NextResponse.json({ error: "Invalid filename" }, { status: 400 });
 
-  return NextResponse.json({ url, key });
+    // Split into folder prefix and basename, sanitize basename only
+    const lastSlash = cleaned.lastIndexOf("/");
+    const folder = lastSlash >= 0 ? cleaned.slice(0, lastSlash + 1) : "";
+    const basename = (lastSlash >= 0 ? cleaned.slice(lastSlash + 1) : cleaned).replace(/[^\w.-]/g, "_");
+
+    if (!basename) return NextResponse.json({ error: "Invalid filename" }, { status: 400 });
+
+    const key = `${userId}/${folder}${Date.now()}-${basename}`;
+
+    const { signedUrl, token } = await createSignedUploadUrl(bucket, key);
+
+    return NextResponse.json({ url: signedUrl, key, token });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to create upload URL";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
 }

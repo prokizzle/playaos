@@ -54,10 +54,10 @@ vi.mock("@/lib/auth/clerk", () => ({
   }),
 }));
 
-// Mock R2 storage
-const mockGetPresignedDownloadUrl = vi.fn();
+// Mock Supabase storage
+const mockGetSignedDownloadUrl = vi.fn();
 vi.mock("@/lib/storage/client", () => ({
-  getPresignedDownloadUrl: (...args: unknown[]) => mockGetPresignedDownloadUrl(...args),
+  getSignedDownloadUrl: (...args: unknown[]) => mockGetSignedDownloadUrl(...args),
 }));
 
 // Drizzle mock helpers
@@ -268,7 +268,7 @@ describe("getDocumentDownloadUrl", () => {
   });
 
   it("returns signed URL successfully", async () => {
-    mockGetPresignedDownloadUrl.mockResolvedValueOnce("https://storage.example.com/documents/file.pdf?token=abc");
+    mockGetSignedDownloadUrl.mockResolvedValueOnce("https://storage.example.com/documents/file.pdf?token=abc");
 
     const result = await getDocumentDownloadUrl("path/to/file.pdf");
 
@@ -278,7 +278,7 @@ describe("getDocumentDownloadUrl", () => {
   });
 
   it("returns error when storage fails", async () => {
-    mockGetPresignedDownloadUrl.mockRejectedValueOnce(new Error("File not found"));
+    mockGetSignedDownloadUrl.mockRejectedValueOnce(new Error("File not found"));
 
     const result = await getDocumentDownloadUrl("nonexistent.pdf");
 

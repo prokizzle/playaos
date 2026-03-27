@@ -7,7 +7,8 @@ import { invalidate } from "@/lib/cache";
 import { createDocumensoTemplate, deleteDocumensoTemplate } from "@/lib/documenso/actions";
 import { db } from "@/lib/drizzle";
 import { documentReminders, documentSignatures, documents } from "@/lib/drizzle/schema/schema";
-import { deleteFile, getPresignedDownloadUrl } from "@/lib/storage/client";
+import { logError } from "@/lib/errors/logger";
+import { deleteFile, getSignedDownloadUrl } from "@/lib/storage/client";
 
 interface CreateDocumentData {
   name: string;
@@ -26,10 +27,8 @@ export async function createDocument(data: CreateDocumentData) {
 
   // Auto-create Documenso template when e-signature is required and a PDF is uploaded
   if (data.requires_esignature && data.file_path) {
-    const bucket = process.env.R2_BUCKET_DOCUMENTS ?? "";
-
     try {
-      const downloadUrl = await getPresignedDownloadUrl(bucket, data.file_path);
+      const downloadUrl = await getSignedDownloadUrl("documents", data.file_path);
       const downloadRes = await fetch(downloadUrl);
 
       if (!downloadRes.ok) {
@@ -87,10 +86,8 @@ export async function toggleDocumentActive(id: string, isActive: boolean) {
 }
 
 export async function getDocumentDownloadUrl(filePath: string) {
-  const bucket = process.env.R2_BUCKET_DOCUMENTS ?? "";
-
   try {
-    const url = await getPresignedDownloadUrl(bucket, filePath);
+    const url = await getSignedDownloadUrl("documents", filePath);
     return { url };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Failed to generate download URL" };
@@ -122,10 +119,14 @@ export async function deleteDocument(id: string) {
     columns: { filePath: true, documensoTemplateId: true },
   });
 
-  // Delete from R2 storage if exists
+  // Delete from Supabase Storage if exists
   if (doc?.filePath) {
-    const bucket = process.env.R2_BUCKET_DOCUMENTS ?? "";
-    await deleteFile(bucket, doc.filePath);
+    try {
+      await deleteFile("documents", doc.filePath);
+    } catch (err) {
+      logError(err, { action: "deleteDocument.storage", extra: { documentId: id, filePath: doc.filePath } });
+      // Non-blocking: continue with DB cleanup even if storage deletion fails
+    }
   }
 
   // Delete linked Documenso template if exists
