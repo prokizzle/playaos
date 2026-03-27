@@ -1,0 +1,41 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { isQueueEnabled, QUEUE_CONFIG } from "./config";
+
+describe("isQueueEnabled", () => {
+  afterEach(() => {
+    delete process.env.QUEUE_ENABLED;
+  });
+
+  it("returns false when QUEUE_ENABLED is not set", () => {
+    delete process.env.QUEUE_ENABLED;
+    expect(isQueueEnabled("email")).toBe(false);
+  });
+
+  it("returns true when QUEUE_ENABLED is 'all'", () => {
+    process.env.QUEUE_ENABLED = "all";
+    expect(isQueueEnabled("email")).toBe(true);
+    expect(isQueueEnabled("push")).toBe(true);
+  });
+
+  it("returns true only for listed queues", () => {
+    process.env.QUEUE_ENABLED = "email,push";
+    expect(isQueueEnabled("email")).toBe(true);
+    expect(isQueueEnabled("push")).toBe(true);
+    expect(isQueueEnabled("webhook_side_effects")).toBe(false);
+  });
+
+  it("trims whitespace in queue names", () => {
+    process.env.QUEUE_ENABLED = " email , push ";
+    expect(isQueueEnabled("email")).toBe(true);
+    expect(isQueueEnabled("push")).toBe(true);
+  });
+});
+
+describe("QUEUE_CONFIG", () => {
+  it("has config for all 5 queues", () => {
+    expect(Object.keys(QUEUE_CONFIG)).toHaveLength(5);
+    expect(QUEUE_CONFIG.email.maxRetries).toBe(3);
+    expect(QUEUE_CONFIG.webhook_side_effects.maxRetries).toBe(5);
+  });
+});

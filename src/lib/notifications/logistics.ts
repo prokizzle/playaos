@@ -5,6 +5,9 @@ import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 import { logError, logInfo } from "@/lib/errors/logger";
 import { sendPush } from "@/lib/notifications/push";
+import { isQueueEnabled } from "@/lib/queue/config";
+import { enqueue } from "@/lib/queue/producer";
+import type { AdminNotificationPayload } from "@/lib/queue/types";
 
 interface NotifyAdminsOptions {
   memberName: string;
@@ -17,12 +20,25 @@ interface NotifyAdminsOptions {
  * Notify admins who have opted into logistics notifications (push only).
  * Email notifications are handled by a third-party service.
  */
-export function notifyAdminsOfMemberChange({
-  memberName,
-  memberId: _memberId,
-  changeType,
-  changeDetails: _changeDetails,
-}: NotifyAdminsOptions) {
+export function notifyAdminsOfMemberChange({ memberName, memberId, changeType, changeDetails }: NotifyAdminsOptions) {
+  // Queue path: enqueue admin notification
+  if (isQueueEnabled("admin_notification")) {
+    (async () => {
+      const orgId = await getDefaultOrgId();
+      const payload: AdminNotificationPayload = {
+        type: "admin_notification",
+        memberName,
+        memberId,
+        changeType,
+        changeDetails,
+        orgId,
+        retryCount: 0,
+      };
+      await enqueue("admin_notification", payload);
+    })().catch((err) => logError(err, { action: "notifyAdminsOfMemberChange.enqueue" }));
+    return;
+  }
+
   (async () => {
     const orgId = await getDefaultOrgId();
 

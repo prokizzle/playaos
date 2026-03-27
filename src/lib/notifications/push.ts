@@ -1,8 +1,13 @@
+import { eq } from "drizzle-orm";
+
 import { getDefaultOrgId } from "@/lib/auth/clerk";
 import type { NotificationCategory } from "@/lib/contracts/notifications";
 import { db } from "@/lib/drizzle";
-import { notificationLog } from "@/lib/drizzle/schema/schema";
+import { notificationLog, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { isQueueEnabled } from "@/lib/queue/config";
+import { enqueue } from "@/lib/queue/producer";
+import type { PushQueuePayload } from "@/lib/queue/types";
 
 import { broadcastNotification, getBroadcastRole, getLinkForCategory } from "./broadcast";
 import { sendOneSignalNotification } from "./onesignal";
@@ -38,6 +43,52 @@ interface SendPushOptions {
  */
 export async function sendPush(options: SendPushOptions): Promise<void> {
   const { userIds, role, segments, title, body, category, data } = options;
+
+  // Queue path: enqueue push payload
+  if (isQueueEnabled("push")) {
+    // Resolve role-based targeting before enqueuing (consumer has no DB access)
+    let resolvedUserIds = userIds;
+    if (role && !userIds?.length) {
+      const roleProfiles = await db.query.profiles.findMany({
+        where: eq(profiles.role, role),
+        columns: { id: true },
+      });
+      resolvedUserIds = roleProfiles.map((p) => p.id);
+      if (resolvedUserIds.length === 0) return; // No recipients
+    }
+    try {
+      const payload: PushQueuePayload = {
+        type: "push",
+        userIds: resolvedUserIds,
+        segments,
+        title,
+        body,
+        category,
+        data,
+        retryCount: 0,
+      };
+      await enqueue("push", payload);
+      // Log that the notification was queued (audit trail)
+      try {
+        const orgId = await getDefaultOrgId();
+        await db.insert(notificationLog).values({
+          userIds: resolvedUserIds ?? [],
+          category,
+          title,
+          body,
+          data: data ?? {},
+          status: "queued",
+          orgId,
+        });
+      } catch {
+        // Non-critical — enqueue already succeeded
+      }
+      return; // Fire-and-forget — consumer handles delivery and logging
+    } catch (error) {
+      logError(error, { action: "sendPush.enqueue", extra: { category } });
+      // Fall through to direct send on enqueue failure
+    }
+  }
 
   try {
     const result = await sendOneSignalNotification({

@@ -1,9 +1,14 @@
+import { render } from "@react-email/components";
+
 import { getDefaultOrgId } from "@/lib/auth/clerk";
 import type { EmailType } from "@/lib/contracts/emails";
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "@/lib/contracts/emails";
 import { db } from "@/lib/drizzle";
 import { emailLogs } from "@/lib/drizzle/schema/schema";
 import { logError, logInfo } from "@/lib/errors/logger";
+import { isQueueEnabled } from "@/lib/queue/config";
+import { enqueue } from "@/lib/queue/producer";
+import type { EmailQueuePayload } from "@/lib/queue/types";
 
 import { getEmailProvider } from "./providers/resolve";
 import { getTemplateOverride } from "./template-overrides";
@@ -50,6 +55,36 @@ export async function sendEmail({
   orgId,
   templateVariables,
 }: SendEmailOptions) {
+  // Queue path: pre-render HTML and enqueue
+  // NOTE: Queue path uses global Resend API key via the consumer.
+  // Org-specific providers and template overrides are bypassed.
+  // Emails with attachments fall through to direct send (below).
+  // Bypass queue when attachments are present — consumer doesn't support them
+  if (isQueueEnabled("email") && !attachments?.length) {
+    try {
+      const html = await render(react);
+      const payload: EmailQueuePayload = {
+        type: "email",
+        to,
+        subject,
+        emailType,
+        html,
+        from: `${getFromName()} <${getFromEmail()}>`,
+        memberId,
+        orgId: orgId ?? (await getDefaultOrgId()),
+        replyTo,
+        broadcastId,
+        retryCount: 0,
+      };
+      const { msgId } = await enqueue("email", payload);
+      logInfo(`Queued "${emailType}" to ${to}, msgId: ${msgId}`, { action: "sendEmail" });
+      return { success: true, id: `queued:${msgId}` };
+    } catch (error) {
+      logError(error, { action: "sendEmail.enqueue", extra: { emailType, to } });
+      return { success: false, error: error instanceof Error ? error.message : "Queue error" };
+    }
+  }
+
   // Log email attempt for debugging
   logInfo(`Attempting to send "${emailType}" to ${to}`, {
     action: "sendEmail",
