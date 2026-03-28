@@ -8,11 +8,9 @@ import { logError, logInfo, logWarning } from "@/lib/errors/logger";
 const WINDOW_HOURS = 6;
 
 /**
- * Failed Webhook Alert Digest Cron
- * Scans webhook_logs for recent failures. Logs for monitoring; email
- * notifications are handled by a third-party service.
- *
- * Vercel cron config (in vercel.json): path /api/cron/webhook-alerts, schedule every 6 hours.
+ * Webhook Alert Digest — Manual Trigger
+ * Now runs via pg_cron (cron_webhook_alerts function, every 6h).
+ * This route is kept as a manual trigger for admin use.
  */
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get("authorization");

@@ -82,7 +82,9 @@ RETURNS TABLE(
   queue_length bigint,
   newest_msg_age_sec integer,
   oldest_msg_age_sec integer,
-  total_messages bigint
+  total_messages bigint,
+  scrape_time timestamptz,
+  queue_visible_length bigint
 )
 LANGUAGE sql
 SECURITY DEFINER
@@ -100,7 +102,9 @@ RETURNS TABLE(
   queue_length bigint,
   newest_msg_age_sec integer,
   oldest_msg_age_sec integer,
-  total_messages bigint
+  total_messages bigint,
+  scrape_time timestamptz,
+  queue_visible_length bigint
 )
 LANGUAGE sql
 SECURITY DEFINER

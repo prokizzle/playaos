@@ -7,12 +7,9 @@ import { applications, interviewBookings } from "@/lib/drizzle/schema/schema";
 import { logError, logWarning } from "@/lib/errors/logger";
 
 /**
- * Application Status Audit Cron
- * Detects applications stuck in 'interview_scheduled' with no confirmed
- * future booking. Logs for monitoring; email notifications are handled by a third-party service.
- *
- * Vercel cron config (in vercel.json):
- * { "path": "/api/cron/application-audit", "schedule": "0 4 * * *" }
+ * Application Status Audit — Manual Trigger
+ * Now runs via pg_cron (cron_application_audit function, 4am UTC daily).
+ * This route is kept as a manual trigger for admin use.
  */
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get("authorization");
@@ -46,7 +43,7 @@ export async function GET(request: NextRequest) {
       where: and(
         inArray(interviewBookings.applicationId, appIds),
         eq(interviewBookings.status, "confirmed"),
-        gt(interviewBookings.startsAt, now),
+        gt(interviewBookings.endsAt, now),
       ),
     });
 
