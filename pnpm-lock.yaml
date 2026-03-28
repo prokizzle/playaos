@@ -639,9 +639,6 @@ importers:
       '@aws-sdk/lib-dynamodb':
         specifier: ^3.700.0
         version: 3.1010.0(@aws-sdk/client-dynamodb@3.1010.0)
-      '@neondatabase/serverless':
-        specifier: ^1.0.2
-        version: 1.0.2
       '@playa-os/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -651,6 +648,9 @@ importers:
       node-cron:
         specifier: ^3.0.3
         version: 3.0.3
+      postgres:
+        specifier: ^3.4.8
+        version: 3.4.8
     devDependencies:
       '@types/aws-lambda':
         specifier: ^8.10.145
