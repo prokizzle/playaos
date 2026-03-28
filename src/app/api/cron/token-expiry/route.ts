@@ -20,12 +20,9 @@ type ExpiringToken = {
 };
 
 /**
- * Google OAuth Token Expiry Check Cron
- * Proactively refreshes tokens expiring within 48h. Email notifications
- * are handled by a third-party service; this cron only performs refresh.
- *
- * Vercel cron config (in vercel.json):
- * { "path": "/api/cron/token-expiry", "schedule": "0 6 * * *" }
+ * Google OAuth Token Expiry Check — Manual Trigger
+ * Now runs via pg_cron → Edge Function (cron-token-expiry, 6am UTC daily).
+ * This route is kept as a manual trigger for admin use.
  */
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get("authorization");

@@ -8,12 +8,9 @@ import { logError, logInfo, logWarning } from "@/lib/errors/logger";
 const STALE_DAYS = 30;
 
 /**
- * Expired Draft Application Cleanup Cron
- * Deletes application drafts abandoned for more than 30 days.
- * Logs applicant IDs before deletion for audit trail.
- *
- * Vercel cron config (in vercel.json):
- * { "path": "/api/cron/draft-cleanup", "schedule": "0 2 * * *" }
+ * Draft Application Cleanup — Manual Trigger
+ * Now runs via pg_cron (cron_draft_cleanup function, 2am UTC daily).
+ * This route is kept as a manual trigger for admin use.
  */
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get("authorization");

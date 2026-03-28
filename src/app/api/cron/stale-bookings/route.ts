@@ -6,13 +6,9 @@ import { db } from "@/lib/drizzle";
 import { logError, logInfo, logWarning } from "@/lib/errors/logger";
 
 /**
- * Stale Interview Bookings Cleanup Cron
- * Expires confirmed bookings whose scheduled time has passed,
- * and reverts the corresponding application status so applicants
- * can re-enter the interview pipeline.
- *
- * Vercel cron config (in vercel.json):
- * { "path": "/api/cron/stale-bookings", "schedule": "0 3 * * *" }
+ * Stale Interview Bookings Cleanup — Manual Trigger
+ * Now runs via pg_cron (cron_stale_bookings function, 3am UTC daily).
+ * This route is kept as a manual trigger for admin use.
  */
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get("authorization");

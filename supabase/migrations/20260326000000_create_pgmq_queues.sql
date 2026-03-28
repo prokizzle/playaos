@@ -3,7 +3,7 @@ CREATE EXTENSION IF NOT EXISTS pgmq;
 CREATE EXTENSION IF NOT EXISTS pg_cron;
 CREATE EXTENSION IF NOT EXISTS pg_net;
 
--- Create main queues (idempotent: pgmq.create_unlogged or DO block with existence check)
+-- Create main queues (idempotent: check pgmq.meta before creating)
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pgmq.meta WHERE queue_name = 'playaos_email_queue') THEN
     PERFORM pgmq.create('playaos_email_queue');
@@ -82,7 +82,9 @@ RETURNS TABLE(
   queue_length bigint,
   newest_msg_age_sec integer,
   oldest_msg_age_sec integer,
-  total_messages bigint
+  total_messages bigint,
+  scrape_time timestamptz,
+  queue_visible_length bigint
 )
 LANGUAGE sql
 SECURITY DEFINER
@@ -100,7 +102,9 @@ RETURNS TABLE(
   queue_length bigint,
   newest_msg_age_sec integer,
   oldest_msg_age_sec integer,
-  total_messages bigint
+  total_messages bigint,
+  scrape_time timestamptz,
+  queue_visible_length bigint
 )
 LANGUAGE sql
 SECURITY DEFINER
