@@ -33,7 +33,7 @@ export const handler = async (_event: ScheduledEvent): Promise<void> => {
     where: and(
       inArray(interviewBookings.applicationId, appIds),
       eq(interviewBookings.status, "confirmed"),
-      gt(interviewBookings.startsAt, now),
+      gt(interviewBookings.endsAt, now),
     ),
   });
 
