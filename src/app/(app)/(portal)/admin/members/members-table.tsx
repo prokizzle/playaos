@@ -21,6 +21,10 @@ const roleColors: Record<string, string> = {
   applicant: "badge-secondary",
 };
 
+function formatRoleLabel(role: string): string {
+  return role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 const statusColors: Record<string, string> = {
   active: "badge-success",
   approved: "badge-success",
@@ -59,7 +63,7 @@ function createColumns(roles: string[], statuses: string[]): ColumnDef<MemberRow
       header: ({ column }) => <DataTableColumnHeader column={column} title="Role" />,
       cell: ({ row }) => {
         const role = row.original.role ?? "applicant";
-        return <span className={`badge ${roleColors[role] || "badge-ghost"}`}>{role}</span>;
+        return <span className={`badge ${roleColors[role] || "badge-ghost"}`}>{formatRoleLabel(role)}</span>;
       },
     },
     {
@@ -196,7 +200,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
                 <option value="all">All Roles</option>
                 {roles.map((r) => (
                   <option key={r} value={r}>
-                    {r.charAt(0).toUpperCase() + r.slice(1)}
+                    {formatRoleLabel(r)}
                   </option>
                 ))}
               </select>
@@ -238,7 +242,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
 
       {/* Table */}
       <div
-        className={`overflow-hidden rounded-lg border border-base-300 bg-base-100 shadow-sm transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}
+        className={`rounded-lg border border-base-300 bg-base-100 shadow-sm transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}
       >
         {isLoading ? (
           <div className="flex items-center justify-center p-12">

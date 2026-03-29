@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { ChevronRight, ExternalLink, Eye, FileText, Home, Settings } from "lucide-react";
+import { ChevronRight, ExternalLink, Eye, FileText, Home } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
@@ -77,10 +77,6 @@ export default async function AdminDrivePage({ searchParams }: PageProps) {
           </h1>
           <p className="mt-1 text-base-content/60">Browse your Google Drive files</p>
         </div>
-        <Link href="/admin/settings/google-data" className="btn btn-ghost btn-sm">
-          <Settings className="h-4 w-4" />
-          Data Management
-        </Link>
       </div>
 
       {/* Breadcrumbs */}

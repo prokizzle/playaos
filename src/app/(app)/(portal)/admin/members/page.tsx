@@ -7,7 +7,7 @@ import { ImportMembersModal } from "./import-modal";
 import { InviteBanner } from "./invite-banner";
 import { MembersTable } from "./members-table";
 
-const ROLES = ["admin", "member", "applicant"] as const;
+const ROLES = ["super_admin", "admin", "member", "applicant"] as const;
 const STATUSES = ["active", "approved", "pending", "registered", "rejected", "inactive"] as const;
 
 export default async function AdminMembersPage() {

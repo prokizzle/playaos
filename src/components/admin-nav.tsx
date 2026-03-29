@@ -194,14 +194,12 @@ interface SettingsItem {
 }
 
 const settingsItems: SettingsItem[] = [
-  { href: "/admin/settings/fees", label: "Fee Tiers", requiredRole: "finance" },
-  { href: "/admin/settings/pricing", label: "Pricing Windows", requiredRole: "finance" },
+  { href: "/admin/settings/fees", label: "RV Fees", requiredRole: "finance" },
   { href: "/admin/settings/discounts", label: "Discount Codes", requiredRole: "finance" },
   { href: "/admin/settings/givebutter-widgets", label: "Givebutter Widgets", requiredRole: "finance" },
   { href: "/admin/settings/dates", label: "Important Dates" },
   { href: "/admin/settings/scheduling", label: "Interview Scheduling" },
   { href: "/admin/settings/integrations", label: "Integrations" },
-  { href: "/admin/settings/google-data", label: "Google Data" },
   { href: "/admin/settings/years", label: "Camp Years" },
   { href: "/admin/settings/teams", label: "Admin Teams" },
 ];

@@ -163,10 +163,7 @@ export default async function AdvancedSettingsPage() {
           <p className="text-base-content/60 text-sm">These settings are also available to regular admins</p>
           <div className="mt-4 grid gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
             <Link href="/admin/settings/fees" className="rounded-md border p-3 text-sm hover:bg-base-200">
-              Fee Tiers
-            </Link>
-            <Link href="/admin/settings/pricing" className="rounded-md border p-3 text-sm hover:bg-base-200">
-              Pricing Windows
+              RV Fees
             </Link>
             <Link href="/admin/settings/discounts" className="rounded-md border p-3 text-sm hover:bg-base-200">
               Discount Codes
