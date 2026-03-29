@@ -1,6 +1,6 @@
 "use client";
 
-import { useRealtimeApplicationActivity } from "@/hooks/use-realtime-application-activity";
+import { useRealtimeRefresh } from "@/hooks/use-realtime-refresh";
 
 import type { ActivityItem } from "../message-actions";
 import { ActivityFeed } from "./activity-feed";
@@ -10,17 +10,23 @@ interface ActivityFeedWrapperProps {
   applicationId: string;
 }
 
+/**
+ * Wraps ActivityFeed with Supabase Realtime subscriptions.
+ *
+ * Subscribes to both application_audit_logs (activity feed) and applications
+ * (status changes). On any change, triggers router.refresh() to re-run the
+ * Server Component and get fresh enriched data.
+ *
+ * This "signal" pattern avoids the unsafe cast from raw Realtime rows to
+ * enriched ActivityItem (which requires server-side joins).
+ */
 export function ActivityFeedWrapper({ initialActivity, applicationId }: ActivityFeedWrapperProps) {
-  // TODO: Type mismatch — raw Realtime audit_log rows from Supabase do not include the enriched
-  // fields that ActivityItem requires (e.g. `type`, `timestamp`, `actor_name`). The Realtime hook
-  // currently only serves as a trigger for new entries; `initialActivity` (server-enriched) is the
-  // authoritative data source. Until a refresh mechanism is wired up, newly inserted rows from
-  // Realtime will lack the enriched shape and will be cast unsafely below.
-  const activity = useRealtimeApplicationActivity({
-    applicationId,
-    // ActivityItem satisfies the ActivityEntry shape (has `id`); cast to satisfy the hook's internal type
-    initialData: initialActivity as unknown as { id: string; [key: string]: unknown }[],
+  useRealtimeRefresh({
+    tables: [
+      { table: "application_audit_logs", filter: { column: "application_id", value: applicationId } },
+      { table: "applications", filter: { column: "id", value: applicationId } },
+    ],
   });
 
-  return <ActivityFeed items={activity as unknown as ActivityItem[]} />;
+  return <ActivityFeed items={initialActivity} />;
 }
