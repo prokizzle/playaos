@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { addDays } from "date-fns";
-import { Calendar, ExternalLink, Settings } from "lucide-react";
+import { Calendar, ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
@@ -80,10 +80,6 @@ export default async function AdminCalendarPage({ searchParams }: PageProps) {
           </h1>
           <p className="mt-1 text-base-content/60">Manage camp events on Google Calendar</p>
         </div>
-        <Link href="/admin/settings/google-data" className="btn btn-ghost btn-sm">
-          <Settings className="h-4 w-4" />
-          Data Management
-        </Link>
       </div>
 
       {/* Stats Summary */}

@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+
 import { and, eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
@@ -8,12 +10,88 @@ import { verifyShelterInviteToken } from "@/lib/tokens/shelter-invite";
 
 interface PageProps {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ action?: string }>;
+  searchParams: Promise<{ result?: string }>;
+}
+
+async function handleShelterAction(formData: FormData) {
+  "use server";
+
+  const token = formData.get("token");
+  const action = formData.get("action");
+
+  if (typeof token !== "string" || !token.trim()) {
+    redirect("/confirm/shelter/?result=invalid");
+  }
+
+  if (typeof action !== "string" || !["confirm", "decline"].includes(action)) {
+    redirect(`/confirm/shelter/${token}?result=invalid`);
+  }
+
+  const verified = verifyShelterInviteToken(token);
+
+  if (!verified.ok) {
+    redirect(`/confirm/shelter/${token}?result=invalid-token`);
+  }
+
+  const { shelterId, requesterId, orgId } = verified;
+
+  let redirectUrl = "";
+  try {
+    if (action === "confirm") {
+      // Atomic UPDATE: only succeeds if the row still has status = 'pending'.
+      // If a concurrent request already confirmed it, 0 rows are updated and
+      // we redirect to the already-confirmed result instead of double-mutating.
+      const updated = await db
+        .update(shelterAssignments)
+        .set({ status: "confirmed" })
+        .where(
+          and(
+            eq(shelterAssignments.shelterId, shelterId),
+            eq(shelterAssignments.userId, requesterId),
+            eq(shelterAssignments.orgId, orgId),
+            eq(shelterAssignments.status, "pending"),
+          ),
+        )
+        .returning({ id: shelterAssignments.id });
+
+      if (updated.length === 0) {
+        // Row was already handled (confirmed or deleted) by a prior/concurrent request.
+        redirect(`/confirm/shelter/${token}?result=already-confirmed`);
+      }
+
+      await upsertCampYear(requesterId, new Date().getFullYear(), orgId, { shelterWizardDone: true });
+      redirectUrl = `/confirm/shelter/${token}?result=confirmed`;
+    } else if (action === "decline") {
+      // Atomic DELETE scoped to shelterId + userId + orgId.
+      // If 0 rows deleted the invite was already handled; redirect accordingly.
+      const deleted = await db
+        .delete(shelterAssignments)
+        .where(
+          and(
+            eq(shelterAssignments.shelterId, shelterId),
+            eq(shelterAssignments.userId, requesterId),
+            eq(shelterAssignments.orgId, orgId),
+          ),
+        )
+        .returning({ id: shelterAssignments.id });
+
+      if (deleted.length === 0) {
+        redirect(`/confirm/shelter/${token}?result=already-confirmed`);
+      }
+
+      redirectUrl = `/confirm/shelter/${token}?result=declined`;
+    }
+  } catch (err) {
+    logError(err, { action: "confirm-shelter", extra: { shelterId, requesterId, orgId } });
+    redirectUrl = `/confirm/shelter/${token}?result=error`;
+  }
+
+  redirect(redirectUrl);
 }
 
 export default async function ConfirmShelterPage({ params, searchParams }: PageProps) {
   const { token } = await params;
-  const { action } = await searchParams;
+  const { result } = await searchParams;
 
   const verified = verifyShelterInviteToken(token);
 
@@ -37,8 +115,10 @@ export default async function ConfirmShelterPage({ params, searchParams }: PageP
 
   const { shelterId, requesterId, orgId } = verified;
 
-  // Load shelter and requester info for display — scope both queries to orgId from token
-  const [shelter, requester] = await Promise.all([
+  // Load shelter, requester, and current assignment status in one pass.
+  // The assignment status is the authoritative source of truth — ?result= is
+  // only a hint used to carry the outcome across the redirect.
+  const [shelter, requester, assignment] = await Promise.all([
     db.query.shelters.findFirst({
       where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
       columns: { id: true, name: true, orgId: true },
@@ -46,6 +126,14 @@ export default async function ConfirmShelterPage({ params, searchParams }: PageP
     db.query.profiles.findFirst({
       where: and(eq(profiles.id, requesterId), eq(profiles.orgId, orgId)),
       columns: { id: true, name: true },
+    }),
+    db.query.shelterAssignments.findFirst({
+      where: and(
+        eq(shelterAssignments.shelterId, shelterId),
+        eq(shelterAssignments.userId, requesterId),
+        eq(shelterAssignments.orgId, orgId),
+      ),
+      columns: { id: true, status: true },
     }),
   ]);
 
@@ -61,81 +149,68 @@ export default async function ConfirmShelterPage({ params, searchParams }: PageP
     );
   }
 
-  // Handle the action if provided
-  if (action === "confirm" || action === "decline") {
-    const existing = await db.query.shelterAssignments.findFirst({
-      where: and(
-        eq(shelterAssignments.shelterId, shelterId),
-        eq(shelterAssignments.userId, requesterId),
-        eq(shelterAssignments.orgId, orgId),
-      ),
-      columns: { id: true, status: true },
-    });
-
-    if (!existing) {
-      return <ConfirmResult icon="🔍" heading="Request not found" body="This join request no longer exists." />;
-    }
-
-    if (existing.status === "confirmed") {
+  // Use DB state as the source of truth for already-handled invites.
+  // The ?result= param is a hint for the post-action redirect, but the DB
+  // state takes precedence so stale tabs or back-navigation show the correct UI.
+  if (!assignment) {
+    // Assignment was deleted (declined) or never existed.
+    if (result === "declined") {
       return (
         <ConfirmResult
-          icon="✅"
-          heading="Already confirmed"
-          body={`${requester.name} is already a member of this shelter.`}
+          icon="✗"
+          heading="Request declined"
+          body={`${requester.name}'s request to join ${shelter.name ?? "your shelter"} has been declined.`}
         />
       );
     }
-
-    try {
-      if (action === "confirm") {
-        await db.update(shelterAssignments).set({ status: "confirmed" }).where(eq(shelterAssignments.id, existing.id));
-
-        // Make sure wizard is marked done for requester
-        await upsertCampYear(requesterId, new Date().getFullYear(), orgId, { shelterWizardDone: true });
-
-        return (
-          <ConfirmResult
-            icon="✅"
-            heading="Request confirmed!"
-            body={`${requester.name} has been added to ${shelter.name ?? "your shelter"}.`}
-          />
-        );
-      }
-
-      if (action === "decline") {
-        await db.delete(shelterAssignments).where(eq(shelterAssignments.id, existing.id));
-
-        return (
-          <ConfirmResult
-            icon="✗"
-            heading="Request declined"
-            body={`${requester.name}'s request to join ${shelter.name ?? "your shelter"} has been declined.`}
-          />
-        );
-      }
-    } catch (err) {
-      logError(err, { action: "confirm-shelter", extra: { shelterId, requesterId, orgId } });
-      return (
-        <ConfirmResult
-          icon="⚠️"
-          heading="Something went wrong"
-          body="Could not process the request. Please try again."
-        />
-      );
-    }
+    return <ConfirmResult icon="🔍" heading="Request not found" body="This join request no longer exists." />;
   }
 
-  // No action yet — show the shelter name + requester for context (shouldn't normally be reached
-  // since links include ?action=confirm or ?action=decline, but handle gracefully)
+  if (assignment.status === "confirmed") {
+    return (
+      <ConfirmResult
+        icon="✅"
+        heading={result === "confirmed" ? "Request confirmed!" : "Already confirmed"}
+        body={`${requester.name} has been added to ${shelter.name ?? "your shelter"}.`}
+      />
+    );
+  }
+
+  // Surface any error result that came back from the server action.
+  if (result === "error") {
+    return (
+      <ConfirmResult icon="⚠️" heading="Something went wrong" body="Could not process the request. Please try again." />
+    );
+  }
+
+  if (result === "invalid") {
+    return (
+      <ConfirmResult
+        icon="⚠️"
+        heading="Invalid Request"
+        body="This request is invalid. Please check the link and try again."
+      />
+    );
+  }
+
+  // Assignment exists and is still pending — render confirm/decline form (no mutations on GET).
   return (
     <main className="flex min-h-screen items-center justify-center p-8">
-      <div className="w-full max-w-md space-y-4 text-center">
+      <div className="w-full max-w-md space-y-6 text-center">
         <div className="text-4xl">🏠</div>
         <h1 className="font-bold text-xl">Shelter join request</h1>
         <p className="text-base-content/60">
           <strong>{requester.name}</strong> wants to join <strong>{shelter.name ?? "your shelter"}</strong>.
         </p>
-        <p className="text-base-content/40 text-sm">Use the confirm or decline link from the email.</p>
+        <form action={handleShelterAction} className="flex justify-center gap-3">
+          <input type="hidden" name="token" value={token} />
+          <button type="submit" name="action" value="confirm" className="btn btn-success">
+            Confirm
+          </button>
+          <button type="submit" name="action" value="decline" className="btn btn-error btn-outline">
+            Decline
+          </button>
+        </form>
       </div>
     </main>
   );
