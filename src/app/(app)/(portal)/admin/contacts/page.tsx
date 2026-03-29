@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { ExternalLink, Settings, Users } from "lucide-react";
+import { ExternalLink, Users } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
@@ -55,10 +55,6 @@ export default async function AdminContactsPage() {
           </h1>
           <p className="mt-1 text-base-content/60">Sync member directory to Google Contacts</p>
         </div>
-        <Link href="/admin/settings/google-data" className="btn btn-ghost btn-sm">
-          <Settings className="h-4 w-4" />
-          Data Management
-        </Link>
       </div>
 
       <SectionCard>

@@ -23,6 +23,16 @@ Sentry.init({
   // redirects on the SDK URL). We still want to capture other
   // SecurityError events.
   beforeSend(event, hint) {
+    // Filter browser extension errors
+    const frames = event.exception?.values?.[0]?.stacktrace?.frames ?? [];
+    const isExtension = frames.some(
+      (f) =>
+        f.filename?.startsWith("chrome-extension://") ||
+        f.filename?.startsWith("moz-extension://") ||
+        f.filename?.startsWith("safari-extension://"),
+    );
+    if (isExtension) return null;
+
     const parts: string[] = [];
 
     if (typeof event.message === "string") {
@@ -50,6 +60,16 @@ Sentry.init({
     if (combined.includes("OneSignalSDK.sw.js") || combined.includes("OneSignalSDK.page.js")) {
       return null;
     }
+
+    // Filter non-actionable errors
+    const ignoredPatterns = [
+      "ResizeObserver loop",
+      "TokenExpiredError",
+      "jwt expired",
+      "Session expired",
+      "NEXT_NOT_FOUND",
+    ];
+    if (ignoredPatterns.some((p) => combined.includes(p))) return null;
 
     return event;
   },

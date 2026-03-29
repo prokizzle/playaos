@@ -26,7 +26,7 @@ export default async function AdminFeesPage() {
 
   return (
     <div className="container space-y-6 py-6">
-      <h1 className="font-bold text-2xl">Fee Tiers</h1>
+      <h1 className="font-bold text-2xl">RV Fees</h1>
       <p className="text-base-content/60">
         Configure membership dues tiers for {year}. One or more tiers; names and amounts are configurable. Changes
         affect pay-dues and new signups.

@@ -105,10 +105,6 @@ export default async function YearSetupPage() {
         <div className="card-body">
           <div className="flex items-center justify-between">
             <h2 className="card-title text-lg">Pricing Windows</h2>
-            <Link href={`/admin/settings/pricing?year=${year}`} className="btn btn-ghost btn-sm">
-              <Settings className="h-4 w-4" />
-              Edit in Settings
-            </Link>
           </div>
 
           {windows.length === 0 ? (
