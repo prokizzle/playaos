@@ -22,6 +22,7 @@ export type UserType =
   | "applicant-draft"
   | "member-incomplete"
   | "member-complete"
+  | "member-no-onboarding"
   | "admin"
   | "super-admin";
 
@@ -44,6 +45,7 @@ const USER_SLOTS: Record<Exclude<UserType, "anonymous">, { slot: number; emailPr
   "applicant-draft": { slot: 3, emailPrefix: "applicant-draft", role: "applicant" },
   "member-incomplete": { slot: 4, emailPrefix: "member-incomplete", role: "member" },
   "member-complete": { slot: 5, emailPrefix: "member-complete", role: "member" },
+  "member-no-onboarding": { slot: 8, emailPrefix: "member-no-onboarding", role: "member" },
   admin: { slot: 6, emailPrefix: "admin", role: "admin" },
   "super-admin": { slot: 7, emailPrefix: "super-admin", role: "super_admin" },
 };
