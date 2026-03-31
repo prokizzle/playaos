@@ -84,10 +84,21 @@ function mockAdminAuth() {
   });
 }
 
+// Shelter rows for db.select().from(shelterAssignments).innerJoin(shelters).where(...)
+let shelterSelectRows: { userId: string; status: string }[] = [];
+
 function mockCountQuery(count: number) {
-  const whereMock = vi.fn().mockResolvedValue([{ count }]);
-  const fromMock = vi.fn().mockReturnValue({ where: whereMock });
-  mockSelectFrom.mockReturnValue({ from: fromMock });
+  mockSelectFrom.mockImplementation(() => {
+    // Return a chainable object that supports both .from().where() and .from().innerJoin().where()
+    const whereMock = vi.fn().mockResolvedValue([{ count }]);
+    const innerJoinMock = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(shelterSelectRows) });
+    const fromMock = vi.fn().mockReturnValue({ where: whereMock, innerJoin: innerJoinMock });
+    return { from: fromMock };
+  });
+}
+
+function mockShelterSelectQuery(rows: { userId: string; status: string }[]) {
+  shelterSelectRows = rows;
 }
 
 // =============================================================================
@@ -95,7 +106,12 @@ function mockCountQuery(count: number) {
 // =============================================================================
 
 describe("GET /api/admin/members", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Default: no camp year or shelter data for any member
+    mockQueryMemberCampYearsFindMany.mockResolvedValue([]);
+    mockShelterSelectQuery([]);
+  });
 
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
@@ -406,14 +422,76 @@ describe("GET /api/admin/members", () => {
   it("returns total as 0 when countResult is empty", async () => {
     mockAdminAuth();
     mockQueryProfilesFindMany.mockResolvedValue([]);
-    const whereMock = vi.fn().mockResolvedValue([]);
-    const fromMock = vi.fn().mockReturnValue({ where: whereMock });
-    mockSelectFrom.mockReturnValue({ from: fromMock });
+    mockSelectFrom.mockImplementation(() => {
+      const whereMock = vi.fn().mockResolvedValue([]);
+      const innerJoinMock = vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) });
+      const fromMock = vi.fn().mockReturnValue({ where: whereMock, innerJoin: innerJoinMock });
+      return { from: fromMock };
+    });
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.total).toBe(0);
+  });
+
+  it("returns attendanceResponse from camp year data", async () => {
+    mockAdminAuth();
+    const members = [
+      {
+        id: "user-1",
+        name: "Test User",
+        firstName: "Test",
+        lastName: "User",
+        email: "test@example.com",
+        phone: null,
+        role: "member",
+        status: "active",
+        adminRoles: null,
+        invitedAt: null,
+        createdAt: "2026-01-01",
+      },
+    ];
+    mockQueryProfilesFindMany.mockResolvedValue(members);
+    mockCountQuery(1);
+    mockQueryMemberCampYearsFindMany.mockResolvedValue([
+      { userId: "user-1", attendanceResponse: "attending", shelterWizardDone: false },
+    ]);
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.members[0].attendanceResponse).toBe("attending");
+  });
+
+  it("returns shelterStatus as set_up for a confirmed shelter assignment", async () => {
+    mockAdminAuth();
+    const members = [
+      {
+        id: "user-1",
+        name: "Test User",
+        firstName: "Test",
+        lastName: "User",
+        email: "test@example.com",
+        phone: null,
+        role: "member",
+        status: "active",
+        adminRoles: null,
+        invitedAt: null,
+        createdAt: "2026-01-01",
+      },
+    ];
+    mockQueryProfilesFindMany.mockResolvedValue(members);
+    mockCountQuery(1);
+    mockQueryMemberCampYearsFindMany.mockResolvedValue([
+      { userId: "user-1", attendanceResponse: "attending", shelterWizardDone: false },
+    ]);
+    mockShelterSelectQuery([{ userId: "user-1", status: "confirmed" }]);
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.members[0].shelterStatus).toBe("set_up");
   });
 });
 

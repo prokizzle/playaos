@@ -4,7 +4,7 @@ import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { db } from "@/lib/drizzle";
-import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
+import { memberCampYears, profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 const VALID_ROLES = ["applicant", "member", "admin", "super_admin"] as const;
@@ -123,20 +123,81 @@ export async function GET(request: NextRequest) {
     const total = Number(countResult[0]?.count ?? 0);
     const attendingSet = attendingUserIds ? new Set(attendingUserIds) : null;
 
-    let transformed = members.map((m) => ({
-      id: m.id,
-      name: m.name,
-      firstName: m.firstName,
-      lastName: m.lastName,
-      email: m.email,
-      phone: m.phone,
-      role: m.role,
-      status: m.status,
-      adminRoles: m.adminRoles,
-      isAttendingThisYear: attendingSet ? attendingSet.has(m.id) : null,
-      invitedAt: m.invitedAt,
-      createdAt: m.createdAt,
-    }));
+    // Batch-fetch camp year data and shelter assignments for returned members
+    const memberIds = members.map((m) => m.id);
+    const [campYearRows, shelterRows] =
+      memberIds.length > 0
+        ? await Promise.all([
+            db.query.memberCampYears.findMany({
+              columns: { userId: true, attendanceResponse: true, shelterWizardDone: true },
+              where: and(
+                eq(memberCampYears.year, currentYear),
+                eq(memberCampYears.orgId, orgId),
+                inArray(memberCampYears.userId, memberIds),
+              ),
+            }),
+            db
+              .select({ userId: shelterAssignments.userId, status: shelterAssignments.status })
+              .from(shelterAssignments)
+              .innerJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+              .where(
+                and(
+                  eq(shelterAssignments.orgId, orgId),
+                  inArray(shelterAssignments.userId, memberIds),
+                  eq(shelters.year, currentYear),
+                  eq(shelters.orgId, orgId),
+                ),
+              ),
+          ])
+        : [[], []];
+
+    const campYearByUserId = new Map(campYearRows.map((r) => [r.userId, r]));
+
+    // Group shelter assignments by userId, preferring confirmed > pending > other
+    const shelterByUserId = new Map<string, { status: string | null }>();
+    for (const row of shelterRows) {
+      const existing = shelterByUserId.get(row.userId);
+      if (!existing || row.status === "confirmed" || (row.status === "pending" && existing.status !== "confirmed")) {
+        shelterByUserId.set(row.userId, { status: row.status });
+      }
+    }
+
+    let transformed = members.map((m) => {
+      const campYear = campYearByUserId.get(m.id);
+      const shelter = shelterByUserId.get(m.id);
+
+      // Derive shelter status: confirmed assignment > pending assignment > shelterWizardDone > not_set_up
+      let shelterStatus: "set_up" | "pending" | "not_set_up" | null = null;
+      if (campYear !== undefined) {
+        if (shelter?.status === "confirmed") {
+          shelterStatus = "set_up";
+        } else if (shelter?.status === "pending") {
+          shelterStatus = "pending";
+        } else if (campYear.shelterWizardDone) {
+          shelterStatus = "set_up";
+        } else {
+          shelterStatus = "not_set_up";
+        }
+      }
+
+      return {
+        id: m.id,
+        name: m.name,
+        firstName: m.firstName,
+        lastName: m.lastName,
+        email: m.email,
+        phone: m.phone,
+        role: m.role,
+        status: m.status,
+        adminRoles: m.adminRoles,
+        isAttendingThisYear: attendingSet ? attendingSet.has(m.id) : null,
+        attendanceResponse: campYear?.attendanceResponse?.toLowerCase() ?? null,
+        shelterWizardDone: campYear?.shelterWizardDone ?? null,
+        shelterStatus,
+        invitedAt: m.invitedAt,
+        createdAt: m.createdAt,
+      };
+    });
 
     // Client-side exclusion for attending=false
     if (attending === "false" && attendingSet) {

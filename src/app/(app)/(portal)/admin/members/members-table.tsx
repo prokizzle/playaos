@@ -75,10 +75,42 @@ function createColumns(roles: string[], statuses: string[]): ColumnDef<MemberRow
       },
     },
     {
-      accessorKey: "isAttendingThisYear",
-      header: "Attending",
+      accessorKey: "attendanceResponse",
+      header: "Attending?",
       enableSorting: false,
-      cell: ({ row }) => (row.original.isAttendingThisYear ? "Yes" : "No"),
+      cell: ({ row }) => {
+        const response = row.original.attendanceResponse;
+        if (response === null || response === undefined) {
+          return <span className="text-base-content/40">—</span>;
+        }
+        if (response === "attending") {
+          return <span className="badge badge-sm badge-success">✓ Attending</span>;
+        }
+        if (response === "not_attending") {
+          return <span className="badge badge-sm badge-error">✗ Not attending</span>;
+        }
+        // undecided
+        return <span className="badge badge-sm badge-warning">? Undecided</span>;
+      },
+    },
+    {
+      accessorKey: "shelterStatus",
+      header: "Shelter",
+      enableSorting: false,
+      cell: ({ row }) => {
+        const shelterStatus = row.original.shelterStatus;
+        if (shelterStatus === null || shelterStatus === undefined) {
+          return <span className="text-base-content/40">—</span>;
+        }
+        if (shelterStatus === "set_up") {
+          return <span className="badge badge-sm badge-success">✓ Set up</span>;
+        }
+        if (shelterStatus === "pending") {
+          return <span className="badge badge-sm badge-warning">Pending join request</span>;
+        }
+        // not_set_up
+        return <span className="text-base-content/40">Not set up</span>;
+      },
     },
     {
       id: "actions",
