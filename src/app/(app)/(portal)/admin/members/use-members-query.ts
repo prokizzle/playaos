@@ -24,6 +24,9 @@ export interface MemberRow {
   status: string | null;
   adminRoles: string[] | null;
   isAttendingThisYear: boolean | null;
+  attendanceResponse: "attending" | "not_attending" | "undecided" | null;
+  shelterWizardDone: boolean | null;
+  shelterStatus: "set_up" | "pending" | "not_set_up" | null;
   invitedAt: string | null;
   createdAt: string | null;
 }
