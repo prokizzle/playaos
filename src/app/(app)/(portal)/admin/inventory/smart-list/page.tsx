@@ -1,8 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { ShoppingCart, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { budgetTotals, inventoryShoppingList } from "@/lib/drizzle/schema/schema";
 
@@ -12,13 +13,17 @@ export const metadata: Metadata = {
 };
 
 export default async function SmartShoppingListPage() {
+  const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  // Get shopping list items
-  const shoppingItems = await db.select().from(inventoryShoppingList);
+  // Get shopping list items (scoped to this org)
+  const shoppingItems = await db.select().from(inventoryShoppingList).where(eq(inventoryShoppingList.orgId, orgId));
 
-  // Get budget totals
-  const budgetRows = await db.select().from(budgetTotals).where(eq(budgetTotals.year, year));
+  // Get budget totals (scoped to this org)
+  const budgetRows = await db
+    .select()
+    .from(budgetTotals)
+    .where(and(eq(budgetTotals.year, year), eq(budgetTotals.orgId, orgId)));
   const budgetRow = budgetRows[0] ?? null;
 
   const budgetRemaining = Number(budgetRow?.remaining ?? 0);

@@ -3692,8 +3692,9 @@ export const dailyHeadcount = pgView("daily_headcount", {
   dairyFree: bigint("dairy_free", { mode: "number" }),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   nutAllergies: bigint("nut_allergies", { mode: "number" }),
+  orgId: uuid("org_id"),
 }).as(
-  sql`SELECT d.date_value, count(DISTINCT p.id) AS total_present, count(DISTINCT CASE WHEN 'vegan'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegans, count(DISTINCT CASE WHEN 'vegetarian'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegetarians, count(DISTINCT CASE WHEN 'gluten-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS gluten_free, count(DISTINCT CASE WHEN 'dairy-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS dairy_free, count(DISTINCT CASE WHEN 'nut-allergy'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS nut_allergies FROM ( SELECT generate_series('2025-08-20'::date::timestamp with time zone, '2025-09-08'::date::timestamp with time zone, '1 day'::interval)::date AS date_value) d CROSS JOIN profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.arrival_date IS NULL OR cy.arrival_date <= d.date_value) AND (cy.departure_date IS NULL OR cy.departure_date >= d.date_value) GROUP BY d.date_value ORDER BY d.date_value`,
+  sql`SELECT d.date_value, count(DISTINCT p.id) AS total_present, count(DISTINCT CASE WHEN 'vegan'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegans, count(DISTINCT CASE WHEN 'vegetarian'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegetarians, count(DISTINCT CASE WHEN 'gluten-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS gluten_free, count(DISTINCT CASE WHEN 'dairy-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS dairy_free, count(DISTINCT CASE WHEN 'nut-allergy'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS nut_allergies, p.org_id FROM ( SELECT generate_series(make_date(EXTRACT(year FROM CURRENT_DATE)::int, 8, 20)::timestamptz, make_date(EXTRACT(year FROM CURRENT_DATE)::int, 9, 8)::timestamptz, '1 day'::interval)::date AS date_value) d CROSS JOIN profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.arrival_date IS NULL OR cy.arrival_date <= d.date_value) AND (cy.departure_date IS NULL OR cy.departure_date >= d.date_value) GROUP BY d.date_value, p.org_id ORDER BY d.date_value`,
 );
 
 export const emailBroadcastStats = pgView("email_broadcast_stats", {
@@ -3770,7 +3771,7 @@ export const inventoryShoppingList = pgView("inventory_shopping_list", {
   lastAuditedBy: uuid("last_audited_by"),
   orgId: uuid("org_id"),
 }).as(
-  sql`SELECT i.id, i.name, i.category, i.quantity_on_hand, i.quantity_needed, GREATEST(0, i.quantity_needed - i.quantity_on_hand) AS quantity_to_buy, i.unit_cost, GREATEST(0, i.quantity_needed - i.quantity_on_hand)::numeric * COALESCE(i.unit_cost, 0::numeric) AS estimated_cost, i.purchase_url, i.notes, i.location, al.audited_at AS last_audited_at, al.audited_by AS last_audited_by FROM inventory_items i LEFT JOIN LATERAL ( SELECT inventory_audit_logs.audited_at, inventory_audit_logs.audited_by FROM inventory_audit_logs WHERE inventory_audit_logs.item_id = i.id ORDER BY inventory_audit_logs.audited_at DESC LIMIT 1) al ON true WHERE i.quantity_on_hand < i.quantity_needed ORDER BY i.category, i.name`,
+  sql`SELECT i.id, i.name, i.category, i.quantity_on_hand, i.quantity_needed, GREATEST(0, i.quantity_needed - i.quantity_on_hand) AS quantity_to_buy, i.unit_cost, GREATEST(0, i.quantity_needed - i.quantity_on_hand)::numeric * COALESCE(i.unit_cost, 0::numeric) AS estimated_cost, i.purchase_url, i.notes, i.location, al.audited_at AS last_audited_at, al.audited_by AS last_audited_by, i.org_id FROM inventory_items i LEFT JOIN LATERAL ( SELECT inventory_audit_logs.audited_at, inventory_audit_logs.audited_by FROM inventory_audit_logs WHERE inventory_audit_logs.item_id = i.id ORDER BY inventory_audit_logs.audited_at DESC LIMIT 1) al ON true WHERE i.quantity_on_hand < i.quantity_needed ORDER BY i.category, i.name`,
 );
 
 export const kitchenAllergyAlerts = pgView("kitchen_allergy_alerts", {
@@ -3781,8 +3782,9 @@ export const kitchenAllergyAlerts = pgView("kitchen_allergy_alerts", {
   epipenCount: bigint("epipen_count", { mode: "number" }),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   totalWithRestrictions: bigint("total_with_restrictions", { mode: "number" }),
+  orgId: uuid("org_id"),
 }).as(
-  sql`SELECT cy.arrival_date AS date, EXTRACT(year FROM cy.arrival_date) AS year, array_agg(DISTINCT restriction.restriction) FILTER (WHERE restriction.restriction IS NOT NULL) AS dietary_restrictions, count(DISTINCT p.id) FILTER (WHERE p.has_epipen = true) AS epipen_count, count(DISTINCT p.id) AS total_with_restrictions FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) CROSS JOIN LATERAL unnest(p.dietary_restrictions) restriction(restriction) WHERE cy.arrival_date IS NOT NULL AND p.dietary_restrictions IS NOT NULL AND array_length(p.dietary_restrictions, 1) > 0 GROUP BY cy.arrival_date, (EXTRACT(year FROM cy.arrival_date))`,
+  sql`SELECT cy.arrival_date AS date, EXTRACT(year FROM cy.arrival_date) AS year, array_agg(DISTINCT restriction.restriction) FILTER (WHERE restriction.restriction IS NOT NULL) AS dietary_restrictions, count(DISTINCT p.id) FILTER (WHERE p.has_epipen = true) AS epipen_count, count(DISTINCT p.id) AS total_with_restrictions, p.org_id FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) CROSS JOIN LATERAL unnest(p.dietary_restrictions) restriction(restriction) WHERE cy.arrival_date IS NOT NULL AND p.dietary_restrictions IS NOT NULL AND array_length(p.dietary_restrictions, 1) > 0 GROUP BY cy.arrival_date, (EXTRACT(year FROM cy.arrival_date)), p.org_id`,
 );
 
 export const kitchenIngredientNeeds = pgView("kitchen_ingredient_needs", {
@@ -3795,7 +3797,7 @@ export const kitchenIngredientNeeds = pgView("kitchen_ingredient_needs", {
   quantityNeeded: numeric("quantity_needed"),
   description: text(),
 }).as(
-  sql`SELECT m.name AS menu_item, m.meal_type, m.date, h.total_present AS headcount, m.per_capita_quantity, ceiling(h.total_present::numeric * COALESCE(m.per_capita_quantity, 1::numeric)) AS quantity_needed, m.description FROM menu_items m LEFT JOIN daily_headcount h ON h.date_value = m.date WHERE m.year::numeric = EXTRACT(year FROM CURRENT_DATE) ORDER BY m.date, m.meal_type`,
+  sql`SELECT m.name AS menu_item, m.meal_type, m.date, h.total_present AS headcount, m.per_capita_quantity, ceiling(h.total_present::numeric * COALESCE(m.per_capita_quantity, 1::numeric)) AS quantity_needed, m.description FROM menu_items m LEFT JOIN daily_headcount h ON h.date_value = m.date AND h.org_id = m.org_id WHERE m.year::numeric = EXTRACT(year FROM CURRENT_DATE) ORDER BY m.date, m.meal_type`,
 );
 
 export const liabilityAlerts = pgView("liability_alerts", {

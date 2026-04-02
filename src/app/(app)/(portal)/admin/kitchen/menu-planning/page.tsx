@@ -88,7 +88,8 @@ export default async function MenuPlanningPage() {
   // Get headcounts for each day
   const headcountRows = await db
     .select({ dateValue: dailyHeadcount.dateValue, totalPresent: dailyHeadcount.totalPresent })
-    .from(dailyHeadcount);
+    .from(dailyHeadcount)
+    .where(eq(dailyHeadcount.orgId, orgId));
 
   // Transform data
   const transformedItems: MenuItemInput[] = menuItemRows.map((item) => ({

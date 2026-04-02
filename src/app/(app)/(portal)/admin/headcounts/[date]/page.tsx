@@ -5,6 +5,7 @@ import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { ArrowLeft, Moon, Sun, Sunrise } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { dailyHeadcount, memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 
@@ -21,6 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ date: str
 }
 
 export default async function HeadcountDetailPage({ params }: { params: Promise<{ date: string }> }) {
+  const { orgId } = await requireOrgContext();
   const { date } = await params;
 
   // Validate date format
@@ -42,6 +44,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
     .from(memberCampYears)
     .where(
       and(
+        eq(memberCampYears.orgId, orgId),
         eq(memberCampYears.year, currentYear),
         or(isNull(memberCampYears.arrivalDate), lte(memberCampYears.arrivalDate, date)),
         or(isNull(memberCampYears.departureDate), gte(memberCampYears.departureDate, date)),
@@ -61,7 +64,13 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
             dietaryRestrictions: profiles.dietaryRestrictions,
           })
           .from(profiles)
-          .where(and(inArray(profiles.role, ["member", "admin", "super_admin"]), inArray(profiles.id, campYearUserIds)))
+          .where(
+            and(
+              eq(profiles.orgId, orgId),
+              inArray(profiles.role, ["member", "admin", "super_admin"]),
+              inArray(profiles.id, campYearUserIds),
+            ),
+          )
           .orderBy(profiles.name)
       : [];
 
@@ -79,7 +88,10 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
   });
 
   // Get aggregate headcount from the view for this date
-  const dailyDataRows = await db.select().from(dailyHeadcount).where(eq(dailyHeadcount.dateValue, date));
+  const dailyDataRows = await db
+    .select()
+    .from(dailyHeadcount)
+    .where(and(eq(dailyHeadcount.dateValue, date), eq(dailyHeadcount.orgId, orgId)));
   const dailyData = dailyDataRows[0] ?? null;
 
   // Dietary breakdown from members present

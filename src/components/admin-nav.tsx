@@ -135,12 +135,6 @@ const navSections: NavSection[] = [
               requiredFeature: "KitchenManagement" as OrgFeature,
             },
             {
-              href: "/admin/kitchen/procurement",
-              label: "Procurement",
-              icon: Building2,
-              requiredFeature: "KitchenManagement" as OrgFeature,
-            },
-            {
               href: "/admin/kitchen/briefing",
               label: "AI Briefing",
               icon: LayoutDashboard,

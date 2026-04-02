@@ -37,7 +37,7 @@ export default async function KitchenBriefingPage() {
     .orderBy(asc(menuItems.date), asc(menuItems.mealType));
 
   // Get daily headcount data
-  const headcountRows = await db.select().from(dailyHeadcount);
+  const headcountRows = await db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId));
 
   // Group menu items by date
   const menuByDate = menuItemRows.reduce<
