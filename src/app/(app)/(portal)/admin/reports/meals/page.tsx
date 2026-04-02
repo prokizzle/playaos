@@ -1,6 +1,8 @@
+import { eq } from "drizzle-orm";
 import { ChefHat, Moon, Sun, Sunrise } from "lucide-react";
 import type { Metadata } from "next";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { dailyHeadcount } from "@/lib/drizzle/schema/schema";
 
@@ -66,8 +68,13 @@ const mealIcons: Record<MealType, React.ReactNode> = {
 };
 
 export default async function MealsReportPage() {
+  const { orgId } = await requireOrgContext();
   // Fetch daily headcount
-  const headcounts = await db.select().from(dailyHeadcount).orderBy(dailyHeadcount.dateValue);
+  const headcounts = await db
+    .select()
+    .from(dailyHeadcount)
+    .where(eq(dailyHeadcount.orgId, orgId))
+    .orderBy(dailyHeadcount.dateValue);
 
   // Group by phase
   const phaseData: Record<Phase, typeof headcounts> = {

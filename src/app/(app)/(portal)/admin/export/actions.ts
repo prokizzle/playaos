@@ -139,7 +139,11 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
 
   // Fetch daily headcount from view
   const { dailyHeadcount } = await import("@/lib/drizzle/schema/schema");
-  const headcounts = await db.select().from(dailyHeadcount).orderBy(dailyHeadcount.dateValue);
+  const headcounts = await db
+    .select()
+    .from(dailyHeadcount)
+    .where(eq(dailyHeadcount.orgId, orgId))
+    .orderBy(dailyHeadcount.dateValue);
 
   // Get attending user_ids
   const attendingCampYears = await db

@@ -79,11 +79,11 @@ export default async function KitchenPage() {
     .where(and(eq(kitchenDailyNotes.year, currentYear), eq(kitchenDailyNotes.orgId, orgId)))
     .orderBy(asc(kitchenDailyNotes.date));
 
-  // Fetch allergy alerts view
-  const allergyAlertRows = await db.select().from(kitchenAllergyAlerts);
+  // Fetch allergy alerts view (filtered to this org)
+  const allergyAlertRows = await db.select().from(kitchenAllergyAlerts).where(eq(kitchenAllergyAlerts.orgId, orgId));
 
-  // Fetch daily headcount from existing view for context
-  const headcountRows = await db.select().from(dailyHeadcount);
+  // Fetch daily headcount from existing view for context (filtered to this org)
+  const headcountRows = await db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId));
 
   return (
     <div className="space-y-8">

@@ -23,7 +23,7 @@ export default async function LogisticsPage() {
   // Fetch all logistics data in parallel
   const [dailyRows, rvAmpRows, shelterTypeRows, buildWeekRows, strikeRows, tshirtRows, unsureDateResult] =
     await Promise.all([
-      db.select().from(dailyHeadcount).orderBy(dailyHeadcount.dateValue),
+      db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue),
       db.select().from(rvAmperageTotals),
       db.select().from(shelterTypeDistribution),
       db.select().from(buildWeekHeadcount),

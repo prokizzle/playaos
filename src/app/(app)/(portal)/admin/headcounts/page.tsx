@@ -1,9 +1,11 @@
 import Link from "next/link";
 
+import { eq } from "drizzle-orm";
 import { Users } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { buildWeekHeadcount, dailyHeadcount, strikeCrewHeadcount, tshirtSizeTotals } from "@/lib/drizzle/schema/schema";
 
@@ -24,8 +26,9 @@ function formatDate(dateStr: string): string {
 }
 
 export default async function HeadcountsPage() {
+  const { orgId } = await requireOrgContext();
   const [dailyRows, buildWeekRows, strikeRows, tshirtRows] = await Promise.all([
-    db.select().from(dailyHeadcount).orderBy(dailyHeadcount.dateValue),
+    db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue),
     db.select().from(buildWeekHeadcount),
     db.select().from(strikeCrewHeadcount),
     db.select().from(tshirtSizeTotals),

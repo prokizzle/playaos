@@ -7,8 +7,10 @@ import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "@/lib/drizzle/schema/schema";
 
+import { returnBike } from "./actions";
 import { BikeInventoryTable } from "./bike-inventory-table";
 import { RentalQueue } from "./rental-queue";
+import { ReturnBikeButton } from "./return-bike-button";
 
 export default async function AdminBikesPage() {
   const { orgId } = await requireOrgContext();
@@ -189,9 +191,7 @@ export default async function AdminBikesPage() {
                       <td>{rental.checkedOutAt ? new Date(rental.checkedOutAt).toLocaleDateString() : "—"}</td>
                       <td>${Number(rental.depositAmount ?? 0).toFixed(2)}</td>
                       <td>
-                        <button type="button" className="btn btn-sm btn-outline">
-                          Return
-                        </button>
+                        <ReturnBikeButton rentalId={rental.id} actions={{ returnBike }} />
                       </td>
                     </tr>
                   ))}
