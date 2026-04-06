@@ -4,7 +4,7 @@ import { getCampBranding } from "@/config/camp";
 
 // Use Vercel AI Gateway for centralized API management
 // Falls back to direct Anthropic if gateway not configured
-const model = gateway("anthropic/claude-sonnet-4-20250514");
+const model = gateway("anthropic/claude-sonnet-4.6");
 
 /**
  * Generate a kitchen prep briefing based on menu and dietary data

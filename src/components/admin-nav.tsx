@@ -28,6 +28,7 @@ import {
   Receipt,
   Settings,
   Shirt,
+  Sparkles,
   Tag,
   Ticket,
   Users,
@@ -157,6 +158,7 @@ const navSections: NavSection[] = [
     title: "Communications",
     items: [
       { href: "/admin/documents", label: "Documents", icon: FileText },
+      { href: "/admin/documents/waiver-builder", label: "Waiver Builder", icon: Sparkles },
       { href: "/admin/email", label: "Email", icon: Mail },
       { href: "/admin/notifications", label: "Notifications", icon: Bell },
       { href: "/admin/contacts", label: "Contacts", icon: Users },

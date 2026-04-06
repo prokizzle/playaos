@@ -12,11 +12,13 @@ interface PageProps {
 
 export default async function DocumentDetailPage({ params }: PageProps) {
   const { id } = await params;
-  const { document, error } = await getDocumentById(id);
+  const result = await getDocumentById(id);
 
-  if (error || !document) {
+  if (!result.success || !result.data?.document) {
     notFound();
   }
+
+  const { document } = result.data;
 
   const updateAction = updateDocument.bind(null, id);
 
