@@ -4,13 +4,7 @@ import { and, eq } from "drizzle-orm";
 
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
-import {
-  APPLY_STATUS_BLOCK_NAMES,
-  APPLY_STATUS_DEFAULTS,
-  type ApplyStatusBlok,
-  applyStatusBlokText as blokText,
-  getApplyStatusStory,
-} from "@/lib/cms/apply";
+import { APPLY_STATUS_DEFAULTS } from "@/lib/cms/apply";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
 import { requireAuth } from "@/lib/errors/helpers";
@@ -38,21 +32,16 @@ function formatDate(dateString: string | null): string {
   });
 }
 
-function statusField(blok: ApplyStatusBlok | null, status: string, field: string): string {
+function statusField(status: string, field: string): string {
   const key = `${status}_${field}` as keyof typeof D;
-  const fallback = (D[key] as string) ?? "";
-  if (!blok) return fallback;
-  return blokText(blok, `${status}_${field}`, fallback);
+  return (D[key] as string) ?? "";
 }
 
 export default async function ApplicationStatusPage({
-  searchParams,
+  searchParams: _searchParams,
 }: {
   searchParams: Promise<Record<string, string>>;
 }) {
-  const params = await searchParams;
-  const isDraft = params.draft === "true";
-
   let user: { id: string; email: string | null };
   try {
     user = await requireAuth();
@@ -86,19 +75,16 @@ export default async function ApplicationStatusPage({
   const status = application.status ?? "pending";
   const badgeClass = badgeClasses[status] || badgeClasses.pending;
 
-  const story = await getApplyStatusStory(isDraft ? "draft" : "published");
-  const blok = story?.content.sections?.find((s) => s.component === APPLY_STATUS_BLOCK_NAMES.content) ?? null;
+  const title = statusField(status, "title");
+  const description = statusField(status, "description");
+  const badge = statusField(status, "badge");
 
-  const title = statusField(blok, status, "title");
-  const description = statusField(blok, status, "description");
-  const badge = statusField(blok, status, "badge");
-
-  const detailsHeading = blok ? blokText(blok, "details_heading", D.details_heading) : D.details_heading;
-  const appliedLabel = blok ? blokText(blok, "applied_label", D.applied_label) : D.applied_label;
-  const yearLabel = blok ? blokText(blok, "year_label", D.year_label) : D.year_label;
-  const interviewLabel = blok ? blokText(blok, "interview_label", D.interview_label) : D.interview_label;
-  const dashboardButton = blok ? blokText(blok, "dashboard_button", D.dashboard_button) : D.dashboard_button;
-  const inviteHelp = blok ? blokText(blok, "invite_help", D.invite_help) : D.invite_help;
+  const detailsHeading = D.details_heading;
+  const appliedLabel = D.applied_label;
+  const yearLabel = D.year_label;
+  const interviewLabel = D.interview_label;
+  const dashboardButton = D.dashboard_button;
+  const inviteHelp = D.invite_help;
 
   return (
     <div className="w-full max-w-md sm:max-w-lg md:max-w-2xl">
