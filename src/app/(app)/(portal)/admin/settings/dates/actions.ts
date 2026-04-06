@@ -52,11 +52,10 @@ export async function updateImportantDate(id: string, formData: FormData) {
       const description = formData.get("description") as string;
       const date = formData.get("date") as string;
       const category = formData.get("category") as string;
-      const isVisible = formData.get("is_visible") === "true";
 
       await db
         .update(importantDates)
-        .set({ title, description, date, category, isVisible })
+        .set({ title, description, date, category })
         .where(and(eq(importantDates.id, id), eq(importantDates.orgId, orgId)));
 
       invalidate.settingsDates();
