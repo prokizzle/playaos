@@ -10,13 +10,11 @@ import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { getCampFeatures } from "@/config/camp";
-import { getLandingDefaults, getLandingStory } from "@/lib/cms/landing";
+import { getLandingDefaults } from "@/lib/cms/landing";
 import { getHeroProps, getLogoProps } from "@/lib/cms/site-settings";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 import { type ResolvedOrg, resolveOrgFromHost } from "@/lib/org-context";
-
-import { LandingSections } from "./blocks";
 
 function getLandingDescription(): string {
   return getCampFeatures().offersMeals
@@ -60,26 +58,16 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function Home({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function Home() {
   const org = await getOrg();
   if (!org) {
     notFound();
   }
 
-  const params = await searchParams;
-  const isDraft = params.draft === "true";
-  const version = isDraft ? ("draft" as const) : ("published" as const);
-
   const logo = getLogoProps(org);
   const hero = getHeroProps(org);
 
-  const [{ userId: clerkUserId }, landingStory] = await Promise.all([auth(), getLandingStory(version)]);
-
-  const sections = landingStory?.content.sections;
+  const { userId: clerkUserId } = await auth();
 
   // Determine dashboard link for authenticated users
   let dashboardHref: string | null = null;
@@ -109,11 +97,7 @@ export default async function Home({
       <div className="w-full max-w-md sm:max-w-lg">
         <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
           <div className="space-y-6 bg-base-100 px-4 py-6 sm:px-6 sm:py-8">
-            {sections && sections.length > 0 ? (
-              <LandingSections sections={sections} dashboardHref={dashboardHref} />
-            ) : (
-              <LandingPageFallback dashboardHref={dashboardHref} heroSrc={hero.src} heroAlt={hero.alt} org={org} />
-            )}
+            <LandingPageFallback dashboardHref={dashboardHref} heroSrc={hero.src} heroAlt={hero.alt} org={org} />
           </div>
         </div>
 
