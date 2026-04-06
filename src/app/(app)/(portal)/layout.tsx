@@ -1,4 +1,3 @@
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { auth } from "@clerk/nextjs/server";
@@ -15,12 +14,6 @@ import { PortalAbilityProvider } from "./ability-provider";
 import { NotAMember } from "./not-a-member";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
-  // Storyblok Visual Editor preview: skip auth (third-party cookies blocked in iframe)
-  const headerList = await headers();
-  if (headerList.get("x-storyblok-preview") === "1") {
-    return <div className="min-h-screen bg-base-200">{children}</div>;
-  }
-
   // Resolve org + build ability
   let authContext: Awaited<ReturnType<typeof requireOrgContext>>;
   try {

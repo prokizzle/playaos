@@ -1,4 +1,3 @@
-import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -18,13 +17,6 @@ import { getPlanningYear } from "@/lib/queries/active-year";
 const ADMIN_ROLES = ["admin", "super_admin"];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  // Storyblok Visual Editor preview: skip auth and render children only
-  // (third-party cookies blocked in iframe, so session auth can't work)
-  const headerList = await headers();
-  if (headerList.get("x-storyblok-preview") === "1") {
-    return <main className="flex-1 p-4 md:p-8">{children}</main>;
-  }
-
   let orgId: string;
   let profileId: string;
   try {

@@ -1,4 +1,3 @@
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { auth } from "@clerk/nextjs/server";
@@ -22,16 +21,6 @@ import { RichText } from "@/components/richtext-html";
 import { SectionCard } from "@/components/ui/section-card";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
 import {
-  contentToFlat,
-  getPayDuesPageContent,
-  getPayDuesStepStory,
-  getPayDuesStory,
-  PAY_DUES_STEP_COMPONENT_MAP,
-  type PayDuesPageContent,
-  parseLines,
-} from "@/lib/cms/pay-dues";
-import { blokRichText } from "@/lib/cms/richtext";
-import {
   DUES_INFO,
   type DuesTier,
   formatCurrency,
@@ -52,8 +41,6 @@ import {
 import { getDuesTiers } from "@/lib/dues-tiers";
 
 import { PayDuesClient } from "./pay-dues-client";
-import { PayDuesTierState } from "./pay-dues-tier-state";
-import { PayDuesWizard } from "./pay-dues-wizard";
 
 const DUES_COVER_LABELS_WITH_MEALS = [
   "Full Power Grid",
@@ -83,28 +70,11 @@ function getDefaultDuesCoverLabels(): string[] {
 }
 
 interface PageProps {
-  searchParams: Promise<{ _sanity_c?: string; draft?: string }>;
+  searchParams: Promise<Record<string, string>>;
 }
 
-export default async function PayDuesPage({ searchParams }: PageProps) {
-  const params = await searchParams;
-  // Trust only the middleware-validated header for auth decisions (prevents bypass via raw query param)
-  const hdrs = await headers();
-  const isSanityPreview = hdrs.get("x-sanity-preview") === "1" || params.draft === "true";
-  const version = isSanityPreview ? ("draft" as const) : ("published" as const);
-
-  const sanityComponent = typeof params._sanity_c === "string" ? params._sanity_c : null;
-  const previewStep = sanityComponent ? PAY_DUES_STEP_COMPONENT_MAP[sanityComponent] : undefined;
-  const isWizardPreview = isSanityPreview && previewStep !== undefined;
-
-  // Get Clerk auth and CMS stories in parallel
-  const [clerkAuth, story, step0Story, step1Story, step2Story] = await Promise.all([
-    auth(),
-    getPayDuesStory(version),
-    getPayDuesStepStory(0, version),
-    getPayDuesStepStory(1, version),
-    getPayDuesStepStory(2, version),
-  ]);
+export default async function PayDuesPage({ searchParams: _searchParams }: PageProps) {
+  const clerkAuth = await auth();
 
   // Look up internal profile from Clerk user ID
   let userId: string | null = null;
@@ -116,14 +86,13 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
     userId = profile?.id ?? null;
   }
 
-  if (!userId && !isSanityPreview) {
+  if (!userId) {
     redirect("/login");
   }
 
   const year = new Date().getFullYear();
   const duesTiers = await getDuesTiers(year);
 
-  // In Sanity preview without auth, use placeholder data so editors can see the CMS layout
   let duesStatusRow: { hasPaidBaseDues: boolean | null } | undefined;
   let profileRow: { id: string; selectedDuesTier: string | null } | undefined;
   let rvShelterRow: { id: string } | undefined;
@@ -190,133 +159,42 @@ export default async function PayDuesPage({ searchParams }: PageProps) {
   const transportMode = campYearRow?.transportMode ?? null;
   const minTier = getMinimumTierForTransport(transportMode);
   const hasRV = !!rvShelterRow;
-  const PREVIEW_WIDGET_ID = "gG3o7g";
-  const widgets: WidgetConfig[] =
-    widgetRowsList ??
-    (isSanityPreview
-      ? [
-          {
-            id: "preview",
-            category: "dues",
-            tier_key: "default",
-            widget_id: PREVIEW_WIDGET_ID,
-            label: "Preview",
-            is_active: true,
-            year,
-          },
-        ]
-      : []);
+  const widgets: WidgetConfig[] = widgetRowsList ?? [];
   const selectedTier = profileRow?.selectedDuesTier
     ? (duesTiers.find((t) => t.id === profileRow.selectedDuesTier) ?? null)
     : null;
 
-  // Per-step stories (preferred) or single-story sections (legacy)
-  const step0Sections = step0Story?.content?.sections;
-  const step1Sections = step1Story?.content?.sections;
-  const step2Sections = step2Story?.content?.sections;
-  const hasStepStories = !!(step0Sections?.length || step1Sections?.length || step2Sections?.length);
-
-  const legacySections = story?.content?.sections;
-  const useBlocks = hasStepStories || (Array.isArray(legacySections) && legacySections.length > 0);
-
-  if (useBlocks) {
-    const appData = {
-      userId: userId ?? "preview",
-      hasPaidBaseDues,
-      profile: profileRow ? { selected_dues_tier: profileRow.selectedDuesTier, transport_mode: transportMode } : null,
-      selectedTier: selectedTier ?? null,
-      tiers: duesTiers,
-      scholarship: scholarshipRow
-        ? { discount_amount: Number(scholarshipRow.discountAmount), promo_code: scholarshipRow.promoCode }
-        : null,
-      hasRV,
-      widgets,
-      minTier,
-      minTierReason: minTier ? "Your transport mode (air travel) requires a minimum Supporter tier." : undefined,
-    };
-
-    const initialTier = (profileRow?.selectedDuesTier as DuesTier) ?? null;
-
-    return (
-      <PayDuesTierState userId={userId ?? "preview"} initialTier={initialTier}>
-        <PayDuesWizard
-          step0Sections={step0Sections ?? null}
-          step1Sections={step1Sections ?? null}
-          step2Sections={step2Sections ?? null}
-          sections={hasStepStories ? undefined : (legacySections ?? undefined)}
-          appData={appData}
-          preview={isWizardPreview}
-          previewStep={previewStep}
-        />
-      </PayDuesTierState>
-    );
-  }
-
-  // Legacy: flat CMS content or no CMS
-  const sb: PayDuesPageContent | null = story?.content
-    ? contentToFlat(story.content as Record<string, unknown>)
-    : await getPayDuesPageContent();
-
   const minAmount = DUES_INFO.minAmount;
-  const sbRecord = (sb ?? {}) as Record<string, unknown>;
-  const pageTitle = (sb?.title?.trim() || "Pay Camp Dues").trim();
-  const pageSubtitle = (sb?.subtitle?.trim() || `Complete your payment to secure your spot at camp ${year}`).trim();
-  const scholarshipBannerTitle = (sb?.scholarship_banner_title?.trim() || "Scholarship Applied!").trim();
-  const scholarshipBannerBodyHtml = blokRichText(
-    sbRecord,
-    "scholarship_banner_body",
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: {{amount}} is a Storyblok template variable, not JS
-    "You have a ${{amount}} scholarship. Use the promo code below at checkout.",
-  );
-  const duesCoverTitle = (sb?.dues_cover_title?.trim() || "What Your Dues Cover").trim();
-  const duesCoverIntroHtml = blokRichText(
-    sbRecord,
-    "dues_cover_intro",
-    "Your contribution makes camp possible. Here's what we provide:",
-  );
-  const duesCoverLabels =
-    parseLines(sb?.dues_cover_items).length > 0 ? parseLines(sb?.dues_cover_items) : getDefaultDuesCoverLabels();
-  const paidMessagePrefix = (sb?.paid_message_prefix?.trim() || "Your camp dues are paid").trim();
-  const paidMessageSuffix = (sb?.paid_message_suffix?.trim() || ". Thank you!").trim();
-  const nonprofitNoteHtml = blokRichText(sbRecord, "nonprofit_note", DUES_INFO.nonprofitNote);
-  const minTierReason = minTier
-    ? (sb?.min_tier_reason?.trim() || "Your transport mode (air travel) requires a minimum Supporter tier.").trim()
-    : undefined;
-  const financialAssistanceTitle = (sb?.financial_assistance_title?.trim() || "Need Financial Assistance?").trim();
+  const pageTitle = "Pay Camp Dues";
+  const pageSubtitle = `Complete your payment to secure your spot at camp ${year}`;
+  const scholarshipBannerTitle = "Scholarship Applied!";
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: {{amount}} is a display template placeholder, not JS
+  const scholarshipBannerBodyHtml = "You have a ${{amount}} scholarship. Use the promo code below at checkout.";
+  const duesCoverTitle = "What Your Dues Cover";
+  const duesCoverIntroHtml = "Your contribution makes camp possible. Here's what we provide:";
+  const duesCoverLabels = getDefaultDuesCoverLabels();
+  const paidMessagePrefix = "Your camp dues are paid";
+  const paidMessageSuffix = ". Thank you!";
+  const nonprofitNoteHtml = DUES_INFO.nonprofitNote;
+  const minTierReason = minTier ? "Your transport mode (air travel) requires a minimum Supporter tier." : undefined;
+  const financialAssistanceTitle = "Need Financial Assistance?";
   const { budgetEmail: _budgetEmail, contactEmail: _contactEmail } = getCampBranding();
   const budgetEmail = _budgetEmail || _contactEmail;
-  const financialAssistanceBodyHtml = blokRichText(
-    sbRecord,
-    "financial_assistance_body",
-    `If ${formatCurrency(minAmount)} is out of reach for you this year, we have a limited number of scholarships available. Please don't hesitate to reach out to <a href="mailto:${budgetEmail}">${budgetEmail}</a>.`,
-  );
-  const rvTitle = (sb?.rv_title?.trim() || "Have an RV?").trim();
-  const rvBodyHtml = blokRichText(
-    sbRecord,
-    "rv_body",
-    'RV placement fees are now paid separately. <a href="/member/pay-rv-fees">Pay your RV placement fee &rarr;</a>',
-  );
-  const partnerTitle = (sb?.partner_title?.trim() || "Paying for Your Partner?").trim();
-  const partnerBodyHtml = blokRichText(
-    sbRecord,
-    "partner_body",
-    "Select 2 tickets in the checkout form below. Givebutter will show contact info for both Ticket #1 and Ticket #2 \u2014 make sure your partner's email matches the one they use in the portal so their dues are marked as paid.",
-  );
-  const checkoutHelpTitle = (sb?.checkout_help_title?.trim() || GIVEBUTTER_CHECKOUT_HELP.title).trim();
+  const financialAssistanceBodyHtml = `If ${formatCurrency(minAmount)} is out of reach for you this year, we have a limited number of scholarships available. Please don't hesitate to reach out to <a href="mailto:${budgetEmail}">${budgetEmail}</a>.`;
+  const rvTitle = "Have an RV?";
+  const rvBodyHtml =
+    'RV placement fees are now paid separately. <a href="/member/pay-rv-fees">Pay your RV placement fee &rarr;</a>';
+  const partnerTitle = "Paying for Your Partner?";
+  const partnerBodyHtml =
+    "Select 2 tickets in the checkout form below. Givebutter will show contact info for both Ticket #1 and Ticket #2 \u2014 make sure your partner's email matches the one they use in the portal so their dues are marked as paid.";
+  const checkoutHelpTitle = GIVEBUTTER_CHECKOUT_HELP.title;
   const defaultStepsHtml = `<ol>${GIVEBUTTER_CHECKOUT_HELP.steps.map((s) => `<li>${s}</li>`).join("")}</ol>`;
-  const checkoutHelpStepsHtml = blokRichText(sbRecord, "checkout_help_steps", defaultStepsHtml);
-  const checkoutHelpScholarshipReminderHtml = blokRichText(
-    sbRecord,
-    "checkout_help_scholarship_reminder",
-    GIVEBUTTER_CHECKOUT_HELP.scholarshipReminder,
-  );
-  const chooseTierTitle = (sb?.choose_tier_title?.trim() || "Choose Your Tier").trim();
-  const chooseTierIntroHtml = blokRichText(
-    sbRecord,
-    "choose_tier_intro",
-    "Dues are sliding scale \u2014 pay what you honestly can. If everyone does, it evens out to cover our costs.",
-  );
-  const completePaymentTitle = (sb?.complete_payment_title?.trim() || "Complete Payment").trim();
+  const checkoutHelpStepsHtml = defaultStepsHtml;
+  const checkoutHelpScholarshipReminderHtml = GIVEBUTTER_CHECKOUT_HELP.scholarshipReminder;
+  const chooseTierTitle = "Choose Your Tier";
+  const chooseTierIntroHtml =
+    "Dues are sliding scale \u2014 pay what you honestly can. If everyone does, it evens out to cover our costs.";
+  const completePaymentTitle = "Complete Payment";
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
