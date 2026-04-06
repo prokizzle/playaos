@@ -1,5 +1,30 @@
 {
-  "hooks": {},
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx biome check --write --no-errors-on-unmatched \"$FILE_PATH\" 2>/dev/null || true",
+            "statusMessage": "Formatting with Biome"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo \"$FILE_PATH\" | grep -qE '\\.(env|env\\..*)$|pnpm-lock\\.yaml$' && echo 'BLOCKED: Do not edit .env or lock files' && exit 1 || exit 0",
+            "statusMessage": "Checking protected files"
+          }
+        ]
+      }
+    ]
+  },
   "enabledPlugins": {
     "neon-postgres@neon": true
   }

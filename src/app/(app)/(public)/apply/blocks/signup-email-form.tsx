@@ -9,6 +9,8 @@ import { APPLY_SIGNUP_DEFAULTS, type ApplySignupBlok, applySignupBlokText as blo
 import { useApplyAuth } from "../hooks/use-apply-auth";
 
 export function SignupEmailForm({ blok }: { blok: ApplySignupBlok }) {
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [marketingOptIn, setMarketingOptIn] = useState(false);
@@ -27,7 +29,7 @@ export function SignupEmailForm({ blok }: { blok: ApplySignupBlok }) {
 
   async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
-    await sendCode(email, marketingOptIn);
+    await sendCode(email.trim(), firstName.trim(), lastName.trim(), marketingOptIn);
   }
 
   async function handleCodeSubmit(e: React.FormEvent) {
@@ -119,6 +121,41 @@ export function SignupEmailForm({ blok }: { blok: ApplySignupBlok }) {
           </div>
         )}
 
+        <div className="grid grid-cols-2 gap-3">
+          <fieldset className="fieldset">
+            <label htmlFor="signup-first-name" className="fieldset-legend text-base-content text-sm">
+              First Name
+            </label>
+            <input
+              id="signup-first-name"
+              type="text"
+              placeholder="First"
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              required
+              disabled={isLoading}
+              className="input input-bordered w-full border-base-300"
+              autoComplete="given-name"
+            />
+          </fieldset>
+          <fieldset className="fieldset">
+            <label htmlFor="signup-last-name" className="fieldset-legend text-base-content text-sm">
+              Last Name
+            </label>
+            <input
+              id="signup-last-name"
+              type="text"
+              placeholder="Last"
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              required
+              disabled={isLoading}
+              className="input input-bordered w-full border-base-300"
+              autoComplete="family-name"
+            />
+          </fieldset>
+        </div>
+
         <fieldset className="fieldset">
           <legend className="fieldset-legend text-base-content text-sm">Email Address</legend>
           <input
@@ -130,6 +167,7 @@ export function SignupEmailForm({ blok }: { blok: ApplySignupBlok }) {
             required
             disabled={isLoading}
             className="input input-bordered w-full border-base-300"
+            autoComplete="email"
           />
         </fieldset>
 
@@ -144,7 +182,11 @@ export function SignupEmailForm({ blok }: { blok: ApplySignupBlok }) {
           <span className="text-base-content/80 text-sm">{optInText}</span>
         </label>
 
-        <button type="submit" className="btn btn-primary w-full" disabled={isLoading || !email || !clerkReady}>
+        <button
+          type="submit"
+          className="btn btn-primary w-full"
+          disabled={isLoading || !firstName.trim() || !lastName.trim() || !email.trim() || !clerkReady}
+        >
           {isLoading ? (
             <>
               <span className="loading loading-spinner loading-sm" />
