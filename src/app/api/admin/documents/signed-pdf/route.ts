@@ -1,12 +1,17 @@
 import type { NextRequest } from "next/server";
 
+import { and, eq } from "drizzle-orm";
+
 import { apiError, getAuthenticatedUser } from "@/lib/api/auth";
-import { getDocumensoClient } from "@/lib/documenso/client";
-import { logError } from "@/lib/errors/logger";
+import { db } from "@/lib/drizzle";
+import { documentSignatures } from "@/lib/drizzle/schema/schema";
+import { getSignedDownloadUrl } from "@/lib/storage/client";
 
 /**
- * GET /api/admin/documents/signed-pdf?docId=123
- * Downloads a signed PDF from Documenso and streams it to the browser.
+ * GET /api/admin/documents/signed-pdf?docId=<uuid>&signatureId=<uuid>
+ * Serves a signed PDF from storage for admin users.
+ * Requires admin or super_admin role.
+ * signatureId is required to disambiguate when multiple members have signed the same document.
  */
 export async function GET(request: NextRequest) {
   const { user, error } = await getAuthenticatedUser(request);
@@ -15,36 +20,40 @@ export async function GET(request: NextRequest) {
     return apiError(error || "Unauthorized", 401);
   }
 
-  try {
-    if (!["admin", "super_admin"].includes(user.role || "")) {
-      return apiError("Admin access required", 403);
-    }
-
-    const docId = request.nextUrl.searchParams.get("docId");
-    if (!docId) {
-      return apiError("docId query parameter is required", 400);
-    }
-
-    const documenso = getDocumensoClient();
-    const result = await documenso.documents.download({
-      documentId: Number(docId),
-      version: "signed",
-    });
-
-    const pdfData = result.result;
-    if (!pdfData) {
-      return apiError("No signed PDF available for this document", 404);
-    }
-
-    // Return PDF as downloadable file
-    return new Response(pdfData as ArrayBuffer, {
-      headers: {
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="signed-document-${docId}.pdf"`,
-      },
-    });
-  } catch (err) {
-    logError(err, { action: "admin/documents/signed-pdf" });
-    return apiError("Failed to download signed PDF", 500);
+  if (!["admin", "super_admin"].includes(user.role || "")) {
+    return apiError("Admin access required", 403);
   }
+
+  const docId = request.nextUrl.searchParams.get("docId");
+  if (!docId) {
+    return apiError("docId query parameter is required", 400);
+  }
+
+  const signatureId = request.nextUrl.searchParams.get("signatureId");
+  if (!signatureId) {
+    return apiError("signatureId query parameter is required", 400);
+  }
+
+  const signature = await db.query.documentSignatures.findFirst({
+    columns: { signedPdfPath: true },
+    where: and(
+      eq(documentSignatures.id, signatureId),
+      eq(documentSignatures.documentId, docId),
+      eq(documentSignatures.orgId, user.orgId),
+    ),
+  });
+
+  if (!signature) {
+    return apiError("Signature not found for this document", 404);
+  }
+
+  if (!signature.signedPdfPath) {
+    return new Response(
+      JSON.stringify({ status: "pending", message: "Signed PDF is being generated. Please try again in a moment." }),
+      { status: 202, headers: { "Content-Type": "application/json" } },
+    );
+  }
+
+  const url = await getSignedDownloadUrl("documents", signature.signedPdfPath, 3600);
+  return Response.redirect(url);
 }

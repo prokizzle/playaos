@@ -9,8 +9,7 @@ import { SignDocumentDialog, type SignDocumentDialogActions } from "./sign-docum
 
 export interface DocumentListActions {
   getDownloadUrl: (filePath: string) => Promise<{ url?: string; error?: string }>;
-  sign: (documentId: string) => Promise<{ error?: string; success?: boolean }>;
-  createSigningRequest?: (documentId: string) => Promise<{ token: string; documensoDocumentId: number; host: string }>;
+  sign: SignDocumentDialogActions["sign"];
 }
 
 interface Document {
@@ -23,7 +22,7 @@ interface Document {
   is_signed: boolean;
   signed_at: string | null;
   requires_esignature?: boolean;
-  documenso_document_id?: string | null;
+  signed_pdf_path?: string | null;
 }
 
 interface PastYearGroup {
@@ -35,6 +34,7 @@ interface DocumentListProps {
   requiredDocuments: Document[];
   resourceDocuments: Document[];
   pastYearGroups?: PastYearGroup[];
+  signerName: string;
   actions: DocumentListActions;
 }
 
@@ -49,7 +49,13 @@ function DocumentIcon({ name, className }: { name: string; className?: string })
   return isVideoFile(name) ? <Video className={className} /> : <FileText className={className} />;
 }
 
-export function DocumentList({ requiredDocuments, resourceDocuments, pastYearGroups, actions }: DocumentListProps) {
+export function DocumentList({
+  requiredDocuments,
+  resourceDocuments,
+  pastYearGroups,
+  signerName,
+  actions,
+}: DocumentListProps) {
   const [signingDoc, setSigningDoc] = useState<Document | null>(null);
   const [viewingDoc, setViewingDoc] = useState<Document | null>(null);
   const [pastYearOpen, setPastYearOpen] = useState(false);
@@ -57,7 +63,6 @@ export function DocumentList({ requiredDocuments, resourceDocuments, pastYearGro
   // Actions for the sign dialog
   const signDialogActions: SignDocumentDialogActions = {
     sign: actions.sign,
-    createSigningRequest: actions.createSigningRequest,
   };
 
   const unsignedRequired = requiredDocuments.filter((d) => !d.is_signed);
@@ -110,7 +115,13 @@ export function DocumentList({ requiredDocuments, resourceDocuments, pastYearGro
                     )}
 
                     {doc.is_signed ? (
-                      <span className="badge badge-primary">Signed</span>
+                      doc.requires_esignature && doc.signed_pdf_path === null ? (
+                        <span className="badge badge-warning" title="Your signed PDF is being generated">
+                          Generating PDF...
+                        </span>
+                      ) : (
+                        <span className="badge badge-primary">Signed</span>
+                      )
                     ) : (
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => setSigningDoc(doc)}>
                         Sign Now
@@ -216,6 +227,7 @@ export function DocumentList({ requiredDocuments, resourceDocuments, pastYearGro
       {signingDoc && (
         <SignDocumentDialog
           document={signingDoc}
+          signerName={signerName}
           open={!!signingDoc}
           onOpenChange={(open) => !open && setSigningDoc(null)}
           actions={signDialogActions}
@@ -229,9 +241,7 @@ export function DocumentList({ requiredDocuments, resourceDocuments, pastYearGro
           open={!!viewingDoc}
           onOpenChange={(open) => !open && setViewingDoc(null)}
           getDownloadUrl={actions.getDownloadUrl}
-          signedDocumensoId={
-            viewingDoc.is_signed && viewingDoc.documenso_document_id ? viewingDoc.documenso_document_id : null
-          }
+          signedDocumentId={viewingDoc.is_signed && viewingDoc.id ? viewingDoc.id : null}
         />
       )}
     </div>

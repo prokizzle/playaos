@@ -5,15 +5,21 @@ import { DocumentList, type DocumentListActions } from "@/components/documents/d
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
-import { documentSignatures, documents } from "@/lib/drizzle/schema/schema";
+import { documentSignatures, documents, profiles } from "@/lib/drizzle/schema/schema";
 
-import { createSigningRequestForDocument, getDocumentDownloadUrl, signDocument } from "./actions";
+import { getDocumentDownloadUrl, signDocument } from "./actions";
 
 export default async function MemberDocumentsPage() {
   const { profileId, orgId } = await requireOrgContext();
 
-  // Profile id = auth user id
   const year = new Date().getFullYear();
+
+  // Fetch profile name for signature
+  const profileData = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    columns: { name: true },
+  });
+  const signerName = profileData?.name ?? "";
 
   // Get all active documents with signatures for the current year
   const activeDocuments = await db.query.documents.findMany({
@@ -23,7 +29,7 @@ export default async function MemberDocumentsPage() {
 
   const signedDocsRaw = await db.query.documentSignatures.findMany({
     where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
-    columns: { documentId: true, signedAt: true, documensoDocumentId: true },
+    columns: { documentId: true, signedAt: true },
   });
 
   const signaturesMap = new Map(signedDocsRaw.map((s) => [s.documentId, s]));
@@ -40,7 +46,6 @@ export default async function MemberDocumentsPage() {
       is_signed: !!signature,
       signed_at: signature?.signedAt || null,
       requires_esignature: d.requiresEsignature ?? false,
-      documenso_document_id: signature?.documensoDocumentId || null,
     };
   });
 
@@ -85,7 +90,6 @@ export default async function MemberDocumentsPage() {
   const documentActions: DocumentListActions = {
     getDownloadUrl: getDocumentDownloadUrl,
     sign: signDocument,
-    createSigningRequest: createSigningRequestForDocument,
   };
 
   return (
@@ -95,6 +99,7 @@ export default async function MemberDocumentsPage() {
         requiredDocuments={requiredDocuments}
         resourceDocuments={resourceDocuments}
         pastYearGroups={pastYearGroups}
+        signerName={signerName}
         actions={documentActions}
       />
 

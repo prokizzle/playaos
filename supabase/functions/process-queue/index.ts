@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { processAdminNotifMessage } from "./consumers/admin-notif.ts";
+import { processDocumentSigningMessage } from "./consumers/document-signing.ts";
 import { processEmailMessage } from "./consumers/email.ts";
 import { processPushMessage } from "./consumers/push.ts";
 import { processWebhookFxMessage } from "./consumers/webhook-fx.ts";
@@ -10,6 +11,7 @@ const QUEUE_MAP: Record<string, string> = {
   push: "playaos_push_queue",
   webhook_side_effects: "playaos_webhook_side_effects_queue",
   admin_notification: "playaos_admin_notification_queue",
+  document_signing: "playaos_document_signing_queue",
 };
 
 const DLQ_MAP: Record<string, string> = {
@@ -17,6 +19,7 @@ const DLQ_MAP: Record<string, string> = {
   push: "playaos_push_dlq",
   webhook_side_effects: "playaos_webhook_side_effects_dlq",
   admin_notification: "playaos_admin_notification_dlq",
+  document_signing: "playaos_document_signing_dlq",
 };
 
 const MAX_RETRIES: Record<string, number> = {
@@ -24,6 +27,7 @@ const MAX_RETRIES: Record<string, number> = {
   push: 3,
   webhook_side_effects: 5,
   admin_notification: 3,
+  document_signing: 3,
 };
 
 interface PgmqMessage {
@@ -92,6 +96,9 @@ Deno.serve(async (req) => {
             break;
           case "admin_notification":
             await processAdminNotifMessage(msg.message);
+            break;
+          case "document_signing":
+            await processDocumentSigningMessage(msg.message);
             break;
           default:
             throw new Error(`No consumer implemented for queue: ${queue}`);

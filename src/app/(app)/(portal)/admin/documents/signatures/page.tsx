@@ -20,7 +20,7 @@ export default async function AdminSignaturesPage() {
       id: documentSignatures.id,
       documentId: documentSignatures.documentId,
       signedAt: documentSignatures.signedAt,
-      documensoDocumentId: documentSignatures.documensoDocumentId,
+      signedPdfPath: documentSignatures.signedPdfPath,
       documentName: documents.name,
       requiresEsignature: documents.requiresEsignature,
       profileName: profiles.name,
@@ -39,8 +39,8 @@ export default async function AdminSignaturesPage() {
     memberName: sig.profileName || sig.profilePlayaName || "Unknown",
     memberEmail: sig.profileEmail || "",
     signedAt: sig.signedAt ?? "",
-    documensoDocumentId: sig.documensoDocumentId,
     hasEsignature: sig.requiresEsignature ?? false,
+    signedPdfPath: sig.signedPdfPath ?? null,
   }));
 
   return (

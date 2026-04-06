@@ -23,7 +23,7 @@ import {
 } from "@/lib/drizzle/schema/schema";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
 
-import { createSigningRequestForDocument, signDocument } from "./documents/actions";
+import { signDocument } from "./documents/actions";
 import {
   createRvShelterAndMarkWizardDone,
   createShelterAndMarkWizardDone,
@@ -216,7 +216,8 @@ export default async function MemberLayout({ children }: { children: React.React
     mainContent = (
       <DocumentSigningGate
         documents={unsignedDocs}
-        actions={{ sign: signDocument, createSigningRequest: createSigningRequestForDocument }}
+        signerName={profile?.name ?? ""}
+        actions={{ sign: signDocument }}
         logoSrc={logo.src}
       />
     );
