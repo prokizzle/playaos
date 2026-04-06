@@ -7,6 +7,8 @@ import { Mail } from "lucide-react";
 import { useApplyAuth } from "../hooks/use-apply-auth";
 
 export function EmailGate() {
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [marketingOptIn, setMarketingOptIn] = useState(false);
@@ -16,7 +18,7 @@ export function EmailGate() {
 
   async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
-    await sendCode(email, marketingOptIn);
+    await sendCode(email.trim(), firstName.trim(), lastName.trim(), marketingOptIn);
   }
 
   async function handleCodeSubmit(e: React.FormEvent) {
@@ -108,6 +110,41 @@ export function EmailGate() {
           </div>
         )}
 
+        <div className="grid grid-cols-2 gap-3">
+          <fieldset className="fieldset">
+            <label htmlFor="gate-first-name" className="fieldset-legend text-base-content text-sm">
+              First Name
+            </label>
+            <input
+              id="gate-first-name"
+              type="text"
+              placeholder="First"
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              required
+              disabled={isLoading}
+              className="input input-bordered w-full border-base-300"
+              autoComplete="given-name"
+            />
+          </fieldset>
+          <fieldset className="fieldset">
+            <label htmlFor="gate-last-name" className="fieldset-legend text-base-content text-sm">
+              Last Name
+            </label>
+            <input
+              id="gate-last-name"
+              type="text"
+              placeholder="Last"
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              required
+              disabled={isLoading}
+              className="input input-bordered w-full border-base-300"
+              autoComplete="family-name"
+            />
+          </fieldset>
+        </div>
+
         <fieldset className="fieldset">
           <legend className="fieldset-legend text-base-content text-sm">Email Address</legend>
           <input
@@ -119,6 +156,7 @@ export function EmailGate() {
             required
             disabled={isLoading}
             className="input input-bordered w-full border-base-300"
+            autoComplete="email"
           />
         </fieldset>
 
@@ -133,7 +171,11 @@ export function EmailGate() {
           <span className="text-base-content/80 text-sm">Send me updates about camp events and community news</span>
         </label>
 
-        <button type="submit" className="btn btn-primary w-full" disabled={isLoading || !email || !clerkReady}>
+        <button
+          type="submit"
+          className="btn btn-primary w-full"
+          disabled={isLoading || !firstName.trim() || !lastName.trim() || !email.trim() || !clerkReady}
+        >
           {isLoading ? (
             <>
               <span className="loading loading-spinner loading-sm" />
