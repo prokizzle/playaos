@@ -41,7 +41,7 @@ export function useApplyAuth() {
   }, []);
 
   const sendCode = useCallback(
-    async (email: string, marketingOptIn: boolean) => {
+    async (email: string, firstName: string, lastName: string, marketingOptIn: boolean) => {
       if (!signUp || !signIn) {
         setError("Authentication is still loading. Please try again.");
         return;
@@ -54,7 +54,11 @@ export function useApplyAuth() {
 
       try {
         // Try sign-up first (new user)
-        const { error: createError } = await signUp.create({ emailAddress: email });
+        const { error: createError } = await signUp.create({
+          emailAddress: email,
+          firstName,
+          lastName,
+        });
 
         if (createError) {
           // Check if user already exists -> switch to sign-in
