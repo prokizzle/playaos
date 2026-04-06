@@ -5,7 +5,8 @@ import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { importantDates } from "@/lib/drizzle/schema/schema";
 
-import { createImportantDate, deleteImportantDate } from "./actions";
+import { createImportantDate, deleteImportantDate, updateImportantDate } from "./actions";
+import { DateRow } from "./date-row";
 
 export default async function AdminDatesPage() {
   const { orgId } = await requireOrgContext();
@@ -101,39 +102,12 @@ export default async function AdminDatesPage() {
             </thead>
             <tbody>
               {dates.map((d) => (
-                <tr key={d.id}>
-                  <td>
-                    {new Date(d.date).toLocaleDateString("en-US", {
-                      weekday: "short",
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </td>
-                  <td>
-                    <div>
-                      <p className="font-medium">{d.title}</p>
-                      {d.description && <p className="text-base-content/60 text-sm">{d.description}</p>}
-                    </div>
-                  </td>
-                  <td>
-                    <span className={`badge ${categoryColors[d.category ?? "event"] || "badge-outline"}`}>
-                      {d.category ?? "event"}
-                    </span>
-                  </td>
-                  <td className="text-base-content/60 text-sm">{d.notifyDaysBefore?.join(", ") || "-"} days</td>
-                  <td>
-                    <form
-                      action={async () => {
-                        "use server";
-                        await deleteImportantDate(d.id);
-                      }}
-                    >
-                      <button type="submit" className="btn btn-error btn-sm">
-                        Delete
-                      </button>
-                    </form>
-                  </td>
-                </tr>
+                <DateRow
+                  key={d.id}
+                  date={d}
+                  categoryColors={categoryColors}
+                  actions={{ update: updateImportantDate, delete: deleteImportantDate }}
+                />
               ))}
             </tbody>
           </table>
