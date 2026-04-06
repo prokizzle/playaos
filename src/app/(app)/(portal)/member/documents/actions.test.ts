@@ -8,7 +8,6 @@ vi.mock("next/cache", () => ({
 // Mock analytics
 vi.mock("@/lib/analytics", () => ({
   EVENTS: {
-    SIGNING_REQUEST_CREATED: "Signing Request Created",
     DOCUMENT_SIGNED: "Document Signed",
   },
   track: vi.fn(),
@@ -20,15 +19,6 @@ vi.mock("@/lib/cache", () => ({
   invalidate: {
     memberDocuments: vi.fn(),
   },
-}));
-
-// Mock Documenso actions
-const mockCreateSigningRequest = vi.fn();
-const mockGetTemplateRecipientId = vi.fn();
-
-vi.mock("@/lib/documenso/actions", () => ({
-  createSigningRequest: (...args: unknown[]) => mockCreateSigningRequest(...args),
-  getTemplateRecipientId: (...args: unknown[]) => mockGetTemplateRecipientId(...args),
 }));
 
 // Mock next/headers
@@ -54,33 +44,40 @@ vi.mock("@/lib/auth/clerk", () => ({
   }),
 }));
 
-// Mock Supabase storage
+// Mock storage
+const mockUploadFile = vi.fn();
 const mockGetSignedDownloadUrl = vi.fn();
 vi.mock("@/lib/storage/client", () => ({
+  uploadFile: (...args: unknown[]) => mockUploadFile(...args),
   getSignedDownloadUrl: (...args: unknown[]) => mockGetSignedDownloadUrl(...args),
 }));
 
+// Mock Supabase server client
+const mockRpc = vi.fn().mockResolvedValue({ data: null, error: null });
+vi.mock("@/lib/supabase/server", () => ({
+  createServerSupabaseClient: vi.fn(() => ({
+    rpc: mockRpc,
+  })),
+}));
+
 // Drizzle mock helpers
-const mockFindFirst = vi.fn();
+const mockSignaturesFindFirst = vi.fn();
 const mockInsertValues = vi.fn();
+const mockInsertReturning = vi.fn();
 
 vi.mock("@/lib/drizzle", () => ({
   db: {
     query: {
-      documents: {
-        findFirst: (...args: unknown[]) => mockFindFirst(...args),
-      },
-      profiles: {
-        findFirst: (...args: unknown[]) => mockFindFirst(...args),
-      },
       documentSignatures: {
-        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+        findFirst: (...args: unknown[]) => mockSignaturesFindFirst(...args),
       },
     },
     insert: () => ({
       values: (...args: unknown[]) => {
         mockInsertValues(...args);
-        return Promise.resolve();
+        return {
+          returning: (...returnArgs: unknown[]) => mockInsertReturning(...returnArgs),
+        };
       },
     }),
   },
@@ -88,7 +85,7 @@ vi.mock("@/lib/drizzle", () => ({
 
 import { invalidate } from "@/lib/cache";
 
-import { createSigningRequestForDocument, getDocumentDownloadUrl, signDocument } from "./actions";
+import { getDocumentDownloadUrl, signDocument } from "./actions";
 
 // ---------------------------------------------------------------------------
 // signDocument
@@ -96,12 +93,12 @@ import { createSigningRequestForDocument, getDocumentDownloadUrl, signDocument }
 describe("signDocument", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Default: insert returns a row with an ID
+    mockInsertReturning.mockResolvedValue([{ id: "sig-abc" }]);
   });
 
-  it("signs document successfully", async () => {
-    // No existing signature
-    mockFindFirst.mockResolvedValueOnce(null);
-    mockInsertValues.mockResolvedValue(undefined);
+  it("signs document successfully (no signature data)", async () => {
+    mockSignaturesFindFirst.mockResolvedValueOnce(null);
 
     mockHeadersGet.mockImplementation((name: string) => {
       if (name === "x-forwarded-for") return "192.168.1.1";
@@ -119,11 +116,13 @@ describe("signDocument", () => {
         ipAddress: "192.168.1.1",
       }),
     );
+    // No signature data — no upload and no queue enqueue
+    expect(mockUploadFile).not.toHaveBeenCalled();
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 
   it("returns error when already signed", async () => {
-    // Existing signature found
-    mockFindFirst.mockResolvedValueOnce({ id: "sig-1" });
+    mockSignaturesFindFirst.mockResolvedValueOnce({ id: "sig-1" });
 
     const result = await signDocument("doc-1");
 
@@ -133,8 +132,8 @@ describe("signDocument", () => {
   });
 
   it("returns error when insert fails", async () => {
-    mockFindFirst.mockResolvedValueOnce(null);
-    mockInsertValues.mockImplementationOnce(() => {
+    mockSignaturesFindFirst.mockResolvedValueOnce(null);
+    mockInsertReturning.mockImplementationOnce(() => {
       throw new Error("Insert failed");
     });
 
@@ -148,8 +147,7 @@ describe("signDocument", () => {
   });
 
   it("extracts first IP from x-forwarded-for header with multiple values", async () => {
-    mockFindFirst.mockResolvedValueOnce(null);
-    mockInsertValues.mockResolvedValue(undefined);
+    mockSignaturesFindFirst.mockResolvedValueOnce(null);
 
     mockHeadersGet.mockImplementation((name: string) => {
       if (name === "x-forwarded-for") return "10.0.0.1,192.168.1.1,172.16.0.1";
@@ -166,8 +164,7 @@ describe("signDocument", () => {
   });
 
   it("uses 'unknown' when x-forwarded-for header is missing", async () => {
-    mockFindFirst.mockResolvedValueOnce(null);
-    mockInsertValues.mockResolvedValue(undefined);
+    mockSignaturesFindFirst.mockResolvedValueOnce(null);
 
     mockHeadersGet.mockReturnValue(null);
 
@@ -179,83 +176,59 @@ describe("signDocument", () => {
       }),
     );
   });
-});
 
-// ---------------------------------------------------------------------------
-// createSigningRequestForDocument
-// ---------------------------------------------------------------------------
-describe("createSigningRequestForDocument", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
+  it("uploads signature PNG and enqueues PDF generation when signatureData is provided", async () => {
+    mockSignaturesFindFirst.mockResolvedValueOnce(null);
+    mockUploadFile.mockResolvedValueOnce(undefined);
+    mockHeadersGet.mockReturnValue(null);
 
-  it("creates signing request successfully", async () => {
-    // Document lookup
-    mockFindFirst
-      .mockResolvedValueOnce({
-        id: "doc-1",
-        documensoTemplateId: "tmpl-42",
-        orgId: "org-1",
-      })
-      // Profile lookup
-      .mockResolvedValueOnce({ email: "jane@test.com", name: "Jane Doe" });
-
-    mockGetTemplateRecipientId.mockResolvedValue(99);
-    mockCreateSigningRequest.mockResolvedValue({
-      token: "sign-token-abc",
-      documensoDocumentId: 1001,
-      host: "https://documenso.example.com",
+    const result = await signDocument("doc-1", {
+      dataUrl: "data:image/png;base64,abc123",
+      type: "drawn",
+      signerName: "Test User",
     });
 
-    const result = await createSigningRequestForDocument("doc-1");
+    expect(result.success).toBe(true);
 
-    expect(result).toEqual({
-      token: "sign-token-abc",
-      documensoDocumentId: 1001,
-      host: "https://documenso.example.com",
-    });
-    expect(mockGetTemplateRecipientId).toHaveBeenCalledWith("tmpl-42");
-    expect(mockCreateSigningRequest).toHaveBeenCalledWith("tmpl-42", 99, "jane@test.com", "Jane Doe");
-  });
-
-  it("throws error when document not found", async () => {
-    mockFindFirst.mockResolvedValueOnce(null);
-
-    await expect(createSigningRequestForDocument("doc-1")).rejects.toThrow("Document not found");
-  });
-
-  it("throws error when document has no Documenso template", async () => {
-    mockFindFirst.mockResolvedValueOnce({
-      id: "doc-1",
-      documensoTemplateId: null,
-    });
-
-    await expect(createSigningRequestForDocument("doc-1")).rejects.toThrow(
-      "Document does not have a Documenso template",
+    // Signature PNG uploaded to storage
+    expect(mockUploadFile).toHaveBeenCalledWith(
+      "documents",
+      "org-1/signatures/user-123/doc-1.png",
+      expect.any(Buffer),
+      "image/png",
     );
-  });
 
-  it("throws error when profile not found", async () => {
-    mockFindFirst.mockResolvedValueOnce({ id: "doc-1", documensoTemplateId: "tmpl-42" }).mockResolvedValueOnce(null);
+    // Row inserted without signedPdfPath
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documentId: "doc-1",
+        userId: "user-123",
+        orgId: "org-1",
+      }),
+    );
+    expect(mockInsertValues).toHaveBeenCalledWith(expect.not.objectContaining({ signedPdfPath: expect.anything() }));
 
-    await expect(createSigningRequestForDocument("doc-1")).rejects.toThrow("Profile not found");
-  });
-
-  it("uses email as name when profile name is null", async () => {
-    mockFindFirst
-      .mockResolvedValueOnce({ id: "doc-1", documensoTemplateId: "tmpl-42" })
-      .mockResolvedValueOnce({ email: "jane@test.com", name: null });
-
-    mockGetTemplateRecipientId.mockResolvedValue(99);
-    mockCreateSigningRequest.mockResolvedValue({
-      token: "t",
-      documensoDocumentId: 1,
-      host: "h",
+    // Queue message enqueued with correct payload
+    expect(mockRpc).toHaveBeenCalledWith("pgmq_send", {
+      queue_name: "playaos_document_signing_queue",
+      message: expect.objectContaining({
+        signatureId: "sig-abc",
+        documentId: "doc-1",
+        profileId: "user-123",
+        orgId: "org-1",
+        signatureImagePath: "org-1/signatures/user-123/doc-1.png",
+        signerName: "Test User",
+      }),
     });
+  });
 
-    await createSigningRequestForDocument("doc-1");
+  it("does not enqueue when no signatureData provided", async () => {
+    mockSignaturesFindFirst.mockResolvedValueOnce(null);
+    mockHeadersGet.mockReturnValue(null);
 
-    expect(mockCreateSigningRequest).toHaveBeenCalledWith("tmpl-42", 99, "jane@test.com", "jane@test.com");
+    await signDocument("doc-1");
+
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 });
 

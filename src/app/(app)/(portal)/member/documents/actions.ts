@@ -7,43 +7,21 @@ import { and, eq } from "drizzle-orm";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
-import { createSigningRequest, getTemplateRecipientId } from "@/lib/documenso/actions";
 import { db } from "@/lib/drizzle";
-import { documentSignatures, documents, profiles } from "@/lib/drizzle/schema/schema";
+import { documentSignatures } from "@/lib/drizzle/schema/schema";
 import { ConflictError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { getSignedDownloadUrl } from "@/lib/storage/client";
+import { getSignedDownloadUrl, uploadFile } from "@/lib/storage/client";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+import type { SignatureType } from "@/lib/waivers/types";
 
-export async function createSigningRequestForDocument(
-  documentId: string,
-): Promise<{ token: string; documensoDocumentId: number; host: string }> {
-  const { orgId, profileId } = await requireOrgContext();
-
-  // Get the document's Documenso template ID
-  const doc = await db.query.documents.findFirst({
-    where: and(eq(documents.id, documentId), eq(documents.orgId, orgId)),
-  });
-
-  if (!doc) throw new Error("Document not found");
-
-  const documensoTemplateId = doc.documensoTemplateId;
-  if (!documensoTemplateId) throw new Error("Document does not have a Documenso template");
-
-  // Get the member's profile for name/email
-  const profile = await db.query.profiles.findFirst({
-    where: eq(profiles.id, profileId),
-    columns: { email: true, name: true },
-  });
-
-  if (!profile?.email) throw new Error("Profile not found");
-
-  const recipientId = await getTemplateRecipientId(documensoTemplateId);
-
-  track(profileId, EVENTS.SIGNING_REQUEST_CREATED, { documentId });
-  return createSigningRequest(documensoTemplateId, recipientId, profile.email, profile.name || profile.email);
+interface SignatureData {
+  dataUrl: string;
+  type: SignatureType;
+  signerName: string;
 }
 
-export async function signDocument(documentId: string) {
+export async function signDocument(documentId: string, signatureData?: SignatureData) {
   return withErrorHandling(
     async () => {
       const { orgId, profileId } = await requireOrgContext();
@@ -64,12 +42,43 @@ export async function signDocument(documentId: string) {
       const headersList = await headers();
       const ip = headersList.get("x-forwarded-for")?.split(",")[0] || "unknown";
 
-      await db.insert(documentSignatures).values({
-        documentId,
-        userId: profileId,
-        ipAddress: ip,
-        orgId,
-      });
+      // Upload signature PNG to storage (consumer reads it from there)
+      let signatureImagePath: string | undefined;
+      if (signatureData?.dataUrl) {
+        const base64Data = signatureData.dataUrl.replace(/^data:image\/\w+;base64,/, "");
+        const signatureBuffer = Buffer.from(base64Data, "base64");
+        signatureImagePath = `${orgId}/signatures/${profileId}/${documentId}.png`;
+        await uploadFile("documents", signatureImagePath, signatureBuffer, "image/png");
+      }
+
+      // Insert signature row — signedPdfPath is null; consumer fills it in after PDF generation
+      const [signatureRow] = await db
+        .insert(documentSignatures)
+        .values({
+          documentId,
+          userId: profileId,
+          ipAddress: ip,
+          orgId,
+        })
+        .returning({ id: documentSignatures.id });
+
+      // Enqueue PDF generation for async processing
+      if (signatureData?.dataUrl) {
+        const supabase = createServerSupabaseClient();
+        await supabase.rpc("pgmq_send", {
+          queue_name: "playaos_document_signing_queue",
+          message: {
+            signatureId: signatureRow.id,
+            documentId,
+            profileId,
+            orgId,
+            signatureImagePath,
+            signerName: signatureData.signerName,
+            ipAddress: ip,
+            signedAt: new Date().toISOString(),
+          },
+        });
+      }
 
       invalidate.memberDocuments();
       identifyFromDb(profileId);

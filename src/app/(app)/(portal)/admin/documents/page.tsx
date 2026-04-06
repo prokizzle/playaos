@@ -7,7 +7,6 @@ import { DocumentsTable, type DocumentsTableActions } from "@/components/admin/d
 import { UploadDocumentDialog, type UploadDocumentDialogActions } from "@/components/admin/upload-document-dialog";
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
-import { getPresignToken } from "@/lib/documenso/actions";
 import { db } from "@/lib/drizzle";
 import { documents, profiles } from "@/lib/drizzle/schema/schema";
 
@@ -58,7 +57,6 @@ export default async function AdminDocumentsPage() {
   // Actions passed to components
   const uploadActions: UploadDocumentDialogActions = {
     create: createDocument,
-    getPresignToken,
   };
 
   const tableActions: DocumentsTableActions = {

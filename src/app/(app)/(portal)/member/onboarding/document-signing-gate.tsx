@@ -18,11 +18,12 @@ interface UnsignedDocument {
 
 interface DocumentSigningGateProps {
   documents: UnsignedDocument[];
+  signerName: string;
   actions: SignDocumentDialogActions;
   logoSrc?: string;
 }
 
-export function DocumentSigningGate({ documents, actions, logoSrc }: DocumentSigningGateProps) {
+export function DocumentSigningGate({ documents, signerName, actions, logoSrc }: DocumentSigningGateProps) {
   const router = useRouter();
   const [signingDoc, setSigningDoc] = useState<UnsignedDocument | null>(null);
   const [signedIds, setSignedIds] = useState<Set<string>>(new Set());
@@ -31,8 +32,8 @@ export function DocumentSigningGate({ documents, actions, logoSrc }: DocumentSig
   const totalCount = documents.length;
 
   const wrappedActions: SignDocumentDialogActions = {
-    sign: async (documentId: string) => {
-      const result = await actions.sign(documentId);
+    sign: async (documentId, signatureData) => {
+      const result = await actions.sign(documentId, signatureData);
       if (result.success) {
         setSignedIds((prev) => new Set([...prev, documentId]));
         // If all documents are now signed, refresh to clear the gate
@@ -42,7 +43,6 @@ export function DocumentSigningGate({ documents, actions, logoSrc }: DocumentSig
       }
       return result;
     },
-    createSigningRequest: actions.createSigningRequest,
   };
 
   return (
@@ -100,6 +100,7 @@ export function DocumentSigningGate({ documents, actions, logoSrc }: DocumentSig
         {signingDoc && (
           <SignDocumentDialog
             document={signingDoc}
+            signerName={signerName}
             open={!!signingDoc}
             onOpenChange={(open) => {
               if (!open) setSigningDoc(null);

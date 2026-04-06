@@ -17,8 +17,8 @@ interface DocumentViewerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   getDownloadUrl: (filePath: string) => Promise<{ url?: string; error?: string }>;
-  /** Documenso document ID for viewing the signed copy instead of the original */
-  signedDocumensoId?: string | null;
+  /** Document ID for viewing the native signed PDF instead of the original */
+  signedDocumentId?: string | null;
 }
 
 const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "ogg", "mov", "m4v"]);
@@ -62,7 +62,7 @@ export function DocumentViewerDialog({
   open,
   onOpenChange,
   getDownloadUrl,
-  signedDocumensoId,
+  signedDocumentId,
 }: DocumentViewerDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -84,10 +84,14 @@ export function DocumentViewerDialog({
       setLoading(true);
       setError(null);
 
-      if (signedDocumensoId) {
-        // Fetch signed PDF from Documenso via member API
-        fetch(`/api/member/documents/signed-pdf?docId=${signedDocumensoId}`)
+      if (signedDocumentId) {
+        // Fetch the native signed PDF via member API
+        fetch(`/api/member/documents/signed-pdf?docId=${signedDocumentId}`)
           .then(async (res) => {
+            if (res.status === 202) {
+              setError("Your signed PDF is being generated. Please close and try again in a moment.");
+              return;
+            }
             if (!res.ok) {
               const err = await res.json().catch(() => ({ error: "Failed to load signed document" }));
               setError(err.error || "Failed to load signed document");
@@ -100,7 +104,7 @@ export function DocumentViewerDialog({
             setError("Failed to load signed document");
             logError(error, {
               action: "DocumentViewerDialog.fetchSignedPdf",
-              extra: { signedDocumensoId },
+              extra: { signedDocumentId },
             });
           })
           .finally(() => setLoading(false));
@@ -131,7 +135,7 @@ export function DocumentViewerDialog({
       setSignedUrl(null);
       setError(null);
     }
-  }, [open, filePath, getDownloadUrl, signedDocumensoId, signedUrl]);
+  }, [open, filePath, getDownloadUrl, signedDocumentId, signedUrl]);
 
   return (
     <dialog ref={dialogRef} className="modal modal-bottom sm:modal-middle" onClose={() => onOpenChange(false)}>

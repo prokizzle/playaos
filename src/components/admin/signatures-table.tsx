@@ -15,8 +15,8 @@ interface Signature {
   memberName: string;
   memberEmail: string;
   signedAt: string;
-  documensoDocumentId: string | null;
   hasEsignature: boolean;
+  signedPdfPath: string | null;
 }
 
 interface SignaturesTableProps {
@@ -41,11 +41,14 @@ export function SignaturesTable({ signatures, actions }: SignaturesTableProps) {
   });
 
   async function handleDownload(sig: Signature) {
-    if (!sig.documensoDocumentId) return;
     setDownloading(sig.id);
 
     try {
-      const res = await fetch(`/api/admin/documents/signed-pdf?docId=${sig.documensoDocumentId}`);
+      const res = await fetch(`/api/admin/documents/signed-pdf?docId=${sig.documentId}&signatureId=${sig.id}`);
+      if (res.status === 202) {
+        alert("The signed PDF is still being generated. Please try again in a moment.");
+        return;
+      }
       if (!res.ok) {
         const err = await res.json();
         alert(err.error || "Failed to download signed PDF");
@@ -82,10 +85,13 @@ export function SignaturesTable({ signatures, actions }: SignaturesTableProps) {
   }
 
   async function handleView(sig: Signature) {
-    if (!sig.documensoDocumentId) return;
     setViewing(sig.id);
     try {
-      const res = await fetch(`/api/admin/documents/signed-pdf?docId=${sig.documensoDocumentId}`);
+      const res = await fetch(`/api/admin/documents/signed-pdf?docId=${sig.documentId}&signatureId=${sig.id}`);
+      if (res.status === 202) {
+        alert("The signed PDF is still being generated. Please try again in a moment.");
+        return;
+      }
       if (!res.ok) {
         const err = await res.json();
         alert(err.error || "Failed to load signed PDF");
@@ -153,36 +159,41 @@ export function SignaturesTable({ signatures, actions }: SignaturesTableProps) {
                   </td>
                   <td>
                     <div className="flex gap-1">
-                      {sig.documensoDocumentId && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-sm"
-                            onClick={() => handleView(sig)}
-                            disabled={viewing === sig.id}
-                            title="View signed PDF"
-                          >
-                            {viewing === sig.id ? (
-                              <span className="loading loading-spinner loading-xs" />
-                            ) : (
-                              <Eye className="h-4 w-4" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-sm"
-                            onClick={() => handleDownload(sig)}
-                            disabled={downloading === sig.id}
-                            title="Download signed PDF"
-                          >
-                            {downloading === sig.id ? (
-                              <span className="loading loading-spinner loading-xs" />
-                            ) : (
-                              <Download className="h-4 w-4" />
-                            )}
-                          </button>
-                        </>
-                      )}
+                      {sig.hasEsignature &&
+                        (sig.signedPdfPath === null ? (
+                          <span className="badge badge-warning badge-sm" title="PDF is being generated">
+                            Generating...
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => handleView(sig)}
+                              disabled={viewing === sig.id}
+                              title="View signed PDF"
+                            >
+                              {viewing === sig.id ? (
+                                <span className="loading loading-spinner loading-xs" />
+                              ) : (
+                                <Eye className="h-4 w-4" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => handleDownload(sig)}
+                              disabled={downloading === sig.id}
+                              title="Download signed PDF"
+                            >
+                              {downloading === sig.id ? (
+                                <span className="loading loading-spinner loading-xs" />
+                              ) : (
+                                <Download className="h-4 w-4" />
+                              )}
+                            </button>
+                          </>
+                        ))}
                       <button
                         type="button"
                         className="btn btn-outline btn-error btn-sm"

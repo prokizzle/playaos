@@ -43,11 +43,6 @@ vi.mock("@/lib/cache", () => ({
   },
 }));
 
-vi.mock("@/lib/documenso/actions", () => ({
-  createDocumensoTemplate: vi.fn(),
-  deleteDocumensoTemplate: vi.fn(),
-}));
-
 import { deleteDocument, getDocumentDownloadUrl } from "./actions";
 
 beforeEach(() => {
@@ -66,7 +61,7 @@ describe("getDocumentDownloadUrl", () => {
     expect(result).toEqual({ url: "https://example.supabase.co/signed/doc.pdf" });
   });
 
-  it("returns { error } when storage throws", async () => {
+  it("returns error string when storage throws", async () => {
     mockGetSignedDownloadUrl.mockRejectedValueOnce(new Error("Bucket access denied"));
 
     const result = await getDocumentDownloadUrl("user-1/doc.pdf");
@@ -85,42 +80,42 @@ describe("getDocumentDownloadUrl", () => {
 
 describe("deleteDocument", () => {
   it("calls deleteFile with bucket 'documents' and filePath when doc has filePath", async () => {
-    mockFindFirst.mockResolvedValueOnce({ filePath: "user-1/doc.pdf", documensoTemplateId: null });
+    mockFindFirst.mockResolvedValueOnce({ filePath: "user-1/doc.pdf" });
     mockDeleteFile.mockResolvedValueOnce(undefined);
 
     const result = await deleteDocument("doc-1");
 
     expect(mockDeleteFile).toHaveBeenCalledWith("documents", "user-1/doc.pdf");
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, data: undefined });
   });
 
   it("skips deleteFile when doc has no filePath", async () => {
-    mockFindFirst.mockResolvedValueOnce({ filePath: null, documensoTemplateId: null });
+    mockFindFirst.mockResolvedValueOnce({ filePath: null });
 
     const result = await deleteDocument("doc-1");
 
     expect(mockDeleteFile).not.toHaveBeenCalled();
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, data: undefined });
   });
 
   it("continues DB cleanup even if deleteFile throws", async () => {
-    mockFindFirst.mockResolvedValueOnce({ filePath: "user-1/doc.pdf", documensoTemplateId: null });
+    mockFindFirst.mockResolvedValueOnce({ filePath: "user-1/doc.pdf" });
     mockDeleteFile.mockRejectedValueOnce(new Error("Storage error"));
 
     const result = await deleteDocument("doc-1");
 
     // DB cleanup should still proceed and succeed
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, data: undefined });
     // delete was still called for signatures, reminders, and the document itself
     expect(mockDeleteWhere).toHaveBeenCalledTimes(3);
   });
 
-  it("continues when doc is not found in DB", async () => {
+  it("returns failure result when doc is not found in DB", async () => {
     mockFindFirst.mockResolvedValueOnce(null);
 
     const result = await deleteDocument("doc-1");
 
     expect(mockDeleteFile).not.toHaveBeenCalled();
-    expect(result).toEqual({ success: true });
+    expect(result).toMatchObject({ success: false, error: "Document not found" });
   });
 });
