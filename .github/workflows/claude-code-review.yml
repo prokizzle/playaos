@@ -1,0 +1,66 @@
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Review PR with Claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          track_progress: true
+          prompt: |
+            Review this pull request following a structured 4-phase approach.
+
+            ## Phase 1: Context Discovery
+            1. Read CLAUDE.md for project conventions
+            2. Run `gh pr diff ${{ github.event.pull_request.number }}` to get the full diff
+            3. Categorize changed files: source, tests, config, docs, migrations
+
+            ## Phase 2: Change Comprehension
+            1. Summarize the PR's intent in one sentence
+            2. Read surrounding code (not just the diff) for context
+            3. Identify existing patterns the codebase uses
+
+            ## Phase 3: Deep Analysis
+            Evaluate the diff across these dimensions:
+
+            **Correctness & Logic**: Off-by-one, null handling, race conditions, missing error paths
+            **Security**: SQL injection via raw queries, XSS in JSX, missing auth checks (every server action needs requireOrgContext/requireAdminContext), orgId filtering on tenant-scoped queries
+            **Multi-tenancy**: Every DB query on tenant-scoped tables MUST filter by orgId
+            **Error Handling**: Server actions must use withErrorHandling() returning Result<T>. API routes validate with Zod. Client errors use logError()
+            **Cache**: Only invalidate.* from @/lib/cache — never revalidatePath directly
+            **Component Pattern**: Components receive actions as props, not direct imports
+            **Performance**: N+1 queries, unnecessary re-renders, missing React.memo where appropriate
+            **Testing**: Coverage of new code paths, proper mocking patterns (vi.mock with vi.hoisted)
+
+            Skip formatting/style nits — Biome handles those automatically.
+
+            ## Phase 4: Output
+            Post a single PR comment (`gh pr comment`) with structured feedback. For each finding, cite the file path and approximate line range in backticks (this workflow cannot post GitHub review comments on individual lines with the allowed tools).
+
+            Classify findings by severity:
+            - 🔴 **Must fix** — bugs, security vulnerabilities, data loss risks
+            - 🟡 **Should fix** — error handling gaps, performance issues, missing orgId
+            - 🟢 **Suggestion** — alternative approaches, minor optimizations
+            - ❓ **Question** — clarification needed, design choice to discuss
+
+            Include: one-sentence PR summary, overall assessment, key findings by severity, positive callouts.
+            If no issues found, say so — don't manufacture feedback.
+          claude_args: |
+            --allowedTools "Read,Glob,Grep,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh api:*)"
