@@ -5,13 +5,14 @@ import { alias } from "drizzle-orm/pg-core";
 
 import { NoActiveYearBanner } from "@/app/(app)/(portal)/admin/bookkeeping/components/no-active-year-banner";
 import { RecordPaymentDialog, type RecordPaymentDialogActions } from "@/components/admin/record-payment-dialog";
+import { RecordRefundDialog, type RecordRefundDialogActions } from "@/components/admin/record-refund-dialog";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
 import { duesPayments, duesSummary, payments, profiles } from "@/lib/drizzle/schema/schema";
 import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
-import { recordManualPayment } from "./actions";
+import { recordManualPayment, recordRefund } from "./actions";
 import { MonarchExportButton } from "./monarch-export-button";
 import { PaymentsDashboardWrapper } from "./payments-dashboard-wrapper";
 
@@ -163,6 +164,11 @@ export default async function AdminTransactionsPage() {
     record: recordManualPayment,
   };
 
+  // Actions passed to RecordRefundDialog
+  const refundActions: RecordRefundDialogActions = {
+    record: recordRefund,
+  };
+
   // Breakdown by type
   const typeBreakdown = summary.map((s) => ({
     type: s.dues_type?.replace(/_/g, " ") || "Other",
@@ -179,6 +185,7 @@ export default async function AdminTransactionsPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <MonarchExportButton />
+          <RecordRefundDialog members={membersForPayment} actions={refundActions} />
           <RecordPaymentDialog members={membersForPayment} actions={paymentActions} />
         </div>
       </div>
