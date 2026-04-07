@@ -12,6 +12,7 @@ vi.mock("@/lib/errors/logger", () => ({
 vi.mock("@/lib/analytics", () => ({
   EVENTS: {
     MANUAL_PAYMENT_RECORDED: "Manual Payment Recorded",
+    REFUND_RECORDED: "Refund Recorded",
     FEE_TIER_ASSIGNED: "Fee Tier Assigned",
     DISCOUNT_APPLIED: "Discount Applied",
   },
@@ -48,6 +49,10 @@ vi.mock("@/lib/auth/clerk", () => ({
 vi.mock("@/lib/contracts", () => ({
   assertApplicationProfileSync: vi.fn(),
   assertValidProfileTransition: vi.fn(),
+}));
+
+vi.mock("@/lib/queries/active-year", () => ({
+  getActiveYear: vi.fn().mockResolvedValue({ year: 2026 }),
 }));
 
 // Drizzle mock helpers
@@ -97,8 +102,17 @@ vi.mock("@/lib/drizzle", () => ({
 }));
 
 import { invalidate } from "@/lib/cache";
+import { assertValidProfileTransition } from "@/lib/contracts";
+import { getActiveYear } from "@/lib/queries/active-year";
 
-import { applyDiscount, assignFeeTier, exportForMonarch, getPaymentSummary, recordManualPayment } from "./actions";
+import {
+  applyDiscount,
+  assignFeeTier,
+  exportForMonarch,
+  getPaymentSummary,
+  recordManualPayment,
+  recordRefund,
+} from "./actions";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -177,6 +191,110 @@ describe("recordManualPayment", () => {
 
     expect(result.success).toBe(true);
     expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+});
+
+// ── recordRefund ─────────────────────────────────────────────────────────────
+
+function buildRefundFormData(overrides: Record<string, string> = {}) {
+  const fd = new FormData();
+  fd.set("member_id", overrides.member_id ?? "member-1");
+  fd.set("amount", overrides.amount ?? "50");
+  fd.set("reason", overrides.reason ?? "Duplicate payment");
+  return fd;
+}
+
+describe("recordRefund", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsertReturning.mockResolvedValue([{ id: "refund-1" }]);
+    mockInsertValues.mockReturnValue(undefined);
+    mockFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
+    mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
+    mockUpdateWhere.mockResolvedValue(undefined);
+    vi.mocked(getActiveYear).mockResolvedValue({ year: 2026 } as never);
+  });
+
+  it("inserts a negative-amount payment and dues_payment record", async () => {
+    const result = await recordRefund(buildRefundFormData());
+
+    expect(result.success).toBe(true);
+    // insert called twice: once for payments, once for duesPayments
+    expect(mockInsertValues).toHaveBeenCalledTimes(2);
+    expect(invalidate.adminPayments).toHaveBeenCalled();
+    expect(invalidate.adminProfiles).toHaveBeenCalled();
+  });
+
+  it("returns error when payment insert fails", async () => {
+    mockInsertReturning.mockResolvedValue([]);
+
+    const result = await recordRefund(buildRefundFormData());
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Failed to record refund");
+  });
+
+  it("reverts active member to inactive when refund causes unpaid status", async () => {
+    mockFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
+    mockExecute.mockResolvedValue([{ get_payment_status: "unpaid" }]);
+
+    const result = await recordRefund(buildRefundFormData());
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(assertValidProfileTransition).toHaveBeenCalledWith("active", "inactive");
+  });
+
+  it("does not revert member status when still paid after refund", async () => {
+    mockFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
+    mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
+
+    const result = await recordRefund(buildRefundFormData());
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("does not revert non-active member status", async () => {
+    mockFindFirst.mockResolvedValue({ id: "member-1", status: "approved" });
+    mockExecute.mockResolvedValue([{ get_payment_status: "unpaid" }]);
+
+    const result = await recordRefund(buildRefundFormData());
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("rejects when member does not belong to the org", async () => {
+    mockFindFirst.mockResolvedValue(null);
+
+    const result = await recordRefund(buildRefundFormData());
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Member not found");
+  });
+
+  it("rejects when user lacks finance role", async () => {
+    const { hasAdminRole } = await import("@/lib/auth/roles");
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    const result = await recordRefund(buildRefundFormData());
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Finance role required");
+  });
+
+  it("returns error for invalid amount", async () => {
+    const fd = buildRefundFormData({ amount: "0" });
+    const result = await recordRefund(fd);
+
+    expect(result.success).toBe(false);
+  });
+
+  it("returns error when reason is missing or whitespace-only", async () => {
+    const result = await recordRefund(buildRefundFormData({ reason: "   " }));
+
+    expect(result.success).toBe(false);
   });
 });
 

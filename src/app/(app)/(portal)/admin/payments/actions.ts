@@ -20,6 +20,7 @@ import {
 import { ConflictError, ForbiddenError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { logError } from "@/lib/errors/logger";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 export async function recordManualPayment(formData: FormData) {
   return withErrorHandling(
@@ -98,6 +99,95 @@ export async function recordManualPayment(formData: FormData) {
       track(recipientId, EVENTS.MANUAL_PAYMENT_RECORDED, { amount, method });
     },
     { action: "recordManualPayment" },
+  );
+}
+
+export async function recordRefund(formData: FormData) {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireOrgContext();
+
+      const isFinance = await hasAdminRole("finance");
+      if (!isFinance) {
+        throw new ForbiddenError("Finance role required to record refunds");
+      }
+
+      const memberId = formData.get("member_id") as string;
+      const amount = parseFloat(formData.get("amount") as string);
+      const reason = (formData.get("reason") as string | null)?.trim() ?? "";
+
+      if (!memberId || Number.isNaN(amount) || amount <= 0 || !reason) {
+        throw new Error("Member, valid positive amount, and reason are required");
+      }
+
+      const activeCampYear = await getActiveYear(orgId);
+      const ledgerYear = activeCampYear?.year ?? new Date().getFullYear();
+
+      // Verify member belongs to this org before mutating
+      const memberProfile = await db.query.profiles.findFirst({
+        where: and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)),
+        columns: { id: true, status: true },
+      });
+      if (!memberProfile) {
+        throw new ForbiddenError("Member not found in this organization");
+      }
+
+      const negativeAmount = -amount;
+
+      // Insert a payment record with negative amount
+      const [payment] = await db
+        .insert(payments)
+        .values({
+          userId: memberId,
+          amount: negativeAmount.toString(),
+          paymentMethod: "refund",
+          paymentStatus: "succeeded",
+          paymentDate: new Date().toISOString(),
+          rawWebhookData: { manual: true, refund: true, reason },
+          orgId,
+        })
+        .returning({ id: payments.id });
+
+      if (!payment) {
+        throw new Error("Failed to record refund");
+      }
+
+      // Create a dues_payment record for the refund (ledger year = org active camp year when set)
+      await db.insert(duesPayments).values({
+        paymentId: payment.id,
+        userId: memberId,
+        description: reason,
+        itemType: "refund",
+        price: negativeAmount.toString(),
+        discount: "0",
+        total: negativeAmount.toString(),
+        quantity: 1,
+        category: "base_dues",
+        duesType: "base_dues",
+        year: ledgerYear,
+        orgId,
+      });
+
+      // Recalculate payment status
+      const paymentStatusRows = await db.execute<{ get_payment_status: string }>(
+        sql`SELECT get_payment_status(${memberId}::uuid, ${ledgerYear}::int) AS get_payment_status`,
+      );
+      const paymentStatusResult = paymentStatusRows[0];
+
+      // If refund causes member to no longer be "paid", demote via allowed transition (active → inactive)
+      if (memberProfile.status === "active" && paymentStatusResult?.get_payment_status !== "paid") {
+        assertValidProfileTransition(memberProfile.status as ProfileStatus, "inactive");
+        await db
+          .update(profiles)
+          .set({ status: "inactive" })
+          .where(and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)));
+      }
+
+      invalidate.adminPayments();
+      invalidate.adminProfiles();
+      track(memberId, EVENTS.REFUND_RECORDED, { amount, reason });
+    },
+    { action: "recordRefund" },
   );
 }
 
