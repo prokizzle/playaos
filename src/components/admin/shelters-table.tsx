@@ -42,6 +42,20 @@ interface SheltersTableProps {
   shelters: Shelter[];
 }
 
+const SHELTER_TYPE_LABELS: Record<string, string> = {
+  rv: "RV (Motorhome)",
+  trailer: "Trailer",
+  tent: "Tent",
+  shiftpod: "Shiftpod",
+  hexayurt: "Hexayurt",
+  car: "Car",
+  truck: "Truck",
+  van: "Van",
+  other: "Other",
+};
+
+const TYPE_DISPLAY_ORDER = ["rv", "trailer", "shiftpod", "tent", "hexayurt", "car", "truck", "van", "other"];
+
 export function SheltersTable({ shelters }: SheltersTableProps) {
   const [loading, setLoading] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -70,20 +84,6 @@ export function SheltersTable({ shelters }: SheltersTableProps) {
     shelter_description: "",
   });
 
-  const shelterTypeLabels: Record<string, string> = {
-    rv: "RV (Motorhome)",
-    trailer: "Trailer",
-    tent: "Tent",
-    shiftpod: "Shiftpod",
-    hexayurt: "Hexayurt",
-    car: "Car",
-    truck: "Truck",
-    van: "Van",
-    other: "Other",
-  };
-
-  const typeDisplayOrder = ["rv", "trailer", "shiftpod", "tent", "hexayurt", "car", "truck", "van", "other"];
-
   const groupedShelters = useMemo(() => {
     const groups = new Map<string, Shelter[]>();
     for (const shelter of shelters) {
@@ -91,13 +91,11 @@ export function SheltersTable({ shelters }: SheltersTableProps) {
       if (!groups.has(type)) groups.set(type, []);
       groups.get(type)?.push(shelter);
     }
-    return typeDisplayOrder
-      .filter((type) => groups.has(type))
-      .map((type) => ({
-        type,
-        label: shelterTypeLabels[type] || type,
-        shelters: groups.get(type) || [],
-      }));
+    return TYPE_DISPLAY_ORDER.filter((type) => groups.has(type)).map((type) => ({
+      type,
+      label: SHELTER_TYPE_LABELS[type] || type,
+      shelters: groups.get(type) || [],
+    }));
   }, [shelters]);
 
   function startEditing(shelter: Shelter) {
@@ -331,7 +329,7 @@ export function SheltersTable({ shelters }: SheltersTableProps) {
                   </td>
                   <td>
                     <div className="flex flex-col gap-1">
-                      <span className="badge badge-outline">{shelterTypeLabels[shelter.shelter_type]}</span>
+                      <span className="badge badge-outline">{SHELTER_TYPE_LABELS[shelter.shelter_type]}</span>
                       {shelter.rv_dues_paid !== null && (
                         <span className={`badge badge-sm ${shelter.rv_dues_paid ? "badge-success" : "badge-error"}`}>
                           {shelter.rv_dues_paid ? "RV Dues Paid" : "RV Dues Unpaid"}

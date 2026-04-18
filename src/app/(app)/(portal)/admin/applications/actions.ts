@@ -20,6 +20,7 @@ import {
   canSendInterviewInvite,
   type ProfileStatus,
 } from "@/lib/contracts";
+import { syncMembersToContacts } from "@/lib/crowded/sync";
 import { db } from "@/lib/drizzle";
 import {
   applicationAuditLogs,
@@ -27,10 +28,12 @@ import {
   interviewers,
   interviewerWorkload,
   memberCampYears,
+  organizations,
   profiles,
 } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
 import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
+import { logError } from "@/lib/errors/logger";
 import { checkPlanLimit } from "@/lib/gates/plan-limits";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
 
@@ -441,6 +444,16 @@ export async function approveApplication(applicationId: string) {
   // Trigger onboarding drip in Brevo for the applicant
   if (txResult.profileEmail) {
     sendBrevoEvent(txResult.profileEmail, "member_approved");
+  }
+
+  // Sync newly approved member to Crowded contacts (non-blocking)
+  {
+    const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));
+    if (org?.financialProvider === "crowded" && org.crowdedChapterId && org.crowdedStatus === "active") {
+      syncMembersToContacts({ orgId, chapterId: org.crowdedChapterId, profileIds: [txResult.userId] }).catch((err) =>
+        logError(err, { action: "approval.crowded_sync", extra: { profileId: txResult.userId, orgId } }),
+      );
+    }
   }
 
   invalidate.adminApplications();

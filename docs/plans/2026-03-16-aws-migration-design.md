@@ -183,7 +183,7 @@ Operational and config data. Pay-per-request pricing.
 | `publicMetadata.role` | Pre-token-generation Lambda trigger adds `role` + `orgId` to JWT claims |
 | Custom login forms | Custom UI with `amazon-cognito-identity-js` or Amplify Auth |
 | SSO (Google, etc.) | Cognito Identity Providers (OIDC/SAML federation) |
-| Waitlist | Pre-signup Lambda trigger + `waitlist` DynamoDB table |
+| Waitlist | Pre-signup Lambda trigger +`waitlist` DynamoDB table |
 | Webhooks | Cognito Lambda triggers (pre-signup, post-confirmation, pre-token-generation, custom-message) |
 
 ### Multi-Tenancy Model
