@@ -29,6 +29,7 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
         eq(profiles.id, id),
         inArray(profiles.role, ["member", "admin", "super_admin"]),
         eq(profiles.orgId, orgId),
+        eq(profiles.isTestAccount, false),
       ),
     }),
     getCampYear(id, currentYear, orgId),

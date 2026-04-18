@@ -65,6 +65,7 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
     onboardingPasswordDone: false,
     crowdedContactId: null,
     crowdedSyncPending: false,
+    isTestAccount: false,
 
     // CampYearFields (snake_case)
     arrival_date: "",
