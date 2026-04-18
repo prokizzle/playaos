@@ -64,6 +64,21 @@ describe("mapColumns", () => {
     expect(mapping.status).toBe(4);
   });
 
+  it("maps first_name and last_name columns", () => {
+    const headers = ["First Name", "Last Name", "Email"];
+    const mapping = mapColumns(headers);
+    expect(mapping.first_name).toBe(0);
+    expect(mapping.last_name).toBe(1);
+    expect(mapping.email).toBe(2);
+  });
+
+  it("maps first_name/last_name aliases", () => {
+    const headers = ["firstname", "lastname", "email"];
+    const mapping = mapColumns(headers);
+    expect(mapping.first_name).toBe(0);
+    expect(mapping.last_name).toBe(1);
+  });
+
   it("ignores unknown columns", () => {
     const headers = ["name", "email", "favorite_color"];
     const mapping = mapColumns(headers);
@@ -82,7 +97,7 @@ describe("validateRows", () => {
     expect(result[0].data.email).toBe("alice@example.com");
   });
 
-  it("flags missing name", () => {
+  it("flags missing name when name column is empty", () => {
     const rows = [["", "alice@example.com", ""]];
     const result = validateRows(rows, mapping);
     expect(result[0].valid).toBe(false);
@@ -121,28 +136,40 @@ describe("validateRows", () => {
     expect(result[0].data.status).toBe("active");
   });
 
-  it("parses attending_this_year true values", () => {
-    const fullMapping = { name: 0, email: 1, attending_this_year: 2 };
-    const trueValues = ["true", "yes", "1"];
-    for (const val of trueValues) {
-      const rows = [["Alice", "alice@example.com", val]];
-      const result = validateRows(rows, fullMapping);
-      expect(result[0].data.attending_this_year).toBe(true);
-    }
+  it("accepts first_name + last_name instead of name", () => {
+    const nameMapping = { first_name: 0, last_name: 1, email: 2 };
+    const rows = [["Alice", "Smith", "alice@example.com"]];
+    const result = validateRows(rows, nameMapping);
+    expect(result[0].valid).toBe(true);
+    expect(result[0].data.name).toBe("Alice Smith");
+    expect(result[0].data.first_name).toBe("Alice");
+    expect(result[0].data.last_name).toBe("Smith");
   });
 
-  it("parses attending_this_year false values", () => {
-    const fullMapping = { name: 0, email: 1, attending_this_year: 2 };
-    const rows = [["Alice", "alice@example.com", "false"]];
-    const result = validateRows(rows, fullMapping);
-    expect(result[0].data.attending_this_year).toBe(false);
+  it("accepts first_name only (no last_name)", () => {
+    const nameMapping = { first_name: 0, email: 1 };
+    const rows = [["Madonna", "madonna@example.com"]];
+    const result = validateRows(rows, nameMapping);
+    expect(result[0].valid).toBe(true);
+    expect(result[0].data.name).toBe("Madonna");
+    expect(result[0].data.first_name).toBe("Madonna");
+    expect(result[0].data.last_name).toBeUndefined();
   });
 
-  it("returns undefined for attending_this_year when empty", () => {
-    const fullMapping = { name: 0, email: 1, attending_this_year: 2 };
-    const rows = [["Alice", "alice@example.com", ""]];
-    const result = validateRows(rows, fullMapping);
-    expect(result[0].data.attending_this_year).toBeUndefined();
+  it("prefers first_name/last_name over name column", () => {
+    const nameMapping = { name: 0, first_name: 1, last_name: 2, email: 3 };
+    const rows = [["Ignored Full", "Alice", "Smith", "alice@example.com"]];
+    const result = validateRows(rows, nameMapping);
+    expect(result[0].data.name).toBe("Alice Smith");
+    expect(result[0].data.first_name).toBe("Alice");
+  });
+
+  it("flags missing name when neither name nor first_name provided", () => {
+    const nameMapping = { last_name: 0, email: 1 };
+    const rows = [["Smith", "alice@example.com"]];
+    const result = validateRows(rows, nameMapping);
+    expect(result[0].valid).toBe(false);
+    expect(result[0].error).toContain("name");
   });
 
   it("handles unmapped optional fields returning empty string", () => {

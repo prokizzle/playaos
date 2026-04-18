@@ -6,7 +6,7 @@ import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { APPLY_STATUS_DEFAULTS } from "@/lib/cms/apply";
 import { db } from "@/lib/drizzle";
-import { applications, profiles } from "@/lib/drizzle/schema/schema";
+import { applications, bookingLinks, profiles } from "@/lib/drizzle/schema/schema";
 import { requireAuth } from "@/lib/errors/helpers";
 
 const D = APPLY_STATUS_DEFAULTS.content;
@@ -72,6 +72,19 @@ export default async function ApplicationStatusPage({
     redirect("/apply");
   }
 
+  // Fetch interview booking link for invite_sent applicants
+  const interviewBookingLink =
+    application.status === "invite_sent"
+      ? await db.query.bookingLinks.findFirst({
+          columns: { slug: true },
+          where: and(
+            eq(bookingLinks.slug, "interview"),
+            eq(bookingLinks.isActive, true),
+            eq(bookingLinks.orgId, orgId),
+          ),
+        })
+      : null;
+
   const status = application.status ?? "pending";
   const badgeClass = badgeClasses[status] || badgeClasses.pending;
 
@@ -136,21 +149,33 @@ export default async function ApplicationStatusPage({
           {/* Push Notification Opt-In */}
           <OneSignalSubscribe />
 
-          {/* Invite sent help text */}
+          {/* Invite sent: schedule interview CTA + help text */}
           {application.status === "invite_sent" && (
-            <div className="pt-4 text-center text-base-content/60 text-sm">
-              <p>
-                {inviteHelp.split(/(\S+@\S+\.\S+)/).map((part) =>
-                  /\S+@\S+\.\S+/.test(part) ? (
-                    <a key={part} href={`mailto:${part}`} className="link link-primary">
-                      {part}
-                    </a>
-                  ) : (
-                    part
-                  ),
-                )}
-              </p>
-            </div>
+            <>
+              {interviewBookingLink && (
+                <div className="pt-4">
+                  <a
+                    href={`/book/${interviewBookingLink.slug}?applicationId=${application.id}`}
+                    className="btn btn-primary w-full"
+                  >
+                    Schedule Your Interview
+                  </a>
+                </div>
+              )}
+              <div className="pt-4 text-center text-base-content/60 text-sm">
+                <p>
+                  {inviteHelp.split(/(\S+@\S+\.\S+)/).map((part) =>
+                    /\S+@\S+\.\S+/.test(part) ? (
+                      <a key={part} href={`mailto:${part}`} className="link link-primary">
+                        {part}
+                      </a>
+                    ) : (
+                      part
+                    ),
+                  )}
+                </p>
+              </div>
+            </>
           )}
         </div>
       </div>

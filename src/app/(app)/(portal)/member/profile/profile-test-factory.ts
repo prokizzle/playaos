@@ -63,6 +63,8 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
     customFields: {},
     clerkUserId: "clerk-1",
     onboardingPasswordDone: false,
+    crowdedContactId: null,
+    crowdedSyncPending: false,
 
     // CampYearFields (snake_case)
     arrival_date: "",
@@ -100,5 +102,5 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
 
     // Apply overrides last
     ...overrides,
-  };
+  } as Profile;
 }
