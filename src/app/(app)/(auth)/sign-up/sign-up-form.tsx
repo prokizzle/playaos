@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 
 import { useAuth } from "@clerk/nextjs";
 
+import { GoogleIcon } from "@/components/icons/google-icon";
 import { useEmailPasswordSignUp } from "@/hooks/use-email-password-sign-up";
 
 interface SignUpFormProps {
@@ -159,10 +160,11 @@ export function SignUpForm({ googleEnabled, appleEnabled }: SignUpFormProps) {
             {googleEnabled && (
               <button
                 type="button"
-                className="btn btn-outline btn-block mb-2"
+                className="btn btn-outline btn-block mb-2 gap-2"
                 onClick={() => signUpWithOAuth("oauth_google")}
                 disabled={isLoading}
               >
+                <GoogleIcon />
                 Continue with Google
               </button>
             )}
