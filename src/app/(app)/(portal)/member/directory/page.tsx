@@ -90,8 +90,12 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
     yearsAttendedMap.set(cy.userId, arr);
   }
 
-  // Build query conditions
-  const conditions = [inArray(profiles.role, ["member", "admin", "super_admin"]), eq(profiles.orgId, orgId)];
+  // Build query conditions — exclude test accounts (Apple reviewer accounts)
+  const conditions = [
+    inArray(profiles.role, ["member", "admin", "super_admin"]),
+    eq(profiles.orgId, orgId),
+    eq(profiles.isTestAccount, false),
+  ];
 
   // Apply search filter
   if (searchParams.q) {

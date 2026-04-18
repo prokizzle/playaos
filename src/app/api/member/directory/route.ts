@@ -49,7 +49,11 @@ export async function GET(request: NextRequest) {
     }
 
     // Build conditions for profiles
-    const conditions = [eq(profiles.orgId, orgId), inArray(profiles.role, ["member", "admin", "super_admin"])];
+    const conditions = [
+      eq(profiles.orgId, orgId),
+      inArray(profiles.role, ["member", "admin", "super_admin"]),
+      eq(profiles.isTestAccount, false),
+    ];
 
     if (searchQuery) {
       conditions.push(ilike(profiles.name, `%${searchQuery}%`));
