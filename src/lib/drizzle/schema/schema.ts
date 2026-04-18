@@ -2576,6 +2576,7 @@ END`),
     onboardingPasswordDone: boolean("onboarding_password_done").default(false).notNull(),
     crowdedContactId: text("crowded_contact_id"),
     crowdedSyncPending: boolean("crowded_sync_pending").default(false),
+    isTestAccount: boolean("is_test_account").default(false).notNull(),
   },
   (table) => [
     index("idx_profiles_admin_roles").using("gin", table.adminRoles.asc().nullsLast()),
