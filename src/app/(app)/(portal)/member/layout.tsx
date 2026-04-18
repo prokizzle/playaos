@@ -8,8 +8,8 @@ import { Menu } from "lucide-react";
 
 import { MemberNav } from "@/components/member-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
-import { SignOutButton } from "@/components/sign-out-button";
 import { ToastProvider } from "@/components/ui/toast";
+import { UserMenu } from "@/components/user-menu";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { getLogoProps } from "@/lib/cms/site-settings";
 import { db } from "@/lib/drizzle";
@@ -21,6 +21,7 @@ import {
   shelterAssignments,
   shelters,
 } from "@/lib/drizzle/schema/schema";
+import { getGravatarUrl } from "@/lib/gravatar";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
 
 import { signDocument } from "./documents/actions";
@@ -68,6 +69,7 @@ export default async function MemberLayout({ children }: { children: React.React
         emergencyContactPhone: true,
         dietaryRestrictions: true,
         tshirtSize: true,
+        profilePhotoPath: true,
         onboardingPasswordDone: true,
       },
     }),
@@ -103,6 +105,7 @@ export default async function MemberLayout({ children }: { children: React.React
     dietaryRestrictions?: string[] | null;
     tshirtSize?: string | null;
     onboardingPasswordDone?: boolean | null;
+    profilePhotoPath?: string | null;
   } | null;
 
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin" || profile?.isDeveloper === true;
@@ -249,15 +252,23 @@ export default async function MemberLayout({ children }: { children: React.React
 
         {/* Main content area */}
         <div className="drawer-content flex flex-col">
-          {/* Mobile navbar with hamburger */}
-          <div className="navbar sticky top-0 z-40 w-full bg-base-200 lg:hidden">
-            <div className="flex-none">
+          {/* Top navbar */}
+          <div className="navbar sticky top-0 z-40 w-full bg-base-200">
+            <div className="flex-none lg:hidden">
               <label htmlFor="member-drawer" aria-label="open sidebar" className="btn btn-square btn-ghost">
                 <Menu className="h-6 w-6" />
               </label>
             </div>
-            <div className="flex-1 px-2">
+            <div className="flex-1 px-2 lg:hidden">
               <Image src={logo.src} alt={logo.alt} width={927} height={888} className="h-8 w-auto" priority />
+            </div>
+            <div className="hidden flex-1 lg:block" />
+            <div className="flex-none">
+              <UserMenu
+                name={profile?.name ?? null}
+                profilePhotoPath={profile?.profilePhotoPath ?? null}
+                gravatarUrl={getGravatarUrl(profile?.email ?? "", 64)}
+              />
             </div>
           </div>
 
@@ -287,10 +298,7 @@ export default async function MemberLayout({ children }: { children: React.React
               </div>
             )}
 
-            {/* Sign Out */}
-            <div className="mt-auto pt-8">
-              <SignOutButton />
-            </div>
+            {/* Sign out available via UserMenu in navbar */}
           </aside>
         </div>
       </div>

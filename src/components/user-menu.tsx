@@ -1,0 +1,49 @@
+"use client";
+
+import Link from "next/link";
+
+import { useClerk } from "@clerk/nextjs";
+import { LogOut, Settings, User } from "lucide-react";
+
+import { Avatar } from "@/components/ui/avatar";
+
+interface UserMenuProps {
+  name: string | null;
+  profilePhotoPath: string | null;
+  gravatarUrl: string | null;
+}
+
+export function UserMenu({ name, profilePhotoPath, gravatarUrl }: UserMenuProps) {
+  const { signOut } = useClerk();
+
+  return (
+    <div className="dropdown dropdown-end">
+      <button type="button" tabIndex={0} className="btn btn-ghost gap-2 px-2">
+        <Avatar name={name} photoUrl={profilePhotoPath} gravatarUrl={gravatarUrl} size="sm" />
+        <span className="hidden text-sm sm:inline">{name?.split(" ")[0] ?? "Menu"}</span>
+      </button>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: DaisyUI dropdown pattern requires tabIndex on ul */}
+      <ul tabIndex={0} className="menu dropdown-content z-50 w-52 rounded-box bg-base-100 p-2 shadow-lg">
+        <li>
+          <Link href="/member/profile">
+            <User className="h-4 w-4" />
+            View Profile
+          </Link>
+        </li>
+        <li>
+          <Link href="/member/settings/account">
+            <Settings className="h-4 w-4" />
+            Account Settings
+          </Link>
+        </li>
+        <div className="divider my-1" />
+        <li>
+          <button type="button" onClick={() => signOut({ redirectUrl: "/login" })}>
+            <LogOut className="h-4 w-4" />
+            Sign Out
+          </button>
+        </li>
+      </ul>
+    </div>
+  );
+}
