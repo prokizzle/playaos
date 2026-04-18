@@ -17,7 +17,7 @@ Multi-tenant email infrastructure with a provider abstraction layer, per-org cre
 | What emails route through org's provider? | All member-facing automated emails |
 | Free tier email? | No automated email — integrations page shows upgrade CTA |
 | DNS automation? | Manual copy-paste only (Resend returns records on domain create) |
-| Providers at launch | Resend (org key) + SMTP |
+| Providers at launch | Resend (org key)+ SMTP |
 | Framework | Provider abstraction makes adding SendGrid, Mailchimp, Brevo, etc. trivial |
 | Future integrations | Segment (camp-level analytics), additional email providers |
 | Platform scope | Platform console also has its own integrations for sending to super admins |

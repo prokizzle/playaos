@@ -32,7 +32,7 @@ export function parseAmount(str: string | null | undefined): number | null {
 // Handles: "M/D/YYYY", "M/D/YYYY, H:MM AM", "February 21, 2024", "2024-02-21"
 
 export function parseDate(str: string | null | undefined): string | null {
-  if (!str || !str.trim()) return null;
+  if (!str?.trim()) return null;
   const s = str.trim();
 
   // Already ISO
@@ -105,7 +105,7 @@ export function parseDate(str: string | null | undefined): string | null {
 
 // Parse datetime with time component for timestamps
 export function parseDatetime(str: string | null | undefined): string | null {
-  if (!str || !str.trim()) return null;
+  if (!str?.trim()) return null;
   const s = str.trim();
 
   // "M/D/YYYY, H:MM AM" format (Zeffy)
@@ -147,7 +147,7 @@ export function parseEmergencyContact(str: string | null | undefined): {
   name: string | null;
   phone: string | null;
 } {
-  if (!str || !str.trim()) return { name: null, phone: null };
+  if (!str?.trim()) return { name: null, phone: null };
 
   // Extract phone number pattern
   const phoneMatch = str.match(/(\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4})/);

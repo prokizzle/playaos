@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
       where: eq(profiles.id, state.userId),
     });
 
-    if (!profile || !profile.role || !["admin", "super_admin"].includes(profile.role)) {
+    if (!profile?.role || !["admin", "super_admin"].includes(profile.role)) {
       return NextResponse.redirect(new URL(`${state.returnUrl}?error=unauthorized`, request.url));
     }
 

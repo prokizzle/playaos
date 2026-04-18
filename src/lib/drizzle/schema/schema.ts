@@ -2574,6 +2574,8 @@ END`),
     orgId: uuid("org_id").notNull(),
     clerkUserId: text("clerk_user_id"),
     onboardingPasswordDone: boolean("onboarding_password_done").default(false).notNull(),
+    crowdedContactId: text("crowded_contact_id"),
+    crowdedSyncPending: boolean("crowded_sync_pending").default(false),
   },
   (table) => [
     index("idx_profiles_admin_roles").using("gin", table.adminRoles.asc().nullsLast()),
@@ -2640,6 +2642,10 @@ export const payments = pgTable(
     userId: uuid("user_id"),
     refundedAt: timestamp("refunded_at", { withTimezone: true, mode: "string" }),
     orgId: uuid("org_id").notNull(),
+    crowdedIntentId: text("crowded_intent_id"),
+    crowdedPaymentId: text("crowded_payment_id"),
+    duesCollectionId: uuid("dues_collection_id"),
+    paymentUrl: text("payment_url"),
   },
   (table) => [
     index("idx_payments_date").using("btree", table.paymentDate.asc().nullsLast()),
@@ -2648,6 +2654,9 @@ export const payments = pgTable(
       .using("btree", table.refundedAt.asc().nullsLast())
       .where(sql`(refunded_at IS NOT NULL)`),
     index("idx_payments_user").using("btree", table.userId.asc().nullsLast()),
+    index("idx_payments_crowded_intent")
+      .using("btree", table.crowdedIntentId.asc().nullsLast())
+      .where(sql`(crowded_intent_id IS NOT NULL)`),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
@@ -2658,7 +2667,13 @@ export const payments = pgTable(
       foreignColumns: [profiles.id],
       name: "payments_user_id_fkey",
     }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.duesCollectionId],
+      foreignColumns: [duesCollections.id],
+      name: "payments_dues_collection_id_fkey",
+    }),
     unique("payments_givebutter_transaction_id_key").on(table.givebutterTransactionId),
+    unique("payments_crowded_intent_id_key").on(table.crowdedIntentId),
     check(
       "payments_payment_status_check",
       sql`payment_status = ANY (ARRAY['pending'::text, 'succeeded'::text, 'failed'::text, 'refunded'::text])`,
@@ -3631,11 +3646,46 @@ export const organizations = pgTable(
     heroUrl: text("hero_url"),
     tagline: text(),
     description: text(),
+    crowdedOrgId: text("crowded_org_id"),
+    crowdedChapterId: text("crowded_chapter_id"),
+    financialProvider: text("financial_provider"),
+    crowdedStatus: text("crowded_status"),
   },
   (table) => [
     uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId.asc().nullsLast()),
     uniqueIndex("organizations_custom_domain_key").using("btree", table.customDomain.asc().nullsLast()),
     uniqueIndex("organizations_slug_key").using("btree", table.slug.asc().nullsLast()),
+    check(
+      "organizations_financial_provider_check",
+      sql`financial_provider = ANY (ARRAY['crowded'::text, 'givebutter'::text, 'zeffy'::text]) OR financial_provider IS NULL`,
+    ),
+    check(
+      "organizations_crowded_status_check",
+      sql`crowded_status = ANY (ARRAY['pending_application'::text, 'active'::text, 'rejected'::text]) OR crowded_status IS NULL`,
+    ),
+  ],
+);
+
+export const duesCollections = pgTable(
+  "dues_collections",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    title: text().notNull(),
+    campYear: integer("camp_year").notNull(),
+    crowdedCollectionId: text("crowded_collection_id"),
+    status: text().default("draft").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
+  },
+  (table) => [
+    index("idx_dues_collections_org").using("btree", table.orgId.asc().nullsLast()),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "dues_collections_org_id_organizations_id_fk",
+    }),
+    unique("dues_collections_crowded_collection_id_key").on(table.crowdedCollectionId),
+    check("dues_collections_status_check", sql`status = ANY (ARRAY['draft'::text, 'active'::text, 'closed'::text])`),
   ],
 );
 export const bikeFleetAvailability = pgView("bike_fleet_availability", {

@@ -146,7 +146,7 @@ export function ImportMembersModal() {
   }
 
   function downloadTemplate() {
-    const csv = "name,email,phone,playa_name,year_joined,attending_this_year,role,status\n";
+    const csv = "first_name,last_name,email,phone,playa_name,year_joined,role,status\n";
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -195,9 +195,10 @@ export function ImportMembersModal() {
           {state.step === "upload" && (
             <div className="flex flex-col items-center gap-4 py-8">
               <p className="text-center text-base-content/60">
-                Upload a CSV file with <strong>name</strong> and <strong>email</strong> columns.
+                Upload a CSV file with <strong>name</strong> (or <strong>first_name</strong> +{" "}
+                <strong>last_name</strong>) and <strong>email</strong> columns.
                 <br />
-                Optional columns: phone, playa_name, year_joined, attending_this_year, role, status.
+                Optional columns: phone, playa_name, year_joined, role, status.
               </p>
               <button type="button" onClick={downloadTemplate} className="btn btn-outline btn-sm">
                 <Download className="h-4 w-4" />
@@ -236,7 +237,6 @@ export function ImportMembersModal() {
                       <th>Email</th>
                       {state.mapping.phone !== undefined && <th>Phone</th>}
                       {state.mapping.playa_name !== undefined && <th>Playa Name</th>}
-                      {state.mapping.attending_this_year !== undefined && <th>Attending</th>}
                       <th>Result</th>
                       <th />
                     </tr>
@@ -255,15 +255,6 @@ export function ImportMembersModal() {
                         <td>{row.data.email || "\u2014"}</td>
                         {state.mapping.phone !== undefined && <td>{row.data.phone || "\u2014"}</td>}
                         {state.mapping.playa_name !== undefined && <td>{row.data.playa_name || "\u2014"}</td>}
-                        {state.mapping.attending_this_year !== undefined && (
-                          <td>
-                            {row.data.attending_this_year === true
-                              ? "Yes"
-                              : row.data.attending_this_year === false
-                                ? "No"
-                                : "\u2014"}
-                          </td>
-                        )}
                         <td>
                           {row.valid ? (
                             <span className="text-success text-xs">Ready</span>

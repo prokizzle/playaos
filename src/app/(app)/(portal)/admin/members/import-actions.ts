@@ -38,10 +38,9 @@ export async function bulkCreateUsers(
   const errors: string[] = [];
 
   for (const row of rows) {
-    // Split name into first/last since `name` is a generated column
-    const nameParts = (row.name ?? "").trim().split(/\s+/);
-    const firstName = nameParts[0] ?? "";
-    const lastName = nameParts.slice(1).join(" ");
+    // Use first_name/last_name from CSV when available; fall back to splitting combined name
+    const firstName = row.first_name ?? (row.name ?? "").trim().split(/\s+/)[0] ?? "";
+    const lastName = row.last_name ?? (row.name ?? "").trim().split(/\s+/).slice(1).join(" ");
 
     let clerkUserId: string;
     try {

@@ -14,7 +14,7 @@ export function PayDuesSuccess({ tierName }: PayDuesSuccessProps) {
       <div className="flex justify-center">
         <div className="relative">
           <CheckCircle className="h-16 w-16 text-success" />
-          <PartyPopper className="-top-2 -right-3 absolute h-6 w-6 text-warning" />
+          <PartyPopper className="absolute -top-2 -right-3 h-6 w-6 text-warning" />
         </div>
       </div>
 
