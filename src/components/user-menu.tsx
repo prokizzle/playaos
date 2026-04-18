@@ -16,6 +16,14 @@ interface UserMenuProps {
 export function UserMenu({ name, profilePhotoPath, gravatarUrl }: UserMenuProps) {
   const { signOut } = useClerk();
 
+  async function handleSignOut() {
+    try {
+      await signOut({ redirectUrl: "/login" });
+    } catch {
+      window.location.href = "/login";
+    }
+  }
+
   return (
     <div className="dropdown dropdown-end">
       <button type="button" tabIndex={0} className="btn btn-ghost gap-2 px-2">
@@ -36,9 +44,9 @@ export function UserMenu({ name, profilePhotoPath, gravatarUrl }: UserMenuProps)
             Account Settings
           </Link>
         </li>
-        <div className="divider my-1" />
+        <li className="mt-1 border-base-300 border-t pt-1" />
         <li>
-          <button type="button" onClick={() => signOut({ redirectUrl: "/login" })}>
+          <button type="button" onClick={handleSignOut}>
             <LogOut className="h-4 w-4" />
             Sign Out
           </button>
