@@ -26,10 +26,16 @@ export function ConnectedAccountsSection() {
     setError(null);
     setLoading(strategy);
     try {
-      await user?.createExternalAccount({
+      const externalAccount = await user?.createExternalAccount({
         strategy,
         redirectUrl: "/member/settings/account",
       });
+
+      const verificationUrl = externalAccount?.verification?.externalVerificationRedirectURL;
+      if (verificationUrl) {
+        window.location.href = verificationUrl.toString();
+        return;
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to connect account");
     }
