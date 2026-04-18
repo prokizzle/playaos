@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Bell, Palette, User } from "lucide-react";
+import { Bell, Palette, Shield, User } from "lucide-react";
 
 export default function MemberSettingsPage() {
   return (
@@ -33,6 +33,19 @@ export default function MemberSettingsPage() {
                 Appearance
               </h2>
               <p className="text-base-content/60">Light mode, dark mode, or follow your system</p>
+            </div>
+          </div>
+        </Link>
+
+        {/* Account & Security */}
+        <Link href="/member/settings/account">
+          <div className="card h-full border border-base-300 bg-base-100 shadow-sm transition-colors hover:border-primary/50">
+            <div className="card-body">
+              <h2 className="card-title flex items-center gap-2">
+                <Shield className="h-5 w-5" />
+                Account & Security
+              </h2>
+              <p className="text-base-content/60">Password, email, and connected accounts</p>
             </div>
           </div>
         </Link>

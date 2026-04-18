@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 
 import { useAuth } from "@clerk/nextjs";
 
+import { GoogleIcon } from "@/components/icons/google-icon";
 import { useEmailPasswordSignIn } from "@/hooks/use-email-password-sign-in";
 
 interface PlatformLoginFormProps {
@@ -154,10 +155,11 @@ export function PlatformLoginForm({ googleEnabled, appleEnabled }: PlatformLogin
             {googleEnabled && (
               <button
                 type="button"
-                className="btn btn-outline btn-block mb-2"
+                className="btn btn-outline btn-block mb-2 gap-2"
                 onClick={() => signInWithOAuth("oauth_google")}
                 disabled={isLoading}
               >
+                <GoogleIcon />
                 Continue with Google
               </button>
             )}

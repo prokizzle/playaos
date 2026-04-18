@@ -1,0 +1,45 @@
+import Link from "next/link";
+
+import { currentUser } from "@clerk/nextjs/server";
+import { and, eq } from "drizzle-orm";
+import { ArrowLeft } from "lucide-react";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
+
+import { changeEmail, changePassword, setPassword } from "./actions";
+import { ConnectedAccountsSection } from "./connected-accounts-section";
+import { EmailSection } from "./email-section";
+import { PasswordSection } from "./password-section";
+
+export default async function AccountSettingsPage() {
+  const [{ profileId, orgId }, clerkUser] = await Promise.all([requireOrgContext(), currentUser()]);
+
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    columns: { email: true },
+  });
+
+  const hasPassword = clerkUser?.passwordEnabled ?? false;
+  const email = profile?.email ?? clerkUser?.emailAddresses[0]?.emailAddress ?? "";
+
+  return (
+    <div className="container max-w-2xl py-8">
+      <div className="mb-8">
+        <Link href="/member/settings" className="btn btn-ghost btn-sm mb-4 gap-1">
+          <ArrowLeft className="h-4 w-4" />
+          Settings
+        </Link>
+        <h1 className="font-bold text-3xl">Account Settings</h1>
+        <p className="mt-2 text-base-content/60">Manage your password, email, and connected accounts</p>
+      </div>
+
+      <div className="space-y-6">
+        <PasswordSection hasPassword={hasPassword} actions={{ changePassword, setPassword }} />
+        <EmailSection currentEmail={email} actions={{ changeEmail }} />
+        <ConnectedAccountsSection />
+      </div>
+    </div>
+  );
+}
