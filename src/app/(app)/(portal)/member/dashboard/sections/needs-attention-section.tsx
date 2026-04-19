@@ -6,6 +6,7 @@ import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { documentSignatures, documents, meetingRsvps, meetings, memberDuesStatus } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { hasFutureDate } from "@/lib/meetings/has-future-date";
 import { getActiveYear } from "@/lib/queries/active-year";
 
 export async function NeedsAttentionSection() {
@@ -49,6 +50,7 @@ export async function NeedsAttentionSection() {
           eq(meetings.orgId, orgId),
         ),
         columns: { id: true },
+        with: { meetingDateOptions: { columns: { startsAt: true } } },
       }),
       db.query.meetingRsvps.findMany({
         where: and(eq(meetingRsvps.userId, profileId), eq(meetingRsvps.orgId, orgId)),
@@ -61,8 +63,10 @@ export async function NeedsAttentionSection() {
     const signedDocIds = new Set(signedDocs.map((s) => s.documentId));
     const unsignedDocsCount = allRequiredDocs.filter((d) => !signedDocIds.has(d.id)).length;
 
+    const now = new Date();
+    const futureMandatoryMeetings = allMandatoryMeetings.filter((m) => hasFutureDate(m.meetingDateOptions, now));
     const rsvpedMeetingIds = new Set(myRsvps.map((r) => r.meetingId));
-    const mandatoryWithoutRsvp = allMandatoryMeetings.filter((m) => !rsvpedMeetingIds.has(m.id)).length;
+    const mandatoryWithoutRsvp = futureMandatoryMeetings.filter((m) => !rsvpedMeetingIds.has(m.id)).length;
 
     const tiles = [
       !hasPaidDues
