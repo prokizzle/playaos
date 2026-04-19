@@ -1,7 +1,4 @@
-import Link from "next/link";
-
 import { and, eq } from "drizzle-orm";
-import { AlertTriangle } from "lucide-react";
 
 import { UpcomingMeetingsWidget } from "@/components/dashboard/upcoming-meetings-widget";
 import { requireOrgContext } from "@/lib/auth/clerk";
@@ -76,30 +73,14 @@ export async function MeetingsSection() {
       }))
       .slice(0, 3);
 
-    const mandatoryMeetingsWithoutRsvp = upcomingMeetings.filter((m) => m.is_mandatory && !m.has_rsvped);
-
-    return (
-      <>
-        {mandatoryMeetingsWithoutRsvp.length > 0 && (
-          <div className="alert alert-warning">
-            <AlertTriangle className="h-5 w-5" />
-            <div>
-              <p className="font-medium">
-                You have {mandatoryMeetingsWithoutRsvp.length} mandatory meeting
-                {mandatoryMeetingsWithoutRsvp.length > 1 ? "s" : ""} that need your RSVP
-              </p>
-              <Link href="/member/meetings" className="link text-sm">
-                RSVP now
-              </Link>
-            </div>
-          </div>
-        )}
-        <UpcomingMeetingsWidget meetings={upcomingMeetings} />
-      </>
-    );
+    return <UpcomingMeetingsWidget meetings={upcomingMeetings} />;
   } catch (error) {
     if (error instanceof Error && error.constructor.name === "AuthError") throw error;
     logError(error, { action: "dashboard.member.meetings" });
-    return null;
+    return (
+      <div className="rounded-lg border border-error/20 bg-error/5 p-4 text-error text-sm">
+        Unable to load dashboard data. Please refresh the page.
+      </div>
+    );
   }
 }

@@ -1,20 +1,32 @@
 import Link from "next/link";
 
 import { and, asc, eq, gte } from "drizzle-orm";
-import { Calendar } from "lucide-react";
+import { Calendar, CalendarCheck, DollarSign, FileText } from "lucide-react";
 
+import { StatCard } from "@/components/ui/stat-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
-import { importantDates, memberDuesStatus, shiftSignups, shifts, shiftTypes } from "@/lib/drizzle/schema/schema";
+import {
+  documentSignatures,
+  documents,
+  importantDates,
+  memberDuesStatus,
+  shiftSignups,
+  shifts,
+  shiftTypes,
+} from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 export async function StatusCardsSection() {
   try {
     const { profileId, orgId } = await requireOrgContext();
-    const year = new Date().getFullYear();
     const today = new Date().toISOString().split("T")[0];
 
-    const [shiftsData, importantDatesData, duesStatusRow] = await Promise.all([
+    const activeYear = await getActiveYear(orgId);
+    const year = activeYear?.year ?? new Date().getFullYear();
+
+    const [shiftsData, importantDatesData, duesStatusRow, allRequiredDocs, signedDocs] = await Promise.all([
       db
         .select({
           shiftDate: shifts.shiftDate,
@@ -24,8 +36,15 @@ export async function StatusCardsSection() {
         .from(shiftSignups)
         .leftJoin(shifts, eq(shiftSignups.shiftId, shifts.id))
         .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
-        .where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, orgId)))
-        .limit(10),
+        .where(
+          and(
+            eq(shiftSignups.userId, profileId),
+            eq(shiftSignups.orgId, orgId),
+            eq(shifts.isPublished, true),
+            gte(shifts.shiftDate, today),
+          ),
+        )
+        .orderBy(asc(shifts.shiftDate)),
       db.query.importantDates.findMany({
         where: and(
           eq(importantDates.year, year),
@@ -48,66 +67,76 @@ export async function StatusCardsSection() {
         )
         .limit(1)
         .then((rows) => rows[0] ?? null),
+      db.query.documents.findMany({
+        where: and(
+          eq(documents.documentType, "required"),
+          eq(documents.isActive, true),
+          eq(documents.orgId, orgId),
+          eq(documents.year, year),
+        ),
+        columns: { id: true },
+      }),
+      db.query.documentSignatures.findMany({
+        where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
+        columns: { documentId: true },
+      }),
     ]);
 
-    const publishedFutureShifts = (shiftsData ?? [])
-      .filter((s) => s.isPublished && s.shiftDate && s.shiftDate >= today)
-      .slice(0, 3);
+    const upcomingShiftCount = shiftsData.length;
+
+    const hasPaid = duesStatusRow?.hasPaidBaseDues === true;
+
+    const nextDate = importantDatesData?.[0] ?? null;
+    const dateStr = nextDate
+      ? new Date(`${nextDate.date}T00:00:00`).toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        })
+      : "None";
+    const dateTitle = nextDate?.title ?? "";
+
+    const totalDocs = allRequiredDocs.length;
+    const signedDocIds = new Set(signedDocs.map((s) => s.documentId));
+    const signedCount = allRequiredDocs.filter((d) => signedDocIds.has(d.id)).length;
+    const pendingDocs = totalDocs - signedCount;
 
     return (
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {/* Dues Status */}
-        <div className="card bg-base-100 shadow-sm">
-          <div className="card-body">
-            <h3 className="font-medium text-sm">Dues</h3>
-            <div className="font-bold text-2xl">{duesStatusRow?.hasPaidBaseDues ? "Paid" : "Unpaid"}</div>
-            {!duesStatusRow?.hasPaidBaseDues && (
-              <Link href="/member/pay-dues" className="link link-primary h-auto p-0 text-sm">
-                Pay dues
-              </Link>
-            )}
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Link href="/member/pay-dues">
+          <StatCard
+            icon={DollarSign}
+            label="Dues"
+            value={hasPaid ? "Paid" : "Unpaid"}
+            sub={hasPaid ? "all set" : "pay now"}
+            variant={hasPaid ? "success" : "warning"}
+          />
+        </Link>
 
-        {/* Shifts */}
-        <div className="card bg-base-100 shadow-sm">
-          <div className="card-body">
-            <div className="flex flex-row items-center justify-between pb-2">
-              <h3 className="font-medium text-sm">Shifts</h3>
-              <Calendar className="h-4 w-4 text-base-content/60" />
-            </div>
-            <div className="font-bold text-2xl">{publishedFutureShifts.length} upcoming</div>
-            <Link href="/member/shifts" className="link link-primary h-auto p-0 text-sm">
-              View shifts
-            </Link>
-          </div>
-        </div>
+        <Link href="/member/shifts">
+          <StatCard icon={Calendar} label="Shifts" value={String(upcomingShiftCount)} sub="upcoming" />
+        </Link>
 
-        {/* Important Dates */}
-        <div className="card bg-base-100 shadow-sm">
-          <div className="card-body">
-            <h3 className="font-medium text-sm">Next Up</h3>
-            {importantDatesData && importantDatesData.length > 0 ? (
-              <>
-                <div className="font-bold text-lg">
-                  {new Date(`${importantDatesData[0].date}T00:00:00`).toLocaleDateString("en-US", {
-                    weekday: "short",
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </div>
-                <p className="text-base-content/60 text-sm">{importantDatesData[0].title}</p>
-              </>
-            ) : (
-              <p className="text-base-content/60 text-sm">No upcoming dates</p>
-            )}
-          </div>
-        </div>
+        <StatCard icon={CalendarCheck} label="Next Up" value={dateStr} sub={dateTitle} />
+
+        <Link href="/member/documents">
+          <StatCard
+            icon={FileText}
+            label="Documents"
+            value={`${signedCount}/${totalDocs}`}
+            sub={pendingDocs > 0 ? `${pendingDocs} pending` : "complete"}
+            variant={pendingDocs > 0 ? "info" : "default"}
+          />
+        </Link>
       </div>
     );
   } catch (error) {
     if (error instanceof Error && error.constructor.name === "AuthError") throw error;
     logError(error, { action: "dashboard.member.statusCards" });
-    return null;
+    return (
+      <div className="rounded-lg border border-error/20 bg-error/5 p-4 text-error text-sm">
+        Unable to load dashboard data. Please refresh the page.
+      </div>
+    );
   }
 }
