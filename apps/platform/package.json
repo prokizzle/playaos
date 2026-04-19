@@ -9,6 +9,7 @@
     "lint": "npx biome check src/"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.2.3",
     "@playa-os/api-client": "workspace:*",
     "@playa-os/auth": "workspace:*",
     "@playa-os/ui": "workspace:*",

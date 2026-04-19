@@ -1,6 +1,4 @@
-// TODO: Implement Cognito login form using @playa-os/auth
-// This replaces the Clerk-based login at src/app/(auth)/login/
-// See: packages/auth/ for Cognito session utilities
+import { LoginForm } from "./login-form";
 
 export default function LoginPage() {
   return (
@@ -43,11 +41,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* TODO: SSO buttons (Google, etc.) via Cognito Identity Providers */}
-          <div className="divider">or</div>
-          <button type="button" className="btn btn-outline w-full" disabled>
-            Continue with Google (TODO)
-          </button>
+          <LoginForm />
         </div>
       </div>
     </div>
