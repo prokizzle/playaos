@@ -10,7 +10,7 @@ export default defineConfig({
     globals: true,
     testTimeout: 10000,
     setupFiles: ["./src/test/setup.ts"],
-    exclude: ["**/node_modules/**", ".next/**", "e2e/**"],
+    exclude: ["**/node_modules/**", ".next/**", "e2e/**", ".worktrees/**"],
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],

@@ -8,7 +8,21 @@ import { useSignIn } from "@clerk/nextjs";
 
 import { logError } from "@/lib/errors/logger";
 
-type SignInStatus = "idle" | "loading" | "verifying_trust" | "success" | "error";
+type SignInStatus = "idle" | "loading" | "verifying_trust" | "needs_second_factor" | "success" | "error";
+
+type SecondFactorStrategy = "totp" | "phone_code" | "backup_code" | "email_code";
+
+function pickSecondFactorStrategy(
+  factors: ReadonlyArray<{ strategy: string }> | undefined,
+): SecondFactorStrategy | null {
+  if (!factors || factors.length === 0) return null;
+  // Preference order: TOTP (no server round-trip) > backup_code > phone_code > email_code
+  if (factors.some((f) => f.strategy === "totp")) return "totp";
+  if (factors.some((f) => f.strategy === "backup_code")) return "backup_code";
+  if (factors.some((f) => f.strategy === "phone_code")) return "phone_code";
+  if (factors.some((f) => f.strategy === "email_code")) return "email_code";
+  return null;
+}
 
 interface UseEmailPasswordSignInOptions {
   redirectUrl: string;
@@ -20,8 +34,14 @@ interface UseEmailPasswordSignInReturn {
   signInWithOAuth: (provider: "oauth_google" | "oauth_apple") => Promise<void>;
   verifyClientTrust: (code: string) => Promise<void>;
   resendClientTrustCode: () => Promise<void>;
+  verifySecondFactor: (code: string) => Promise<void>;
+  resetFlow: () => void;
   status: SignInStatus;
+  /** True when an API call is in flight — use to disable buttons without changing the rendered view */
+  isBusy: boolean;
   error: string | null;
+  /** The chosen second-factor strategy after sign-in routes to MFA. Null until MFA is required. */
+  secondFactorStrategy: SecondFactorStrategy | null;
 }
 
 function extractClerkError(errors: ReturnType<typeof useSignIn>["errors"]): string | null {
@@ -52,12 +72,19 @@ export function useEmailPasswordSignIn({
   const router = useRouter();
   const [localError, setLocalError] = useState<string | null>(null);
   const [localStatus, setLocalStatus] = useState<SignInStatus>("idle");
+  const [secondFactorStrategy, setSecondFactorStrategy] = useState<SecondFactorStrategy | null>(null);
+  // Mask Clerk's persistent errors after resetFlow() so they don't leak across view switches.
+  // Each new action clears this so a fresh failure surfaces normally.
+  const [suppressClerkError, setSuppressClerkError] = useState(false);
 
   // Prefer Clerk's reactive field errors over local state for password/identifier messages
-  const clerkError = extractClerkError(errors);
+  const rawClerkError = extractClerkError(errors);
+  const clerkError = suppressClerkError ? null : rawClerkError;
   const error = clerkError ?? localError;
 
   function deriveStatus(): SignInStatus {
+    // Preserve verification/MFA views during API calls to avoid flashing back to sign-in form
+    if (localStatus === "verifying_trust" || localStatus === "needs_second_factor") return localStatus;
     if (fetchStatus === "fetching") return "loading";
     if (localStatus !== "idle") return localStatus;
     if (clerkError) return "error";
@@ -65,6 +92,7 @@ export function useEmailPasswordSignIn({
   }
 
   const status = deriveStatus();
+  const isBusy = fetchStatus === "fetching" || localStatus === "loading";
 
   const finalize = useCallback(
     async (action: string) => {
@@ -97,6 +125,7 @@ export function useEmailPasswordSignIn({
 
       setLocalStatus("loading");
       setLocalError(null);
+      setSuppressClerkError(false);
 
       try {
         const { error: passwordError } = await signIn.password({
@@ -133,8 +162,42 @@ export function useEmailPasswordSignIn({
         }
 
         if (signIn.status === "needs_second_factor") {
-          setLocalStatus("error");
-          setLocalError("Multi-factor authentication is required. Please contact your administrator.");
+          const chosen = pickSecondFactorStrategy(signIn.supportedSecondFactors);
+          if (!chosen) {
+            logError(new Error("No supported second-factor strategy available"), {
+              action: "signInWithEmail/needs_second_factor",
+            });
+            setLocalStatus("error");
+            setLocalError("Your account uses a two-factor method that isn't supported here. Please contact support.");
+            return;
+          }
+
+          setSecondFactorStrategy(chosen);
+
+          // phone_code and email_code are push-based — trigger delivery now so the user receives the code.
+          if (chosen === "phone_code") {
+            const { error: sendError } = await signIn.mfa.sendPhoneCode();
+            if (sendError) {
+              logError(new Error(sendError.longMessage ?? sendError.message), {
+                action: "signInWithEmail/sendPhoneCode",
+              });
+              setLocalStatus("error");
+              setLocalError(sendError.longMessage ?? sendError.message);
+              return;
+            }
+          } else if (chosen === "email_code") {
+            const { error: sendError } = await signIn.mfa.sendEmailCode();
+            if (sendError) {
+              logError(new Error(sendError.longMessage ?? sendError.message), {
+                action: "signInWithEmail/sendEmailCode",
+              });
+              setLocalStatus("error");
+              setLocalError(sendError.longMessage ?? sendError.message);
+              return;
+            }
+          }
+
+          setLocalStatus("needs_second_factor");
           return;
         }
 
@@ -158,8 +221,10 @@ export function useEmailPasswordSignIn({
     async (code: string) => {
       if (!signIn) return;
 
-      setLocalStatus("loading");
+      // Keep "verifying_trust" status to avoid flashing back to the sign-in form.
+      // The fetchStatus === "fetching" from Clerk will drive the isLoading state.
       setLocalError(null);
+      setSuppressClerkError(false);
 
       try {
         const { error: verifyError } = await signIn.emailCode.verifyCode({ code });
@@ -197,6 +262,7 @@ export function useEmailPasswordSignIn({
   const resendClientTrustCode = useCallback(async () => {
     if (!signIn) return;
     setLocalError(null);
+    setSuppressClerkError(false);
     try {
       const { error: sendError } = await signIn.emailCode.sendCode();
       if (sendError) {
@@ -219,6 +285,7 @@ export function useEmailPasswordSignIn({
 
       setLocalStatus("loading");
       setLocalError(null);
+      setSuppressClerkError(false);
 
       try {
         const { error: oauthError } = await signIn.sso({
@@ -248,5 +315,76 @@ export function useEmailPasswordSignIn({
     [signIn, ssoCallbackUrl, redirectUrl],
   );
 
-  return { signInWithEmail, signInWithOAuth, verifyClientTrust, resendClientTrustCode, status, error };
+  const verifySecondFactor = useCallback(
+    async (code: string) => {
+      if (!signIn) return;
+
+      // Keep the MFA step mounted; `isBusy` already reflects Clerk's fetch status.
+      setLocalError(null);
+      setSuppressClerkError(false);
+
+      try {
+        // Dispatch to the strategy chosen when we routed into the MFA step.
+        // Default to TOTP only if no strategy was chosen (shouldn't happen in practice).
+        const strategy = secondFactorStrategy ?? "totp";
+        const result =
+          strategy === "phone_code"
+            ? await signIn.mfa.verifyPhoneCode({ code })
+            : strategy === "email_code"
+              ? await signIn.mfa.verifyEmailCode({ code })
+              : strategy === "backup_code"
+                ? await signIn.mfa.verifyBackupCode({ code })
+                : await signIn.mfa.verifyTOTP({ code });
+
+        if (result.error) {
+          logError(new Error(result.error.longMessage ?? result.error.message), {
+            action: "verifySecondFactor",
+            extra: { strategy },
+          });
+          setLocalStatus("needs_second_factor");
+          setLocalError(result.error.longMessage ?? result.error.message);
+          return;
+        }
+
+        if (signIn.status === "complete") {
+          await finalize("verifySecondFactor/finalize");
+          return;
+        }
+
+        logError(new Error(`Unexpected sign-in status after MFA verify: ${signIn.status}`), {
+          action: "verifySecondFactor",
+          extra: { strategy },
+        });
+        setLocalStatus("needs_second_factor");
+        setLocalError("Verification failed. Please try again.");
+      } catch (err) {
+        logError(err instanceof Error ? err : new Error(String(err)), {
+          action: "verifySecondFactor",
+        });
+        setLocalStatus("needs_second_factor");
+        setLocalError("An unexpected error occurred. Please try again.");
+      }
+    },
+    [signIn, finalize, secondFactorStrategy],
+  );
+
+  const resetFlow = useCallback(() => {
+    setLocalStatus("idle");
+    setLocalError(null);
+    setSuppressClerkError(true);
+    setSecondFactorStrategy(null);
+  }, []);
+
+  return {
+    signInWithEmail,
+    signInWithOAuth,
+    verifyClientTrust,
+    resendClientTrustCode,
+    verifySecondFactor,
+    resetFlow,
+    status,
+    isBusy,
+    error,
+    secondFactorStrategy,
+  };
 }

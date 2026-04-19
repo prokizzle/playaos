@@ -18,6 +18,7 @@ export function AuthSignInToggles({ settings }: AuthSignInTogglesProps) {
   const [error, setError] = useState<string | null>(null);
   const [localGoogle, setLocalGoogle] = useState(settings.googleEnabled);
   const [localApple, setLocalApple] = useState(settings.appleEnabled);
+  const [localPasskeys, setLocalPasskeys] = useState(settings.passkeysEnabled);
 
   const handleSave = (next: AuthSignInSettings) => {
     setError(null);
@@ -31,14 +32,25 @@ export function AuthSignInToggles({ settings }: AuthSignInTogglesProps) {
     });
   };
 
+  const currentSettings = (): AuthSignInSettings => ({
+    googleEnabled: localGoogle,
+    appleEnabled: localApple,
+    passkeysEnabled: localPasskeys,
+  });
+
   const handleGoogleChange = (checked: boolean) => {
     setLocalGoogle(checked);
-    handleSave({ googleEnabled: checked, appleEnabled: localApple });
+    handleSave({ ...currentSettings(), googleEnabled: checked });
   };
 
   const handleAppleChange = (checked: boolean) => {
     setLocalApple(checked);
-    handleSave({ googleEnabled: localGoogle, appleEnabled: checked });
+    handleSave({ ...currentSettings(), appleEnabled: checked });
+  };
+
+  const handlePasskeysChange = (checked: boolean) => {
+    setLocalPasskeys(checked);
+    handleSave({ ...currentSettings(), passkeysEnabled: checked });
   };
 
   return (
@@ -71,9 +83,23 @@ export function AuthSignInToggles({ settings }: AuthSignInTogglesProps) {
         />
         <span className="label-text">Apple Sign-In</span>
       </label>
+
+      <div className="divider text-xs">Clerk Pro features</div>
+
+      <label className="label cursor-pointer justify-start gap-3">
+        <input
+          type="checkbox"
+          className="toggle toggle-primary"
+          checked={localPasskeys}
+          onChange={(e) => handlePasskeysChange(e.target.checked)}
+          disabled={isPending}
+          aria-label="Passkey Sign-In enabled"
+        />
+        <span className="label-text">Passkey Sign-In (WebAuthn)</span>
+      </label>
       <p className="text-base-content/60 text-sm">
-        When disabled, the corresponding button is hidden on the login page. Both are off by default; enable only if you
-        have configured the provider in Supabase Dashboard.
+        When disabled, the corresponding button is hidden on the login page. Providers are off by default; enable only
+        after configuring them in the Clerk Dashboard. Passkeys require a Clerk Pro plan.
       </p>
     </div>
   );
