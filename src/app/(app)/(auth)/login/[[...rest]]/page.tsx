@@ -30,18 +30,23 @@ export default async function LoginPage() {
 
   if (!org) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-base-200">
-        <PlatformLoginForm googleEnabled={authSettings.googleEnabled} appleEnabled={authSettings.appleEnabled} />
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-primary/10 to-secondary/10">
+        <PlatformLoginForm
+          googleEnabled={authSettings.googleEnabled}
+          appleEnabled={authSettings.appleEnabled}
+          passkeysEnabled={authSettings.passkeysEnabled}
+        />
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-base-200">
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-primary/10 to-secondary/10">
       <PortalLoginForm
         orgName={org.name}
         googleEnabled={authSettings.googleEnabled}
         appleEnabled={authSettings.appleEnabled}
+        passkeysEnabled={authSettings.passkeysEnabled}
       />
     </div>
   );

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({ isSignedIn: false }),
+  useSignIn: () => ({ signIn: null, errors: {}, fetchStatus: "idle" }),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -15,7 +16,22 @@ vi.mock("@/hooks/use-email-password-sign-in", () => ({
     signInWithOAuth: vi.fn(),
     verifyClientTrust: vi.fn(),
     resendClientTrustCode: vi.fn(),
+    verifySecondFactor: vi.fn(),
+    resetFlow: vi.fn(),
     status: "idle",
+    isBusy: false,
+    error: null,
+  }),
+}));
+
+vi.mock("@/hooks/use-forgot-password", () => ({
+  useForgotPassword: () => ({
+    sendResetCode: vi.fn(),
+    verifyResetCode: vi.fn(),
+    submitNewPassword: vi.fn(),
+    resetFlow: vi.fn(),
+    status: "idle",
+    isBusy: false,
     error: null,
   }),
 }));
@@ -23,7 +39,7 @@ vi.mock("@/hooks/use-email-password-sign-in", () => ({
 import { PortalLoginForm } from "./portal-login-form";
 
 describe("PortalLoginForm OAuth buttons", () => {
-  const baseProps = { orgName: "Test Camp" };
+  const baseProps = { orgName: "Test Camp", passkeysEnabled: false };
 
   it("shows both OAuth buttons when both providers are enabled", () => {
     render(<PortalLoginForm {...baseProps} googleEnabled appleEnabled />);

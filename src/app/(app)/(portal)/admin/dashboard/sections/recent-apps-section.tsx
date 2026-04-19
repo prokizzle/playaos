@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { and, eq } from "drizzle-orm";
 
-import { CardSection } from "@/components/ui/card-section";
+import { TableSection } from "@/components/ui/table-section";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { applications } from "@/lib/drizzle/schema/schema";
@@ -34,7 +34,7 @@ export async function RecentAppsSection() {
       },
     });
     return (
-      <CardSection
+      <TableSection
         title="Recent applications"
         subtitle="Most recent"
         actions={
@@ -44,7 +44,7 @@ export async function RecentAppsSection() {
         }
       >
         {recentApps?.length ? (
-          <table className="w-full">
+          <table className="table w-full">
             <thead>
               <tr className="text-left font-semibold text-base-content/55 text-xs uppercase tracking-wider">
                 <th className="pb-2">Applicant</th>
@@ -74,9 +74,11 @@ export async function RecentAppsSection() {
             </tbody>
           </table>
         ) : (
-          <p className="text-base-content/60 text-sm">No recent applications.</p>
+          <div className="px-6 py-4">
+            <p className="text-base-content/60 text-sm">No recent applications.</p>
+          </div>
         )}
-      </CardSection>
+      </TableSection>
     );
   } catch (error) {
     if (error instanceof Error && error.constructor.name === "AuthError") throw error;
