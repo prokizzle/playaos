@@ -2,11 +2,12 @@ import Link from "next/link";
 
 import { and, eq } from "drizzle-orm";
 
-import { SectionCard } from "@/components/ui/section-card";
+import { CardSection } from "@/components/ui/card-section";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { applications } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 const statusBadgeClass: Record<string, string> = {
   pending: "badge-warning",
@@ -20,8 +21,8 @@ const statusBadgeClass: Record<string, string> = {
 export async function RecentAppsSection() {
   try {
     const { orgId } = await requireOrgContext();
-    const year = new Date().getFullYear();
-
+    const activeYear = await getActiveYear(orgId);
+    const year = activeYear?.year ?? new Date().getFullYear();
     const recentApps = await db.query.applications.findMany({
       where: and(eq(applications.orgId, orgId), eq(applications.year, year)),
       orderBy: (a, { desc }) => [desc(a.submittedAt)],
@@ -32,42 +33,58 @@ export async function RecentAppsSection() {
         },
       },
     });
-
     return (
-      <SectionCard title="Recent Applications">
+      <CardSection
+        title="Recent applications"
+        subtitle="Most recent"
+        actions={
+          <Link href="/admin/applications" className="text-primary text-sm hover:underline">
+            View all →
+          </Link>
+        }
+      >
         {recentApps?.length ? (
-          <div className="space-y-3">
-            {recentApps.map((app) => {
-              const profile = app.profile_userId as { name: string | null; email: string } | null;
-              return (
-                <div key={app.id} className="flex items-center justify-between">
-                  <div>
-                    <Link
-                      href={`/admin/applications/${app.id}`}
-                      className="font-medium text-base-content hover:text-primary hover:underline"
-                    >
-                      {profile?.name}
-                    </Link>
-                    <p className="text-base-content/60 text-sm">{profile?.email}</p>
-                  </div>
-                  <span className={`badge ${statusBadgeClass[app.status ?? "pending"] || "badge-ghost"}`}>
-                    {app.status}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+          <table className="w-full">
+            <thead>
+              <tr className="text-left font-semibold text-base-content/55 text-xs uppercase tracking-wider">
+                <th className="pb-2">Applicant</th>
+                <th className="hidden pb-2 sm:table-cell">Email</th>
+                <th className="pb-2">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {recentApps.map((app) => {
+                const profile = app.profile_userId as { name: string | null; email: string } | null;
+                return (
+                  <tr key={app.id} className="border-base-300 border-t">
+                    <td className="py-2.5 text-sm">
+                      <Link href={`/admin/applications/${app.id}`} className="font-medium hover:text-primary">
+                        {profile?.name ?? "Unknown"}
+                      </Link>
+                    </td>
+                    <td className="hidden py-2.5 text-base-content/60 text-sm sm:table-cell">{profile?.email}</td>
+                    <td className="py-2.5">
+                      <span className={`badge badge-sm ${statusBadgeClass[app.status ?? "pending"] || "badge-ghost"}`}>
+                        {app.status ?? "pending"}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         ) : (
-          <p className="text-base-content/60">No recent applications.</p>
+          <p className="text-base-content/60 text-sm">No recent applications.</p>
         )}
-        <Link href="/admin/applications" className="mt-4 block text-primary text-sm hover:underline">
-          View all applications →
-        </Link>
-      </SectionCard>
+      </CardSection>
     );
   } catch (error) {
     if (error instanceof Error && error.constructor.name === "AuthError") throw error;
     logError(error, { action: "dashboard.admin.recentApps" });
-    return null;
+    return (
+      <div className="rounded-lg border border-error/20 bg-error/5 p-4 text-error text-sm">
+        Unable to load dashboard data. Please refresh the page.
+      </div>
+    );
   }
 }
