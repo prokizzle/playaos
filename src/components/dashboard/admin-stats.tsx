@@ -1,4 +1,6 @@
-import { Calendar, DollarSign, FileCheck, Users } from "lucide-react";
+import { Calendar, DollarSign, FileCheck, Home, Mail, Users } from "lucide-react";
+
+import { StatCard } from "@/components/ui/stat-card";
 
 interface AdminStatsProps {
   stats: {
@@ -10,57 +12,30 @@ interface AdminStatsProps {
     unpaidMembers: number;
     documentCompletion: number;
     upcomingShifts: number;
+    availableShelters: number;
+    openInvites: number;
   };
 }
 
 export function AdminStats({ stats }: AdminStatsProps) {
   return (
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-      <div className="card bg-base-100 shadow-sm">
-        <div className="card-body p-4">
-          <div className="flex flex-row items-center justify-between">
-            <p className="font-medium text-base-content text-sm">Headcount</p>
-            <Users className="h-4 w-4 text-base-content/60" />
-          </div>
-          <div className="font-bold text-2xl text-base-content">{stats.totalHeadcount}</div>
-          <p className="text-base-content/60 text-xs">
-            {stats.memberCount} members · {stats.adminCount} admins
-          </p>
-        </div>
-      </div>
-
-      <div className="card bg-base-100 shadow-sm">
-        <div className="card-body p-4">
-          <div className="flex flex-row items-center justify-between">
-            <p className="font-medium text-base-content text-sm">Collected</p>
-            <DollarSign className="h-4 w-4 text-base-content/60" />
-          </div>
-          <div className="font-bold text-2xl text-base-content">${stats.totalCollected.toLocaleString()}</div>
-          <p className="text-base-content/60 text-xs">{stats.unpaidMembers} unpaid</p>
-        </div>
-      </div>
-
-      <div className="card bg-base-100 shadow-sm">
-        <div className="card-body p-4">
-          <div className="flex flex-row items-center justify-between">
-            <p className="font-medium text-base-content text-sm">Documents</p>
-            <FileCheck className="h-4 w-4 text-base-content/60" />
-          </div>
-          <div className="font-bold text-2xl text-base-content">{stats.documentCompletion}%</div>
-          <p className="text-base-content/60 text-xs">completion rate</p>
-        </div>
-      </div>
-
-      <div className="card bg-base-100 shadow-sm">
-        <div className="card-body p-4">
-          <div className="flex flex-row items-center justify-between">
-            <p className="font-medium text-base-content text-sm">Shifts</p>
-            <Calendar className="h-4 w-4 text-base-content/60" />
-          </div>
-          <div className="font-bold text-2xl text-base-content">{stats.upcomingShifts}</div>
-          <p className="text-base-content/60 text-xs">upcoming</p>
-        </div>
-      </div>
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+      <StatCard
+        icon={Users}
+        label="Members"
+        value={String(stats.totalHeadcount)}
+        sub={`${stats.memberCount} members · ${stats.adminCount} admins`}
+      />
+      <StatCard icon={FileCheck} label="Applications" value={String(stats.pendingApplications)} sub="pending" />
+      <StatCard
+        icon={DollarSign}
+        label="Dues collected"
+        value={`$${stats.totalCollected >= 1000 ? `${(stats.totalCollected / 1000).toFixed(1)}k` : stats.totalCollected.toLocaleString()}`}
+        sub={`${stats.unpaidMembers} unpaid`}
+      />
+      <StatCard icon={Calendar} label="Shifts" value={String(stats.upcomingShifts)} sub="upcoming" />
+      <StatCard icon={Home} label="Shelters" value={String(stats.availableShelters)} sub="available" />
+      <StatCard icon={Mail} label="Uninvited" value={String(stats.openInvites)} sub="not yet invited" />
     </div>
   );
 }

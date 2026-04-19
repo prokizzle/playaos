@@ -3,20 +3,20 @@ import { Suspense } from "react";
 import Link from "next/link";
 
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
-import { SectionCard } from "@/components/ui/section-card";
+import { CardSection } from "@/components/ui/card-section";
 import { requireOrgContext } from "@/lib/auth/clerk";
 
+import { ActivityFeed } from "./sections/activity-feed";
 import { DashboardStats } from "./sections/dashboard-stats";
-import { LiabilitySection } from "./sections/liability-section";
+import { NeedsAttention } from "./sections/needs-attention";
 import { OnboardingSection } from "./sections/onboarding-section";
 import { RecentAppsSection } from "./sections/recent-apps-section";
-import { ShiftGapSection } from "./sections/shift-gap-section";
-import { UnpaidSection } from "./sections/unpaid-section";
+import { WelcomeBanner } from "./sections/welcome-banner";
 
 function StatsSkeleton() {
   return (
-    <div className="grid animate-pulse gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {Array.from({ length: 8 }).map((_, i) => (
+    <div className="grid animate-pulse grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+      {Array.from({ length: 6 }).map((_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholder, no stable identity
         <div key={`stat-skeleton-${i}`} className="h-24 rounded-lg bg-base-200" />
       ))}
@@ -33,15 +33,21 @@ function SectionSkeleton() {
   );
 }
 
+function BannerSkeleton() {
+  return <div className="h-32 animate-pulse rounded-xl bg-base-200" />;
+}
+
 export default async function AdminDashboardPage() {
   await requireOrgContext();
 
   return (
     <div className="container space-y-6 py-6">
-      <h1 className="font-bold text-2xl text-base-content">Admin Dashboard</h1>
-
       <Suspense fallback={<SectionSkeleton />}>
         <OnboardingSection />
+      </Suspense>
+
+      <Suspense fallback={<BannerSkeleton />}>
+        <WelcomeBanner />
       </Suspense>
 
       <Suspense fallback={<StatsSkeleton />}>
@@ -49,48 +55,36 @@ export default async function AdminDashboardPage() {
       </Suspense>
 
       <Suspense fallback={<SectionSkeleton />}>
-        <LiabilitySection />
+        <NeedsAttention />
       </Suspense>
 
-      <Suspense fallback={<SectionSkeleton />}>
-        <ShiftGapSection />
-      </Suspense>
-
-      <Suspense fallback={<SectionSkeleton />}>
-        <UnpaidSection />
-      </Suspense>
-
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <Suspense fallback={<SectionSkeleton />}>
+            <RecentAppsSection />
+          </Suspense>
+        </div>
         <Suspense fallback={<SectionSkeleton />}>
-          <RecentAppsSection />
+          <ActivityFeed />
         </Suspense>
-
-        <SectionCard title="Quick Actions">
-          <div className="space-y-2">
-            <Link
-              href="/admin/email"
-              className="block rounded-lg border border-base-300 bg-base-200 p-3 transition-colors hover:bg-base-300"
-            >
-              <p className="font-medium text-base-content">Send Broadcast</p>
-              <p className="text-base-content/60 text-sm">Email all members</p>
-            </Link>
-            <Link
-              href="/admin/shifts"
-              className="block rounded-lg border border-base-300 bg-base-200 p-3 transition-colors hover:bg-base-300"
-            >
-              <p className="font-medium text-base-content">Manage Shifts</p>
-              <p className="text-base-content/60 text-sm">View and create shifts</p>
-            </Link>
-            <Link
-              href="/admin/payments"
-              className="block rounded-lg border border-base-300 bg-base-200 p-3 transition-colors hover:bg-base-300"
-            >
-              <p className="font-medium text-base-content">Payment Overview</p>
-              <p className="text-base-content/60 text-sm">Track collections</p>
-            </Link>
-          </div>
-        </SectionCard>
       </div>
+
+      <CardSection title="Quick Actions">
+        <div className="space-y-2">
+          <Link href="/admin/email" className="block rounded-lg bg-base-200 p-3 transition-colors hover:bg-base-300">
+            <p className="font-medium text-base-content">Send Broadcast</p>
+            <p className="text-base-content/60 text-sm">Email all members</p>
+          </Link>
+          <Link href="/admin/shifts" className="block rounded-lg bg-base-200 p-3 transition-colors hover:bg-base-300">
+            <p className="font-medium text-base-content">Manage Shifts</p>
+            <p className="text-base-content/60 text-sm">View and create shifts</p>
+          </Link>
+          <Link href="/admin/payments" className="block rounded-lg bg-base-200 p-3 transition-colors hover:bg-base-300">
+            <p className="font-medium text-base-content">Payment Overview</p>
+            <p className="text-base-content/60 text-sm">Track collections</p>
+          </Link>
+        </div>
+      </CardSection>
 
       <OneSignalSubscribe />
     </div>
