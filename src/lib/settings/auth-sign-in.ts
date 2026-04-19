@@ -12,10 +12,13 @@ import { logError } from "@/lib/errors/logger";
 
 const KEY_GOOGLE = "auth_google_sign_in_enabled";
 const KEY_APPLE = "auth_apple_sign_in_enabled";
+const KEY_PASSKEYS = "auth_passkeys_enabled";
 
 export interface AuthSignInSettings {
   googleEnabled: boolean;
   appleEnabled: boolean;
+  /** Passkeys (WebAuthn) — requires Clerk Pro plan. Feature-flagged. */
+  passkeysEnabled: boolean;
 }
 
 /**
@@ -27,16 +30,17 @@ export async function getAuthSignInSettings(): Promise<AuthSignInSettings> {
     const rows = await db
       .select({ key: campSettings.key, value: campSettings.value })
       .from(campSettings)
-      .where(inArray(campSettings.key, [KEY_GOOGLE, KEY_APPLE]));
+      .where(inArray(campSettings.key, [KEY_GOOGLE, KEY_APPLE, KEY_PASSKEYS]));
 
     const map = new Map(rows.map((r) => [r.key, r.value]));
     return {
       googleEnabled: map.get(KEY_GOOGLE) === "true",
       appleEnabled: map.get(KEY_APPLE) === "true",
+      passkeysEnabled: map.get(KEY_PASSKEYS) === "true",
     };
   } catch (error) {
     logError(error, { action: "getAuthSignInSettings" });
-    return { googleEnabled: false, appleEnabled: false };
+    return { googleEnabled: false, appleEnabled: false, passkeysEnabled: false };
   }
 }
 
@@ -63,6 +67,13 @@ export async function setAuthSignInSettings(settings: AuthSignInSettings): Promi
         .onConflictDoUpdate({
           target: campSettings.key,
           set: { value: settings.appleEnabled ? "true" : "false" },
+        }),
+      db
+        .insert(campSettings)
+        .values({ orgId, key: KEY_PASSKEYS, value: settings.passkeysEnabled ? "true" : "false" })
+        .onConflictDoUpdate({
+          target: campSettings.key,
+          set: { value: settings.passkeysEnabled ? "true" : "false" },
         }),
     ]);
 
