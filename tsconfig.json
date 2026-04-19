@@ -32,6 +32,7 @@
     "drizzle.config.ts",
     "apps",
     "packages",
-    "services"
+    "services",
+    "skills"
   ]
 }

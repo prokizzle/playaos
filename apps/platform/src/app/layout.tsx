@@ -1,3 +1,4 @@
+import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 
 import "./globals.css";
@@ -17,18 +18,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: DARK_MODE_SCRIPT }} />
       </head>
       <body>
-        <div className="flex min-h-screen bg-base-200">
-          <Sidebar />
-          <div className="flex flex-1 flex-col">
-            <header className="hidden h-16 items-center justify-end border-base-300 border-b bg-base-100 px-6 md:flex">
-              {/* TODO: User menu from @playa-os/auth (Cognito session) */}
-              <div className="badge badge-ghost">User Menu</div>
-            </header>
-            <main id="main-content" className="flex-1 p-4 md:p-6">
-              {children}
-            </main>
+        <ClerkProvider>
+          <div className="flex min-h-screen bg-base-200">
+            <Sidebar />
+            <div className="flex flex-1 flex-col">
+              <header className="hidden h-16 items-center justify-end border-base-300 border-b bg-base-100 px-6 md:flex">
+                {/* TODO: User menu from @playa-os/auth (Cognito session) */}
+                <div className="badge badge-ghost">User Menu</div>
+              </header>
+              <main id="main-content" className="flex-1 p-4 md:p-6">
+                {children}
+              </main>
+            </div>
           </div>
-        </div>
+        </ClerkProvider>
       </body>
     </html>
   );

@@ -1,13 +1,12 @@
 /**
- * Login page — camp-branded Cognito authentication.
+ * Login page — camp-branded authentication.
  *
- * TODO: Implement Cognito sign-in form with:
- * - Email/password authentication
- * - SSO providers (Google, etc.)
- * - Camp branding (logo, name, theme) from org context
- * - "Forgot password" flow
- * - Redirect to /member or /admin based on role after auth
+ * TODO: Add camp branding (logo, name, theme) from org context
+ * TODO: Add "Forgot password" flow
+ * TODO: Redirect to /member or /admin based on role after auth
  */
+import { LoginForm } from "./login-form";
+
 export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center">
@@ -17,7 +16,7 @@ export default function LoginPage() {
           <h1 className="card-title justify-center text-2xl">Sign In</h1>
           <p className="text-center text-base-content/60">Sign in to your camp portal</p>
 
-          {/* TODO: Cognito sign-in form */}
+          {/* TODO: Email/password form */}
           <div className="mt-6 space-y-4">
             <fieldset className="fieldset">
               {/* biome-ignore lint/a11y/noLabelWithoutControl: input is in the same fieldset, associated implicitly */}
@@ -36,12 +35,7 @@ export default function LoginPage() {
             </button>
           </div>
 
-          <div className="divider">OR</div>
-
-          {/* TODO: SSO providers */}
-          <button type="button" className="btn btn-outline w-full">
-            Continue with Google
-          </button>
+          <LoginForm />
         </div>
       </div>
     </div>
