@@ -22,10 +22,10 @@
     "@aws-sdk/client-sesv2": "^3.700.0",
     "@aws-sdk/client-sns": "^3.700.0",
     "@aws-sdk/lib-dynamodb": "^3.700.0",
-    "postgres": "^3.4.8",
-    "drizzle-orm": "^0.45.1",
     "@playa-os/db": "workspace:*",
-    "node-cron": "^3.0.3"
+    "drizzle-orm": "^0.45.2",
+    "node-cron": "^3.0.3",
+    "postgres": "^3.4.9"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.145",

@@ -17,8 +17,9 @@ export const handler = async (_event: ScheduledEvent): Promise<void> => {
   const db = getDb();
   const now = new Date().toISOString();
 
-  // Atomic: expire stale bookings and revert their applications in a single statement (HTTP driver-safe)
-  const result = await db.execute<{ expired: number; reverted: number }>(sql`
+  // Atomic: expire stale bookings and revert their applications in a single statement (HTTP driver-safe).
+  // postgres-js `execute()` returns the row list directly as an array.
+  const rows = await db.execute<{ expired: number; reverted: number }>(sql`
     WITH expired AS (
       UPDATE interview_bookings
       SET status = 'expired'
@@ -37,7 +38,7 @@ export const handler = async (_event: ScheduledEvent): Promise<void> => {
       (SELECT COUNT(*)::int FROM reverted) AS reverted
   `);
 
-  const summary = result.rows[0] ?? { expired: 0, reverted: 0 };
+  const summary = rows[0] ?? { expired: 0, reverted: 0 };
 
   if (summary.expired > 0) {
     // TODO: notify admins of expired bookings

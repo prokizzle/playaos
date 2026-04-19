@@ -18,8 +18,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@clerk/backend": "^1.0.0",
-    "@clerk/nextjs": "^6.0.0",
+    "@clerk/backend": "^3.2.13",
+    "@clerk/nextjs": "^7.2.3",
     "@playa-os/shared": "workspace:*"
   },
   "peerDependencies": {
@@ -31,6 +31,6 @@
     }
   },
   "devDependencies": {
-    "vitest": "^4.0.18"
+    "vitest": "^4.1.4"
   }
 }
