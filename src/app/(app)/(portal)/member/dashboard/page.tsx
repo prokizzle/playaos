@@ -4,22 +4,23 @@ import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
 import { requireOrgContext } from "@/lib/auth/clerk";
 
 import { MeetingsSection } from "./sections/meetings-section";
+import { NeedsAttentionSection } from "./sections/needs-attention-section";
 import { ProfileSection } from "./sections/profile-section";
 import { ReadinessSection } from "./sections/readiness-section";
 import { StatusCardsSection } from "./sections/status-cards-section";
 
 function HeroSkeleton() {
   return (
-    <div className="animate-pulse space-y-4">
-      <div className="flex items-center justify-between overflow-hidden rounded-xl bg-base-200 p-6">
+    <div className="animate-pulse">
+      <div className="overflow-hidden rounded-xl bg-base-200 p-6">
         <div className="space-y-3">
           <div className="h-8 w-64 rounded bg-base-300" />
           <div className="h-4 w-40 rounded bg-base-300" />
+          <div className="flex gap-2 pt-2">
+            <div className="h-10 w-28 rounded bg-base-300" />
+            <div className="h-10 w-28 rounded bg-base-300" />
+          </div>
         </div>
-        <div className="hidden h-32 w-32 rounded-lg bg-base-300 sm:block" />
-      </div>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <div className="h-48 rounded-lg bg-base-200 md:col-span-2" />
       </div>
     </div>
   );
@@ -27,8 +28,8 @@ function HeroSkeleton() {
 
 function CardsSkeleton() {
   return (
-    <div className="grid animate-pulse gap-4 md:grid-cols-2 lg:grid-cols-3">
-      {Array.from({ length: 3 }).map((_, i) => (
+    <div className="grid animate-pulse grid-cols-2 gap-3 lg:grid-cols-4">
+      {Array.from({ length: 4 }).map((_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholder, no stable identity
         <div key={`card-skeleton-${i}`} className="card bg-base-100 shadow-sm">
           <div className="card-body space-y-3">
@@ -105,6 +106,10 @@ export default async function DashboardPage() {
 
       <Suspense fallback={<CardsSkeleton />}>
         <StatusCardsSection />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <NeedsAttentionSection />
       </Suspense>
 
       <Suspense fallback={<MeetingsSkeleton />}>
