@@ -1,9 +1,18 @@
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 
 import { AdminStats } from "@/components/dashboard/admin-stats";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
-import { applications, documents, duesSummary, memberDuesStatus, profiles, shifts } from "@/lib/drizzle/schema/schema";
+import {
+  applications,
+  documents,
+  duesSummary,
+  memberDuesStatus,
+  profiles,
+  shelterAssignments,
+  shelters,
+  shifts,
+} from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { getActiveYear } from "@/lib/queries/active-year";
 
@@ -21,6 +30,9 @@ export async function DashboardStats() {
       unpaidRows,
       docsWithSignatureCounts,
       upcomingShiftsRow,
+      totalSheltersRow,
+      assignedSheltersRow,
+      openInvitesRow,
     ] = await Promise.all([
       db
         .select({ count: sql<number>`count(*)` })
@@ -83,6 +95,30 @@ export async function DashboardStats() {
           ),
         )
         .then((rows) => rows[0]),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(shelters)
+        .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year)))
+        .then((rows) => rows[0]),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(shelterAssignments)
+        .innerJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+        .where(
+          and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.status, "confirmed"), eq(shelters.year, year)),
+        )
+        .then((rows) => rows[0]),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(profiles)
+        .where(
+          and(
+            eq(profiles.orgId, orgId),
+            isNull(profiles.invitedAt),
+            inArray(profiles.status, ["active", "approved", "registered"]),
+          ),
+        )
+        .then((rows) => rows[0]),
     ]);
 
     const memberCount = Number(memberCountRow?.count ?? 0);
@@ -97,6 +133,10 @@ export async function DashboardStats() {
     const documentCompletion = expectedSignatures > 0 ? Math.round((totalSignatures / expectedSignatures) * 100) : 0;
 
     const upcomingShifts = Number(upcomingShiftsRow?.count ?? 0);
+    const totalShelters = Number(totalSheltersRow?.count ?? 0);
+    const assignedShelters = Number(assignedSheltersRow?.count ?? 0);
+    const availableShelters = Math.max(0, totalShelters - assignedShelters);
+    const openInvites = Number(openInvitesRow?.count ?? 0);
 
     return (
       <AdminStats
@@ -109,12 +149,18 @@ export async function DashboardStats() {
           unpaidMembers,
           documentCompletion,
           upcomingShifts,
+          availableShelters,
+          openInvites,
         }}
       />
     );
   } catch (error) {
     if (error instanceof Error && error.constructor.name === "AuthError") throw error;
     logError(error, { action: "dashboard.admin.stats" });
-    return null;
+    return (
+      <div className="rounded-lg border border-error/20 bg-error/5 p-4 text-error text-sm">
+        Unable to load dashboard data. Please refresh the page.
+      </div>
+    );
   }
 }
