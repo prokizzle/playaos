@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { and, eq } from "drizzle-orm";
-import { Copy, FileText, UtensilsCrossed } from "lucide-react";
+import { UtensilsCrossed } from "lucide-react";
 
 import { CampReadinessChecklist } from "@/components/dashboard/camp-readiness-checklist";
 import {
@@ -10,6 +10,8 @@ import {
   type OnboardingStatus,
   type PendingDocument,
 } from "@/components/dashboard/getting-started-checklist";
+import { CardSection } from "@/components/ui/card-section";
+import { CopyButton } from "@/components/ui/copy-button";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { getOnboardingSteps } from "@/lib/cms";
@@ -25,16 +27,17 @@ import {
 } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { getGateStatuses } from "@/lib/gates/server";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 export async function ReadinessSection() {
   try {
     const { profileId, orgId } = await requireOrgContext();
-    const year = new Date().getFullYear();
+    const activeYear = await getActiveYear(orgId);
+    const year = activeYear?.year ?? new Date().getFullYear();
 
     const [
       profile,
       duesStatusRow,
-      allRequiredDocs,
       signedDocs,
       gateStatuses,
       shelterAssignmentData,
@@ -57,10 +60,6 @@ export async function ReadinessSection() {
         )
         .limit(1)
         .then((rows) => rows[0] ?? null),
-      db.query.documents.findMany({
-        where: and(eq(documents.documentType, "required"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
-        columns: { id: true, name: true },
-      }),
       db.query.documentSignatures.findMany({
         where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
         columns: { documentId: true },
@@ -87,6 +86,16 @@ export async function ReadinessSection() {
       }),
       getOnboardingSteps(),
     ]);
+
+    const allRequiredDocs = await db.query.documents.findMany({
+      where: and(
+        eq(documents.documentType, "required"),
+        eq(documents.isActive, true),
+        eq(documents.orgId, orgId),
+        eq(documents.year, year),
+      ),
+      columns: { id: true, name: true },
+    });
 
     const hasPaidDues = duesStatusRow?.hasPaidBaseDues === true;
     const signedDocIds = new Set(signedDocs.map((s) => s.documentId));
@@ -125,53 +134,46 @@ export async function ReadinessSection() {
         {gateStatuses.overallReadiness < 100 && <CampReadinessChecklist gates={gateStatuses} />}
 
         {offersMeals && profile && (
-          <DietaryInfoCard
-            restrictions={(profile.dietaryRestrictions as string[]) || []}
-            otherAllergies={profile.otherAllergies as string | null}
-            hasEpipen={profile.hasEpipen || false}
-          />
+          <CardSection title="Your Dietary Info">
+            <DietaryInfoCardContent
+              restrictions={(profile.dietaryRestrictions as string[]) || []}
+              otherAllergies={profile.otherAllergies as string | null}
+              hasEpipen={profile.hasEpipen || false}
+            />
+          </CardSection>
         )}
 
-        {/* Referral Link */}
-        <div className="card bg-base-100 shadow-sm">
-          <div className="card-body">
-            <h2 className="card-title">Your Referral Link</h2>
-            <p className="text-base-content/60">Share this link to invite friends to camp</p>
-            <div className="flex gap-2">
-              <code className="flex-1 overflow-hidden text-ellipsis rounded bg-base-200 px-3 py-2 text-sm">
-                {referralLink}
-              </code>
-              <button type="button" className="btn btn-outline btn-square">
-                <Copy className="h-4 w-4" />
-              </button>
-            </div>
+        <CardSection title="Your Referral Link">
+          <p className="text-base-content/60">Share this link to invite friends to camp</p>
+          <div className="flex gap-2">
+            <code className="flex-1 overflow-hidden text-ellipsis rounded bg-base-200 px-3 py-2 text-sm">
+              {referralLink}
+            </code>
+            <CopyButton text={referralLink} />
           </div>
-        </div>
+        </CardSection>
 
-        {/* Documents Needed */}
         {unsignedDocsCount > 0 && (
-          <div className="card bg-base-100 shadow-sm">
-            <div className="card-body">
-              <h2 className="card-title flex items-center gap-2">
-                <FileText className="h-5 w-5" />
-                Documents Needed
-              </h2>
-              <p className="mb-4 text-base-content/60">
-                You have {unsignedDocsCount} document
-                {unsignedDocsCount > 1 ? "s" : ""} that need your attention.
-              </p>
-              <Link href="/member/documents" className="btn btn-primary">
-                View Documents
-              </Link>
-            </div>
-          </div>
+          <CardSection title="Documents Needed">
+            <p className="mb-4 text-base-content/60">
+              You have {unsignedDocsCount} document
+              {unsignedDocsCount > 1 ? "s" : ""} that need your attention.
+            </p>
+            <Link href="/member/documents" className="btn btn-primary">
+              View Documents
+            </Link>
+          </CardSection>
         )}
       </>
     );
   } catch (error) {
     if (error instanceof Error && error.constructor.name === "AuthError") throw error;
     logError(error, { action: "dashboard.member.readiness" });
-    return null;
+    return (
+      <div className="rounded-lg border border-error/20 bg-error/5 p-4 text-error text-sm">
+        Unable to load dashboard data. Please refresh the page.
+      </div>
+    );
   }
 }
 
@@ -184,7 +186,7 @@ const DIETARY_LABELS: Record<string, string> = {
   none: "None",
 };
 
-function DietaryInfoCard({
+function DietaryInfoCardContent({
   restrictions,
   otherAllergies,
   hasEpipen,
@@ -199,31 +201,26 @@ function DietaryInfoCard({
   if (!hasRestrictions && !hasOther && !hasEpipen) return null;
 
   return (
-    <div className="card bg-base-100 shadow-sm">
-      <div className="card-body">
-        <div className="flex items-center justify-between">
-          <h2 className="card-title flex items-center gap-2">
-            <UtensilsCrossed className="h-5 w-5" />
-            Your Dietary Info
-          </h2>
-          <Link href="/member/profile" className="link link-primary text-sm">
-            Edit
-          </Link>
+    <>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 text-base-content/60">
+          <UtensilsCrossed className="h-4 w-4" />
+          <p className="text-sm">The kitchen team uses this to plan meals. Make sure it&apos;s up to date!</p>
         </div>
-        <p className="text-base-content/60 text-sm">
-          The kitchen team uses this to plan meals. Make sure it&apos;s up to date!
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {hasRestrictions &&
-            restrictions.map((r) => (
-              <span key={r} className="badge badge-outline">
-                {DIETARY_LABELS[r] || r}
-              </span>
-            ))}
-          {hasOther && <span className="badge badge-warning badge-outline">{otherAllergies}</span>}
-          {hasEpipen && <span className="badge badge-error">Carries EpiPen</span>}
-        </div>
+        <Link href="/member/profile" className="link link-primary text-sm">
+          Edit
+        </Link>
       </div>
-    </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {hasRestrictions &&
+          restrictions.map((r) => (
+            <span key={r} className="badge badge-outline">
+              {DIETARY_LABELS[r] || r}
+            </span>
+          ))}
+        {hasOther && <span className="badge badge-warning badge-outline">{otherAllergies}</span>}
+        {hasEpipen && <span className="badge badge-error">Carries EpiPen</span>}
+      </div>
+    </>
   );
 }
