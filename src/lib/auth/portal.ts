@@ -7,12 +7,14 @@ import { buildOrgAbility } from "@/lib/casl/build-ability";
 import { db } from "@/lib/drizzle";
 import { orgAbilities, profiles } from "@/lib/drizzle/schema/schema";
 import { AuthError } from "@/lib/errors/errors";
+import { logInfo } from "@/lib/errors/logger";
 import { resolveOrgFromHost } from "@/lib/org-context";
 
 /**
  * Portal auth: resolves org from hostname, finds profile by clerkUserId + orgId.
  * Does NOT require Clerk org membership — only requires a Clerk user session.
  * Falls back to email matching for the invite path (profile with null clerkUserId).
+ * Auto-creates an applicant profile for brand-new SSO users with no pre-existing record.
  */
 export async function requirePortalAuth() {
   const { userId } = await auth();
@@ -50,6 +52,45 @@ export async function requirePortalAuth() {
     if (profile && !profile.clerkUserId) {
       await db.update(profiles).set({ clerkUserId: userId }).where(eq(profiles.id, profile.id));
       profile = { ...profile, clerkUserId: userId };
+    }
+
+    // SSO new-user path: no pre-existing profile — auto-create an applicant record
+    if (!profile && clerkUser) {
+      const email = clerkUser.primaryEmailAddress?.emailAddress;
+      if (!email) throw new AuthError("No email address on Clerk user");
+
+      const newProfileId = crypto.randomUUID();
+      const referralCode = crypto.randomUUID().slice(0, 8).toUpperCase();
+
+      try {
+        await db.insert(profiles).values({
+          id: newProfileId,
+          clerkUserId: userId,
+          email,
+          firstName: clerkUser.firstName ?? "",
+          lastName: clerkUser.lastName ?? "",
+          referralCode,
+          orgId: org.id,
+          role: "applicant",
+          status: "applicant",
+        });
+
+        logInfo("Auto-created applicant profile for SSO user", {
+          action: "portal.auth",
+          extra: { profileId: newProfileId, orgId: org.id },
+        });
+
+        profile = await db.query.profiles.findFirst({
+          where: eq(profiles.id, newProfileId),
+        });
+      } catch {
+        // Race condition: another request (or webhook) already created the profile.
+        // Re-read by clerkUserId + orgId to get the winning insert.
+        profile = await db.query.profiles.findFirst({
+          where: and(eq(profiles.clerkUserId, userId), eq(profiles.orgId, org.id)),
+        });
+        if (!profile) throw new AuthError("Profile creation failed");
+      }
     }
   }
 
