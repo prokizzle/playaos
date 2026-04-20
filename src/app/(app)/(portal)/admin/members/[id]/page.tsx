@@ -6,24 +6,9 @@ import { ArrowLeft } from "lucide-react";
 import { getReferrerById } from "@/app/(app)/(portal)/member/profile/actions";
 
 import { getProfileById, getProfileEditHistory } from "../actions";
+import { RoleBadge, StatusBadge } from "../member-status";
 import { AdminProfileEditor } from "./admin-profile-editor";
 import { ProfileEditHistory } from "./profile-edit-history";
-
-const roleColors: Record<string, string> = {
-  super_admin: "badge-error",
-  admin: "badge-error",
-  member: "badge-primary",
-  applicant: "badge-secondary",
-};
-
-const statusColors: Record<string, string> = {
-  active: "badge-success",
-  approved: "badge-success",
-  pending: "badge-warning",
-  registered: "badge-ghost",
-  rejected: "badge-error",
-  inactive: "badge-ghost",
-};
 
 export default async function AdminMemberDetailPage(props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
@@ -57,8 +42,8 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
           <h1 className="font-bold text-3xl">{profile.name}</h1>
           <p className="text-base-content/60">{profile.email}</p>
           <div className="mt-2 flex gap-2">
-            <span className={`badge ${roleColors[role] || "badge-ghost"}`}>{role.replace("_", " ")}</span>
-            <span className={`badge ${statusColors[status] || "badge-ghost"}`}>{status}</span>
+            <RoleBadge role={role} />
+            <StatusBadge status={status} />
           </div>
         </div>
       </div>

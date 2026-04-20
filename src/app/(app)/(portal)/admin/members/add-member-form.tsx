@@ -3,9 +3,9 @@
 import { useState } from "react";
 
 import { inviteUser } from "./actions";
+import { ASSIGNABLE_STATUSES, getRoleLabel, getStatusLabel } from "./member-status";
 
 const ROLES = ["admin", "member", "applicant"] as const;
-const STATUSES = ["active", "approved", "pending", "registered", "rejected", "inactive"] as const;
 
 export function InviteUserForm() {
   const [loading, setLoading] = useState(false);
@@ -85,7 +85,7 @@ export function InviteUserForm() {
             >
               {ROLES.map((role) => (
                 <option key={role} value={role}>
-                  {role.charAt(0).toUpperCase() + role.slice(1)}
+                  {getRoleLabel(role)}
                 </option>
               ))}
             </select>
@@ -100,9 +100,9 @@ export function InviteUserForm() {
               defaultValue="active"
               className="select select-bordered w-32 border border-base-300"
             >
-              {STATUSES.map((status) => (
+              {ASSIGNABLE_STATUSES.map((status) => (
                 <option key={status} value={status}>
-                  {status.charAt(0).toUpperCase() + status.slice(1)}
+                  {getStatusLabel(status)}
                 </option>
               ))}
             </select>

@@ -69,7 +69,12 @@ export async function GET(request: NextRequest) {
     }
 
     if (status && status !== "all") {
-      conditions.push(eq(profiles.status, status));
+      // "active" and "approved" are consolidated — filtering by either should include both
+      if (status === "active" || status === "approved") {
+        conditions.push(inArray(profiles.status, ["active", "approved"]));
+      } else {
+        conditions.push(eq(profiles.status, status));
+      }
     }
 
     if (attending === "true" && attendingUserIds && attendingUserIds.length > 0) {
