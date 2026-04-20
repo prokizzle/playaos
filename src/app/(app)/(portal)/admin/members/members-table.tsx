@@ -13,27 +13,9 @@ import { DataTablePagination } from "@/components/data-table/data-table-paginati
 import { useDataTableInstance } from "@/hooks/use-data-table-instance";
 
 import { MemberActions } from "./member-actions";
+import { getRoleLabel, getStatusLabel, RoleBadge, StatusBadge } from "./member-status";
 import { type AttendingFilter, useHasActiveFilters, useMembersFilters } from "./use-members-filters";
 import { type MemberRow, useMembersQuery } from "./use-members-query";
-
-const roleColors: Record<string, string> = {
-  admin: "badge-error",
-  member: "badge-primary",
-  applicant: "badge-secondary",
-};
-
-function formatRoleLabel(role: string): string {
-  return role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-const statusColors: Record<string, string> = {
-  active: "badge-success",
-  approved: "badge-success",
-  pending: "badge-warning",
-  registered: "badge-ghost",
-  rejected: "badge-error",
-  inactive: "badge-ghost",
-};
 
 /** Map camelCase column accessor IDs to snake_case DB column names for the API */
 const SORT_COLUMN_MAP: Record<string, string> = {
@@ -62,18 +44,12 @@ function createColumns(roles: string[], statuses: string[]): ColumnDef<MemberRow
     {
       accessorKey: "role",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Role" />,
-      cell: ({ row }) => {
-        const role = row.original.role ?? "applicant";
-        return <span className={`badge ${roleColors[role] || "badge-ghost"}`}>{formatRoleLabel(role)}</span>;
-      },
+      cell: ({ row }) => <RoleBadge role={row.original.role ?? "applicant"} />,
     },
     {
       accessorKey: "status",
       header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-      cell: ({ row }) => {
-        const status = row.original.status ?? "pending";
-        return <span className={`badge ${statusColors[status] || "badge-ghost"}`}>{status}</span>;
-      },
+      cell: ({ row }) => <StatusBadge status={row.original.status ?? "pending"} />,
     },
     {
       accessorKey: "attendanceResponse",
@@ -248,7 +224,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
                 <option value="all">All Roles</option>
                 {roles.map((r) => (
                   <option key={r} value={r}>
-                    {formatRoleLabel(r)}
+                    {getRoleLabel(r)}
                   </option>
                 ))}
               </select>
@@ -266,7 +242,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
                 <option value="all">All Statuses</option>
                 {statuses.map((s) => (
                   <option key={s} value={s}>
-                    {s.charAt(0).toUpperCase() + s.slice(1)}
+                    {getStatusLabel(s)}
                   </option>
                 ))}
               </select>
