@@ -3,11 +3,14 @@
 import { useAuth } from "@clerk/nextjs";
 import { useQuery } from "@tanstack/react-query";
 
+import type { AttendingFilter } from "./use-members-filters";
+
 export interface MembersQueryParams {
   page: number;
   pageSize: number;
   role: string;
   status: string;
+  attending: AttendingFilter;
   search: string;
   sortBy: string;
   sortOrder: "asc" | "desc";
@@ -55,6 +58,9 @@ async function fetchMembers(
   }
   if (params.status && params.status !== "all") {
     searchParams.set("status", params.status);
+  }
+  if (params.attending && params.attending !== "all") {
+    searchParams.set("attending", params.attending);
   }
   if (params.search) {
     searchParams.set("q", params.search);
