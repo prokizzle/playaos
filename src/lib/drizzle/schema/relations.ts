@@ -1,6 +1,7 @@
 import { relations } from "drizzle-orm/relations";
 
 import {
+  accountMergeLogs,
   adminGoogleTokens,
   adminTeamMembers,
   adminTeams,
@@ -15,17 +16,13 @@ import {
   budgetItems,
   campSettings,
   campYears,
-  caravans,
-  caravanVehicles,
-  chatGroupAccessLogs,
-  chatGroupInvitations,
-  chatGroups,
   checkinLog,
   checklistCategories,
   checklistItems,
   deviceTokens,
   discountCodes,
   discountsApplied,
+  dismissedDuplicates,
   documentReminders,
   documentSignatures,
   documents,
@@ -73,9 +70,6 @@ import {
   pushLogs,
   pushQueue,
   pushSettings,
-  rideshareOffers,
-  ridesharePassengers,
-  rideshareRequests,
   sapAllocations,
   sapAssignments,
   sapDayAllocations,
@@ -85,138 +79,35 @@ import {
   shiftSignups,
   shifts,
   shiftTypes,
-  summerCampEvents,
-  summerCampRsvps,
-  summerCampTaskSignups,
-  summerCampTasks,
   taskComments,
   tasks,
   vendorPayments,
   vendorQuotes,
   vendors,
+  waiverTemplates,
   webhookLogs,
 } from "./schema";
 
-export const adminTeamMembersRelations = relations(adminTeamMembers, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [adminTeamMembers.orgId],
-    references: [organizations.id],
-  }),
-  adminTeam: one(adminTeams, {
-    fields: [adminTeamMembers.teamId],
-    references: [adminTeams.id],
-  }),
-  profile: one(profiles, {
-    fields: [adminTeamMembers.userId],
+export const accountMergeLogsRelations = relations(accountMergeLogs, ({ one }) => ({
+  profile_mergedBy: one(profiles, {
+    fields: [accountMergeLogs.mergedBy],
     references: [profiles.id],
+    relationName: "accountMergeLogs_mergedBy_profiles_id",
   }),
-}));
-
-export const organizationsRelations = relations(organizations, ({ many }) => ({
-  adminTeamMembers: many(adminTeamMembers),
-  adminTeams: many(adminTeams),
-  applicationAuditLogs: many(applicationAuditLogs),
-  applications: many(applications),
-  bikeInventories: many(bikeInventory),
-  availabilityOverrides: many(availabilityOverrides),
-  applicationMessages: many(applicationMessages),
-  adminGoogleTokens: many(adminGoogleTokens),
-  bikeRentals: many(bikeRentals),
-  bookingLinks: many(bookingLinks),
-  budgetItems: many(budgetItems),
-  bikeTypes: many(bikeTypes),
-  campSettings: many(campSettings),
-  campYears: many(campYears),
-  caravanVehicles: many(caravanVehicles),
-  chatGroupAccessLogs: many(chatGroupAccessLogs),
-  chatGroupInvitations: many(chatGroupInvitations),
-  caravans: many(caravans),
-  chatGroups: many(chatGroups),
-  checkinLogs: many(checkinLog),
-  deviceTokens: many(deviceTokens),
-  checklistItems: many(checklistItems),
-  documentSignatures: many(documentSignatures),
-  duesPayments: many(duesPayments),
-  discountCodes: many(discountCodes),
-  emailBroadcastRecipients: many(emailBroadcastRecipients),
-  emailBroadcasts: many(emailBroadcasts),
-  emailLogs: many(emailLogs),
-  emailTemplates: many(emailTemplates),
-  documents: many(documents),
-  discountsApplieds: many(discountsApplied),
-  documentReminders: many(documentReminders),
-  givebutterWidgets: many(givebutterWidgets),
-  feeAssignments: many(feeAssignments),
-  feeTiers: many(feeTiers),
-  importantDates: many(importantDates),
-  interviewBookings: many(interviewBookings),
-  interviewerAvailabilities: many(interviewerAvailability),
-  inventoryAuditLogs: many(inventoryAuditLogs),
-  inventoryItems: many(inventoryItems),
-  inventoryTransactions: many(inventoryTransactions),
-  interviewers: many(interviewers),
-  meetings: many(meetings),
-  meetingRsvps: many(meetingRsvps),
-  memberChecklistProgresses: many(memberChecklistProgress),
-  kitchenDailyNotes: many(kitchenDailyNotes),
-  meetingDateOptions: many(meetingDateOptions),
-  memberCustomChecklistItems: many(memberCustomChecklistItems),
-  memberCampYears: many(memberCampYears),
-  memberPackingItems: many(memberPackingItems),
-  memberTagAssignments: many(memberTagAssignments),
-  menuIngredients: many(menuIngredients),
-  menuItems: many(menuItems),
-  orgContents: many(orgContent),
-  notificationLogs: many(notificationLog),
-  orgAbilities: many(orgAbilities),
-  memberCustomPackingItems: many(memberCustomPackingItems),
-  memberTags: many(memberTags),
-  packingListItems: many(packingListItems),
-  pushLogs: many(pushLogs),
-  phoneVerifications: many(phoneVerifications),
-  packingListCategories: many(packingListCategories),
-  playaResources: many(playaResources),
-  pricingWindows: many(pricingWindows),
-  profileEditLogs: many(profileEditLogs),
-  profiles: many(profiles),
-  payments: many(payments),
-  pushQueues: many(pushQueue),
-  rideshareRequests: many(rideshareRequests),
-  sapAllocations: many(sapAllocations),
-  sapAssignments: many(sapAssignments),
-  sapDayAllocations: many(sapDayAllocations),
-  scholarships: many(scholarships),
-  rideshareOffers: many(rideshareOffers),
-  pushSettings: many(pushSettings),
-  ridesharePassengers: many(ridesharePassengers),
-  taskComments: many(taskComments),
-  shiftSignups: many(shiftSignups),
-  shifts: many(shifts),
-  summerCampEvents: many(summerCampEvents),
-  shiftTypes: many(shiftTypes),
-  summerCampRsvps: many(summerCampRsvps),
-  summerCampTaskSignups: many(summerCampTaskSignups),
-  summerCampTasks: many(summerCampTasks),
-  shelters: many(shelters),
-  shelterAssignments: many(shelterAssignments),
-  vendors: many(vendors),
-  checklistCategories: many(checklistCategories),
-  tasks: many(tasks),
-  vendorPayments: many(vendorPayments),
-  vendorQuotes: many(vendorQuotes),
-  webhookLogs: many(webhookLogs),
-  orgIntegrations: many(orgIntegrations),
-}));
-
-export const adminTeamsRelations = relations(adminTeams, ({ one, many }) => ({
-  adminTeamMembers: many(adminTeamMembers),
-  organization: one(organizations, {
-    fields: [adminTeams.orgId],
-    references: [organizations.id],
+  profile_primaryProfileId: one(profiles, {
+    fields: [accountMergeLogs.primaryProfileId],
+    references: [profiles.id],
+    relationName: "accountMergeLogs_primaryProfileId_profiles_id",
   }),
 }));
 
 export const profilesRelations = relations(profiles, ({ one, many }) => ({
+  accountMergeLogs_mergedBy: many(accountMergeLogs, {
+    relationName: "accountMergeLogs_mergedBy_profiles_id",
+  }),
+  accountMergeLogs_primaryProfileId: many(accountMergeLogs, {
+    relationName: "accountMergeLogs_primaryProfileId_profiles_id",
+  }),
   adminTeamMembers: many(adminTeamMembers),
   applications_assignedInterviewerId: many(applications, {
     relationName: "applications_assignedInterviewerId_profiles_id",
@@ -248,61 +139,7 @@ export const profilesRelations = relations(profiles, ({ one, many }) => ({
   bikeRentals_returnedTo: many(bikeRentals, {
     relationName: "bikeRentals_returnedTo_profiles_id",
   }),
-  chatGroupAccessLogs: many(chatGroupAccessLogs),
-  chatGroupInvitations_invitedByUserId: many(chatGroupInvitations, {
-    relationName: "chatGroupInvitations_invitedByUserId_profiles_id",
-  }),
-  chatGroupInvitations_userId: many(chatGroupInvitations, {
-    relationName: "chatGroupInvitations_userId_profiles_id",
-  }),
-  caravans: many(caravans),
-  checkinLogs: many(checkinLog),
-  documentSignatures: many(documentSignatures),
-  duesPayments_paidByUserId: many(duesPayments, {
-    relationName: "duesPayments_paidByUserId_profiles_id",
-  }),
-  duesPayments_userId: many(duesPayments, {
-    relationName: "duesPayments_userId_profiles_id",
-  }),
-  emailBroadcastRecipients: many(emailBroadcastRecipients),
-  emailBroadcasts: many(emailBroadcasts),
-  emailLogs: many(emailLogs),
-  emailTemplates: many(emailTemplates),
-  discountsApplieds_appliedBy: many(discountsApplied, {
-    relationName: "discountsApplied_appliedBy_profiles_id",
-  }),
-  discountsApplieds_userId: many(discountsApplied, {
-    relationName: "discountsApplied_userId_profiles_id",
-  }),
-  documentReminders: many(documentReminders),
-  feeAssignments_assignedBy: many(feeAssignments, {
-    relationName: "feeAssignments_assignedBy_profiles_id",
-  }),
-  feeAssignments_userId: many(feeAssignments, {
-    relationName: "feeAssignments_userId_profiles_id",
-  }),
-  inventoryAuditLogs: many(inventoryAuditLogs),
-  inventoryItems: many(inventoryItems),
-  inventoryTransactions: many(inventoryTransactions),
-  interviewers: many(interviewers),
-  meetings: many(meetings),
-  meetingRsvps: many(meetingRsvps),
-  memberChecklistProgresses: many(memberChecklistProgress),
-  kitchenDailyNotes: many(kitchenDailyNotes),
-  memberCustomChecklistItems: many(memberCustomChecklistItems),
   memberCampYears: many(memberCampYears),
-  memberPackingItems: many(memberPackingItems),
-  memberTagAssignments_assignedBy: many(memberTagAssignments, {
-    relationName: "memberTagAssignments_assignedBy_profiles_id",
-  }),
-  memberTagAssignments_userId: many(memberTagAssignments, {
-    relationName: "memberTagAssignments_userId_profiles_id",
-  }),
-  menuItems: many(menuItems),
-  orgContents: many(orgContent),
-  memberCustomPackingItems: many(memberCustomPackingItems),
-  phoneVerifications: many(phoneVerifications),
-  profileEditLogs: many(profileEditLogs),
   organization: one(organizations, {
     fields: [profiles.orgId],
     references: [organizations.id],
@@ -315,53 +152,207 @@ export const profilesRelations = relations(profiles, ({ one, many }) => ({
   profiles: many(profiles, {
     relationName: "profiles_referredByUserId_profiles_id",
   }),
-  payments: many(payments),
-  rideshareRequests: many(rideshareRequests),
-  sapAssignments: many(sapAssignments),
-  scholarships: many(scholarships),
-  rideshareOffers: many(rideshareOffers),
-  ridesharePassengers: many(ridesharePassengers),
-  taskComments: many(taskComments),
-  shiftSignups_signedUpByUserId: many(shiftSignups, {
-    relationName: "shiftSignups_signedUpByUserId_profiles_id",
-  }),
-  shiftSignups_userId: many(shiftSignups, {
-    relationName: "shiftSignups_userId_profiles_id",
-  }),
-  summerCampRsvps: many(summerCampRsvps),
-  summerCampTaskSignups: many(summerCampTaskSignups),
-  shelters_ownerUserId: many(shelters, {
-    relationName: "shelters_ownerUserId_profiles_id",
-  }),
-  shelters_rvDuesPayerUserId: many(shelters, {
-    relationName: "shelters_rvDuesPayerUserId_profiles_id",
-  }),
-  shelterAssignments: many(shelterAssignments),
   tasks_assigneeId: many(tasks, {
     relationName: "tasks_assigneeId_profiles_id",
   }),
   tasks_completedBy: many(tasks, {
     relationName: "tasks_completedBy_profiles_id",
   }),
+  checkinLogs: many(checkinLog),
+  inventoryItems: many(inventoryItems),
+  discountsApplieds_appliedBy: many(discountsApplied, {
+    relationName: "discountsApplied_appliedBy_profiles_id",
+  }),
+  discountsApplieds_userId: many(discountsApplied, {
+    relationName: "discountsApplied_userId_profiles_id",
+  }),
+  dismissedDuplicates: many(dismissedDuplicates),
+  documentReminders: many(documentReminders),
+  documentSignatures: many(documentSignatures),
+  duesPayments_paidByUserId: many(duesPayments, {
+    relationName: "duesPayments_paidByUserId_profiles_id",
+  }),
+  duesPayments_userId: many(duesPayments, {
+    relationName: "duesPayments_userId_profiles_id",
+  }),
+  payments: many(payments),
+  emailBroadcastRecipients: many(emailBroadcastRecipients),
+  emailBroadcasts: many(emailBroadcasts),
+  emailLogs: many(emailLogs),
+  emailTemplates: many(emailTemplates),
+  feeAssignments_assignedBy: many(feeAssignments, {
+    relationName: "feeAssignments_assignedBy_profiles_id",
+  }),
+  feeAssignments_userId: many(feeAssignments, {
+    relationName: "feeAssignments_userId_profiles_id",
+  }),
+  interviewers: many(interviewers),
+  inventoryAuditLogs: many(inventoryAuditLogs),
+  inventoryTransactions: many(inventoryTransactions),
+  kitchenDailyNotes: many(kitchenDailyNotes),
+  menuItems: many(menuItems),
+  meetingRsvps: many(meetingRsvps),
+  meetings: many(meetings),
+  memberChecklistProgresses: many(memberChecklistProgress),
+  memberCustomChecklistItems: many(memberCustomChecklistItems),
+  memberCustomPackingItems: many(memberCustomPackingItems),
+  shelters_ownerUserId: many(shelters, {
+    relationName: "shelters_ownerUserId_profiles_id",
+  }),
+  shelters_rvDuesPayerUserId: many(shelters, {
+    relationName: "shelters_rvDuesPayerUserId_profiles_id",
+  }),
+  memberPackingItems: many(memberPackingItems),
+  memberTagAssignments_assignedBy: many(memberTagAssignments, {
+    relationName: "memberTagAssignments_assignedBy_profiles_id",
+  }),
+  memberTagAssignments_userId: many(memberTagAssignments, {
+    relationName: "memberTagAssignments_userId_profiles_id",
+  }),
+  orgContents: many(orgContent),
+  phoneVerifications: many(phoneVerifications),
+  profileEditLogs: many(profileEditLogs),
+  sapAssignments: many(sapAssignments),
+  scholarships: many(scholarships),
+  shelterAssignments: many(shelterAssignments),
+  shiftSignups_signedUpByUserId: many(shiftSignups, {
+    relationName: "shiftSignups_signedUpByUserId_profiles_id",
+  }),
+  shiftSignups_userId: many(shiftSignups, {
+    relationName: "shiftSignups_userId_profiles_id",
+  }),
+  taskComments: many(taskComments),
+}));
+
+export const adminGoogleTokensRelations = relations(adminGoogleTokens, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [adminGoogleTokens.orgId],
+    references: [organizations.id],
+  }),
+}));
+
+export const organizationsRelations = relations(organizations, ({ many }) => ({
+  adminGoogleTokens: many(adminGoogleTokens),
+  adminTeamMembers: many(adminTeamMembers),
+  adminTeams: many(adminTeams),
+  applicationAuditLogs: many(applicationAuditLogs),
+  applicationMessages: many(applicationMessages),
+  applications: many(applications),
+  availabilityOverrides: many(availabilityOverrides),
+  bikeInventories: many(bikeInventory),
+  bikeTypes: many(bikeTypes),
+  bikeRentals: many(bikeRentals),
+  bookingLinks: many(bookingLinks),
+  budgetItems: many(budgetItems),
+  memberCampYears: many(memberCampYears),
+  profiles: many(profiles),
+  tasks: many(tasks),
+  campSettings: many(campSettings),
+  campYears: many(campYears),
+  checkinLogs: many(checkinLog),
+  checklistCategories: many(checklistCategories),
+  checklistItems: many(checklistItems),
+  inventoryItems: many(inventoryItems),
+  deviceTokens: many(deviceTokens),
+  discountCodes: many(discountCodes),
+  discountsApplieds: many(discountsApplied),
+  documentReminders: many(documentReminders),
+  documentSignatures: many(documentSignatures),
+  documents: many(documents),
+  duesPayments: many(duesPayments),
+  feeTiers: many(feeTiers),
+  payments: many(payments),
+  emailBroadcastRecipients: many(emailBroadcastRecipients),
+  emailBroadcasts: many(emailBroadcasts),
+  emailLogs: many(emailLogs),
+  emailTemplates: many(emailTemplates),
+  feeAssignments: many(feeAssignments),
+  givebutterWidgets: many(givebutterWidgets),
+  importantDates: many(importantDates),
+  interviewBookings: many(interviewBookings),
+  interviewerAvailabilities: many(interviewerAvailability),
+  interviewers: many(interviewers),
+  inventoryAuditLogs: many(inventoryAuditLogs),
+  inventoryTransactions: many(inventoryTransactions),
+  kitchenDailyNotes: many(kitchenDailyNotes),
+  menuItems: many(menuItems),
+  meetingDateOptions: many(meetingDateOptions),
+  meetingRsvps: many(meetingRsvps),
+  meetings: many(meetings),
+  memberChecklistProgresses: many(memberChecklistProgress),
+  memberCustomChecklistItems: many(memberCustomChecklistItems),
+  memberCustomPackingItems: many(memberCustomPackingItems),
+  shelters: many(shelters),
+  memberPackingItems: many(memberPackingItems),
+  memberTagAssignments: many(memberTagAssignments),
+  memberTags: many(memberTags),
+  menuIngredients: many(menuIngredients),
+  notificationLogs: many(notificationLog),
+  orgAbilities: many(orgAbilities),
+  orgContents: many(orgContent),
+  orgIntegrations: many(orgIntegrations),
+  packingListCategories: many(packingListCategories),
+  packingListItems: many(packingListItems),
+  phoneVerifications: many(phoneVerifications),
+  playaResources: many(playaResources),
+  pricingWindows: many(pricingWindows),
+  profileEditLogs: many(profileEditLogs),
+  pushLogs: many(pushLogs),
+  pushQueues: many(pushQueue),
+  pushSettings: many(pushSettings),
+  sapAllocations: many(sapAllocations),
+  sapAssignments: many(sapAssignments),
+  sapDayAllocations: many(sapDayAllocations),
+  scholarships: many(scholarships),
+  shelterAssignments: many(shelterAssignments),
+  shiftTypes: many(shiftTypes),
+  shifts: many(shifts),
+  shiftSignups: many(shiftSignups),
+  taskComments: many(taskComments),
+  vendorPayments: many(vendorPayments),
+  vendors: many(vendors),
+  vendorQuotes: many(vendorQuotes),
+  waiverTemplates: many(waiverTemplates),
+  webhookLogs: many(webhookLogs),
+}));
+
+export const adminTeamMembersRelations = relations(adminTeamMembers, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [adminTeamMembers.orgId],
+    references: [organizations.id],
+  }),
+  adminTeam: one(adminTeams, {
+    fields: [adminTeamMembers.teamId],
+    references: [adminTeams.id],
+  }),
+  profile: one(profiles, {
+    fields: [adminTeamMembers.userId],
+    references: [profiles.id],
+  }),
+}));
+
+export const adminTeamsRelations = relations(adminTeams, ({ one, many }) => ({
+  adminTeamMembers: many(adminTeamMembers),
+  organization: one(organizations, {
+    fields: [adminTeams.orgId],
+    references: [organizations.id],
+  }),
 }));
 
 export const applicationAuditLogsRelations = relations(applicationAuditLogs, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [applicationAuditLogs.orgId],
-    references: [organizations.id],
-  }),
   application: one(applications, {
     fields: [applicationAuditLogs.applicationId],
     references: [applications.id],
+  }),
+  organization: one(organizations, {
+    fields: [applicationAuditLogs.orgId],
+    references: [organizations.id],
   }),
 }));
 
 export const applicationsRelations = relations(applications, ({ one, many }) => ({
   applicationAuditLogs: many(applicationAuditLogs),
-  organization: one(organizations, {
-    fields: [applications.orgId],
-    references: [organizations.id],
-  }),
+  applicationMessages: many(applicationMessages),
   profile_assignedInterviewerId: one(profiles, {
     fields: [applications.assignedInterviewerId],
     references: [profiles.id],
@@ -371,6 +362,10 @@ export const applicationsRelations = relations(applications, ({ one, many }) => 
     fields: [applications.decisionMadeByUserId],
     references: [profiles.id],
     relationName: "applications_decisionMadeByUserId_profiles_id",
+  }),
+  organization: one(organizations, {
+    fields: [applications.orgId],
+    references: [organizations.id],
   }),
   profile_referredByUserId: one(profiles, {
     fields: [applications.referredByUserId],
@@ -387,49 +382,28 @@ export const applicationsRelations = relations(applications, ({ one, many }) => 
     references: [profiles.id],
     relationName: "applications_userId_profiles_id",
   }),
-  applicationMessages: many(applicationMessages),
   interviewBookings: many(interviewBookings),
 }));
 
-export const bikeInventoryRelations = relations(bikeInventory, ({ one, many }) => ({
+export const applicationMessagesRelations = relations(applicationMessages, ({ one }) => ({
+  application: one(applications, {
+    fields: [applicationMessages.applicationId],
+    references: [applications.id],
+  }),
   organization: one(organizations, {
-    fields: [bikeInventory.orgId],
-    references: [organizations.id],
-  }),
-  profile_currentRenterId: one(profiles, {
-    fields: [bikeInventory.currentRenterId],
-    references: [profiles.id],
-    relationName: "bikeInventory_currentRenterId_profiles_id",
-  }),
-  profile_ownerId: one(profiles, {
-    fields: [bikeInventory.ownerId],
-    references: [profiles.id],
-    relationName: "bikeInventory_ownerId_profiles_id",
-  }),
-  bikeType: one(bikeTypes, {
-    fields: [bikeInventory.typeId],
-    references: [bikeTypes.id],
-  }),
-  bikeRentals: many(bikeRentals),
-}));
-
-export const bikeTypesRelations = relations(bikeTypes, ({ one, many }) => ({
-  bikeInventories: many(bikeInventory),
-  bikeRentals: many(bikeRentals),
-  organization: one(organizations, {
-    fields: [bikeTypes.orgId],
+    fields: [applicationMessages.orgId],
     references: [organizations.id],
   }),
 }));
 
 export const availabilityOverridesRelations = relations(availabilityOverrides, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [availabilityOverrides.orgId],
-    references: [organizations.id],
-  }),
   interviewer: one(interviewers, {
     fields: [availabilityOverrides.interviewerId],
     references: [interviewers.id],
+  }),
+  organization: one(organizations, {
+    fields: [availabilityOverrides.orgId],
+    references: [organizations.id],
   }),
 }));
 
@@ -447,29 +421,38 @@ export const interviewersRelations = relations(interviewers, ({ one, many }) => 
   }),
 }));
 
-export const applicationMessagesRelations = relations(applicationMessages, ({ one }) => ({
+export const bikeInventoryRelations = relations(bikeInventory, ({ one, many }) => ({
+  profile_currentRenterId: one(profiles, {
+    fields: [bikeInventory.currentRenterId],
+    references: [profiles.id],
+    relationName: "bikeInventory_currentRenterId_profiles_id",
+  }),
   organization: one(organizations, {
-    fields: [applicationMessages.orgId],
+    fields: [bikeInventory.orgId],
     references: [organizations.id],
   }),
-  application: one(applications, {
-    fields: [applicationMessages.applicationId],
-    references: [applications.id],
+  profile_ownerId: one(profiles, {
+    fields: [bikeInventory.ownerId],
+    references: [profiles.id],
+    relationName: "bikeInventory_ownerId_profiles_id",
   }),
+  bikeType: one(bikeTypes, {
+    fields: [bikeInventory.typeId],
+    references: [bikeTypes.id],
+  }),
+  bikeRentals: many(bikeRentals),
 }));
 
-export const adminGoogleTokensRelations = relations(adminGoogleTokens, ({ one }) => ({
+export const bikeTypesRelations = relations(bikeTypes, ({ one, many }) => ({
+  bikeInventories: many(bikeInventory),
   organization: one(organizations, {
-    fields: [adminGoogleTokens.orgId],
+    fields: [bikeTypes.orgId],
     references: [organizations.id],
   }),
+  bikeRentals: many(bikeRentals),
 }));
 
 export const bikeRentalsRelations = relations(bikeRentals, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [bikeRentals.orgId],
-    references: [organizations.id],
-  }),
   bikeInventory: one(bikeInventory, {
     fields: [bikeRentals.bikeId],
     references: [bikeInventory.id],
@@ -483,6 +466,10 @@ export const bikeRentalsRelations = relations(bikeRentals, ({ one }) => ({
     fields: [bikeRentals.memberId],
     references: [profiles.id],
     relationName: "bikeRentals_memberId_profiles_id",
+  }),
+  organization: one(organizations, {
+    fields: [bikeRentals.orgId],
+    references: [organizations.id],
   }),
   profile_returnedTo: one(profiles, {
     fields: [bikeRentals.returnedTo],
@@ -501,12 +488,12 @@ export const bikeRentalsRelations = relations(bikeRentals, ({ one }) => ({
 
 export const documentsRelations = relations(documents, ({ one, many }) => ({
   bikeRentals: many(bikeRentals),
+  documentReminders: many(documentReminders),
   documentSignatures: many(documentSignatures),
   organization: one(organizations, {
     fields: [documents.orgId],
     references: [organizations.id],
   }),
-  documentReminders: many(documentReminders),
 }));
 
 export const bookingLinksRelations = relations(bookingLinks, ({ one, many }) => ({
@@ -530,12 +517,49 @@ export const budgetItemsRelations = relations(budgetItems, ({ one }) => ({
 
 export const vendorsRelations = relations(vendors, ({ one, many }) => ({
   budgetItems: many(budgetItems),
+  vendorPayments: many(vendorPayments),
   organization: one(organizations, {
     fields: [vendors.orgId],
     references: [organizations.id],
   }),
-  vendorPayments: many(vendorPayments),
   vendorQuotes: many(vendorQuotes),
+}));
+
+export const memberCampYearsRelations = relations(memberCampYears, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [memberCampYears.orgId],
+    references: [organizations.id],
+  }),
+  profile: one(profiles, {
+    fields: [memberCampYears.userId],
+    references: [profiles.id],
+  }),
+}));
+
+export const tasksRelations = relations(tasks, ({ one, many }) => ({
+  profile_assigneeId: one(profiles, {
+    fields: [tasks.assigneeId],
+    references: [profiles.id],
+    relationName: "tasks_assigneeId_profiles_id",
+  }),
+  profile_completedBy: one(profiles, {
+    fields: [tasks.completedBy],
+    references: [profiles.id],
+    relationName: "tasks_completedBy_profiles_id",
+  }),
+  organization: one(organizations, {
+    fields: [tasks.orgId],
+    references: [organizations.id],
+  }),
+  task: one(tasks, {
+    fields: [tasks.parentTaskId],
+    references: [tasks.id],
+    relationName: "tasks_parentTaskId_tasks_id",
+  }),
+  tasks: many(tasks, {
+    relationName: "tasks_parentTaskId_tasks_id",
+  }),
+  taskComments: many(taskComments),
 }));
 
 export const campSettingsRelations = relations(campSettings, ({ one }) => ({
@@ -560,92 +584,6 @@ export const campYearsRelations = relations(campYears, ({ one, many }) => ({
   }),
 }));
 
-export const caravanVehiclesRelations = relations(caravanVehicles, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [caravanVehicles.orgId],
-    references: [organizations.id],
-  }),
-  caravan: one(caravans, {
-    fields: [caravanVehicles.caravanId],
-    references: [caravans.id],
-  }),
-  rideshareOffer: one(rideshareOffers, {
-    fields: [caravanVehicles.rideshareOfferId],
-    references: [rideshareOffers.id],
-  }),
-}));
-
-export const caravansRelations = relations(caravans, ({ one, many }) => ({
-  caravanVehicles: many(caravanVehicles),
-  organization: one(organizations, {
-    fields: [caravans.orgId],
-    references: [organizations.id],
-  }),
-  profile: one(profiles, {
-    fields: [caravans.createdBy],
-    references: [profiles.id],
-  }),
-}));
-
-export const rideshareOffersRelations = relations(rideshareOffers, ({ one, many }) => ({
-  caravanVehicles: many(caravanVehicles),
-  rideshareRequests: many(rideshareRequests),
-  organization: one(organizations, {
-    fields: [rideshareOffers.orgId],
-    references: [organizations.id],
-  }),
-  profile: one(profiles, {
-    fields: [rideshareOffers.driverId],
-    references: [profiles.id],
-  }),
-  ridesharePassengers: many(ridesharePassengers),
-}));
-
-export const chatGroupAccessLogsRelations = relations(chatGroupAccessLogs, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [chatGroupAccessLogs.orgId],
-    references: [organizations.id],
-  }),
-  chatGroup: one(chatGroups, {
-    fields: [chatGroupAccessLogs.chatGroupId],
-    references: [chatGroups.id],
-  }),
-  profile: one(profiles, {
-    fields: [chatGroupAccessLogs.userId],
-    references: [profiles.id],
-  }),
-}));
-
-export const chatGroupsRelations = relations(chatGroups, ({ one, many }) => ({
-  chatGroupAccessLogs: many(chatGroupAccessLogs),
-  chatGroupInvitations: many(chatGroupInvitations),
-  organization: one(organizations, {
-    fields: [chatGroups.orgId],
-    references: [organizations.id],
-  }),
-}));
-
-export const chatGroupInvitationsRelations = relations(chatGroupInvitations, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [chatGroupInvitations.orgId],
-    references: [organizations.id],
-  }),
-  chatGroup: one(chatGroups, {
-    fields: [chatGroupInvitations.chatGroupId],
-    references: [chatGroups.id],
-  }),
-  profile_invitedByUserId: one(profiles, {
-    fields: [chatGroupInvitations.invitedByUserId],
-    references: [profiles.id],
-    relationName: "chatGroupInvitations_invitedByUserId_profiles_id",
-  }),
-  profile_userId: one(profiles, {
-    fields: [chatGroupInvitations.userId],
-    references: [profiles.id],
-    relationName: "chatGroupInvitations_userId_profiles_id",
-  }),
-}));
-
 export const checkinLogRelations = relations(checkinLog, ({ one }) => ({
   organization: one(organizations, {
     fields: [checkinLog.orgId],
@@ -657,6 +595,40 @@ export const checkinLogRelations = relations(checkinLog, ({ one }) => ({
   }),
 }));
 
+export const checklistCategoriesRelations = relations(checklistCategories, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [checklistCategories.orgId],
+    references: [organizations.id],
+  }),
+  checklistItems: many(checklistItems),
+  memberCustomChecklistItems: many(memberCustomChecklistItems),
+}));
+
+export const checklistItemsRelations = relations(checklistItems, ({ one, many }) => ({
+  checklistCategory: one(checklistCategories, {
+    fields: [checklistItems.categoryId],
+    references: [checklistCategories.id],
+  }),
+  organization: one(organizations, {
+    fields: [checklistItems.orgId],
+    references: [organizations.id],
+  }),
+  memberChecklistProgresses: many(memberChecklistProgress),
+}));
+
+export const inventoryItemsRelations = relations(inventoryItems, ({ one, many }) => ({
+  profile: one(profiles, {
+    fields: [inventoryItems.auditedBy],
+    references: [profiles.id],
+  }),
+  organization: one(organizations, {
+    fields: [inventoryItems.orgId],
+    references: [organizations.id],
+  }),
+  inventoryAuditLogs: many(inventoryAuditLogs),
+  inventoryTransactions: many(inventoryTransactions),
+}));
+
 export const deviceTokensRelations = relations(deviceTokens, ({ one }) => ({
   organization: one(organizations, {
     fields: [deviceTokens.orgId],
@@ -664,35 +636,66 @@ export const deviceTokensRelations = relations(deviceTokens, ({ one }) => ({
   }),
 }));
 
-export const checklistItemsRelations = relations(checklistItems, ({ one, many }) => ({
+export const discountCodesRelations = relations(discountCodes, ({ one, many }) => ({
   organization: one(organizations, {
-    fields: [checklistItems.orgId],
+    fields: [discountCodes.orgId],
     references: [organizations.id],
   }),
-  checklistCategory: one(checklistCategories, {
-    fields: [checklistItems.categoryId],
-    references: [checklistCategories.id],
-  }),
-  memberChecklistProgresses: many(memberChecklistProgress),
+  discountsApplieds: many(discountsApplied),
+  scholarships: many(scholarships),
 }));
 
-export const checklistCategoriesRelations = relations(checklistCategories, ({ one, many }) => ({
-  checklistItems: many(checklistItems),
-  memberCustomChecklistItems: many(memberCustomChecklistItems),
+export const discountsAppliedRelations = relations(discountsApplied, ({ one }) => ({
+  profile_appliedBy: one(profiles, {
+    fields: [discountsApplied.appliedBy],
+    references: [profiles.id],
+    relationName: "discountsApplied_appliedBy_profiles_id",
+  }),
+  discountCode: one(discountCodes, {
+    fields: [discountsApplied.discountCodeId],
+    references: [discountCodes.id],
+  }),
   organization: one(organizations, {
-    fields: [checklistCategories.orgId],
+    fields: [discountsApplied.orgId],
     references: [organizations.id],
+  }),
+  profile_userId: one(profiles, {
+    fields: [discountsApplied.userId],
+    references: [profiles.id],
+    relationName: "discountsApplied_userId_profiles_id",
+  }),
+}));
+
+export const dismissedDuplicatesRelations = relations(dismissedDuplicates, ({ one }) => ({
+  profile: one(profiles, {
+    fields: [dismissedDuplicates.dismissedBy],
+    references: [profiles.id],
+  }),
+}));
+
+export const documentRemindersRelations = relations(documentReminders, ({ one }) => ({
+  document: one(documents, {
+    fields: [documentReminders.documentId],
+    references: [documents.id],
+  }),
+  organization: one(organizations, {
+    fields: [documentReminders.orgId],
+    references: [organizations.id],
+  }),
+  profile: one(profiles, {
+    fields: [documentReminders.userId],
+    references: [profiles.id],
   }),
 }));
 
 export const documentSignaturesRelations = relations(documentSignatures, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [documentSignatures.orgId],
-    references: [organizations.id],
-  }),
   document: one(documents, {
     fields: [documentSignatures.documentId],
     references: [documents.id],
+  }),
+  organization: one(organizations, {
+    fields: [documentSignatures.orgId],
+    references: [organizations.id],
   }),
   profile: one(profiles, {
     fields: [documentSignatures.userId],
@@ -701,13 +704,13 @@ export const documentSignaturesRelations = relations(documentSignatures, ({ one 
 }));
 
 export const duesPaymentsRelations = relations(duesPayments, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [duesPayments.orgId],
-    references: [organizations.id],
-  }),
   feeTier: one(feeTiers, {
     fields: [duesPayments.feeTierId],
     references: [feeTiers.id],
+  }),
+  organization: one(organizations, {
+    fields: [duesPayments.orgId],
+    references: [organizations.id],
   }),
   profile_paidByUserId: one(profiles, {
     fields: [duesPayments.paidByUserId],
@@ -727,11 +730,11 @@ export const duesPaymentsRelations = relations(duesPayments, ({ one }) => ({
 
 export const feeTiersRelations = relations(feeTiers, ({ one, many }) => ({
   duesPayments: many(duesPayments),
-  feeAssignments: many(feeAssignments),
   organization: one(organizations, {
     fields: [feeTiers.orgId],
     references: [organizations.id],
   }),
+  feeAssignments: many(feeAssignments),
   pricingWindows: many(pricingWindows),
 }));
 
@@ -747,23 +750,14 @@ export const paymentsRelations = relations(payments, ({ one, many }) => ({
   }),
 }));
 
-export const discountCodesRelations = relations(discountCodes, ({ one, many }) => ({
-  organization: one(organizations, {
-    fields: [discountCodes.orgId],
-    references: [organizations.id],
-  }),
-  discountsApplieds: many(discountsApplied),
-  scholarships: many(scholarships),
-}));
-
 export const emailBroadcastRecipientsRelations = relations(emailBroadcastRecipients, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [emailBroadcastRecipients.orgId],
-    references: [organizations.id],
-  }),
   emailBroadcast: one(emailBroadcasts, {
     fields: [emailBroadcastRecipients.broadcastId],
     references: [emailBroadcasts.id],
+  }),
+  organization: one(organizations, {
+    fields: [emailBroadcastRecipients.orgId],
+    references: [organizations.id],
   }),
   profile: one(profiles, {
     fields: [emailBroadcastRecipients.userId],
@@ -785,13 +779,13 @@ export const emailBroadcastsRelations = relations(emailBroadcasts, ({ one, many 
 }));
 
 export const emailLogsRelations = relations(emailLogs, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [emailLogs.orgId],
-    references: [organizations.id],
-  }),
   emailBroadcast: one(emailBroadcasts, {
     fields: [emailLogs.broadcastId],
     references: [emailBroadcasts.id],
+  }),
+  organization: one(organizations, {
+    fields: [emailLogs.orgId],
+    references: [organizations.id],
   }),
   profile: one(profiles, {
     fields: [emailLogs.userId],
@@ -810,54 +804,7 @@ export const emailTemplatesRelations = relations(emailTemplates, ({ one }) => ({
   }),
 }));
 
-export const discountsAppliedRelations = relations(discountsApplied, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [discountsApplied.orgId],
-    references: [organizations.id],
-  }),
-  profile_appliedBy: one(profiles, {
-    fields: [discountsApplied.appliedBy],
-    references: [profiles.id],
-    relationName: "discountsApplied_appliedBy_profiles_id",
-  }),
-  discountCode: one(discountCodes, {
-    fields: [discountsApplied.discountCodeId],
-    references: [discountCodes.id],
-  }),
-  profile_userId: one(profiles, {
-    fields: [discountsApplied.userId],
-    references: [profiles.id],
-    relationName: "discountsApplied_userId_profiles_id",
-  }),
-}));
-
-export const documentRemindersRelations = relations(documentReminders, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [documentReminders.orgId],
-    references: [organizations.id],
-  }),
-  document: one(documents, {
-    fields: [documentReminders.documentId],
-    references: [documents.id],
-  }),
-  profile: one(profiles, {
-    fields: [documentReminders.userId],
-    references: [profiles.id],
-  }),
-}));
-
-export const givebutterWidgetsRelations = relations(givebutterWidgets, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [givebutterWidgets.orgId],
-    references: [organizations.id],
-  }),
-}));
-
 export const feeAssignmentsRelations = relations(feeAssignments, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [feeAssignments.orgId],
-    references: [organizations.id],
-  }),
   profile_assignedBy: one(profiles, {
     fields: [feeAssignments.assignedBy],
     references: [profiles.id],
@@ -867,10 +814,21 @@ export const feeAssignmentsRelations = relations(feeAssignments, ({ one }) => ({
     fields: [feeAssignments.feeTierId],
     references: [feeTiers.id],
   }),
+  organization: one(organizations, {
+    fields: [feeAssignments.orgId],
+    references: [organizations.id],
+  }),
   profile_userId: one(profiles, {
     fields: [feeAssignments.userId],
     references: [profiles.id],
     relationName: "feeAssignments_userId_profiles_id",
+  }),
+}));
+
+export const givebutterWidgetsRelations = relations(givebutterWidgets, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [givebutterWidgets.orgId],
+    references: [organizations.id],
   }),
 }));
 
@@ -882,10 +840,6 @@ export const importantDatesRelations = relations(importantDates, ({ one }) => ({
 }));
 
 export const interviewBookingsRelations = relations(interviewBookings, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [interviewBookings.orgId],
-    references: [organizations.id],
-  }),
   application: one(applications, {
     fields: [interviewBookings.applicationId],
     references: [applications.id],
@@ -898,24 +852,24 @@ export const interviewBookingsRelations = relations(interviewBookings, ({ one })
     fields: [interviewBookings.interviewerId],
     references: [interviewers.id],
   }),
+  organization: one(organizations, {
+    fields: [interviewBookings.orgId],
+    references: [organizations.id],
+  }),
 }));
 
 export const interviewerAvailabilityRelations = relations(interviewerAvailability, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [interviewerAvailability.orgId],
-    references: [organizations.id],
-  }),
   interviewer: one(interviewers, {
     fields: [interviewerAvailability.interviewerId],
     references: [interviewers.id],
   }),
+  organization: one(organizations, {
+    fields: [interviewerAvailability.orgId],
+    references: [organizations.id],
+  }),
 }));
 
 export const inventoryAuditLogsRelations = relations(inventoryAuditLogs, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [inventoryAuditLogs.orgId],
-    references: [organizations.id],
-  }),
   profile: one(profiles, {
     fields: [inventoryAuditLogs.auditedBy],
     references: [profiles.id],
@@ -924,29 +878,20 @@ export const inventoryAuditLogsRelations = relations(inventoryAuditLogs, ({ one 
     fields: [inventoryAuditLogs.itemId],
     references: [inventoryItems.id],
   }),
-}));
-
-export const inventoryItemsRelations = relations(inventoryItems, ({ one, many }) => ({
-  inventoryAuditLogs: many(inventoryAuditLogs),
   organization: one(organizations, {
-    fields: [inventoryItems.orgId],
+    fields: [inventoryAuditLogs.orgId],
     references: [organizations.id],
   }),
-  profile: one(profiles, {
-    fields: [inventoryItems.auditedBy],
-    references: [profiles.id],
-  }),
-  inventoryTransactions: many(inventoryTransactions),
 }));
 
 export const inventoryTransactionsRelations = relations(inventoryTransactions, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [inventoryTransactions.orgId],
-    references: [organizations.id],
-  }),
   inventoryItem: one(inventoryItems, {
     fields: [inventoryTransactions.itemId],
     references: [inventoryItems.id],
+  }),
+  organization: one(organizations, {
+    fields: [inventoryTransactions.orgId],
+    references: [organizations.id],
   }),
   profile: one(profiles, {
     fields: [inventoryTransactions.performedBy],
@@ -954,24 +899,55 @@ export const inventoryTransactionsRelations = relations(inventoryTransactions, (
   }),
 }));
 
-export const meetingsRelations = relations(meetings, ({ one, many }) => ({
+export const kitchenDailyNotesRelations = relations(kitchenDailyNotes, ({ one }) => ({
+  profile: one(profiles, {
+    fields: [kitchenDailyNotes.createdBy],
+    references: [profiles.id],
+  }),
   organization: one(organizations, {
-    fields: [meetings.orgId],
+    fields: [kitchenDailyNotes.orgId],
     references: [organizations.id],
   }),
+}));
+
+export const menuItemsRelations = relations(menuItems, ({ one, many }) => ({
+  profile: one(profiles, {
+    fields: [menuItems.createdBy],
+    references: [profiles.id],
+  }),
+  organization: one(organizations, {
+    fields: [menuItems.orgId],
+    references: [organizations.id],
+  }),
+  menuIngredients: many(menuIngredients),
+}));
+
+export const meetingDateOptionsRelations = relations(meetingDateOptions, ({ one, many }) => ({
+  meeting: one(meetings, {
+    fields: [meetingDateOptions.meetingId],
+    references: [meetings.id],
+  }),
+  organization: one(organizations, {
+    fields: [meetingDateOptions.orgId],
+    references: [organizations.id],
+  }),
+  meetingRsvps: many(meetingRsvps),
+}));
+
+export const meetingsRelations = relations(meetings, ({ one, many }) => ({
+  meetingDateOptions: many(meetingDateOptions),
+  meetingRsvps: many(meetingRsvps),
   profile: one(profiles, {
     fields: [meetings.createdBy],
     references: [profiles.id],
   }),
-  meetingRsvps: many(meetingRsvps),
-  meetingDateOptions: many(meetingDateOptions),
+  organization: one(organizations, {
+    fields: [meetings.orgId],
+    references: [organizations.id],
+  }),
 }));
 
 export const meetingRsvpsRelations = relations(meetingRsvps, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [meetingRsvps.orgId],
-    references: [organizations.id],
-  }),
   meetingDateOption: one(meetingDateOptions, {
     fields: [meetingRsvps.dateOptionId],
     references: [meetingDateOptions.id],
@@ -980,32 +956,24 @@ export const meetingRsvpsRelations = relations(meetingRsvps, ({ one }) => ({
     fields: [meetingRsvps.meetingId],
     references: [meetings.id],
   }),
+  organization: one(organizations, {
+    fields: [meetingRsvps.orgId],
+    references: [organizations.id],
+  }),
   profile: one(profiles, {
     fields: [meetingRsvps.userId],
     references: [profiles.id],
   }),
 }));
 
-export const meetingDateOptionsRelations = relations(meetingDateOptions, ({ one, many }) => ({
-  meetingRsvps: many(meetingRsvps),
-  organization: one(organizations, {
-    fields: [meetingDateOptions.orgId],
-    references: [organizations.id],
-  }),
-  meeting: one(meetings, {
-    fields: [meetingDateOptions.meetingId],
-    references: [meetings.id],
-  }),
-}));
-
 export const memberChecklistProgressRelations = relations(memberChecklistProgress, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [memberChecklistProgress.orgId],
-    references: [organizations.id],
-  }),
   checklistItem: one(checklistItems, {
     fields: [memberChecklistProgress.itemId],
     references: [checklistItems.id],
+  }),
+  organization: one(organizations, {
+    fields: [memberChecklistProgress.orgId],
+    references: [organizations.id],
   }),
   profile: one(profiles, {
     fields: [memberChecklistProgress.userId],
@@ -1013,25 +981,14 @@ export const memberChecklistProgressRelations = relations(memberChecklistProgres
   }),
 }));
 
-export const kitchenDailyNotesRelations = relations(kitchenDailyNotes, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [kitchenDailyNotes.orgId],
-    references: [organizations.id],
-  }),
-  profile: one(profiles, {
-    fields: [kitchenDailyNotes.createdBy],
-    references: [profiles.id],
-  }),
-}));
-
 export const memberCustomChecklistItemsRelations = relations(memberCustomChecklistItems, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [memberCustomChecklistItems.orgId],
-    references: [organizations.id],
-  }),
   checklistCategory: one(checklistCategories, {
     fields: [memberCustomChecklistItems.categoryId],
     references: [checklistCategories.id],
+  }),
+  organization: one(organizations, {
+    fields: [memberCustomChecklistItems.orgId],
+    references: [organizations.id],
   }),
   profile: one(profiles, {
     fields: [memberCustomChecklistItems.userId],
@@ -1039,25 +996,56 @@ export const memberCustomChecklistItemsRelations = relations(memberCustomCheckli
   }),
 }));
 
-export const memberCampYearsRelations = relations(memberCampYears, ({ one }) => ({
+export const memberCustomPackingItemsRelations = relations(memberCustomPackingItems, ({ one }) => ({
+  packingListCategory: one(packingListCategories, {
+    fields: [memberCustomPackingItems.categoryId],
+    references: [packingListCategories.id],
+  }),
   organization: one(organizations, {
-    fields: [memberCampYears.orgId],
+    fields: [memberCustomPackingItems.orgId],
     references: [organizations.id],
   }),
   profile: one(profiles, {
-    fields: [memberCampYears.userId],
+    fields: [memberCustomPackingItems.userId],
     references: [profiles.id],
   }),
 }));
 
-export const memberPackingItemsRelations = relations(memberPackingItems, ({ one }) => ({
+export const packingListCategoriesRelations = relations(packingListCategories, ({ one, many }) => ({
+  memberCustomPackingItems: many(memberCustomPackingItems),
   organization: one(organizations, {
-    fields: [memberPackingItems.orgId],
+    fields: [packingListCategories.orgId],
     references: [organizations.id],
   }),
+  packingListItems: many(packingListItems),
+}));
+
+export const sheltersRelations = relations(shelters, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [shelters.orgId],
+    references: [organizations.id],
+  }),
+  profile_ownerUserId: one(profiles, {
+    fields: [shelters.ownerUserId],
+    references: [profiles.id],
+    relationName: "shelters_ownerUserId_profiles_id",
+  }),
+  profile_rvDuesPayerUserId: one(profiles, {
+    fields: [shelters.rvDuesPayerUserId],
+    references: [profiles.id],
+    relationName: "shelters_rvDuesPayerUserId_profiles_id",
+  }),
+  shelterAssignments: many(shelterAssignments),
+}));
+
+export const memberPackingItemsRelations = relations(memberPackingItems, ({ one }) => ({
   packingListItem: one(packingListItems, {
     fields: [memberPackingItems.itemId],
     references: [packingListItems.id],
+  }),
+  organization: one(organizations, {
+    fields: [memberPackingItems.orgId],
+    references: [organizations.id],
   }),
   profile: one(profiles, {
     fields: [memberPackingItems.userId],
@@ -1067,25 +1055,25 @@ export const memberPackingItemsRelations = relations(memberPackingItems, ({ one 
 
 export const packingListItemsRelations = relations(packingListItems, ({ one, many }) => ({
   memberPackingItems: many(memberPackingItems),
-  organization: one(organizations, {
-    fields: [packingListItems.orgId],
-    references: [organizations.id],
-  }),
   packingListCategory: one(packingListCategories, {
     fields: [packingListItems.categoryId],
     references: [packingListCategories.id],
   }),
+  organization: one(organizations, {
+    fields: [packingListItems.orgId],
+    references: [organizations.id],
+  }),
 }));
 
 export const memberTagAssignmentsRelations = relations(memberTagAssignments, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [memberTagAssignments.orgId],
-    references: [organizations.id],
-  }),
   profile_assignedBy: one(profiles, {
     fields: [memberTagAssignments.assignedBy],
     references: [profiles.id],
     relationName: "memberTagAssignments_assignedBy_profiles_id",
+  }),
+  organization: one(organizations, {
+    fields: [memberTagAssignments.orgId],
+    references: [organizations.id],
   }),
   memberTag: one(memberTags, {
     fields: [memberTagAssignments.tagId],
@@ -1107,36 +1095,13 @@ export const memberTagsRelations = relations(memberTags, ({ one, many }) => ({
 }));
 
 export const menuIngredientsRelations = relations(menuIngredients, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [menuIngredients.orgId],
-    references: [organizations.id],
-  }),
   menuItem: one(menuItems, {
     fields: [menuIngredients.menuItemId],
     references: [menuItems.id],
   }),
-}));
-
-export const menuItemsRelations = relations(menuItems, ({ one, many }) => ({
-  menuIngredients: many(menuIngredients),
   organization: one(organizations, {
-    fields: [menuItems.orgId],
+    fields: [menuIngredients.orgId],
     references: [organizations.id],
-  }),
-  profile: one(profiles, {
-    fields: [menuItems.createdBy],
-    references: [profiles.id],
-  }),
-}));
-
-export const orgContentRelations = relations(orgContent, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [orgContent.orgId],
-    references: [organizations.id],
-  }),
-  profile: one(profiles, {
-    fields: [orgContent.updatedBy],
-    references: [profiles.id],
   }),
 }));
 
@@ -1154,33 +1119,20 @@ export const orgAbilitiesRelations = relations(orgAbilities, ({ one }) => ({
   }),
 }));
 
-export const memberCustomPackingItemsRelations = relations(memberCustomPackingItems, ({ one }) => ({
+export const orgContentRelations = relations(orgContent, ({ one }) => ({
   organization: one(organizations, {
-    fields: [memberCustomPackingItems.orgId],
+    fields: [orgContent.orgId],
     references: [organizations.id],
   }),
-  packingListCategory: one(packingListCategories, {
-    fields: [memberCustomPackingItems.categoryId],
-    references: [packingListCategories.id],
-  }),
   profile: one(profiles, {
-    fields: [memberCustomPackingItems.userId],
+    fields: [orgContent.updatedBy],
     references: [profiles.id],
   }),
 }));
 
-export const packingListCategoriesRelations = relations(packingListCategories, ({ one, many }) => ({
-  memberCustomPackingItems: many(memberCustomPackingItems),
-  packingListItems: many(packingListItems),
+export const orgIntegrationsRelations = relations(orgIntegrations, ({ one }) => ({
   organization: one(organizations, {
-    fields: [packingListCategories.orgId],
-    references: [organizations.id],
-  }),
-}));
-
-export const pushLogsRelations = relations(pushLogs, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [pushLogs.orgId],
+    fields: [orgIntegrations.orgId],
     references: [organizations.id],
   }),
 }));
@@ -1204,13 +1156,13 @@ export const playaResourcesRelations = relations(playaResources, ({ one }) => ({
 }));
 
 export const pricingWindowsRelations = relations(pricingWindows, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [pricingWindows.orgId],
-    references: [organizations.id],
-  }),
   feeTier: one(feeTiers, {
     fields: [pricingWindows.feeTierId],
     references: [feeTiers.id],
+  }),
+  organization: one(organizations, {
+    fields: [pricingWindows.orgId],
+    references: [organizations.id],
   }),
 }));
 
@@ -1225,6 +1177,13 @@ export const profileEditLogsRelations = relations(profileEditLogs, ({ one }) => 
   }),
 }));
 
+export const pushLogsRelations = relations(pushLogs, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [pushLogs.orgId],
+    references: [organizations.id],
+  }),
+}));
+
 export const pushQueueRelations = relations(pushQueue, ({ one }) => ({
   organization: one(organizations, {
     fields: [pushQueue.orgId],
@@ -1232,18 +1191,10 @@ export const pushQueueRelations = relations(pushQueue, ({ one }) => ({
   }),
 }));
 
-export const rideshareRequestsRelations = relations(rideshareRequests, ({ one }) => ({
+export const pushSettingsRelations = relations(pushSettings, ({ one }) => ({
   organization: one(organizations, {
-    fields: [rideshareRequests.orgId],
+    fields: [pushSettings.orgId],
     references: [organizations.id],
-  }),
-  rideshareOffer: one(rideshareOffers, {
-    fields: [rideshareRequests.matchedOfferId],
-    references: [rideshareOffers.id],
-  }),
-  profile: one(profiles, {
-    fields: [rideshareRequests.passengerId],
-    references: [profiles.id],
   }),
 }));
 
@@ -1273,13 +1224,13 @@ export const sapDayAllocationsRelations = relations(sapDayAllocations, ({ one })
 }));
 
 export const scholarshipsRelations = relations(scholarships, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [scholarships.orgId],
-    references: [organizations.id],
-  }),
   discountCode: one(discountCodes, {
     fields: [scholarships.discountCodeId],
     references: [discountCodes.id],
+  }),
+  organization: one(organizations, {
+    fields: [scholarships.orgId],
+    references: [organizations.id],
   }),
   profile: one(profiles, {
     fields: [scholarships.userId],
@@ -1287,67 +1238,39 @@ export const scholarshipsRelations = relations(scholarships, ({ one }) => ({
   }),
 }));
 
-export const pushSettingsRelations = relations(pushSettings, ({ one }) => ({
+export const shelterAssignmentsRelations = relations(shelterAssignments, ({ one }) => ({
   organization: one(organizations, {
-    fields: [pushSettings.orgId],
+    fields: [shelterAssignments.orgId],
     references: [organizations.id],
   }),
-}));
-
-export const ridesharePassengersRelations = relations(ridesharePassengers, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [ridesharePassengers.orgId],
-    references: [organizations.id],
-  }),
-  rideshareOffer: one(rideshareOffers, {
-    fields: [ridesharePassengers.offerId],
-    references: [rideshareOffers.id],
+  shelter: one(shelters, {
+    fields: [shelterAssignments.shelterId],
+    references: [shelters.id],
   }),
   profile: one(profiles, {
-    fields: [ridesharePassengers.passengerId],
+    fields: [shelterAssignments.userId],
     references: [profiles.id],
   }),
 }));
 
-export const taskCommentsRelations = relations(taskComments, ({ one }) => ({
+export const shiftTypesRelations = relations(shiftTypes, ({ one, many }) => ({
   organization: one(organizations, {
-    fields: [taskComments.orgId],
+    fields: [shiftTypes.orgId],
     references: [organizations.id],
   }),
-  task: one(tasks, {
-    fields: [taskComments.taskId],
-    references: [tasks.id],
-  }),
-  profile: one(profiles, {
-    fields: [taskComments.userId],
-    references: [profiles.id],
-  }),
+  shifts: many(shifts),
 }));
 
-export const tasksRelations = relations(tasks, ({ one, many }) => ({
-  taskComments: many(taskComments),
+export const shiftsRelations = relations(shifts, ({ one, many }) => ({
   organization: one(organizations, {
-    fields: [tasks.orgId],
+    fields: [shifts.orgId],
     references: [organizations.id],
   }),
-  profile_assigneeId: one(profiles, {
-    fields: [tasks.assigneeId],
-    references: [profiles.id],
-    relationName: "tasks_assigneeId_profiles_id",
+  shiftType: one(shiftTypes, {
+    fields: [shifts.shiftTypeId],
+    references: [shiftTypes.id],
   }),
-  profile_completedBy: one(profiles, {
-    fields: [tasks.completedBy],
-    references: [profiles.id],
-    relationName: "tasks_completedBy_profiles_id",
-  }),
-  task: one(tasks, {
-    fields: [tasks.parentTaskId],
-    references: [tasks.id],
-    relationName: "tasks_parentTaskId_tasks_id",
-  }),
-  tasks: many(tasks, {
-    relationName: "tasks_parentTaskId_tasks_id",
-  }),
+  shiftSignups: many(shiftSignups),
 }));
 
 export const shiftSignupsRelations = relations(shiftSignups, ({ one }) => ({
@@ -1371,106 +1294,17 @@ export const shiftSignupsRelations = relations(shiftSignups, ({ one }) => ({
   }),
 }));
 
-export const shiftsRelations = relations(shifts, ({ one, many }) => ({
-  shiftSignups: many(shiftSignups),
+export const taskCommentsRelations = relations(taskComments, ({ one }) => ({
   organization: one(organizations, {
-    fields: [shifts.orgId],
+    fields: [taskComments.orgId],
     references: [organizations.id],
   }),
-  shiftType: one(shiftTypes, {
-    fields: [shifts.shiftTypeId],
-    references: [shiftTypes.id],
-  }),
-}));
-
-export const shiftTypesRelations = relations(shiftTypes, ({ one, many }) => ({
-  shifts: many(shifts),
-  organization: one(organizations, {
-    fields: [shiftTypes.orgId],
-    references: [organizations.id],
-  }),
-}));
-
-export const summerCampEventsRelations = relations(summerCampEvents, ({ one, many }) => ({
-  organization: one(organizations, {
-    fields: [summerCampEvents.orgId],
-    references: [organizations.id],
-  }),
-  summerCampRsvps: many(summerCampRsvps),
-  summerCampTasks: many(summerCampTasks),
-}));
-
-export const summerCampRsvpsRelations = relations(summerCampRsvps, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [summerCampRsvps.orgId],
-    references: [organizations.id],
-  }),
-  summerCampEvent: one(summerCampEvents, {
-    fields: [summerCampRsvps.eventId],
-    references: [summerCampEvents.id],
+  task: one(tasks, {
+    fields: [taskComments.taskId],
+    references: [tasks.id],
   }),
   profile: one(profiles, {
-    fields: [summerCampRsvps.userId],
-    references: [profiles.id],
-  }),
-}));
-
-export const summerCampTaskSignupsRelations = relations(summerCampTaskSignups, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [summerCampTaskSignups.orgId],
-    references: [organizations.id],
-  }),
-  summerCampTask: one(summerCampTasks, {
-    fields: [summerCampTaskSignups.taskId],
-    references: [summerCampTasks.id],
-  }),
-  profile: one(profiles, {
-    fields: [summerCampTaskSignups.userId],
-    references: [profiles.id],
-  }),
-}));
-
-export const summerCampTasksRelations = relations(summerCampTasks, ({ one, many }) => ({
-  summerCampTaskSignups: many(summerCampTaskSignups),
-  organization: one(organizations, {
-    fields: [summerCampTasks.orgId],
-    references: [organizations.id],
-  }),
-  summerCampEvent: one(summerCampEvents, {
-    fields: [summerCampTasks.eventId],
-    references: [summerCampEvents.id],
-  }),
-}));
-
-export const sheltersRelations = relations(shelters, ({ one, many }) => ({
-  organization: one(organizations, {
-    fields: [shelters.orgId],
-    references: [organizations.id],
-  }),
-  profile_ownerUserId: one(profiles, {
-    fields: [shelters.ownerUserId],
-    references: [profiles.id],
-    relationName: "shelters_ownerUserId_profiles_id",
-  }),
-  profile_rvDuesPayerUserId: one(profiles, {
-    fields: [shelters.rvDuesPayerUserId],
-    references: [profiles.id],
-    relationName: "shelters_rvDuesPayerUserId_profiles_id",
-  }),
-  shelterAssignments: many(shelterAssignments),
-}));
-
-export const shelterAssignmentsRelations = relations(shelterAssignments, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [shelterAssignments.orgId],
-    references: [organizations.id],
-  }),
-  shelter: one(shelters, {
-    fields: [shelterAssignments.shelterId],
-    references: [shelters.id],
-  }),
-  profile: one(profiles, {
-    fields: [shelterAssignments.userId],
+    fields: [taskComments.userId],
     references: [profiles.id],
   }),
 }));
@@ -1497,16 +1331,16 @@ export const vendorQuotesRelations = relations(vendorQuotes, ({ one }) => ({
   }),
 }));
 
-export const webhookLogsRelations = relations(webhookLogs, ({ one }) => ({
+export const waiverTemplatesRelations = relations(waiverTemplates, ({ one }) => ({
   organization: one(organizations, {
-    fields: [webhookLogs.orgId],
+    fields: [waiverTemplates.orgId],
     references: [organizations.id],
   }),
 }));
 
-export const orgIntegrationsRelations = relations(orgIntegrations, ({ one }) => ({
+export const webhookLogsRelations = relations(webhookLogs, ({ one }) => ({
   organization: one(organizations, {
-    fields: [orgIntegrations.orgId],
+    fields: [webhookLogs.orgId],
     references: [organizations.id],
   }),
 }));

@@ -9,6 +9,6 @@ export default defineConfig({
   out: "./src/lib/drizzle/schema",
   schemaFilter: ["public"],
   dbCredentials: {
-    url: process.env.NEON_DATABASE_URL || process.env.DATABASE_URL || "",
+    url: process.env.DATABASE_URL || "",
   },
 });
