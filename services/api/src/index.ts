@@ -5,6 +5,7 @@ import { logger } from "hono/logger";
 
 import { errorHandler } from "./middleware/error-handler.js";
 import { health } from "./routes/health.js";
+import { clerkWebhook } from "./routes/webhooks/clerk.js";
 import { createContext } from "./trpc/context.js";
 import { appRouter } from "./trpc/router.js";
 
@@ -46,6 +47,9 @@ app.onError(errorHandler);
 
 // Health check (no auth)
 app.route("/health", health);
+
+// Webhooks (no auth — verified via signing secret)
+app.route("/webhooks/clerk", clerkWebhook);
 
 // tRPC mount
 app.use(

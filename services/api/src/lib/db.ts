@@ -1,5 +1,5 @@
-import { neon } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-http";
+import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 
 function getDatabaseUrl(): string {
   const url = process.env.DATABASE_URL;
@@ -9,13 +9,22 @@ function getDatabaseUrl(): string {
   return url;
 }
 
+/** Lazily initialized postgres-js client */
+let sql: ReturnType<typeof postgres> | null = null;
+
+function getSql() {
+  if (!sql) {
+    sql = postgres(getDatabaseUrl(), { prepare: false });
+  }
+  return sql;
+}
+
 /** Lazily initialized Drizzle database instance */
-let dbInstance: ReturnType<typeof drizzle> | null = null;
+let dbInstance: PostgresJsDatabase | null = null;
 
 export function getDb() {
   if (!dbInstance) {
-    const sql = neon(getDatabaseUrl());
-    dbInstance = drizzle({ client: sql });
+    dbInstance = drizzle(getSql());
   }
   return dbInstance;
 }
@@ -23,8 +32,7 @@ export function getDb() {
 /** Check database connectivity (for health checks) */
 export async function checkDbConnection(): Promise<boolean> {
   try {
-    const sql = neon(getDatabaseUrl());
-    await sql`SELECT 1`;
+    await getSql()`SELECT 1`;
     return true;
   } catch {
     return false;
