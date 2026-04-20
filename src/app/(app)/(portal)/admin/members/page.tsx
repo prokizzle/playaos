@@ -5,10 +5,10 @@ import { ExportMembersButton } from "./export-members-button";
 import { getUninvitedCount, getUninvitedMembers, sendInviteBroadcast, sendInviteToMember } from "./import-actions";
 import { ImportMembersModal } from "./import-modal";
 import { InviteBanner } from "./invite-banner";
+import { ASSIGNABLE_STATUSES } from "./member-status";
 import { MembersTable } from "./members-table";
 
 const ROLES = ["super_admin", "admin", "member", "applicant"] as const;
-const STATUSES = ["active", "approved", "pending", "registered", "rejected", "inactive"] as const;
 
 export default async function AdminMembersPage() {
   const uninvitedCount = await getUninvitedCount();
@@ -36,7 +36,7 @@ export default async function AdminMembersPage() {
 
       {/* Members Table (fully client-driven: fetches data via React Query) */}
       <SectionCard noPadding>
-        <MembersTable roles={[...ROLES]} statuses={[...STATUSES]} />
+        <MembersTable roles={[...ROLES]} statuses={[...ASSIGNABLE_STATUSES]} />
       </SectionCard>
     </div>
   );

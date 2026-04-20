@@ -8,9 +8,9 @@ import type { ProfileFormData } from "@/app/(app)/(portal)/member/profile/action
 import { ProfileForm } from "@/app/(app)/(portal)/member/profile/profile-form";
 
 import { updateAdminRoles, updateProfileFull, updateProfileRole, updateProfileStatus } from "../actions";
+import { ASSIGNABLE_STATUSES, getRoleLabel, getStatusLabel } from "../member-status";
 
 const ROLES = ["super_admin", "admin", "member", "applicant"] as const;
-const STATUSES = ["active", "approved", "pending", "registered", "rejected", "inactive"] as const;
 
 const ADMIN_ROLE_OPTIONS = [
   { value: "finance", label: "Finance", description: "Payments, budget, vendors" },
@@ -34,7 +34,9 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
   const [loading, setLoading] = useState(false);
   const [roleStatus, setRoleStatus] = useState<{ error?: string; success?: boolean } | null>(null);
   const [selectedRole, setSelectedRole] = useState((member.role as string) || "applicant");
-  const [selectedStatus, setSelectedStatus] = useState((member.status as string) || "pending");
+  // Normalize legacy "approved" → "active" so the <select> value matches an option
+  const initialStatus = (member.status as string) === "approved" ? "active" : (member.status as string) || "pending";
+  const [selectedStatus, setSelectedStatus] = useState(initialStatus);
   const [selectedAdminRoles, setSelectedAdminRoles] = useState<string[]>((member.admin_roles as string[]) ?? []);
 
   const isAdminOrSuperAdmin = selectedRole === "admin" || selectedRole === "super_admin";
@@ -118,10 +120,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
               >
                 {ROLES.map((role) => (
                   <option key={role} value={role}>
-                    {role
-                      .split("_")
-                      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-                      .join(" ")}
+                    {getRoleLabel(role)}
                   </option>
                 ))}
               </select>
@@ -138,9 +137,9 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
                 disabled={loading}
                 className="select select-bordered w-full"
               >
-                {STATUSES.map((status) => (
+                {ASSIGNABLE_STATUSES.map((status) => (
                   <option key={status} value={status}>
-                    {status.charAt(0).toUpperCase() + status.slice(1)}
+                    {getStatusLabel(status)}
                   </option>
                 ))}
               </select>
