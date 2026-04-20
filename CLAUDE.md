@@ -72,10 +72,10 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 
 ## Database
 
-- **Drizzle** (`db` from `@/lib/drizzle`): All queries use Drizzle ORM against Neon Postgres. All fields are **camelCase** (Drizzle convention). Always filter by `orgId` for tenant-scoped tables.
-- **Neon project**: `cold-forest-37529452` in org `org-muddy-night-73283546` ("Vercel: Feeling Mindful"). Database: `neondb`.
+- **Drizzle** (`db` from `@/lib/drizzle`): All queries use Drizzle ORM against Supabase Postgres. All fields are **camelCase** (Drizzle convention). Always filter by `orgId` for tenant-scoped tables.
+- **Supabase project**: `playa-os`. Migrations in `supabase/migrations/`.
 - **Query helpers:** `getProfileById()`, `getProfileByEmail()`, `listProfiles()` from `@/lib/queries` — use Drizzle, accept `orgId`.
-- **After migrations:** Create a Neon dev branch (`neonctl branches create --name dev/<name> --parent main --project-id cold-forest-37529452`), run migration against it (`psql $(neonctl connection-string dev/<name>) < migrations/NNN-name.sql`), then `DATABASE_URL=<dev-branch-url> pnpm db:pull`. After `db:pull` apply post-pull fixes: (1) `.default(')` → `.default('')`; (2) Remove `pgStatStatements`/`pgStatStatementsInfo` system views if pulled; (3) Add `orgId: uuid("org_id")` back to any views that lost it. Delete the dev branch when done: `neonctl branches delete dev/<name>`. Full steps: `.claude/skills/db-regen/SKILL.md`.
+- **Migrations:** Use Supabase CLI — `supabase migration new <name>` to create, `supabase db push` to apply. After applying, run `pnpm db:pull` to regenerate Drizzle schema. Apply post-pull fixes: (1) `.default(')` → `.default('')`; (2) Remove `pgStatStatements`/`pgStatStatementsInfo` system views if pulled; (3) Add `orgId: uuid("org_id")` back to any views that lost it. Full steps: `.claude/skills/db-regen/SKILL.md`.
 - **Multi-tenancy:** Every tenant-scoped table has `orgId`. Always include `eq(table.orgId, orgId)` in queries.
 
 ## Cache

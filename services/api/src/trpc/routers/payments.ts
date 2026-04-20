@@ -81,7 +81,7 @@ export const paymentsRouter = router({
       const paymentStatusRows = await ctx.db.execute<{ get_payment_status: string }>(
         sql`SELECT get_payment_status(${recipientId}::uuid, ${new Date().getFullYear()}::int) AS get_payment_status`,
       );
-      const paymentStatusResult = paymentStatusRows.rows[0];
+      const paymentStatusResult = paymentStatusRows[0];
 
       if (profile?.status === "approved" && paymentStatusResult?.get_payment_status === "paid") {
         await ctx.db

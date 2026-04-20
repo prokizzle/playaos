@@ -192,7 +192,7 @@ export const applicationsRouter = router({
           const execResult = await tx.execute<{ interviewer_id: string }>(
             sql`SELECT get_next_interviewer() AS interviewer_id`,
           );
-          interviewerId = execResult.rows[0]?.interviewer_id ?? null;
+          interviewerId = execResult[0]?.interviewer_id ?? null;
         }
 
         let bookingUrl: string | null = null;
@@ -305,7 +305,7 @@ export const applicationsRouter = router({
             )
             SELECT COUNT(*)::int AS count FROM locked
           `);
-        const count = capacityResult.rows[0]?.count ?? 0;
+        const count = capacityResult[0]?.count ?? 0;
         if (count >= CAMP_CAPACITY) {
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
