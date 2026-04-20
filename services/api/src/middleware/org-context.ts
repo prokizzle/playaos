@@ -54,7 +54,7 @@ async function resolveOrgFromHost(hostname: string): Promise<OrgContext | null> 
 async function resolveOrgBySlug(slug: string): Promise<OrgContext | null> {
   const db = getDb();
   const result = await db.execute(sql`SELECT id, slug FROM organizations WHERE slug = ${slug} LIMIT 1`);
-  const row = result.rows[0] as { id: string; slug: string } | undefined;
+  const row = result[0] as { id: string; slug: string } | undefined;
   if (!row) return null;
 
   return { orgId: row.id, slug: row.slug };
@@ -64,7 +64,7 @@ async function resolveOrgBySlug(slug: string): Promise<OrgContext | null> {
 async function resolveOrgById(orgId: string): Promise<OrgContext | null> {
   const db = getDb();
   const result = await db.execute(sql`SELECT id, slug FROM organizations WHERE id = ${orgId} LIMIT 1`);
-  const row = result.rows[0] as { id: string; slug: string } | undefined;
+  const row = result[0] as { id: string; slug: string } | undefined;
   if (!row) return null;
 
   return { orgId: row.id, slug: row.slug };
