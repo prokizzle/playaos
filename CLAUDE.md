@@ -1,10 +1,24 @@
-# Agent Instructions — Waffles Admin
+# Agent Instructions — PlayaOS
 
-Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rules/](./.cursor/rules/)**.
+Scoped guides: **[.cursor/rules/](./.cursor/rules/)**.
 
 ## Glossary
 
 - Use **[docs/glossary.md](docs/glossary.md)** for domain terms. Use them consistently in code, UI, and docs. Add new concepts there.
+
+## Monorepo Structure
+
+pnpm workspace with three package groups:
+
+| Directory | Packages | Purpose |
+|-----------|----------|---------|
+| `apps/` | `marketing`, `platform`, `portal` | Deployable Next.js apps (portal is the main app in `src/`) |
+| `packages/` | `api-client`, `auth`, `db`, `shared`, `ui` | Shared libraries |
+| `services/` | `ai`, `api`, `workers` | Backend services |
+
+The root `src/` directory **is** the portal app — the primary codebase. `apps/platform` and `apps/portal` are separate deployables being extracted. Most development happens in root `src/`.
+
+Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typecheck:all`.
 
 ## Quality Standards
 
@@ -26,7 +40,8 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 - **Biome:** 2 spaces, 120 cols, double quotes, semicolons, trailing commas. `@/*` path aliases.
 - **TypeScript:** No `any`; prefer `interface` for objects; avoid `!`; use proper null checks.
 - **Naming:** PascalCase components, camelCase functions/vars, UPPER_SNAKE for real constants, kebab-case for util files.
-- **React:** Default to Server Components; `"use client"` only when needed. Use `className`, not inline styles. Zustand / React Query / React Form as in CLAUDE.
+- **React:** Default to Server Components; `"use client"` only when needed. Use `className`, not inline styles. Zustand for client state, React Query for server state, React Form for forms.
+- **`"use no memo"`**: Opt-out directive for React Compiler auto-memoization. Used in files where memoization causes issues (e.g., data tables with dynamic columns). Place at top of file before `"use client"`.
 
 ## Middleware
 
@@ -39,7 +54,7 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 - **API routes** use `getAuthenticatedUser(request)` from `@/lib/api/auth` — validates Clerk JWT from `Authorization: Bearer` header, returns `{ user: profile, error }`.
 - **Roles** live in `profile.role` (DB). Clerk session claims sync the role via `publicMetadata`.
 - **Never** use `auth()` from `@clerk/nextjs/server` directly in server actions — use `requireOrgContext()`.
-- **Custom login forms** at `src/app/(auth)/login/` — platform and portal share a single route with host-based rendering. SSO callback at `src/app/(auth)/login/sso-callback/`. Shared sign-in hook: `src/hooks/use-email-password-sign-in.ts`.
+- **Custom login forms** at `src/app/(app)/(auth)/login/` — platform and portal share a single route with host-based rendering (`platform-login-form.tsx`, `portal-login-form.tsx`). SSO callback at `src/app/(app)/(auth)/login/sso-callback/`. Shared sign-in hook: `src/hooks/use-email-password-sign-in.ts`.
 
 ## Org Context (Multi-Tenancy)
 
@@ -47,7 +62,7 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 - **Portal** (`{slug}.playaos.app`): Per-camp portal. Uses `requireOrgContext()` → `requirePortalAuth()` which resolves org from `x-org-host` header and finds the user's profile by `clerkUserId + orgId`. Route group: `(portal)`.
 - **Org resolution**: Middleware (`src/proxy.ts`) sets `x-org-host` header from the subdomain. `resolveOrgFromHost()` from `@/lib/org-context` maps hostname → org row.
 - **Profiles are per-org**: A Clerk user can have one profile per org. The `profiles` table has a composite unique index on `(clerk_user_id, org_id)`.
-- **Org creation** (`src/app/(platform)/orgs/new/actions.ts`): Creates Clerk org, DB org row, seeds CASL abilities, and provisions a `super_admin` profile for the owner.
+- **Org creation** (`src/app/(app)/(platform)/orgs/new/actions.ts`): Creates Clerk org, DB org row, seeds CASL abilities, and provisions a `super_admin` profile for the owner.
 
 ## Error Handling
 
@@ -84,17 +99,20 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 - **Cloudflare R2** for file storage. Use `src/lib/storage/client.ts` — `uploadFile`, `deleteFile`, `getSignedDownloadUrl`, `getPublicUrl`.
 - Client-side uploads use presigned PUT URLs from `POST /api/storage/upload-url`.
 
-## Real-time / Polling
+## Real-time
 
-- **No Supabase Realtime.** Use polling hooks from `src/hooks/use-poll-*.ts` for live updates (shifts, check-in, payments, notifications). Poll endpoints live in `src/app/api/poll/`.
+- **Supabase Realtime** for live updates. Hooks in `src/hooks/use-realtime-*.ts` subscribe to Supabase channels and trigger `router.refresh()` on changes.
+- Available hooks: `use-realtime-shifts`, `use-realtime-checkin`, `use-realtime-payments`, `use-realtime-notifications`, `use-realtime-table` (generic).
 
 ## File Conventions
 
-- `src/app/(auth)/*` — authentication (login, SSO callback)
-- `src/app/(platform)/*` — platform console (org management, requires Clerk session)
-- `src/app/(portal)/admin/*` — camp admin portal (role required, requires profile in org)
-- `src/app/(portal)/member/*` — camp member portal (auth required, requires profile in org)
-- `src/app/(public)/*` — public (no auth)
+All routes are nested under `src/app/(app)/` (the root layout group):
+
+- `src/app/(app)/(auth)/*` — authentication (login, SSO callback)
+- `src/app/(app)/(platform)/*` — platform console (org management, requires Clerk session)
+- `src/app/(app)/(portal)/admin/*` — camp admin portal (role required, requires profile in org)
+- `src/app/(app)/(portal)/member/*` — camp member portal (auth required, requires profile in org)
+- `src/app/(app)/(public)/*` — public (no auth)
 - `migrations/` — SQL migration files (sequential 001-, 002-, …)
 
 ## CMS / Content
@@ -119,4 +137,4 @@ Canonical reference: **[CLAUDE.md](./CLAUDE.md)**. Scoped guides: **[.cursor/rul
 
 ---
 
-For full detail, ADRs, and episodic memory instructions, see **CLAUDE.md**. For per-topic rules (server actions, API, cache, tests, email, schema regen), see **.cursor/rules/*.mdc**.
+For per-topic rules (server actions, API, cache, tests, email, schema regen), see **.cursor/rules/*.mdc**.
