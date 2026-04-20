@@ -13,6 +13,7 @@ import { DataTablePagination } from "@/components/data-table/data-table-paginati
 import { useDataTableInstance } from "@/hooks/use-data-table-instance";
 
 import { MemberActions } from "./member-actions";
+import { type AttendingFilter, useHasActiveFilters, useMembersFilters } from "./use-members-filters";
 import { type MemberRow, useMembersQuery } from "./use-members-query";
 
 const roleColors: Record<string, string> = {
@@ -145,13 +146,27 @@ interface MembersTableProps {
 export function MembersTable({ roles, statuses }: MembersTableProps) {
   const columns = useMemo(() => createColumns(roles, statuses), [roles, statuses]);
 
-  // Filter state
-  const [role, setRole] = useState("all");
-  const [status, setStatus] = useState("all");
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  // Filter state from Zustand store — select individual slices for granular re-renders
+  const role = useMembersFilters((s) => s.role);
+  const status = useMembersFilters((s) => s.status);
+  const attending = useMembersFilters((s) => s.attending);
+  const search = useMembersFilters((s) => s.search);
+  const debouncedSearch = useMembersFilters((s) => s.debouncedSearch);
+  const setRole = useMembersFilters((s) => s.setRole);
+  const setStatus = useMembersFilters((s) => s.setStatus);
+  const setAttending = useMembersFilters((s) => s.setAttending);
+  const setSearch = useMembersFilters((s) => s.setSearch);
+  const setDebouncedSearch = useMembersFilters((s) => s.setDebouncedSearch);
+  const resetFilters = useMembersFilters((s) => s.resetFilters);
+  const hasActiveFilters = useHasActiveFilters();
 
-  // Table state
+  // Reset filters on mount so navigating away and back starts fresh
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional mount-only effect
+  useEffect(() => {
+    resetFilters();
+  }, []);
+
+  // Table state (local — not shared across components)
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 });
   const [sorting, setSorting] = useState<SortingState>([]);
 
@@ -162,13 +177,13 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [search]);
+  }, [search, setDebouncedSearch]);
 
   // Reset page on filter/search change — deps are intentional triggers, not values used in the callback
   // biome-ignore lint/correctness/useExhaustiveDependencies: effect must fire when filters change
   useEffect(() => {
     setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-  }, [role, status, debouncedSearch]);
+  }, [role, status, attending, debouncedSearch]);
 
   // Derive sort params from TanStack sorting state
   const sortBy = sorting.length > 0 ? (SORT_COLUMN_MAP[sorting[0].id] ?? "created_at") : "created_at";
@@ -179,6 +194,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
     pageSize: pagination.pageSize,
     role,
     status,
+    attending,
     search: debouncedSearch,
     sortBy,
     sortOrder,
@@ -255,16 +271,22 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
                 ))}
               </select>
             </fieldset>
-            {(role !== "all" || status !== "all" || search) && (
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={() => {
-                  setRole("all");
-                  setStatus("all");
-                  setSearch("");
-                }}
+            <fieldset className="fieldset">
+              <label className="fieldset-legend sr-only" htmlFor="filter-attending">
+                Attending
+              </label>
+              <select
+                id="filter-attending"
+                value={attending}
+                onChange={(e) => setAttending(e.target.value as AttendingFilter)}
+                className="select select-bordered w-full sm:w-44"
               >
+                <option value="true">This Year&apos;s Attendees</option>
+                <option value="all">All Members</option>
+              </select>
+            </fieldset>
+            {hasActiveFilters && (
+              <button type="button" className="btn btn-outline" onClick={resetFilters}>
                 Clear
               </button>
             )}
