@@ -4,6 +4,9 @@ import { useState } from "react";
 
 import type { DuplicateGroup } from "./detect-duplicates";
 import { DuplicatesTab } from "./duplicates-tab";
+import type { AttentionProfile } from "./get-needs-attention";
+import { NeedsAttentionTab } from "./needs-attention-tab";
+import { promoteToActive } from "./promote-to-active";
 
 type Tab = "duplicates" | "needs-attention" | "orphans";
 
@@ -12,9 +15,16 @@ interface AccountsTabsProps {
   attentionCount: number;
   orphanCount: number;
   duplicateGroups: DuplicateGroup[];
+  attentionProfiles: AttentionProfile[];
 }
 
-export function AccountsTabs({ duplicateCount, attentionCount, orphanCount, duplicateGroups }: AccountsTabsProps) {
+export function AccountsTabs({
+  duplicateCount,
+  attentionCount,
+  orphanCount,
+  duplicateGroups,
+  attentionProfiles,
+}: AccountsTabsProps) {
   const [activeTab, setActiveTab] = useState<Tab>("duplicates");
 
   return (
@@ -51,9 +61,7 @@ export function AccountsTabs({ duplicateCount, attentionCount, orphanCount, dupl
 
       {activeTab === "duplicates" && <DuplicatesTab groups={duplicateGroups} />}
       {activeTab === "needs-attention" && (
-        <div className="rounded-lg border border-dashed p-8 text-center text-base-content/60 text-sm">
-          Needs Attention tab coming soon (PLA-320).
-        </div>
+        <NeedsAttentionTab profiles={attentionProfiles} actions={{ promoteToActive }} />
       )}
       {activeTab === "orphans" && (
         <div className="rounded-lg border border-dashed p-8 text-center text-base-content/60 text-sm">

@@ -1,0 +1,85 @@
+"use server";
+
+import { and, eq, inArray, or, sql } from "drizzle-orm";
+
+import { db } from "@/lib/drizzle";
+import { applications, profiles } from "@/lib/drizzle/schema/schema";
+
+export type AttentionCategory = "registered-admin" | "registered-member" | "new-user-signed-in";
+
+export interface AttentionProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  status: string | null;
+  role: string | null;
+  clerkUserId: string | null;
+  createdAt: string | null;
+  category: AttentionCategory;
+  applicationCount: number;
+}
+
+/**
+ * Returns profiles stuck in problematic states:
+ * - registered + role=admin or member (imported but never onboarded)
+ * - "New User" placeholder name with a clerkUserId (signed in but never finished onboarding)
+ */
+export async function getNeedsAttention(orgId: string): Promise<AttentionProfile[]> {
+  const [profileRows, appCounts] = await Promise.all([
+    db
+      .select({
+        id: profiles.id,
+        firstName: profiles.firstName,
+        lastName: profiles.lastName,
+        email: profiles.email,
+        status: profiles.status,
+        role: profiles.role,
+        clerkUserId: profiles.clerkUserId,
+        createdAt: profiles.createdAt,
+      })
+      .from(profiles)
+      .where(
+        and(
+          eq(profiles.orgId, orgId),
+          or(
+            and(eq(profiles.status, "registered"), inArray(profiles.role, ["admin", "member"])),
+            and(
+              sql`lower(${profiles.firstName}) = 'new'`,
+              sql`lower(${profiles.lastName}) = 'user'`,
+              sql`${profiles.clerkUserId} IS NOT NULL`,
+            ),
+          ),
+        ),
+      ),
+    db
+      .select({
+        userId: applications.userId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(applications)
+      .where(eq(applications.orgId, orgId))
+      .groupBy(applications.userId),
+  ]);
+
+  const countsByProfile = new Map(appCounts.map((r) => [r.userId, r.count]));
+
+  return profileRows.map((p) => ({
+    ...p,
+    applicationCount: countsByProfile.get(p.id) ?? 0,
+    category: categorize(p),
+  }));
+}
+
+function categorize(p: {
+  status: string | null;
+  role: string | null;
+  firstName: string;
+  lastName: string;
+  clerkUserId: string | null;
+}): AttentionCategory {
+  const isNewUser = p.firstName.toLowerCase() === "new" && p.lastName.toLowerCase() === "user";
+  if (isNewUser && p.clerkUserId) return "new-user-signed-in";
+  if (p.role === "admin") return "registered-admin";
+  return "registered-member";
+}
