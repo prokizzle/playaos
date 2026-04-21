@@ -31,6 +31,7 @@ import {
   Sparkles,
   Tag,
   Ticket,
+  UserCog,
   Users,
   UtensilsCrossed,
 } from "lucide-react";
@@ -70,6 +71,7 @@ const navSections: NavSection[] = [
         requiredFeature: "ApplicationWorkflow",
       },
       { href: "/admin/members", label: "Members", icon: Users },
+      { href: "/admin/accounts", label: "Accounts", icon: UserCog },
       { href: "/admin/member-tags", label: "Member Tags", icon: Tag },
     ],
   },
