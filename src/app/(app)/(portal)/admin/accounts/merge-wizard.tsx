@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -30,28 +30,31 @@ function scoreProfile(profile: DuplicateProfile): number {
 }
 
 export function MergeWizard({ profiles, actions }: MergeWizardProps) {
+  const instanceId = useId();
+  const titleId = `${instanceId}-title`;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
 
   const scores = profiles.map((p) => ({ profile: p, score: scoreProfile(p) }));
-  const recommended = scores.reduce((best, curr) => (curr.score >= best.score ? curr : best), scores[0]);
+  const recommended =
+    scores.length > 0 ? scores.reduce((best, curr) => (curr.score >= best.score ? curr : best), scores[0]) : null;
 
   const [step, setStep] = useState<Step>("select");
-  const [primaryId, setPrimaryId] = useState<string>(recommended.profile.id);
+  const [primaryId, setPrimaryId] = useState<string>(recommended?.profile.id ?? "");
   const [merging, setMerging] = useState(false);
   const [result, setResult] = useState<MergeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // primaryId is always initialized to a valid profile id, so these are always defined
-  // biome-ignore lint/style/noNonNullAssertion: primaryId is always a valid profile id from this group
-  const primaryProfile = profiles.find((p) => p.id === primaryId)!;
-  // biome-ignore lint/style/noNonNullAssertion: a 2-profile group always has a non-primary profile
-  const duplicateProfile = profiles.find((p) => p.id !== primaryId)!;
+  if (profiles.length < 2 || !recommended) return null;
+
+  const primaryProfile = profiles.find((p) => p.id === primaryId);
+  const duplicateProfile = profiles.find((p) => p.id !== primaryId);
+  if (!primaryProfile || !duplicateProfile) return null;
 
   function open() {
     setStep("select");
-    setPrimaryId(recommended.profile.id);
+    setPrimaryId(recommended?.profile.id ?? "");
     setResult(null);
     setError(null);
     dialogRef.current?.showModal();
@@ -65,6 +68,7 @@ export function MergeWizard({ profiles, actions }: MergeWizardProps) {
   }
 
   async function handleMerge() {
+    if (!primaryProfile || !duplicateProfile) return;
     setMerging(true);
     setError(null);
     try {
@@ -88,6 +92,7 @@ export function MergeWizard({ profiles, actions }: MergeWizardProps) {
         ref={dialogRef}
         className="modal"
         aria-modal="true"
+        aria-labelledby={titleId}
         onCancel={(event) => {
           if (merging) {
             event.preventDefault();
@@ -110,6 +115,7 @@ export function MergeWizard({ profiles, actions }: MergeWizardProps) {
               scores={Object.fromEntries(scores.map((s) => [s.profile.id, s.score]))}
               primaryId={primaryId}
               recommendedId={recommended.profile.id}
+              titleId={titleId}
               onSelect={setPrimaryId}
               onNext={() => setStep("review")}
               onCancel={close}
@@ -120,6 +126,7 @@ export function MergeWizard({ profiles, actions }: MergeWizardProps) {
             <ReviewStep
               primary={primaryProfile}
               duplicate={duplicateProfile}
+              titleId={titleId}
               merging={merging}
               error={error}
               onBack={() => setStep("select")}
@@ -127,7 +134,9 @@ export function MergeWizard({ profiles, actions }: MergeWizardProps) {
             />
           )}
 
-          {step === "result" && result && <ResultStep result={result} primary={primaryProfile} onClose={close} />}
+          {step === "result" && result && (
+            <ResultStep result={result} primary={primaryProfile} titleId={titleId} onClose={close} />
+          )}
         </div>
         <form method="dialog" className="modal-backdrop">
           <button
@@ -154,15 +163,27 @@ interface SelectStepProps {
   scores: Record<string, number>;
   primaryId: string;
   recommendedId: string;
+  titleId: string;
   onSelect: (id: string) => void;
   onNext: () => void;
   onCancel: () => void;
 }
 
-function SelectStep({ profiles, scores, primaryId, recommendedId, onSelect, onNext, onCancel }: SelectStepProps) {
+function SelectStep({
+  profiles,
+  scores,
+  primaryId,
+  recommendedId,
+  titleId,
+  onSelect,
+  onNext,
+  onCancel,
+}: SelectStepProps) {
   return (
     <>
-      <h3 className="mb-1 font-bold text-lg">Select primary account</h3>
+      <h3 id={titleId} className="mb-1 font-bold text-lg">
+        Select primary account
+      </h3>
       <p className="mb-4 text-base-content/60 text-sm">
         The primary account will be kept. The other account's sign-in methods will be transferred to it.
       </p>
@@ -212,16 +233,19 @@ function SelectStep({ profiles, scores, primaryId, recommendedId, onSelect, onNe
 interface ReviewStepProps {
   primary: DuplicateProfile;
   duplicate: DuplicateProfile;
+  titleId: string;
   merging: boolean;
   error: string | null;
   onBack: () => void;
   onConfirm: () => void;
 }
 
-function ReviewStep({ primary, duplicate, merging, error, onBack, onConfirm }: ReviewStepProps) {
+function ReviewStep({ primary, duplicate, titleId, merging, error, onBack, onConfirm }: ReviewStepProps) {
   return (
     <>
-      <h3 className="mb-1 font-bold text-lg">Review merge plan</h3>
+      <h3 id={titleId} className="mb-1 font-bold text-lg">
+        Review merge plan
+      </h3>
       <p className="mb-4 text-base-content/60 text-sm">This action cannot be undone.</p>
 
       <div className="space-y-3 text-sm">
@@ -276,13 +300,16 @@ function ReviewStep({ primary, duplicate, merging, error, onBack, onConfirm }: R
 interface ResultStepProps {
   result: MergeResult;
   primary: DuplicateProfile;
+  titleId: string;
   onClose: () => void;
 }
 
-function ResultStep({ result, primary, onClose }: ResultStepProps) {
+function ResultStep({ result, primary, titleId, onClose }: ResultStepProps) {
   return (
     <>
-      <h3 className="mb-1 font-bold text-lg">Merge complete</h3>
+      <h3 id={titleId} className="mb-1 font-bold text-lg">
+        Merge complete
+      </h3>
 
       <div className="space-y-3 text-sm">
         <div className="rounded-md bg-success/10 p-3">
