@@ -15,6 +15,7 @@ export const invalidate = {
   memberRideshare: () => revalidatePath("/member/rideshare"),
 
   // Admin paths
+  adminAccounts: () => revalidatePath("/admin/accounts"),
   adminProfiles: () => {
     revalidatePath("/admin/profiles");
     revalidatePath("/admin/members"); // Legacy path during transition
