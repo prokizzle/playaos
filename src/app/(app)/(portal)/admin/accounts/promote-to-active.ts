@@ -1,0 +1,83 @@
+"use server";
+
+import { and, eq, inArray, sql } from "drizzle-orm";
+
+import { requireAdminContext } from "@/lib/auth/clerk";
+import { invalidate } from "@/lib/cache/invalidate";
+import { db } from "@/lib/drizzle";
+import { applications, memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
+import { ValidationError } from "@/lib/errors";
+import { getActiveYear } from "@/lib/queries/active-year";
+
+/**
+ * Promotes one or more stuck profiles to active membership:
+ * - Sets status → "active"
+ * - Upgrades role from "applicant" → "member" (leaves member/admin/super_admin untouched)
+ * - Upserts a member_camp_years row for the active year (no-op if already exists)
+ * - Marks draft applications for the active year as approved
+ *
+ * All DB writes are wrapped in a transaction to ensure atomicity.
+ */
+export async function promoteToActive(profileIds: string[]): Promise<{ promoted: number }> {
+  // Deduplicate to avoid false validation failures (inArray returns unique rows)
+  const uniqueIds = [...new Set(profileIds)];
+  if (uniqueIds.length === 0) return { promoted: 0 };
+
+  const { orgId } = await requireAdminContext();
+
+  // Validate all profile IDs belong to this org before writing anything
+  const existingProfiles = await db
+    .select({ id: profiles.id })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, uniqueIds)));
+
+  if (existingProfiles.length !== uniqueIds.length) {
+    throw new ValidationError("One or more profiles not found in this organization.");
+  }
+
+  const activeYear = await getActiveYear(orgId);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(profiles)
+      .set({
+        status: "active",
+        // Only upgrade role if currently applicant — leave member/admin/super_admin untouched
+        role: sql`CASE WHEN ${profiles.role} = 'applicant' THEN 'member' ELSE ${profiles.role} END`,
+      })
+      .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, uniqueIds)));
+
+    // Upsert member_camp_years for the active year if one exists
+    if (activeYear) {
+      const insertRows = uniqueIds.map((userId) => ({
+        userId,
+        year: activeYear.year,
+        orgId,
+      }));
+      await tx
+        .insert(memberCampYears)
+        .values(insertRows)
+        .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year] });
+    }
+
+    // Mark draft applications as approved — scoped to the active year only
+    if (activeYear) {
+      await tx
+        .update(applications)
+        .set({ status: "approved" })
+        .where(
+          and(
+            eq(applications.orgId, orgId),
+            inArray(applications.userId, uniqueIds),
+            eq(applications.status, "draft"),
+            eq(applications.year, activeYear.year),
+          ),
+        );
+    }
+  });
+
+  invalidate.adminProfiles();
+  invalidate.adminAccounts();
+
+  return { promoted: uniqueIds.length };
+}

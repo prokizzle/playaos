@@ -8,7 +8,7 @@ import { dismissedDuplicates, profiles } from "@/lib/drizzle/schema/schema";
 
 /**
  * Lightweight counts for tab badge numbers.
- * Full data fetching is handled by individual tab server actions (PLA-318/320/321).
+ * Full data fetching is handled by individual tab server actions.
  * Derives orgId from the caller's session — do not pass orgId from client components.
  */
 export async function getAccountCounts() {
