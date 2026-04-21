@@ -17,7 +17,7 @@ export default function MemberLoading() {
           alt=""
           width={927}
           height={888}
-          className="absolute -top-6 -right-6 h-16 w-16 animate-bounce object-contain drop-shadow-lg sm:h-20 sm:w-20"
+          className="-top-6 -right-6 absolute h-16 w-16 animate-bounce object-contain drop-shadow-lg sm:h-20 sm:w-20"
           priority
         />
       </div>

@@ -185,7 +185,8 @@ function SelectStep({
         Select primary account
       </h3>
       <p className="mb-4 text-base-content/60 text-sm">
-        The primary account will be kept. The other account's sign-in methods will be transferred to it.
+        The primary account will be kept. If both accounts have signed in, the other account's sign-in methods will be
+        transferred to it.
       </p>
 
       <div className="space-y-3">

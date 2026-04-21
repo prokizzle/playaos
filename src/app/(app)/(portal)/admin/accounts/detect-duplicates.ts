@@ -2,6 +2,7 @@
 
 import { and, eq, sql } from "drizzle-orm";
 
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { applications, dismissedDuplicates, profiles } from "@/lib/drizzle/schema/schema";
 
@@ -26,8 +27,10 @@ export interface DuplicateGroup {
 /**
  * Returns groups of profiles sharing a normalized full name, with application
  * stats per profile. Excludes "New User" orphans and fully-dismissed pairs.
+ * Derives orgId internally from the admin session context.
  */
-export async function detectDuplicates(orgId: string): Promise<DuplicateGroup[]> {
+export async function detectDuplicates(): Promise<DuplicateGroup[]> {
+  const { orgId } = await requireAdminContext();
   const [profileRows, appRows, dismissedRows] = await Promise.all([
     db
       .select({
