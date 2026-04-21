@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 
 import type { DuplicateGroup, DuplicateProfile } from "./detect-duplicates";
 import { dismissDuplicate } from "./dismiss-duplicate";
+import { mergeAccounts } from "./merge-accounts";
+import { MergeWizard } from "./merge-wizard";
 
 interface DuplicatesTabProps {
   groups: DuplicateGroup[];
@@ -59,12 +61,15 @@ function DuplicateGroupCard({ group }: { group: DuplicateGroup }) {
     <div className="rounded-lg border bg-base-100 p-4">
       <div className="mb-4 flex items-center justify-between">
         <h3 className="font-medium capitalize">{group.normalizedName}</h3>
-        {canDismissAll && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={handleDismissAll} disabled={dismissing}>
-            {dismissing ? <span className="loading loading-spinner loading-xs" /> : null}
-            Not duplicates
-          </button>
-        )}
+        <div className="flex gap-2">
+          {canDismissAll && <MergeWizard profiles={group.profiles} actions={{ mergeAccounts }} />}
+          {canDismissAll && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={handleDismissAll} disabled={dismissing}>
+              {dismissing ? <span className="loading loading-spinner loading-xs" /> : null}
+              Not duplicates
+            </button>
+          )}
+        </div>
       </div>
       {dismissError && <p className="mb-3 text-error text-sm">{dismissError}</p>}
       {group.profiles.length > 2 && (
