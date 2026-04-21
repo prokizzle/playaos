@@ -5,21 +5,29 @@ import { and, count, eq, inArray, or, sql } from "drizzle-orm";
 import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { dismissedDuplicates, profiles } from "@/lib/drizzle/schema/schema";
+import { withErrorHandling } from "@/lib/errors/handler";
+import type { Result } from "@/lib/errors/result";
 
 /**
  * Lightweight counts for tab badge numbers.
  * Full data fetching is handled by individual tab server actions.
  * Derives orgId from the caller's session — do not pass orgId from client components.
  */
-export async function getAccountCounts() {
-  const { orgId } = await requireAdminContext();
-  const [duplicateCount, attentionCount, orphanCount] = await Promise.all([
-    getDuplicateCount(orgId),
-    getAttentionCount(orgId),
-    getOrphanCount(orgId),
-  ]);
-
-  return { duplicateCount, attentionCount, orphanCount };
+export async function getAccountCounts(): Promise<
+  Result<{ duplicateCount: number; attentionCount: number; orphanCount: number }>
+> {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
+      const [duplicateCount, attentionCount, orphanCount] = await Promise.all([
+        getDuplicateCount(orgId),
+        getAttentionCount(orgId),
+        getOrphanCount(orgId),
+      ]);
+      return { duplicateCount, attentionCount, orphanCount };
+    },
+    { action: "getAccountCounts" },
+  );
 }
 
 /**
@@ -71,8 +79,18 @@ async function getDuplicateCount(orgId: string): Promise<number> {
   let duplicateProfileCount = 0;
   for (const ids of groups.values()) {
     if (ids.length < 2) continue;
-    const hasUndismissedPair = ids.some((a, i) => ids.slice(i + 1).some((b) => !isPairDismissed(a, b)));
-    if (hasUndismissedPair) duplicateProfileCount += ids.length;
+    // Count only profiles that actually participate in at least one undismissed pair,
+    // so mixed groups (some pairs dismissed, some not) are counted accurately.
+    const unresolvedIds = new Set<string>();
+    ids.forEach((a, i) => {
+      ids.slice(i + 1).forEach((b) => {
+        if (!isPairDismissed(a, b)) {
+          unresolvedIds.add(a);
+          unresolvedIds.add(b);
+        }
+      });
+    });
+    duplicateProfileCount += unresolvedIds.size;
   }
 
   return duplicateProfileCount;

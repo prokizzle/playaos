@@ -5,10 +5,12 @@ import { ExportMembersButton } from "./export-members-button";
 import { getUninvitedCount, getUninvitedMembers, sendInviteBroadcast, sendInviteToMember } from "./import-actions";
 import { ImportMembersModal } from "./import-modal";
 import { InviteBanner } from "./invite-banner";
-import { ASSIGNABLE_STATUSES } from "./member-status";
 import { MembersTable } from "./members-table";
 
-const ROLES = ["super_admin", "admin", "member", "applicant"] as const;
+// Applicants and registered profiles are handled by /admin/accounts instead
+const ROLES = ["super_admin", "admin", "member"] as const;
+// Registered and pending profiles are handled by /admin/accounts — Needs Attention tab
+const MEMBER_STATUSES = ["active", "inactive", "rejected"] as const;
 
 export default async function AdminMembersPage() {
   const uninvitedCount = await getUninvitedCount();
@@ -36,7 +38,7 @@ export default async function AdminMembersPage() {
 
       {/* Members Table (fully client-driven: fetches data via React Query) */}
       <SectionCard noPadding>
-        <MembersTable roles={[...ROLES]} statuses={[...ASSIGNABLE_STATUSES]} />
+        <MembersTable roles={[...ROLES]} statuses={[...MEMBER_STATUSES]} />
       </SectionCard>
     </div>
   );

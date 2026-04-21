@@ -1,7 +1,7 @@
 "use server";
 
 import { clerkClient } from "@clerk/nextjs/server";
-import { and, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
 
 import type { ProfileFormData } from "@/app/(app)/(portal)/member/profile/actions";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
@@ -34,11 +34,18 @@ export async function getProfiles(filters?: {
   try {
     const conditions: SQL[] = [eq(profiles.orgId, orgId)];
 
-    if (filters?.role && filters.role !== "all") {
+    if (!filters?.role || filters.role === "all") {
+      conditions.push(inArray(profiles.role, ["super_admin", "admin", "member"]));
+    } else {
       conditions.push(eq(profiles.role, filters.role));
     }
 
-    if (filters?.status && filters.status !== "all") {
+    if (!filters?.status || filters.status === "all") {
+      conditions.push(inArray(profiles.status, ["active", "approved", "inactive", "rejected"]));
+    } else if (filters.status === "active") {
+      // "approved" is a legacy status that maps to active in the UI — include both
+      conditions.push(inArray(profiles.status, ["active", "approved"]));
+    } else {
       conditions.push(eq(profiles.status, filters.status));
     }
 

@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 
+import { deleteProfiles } from "./delete-profiles";
 import type { DuplicateGroup } from "./detect-duplicates";
 import { DuplicatesTab } from "./duplicates-tab";
 import type { AttentionProfile } from "./get-needs-attention";
+import type { OrphanProfile } from "./get-orphans";
 import { NeedsAttentionTab } from "./needs-attention-tab";
+import { OrphansTab } from "./orphans-tab";
 import { promoteToActive } from "./promote-to-active";
 
 type Tab = "duplicates" | "needs-attention" | "orphans";
@@ -16,6 +19,7 @@ interface AccountsTabsProps {
   orphanCount: number;
   duplicateGroups: DuplicateGroup[];
   attentionProfiles: AttentionProfile[];
+  orphans: OrphanProfile[];
 }
 
 export function AccountsTabs({
@@ -24,6 +28,7 @@ export function AccountsTabs({
   orphanCount,
   duplicateGroups,
   attentionProfiles,
+  orphans,
 }: AccountsTabsProps) {
   const [activeTab, setActiveTab] = useState<Tab>("duplicates");
 
@@ -33,6 +38,10 @@ export function AccountsTabs({
         <button
           type="button"
           role="tab"
+          id="tab-duplicates"
+          aria-selected={activeTab === "duplicates"}
+          aria-controls="panel-duplicates"
+          tabIndex={activeTab === "duplicates" ? 0 : -1}
           className={`tab gap-2 ${activeTab === "duplicates" ? "tab-active" : ""}`}
           onClick={() => setActiveTab("duplicates")}
         >
@@ -42,6 +51,10 @@ export function AccountsTabs({
         <button
           type="button"
           role="tab"
+          id="tab-needs-attention"
+          aria-selected={activeTab === "needs-attention"}
+          aria-controls="panel-needs-attention"
+          tabIndex={activeTab === "needs-attention" ? 0 : -1}
           className={`tab gap-2 ${activeTab === "needs-attention" ? "tab-active" : ""}`}
           onClick={() => setActiveTab("needs-attention")}
         >
@@ -51,6 +64,10 @@ export function AccountsTabs({
         <button
           type="button"
           role="tab"
+          id="tab-orphans"
+          aria-selected={activeTab === "orphans"}
+          aria-controls="panel-orphans"
+          tabIndex={activeTab === "orphans" ? 0 : -1}
           className={`tab gap-2 ${activeTab === "orphans" ? "tab-active" : ""}`}
           onClick={() => setActiveTab("orphans")}
         >
@@ -59,13 +76,19 @@ export function AccountsTabs({
         </button>
       </div>
 
-      {activeTab === "duplicates" && <DuplicatesTab groups={duplicateGroups} />}
+      {activeTab === "duplicates" && (
+        <div id="panel-duplicates" role="tabpanel" aria-labelledby="tab-duplicates">
+          <DuplicatesTab groups={duplicateGroups} />
+        </div>
+      )}
       {activeTab === "needs-attention" && (
-        <NeedsAttentionTab profiles={attentionProfiles} actions={{ promoteToActive }} />
+        <div id="panel-needs-attention" role="tabpanel" aria-labelledby="tab-needs-attention">
+          <NeedsAttentionTab profiles={attentionProfiles} actions={{ promoteToActive }} />
+        </div>
       )}
       {activeTab === "orphans" && (
-        <div className="rounded-lg border border-dashed p-8 text-center text-base-content/60 text-sm">
-          Orphan cleanup coming soon (PLA-321).
+        <div id="panel-orphans" role="tabpanel" aria-labelledby="tab-orphans">
+          <OrphansTab orphans={orphans} actions={{ deleteProfiles }} />
         </div>
       )}
     </div>
