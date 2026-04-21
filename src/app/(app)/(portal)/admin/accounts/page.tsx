@@ -4,14 +4,19 @@ import { AccountsTabs } from "./accounts-tabs";
 import { getAccountCounts } from "./actions";
 import { detectDuplicates } from "./detect-duplicates";
 import { getNeedsAttention } from "./get-needs-attention";
+import { getOrphans } from "./get-orphans";
 
 export default async function AdminAccountsPage() {
   const { orgId } = await requireAdminContext();
-  const [{ duplicateCount, attentionCount, orphanCount }, duplicateGroups, attentionProfiles] = await Promise.all([
+  const [countsResult, duplicateGroups, attentionProfiles, orphans] = await Promise.all([
     getAccountCounts(),
-    detectDuplicates(orgId),
+    detectDuplicates(),
     getNeedsAttention(orgId),
+    getOrphans(),
   ]);
+
+  if (!countsResult.success) throw new Error(countsResult.error);
+  const { duplicateCount, attentionCount, orphanCount } = countsResult.data;
 
   return (
     <div className="space-y-6">
@@ -26,6 +31,7 @@ export default async function AdminAccountsPage() {
         orphanCount={orphanCount}
         duplicateGroups={duplicateGroups}
         attentionProfiles={attentionProfiles}
+        orphans={orphans}
       />
     </div>
   );
