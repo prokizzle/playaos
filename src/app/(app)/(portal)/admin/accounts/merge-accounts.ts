@@ -63,6 +63,7 @@ export async function mergeAccounts(primaryProfileId: string, duplicateProfileId
     await tx.delete(profiles).where(and(eq(profiles.id, duplicateProfileId), eq(profiles.orgId, orgId)));
 
     await tx.insert(accountMergeLogs).values({
+      orgId,
       primaryProfileId,
       mergedProfileEmail: duplicateProfile.email,
       mergedAuthProvider: duplicateProfile.clerkUserId ? "clerk" : null,

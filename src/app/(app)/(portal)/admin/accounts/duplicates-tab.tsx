@@ -38,10 +38,12 @@ export function DuplicatesTab({ groups }: DuplicatesTabProps) {
 function DuplicateGroupCard({ group }: { group: DuplicateGroup }) {
   const router = useRouter();
   const [dismissing, setDismissing] = useState(false);
+  const [dismissingPair, setDismissingPair] = useState<string | null>(null);
   const [dismissError, setDismissError] = useState<string | null>(null);
 
-  // For 2-profile groups show a single Dismiss button. For 3+, show an informational message only.
+  // For larger groups, expose pairwise actions to avoid merging or dismissing the wrong profile.
   const canDismissAll = group.profiles.length === 2;
+  const pairs = getProfilePairs(group.profiles);
 
   async function handleDismissAll() {
     if (!canDismissAll) return;
@@ -54,6 +56,20 @@ function DuplicateGroupCard({ group }: { group: DuplicateGroup }) {
       setDismissError("Failed to dismiss. Please try again.");
     } finally {
       setDismissing(false);
+    }
+  }
+
+  async function handleDismissPair(profileA: DuplicateProfile, profileB: DuplicateProfile) {
+    const pairKey = getPairKey(profileA, profileB);
+    setDismissingPair(pairKey);
+    setDismissError(null);
+    try {
+      await dismissDuplicate(profileA.id, profileB.id);
+      router.refresh();
+    } catch {
+      setDismissError("Failed to dismiss. Please try again.");
+    } finally {
+      setDismissingPair(null);
     }
   }
 
@@ -74,7 +90,7 @@ function DuplicateGroupCard({ group }: { group: DuplicateGroup }) {
       {dismissError && <p className="mb-3 text-error text-sm">{dismissError}</p>}
       {group.profiles.length > 2 && (
         <p className="mb-3 text-base-content/60 text-sm">
-          This group has {group.profiles.length} profiles. Use the Merge Wizard to resolve pairs individually.
+          This group has {group.profiles.length} profiles. Resolve matching pairs individually below.
         </p>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
@@ -82,8 +98,54 @@ function DuplicateGroupCard({ group }: { group: DuplicateGroup }) {
           <ProfileCard key={profile.id} profile={profile} />
         ))}
       </div>
+      {group.profiles.length > 2 && (
+        <div className="mt-4 rounded-md border bg-base-200/40 p-3">
+          <h4 className="mb-2 font-medium text-sm">Pair actions</h4>
+          <div className="space-y-2">
+            {pairs.map(([profileA, profileB]) => {
+              const pairKey = getPairKey(profileA, profileB);
+              return (
+                <div
+                  key={pairKey}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded bg-base-100 p-2"
+                >
+                  <span className="text-base-content/70 text-xs">
+                    {profileA.email} <span className="text-base-content/30">&lt;-&gt;</span> {profileB.email}
+                  </span>
+                  <div className="flex gap-2">
+                    <MergeWizard profiles={[profileA, profileB]} actions={{ mergeAccounts }} />
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      onClick={() => handleDismissPair(profileA, profileB)}
+                      disabled={dismissingPair === pairKey}
+                    >
+                      {dismissingPair === pairKey ? <span className="loading loading-spinner loading-xs" /> : null}
+                      Not duplicates
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+function getProfilePairs(profiles: DuplicateProfile[]): [DuplicateProfile, DuplicateProfile][] {
+  const pairs: [DuplicateProfile, DuplicateProfile][] = [];
+  profiles.forEach((profileA, index) => {
+    profiles.slice(index + 1).forEach((profileB) => {
+      pairs.push([profileA, profileB]);
+    });
+  });
+  return pairs;
+}
+
+function getPairKey(profileA: DuplicateProfile, profileB: DuplicateProfile): string {
+  return [profileA.id, profileB.id].sort().join(":");
 }
 
 function ProfileCard({ profile }: { profile: DuplicateProfile }) {

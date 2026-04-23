@@ -7,7 +7,11 @@ import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
-const VALID_ROLES = ["applicant", "member", "admin", "super_admin"] as const;
+const VALID_ROLES = ["member", "admin", "super_admin"] as const;
+const DEFAULT_MEMBER_ROLES = VALID_ROLES;
+const DEFAULT_MEMBER_STATUSES = ["active", "approved", "inactive"] as const;
+const VALID_QUERY_ROLES = new Set<string>(["all", ...VALID_ROLES]);
+const VALID_QUERY_STATUSES = new Set<string>(["all", ...DEFAULT_MEMBER_STATUSES]);
 const SORTABLE_COLUMNS = ["name", "email", "role", "status", "created_at"] as const;
 type SortableColumn = (typeof SORTABLE_COLUMNS)[number];
 
@@ -15,7 +19,7 @@ type SortableColumn = (typeof SORTABLE_COLUMNS)[number];
  * GET /api/admin/members
  * Returns paginated member list for admin management.
  * Query params:
- *   - role: filter by role (applicant, member, admin, super_admin)
+ *   - role: filter by role (member, admin, super_admin)
  *   - status: filter by profile status
  *   - q: search query (name/email)
  *   - attending: filter by is_attending_this_year (true/false)
@@ -64,11 +68,22 @@ export async function GET(request: NextRequest) {
     // Build conditions
     const conditions = [eq(profiles.orgId, orgId)];
 
-    if (role && role !== "all") {
+    if (role && !VALID_QUERY_ROLES.has(role)) {
+      return apiError(`Invalid role filter. Must be one of: ${Array.from(VALID_QUERY_ROLES).join(", ")}`, 400);
+    }
+    if (status && !VALID_QUERY_STATUSES.has(status)) {
+      return apiError(`Invalid status filter. Must be one of: ${Array.from(VALID_QUERY_STATUSES).join(", ")}`, 400);
+    }
+
+    if (!role || role === "all") {
+      conditions.push(inArray(profiles.role, [...DEFAULT_MEMBER_ROLES]));
+    } else {
       conditions.push(eq(profiles.role, role));
     }
 
-    if (status && status !== "all") {
+    if (!status || status === "all") {
+      conditions.push(inArray(profiles.status, [...DEFAULT_MEMBER_STATUSES]));
+    } else {
       // "active" and "approved" are consolidated — filtering by either should include both
       if (status === "active" || status === "approved") {
         conditions.push(inArray(profiles.status, ["active", "approved"]));

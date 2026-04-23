@@ -683,7 +683,7 @@ describe("updateProfileRole — additional branches", () => {
     expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins");
   });
 
-  it("does not check plan limit for applicant role", async () => {
+  it("rejects applicant role assignment from members admin", async () => {
     const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({
@@ -691,8 +691,10 @@ describe("updateProfileRole — additional branches", () => {
       }),
     });
 
-    await updateProfileRole("profile-1", "applicant");
+    const result = await updateProfileRole("profile-1", "applicant");
 
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Invalid role");
     expect(checkPlanLimit).not.toHaveBeenCalled();
   });
 });

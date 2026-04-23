@@ -9,7 +9,7 @@ import { applications, profiles, shiftSignups } from "@/lib/drizzle/schema/schem
 import { logError } from "@/lib/errors/logger";
 import { getCampYear, getYearsAttended } from "@/lib/queries/camp-years";
 
-const VALID_ROLES = ["applicant", "member", "admin", "super_admin"] as const;
+const VALID_ROLES = ["member", "admin", "super_admin"] as const;
 
 const updateRoleSchema = z.object({
   action: z.literal("update_role"),

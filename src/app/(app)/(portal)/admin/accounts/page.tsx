@@ -1,17 +1,15 @@
-import { requireAdminContext } from "@/lib/auth/clerk";
-
 import { AccountsTabs } from "./accounts-tabs";
 import { getAccountCounts } from "./actions";
 import { detectDuplicates } from "./detect-duplicates";
 import { getNeedsAttention } from "./get-needs-attention";
 import { getOrphans } from "./get-orphans";
+import { sendOrphanInvite } from "./send-orphan-invite";
 
 export default async function AdminAccountsPage() {
-  const { orgId } = await requireAdminContext();
   const [countsResult, duplicateGroups, attentionProfiles, orphans] = await Promise.all([
     getAccountCounts(),
     detectDuplicates(),
-    getNeedsAttention(orgId),
+    getNeedsAttention(),
     getOrphans(),
   ]);
 
@@ -32,6 +30,7 @@ export default async function AdminAccountsPage() {
         duplicateGroups={duplicateGroups}
         attentionProfiles={attentionProfiles}
         orphans={orphans}
+        actions={{ sendOrphanInvite }}
       />
     </div>
   );

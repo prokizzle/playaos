@@ -10,6 +10,7 @@ export interface OrphanProfile {
   id: string;
   email: string;
   createdAt: string | null;
+  invitedAt: string | null;
 }
 
 /**
@@ -27,6 +28,7 @@ export async function getOrphans(): Promise<OrphanProfile[]> {
       id: profiles.id,
       email: profiles.email,
       createdAt: profiles.createdAt,
+      invitedAt: profiles.invitedAt,
     })
     .from(profiles)
     .where(

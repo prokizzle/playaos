@@ -24,11 +24,11 @@ export default async function LogisticsPage() {
   const [dailyRows, rvAmpRows, shelterTypeRows, buildWeekRows, strikeRows, tshirtRows, unsureDateResult] =
     await Promise.all([
       db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue),
-      db.select().from(rvAmperageTotals),
-      db.select().from(shelterTypeDistribution),
-      db.select().from(buildWeekHeadcount),
-      db.select().from(strikeCrewHeadcount),
-      db.select().from(tshirtSizeTotals),
+      db.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId)),
+      db.select().from(shelterTypeDistribution).where(eq(shelterTypeDistribution.orgId, orgId)),
+      db.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId)),
+      db.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId)),
+      db.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId)),
       db
         .select({ count: sql<number>`count(*)::int` })
         .from(memberCampYears)

@@ -125,19 +125,25 @@ export const accountMergeLogs = pgTable(
   "account_merge_logs",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
     primaryProfileId: uuid("primary_profile_id").notNull(),
     mergedProfileEmail: text("merged_profile_email").notNull(),
     mergedAuthProvider: text("merged_auth_provider"),
-    mergedBy: uuid("merged_by").notNull(),
+    mergedBy: uuid("merged_by"),
     mergedAt: timestamp("merged_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     details: jsonb(),
   },
   (table) => [
     foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "account_merge_logs_org_id_fkey",
+    }),
+    foreignKey({
       columns: [table.mergedBy],
       foreignColumns: [profiles.id],
       name: "account_merge_logs_merged_by_fkey",
-    }),
+    }).onDelete("set null"),
     foreignKey({
       columns: [table.primaryProfileId],
       foreignColumns: [profiles.id],
@@ -147,9 +153,17 @@ export const accountMergeLogs = pgTable(
       as: "permissive",
       for: "select",
       to: ["public"],
-      using: sql`(EXISTS ( SELECT 1
+      using: sql`((org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (EXISTS ( SELECT 1
    FROM profiles p
-  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text])))))`,
+  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = account_merge_logs.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+    }),
+    pgPolicy("Admins can insert merge logs", {
+      as: "permissive",
+      for: "insert",
+      to: ["public"],
+      withCheck: sql`((org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = account_merge_logs.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
     }),
   ],
 );
@@ -762,6 +776,7 @@ export const profiles = pgTable(
     bio: text(),
     is747Alumni: boolean("is_747_alumni").default(false),
     isDeveloper: boolean("is_developer").default(false),
+    isTestAccount: boolean("is_test_account").default(false).notNull(),
     referredByUserId: uuid("referred_by_user_id"),
     playaName: text("playa_name"),
     homeCity: text("home_city"),
@@ -1217,28 +1232,52 @@ export const dismissedDuplicates = pgTable(
   "dismissed_duplicates",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
     profileIdA: uuid("profile_id_a").notNull(),
     profileIdB: uuid("profile_id_b").notNull(),
-    dismissedBy: uuid("dismissed_by").notNull(),
+    dismissedBy: uuid("dismissed_by"),
     dismissedAt: timestamp("dismissed_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
   (table) => [
     foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "dismissed_duplicates_org_id_fkey",
+    }),
+    foreignKey({
       columns: [table.dismissedBy],
       foreignColumns: [profiles.id],
       name: "dismissed_duplicates_dismissed_by_fkey",
-    }),
-    unique("dismissed_duplicates_pair_unique").on(table.profileIdA, table.profileIdB),
+    }).onDelete("set null"),
+    uniqueIndex("dismissed_duplicates_pair_unique").using(
+      "btree",
+      sql`least(${table.profileIdA}, ${table.profileIdB})`,
+      sql`greatest(${table.profileIdA}, ${table.profileIdB})`,
+    ),
     pgPolicy("Admins can read dismissed duplicates", {
       as: "permissive",
       for: "select",
       to: ["public"],
-      using: sql`(EXISTS ( SELECT 1
+      using: sql`((org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (EXISTS ( SELECT 1
    FROM profiles p
-  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text])))))`,
+  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = dismissed_duplicates.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
     }),
-    pgPolicy("Admins can insert dismissed duplicates", { as: "permissive", for: "insert", to: ["public"] }),
-    pgPolicy("Admins can delete dismissed duplicates", { as: "permissive", for: "delete", to: ["public"] }),
+    pgPolicy("Admins can insert dismissed duplicates", {
+      as: "permissive",
+      for: "insert",
+      to: ["public"],
+      withCheck: sql`((org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = dismissed_duplicates.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+    }),
+    pgPolicy("Admins can delete dismissed duplicates", {
+      as: "permissive",
+      for: "delete",
+      to: ["public"],
+      using: sql`((org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = dismissed_duplicates.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+    }),
   ],
 );
 
@@ -3413,6 +3452,7 @@ export const budgetTotals = pgView("budget_totals", {
 );
 
 export const buildWeekHeadcount = pgView("build_week_headcount", {
+  orgId: uuid("org_id"),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   sapCount: bigint("sap_count", { mode: "number" }),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
@@ -3420,7 +3460,7 @@ export const buildWeekHeadcount = pgView("build_week_headcount", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   hasBuildArrival: bigint("has_build_arrival", { mode: "number" }),
 }).as(
-  sql`SELECT count(DISTINCT p.id) AS sap_count, count(DISTINCT CASE WHEN cy.is_build_week = true THEN p.id ELSE NULL::uuid END) AS confirmed_build_week, count(DISTINCT CASE WHEN cy.build_arrival_date IS NOT NULL THEN p.id ELSE NULL::uuid END) AS has_build_arrival FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.is_build_week = true OR cy.arrival_date < '2025-08-25'::date)`,
+  sql`SELECT p.org_id, count(DISTINCT p.id) AS sap_count, count(DISTINCT CASE WHEN cy.is_build_week = true THEN p.id ELSE NULL::uuid END) AS confirmed_build_week, count(DISTINCT CASE WHEN cy.build_arrival_date IS NOT NULL THEN p.id ELSE NULL::uuid END) AS has_build_arrival FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.is_build_week = true OR cy.arrival_date < '2025-08-25'::date) GROUP BY p.org_id`,
 );
 
 export const buildWeekTasksByDay = pgView("build_week_tasks_by_day", {
@@ -3460,6 +3500,7 @@ export const containerManifest = pgView("container_manifest", {
 );
 
 export const dailyHeadcount = pgView("daily_headcount", {
+  orgId: uuid("org_id"),
   dateValue: date("date_value"),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   totalPresent: bigint("total_present", { mode: "number" }),
@@ -3474,7 +3515,7 @@ export const dailyHeadcount = pgView("daily_headcount", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   nutAllergies: bigint("nut_allergies", { mode: "number" }),
 }).as(
-  sql`SELECT d.date_value, count(DISTINCT p.id) AS total_present, count(DISTINCT CASE WHEN 'vegan'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegans, count(DISTINCT CASE WHEN 'vegetarian'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegetarians, count(DISTINCT CASE WHEN 'gluten-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS gluten_free, count(DISTINCT CASE WHEN 'dairy-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS dairy_free, count(DISTINCT CASE WHEN 'nut-allergy'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS nut_allergies FROM ( SELECT generate_series('2025-08-20'::date::timestamp with time zone, '2025-09-08'::date::timestamp with time zone, '1 day'::interval)::date AS date_value) d CROSS JOIN profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.arrival_date IS NULL OR cy.arrival_date <= d.date_value) AND (cy.departure_date IS NULL OR cy.departure_date >= d.date_value) GROUP BY d.date_value ORDER BY d.date_value`,
+  sql`SELECT p.org_id, d.date_value, count(DISTINCT p.id) AS total_present, count(DISTINCT CASE WHEN 'vegan'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegans, count(DISTINCT CASE WHEN 'vegetarian'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS vegetarians, count(DISTINCT CASE WHEN 'gluten-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS gluten_free, count(DISTINCT CASE WHEN 'dairy-free'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS dairy_free, count(DISTINCT CASE WHEN 'nut-allergy'::text = ANY (p.dietary_restrictions) THEN p.id ELSE NULL::uuid END) AS nut_allergies FROM ( SELECT generate_series(make_date(EXTRACT(year FROM CURRENT_DATE)::int, 8, 20)::timestamp with time zone, make_date(EXTRACT(year FROM CURRENT_DATE)::int, 9, 8)::timestamp with time zone, '1 day'::interval)::date AS date_value) d CROSS JOIN profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.arrival_date IS NULL OR cy.arrival_date <= d.date_value) AND (cy.departure_date IS NULL OR cy.departure_date >= d.date_value) GROUP BY p.org_id, d.date_value ORDER BY p.org_id, d.date_value`,
 );
 
 export const duesSummary = pgView("dues_summary", {
@@ -3570,6 +3611,7 @@ export const inventoryShoppingList = pgView("inventory_shopping_list", {
 );
 
 export const kitchenAllergyAlerts = pgView("kitchen_allergy_alerts", {
+  orgId: uuid("org_id"),
   date: date(),
   year: numeric(),
   dietaryRestrictions: text("dietary_restrictions"),
@@ -3578,7 +3620,7 @@ export const kitchenAllergyAlerts = pgView("kitchen_allergy_alerts", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   totalWithRestrictions: bigint("total_with_restrictions", { mode: "number" }),
 }).as(
-  sql`SELECT cy.arrival_date AS date, EXTRACT(year FROM cy.arrival_date) AS year, array_agg(DISTINCT restriction.restriction) FILTER (WHERE restriction.restriction IS NOT NULL) AS dietary_restrictions, count(DISTINCT p.id) FILTER (WHERE p.has_epipen = true) AS epipen_count, count(DISTINCT p.id) AS total_with_restrictions FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) CROSS JOIN LATERAL unnest(p.dietary_restrictions) restriction(restriction) WHERE cy.arrival_date IS NOT NULL AND p.dietary_restrictions IS NOT NULL AND array_length(p.dietary_restrictions, 1) > 0 GROUP BY cy.arrival_date, (EXTRACT(year FROM cy.arrival_date))`,
+  sql`SELECT p.org_id, cy.arrival_date AS date, EXTRACT(year FROM cy.arrival_date) AS year, array_agg(DISTINCT restriction.restriction) FILTER (WHERE restriction.restriction IS NOT NULL) AS dietary_restrictions, count(DISTINCT p.id) FILTER (WHERE p.has_epipen = true) AS epipen_count, count(DISTINCT p.id) AS total_with_restrictions FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) CROSS JOIN LATERAL unnest(p.dietary_restrictions) restriction(restriction) WHERE cy.arrival_date IS NOT NULL AND p.dietary_restrictions IS NOT NULL AND array_length(p.dietary_restrictions, 1) > 0 GROUP BY p.org_id, cy.arrival_date, (EXTRACT(year FROM cy.arrival_date))`,
 );
 
 export const kitchenIngredientNeeds = pgView("kitchen_ingredient_needs", {
@@ -3775,13 +3817,14 @@ export const overdueTasks = pgView("overdue_tasks", {
 );
 
 export const rvAmperageTotals = pgView("rv_amperage_totals", {
+  orgId: uuid("org_id"),
   amperage: text(),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   rvCount: bigint("rv_count", { mode: "number" }),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   totalLengthFt: bigint("total_length_ft", { mode: "number" }),
 }).as(
-  sql`SELECT COALESCE(rv_amperage::text, 'Unknown'::text) AS amperage, count(*) AS rv_count, COALESCE(sum(rv_length_ft), 0::bigint) AS total_length_ft FROM shelters s WHERE shelter_type = 'rv'::text GROUP BY rv_amperage ORDER BY rv_amperage`,
+  sql`SELECT s.org_id, COALESCE(rv_amperage::text, 'Unknown'::text) AS amperage, count(*) AS rv_count, COALESCE(sum(rv_length_ft), 0::bigint) AS total_length_ft FROM shelters s WHERE shelter_type = 'rv'::text GROUP BY s.org_id, rv_amperage ORDER BY s.org_id, rv_amperage`,
 );
 
 export const sapSummary = pgView("sap_summary", {
@@ -3797,6 +3840,7 @@ export const sapSummary = pgView("sap_summary", {
 );
 
 export const shelterOccupancy = pgView("shelter_occupancy", {
+  orgId: uuid("org_id"),
   shelterId: uuid("shelter_id"),
   shelterName: text("shelter_name"),
   shelterType: text("shelter_type"),
@@ -3808,10 +3852,11 @@ export const shelterOccupancy = pgView("shelter_occupancy", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   occupantCount: bigint("occupant_count", { mode: "number" }),
 }).as(
-  sql`SELECT s.id AS shelter_id, s.name AS shelter_name, s.shelter_type, s.rv_amperage, s.max_occupants, owner.name AS owner_name, owner.id AS owner_id, array_agg(DISTINCT member.name ORDER BY member.name) FILTER (WHERE member.name IS NOT NULL) AS members, count(DISTINCT sa.user_id) AS occupant_count FROM shelters s LEFT JOIN profiles owner ON s.owner_user_id = owner.id LEFT JOIN shelter_assignments sa ON s.id = sa.shelter_id LEFT JOIN profiles member ON sa.user_id = member.id GROUP BY s.id, s.name, s.shelter_type, s.rv_amperage, s.max_occupants, owner.name, owner.id ORDER BY s.name`,
+  sql`SELECT s.org_id, s.id AS shelter_id, s.name AS shelter_name, s.shelter_type, s.rv_amperage, s.max_occupants, owner.name AS owner_name, owner.id AS owner_id, array_agg(DISTINCT member.name ORDER BY member.name) FILTER (WHERE member.name IS NOT NULL) AS members, count(DISTINCT sa.user_id) AS occupant_count FROM shelters s LEFT JOIN profiles owner ON s.owner_user_id = owner.id AND owner.org_id = s.org_id LEFT JOIN shelter_assignments sa ON s.id = sa.shelter_id AND sa.org_id = s.org_id LEFT JOIN profiles member ON sa.user_id = member.id AND member.org_id = s.org_id GROUP BY s.org_id, s.id, s.name, s.shelter_type, s.rv_amperage, s.max_occupants, owner.name, owner.id ORDER BY s.org_id, s.name`,
 );
 
 export const shelterTypeDistribution = pgView("shelter_type_distribution", {
+  orgId: uuid("org_id"),
   shelterType: text("shelter_type"),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   shelterCount: bigint("shelter_count", { mode: "number" }),
@@ -3820,7 +3865,7 @@ export const shelterTypeDistribution = pgView("shelter_type_distribution", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   currentOccupants: bigint("current_occupants", { mode: "number" }),
 }).as(
-  sql`SELECT s.shelter_type, count(*) AS shelter_count, COALESCE(sum(s.max_occupants), 0::bigint) AS total_capacity, count(DISTINCT sa.user_id) AS current_occupants FROM shelters s LEFT JOIN shelter_assignments sa ON s.id = sa.shelter_id GROUP BY s.shelter_type ORDER BY (count(*)) DESC`,
+  sql`SELECT s.org_id, s.shelter_type, count(*) AS shelter_count, COALESCE(sum(s.max_occupants), 0::bigint) AS total_capacity, count(DISTINCT sa.user_id) AS current_occupants FROM shelters s LEFT JOIN shelter_assignments sa ON s.id = sa.shelter_id AND sa.org_id = s.org_id GROUP BY s.org_id, s.shelter_type ORDER BY s.org_id, (count(*)) DESC`,
 );
 
 export const shiftDetails = pgView("shift_details", {
@@ -3869,10 +3914,11 @@ export const shiftGapMembers = pgView("shift_gap_members", {
 );
 
 export const strikeCrewHeadcount = pgView("strike_crew_headcount", {
+  orgId: uuid("org_id"),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   strikeCrewCount: bigint("strike_crew_count", { mode: "number" }),
 }).as(
-  sql`SELECT count(DISTINCT p.id) AS strike_crew_count FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.is_strike = true OR cy.departure_date > '2025-09-01'::date)`,
+  sql`SELECT p.org_id, count(DISTINCT p.id) AS strike_crew_count FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE (p.role = ANY (ARRAY['member'::text, 'admin'::text])) AND (cy.is_strike = true OR cy.departure_date > '2025-09-01'::date) GROUP BY p.org_id`,
 );
 
 export const taskTree = pgView("task_tree", {
@@ -3942,11 +3988,12 @@ export const ticketGaps = pgView("ticket_gaps", {
 );
 
 export const tshirtSizeTotals = pgView("tshirt_size_totals", {
+  orgId: uuid("org_id"),
   size: text(),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   count: bigint({ mode: "number" }),
 }).as(
-  sql`SELECT COALESCE(p.tshirt_size, 'Not specified'::text) AS size, count(*) AS count FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE p.role = ANY (ARRAY['member'::text, 'admin'::text]) GROUP BY p.tshirt_size ORDER BY ( CASE p.tshirt_size WHEN 'XS'::text THEN 1 WHEN 'S'::text THEN 2 WHEN 'M'::text THEN 3 WHEN 'L'::text THEN 4 WHEN 'XL'::text THEN 5 WHEN '2XL'::text THEN 6 WHEN '3XL'::text THEN 7 ELSE 8 END)`,
+  sql`SELECT p.org_id, COALESCE(p.tshirt_size, 'Not specified'::text) AS size, count(*) AS count FROM profiles p JOIN member_camp_years cy ON cy.user_id = p.id AND cy.org_id = p.org_id AND cy.year::numeric = EXTRACT(year FROM CURRENT_DATE) WHERE p.role = ANY (ARRAY['member'::text, 'admin'::text]) GROUP BY p.org_id, p.tshirt_size ORDER BY p.org_id, ( CASE p.tshirt_size WHEN 'XS'::text THEN 1 WHEN 'S'::text THEN 2 WHEN 'M'::text THEN 3 WHEN 'L'::text THEN 4 WHEN 'XL'::text THEN 5 WHEN '2XL'::text THEN 6 WHEN '3XL'::text THEN 7 ELSE 8 END)`,
 );
 
 export const userPaymentBreakdown = pgView("user_payment_breakdown", {

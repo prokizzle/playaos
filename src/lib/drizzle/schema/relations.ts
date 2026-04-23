@@ -89,6 +89,10 @@ import {
 } from "./schema";
 
 export const accountMergeLogsRelations = relations(accountMergeLogs, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [accountMergeLogs.orgId],
+    references: [organizations.id],
+  }),
   profile_mergedBy: one(profiles, {
     fields: [accountMergeLogs.mergedBy],
     references: [profiles.id],
@@ -667,6 +671,10 @@ export const discountsAppliedRelations = relations(discountsApplied, ({ one }) =
 }));
 
 export const dismissedDuplicatesRelations = relations(dismissedDuplicates, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [dismissedDuplicates.orgId],
+    references: [organizations.id],
+  }),
   profile: one(profiles, {
     fields: [dismissedDuplicates.dismissedBy],
     references: [profiles.id],

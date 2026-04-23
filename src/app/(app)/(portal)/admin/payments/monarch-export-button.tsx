@@ -5,12 +5,20 @@ import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 
 import { logError } from "@/lib/errors/logger";
+import type { Result } from "@/lib/errors/result";
 
-import { exportForMonarch } from "./actions";
+interface MonarchExportButtonActions {
+  exportForMonarch: (options: { startDate: string; endDate: string }) => Promise<Result<string>>;
+}
 
-export function MonarchExportButton() {
+interface MonarchExportButtonProps {
+  actions: MonarchExportButtonActions;
+}
+
+export function MonarchExportButton({ actions }: MonarchExportButtonProps) {
   const [isExporting, setIsExporting] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
     d.setMonth(d.getMonth() - 1);
@@ -20,11 +28,18 @@ export function MonarchExportButton() {
 
   async function handleExport() {
     setIsExporting(true);
+    setExportError(null);
     try {
-      const csv = await exportForMonarch({ startDate, endDate });
+      const result = await actions.exportForMonarch({ startDate, endDate });
+
+      if (!result.success) {
+        logError(result.error, { action: "exportForMonarch" });
+        setExportError(result.error);
+        return;
+      }
 
       // Create download
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const blob = new Blob([result.data], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -39,6 +54,7 @@ export function MonarchExportButton() {
       setIsDialogOpen(false);
     } catch (error) {
       logError(error, { action: "exportForMonarch" });
+      setExportError(error instanceof Error ? error.message : "Failed to export Monarch CSV.");
     } finally {
       setIsExporting(false);
     }
@@ -46,7 +62,14 @@ export function MonarchExportButton() {
 
   return (
     <>
-      <button type="button" className="btn btn-outline" onClick={() => setIsDialogOpen(true)}>
+      <button
+        type="button"
+        className="btn btn-outline"
+        onClick={() => {
+          setExportError(null);
+          setIsDialogOpen(true);
+        }}
+      >
         <Download className="mr-2 h-4 w-4" />
         Export for Monarch
       </button>
@@ -57,6 +80,11 @@ export function MonarchExportButton() {
           <div className="modal-box">
             <h3 className="font-bold text-lg">Export for Monarch Money</h3>
             <p className="py-2 text-base-content/60 text-sm">Export payments as CSV for import into Monarch Money.</p>
+            {exportError && (
+              <div role="alert" className="alert alert-error mt-3">
+                <span>{exportError}</span>
+              </div>
+            )}
 
             <div className="mt-4 grid grid-cols-2 gap-4">
               <fieldset className="fieldset">
