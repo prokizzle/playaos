@@ -23,7 +23,9 @@ export default async function PayRvFeesPage() {
   const [duesStatusRow] = await db
     .select({ hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
     .from(memberDuesStatus)
-    .where(and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.year, year)))
+    .where(
+      and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, year)),
+    )
     .limit(1);
 
   const hasPaidRvDues = duesStatusRow?.hasPaidRvDues === true;

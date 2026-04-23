@@ -1,11 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// Hoisted variables for mocks
+const mockRevalidatePath = vi.hoisted(() => vi.fn());
+const mockLogError = vi.hoisted(() => vi.fn());
+const mockTrack = vi.hoisted(() => vi.fn());
+const mockInvalidateAdminPayments = vi.hoisted(() => vi.fn());
+const mockInvalidateAdminProfiles = vi.hoisted(() => vi.fn());
+const mockHasAdminRole = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+const mockRequireOrgContext = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+  }),
+);
+const mockAssertApplicationProfileSync = vi.hoisted(() => vi.fn());
+
 // Mock next/cache
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: mockRevalidatePath }));
 
 // Mock logger
 vi.mock("@/lib/errors/logger", () => ({
-  logError: vi.fn(),
+  logError: mockLogError,
 }));
 
 // Mock analytics
@@ -16,38 +36,30 @@ vi.mock("@/lib/analytics", () => ({
     FEE_TIER_ASSIGNED: "Fee Tier Assigned",
     DISCOUNT_APPLIED: "Discount Applied",
   },
-  track: vi.fn(),
+  track: mockTrack,
 }));
 
 // Mock cache
 vi.mock("@/lib/cache", () => ({
   invalidate: {
-    adminPayments: vi.fn(),
-    adminProfiles: vi.fn(),
+    adminPayments: mockInvalidateAdminPayments,
+    adminProfiles: mockInvalidateAdminProfiles,
   },
 }));
 
 // Mock auth roles
 vi.mock("@/lib/auth/roles", () => ({
-  hasAdminRole: vi.fn().mockResolvedValue(true),
+  hasAdminRole: mockHasAdminRole,
 }));
 
 // Mock Clerk auth
 vi.mock("@/lib/auth/clerk", () => ({
-  requireOrgContext: vi.fn().mockResolvedValue({
-    orgId: "org-1",
-    profileId: "admin-user",
-    userId: "admin-user",
-    clerkUserId: "clerk-admin",
-    clerkOrgId: "clerk-org-1",
-    role: "admin",
-    email: "admin@test.com",
-  }),
+  requireOrgContext: mockRequireOrgContext,
 }));
 
 // Mock contracts
 vi.mock("@/lib/contracts", () => ({
-  assertApplicationProfileSync: vi.fn(),
+  assertApplicationProfileSync: mockAssertApplicationProfileSync,
   assertValidProfileTransition: vi.fn(),
 }));
 
@@ -55,17 +67,30 @@ vi.mock("@/lib/queries/active-year", () => ({
   getActiveYear: vi.fn().mockResolvedValue({ year: 2026 }),
 }));
 
-// Drizzle mock helpers
-const mockInsertValues = vi.fn();
-const mockInsertReturning = vi.fn();
-const mockInsertOnConflictDoUpdate = vi.fn();
-const mockFindFirst = vi.fn();
-const mockSelectFrom = vi.fn();
-const mockExecute = vi.fn();
-const mockUpdateWhere = vi.fn();
+// Drizzle mock helpers - hoisted to ensure availability in vi.mock factory
+const {
+  mockInsertValues,
+  mockInsertReturning,
+  mockInsertOnConflictDoUpdate,
+  mockFindFirst,
+  mockSelectFrom,
+  mockSelectRows,
+  mockExecute,
+  mockUpdateWhere,
+} = vi.hoisted(() => ({
+  mockInsertValues: vi.fn(),
+  mockInsertReturning: vi.fn(),
+  mockInsertOnConflictDoUpdate: vi.fn(),
+  mockFindFirst: vi.fn(),
+  mockSelectFrom: vi.fn(),
+  mockSelectRows: vi.fn(),
+  mockExecute: vi.fn(),
+  mockUpdateWhere: vi.fn(),
+}));
 
-vi.mock("@/lib/drizzle", () => ({
-  db: {
+vi.mock("@/lib/drizzle", () => {
+  // biome-ignore lint/suspicious/noExplicitAny: test mock needs a self-referential db shape for transactions.
+  const db: Record<string, any> = {
     query: {
       profiles: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),
@@ -89,17 +114,23 @@ vi.mock("@/lib/drizzle", () => ({
         // biome-ignore lint/suspicious/noExplicitAny: mock chain builder
         const chain: Record<string, any> = {};
         chain.from = vi.fn(() => chain);
+        chain.innerJoin = vi.fn(() => chain);
         chain.leftJoin = vi.fn(() => chain);
         chain.where = vi.fn(() => chain);
-        chain.orderBy = vi.fn(() => Promise.resolve([]));
+        chain.limit = vi.fn(() => Promise.resolve(mockSelectRows()));
+        chain.orderBy = vi.fn(() => Promise.resolve(mockSelectRows()));
         // biome-ignore lint/suspicious/noThenProperty: mock thenable
-        chain.then = (resolve: (val: unknown) => void) => Promise.resolve([]).then(resolve);
+        chain.then = (resolve: (val: unknown) => void) => Promise.resolve(mockSelectRows()).then(resolve);
         return chain;
       },
     })),
     execute: (...args: unknown[]) => mockExecute(...args),
-  },
-}));
+  };
+
+  db.transaction = (callback: (tx: typeof db) => Promise<unknown>) => callback(db);
+
+  return { db };
+});
 
 import { invalidate } from "@/lib/cache";
 import { assertValidProfileTransition } from "@/lib/contracts";
@@ -113,6 +144,7 @@ import {
   recordManualPayment,
   recordRefund,
 } from "./actions";
+import { buildRefundablePaymentOptions } from "./refund-ledger";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -134,6 +166,7 @@ describe("recordManualPayment", () => {
     mockInsertReturning.mockResolvedValue([{ id: "pay-1" }]);
     mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
     mockInsertValues.mockReturnValue(undefined);
+    mockSelectRows.mockReturnValue([]);
     mockFindFirst.mockResolvedValue({ status: "approved" });
     mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
     mockUpdateWhere.mockResolvedValue(undefined);
@@ -146,7 +179,7 @@ describe("recordManualPayment", () => {
     const result = await recordManualPayment(buildFormData());
 
     expect(result.success).toBe(true);
-    expect(mockInsertValues).toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledTimes(2);
     expect(invalidate.adminPayments).toHaveBeenCalled();
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
@@ -161,6 +194,17 @@ describe("recordManualPayment", () => {
     expect(invalidate.adminPayments).not.toHaveBeenCalled();
   });
 
+  it("rejects when user lacks finance role", async () => {
+    const { hasAdminRole } = await import("@/lib/auth/roles");
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    const result = await recordManualPayment(buildFormData());
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Finance role required");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
   it("creates dues_payment when paying for another user", async () => {
     mockFindFirst.mockResolvedValue({ status: "active" });
     mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
@@ -169,7 +213,6 @@ describe("recordManualPayment", () => {
     const result = await recordManualPayment(fd);
 
     expect(result.success).toBe(true);
-    // insert called twice: once for payments, once for duesPayments
     expect(mockInsertValues).toHaveBeenCalledTimes(2);
   });
 
@@ -199,9 +242,50 @@ describe("recordManualPayment", () => {
 function buildRefundFormData(overrides: Record<string, string> = {}) {
   const fd = new FormData();
   fd.set("member_id", overrides.member_id ?? "member-1");
+  fd.set("original_payment_id", overrides.original_payment_id ?? "pay-original-1");
   fd.set("amount", overrides.amount ?? "50");
   fd.set("reason", overrides.reason ?? "Duplicate payment");
+  fd.set("notes", overrides.notes ?? "");
   return fd;
+}
+
+function buildRefundLedgerRows(
+  overrides: { originalAmount?: string; refundedAmount?: string; originalPaymentId?: string } = {},
+) {
+  const rows: Array<Record<string, unknown>> = [
+    {
+      paymentId: overrides.originalPaymentId ?? "pay-original-1",
+      memberId: "member-1",
+      description: "Manual payment",
+      total: overrides.originalAmount ?? "200.00",
+      paymentDate: "2026-04-01T00:00:00.000Z",
+      paymentMethod: "check",
+      paymentStatus: "succeeded",
+      rawWebhookData: { manual: true },
+      payerName: "Member One",
+    },
+  ];
+
+  if (overrides.refundedAmount) {
+    rows.push({
+      paymentId: "refund-existing-1",
+      memberId: "member-1",
+      description: "Existing refund",
+      total: overrides.refundedAmount,
+      paymentDate: "2026-04-03T00:00:00.000Z",
+      paymentMethod: "refund",
+      paymentStatus: "succeeded",
+      rawWebhookData: {
+        manual: true,
+        refund: true,
+        original_payment_id: overrides.originalPaymentId ?? "pay-original-1",
+        member_id: "member-1",
+      },
+      payerName: "Member One",
+    });
+  }
+
+  return rows;
 }
 
 describe("recordRefund", () => {
@@ -209,6 +293,7 @@ describe("recordRefund", () => {
     vi.clearAllMocks();
     mockInsertReturning.mockResolvedValue([{ id: "refund-1" }]);
     mockInsertValues.mockReturnValue(undefined);
+    mockSelectRows.mockReturnValue(buildRefundLedgerRows());
     mockFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
     mockExecute.mockResolvedValue([{ get_payment_status: "paid" }]);
     mockUpdateWhere.mockResolvedValue(undefined);
@@ -234,7 +319,7 @@ describe("recordRefund", () => {
     if (!result.success) expect(result.error).toContain("Failed to record refund");
   });
 
-  it("reverts active member to inactive when refund causes unpaid status", async () => {
+  it("reverts active member to approved when refund causes unpaid status", async () => {
     mockFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
     mockExecute.mockResolvedValue([{ get_payment_status: "unpaid" }]);
 
@@ -242,7 +327,7 @@ describe("recordRefund", () => {
 
     expect(result.success).toBe(true);
     expect(mockUpdateWhere).toHaveBeenCalled();
-    expect(assertValidProfileTransition).toHaveBeenCalledWith("active", "inactive");
+    expect(assertValidProfileTransition).toHaveBeenCalledWith("active", "approved");
   });
 
   it("does not revert member status when still paid after refund", async () => {
@@ -291,10 +376,103 @@ describe("recordRefund", () => {
     expect(result.success).toBe(false);
   });
 
+  it("rejects when original payment has already been fully refunded", async () => {
+    mockSelectRows.mockReturnValue(buildRefundLedgerRows({ originalAmount: "50.00", refundedAmount: "-50.00" }));
+
+    const result = await recordRefund(buildRefundFormData({ amount: "10" }));
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("not refundable");
+  });
+
+  it("rejects when refund exceeds remaining refundable balance", async () => {
+    mockSelectRows.mockReturnValue(buildRefundLedgerRows({ originalAmount: "200.00", refundedAmount: "-75.00" }));
+
+    const result = await recordRefund(buildRefundFormData({ amount: "150" }));
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("remaining refundable balance");
+  });
+
   it("returns error when reason is missing or whitespace-only", async () => {
     const result = await recordRefund(buildRefundFormData({ reason: "   " }));
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("buildRefundablePaymentOptions", () => {
+  it("subtracts legacy refund rows from the most recent original payments", () => {
+    const options = buildRefundablePaymentOptions([
+      ...buildRefundLedgerRows({
+        originalPaymentId: "older-payment",
+        originalAmount: "100.00",
+      }),
+      {
+        paymentId: "newer-payment",
+        memberId: "member-1",
+        description: "Newer payment",
+        total: "200.00",
+        paymentDate: "2026-04-02T00:00:00.000Z",
+        paymentMethod: "check",
+        paymentStatus: "succeeded",
+        rawWebhookData: { manual: true },
+        payerName: "Member One",
+      },
+      {
+        paymentId: "legacy-refund-1",
+        memberId: "member-1",
+        description: "Legacy refund",
+        total: "-75.00",
+        paymentDate: "2026-04-03T00:00:00.000Z",
+        paymentMethod: "refund",
+        paymentStatus: "succeeded",
+        rawWebhookData: { manual: true, refund: true, reason: "Legacy refund" },
+        payerName: "Member One",
+      },
+    ]);
+
+    expect(options).toEqual([
+      expect.objectContaining({
+        paymentId: "newer-payment",
+        refundedAmount: 75,
+        remainingRefundable: 125,
+      }),
+      expect.objectContaining({
+        paymentId: "older-payment",
+        refundedAmount: 0,
+        remainingRefundable: 100,
+      }),
+    ]);
+  });
+
+  it("sorts invalid payment dates predictably", () => {
+    const options = buildRefundablePaymentOptions([
+      {
+        paymentId: "invalid-date",
+        memberId: "member-1",
+        description: "Invalid date",
+        total: "100.00",
+        paymentDate: "not-a-date",
+        paymentMethod: "check",
+        paymentStatus: "succeeded",
+        rawWebhookData: { manual: true },
+        payerName: "Member One",
+      },
+      {
+        paymentId: "valid-date",
+        memberId: "member-1",
+        description: "Valid date",
+        total: "100.00",
+        paymentDate: "2026-04-02T00:00:00.000Z",
+        paymentMethod: "check",
+        paymentStatus: "succeeded",
+        rawWebhookData: { manual: true },
+        payerName: "Member One",
+      },
+    ]);
+
+    expect(options.map((option) => option.paymentId)).toEqual(["valid-date", "invalid-date"]);
   });
 });
 
@@ -303,57 +481,83 @@ describe("getPaymentSummary", () => {
     vi.clearAllMocks();
   });
 
+  it("rejects when user lacks finance role", async () => {
+    const { hasAdminRole } = await import("@/lib/auth/roles");
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    const result = await getPaymentSummary();
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Finance role required");
+  });
+
   it("returns aggregated payment summary", async () => {
     const { db } = await import("@/lib/drizzle");
     vi.mocked(db.select).mockReturnValueOnce({
-      from: vi.fn().mockResolvedValue([
-        { amountOwed: "250", amountPaid: "250", balance: "0", paymentStatus: "paid" },
-        { amountOwed: "250", amountPaid: "0", balance: "250", paymentStatus: "unpaid" },
-        { amountOwed: "250", amountPaid: "100", balance: "150", paymentStatus: "partial" },
-      ]),
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([
+          { amountOwed: "250", amountPaid: "250", balance: "0", paymentStatus: "paid" },
+          { amountOwed: "250", amountPaid: "0", balance: "250", paymentStatus: "unpaid" },
+          { amountOwed: "250", amountPaid: "100", balance: "150", paymentStatus: "partial" },
+        ]),
+      })),
     } as never);
 
     const result = await getPaymentSummary();
 
-    expect(result).toEqual({
-      totalUsers: 3,
-      totalOwed: 750,
-      totalPaid: 350,
-      totalBalance: 400,
-      paidCount: 1,
-      partialCount: 1,
-      unpaidCount: 1,
-    });
+    expect(result).toEqual(
+      expect.objectContaining({
+        success: true,
+        data: {
+          totalUsers: 3,
+          totalOwed: 750,
+          totalPaid: 350,
+          totalBalance: 400,
+          paidCount: 1,
+          partialCount: 1,
+          unpaidCount: 1,
+        },
+      }),
+    );
   });
 
   it("returns null when query fails", async () => {
     const { db } = await import("@/lib/drizzle");
     vi.mocked(db.select).mockReturnValueOnce({
-      from: vi.fn().mockResolvedValue(null),
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue(null),
+      })),
     } as never);
 
     const result = await getPaymentSummary();
 
-    expect(result).toBeNull();
+    expect(result).toEqual(expect.objectContaining({ success: true, data: null }));
   });
 
   it("returns zeros for empty data", async () => {
     const { db } = await import("@/lib/drizzle");
     vi.mocked(db.select).mockReturnValueOnce({
-      from: vi.fn().mockResolvedValue([]),
+      from: vi.fn(() => ({
+        where: vi.fn().mockResolvedValue([]),
+      })),
     } as never);
 
     const result = await getPaymentSummary();
 
-    expect(result).toEqual({
-      totalUsers: 0,
-      totalOwed: 0,
-      totalPaid: 0,
-      totalBalance: 0,
-      paidCount: 0,
-      partialCount: 0,
-      unpaidCount: 0,
-    });
+    expect(result).toEqual(
+      expect.objectContaining({
+        success: true,
+        data: {
+          totalUsers: 0,
+          totalOwed: 0,
+          totalPaid: 0,
+          totalBalance: 0,
+          paidCount: 0,
+          partialCount: 0,
+          unpaidCount: 0,
+        },
+      }),
+    );
   });
 });
 
@@ -362,6 +566,17 @@ describe("assignFeeTier", () => {
     vi.clearAllMocks();
     mockInsertValues.mockReturnValue(undefined);
     mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
+  });
+
+  it("rejects when user lacks finance role", async () => {
+    const { hasAdminRole } = await import("@/lib/auth/roles");
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    const result = await assignFeeTier("user-1", "tier-1", "admin-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Finance role required");
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("upserts fee assignment and invalidates cache", async () => {
@@ -394,6 +609,17 @@ describe("applyDiscount", () => {
     vi.clearAllMocks();
     mockInsertValues.mockReturnValue(undefined);
     mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
+  });
+
+  it("rejects when user lacks finance role", async () => {
+    const { hasAdminRole } = await import("@/lib/auth/roles");
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    const result = await applyDiscount("user-1", "discount-1", "admin-1");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Finance role required");
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("inserts discount and invalidates cache", async () => {
@@ -439,7 +665,7 @@ describe("recordManualPayment — additional branches", () => {
     mockUpdateWhere.mockResolvedValue(undefined);
   });
 
-  it("does not create dues_payment when paid_for_user_id equals payerId", async () => {
+  it("creates a single dues_payment when paid_for_user_id equals payerId", async () => {
     mockFindFirst.mockResolvedValue({ status: "active" });
     mockExecute.mockResolvedValue([{ get_payment_status: "unpaid" }]);
 
@@ -447,8 +673,7 @@ describe("recordManualPayment — additional branches", () => {
     const result = await recordManualPayment(fd);
 
     expect(result.success).toBe(true);
-    // insert called only once for payments, not for duesPayments
-    expect(mockInsertValues).toHaveBeenCalledTimes(1);
+    expect(mockInsertValues).toHaveBeenCalledTimes(2);
   });
 
   it("does not activate member when payment status is not paid", async () => {
@@ -574,18 +799,24 @@ describe("exportForMonarch", () => {
         })),
       } as never);
 
-    const csv = await exportForMonarch();
+    const result = await exportForMonarch();
 
-    expect(csv).toContain("Date,Merchant,Category,Amount");
-    expect(csv).toContain("Alice Smith");
-    expect(csv).toContain("250.00");
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toContain("Date,Merchant,Category,Amount");
+      expect(result.data).toContain("Alice Smith");
+      expect(result.data).toContain("250.00");
+    }
   });
 
-  it("throws ForbiddenError when user lacks finance role", async () => {
+  it("returns error when user lacks finance role", async () => {
     const { hasAdminRole } = await import("@/lib/auth/roles");
     vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
 
-    await expect(exportForMonarch()).rejects.toThrow("Finance role required");
+    const result = await exportForMonarch();
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Finance role required");
   });
 
   it("falls back to email when profileName is null", async () => {
@@ -619,8 +850,11 @@ describe("exportForMonarch", () => {
         })),
       } as never);
 
-    const csv = await exportForMonarch();
-    expect(csv).toContain("bob@example.com");
+    const result = await exportForMonarch();
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toContain("bob@example.com");
+    }
   });
 
   it("uses 'Unknown Member' when both profileName and profileEmail are null", async () => {
@@ -654,8 +888,11 @@ describe("exportForMonarch", () => {
         })),
       } as never);
 
-    const csv = await exportForMonarch();
-    expect(csv).toContain("Unknown Member");
+    const result = await exportForMonarch();
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toContain("Unknown Member");
+    }
   });
 
   it("defaults to 'Camp Dues' when user has no fee assignment", async () => {
@@ -689,8 +926,11 @@ describe("exportForMonarch", () => {
         })),
       } as never);
 
-    const csv = await exportForMonarch();
-    expect(csv).toContain("Camp Dues");
+    const result = await exportForMonarch();
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toContain("Camp Dues");
+    }
   });
 
   it("handles null paymentDate gracefully", async () => {
@@ -724,9 +964,12 @@ describe("exportForMonarch", () => {
         })),
       } as never);
 
-    const csv = await exportForMonarch();
-    // Empty date field
-    expect(csv).toContain(",Alice,Camp Dues,75.00");
+    const result = await exportForMonarch();
+    expect(result.success).toBe(true);
+    if (result.success) {
+      // Empty date field
+      expect(result.data).toContain(",Alice,Camp Dues,75.00");
+    }
   });
 
   it("escapes CSV fields containing commas and quotes", async () => {
@@ -760,9 +1003,12 @@ describe("exportForMonarch", () => {
         })),
       } as never);
 
-    const csv = await exportForMonarch();
-    // Name with commas and quotes should be escaped
-    expect(csv).toContain('"O""Brien, Alice"');
+    const result = await exportForMonarch();
+    expect(result.success).toBe(true);
+    if (result.success) {
+      // Name with commas and quotes should be escaped
+      expect(result.data).toContain('"O""Brien, Alice"');
+    }
   });
 
   it("handles null amount gracefully (defaults to 0.00)", async () => {
@@ -796,8 +1042,11 @@ describe("exportForMonarch", () => {
         })),
       } as never);
 
-    const csv = await exportForMonarch();
-    expect(csv).toContain("0.00");
+    const result = await exportForMonarch();
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toContain("0.00");
+    }
   });
 
   it("accepts custom date range options", async () => {
@@ -821,7 +1070,10 @@ describe("exportForMonarch", () => {
         })),
       } as never);
 
-    const csv = await exportForMonarch({ startDate: "2024-01-01", endDate: "2024-12-31" });
-    expect(csv).toBe("Date,Merchant,Category,Amount");
+    const result = await exportForMonarch({ startDate: "2024-01-01", endDate: "2024-12-31" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toBe("Date,Merchant,Category,Amount");
+    }
   });
 });

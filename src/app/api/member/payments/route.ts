@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
           paymentStatus: userPaymentStatus.paymentStatus,
         })
         .from(userPaymentStatus)
-        .where(eq(userPaymentStatus.userId, user.id))
+        .where(and(eq(userPaymentStatus.userId, user.id), eq(userPaymentStatus.orgId, user.orgId)))
         .limit(1),
 
       db
