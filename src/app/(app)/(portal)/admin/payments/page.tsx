@@ -12,7 +12,7 @@ import { db } from "@/lib/drizzle";
 import { duesPayments, duesSummary, payments, profiles } from "@/lib/drizzle/schema/schema";
 import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
-import { recordManualPayment, recordRefund } from "./actions";
+import { exportForMonarch, recordManualPayment, recordRefund } from "./actions";
 import { MonarchExportButton } from "./monarch-export-button";
 import { PaymentsDashboardWrapper } from "./payments-dashboard-wrapper";
 import { buildRefundablePaymentOptions } from "./refund-ledger";
@@ -227,7 +227,7 @@ export default async function AdminTransactionsPage() {
           <p className="text-base-content/60">Payment records from Givebutter and manual entries</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <MonarchExportButton />
+          <MonarchExportButton actions={{ exportForMonarch }} />
           <RecordRefundDialog
             members={refundEligibleMembers}
             refundablePayments={refundablePayments}

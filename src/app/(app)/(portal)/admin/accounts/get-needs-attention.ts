@@ -2,6 +2,7 @@
 
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
 
@@ -25,7 +26,9 @@ export interface AttentionProfile {
  * - registered + role=admin or member (imported but never onboarded)
  * - "New User" placeholder name with a clerkUserId (signed in but never finished onboarding)
  */
-export async function getNeedsAttention(orgId: string): Promise<AttentionProfile[]> {
+export async function getNeedsAttention(): Promise<AttentionProfile[]> {
+  const { orgId } = await requireAdminContext();
+
   const [profileRows, appCounts] = await Promise.all([
     db
       .select({

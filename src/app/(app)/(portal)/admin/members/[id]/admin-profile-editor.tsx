@@ -10,7 +10,12 @@ import { ProfileForm } from "@/app/(app)/(portal)/member/profile/profile-form";
 import { updateAdminRoles, updateProfileFull, updateProfileRole, updateProfileStatus } from "../actions";
 import { ASSIGNABLE_STATUSES, getRoleLabel, getStatusLabel } from "../member-status";
 
-const ROLES = ["super_admin", "admin", "member", "applicant"] as const;
+const ROLES = ["super_admin", "admin", "member"] as const;
+type AssignableRole = (typeof ROLES)[number];
+
+function isAssignableRole(role: unknown): role is AssignableRole {
+  return typeof role === "string" && ROLES.includes(role as AssignableRole);
+}
 
 const ADMIN_ROLE_OPTIONS = [
   { value: "finance", label: "Finance", description: "Payments, budget, vendors" },
@@ -33,7 +38,9 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [roleStatus, setRoleStatus] = useState<{ error?: string; success?: boolean } | null>(null);
-  const [selectedRole, setSelectedRole] = useState((member.role as string) || "applicant");
+  const [selectedRole, setSelectedRole] = useState<AssignableRole>(
+    isAssignableRole(member.role) ? member.role : "member",
+  );
   // Normalize legacy "approved" → "active" so the <select> value matches an option
   const initialStatus = (member.status as string) === "approved" ? "active" : (member.status as string) || "pending";
   const [selectedStatus, setSelectedStatus] = useState(initialStatus);
@@ -43,7 +50,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
   const profileId = member.id as string;
 
   async function handleRoleChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    const newRole = e.target.value;
+    const newRole = e.target.value as AssignableRole;
     setSelectedRole(newRole);
     setLoading(true);
     setRoleStatus(null);

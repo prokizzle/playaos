@@ -256,6 +256,14 @@ describe("PATCH /api/admin/members/:id", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns 400 for applicant role assignment", async () => {
+    mockAdminAuth();
+    const res = await PATCH(makeRequest("PATCH", { action: "update_role", role: "applicant" }), {
+      params: promiseParams,
+    });
+    expect(res.status).toBe(400);
+  });
+
   it("returns 404 if member not found", async () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue(null);

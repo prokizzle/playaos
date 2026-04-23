@@ -35,12 +35,11 @@ export async function getAccountCounts(): Promise<
  * excluding "New User" orphans and dismissed pairs.
  */
 async function getDuplicateCount(orgId: string): Promise<number> {
-  // Get all dismissed pairs scoped to this org (join on profileIdA to get orgId)
+  // Get all dismissed pairs scoped to this org.
   const dismissed = await db
     .select({ a: dismissedDuplicates.profileIdA, b: dismissedDuplicates.profileIdB })
     .from(dismissedDuplicates)
-    .innerJoin(profiles, eq(profiles.id, dismissedDuplicates.profileIdA))
-    .where(eq(profiles.orgId, orgId));
+    .where(eq(dismissedDuplicates.orgId, orgId));
 
   // Key by canonical "lower:upper" pair string — dismissing A↔B doesn't hide A from A↔C groups
   const dismissedPairs = new Set(

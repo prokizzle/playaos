@@ -63,8 +63,7 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
     db
       .select({ a: dismissedDuplicates.profileIdA, b: dismissedDuplicates.profileIdB })
       .from(dismissedDuplicates)
-      .innerJoin(profiles, eq(profiles.id, dismissedDuplicates.profileIdA))
-      .where(eq(profiles.orgId, orgId)),
+      .where(eq(dismissedDuplicates.orgId, orgId)),
   ]);
 
   // Build lookup maps for O(1) access

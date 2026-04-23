@@ -10,7 +10,7 @@ import { invalidate } from "@/lib/cache";
 import { assertValidProfileStatus, assertValidProfileTransition, type ProfileStatus } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
 import { applications, profileEditLogs, profiles, shiftSignups } from "@/lib/drizzle/schema/schema";
-import { ConflictError, NotFoundError } from "@/lib/errors/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError, logInfo } from "@/lib/errors/logger";
@@ -18,6 +18,7 @@ import { checkPlanLimit } from "@/lib/gates/plan-limits";
 import { upsertCampYear } from "@/lib/queries/camp-years";
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
+const ASSIGNABLE_MEMBER_ROLES = ["member", "admin", "super_admin"] as const;
 
 export async function getProfiles(filters?: {
   role?: string;
@@ -96,6 +97,10 @@ export async function updateProfileRole(profileId: string, role: string) {
   return withErrorHandling(
     async () => {
       const { orgId, userId } = await requireAdminContext();
+
+      if (!ASSIGNABLE_MEMBER_ROLES.includes(role as (typeof ASSIGNABLE_MEMBER_ROLES)[number])) {
+        throw new ValidationError(`Invalid role. Must be one of: ${ASSIGNABLE_MEMBER_ROLES.join(", ")}`);
+      }
 
       if (role === "admin" || role === "super_admin") {
         await checkPlanLimit(orgId, "admins");

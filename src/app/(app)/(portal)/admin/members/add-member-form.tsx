@@ -5,7 +5,7 @@ import { useState } from "react";
 import { inviteUser } from "./actions";
 import { ASSIGNABLE_STATUSES, getRoleLabel, getStatusLabel } from "./member-status";
 
-const ROLES = ["admin", "member", "applicant"] as const;
+const ROLES = ["admin", "member"] as const;
 
 export function InviteUserForm() {
   const [loading, setLoading] = useState(false);
