@@ -44,7 +44,7 @@ export function EditableText({
       >
         {value}
       </Tag>
-      {saving === "saved" && <span className="absolute -top-5 right-0 text-success text-xs">Saved ✓</span>}
+      {saving === "saved" && <span className="-top-5 absolute right-0 text-success text-xs">Saved ✓</span>}
     </div>
   );
 }

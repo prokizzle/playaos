@@ -23,7 +23,13 @@ export default async function MemberPaymentsPage() {
       rvAmperage: memberDuesStatus.rvAmperage,
     })
     .from(memberDuesStatus)
-    .where(and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.year, currentYear)))
+    .where(
+      and(
+        eq(memberDuesStatus.userId, profileId),
+        eq(memberDuesStatus.orgId, orgId),
+        eq(memberDuesStatus.year, currentYear),
+      ),
+    )
     .limit(1)
     .then((rows) => rows[0] ?? null);
 

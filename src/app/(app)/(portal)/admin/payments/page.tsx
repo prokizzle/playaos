@@ -15,6 +15,7 @@ import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 import { recordManualPayment, recordRefund } from "./actions";
 import { MonarchExportButton } from "./monarch-export-button";
 import { PaymentsDashboardWrapper } from "./payments-dashboard-wrapper";
+import { buildRefundablePaymentOptions } from "./refund-ledger";
 
 // Types for transaction data to avoid TypeScript recursion issues
 interface TransactionRow {
@@ -80,9 +81,9 @@ export default async function AdminTransactionsPage() {
       paymentStatus: payments.paymentStatus,
     })
     .from(duesPayments)
-    .leftJoin(memberProfiles, eq(duesPayments.userId, memberProfiles.id))
-    .leftJoin(paidByProfiles, eq(duesPayments.paidByUserId, paidByProfiles.id))
-    .leftJoin(payments, eq(duesPayments.paymentId, payments.id))
+    .leftJoin(memberProfiles, and(eq(duesPayments.userId, memberProfiles.id), eq(memberProfiles.orgId, orgId)))
+    .leftJoin(paidByProfiles, and(eq(duesPayments.paidByUserId, paidByProfiles.id), eq(paidByProfiles.orgId, orgId)))
+    .leftJoin(payments, and(eq(duesPayments.paymentId, payments.id), eq(payments.orgId, orgId)))
     .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId)))
     .orderBy(desc(duesPayments.createdAt));
 
@@ -147,7 +148,7 @@ export default async function AdminTransactionsPage() {
 
   // Get members for manual payment dialog
   const profileRows = await db
-    .select({ id: profiles.id, name: profiles.name, email: profiles.email })
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
     .from(profiles)
     .where(and(inArray(profiles.status, ["approved", "active"]), eq(profiles.orgId, orgId)))
     .orderBy(asc(profiles.name));
@@ -156,8 +157,50 @@ export default async function AdminTransactionsPage() {
     id: p.id,
     name: p.name || "",
     email: p.email,
+    status: p.status ?? "approved",
     balance: 0, // No longer tracking balance
   }));
+
+  const refundPayerProfiles = alias(profiles, "refund_payer_profiles");
+  const refundLedgerRows = await db
+    .select({
+      paymentId: payments.id,
+      memberId: duesPayments.userId,
+      description: duesPayments.description,
+      total: duesPayments.total,
+      paymentDate: payments.paymentDate,
+      paymentMethod: payments.paymentMethod,
+      paymentStatus: payments.paymentStatus,
+      rawWebhookData: payments.rawWebhookData,
+      payerName: refundPayerProfiles.name,
+    })
+    .from(duesPayments)
+    .innerJoin(payments, and(eq(duesPayments.paymentId, payments.id), eq(payments.orgId, orgId)))
+    .leftJoin(
+      refundPayerProfiles,
+      and(eq(payments.userId, refundPayerProfiles.id), eq(refundPayerProfiles.orgId, orgId)),
+    )
+    .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId)));
+
+  const refundablePayments = buildRefundablePaymentOptions(refundLedgerRows);
+  const refundableMemberIds = new Set(refundablePayments.map((payment) => payment.memberId));
+
+  // Get all profiles (any status) for refunds to avoid filtering out members with refundable payments
+  const allProfileRowsForRefunds = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
+    .from(profiles)
+    .where(eq(profiles.orgId, orgId))
+    .orderBy(asc(profiles.name));
+
+  const allMembersForRefunds = allProfileRowsForRefunds.map((p) => ({
+    id: p.id,
+    name: p.name || "",
+    email: p.email,
+    status: p.status ?? "approved",
+    balance: 0,
+  }));
+
+  const refundEligibleMembers = allMembersForRefunds.filter((member) => refundableMemberIds.has(member.id));
 
   // Actions passed to RecordPaymentDialog
   const paymentActions: RecordPaymentDialogActions = {
@@ -185,7 +228,11 @@ export default async function AdminTransactionsPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <MonarchExportButton />
-          <RecordRefundDialog members={membersForPayment} actions={refundActions} />
+          <RecordRefundDialog
+            members={refundEligibleMembers}
+            refundablePayments={refundablePayments}
+            actions={refundActions}
+          />
           <RecordPaymentDialog members={membersForPayment} actions={paymentActions} />
         </div>
       </div>

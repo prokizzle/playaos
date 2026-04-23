@@ -1,6 +1,7 @@
 "use server";
 
 import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import { EVENTS, track } from "@/lib/analytics";
 import { requireOrgContext } from "@/lib/auth/clerk";
@@ -17,15 +18,28 @@ import {
   profiles,
   userPaymentStatus,
 } from "@/lib/drizzle/schema/schema";
-import { ConflictError, ForbiddenError } from "@/lib/errors/errors";
+import { ConflictError, ForbiddenError, ValidationError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { logError } from "@/lib/errors/logger";
 import { getActiveYear } from "@/lib/queries/active-year";
 
+import { buildRefundablePaymentOptions } from "./refund-ledger";
+
+async function requireFinanceRole(message: string) {
+  const isFinance = await hasAdminRole("finance");
+  if (!isFinance) {
+    throw new ForbiddenError(message);
+  }
+}
+
 export async function recordManualPayment(formData: FormData) {
   return withErrorHandling(
     async () => {
+      await requireFinanceRole("Finance role required to record manual payments");
+
       const { orgId } = await requireOrgContext();
+      const activeCampYear = await getActiveYear(orgId);
+      const ledgerYear = activeCampYear?.year ?? new Date().getFullYear();
 
       const payerId = formData.get("user_id") as string;
       const paidForUserId = formData.get("paid_for_user_id") as string | null;
@@ -36,31 +50,30 @@ export async function recordManualPayment(formData: FormData) {
       // The recipient is either the explicit paid_for user or the payer themselves
       const recipientId = paidForUserId || payerId;
 
-      // Record the payment (user_id = payer)
-      const [payment] = await db
-        .insert(payments)
-        .values({
-          userId: payerId,
-          amount: amount.toString(),
-          paymentMethod: method,
-          paymentStatus: "succeeded",
-          paymentDate: new Date().toISOString(),
-          rawWebhookData: { manual: true, notes, paid_for_user_id: paidForUserId },
-          orgId,
-        })
-        .returning({ id: payments.id });
+      // Wrap all database operations in a transaction to ensure atomicity
+      await db.transaction(async (tx) => {
+        // Record the payment (user_id = payer)
+        const [payment] = await tx
+          .insert(payments)
+          .values({
+            userId: payerId,
+            amount: amount.toString(),
+            paymentMethod: method,
+            paymentStatus: "succeeded",
+            paymentDate: new Date().toISOString(),
+            rawWebhookData: { manual: true, notes, paid_for_user_id: paidForUserId },
+            orgId,
+          })
+          .returning({ id: payments.id });
 
-      if (!payment) {
-        throw new Error("Failed to record payment");
-      }
+        if (!payment) {
+          throw new Error("Failed to record payment");
+        }
 
-      // If paying for someone else, create a dues_payment with paid_by tracking
-      if (paidForUserId && paidForUserId !== payerId) {
-        const currentYear = new Date().getFullYear();
-        await db.insert(duesPayments).values({
+        await tx.insert(duesPayments).values({
           paymentId: payment.id,
-          userId: paidForUserId,
-          paidByUserId: payerId,
+          userId: recipientId,
+          paidByUserId: paidForUserId && paidForUserId !== payerId ? payerId : null,
           description: notes || "Manual payment",
           itemType: "manual",
           price: amount.toString(),
@@ -69,30 +82,33 @@ export async function recordManualPayment(formData: FormData) {
           quantity: 1,
           category: "base_dues",
           duesType: "base_dues",
-          year: currentYear,
+          year: ledgerYear,
           orgId,
         });
-      }
 
-      // Check if recipient should be activated
-      const profile = await db.query.profiles.findFirst({
-        where: eq(profiles.id, recipientId),
-        columns: { status: true },
+        // Check if recipient should be activated
+        const profile = await tx.query.profiles.findFirst({
+          where: and(eq(profiles.id, recipientId), eq(profiles.orgId, orgId)),
+          columns: { status: true },
+        });
+
+        const paymentStatusRows = await tx.execute<{ get_payment_status: string }>(
+          sql`SELECT get_payment_status(${recipientId}::uuid, ${ledgerYear}::int) AS get_payment_status`,
+        );
+        const paymentStatusResult = paymentStatusRows[0];
+
+        if (profile?.status === "approved" && paymentStatusResult?.get_payment_status === "paid") {
+          // Contract: Validate profile status transition (approved -> active)
+          assertValidProfileTransition(profile.status as ProfileStatus, "active");
+          await tx
+            .update(profiles)
+            .set({ status: "active", role: "member" })
+            .where(and(eq(profiles.id, recipientId), eq(profiles.orgId, orgId)));
+
+          // Postcondition: application stays approved while profile becomes active
+          assertApplicationProfileSync("approved", "active");
+        }
       });
-
-      const paymentStatusRows = await db.execute<{ get_payment_status: string }>(
-        sql`SELECT get_payment_status(${recipientId}::uuid, ${new Date().getFullYear()}::int) AS get_payment_status`,
-      );
-      const paymentStatusResult = paymentStatusRows[0];
-
-      if (profile?.status === "approved" && paymentStatusResult?.get_payment_status === "paid") {
-        // Contract: Validate profile status transition (approved -> active)
-        assertValidProfileTransition(profile.status as ProfileStatus, "active");
-        await db.update(profiles).set({ status: "active", role: "member" }).where(eq(profiles.id, recipientId));
-
-        // Postcondition: application stays approved while profile becomes active
-        assertApplicationProfileSync("approved", "active");
-      }
 
       invalidate.adminPayments();
       invalidate.adminProfiles();
@@ -105,83 +121,136 @@ export async function recordManualPayment(formData: FormData) {
 export async function recordRefund(formData: FormData) {
   return withErrorHandling(
     async () => {
+      await requireFinanceRole("Finance role required to record refunds");
+
       const { orgId } = await requireOrgContext();
-
-      const isFinance = await hasAdminRole("finance");
-      if (!isFinance) {
-        throw new ForbiddenError("Finance role required to record refunds");
-      }
-
       const memberId = formData.get("member_id") as string;
+      const originalPaymentId = formData.get("original_payment_id") as string;
       const amount = parseFloat(formData.get("amount") as string);
       const reason = (formData.get("reason") as string | null)?.trim() ?? "";
+      const notes = (formData.get("notes") as string | null)?.trim() ?? "";
 
-      if (!memberId || Number.isNaN(amount) || amount <= 0 || !reason) {
-        throw new Error("Member, valid positive amount, and reason are required");
+      if (!memberId || !originalPaymentId || Number.isNaN(amount) || amount <= 0 || !reason) {
+        throw new ValidationError("Member, original payment, valid positive amount, and reason are required");
       }
 
       const activeCampYear = await getActiveYear(orgId);
       const ledgerYear = activeCampYear?.year ?? new Date().getFullYear();
 
-      // Verify member belongs to this org before mutating
-      const memberProfile = await db.query.profiles.findFirst({
-        where: and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)),
-        columns: { id: true, status: true },
-      });
-      if (!memberProfile) {
-        throw new ForbiddenError("Member not found in this organization");
-      }
+      await db.transaction(async (tx) => {
+        // Verify member belongs to this org inside the transaction to avoid stale status
+        const memberProfile = await tx.query.profiles.findFirst({
+          where: and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)),
+          columns: { id: true, status: true },
+        });
+        if (!memberProfile) {
+          throw new ForbiddenError("Member not found in this organization");
+        }
 
-      const negativeAmount = -amount;
+        await tx.execute(sql`
+          SELECT pay.id
+          FROM payments pay
+          INNER JOIN dues_payments dp ON dp.payment_id = pay.id
+          WHERE dp.user_id = ${memberId}::uuid
+            AND dp.year = ${ledgerYear}::int
+            AND dp.org_id = ${orgId}::uuid
+            AND pay.org_id = ${orgId}::uuid
+          FOR UPDATE
+        `);
 
-      // Insert a payment record with negative amount
-      const [payment] = await db
-        .insert(payments)
-        .values({
+        const payerProfiles = alias(profiles, "refund_payers");
+        const refundLedgerRows = await tx
+          .select({
+            paymentId: payments.id,
+            memberId: duesPayments.userId,
+            description: duesPayments.description,
+            total: duesPayments.total,
+            paymentDate: payments.paymentDate,
+            paymentMethod: payments.paymentMethod,
+            paymentStatus: payments.paymentStatus,
+            rawWebhookData: payments.rawWebhookData,
+            payerName: payerProfiles.name,
+          })
+          .from(duesPayments)
+          .innerJoin(payments, and(eq(duesPayments.paymentId, payments.id), eq(payments.orgId, orgId)))
+          .leftJoin(payerProfiles, and(eq(payments.userId, payerProfiles.id), eq(payerProfiles.orgId, orgId)))
+          .where(
+            and(eq(duesPayments.userId, memberId), eq(duesPayments.year, ledgerYear), eq(duesPayments.orgId, orgId)),
+          );
+
+        const originalPayment = buildRefundablePaymentOptions(refundLedgerRows).find(
+          (option) => option.paymentId === originalPaymentId,
+        );
+
+        if (!originalPayment) {
+          throw new ValidationError("Selected payment is not refundable for this member");
+        }
+
+        if (amount > originalPayment.remainingRefundable) {
+          throw new ConflictError(
+            `Refund amount exceeds the remaining refundable balance of $${originalPayment.remainingRefundable.toFixed(2)}`,
+          );
+        }
+
+        const negativeAmount = -amount;
+
+        // Insert a payment record with negative amount
+        const [payment] = await tx
+          .insert(payments)
+          .values({
+            userId: memberId,
+            amount: negativeAmount.toString(),
+            paymentMethod: "refund",
+            paymentStatus: "succeeded",
+            paymentDate: new Date().toISOString(),
+            rawWebhookData: {
+              manual: true,
+              refund: true,
+              member_id: memberId,
+              original_payment_id: originalPaymentId,
+              original_payment_amount: originalPayment.originalAmount.toFixed(2),
+              reason,
+              notes,
+            },
+            orgId,
+          })
+          .returning({ id: payments.id });
+
+        if (!payment) {
+          throw new Error("Failed to record refund");
+        }
+
+        // Create a dues_payment record for the refund (ledger year = org active camp year when set)
+        await tx.insert(duesPayments).values({
+          paymentId: payment.id,
           userId: memberId,
-          amount: negativeAmount.toString(),
-          paymentMethod: "refund",
-          paymentStatus: "succeeded",
-          paymentDate: new Date().toISOString(),
-          rawWebhookData: { manual: true, refund: true, reason },
+          description: notes ? `${reason}: ${notes}` : reason,
+          itemType: "refund",
+          price: negativeAmount.toString(),
+          discount: "0",
+          total: negativeAmount.toString(),
+          quantity: 1,
+          category: "base_dues",
+          duesType: "base_dues",
+          year: ledgerYear,
           orgId,
-        })
-        .returning({ id: payments.id });
+        });
 
-      if (!payment) {
-        throw new Error("Failed to record refund");
-      }
+        // Recalculate payment status
+        const paymentStatusRows = await tx.execute<{ get_payment_status: string }>(
+          sql`SELECT get_payment_status(${memberId}::uuid, ${ledgerYear}::int) AS get_payment_status`,
+        );
+        const paymentStatusResult = paymentStatusRows[0];
 
-      // Create a dues_payment record for the refund (ledger year = org active camp year when set)
-      await db.insert(duesPayments).values({
-        paymentId: payment.id,
-        userId: memberId,
-        description: reason,
-        itemType: "refund",
-        price: negativeAmount.toString(),
-        discount: "0",
-        total: negativeAmount.toString(),
-        quantity: 1,
-        category: "base_dues",
-        duesType: "base_dues",
-        year: ledgerYear,
-        orgId,
+        // If refund causes member to no longer be "paid", return the member to approved.
+        if (memberProfile.status === "active" && paymentStatusResult?.get_payment_status !== "paid") {
+          assertValidProfileTransition(memberProfile.status as ProfileStatus, "approved");
+          await tx
+            .update(profiles)
+            .set({ status: "approved" })
+            .where(and(eq(profiles.id, memberId), eq(profiles.orgId, orgId), eq(profiles.status, "active")));
+        }
       });
-
-      // Recalculate payment status
-      const paymentStatusRows = await db.execute<{ get_payment_status: string }>(
-        sql`SELECT get_payment_status(${memberId}::uuid, ${ledgerYear}::int) AS get_payment_status`,
-      );
-      const paymentStatusResult = paymentStatusRows[0];
-
-      // If refund causes member to no longer be "paid", demote via allowed transition (active → inactive)
-      if (memberProfile.status === "active" && paymentStatusResult?.get_payment_status !== "paid") {
-        assertValidProfileTransition(memberProfile.status as ProfileStatus, "inactive");
-        await db
-          .update(profiles)
-          .set({ status: "inactive" })
-          .where(and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)));
-      }
 
       invalidate.adminPayments();
       invalidate.adminProfiles();
@@ -192,28 +261,35 @@ export async function recordRefund(formData: FormData) {
 }
 
 export async function getPaymentSummary() {
-  const _year = new Date().getFullYear();
+  return withErrorHandling(
+    async () => {
+      await requireFinanceRole("Finance role required to view payment summary");
 
-  // Get all payment statuses for the current year
-  const data = await db.select().from(userPaymentStatus);
+      const { orgId } = await requireOrgContext();
 
-  if (!data) {
-    logError(new Error("Failed to query user_payment_status"), { action: "getPaymentSummary" });
-    return null;
-  }
+      // Get all payment statuses for the current year
+      const data = await db.select().from(userPaymentStatus).where(eq(userPaymentStatus.orgId, orgId));
 
-  // Aggregate the data
-  const summary = {
-    totalUsers: data.length,
-    totalOwed: data.reduce((sum, row) => sum + Number(row.amountOwed || 0), 0),
-    totalPaid: data.reduce((sum, row) => sum + Number(row.amountPaid || 0), 0),
-    totalBalance: data.reduce((sum, row) => sum + Number(row.balance || 0), 0),
-    paidCount: data.filter((row) => row.paymentStatus === "paid").length,
-    partialCount: data.filter((row) => row.paymentStatus === "partial").length,
-    unpaidCount: data.filter((row) => row.paymentStatus === "unpaid").length,
-  };
+      if (!data) {
+        logError(new Error("Failed to query user_payment_status"), { action: "getPaymentSummary" });
+        return null;
+      }
 
-  return summary;
+      // Aggregate the data
+      const summary = {
+        totalUsers: data.length,
+        totalOwed: data.reduce((sum, row) => sum + Number(row.amountOwed || 0), 0),
+        totalPaid: data.reduce((sum, row) => sum + Number(row.amountPaid || 0), 0),
+        totalBalance: data.reduce((sum, row) => sum + Number(row.balance || 0), 0),
+        paidCount: data.filter((row) => row.paymentStatus === "paid").length,
+        partialCount: data.filter((row) => row.paymentStatus === "partial").length,
+        unpaidCount: data.filter((row) => row.paymentStatus === "unpaid").length,
+      };
+
+      return summary;
+    },
+    { action: "getPaymentSummary" },
+  );
 }
 
 export async function assignFeeTier(
@@ -224,6 +300,8 @@ export async function assignFeeTier(
 ) {
   return withErrorHandling(
     async () => {
+      await requireFinanceRole("Finance role required to assign fee tiers");
+
       const { orgId } = await requireOrgContext();
       const year = new Date().getFullYear();
 
@@ -256,6 +334,8 @@ export async function assignFeeTier(
 export async function applyDiscount(userId: string, discountCodeId: string, adminUserId: string) {
   return withErrorHandling(
     async () => {
+      await requireFinanceRole("Finance role required to apply discounts");
+
       const { orgId } = await requireOrgContext();
       const year = new Date().getFullYear();
 
@@ -291,72 +371,79 @@ interface ExportOptions {
  * Export payments in Monarch Money CSV format
  * CSV columns: Date, Merchant, Category, Amount
  */
-export async function exportForMonarch(options: ExportOptions = {}): Promise<string> {
-  // Verify finance role
-  const hasFinance = await hasAdminRole("finance");
-  if (!hasFinance) {
-    throw new ForbiddenError("Finance role required");
-  }
-
-  const year = new Date().getFullYear();
-
-  // Default to current year if no dates provided
-  const startDate = options.startDate || `${year}-01-01`;
-  const endDate = options.endDate || new Date().toISOString().split("T")[0];
-
-  // Get all payments with user details
-  const paymentRows = await db
-    .select({
-      id: payments.id,
-      userId: payments.userId,
-      amount: payments.amount,
-      paymentDate: payments.paymentDate,
-      paymentMethod: payments.paymentMethod,
-      profileName: profiles.name,
-      profileEmail: profiles.email,
-    })
-    .from(payments)
-    .leftJoin(profiles, eq(payments.userId, profiles.id))
-    .where(
-      and(
-        eq(payments.paymentStatus, "succeeded"),
-        gte(payments.paymentDate, startDate),
-        lte(payments.paymentDate, endDate),
-      ),
-    )
-    .orderBy(asc(payments.paymentDate));
-
-  // Get fee assignments to determine category
-  const feeAssignmentRows = await db
-    .select({
-      userId: feeAssignments.userId,
-      tierName: feeTiers.name,
-    })
-    .from(feeAssignments)
-    .leftJoin(feeTiers, eq(feeAssignments.feeTierId, feeTiers.id))
-    .where(eq(feeAssignments.year, year));
-
-  const feeMap = new Map(feeAssignmentRows.map((fa) => [fa.userId, fa.tierName || "Camp Dues"]));
-
-  // Build CSV
-  const rows: string[] = ["Date,Merchant,Category,Amount"];
-
-  for (const payment of paymentRows) {
-    const date = payment.paymentDate ? new Date(payment.paymentDate).toISOString().split("T")[0] : "";
-    const merchant = payment.profileName || payment.profileEmail || "Unknown Member";
-    const category = (payment.userId && feeMap.get(payment.userId)) || "Camp Dues";
-    const amount = (Number(payment.amount) || 0).toFixed(2);
-
-    // Escape fields with commas or quotes
-    const escapeCsv = (value: string) => {
-      if (value.includes(",") || value.includes('"') || value.includes("\n")) {
-        return `"${value.replace(/"/g, '""')}"`;
+export async function exportForMonarch(options: ExportOptions = {}) {
+  return withErrorHandling(
+    async () => {
+      // Verify finance role
+      const hasFinance = await hasAdminRole("finance");
+      if (!hasFinance) {
+        throw new ForbiddenError("Finance role required");
       }
-      return value;
-    };
 
-    rows.push(`${date},${escapeCsv(merchant)},${escapeCsv(category)},${amount}`);
-  }
+      const { orgId } = await requireOrgContext();
+      const year = new Date().getFullYear();
 
-  return rows.join("\n");
+      // Default to current year if no dates provided
+      const startDate = options.startDate || `${year}-01-01`;
+      const endDate = options.endDate || new Date().toISOString().split("T")[0];
+
+      // Get all payments with user details
+      const paymentRows = await db
+        .select({
+          id: payments.id,
+          userId: payments.userId,
+          amount: payments.amount,
+          paymentDate: payments.paymentDate,
+          paymentMethod: payments.paymentMethod,
+          profileName: profiles.name,
+          profileEmail: profiles.email,
+        })
+        .from(payments)
+        .leftJoin(profiles, and(eq(payments.userId, profiles.id), eq(profiles.orgId, orgId)))
+        .where(
+          and(
+            eq(payments.orgId, orgId),
+            eq(payments.paymentStatus, "succeeded"),
+            gte(payments.paymentDate, startDate),
+            lte(payments.paymentDate, endDate),
+          ),
+        )
+        .orderBy(asc(payments.paymentDate));
+
+      // Get fee assignments to determine category
+      const feeAssignmentRows = await db
+        .select({
+          userId: feeAssignments.userId,
+          tierName: feeTiers.name,
+        })
+        .from(feeAssignments)
+        .leftJoin(feeTiers, eq(feeAssignments.feeTierId, feeTiers.id))
+        .where(and(eq(feeAssignments.year, year), eq(feeAssignments.orgId, orgId)));
+
+      const feeMap = new Map(feeAssignmentRows.map((fa) => [fa.userId, fa.tierName || "Camp Dues"]));
+
+      // Build CSV
+      const rows: string[] = ["Date,Merchant,Category,Amount"];
+
+      for (const payment of paymentRows) {
+        const date = payment.paymentDate ? new Date(payment.paymentDate).toISOString().split("T")[0] : "";
+        const merchant = payment.profileName || payment.profileEmail || "Unknown Member";
+        const category = (payment.userId && feeMap.get(payment.userId)) || "Camp Dues";
+        const amount = (Number(payment.amount) || 0).toFixed(2);
+
+        // Escape fields with commas or quotes
+        const escapeCsv = (value: string) => {
+          if (value.includes(",") || value.includes('"') || value.includes("\n")) {
+            return `"${value.replace(/"/g, '""')}"`;
+          }
+          return value;
+        };
+
+        rows.push(`${date},${escapeCsv(merchant)},${escapeCsv(category)},${amount}`);
+      }
+
+      return rows.join("\n");
+    },
+    { action: "exportForMonarch" },
+  );
 }

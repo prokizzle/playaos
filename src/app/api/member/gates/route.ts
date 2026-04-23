@@ -62,7 +62,9 @@ export async function GET(request: NextRequest) {
       db
         .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues, hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
         .from(memberDuesStatus)
-        .where(and(eq(memberDuesStatus.userId, userId), eq(memberDuesStatus.year, year)))
+        .where(
+          and(eq(memberDuesStatus.userId, userId), eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, year)),
+        )
         .limit(1),
 
       // Check for signed required waiver document
