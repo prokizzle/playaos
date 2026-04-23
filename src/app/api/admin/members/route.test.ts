@@ -213,6 +213,24 @@ describe("GET /api/admin/members", () => {
     expect(body.total).toBe(0);
   });
 
+  it("rejects invalid role filters", async () => {
+    mockAdminAuth();
+
+    const res = await GET(makeGetRequest({ role: "applicant" }));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain("Invalid role filter");
+  });
+
+  it("rejects invalid status filters", async () => {
+    mockAdminAuth();
+
+    const res = await GET(makeGetRequest({ status: "registered" }));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toContain("Invalid status filter");
+  });
+
   it("returns 401 with 'Unauthorized' when user is null and error is also null", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({
       user: null,
@@ -652,13 +670,8 @@ describe("POST /api/admin/members", () => {
     expect(res.status).toBe(201);
   });
 
-  it("creates user with valid applicant role", async () => {
+  it("rejects applicant role creation from members API", async () => {
     mockAdminAuth();
-    mockQueryProfilesFindFirst.mockResolvedValue(null);
-
-    const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-4" }]);
-    const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
-    mockInsert.mockReturnValue({ values: valuesMock });
 
     const res = await POST(
       makePostRequest({
@@ -668,7 +681,7 @@ describe("POST /api/admin/members", () => {
         role: "applicant",
       }),
     );
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(400);
   });
 
   it("returns 500 with Error message when insert fails", async () => {

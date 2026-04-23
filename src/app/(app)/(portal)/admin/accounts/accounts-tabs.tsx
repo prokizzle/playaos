@@ -20,6 +20,9 @@ interface AccountsTabsProps {
   duplicateGroups: DuplicateGroup[];
   attentionProfiles: AttentionProfile[];
   orphans: OrphanProfile[];
+  actions: {
+    sendOrphanInvite: (profileId: string) => Promise<{ invited: true }>;
+  };
 }
 
 export function AccountsTabs({
@@ -29,6 +32,7 @@ export function AccountsTabs({
   duplicateGroups,
   attentionProfiles,
   orphans,
+  actions,
 }: AccountsTabsProps) {
   const [activeTab, setActiveTab] = useState<Tab>("duplicates");
 
@@ -88,7 +92,7 @@ export function AccountsTabs({
       )}
       {activeTab === "orphans" && (
         <div id="panel-orphans" role="tabpanel" aria-labelledby="tab-orphans">
-          <OrphansTab orphans={orphans} actions={{ deleteProfiles }} />
+          <OrphansTab orphans={orphans} actions={{ deleteProfiles, sendOrphanInvite: actions.sendOrphanInvite }} />
         </div>
       )}
     </div>

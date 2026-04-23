@@ -8,6 +8,7 @@ import type { OrphanProfile } from "./get-orphans";
 
 interface OrphansTabActions {
   deleteProfiles: (profileIds: string[]) => Promise<{ deleted: number }>;
+  sendOrphanInvite: (profileId: string) => Promise<{ invited: true }>;
 }
 
 interface OrphansTabProps {
@@ -114,6 +115,7 @@ export function OrphansTab({ orphans, actions }: OrphansTabProps) {
                 />
               </th>
               <th>Email</th>
+              <th>Invite</th>
               <th>Created</th>
               <th />
             </tr>
@@ -132,21 +134,32 @@ export function OrphansTab({ orphans, actions }: OrphansTabProps) {
                 </td>
                 <td className="text-base-content/70">{orphan.email}</td>
                 <td className="text-base-content/50 text-xs">
+                  {orphan.invitedAt ? new Date(orphan.invitedAt).toLocaleDateString() : "Not sent"}
+                </td>
+                <td className="text-base-content/50 text-xs">
                   {orphan.createdAt ? new Date(orphan.createdAt).toLocaleDateString() : "—"}
                 </td>
                 <td>
-                  <DeleteSingleButton
-                    orphanId={orphan.id}
-                    onDeleted={() => {
-                      setSelected((prev) => {
-                        const next = new Set(prev);
-                        next.delete(orphan.id);
-                        return next;
-                      });
-                      router.refresh();
-                    }}
-                    deleteProfilesAction={actions.deleteProfiles}
-                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <InviteSingleButton
+                      orphanId={orphan.id}
+                      alreadyInvited={Boolean(orphan.invitedAt)}
+                      onInvited={() => router.refresh()}
+                      sendInviteAction={actions.sendOrphanInvite}
+                    />
+                    <DeleteSingleButton
+                      orphanId={orphan.id}
+                      onDeleted={() => {
+                        setSelected((prev) => {
+                          const next = new Set(prev);
+                          next.delete(orphan.id);
+                          return next;
+                        });
+                        router.refresh();
+                      }}
+                      deleteProfilesAction={actions.deleteProfiles}
+                    />
+                  </div>
                 </td>
               </tr>
             ))}
@@ -179,6 +192,46 @@ export function OrphansTab({ orphans, actions }: OrphansTabProps) {
         </form>
       </dialog>
     </>
+  );
+}
+
+function InviteSingleButton({
+  orphanId,
+  alreadyInvited,
+  onInvited,
+  sendInviteAction,
+}: {
+  orphanId: string;
+  alreadyInvited: boolean;
+  onInvited: () => void;
+  sendInviteAction: (profileId: string) => Promise<{ invited: true }>;
+}) {
+  const [inviting, setInviting] = useState(false);
+  const [optimisticInvited, setOptimisticInvited] = useState(alreadyInvited);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const isInvited = optimisticInvited || alreadyInvited;
+
+  async function handleInvite() {
+    setInviting(true);
+    setInviteError(null);
+    try {
+      await sendInviteAction(orphanId);
+      setOptimisticInvited(true);
+      onInvited();
+    } catch (err) {
+      setInviteError(err instanceof Error ? err.message : "Failed to send invite. Please try again.");
+    } finally {
+      setInviting(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <button type="button" className="btn btn-ghost btn-xs" onClick={handleInvite} disabled={inviting || isInvited}>
+        {inviting ? <span className="loading loading-spinner loading-xs" /> : isInvited ? "Invited" : "Send invite"}
+      </button>
+      {inviteError && <div className="text-error text-xs">{inviteError}</div>}
+    </div>
   );
 }
 

@@ -10,7 +10,7 @@ import { MembersTable } from "./members-table";
 // Applicants and registered profiles are handled by /admin/accounts instead
 const ROLES = ["super_admin", "admin", "member"] as const;
 // Registered and pending profiles are handled by /admin/accounts — Needs Attention tab
-const MEMBER_STATUSES = ["active", "inactive", "rejected"] as const;
+const MEMBER_STATUSES = ["active", "inactive"] as const;
 
 export default async function AdminMembersPage() {
   const uninvitedCount = await getUninvitedCount();

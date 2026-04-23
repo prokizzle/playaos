@@ -36,6 +36,7 @@ export async function dismissDuplicate(profileIdA: string, profileIdB: string): 
   await db
     .insert(dismissedDuplicates)
     .values({
+      orgId,
       profileIdA: canonA,
       profileIdB: canonB,
       dismissedBy: profileId,

@@ -1,6 +1,7 @@
 import { relations } from "drizzle-orm/relations";
 
 import {
+  accountMergeLogs,
   adminGoogleTokens,
   adminTeamMembers,
   adminTeams,
@@ -21,6 +22,7 @@ import {
   deviceTokens,
   discountCodes,
   discountsApplied,
+  dismissedDuplicates,
   documentReminders,
   documentSignatures,
   documents,
@@ -85,6 +87,23 @@ import {
   webhookLogs,
 } from "./schema";
 
+export const accountMergeLogsRelations = relations(accountMergeLogs, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [accountMergeLogs.orgId],
+    references: [organizations.id],
+  }),
+  profile_mergedBy: one(profiles, {
+    fields: [accountMergeLogs.mergedBy],
+    references: [profiles.id],
+    relationName: "accountMergeLogs_mergedBy_profiles_id",
+  }),
+  profile_primaryProfileId: one(profiles, {
+    fields: [accountMergeLogs.primaryProfileId],
+    references: [profiles.id],
+    relationName: "accountMergeLogs_primaryProfileId_profiles_id",
+  }),
+}));
+
 export const adminTeamMembersRelations = relations(adminTeamMembers, ({ one }) => ({
   organization: one(organizations, {
     fields: [adminTeamMembers.orgId],
@@ -101,6 +120,7 @@ export const adminTeamMembersRelations = relations(adminTeamMembers, ({ one }) =
 }));
 
 export const organizationsRelations = relations(organizations, ({ many }) => ({
+  accountMergeLogs: many(accountMergeLogs),
   adminTeamMembers: many(adminTeamMembers),
   adminTeams: many(adminTeams),
   applicationAuditLogs: many(applicationAuditLogs),
@@ -127,6 +147,7 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   emailTemplates: many(emailTemplates),
   documents: many(documents),
   discountsApplieds: many(discountsApplied),
+  dismissedDuplicates: many(dismissedDuplicates),
   documentReminders: many(documentReminders),
   givebutterWidgets: many(givebutterWidgets),
   feeAssignments: many(feeAssignments),
@@ -193,6 +214,12 @@ export const adminTeamsRelations = relations(adminTeams, ({ one, many }) => ({
 }));
 
 export const profilesRelations = relations(profiles, ({ one, many }) => ({
+  accountMergeLogs_mergedBy: many(accountMergeLogs, {
+    relationName: "accountMergeLogs_mergedBy_profiles_id",
+  }),
+  accountMergeLogs_primaryProfileId: many(accountMergeLogs, {
+    relationName: "accountMergeLogs_primaryProfileId_profiles_id",
+  }),
   adminTeamMembers: many(adminTeamMembers),
   applications_assignedInterviewerId: many(applications, {
     relationName: "applications_assignedInterviewerId_profiles_id",
@@ -242,6 +269,7 @@ export const profilesRelations = relations(profiles, ({ one, many }) => ({
   discountsApplieds_userId: many(discountsApplied, {
     relationName: "discountsApplied_userId_profiles_id",
   }),
+  dismissedDuplicates: many(dismissedDuplicates),
   documentReminders: many(documentReminders),
   feeAssignments_assignedBy: many(feeAssignments, {
     relationName: "feeAssignments_assignedBy_profiles_id",
@@ -631,6 +659,17 @@ export const discountCodesRelations = relations(discountCodes, ({ one, many }) =
   }),
   discountsApplieds: many(discountsApplied),
   scholarships: many(scholarships),
+}));
+
+export const dismissedDuplicatesRelations = relations(dismissedDuplicates, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [dismissedDuplicates.orgId],
+    references: [organizations.id],
+  }),
+  profile: one(profiles, {
+    fields: [dismissedDuplicates.dismissedBy],
+    references: [profiles.id],
+  }),
 }));
 
 export const emailBroadcastRecipientsRelations = relations(emailBroadcastRecipients, ({ one }) => ({
