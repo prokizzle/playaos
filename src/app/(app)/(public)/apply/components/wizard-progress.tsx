@@ -43,7 +43,7 @@ export function WizardProgress({ currentStep, totalSteps, saveStatus }: WizardPr
       {/* Auto-save indicator - uses opacity, no layout shift */}
       <div
         className={clsx(
-          "absolute -bottom-6 left-1/2 -translate-x-1/2 text-xs transition-opacity duration-300",
+          "-bottom-6 -translate-x-1/2 absolute left-1/2 text-xs transition-opacity duration-300",
           saveStatus === "idle" ? "opacity-0" : "opacity-100",
         )}
       >

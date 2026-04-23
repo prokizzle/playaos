@@ -45,16 +45,20 @@ describe("Profile Status State Machine", () => {
       expect(isValidProfileTransition("inactive", "active")).toBe(true);
     });
 
+    it("allows refund rollback from active → approved", () => {
+      expect(isValidProfileTransition("active", "approved")).toBe(true);
+    });
+
     it("rejects transitions from terminal status (rejected)", () => {
       for (const status of PROFILE_STATUSES) {
         expect(isValidProfileTransition("rejected", status)).toBe(false);
       }
     });
 
-    it("rejects backwards transitions", () => {
+    it("rejects invalid backwards transitions", () => {
       expect(isValidProfileTransition("approved", "pending")).toBe(false);
       expect(isValidProfileTransition("interviewed", "registered")).toBe(false);
-      expect(isValidProfileTransition("active", "approved")).toBe(false);
+      expect(isValidProfileTransition("active", "interviewed")).toBe(false);
     });
 
     it("rejects skipping required steps", () => {
@@ -67,6 +71,7 @@ describe("Profile Status State Machine", () => {
     it("does not throw for valid transitions", () => {
       expect(() => assertValidProfileTransition("registered", "pending")).not.toThrow();
       expect(() => assertValidProfileTransition("approved", "active")).not.toThrow();
+      expect(() => assertValidProfileTransition("active", "approved")).not.toThrow();
     });
 
     it("allows any transition from null (new record)", () => {

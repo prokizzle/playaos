@@ -12,7 +12,7 @@
  *   interviewed → approved | waitlisted | rejected
  *   waitlisted → approved | rejected        (off waitlist)
  *   approved → active                       (payment received)
- *   active → inactive                       (admin deactivates)
+ *   active → approved | inactive            (refund rollback or admin deactivates)
  *   inactive → active                       (admin reactivates)
  *   rejected → []                           (terminal)
  */
@@ -50,7 +50,7 @@ export const PROFILE_TRANSITIONS: Record<ProfileStatus, ProfileStatus[]> = {
   interviewed: ["approved", "waitlisted", "rejected"],
   waitlisted: ["approved", "rejected"],
   approved: ["active"],
-  active: ["inactive"],
+  active: ["approved", "inactive"],
   rejected: [],
   inactive: ["active"],
 };
