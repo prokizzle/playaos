@@ -2,8 +2,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { and, eq } from "drizzle-orm";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, CircleDollarSign, FileText, ReceiptText, Wallet } from "lucide-react";
 
+import { StatCard } from "@/components/ui/stat-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
@@ -138,32 +139,28 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
 
       {/* Summary stats */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card border bg-base-100">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl">{payments.length}</div>
-            <div className="text-base-content/60 text-sm">Payments</div>
-          </div>
-        </div>
-        <div className="card border border-success/30 bg-success/10">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl text-success">${totalPaid.toLocaleString()}</div>
-            <div className="text-base-content/60 text-sm">Paid</div>
-          </div>
-        </div>
-        <div className="card border border-warning/30 bg-warning/10">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl text-warning">${totalDue.toLocaleString()}</div>
-            <div className="text-base-content/60 text-sm">Balance Due</div>
-          </div>
-        </div>
-        <div className="card border border-info/30 bg-info/10">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl text-info">
-              {quote?.quote_amount != null ? `$${quote.quote_amount.toLocaleString()}` : "-"}
-            </div>
-            <div className="text-base-content/60 text-sm">Quote</div>
-          </div>
-        </div>
+        <StatCard icon={ReceiptText} label="Payments" value={String(payments.length)} sub="Recorded vendor payments" />
+        <StatCard
+          icon={CircleDollarSign}
+          label="Paid"
+          value={`$${totalPaid.toLocaleString()}`}
+          sub="Completed payments"
+          variant="success"
+        />
+        <StatCard
+          icon={Wallet}
+          label="Balance Due"
+          value={`$${totalDue.toLocaleString()}`}
+          sub="Remaining unpaid balance"
+          variant={totalDue === 0 ? "success" : "warning"}
+        />
+        <StatCard
+          icon={FileText}
+          label="Quote"
+          value={quote?.quote_amount != null ? `$${quote.quote_amount.toLocaleString()}` : "-"}
+          sub="Current vendor quote"
+          variant="info"
+        />
       </div>
 
       {/* Quote Editor */}

@@ -45,7 +45,7 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
   }
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+    <div className="card bg-base-100 shadow">
       <div className="border-base-300 border-b p-6">
         <h2 className="font-semibold text-lg">Assign New SAP</h2>
       </div>
@@ -58,7 +58,7 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
               <label className="fieldset-legend" htmlFor="sap-user-id">
                 Member *
               </label>
-              <select id="sap-user-id" name="userId" required className="select select-bordered w-full">
+              <select id="sap-user-id" name="userId" required className="select select-bordered w-full bg-base-200">
                 <option value="">Select member...</option>
                 {members.map((member) => (
                   <option key={member.id} value={member.id}>
@@ -77,7 +77,7 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
                 type="text"
                 name="sapNumber"
                 placeholder={`e.g., SAP-${new Date().getFullYear()}-001`}
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -90,7 +90,7 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
                 type="text"
                 name="vehicleDescription"
                 placeholder="e.g., Infrastructure Lead, Kitchen Setup"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -99,7 +99,7 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
                 Playa Start Date
               </label>
               {availableDays && availableDays.length > 0 ? (
-                <select id="sap-arrival-date" name="arrivalDate" className="select select-bordered w-full">
+                <select id="sap-arrival-date" name="arrivalDate" className="select select-bordered w-full bg-base-200">
                   <option value="">Select access date...</option>
                   {availableDays.map((day) => (
                     <option key={day.date} value={day.date}>
@@ -109,7 +109,12 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
                   ))}
                 </select>
               ) : (
-                <input id="sap-arrival-date" type="date" name="arrivalDate" className="input input-bordered w-full" />
+                <input
+                  id="sap-arrival-date"
+                  type="date"
+                  name="arrivalDate"
+                  className="input input-bordered w-full bg-base-200"
+                />
               )}
             </fieldset>
           </div>
@@ -122,7 +127,7 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
               id="sap-assign-notes"
               name="notes"
               placeholder="Additional notes about this SAP assignment..."
-              className="textarea textarea-bordered w-full"
+              className="textarea textarea-bordered w-full bg-base-200"
               rows={2}
             />
           </fieldset>

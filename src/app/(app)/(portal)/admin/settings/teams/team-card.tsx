@@ -89,7 +89,7 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
   }
 
   return (
-    <div className="card bg-base-100 shadow-sm">
+    <div className="card bg-base-100 shadow">
       <div className="card-body">
         {isEditing ? (
           <form action={handleUpdate} className="space-y-3">
@@ -101,7 +101,7 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
                 id={`name-${team.id}`}
                 name="name"
                 defaultValue={team.name}
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
                 required
               />
             </fieldset>
@@ -113,7 +113,7 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
                 id={`desc-${team.id}`}
                 name="description"
                 defaultValue={team.description ?? ""}
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
             <fieldset className="fieldset">
@@ -124,11 +124,11 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
                 id={`resp-${team.id}`}
                 name="responsibilities"
                 defaultValue={team.responsibilities ?? ""}
-                className="textarea textarea-bordered w-full"
+                className="textarea textarea-bordered w-full bg-base-200"
                 rows={3}
               />
             </fieldset>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
                 {isPending ? <span className="loading loading-spinner loading-xs" /> : "Save"}
               </button>
@@ -139,12 +139,12 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
           </form>
         ) : (
           <>
-            <div className="flex items-start justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h2 className="card-title text-lg">{team.name}</h2>
                 {team.description && <p className="mt-1 text-base-content/70 text-sm">{team.description}</p>}
               </div>
-              <div className="flex gap-1">
+              <div className="flex shrink-0 gap-1">
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm btn-square"
@@ -178,7 +178,7 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
 
         {/* Team Members */}
         <div className="mt-4 border-t pt-4">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium text-sm">Members ({team.members.length})</span>
             <button
               type="button"
@@ -198,7 +198,7 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
                 placeholder="Search members..."
                 value={memberSearch}
                 onChange={(e) => setMemberSearch(e.target.value)}
-                className="input input-bordered input-sm w-full"
+                className="input input-bordered input-sm w-full bg-base-200"
               />
               {memberSearch.length > 0 && (
                 <div className="max-h-40 overflow-y-auto rounded border border-base-300">
@@ -206,12 +206,15 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
                     <div className="p-2 text-center text-base-content/60 text-xs">No matching members</div>
                   ) : (
                     availableMembers.slice(0, 8).map((member) => (
-                      <div key={member.id} className="flex items-center justify-between p-2 hover:bg-base-200">
+                      <div
+                        key={member.id}
+                        className="flex flex-col gap-2 p-2 hover:bg-base-200 sm:flex-row sm:items-center sm:justify-between"
+                      >
                         <div>
                           <div className="font-medium text-sm">{member.name}</div>
                           <div className="text-base-content/60 text-xs">{member.email}</div>
                         </div>
-                        <div className="flex gap-1">
+                        <div className="flex flex-wrap gap-1">
                           <button
                             type="button"
                             className="btn btn-outline btn-xs"
@@ -288,22 +291,22 @@ function MemberRow({
   onToggleRole: (id: string, role: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded p-1.5 hover:bg-base-200">
+    <div className="flex flex-wrap items-center gap-2 rounded p-1.5 hover:bg-base-200 sm:flex-nowrap">
       <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10 font-bold text-primary text-xs">
         {member.name.charAt(0)}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="truncate font-medium text-sm">{member.name}</span>
           {member.role === "lead" && (
-            <span className="badge badge-primary badge-xs gap-0.5">
+            <span className="badge badge-primary badge-sm gap-0.5 whitespace-nowrap">
               <Star className="h-2.5 w-2.5" />
               Lead
             </span>
           )}
         </div>
       </div>
-      <div className="flex gap-0.5">
+      <div className="flex shrink-0 gap-0.5">
         <button
           type="button"
           className="btn btn-ghost btn-xs btn-square"

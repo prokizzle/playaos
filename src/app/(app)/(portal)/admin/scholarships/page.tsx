@@ -95,25 +95,25 @@ export default async function AdminScholarshipsPage() {
 
       {/* Stats Cards */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <p className="text-base-content/60 text-sm">Assigned</p>
             <p className="font-bold text-2xl text-info">{stats.totalAssigned}</p>
           </div>
         </div>
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <p className="text-base-content/60 text-sm">Used</p>
             <p className="font-bold text-2xl text-success">{stats.totalUsed}</p>
           </div>
         </div>
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <p className="text-base-content/60 text-sm">Expired</p>
             <p className="font-bold text-2xl text-warning">{stats.totalExpired}</p>
           </div>
         </div>
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <p className="text-base-content/60 text-sm">Total Value</p>
             <p className="font-bold text-2xl">${stats.totalAmount.toLocaleString()}</p>
@@ -129,7 +129,7 @@ export default async function AdminScholarshipsPage() {
             <label className="fieldset-legend" htmlFor="user_id">
               Member
             </label>
-            <select id="user_id" name="user_id" required className="select select-bordered w-full">
+            <select id="user_id" name="user_id" required className="select select-bordered w-full bg-base-200">
               <option value="">Select a member...</option>
               {availableMembers.map((member) => (
                 <option key={member.id} value={member.id}>
@@ -147,7 +147,7 @@ export default async function AdminScholarshipsPage() {
               name="promo_code"
               placeholder={`SCHOLAR${new Date().getFullYear()}`}
               required
-              className="input input-bordered w-full font-mono uppercase"
+              className="input input-bordered w-full bg-base-200 font-mono uppercase"
             />
           </fieldset>
           <fieldset className="fieldset">
@@ -162,14 +162,19 @@ export default async function AdminScholarshipsPage() {
               min="0"
               placeholder="100.00"
               required
-              className="input input-bordered w-full"
+              className="input input-bordered w-full bg-base-200"
             />
           </fieldset>
           <fieldset className="fieldset">
             <label className="fieldset-legend" htmlFor="reason">
               Reason
             </label>
-            <input id="reason" name="reason" placeholder="Financial hardship" className="input input-bordered w-full" />
+            <input
+              id="reason"
+              name="reason"
+              placeholder="Financial hardship"
+              className="input input-bordered w-full bg-base-200"
+            />
           </fieldset>
           <div className="flex items-end md:col-span-5">
             <button type="submit" className="btn btn-primary">
@@ -210,7 +215,7 @@ export default async function AdminScholarshipsPage() {
                             : scholarship.status === "expired"
                               ? "badge-warning"
                               : "badge-info"
-                        }`}
+                        } whitespace-nowrap`}
                       >
                         {scholarship.status}
                       </span>

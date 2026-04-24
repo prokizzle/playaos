@@ -192,7 +192,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
   return (
     <div className="space-y-4">
       {/* Inline Filters */}
-      <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="border-base-300 border-b p-6">
           <h2 className="font-semibold text-base-content text-lg">Filters</h2>
         </div>
@@ -208,7 +208,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
                 placeholder="Search name or email..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="input input-bordered w-full sm:w-48"
+                className="input input-bordered w-full bg-base-200 sm:w-48"
               />
             </fieldset>
             <fieldset className="fieldset">
@@ -219,7 +219,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
                 id="filter-role"
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                className="select select-bordered w-full sm:w-36"
+                className="select select-bordered w-full bg-base-200 sm:w-36"
               >
                 <option value="all">All Roles</option>
                 {roles.map((r) => (
@@ -237,7 +237,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
                 id="filter-status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="select select-bordered w-full sm:w-36"
+                className="select select-bordered w-full bg-base-200 sm:w-36"
               >
                 <option value="all">All Statuses</option>
                 {statuses.map((s) => (
@@ -255,7 +255,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
                 id="filter-attending"
                 value={attending}
                 onChange={(e) => setAttending(e.target.value as AttendingFilter)}
-                className="select select-bordered w-full sm:w-44"
+                className="select select-bordered w-full bg-base-200 sm:w-44"
               >
                 <option value="true">This Year&apos;s Attendees</option>
                 <option value="all">All Members</option>
@@ -271,9 +271,7 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
       </div>
 
       {/* Table */}
-      <div
-        className={`rounded-lg border border-base-300 bg-base-100 shadow-sm transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}
-      >
+      <div className={`card bg-base-100 shadow transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
         {isLoading ? (
           <div className="flex items-center justify-center p-12">
             <span className="loading loading-spinner loading-lg" />

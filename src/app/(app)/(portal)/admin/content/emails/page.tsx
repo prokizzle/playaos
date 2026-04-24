@@ -36,7 +36,7 @@ export default function EmailTemplatesPage() {
             </label>
             <select
               id="template-select"
-              className="select select-bordered w-full max-w-sm"
+              className="select select-bordered w-full max-w-sm bg-base-200"
               value={selectedKey}
               onChange={(e) => setSelectedKey(e.target.value)}
             >
@@ -48,14 +48,16 @@ export default function EmailTemplatesPage() {
             </select>
           </div>
 
-          <p className="text-base-content/60 text-sm">
-            Available variables:{" "}
-            {(TEMPLATE_VARIABLES[selectedKey] ?? []).map((v) => (
-              <code key={v} className="mr-1 rounded bg-base-200 px-1 font-mono text-xs">
-                {`{{${v}}}`}
-              </code>
-            ))}
-          </p>
+          <div className="space-y-2">
+            <p className="text-base-content/60 text-sm">Available variables</p>
+            <div className="flex flex-wrap gap-1">
+              {(TEMPLATE_VARIABLES[selectedKey] ?? []).map((v) => (
+                <code key={v} className="whitespace-nowrap rounded bg-base-200 px-1 font-mono text-xs">
+                  {`{{${v}}}`}
+                </code>
+              ))}
+            </div>
+          </div>
         </div>
       </SectionCard>
 
@@ -67,7 +69,7 @@ export default function EmailTemplatesPage() {
             </label>
             <input
               id="subject-input"
-              className="input input-bordered w-full"
+              className="input input-bordered w-full bg-base-200"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="Email subject line"
@@ -76,13 +78,18 @@ export default function EmailTemplatesPage() {
 
           <div>
             <p className="fieldset-legend mb-2">Body</p>
-            <div className="min-h-48 rounded-lg border border-base-300 bg-base-100 p-4">
+            <div className="min-h-48 rounded-lg bg-base-100 p-4 shadow">
               <RichTextEditor value={bodyRich} onChange={setBodyRich} placeholder="Write your email template here…" />
             </div>
           </div>
 
-          <button type="button" className="btn btn-primary" disabled={saving || !subject} onClick={handleSave}>
-            {saving ? <span className="loading loading-spinner" /> : saved ? "Saved ✓" : "Save template"}
+          <button
+            type="button"
+            className="btn btn-primary w-full sm:w-auto"
+            disabled={saving || !subject}
+            onClick={handleSave}
+          >
+            {saving ? <span className="loading loading-spinner" /> : saved ? "Saved" : "Save template"}
           </button>
         </div>
       </SectionCard>

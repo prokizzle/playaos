@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { DollarSign, Receipt, UserRoundCheck, Users } from "lucide-react";
+
 import { TransactionsTable } from "@/components/admin/transactions-table";
+import { StatCard } from "@/components/ui/stat-card";
 import { useRealtimePayments } from "@/hooks/use-realtime-payments";
 
 export interface PaymentTransaction {
@@ -72,36 +75,35 @@ export function PaymentsDashboardWrapper({
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card border bg-base-100">
-          <div className="card-body p-4">
-            <p className="text-base-content/60 text-sm">Total Collected</p>
-            <p className="font-bold text-2xl text-success">${stats.totalCollected.toLocaleString()}</p>
-          </div>
-        </div>
-        <div className="card border bg-base-100">
-          <div className="card-body p-4">
-            <p className="text-base-content/60 text-sm">Transactions</p>
-            <p className="font-bold text-2xl">{stats.transactionCount}</p>
-          </div>
-        </div>
-        <div className="card border bg-base-100">
-          <div className="card-body p-4">
-            <p className="text-base-content/60 text-sm">Unique Members</p>
-            <p className="font-bold text-2xl">{stats.uniqueMembers}</p>
-          </div>
-        </div>
-        <div className="card border bg-base-100">
-          <div className="card-body p-4">
-            <p className="text-base-content/60 text-sm">Avg per Member</p>
-            <p className="font-bold text-2xl">
-              ${stats.uniqueMembers > 0 ? Math.round(stats.totalCollected / stats.uniqueMembers).toLocaleString() : 0}
-            </p>
-          </div>
-        </div>
+        <StatCard
+          icon={DollarSign}
+          label="Total Collected"
+          value={`$${stats.totalCollected.toLocaleString()}`}
+          sub="All completed payments"
+          variant="success"
+        />
+        <StatCard
+          icon={Receipt}
+          label="Transactions"
+          value={String(stats.transactionCount)}
+          sub="Recorded payment events"
+        />
+        <StatCard
+          icon={Users}
+          label="Unique Members"
+          value={String(stats.uniqueMembers)}
+          sub="Members with payment activity"
+        />
+        <StatCard
+          icon={UserRoundCheck}
+          label="Avg per Member"
+          value={`$${stats.uniqueMembers > 0 ? Math.round(stats.totalCollected / stats.uniqueMembers).toLocaleString() : 0}`}
+          sub="Average collected per paying member"
+        />
       </div>
 
       {/* Breakdown by Type */}
-      <div className="card border bg-base-100">
+      <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h3 className="card-title text-base">Revenue by Type</h3>
           <div className="mt-2 grid grid-cols-2 gap-4 md:grid-cols-5">
@@ -117,7 +119,7 @@ export function PaymentsDashboardWrapper({
       </div>
 
       {/* Transactions Table */}
-      <div className="card border bg-base-100">
+      <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h3 className="card-title text-base">Recent Transactions</h3>
           <TransactionsTable transactions={transactions} />

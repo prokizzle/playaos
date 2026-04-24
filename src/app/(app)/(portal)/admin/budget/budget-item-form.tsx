@@ -37,18 +37,23 @@ export function BudgetItemForm({ categories, categoryLabels, vendors, createActi
   }
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-      <div className="border-base-300 border-b p-6">
+    <div className="card bg-base-100 shadow">
+      <div className="border-base-300 border-b px-6 py-4">
         <h2 className="font-semibold text-lg">Add Budget Item</h2>
       </div>
-      <div className="p-6">
+      <div className="card-body">
         <form action={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="budget-category">
                 Category *
               </label>
-              <select id="budget-category" name="category" required className="select select-bordered w-full">
+              <select
+                id="budget-category"
+                name="category"
+                required
+                className="select select-bordered w-full bg-base-200"
+              >
                 {categories.map((cat) => (
                   <option key={cat} value={cat}>
                     {categoryLabels[cat]}
@@ -67,7 +72,7 @@ export function BudgetItemForm({ categories, categoryLabels, vendors, createActi
                 name="description"
                 required
                 placeholder="e.g., Generator rental, Porta potties"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -83,7 +88,7 @@ export function BudgetItemForm({ categories, categoryLabels, vendors, createActi
                 min="0"
                 step="0.01"
                 placeholder="0.00"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -98,7 +103,7 @@ export function BudgetItemForm({ categories, categoryLabels, vendors, createActi
                 min="0"
                 step="0.01"
                 placeholder="Leave blank if not yet spent"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -106,7 +111,7 @@ export function BudgetItemForm({ categories, categoryLabels, vendors, createActi
               <label className="fieldset-legend" htmlFor="budget-vendor">
                 Linked Vendor
               </label>
-              <select id="budget-vendor" name="vendorId" className="select select-bordered w-full">
+              <select id="budget-vendor" name="vendorId" className="select select-bordered w-full bg-base-200">
                 <option value="">No vendor</option>
                 {vendors.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -125,7 +130,7 @@ export function BudgetItemForm({ categories, categoryLabels, vendors, createActi
               id="budget-notes"
               name="notes"
               placeholder="Additional notes..."
-              className="textarea textarea-bordered w-full"
+              className="textarea textarea-bordered w-full bg-base-200"
               rows={2}
             />
           </fieldset>

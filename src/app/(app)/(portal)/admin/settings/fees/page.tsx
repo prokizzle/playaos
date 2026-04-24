@@ -36,7 +36,7 @@ export default async function AdminFeesPage() {
         {feeTierRows
           .filter((t) => t.name !== "rv_30amp" && t.name !== "rv_50amp")
           .map((tier) => (
-            <div key={tier.id} className="card border border-base-300 bg-base-100 shadow-sm">
+            <div key={tier.id} className="card bg-base-100 shadow">
               <div className="card-body">
                 <h2 className="card-title">{tier.displayName}</h2>
                 <p className="text-base-content/60 text-sm">Slug: {tier.name}</p>
@@ -55,7 +55,7 @@ export default async function AdminFeesPage() {
                       id={`display_name_${tier.id}`}
                       name="display_name"
                       defaultValue={tier.displayName}
-                      className="input input-bordered w-full"
+                      className="input input-bordered w-full bg-base-200"
                     />
                   </fieldset>
                   <fieldset className="fieldset">
@@ -68,7 +68,7 @@ export default async function AdminFeesPage() {
                       type="number"
                       step="0.01"
                       defaultValue={tier.amount}
-                      className="input input-bordered w-full"
+                      className="input input-bordered w-full bg-base-200"
                     />
                   </fieldset>
                   <fieldset className="fieldset">
@@ -80,7 +80,7 @@ export default async function AdminFeesPage() {
                       name="guideline"
                       defaultValue={tier.guideline ?? ""}
                       placeholder="e.g. If you fly economy"
-                      className="input input-bordered w-full"
+                      className="input input-bordered w-full bg-base-200"
                     />
                   </fieldset>
                   <fieldset className="fieldset">
@@ -92,7 +92,7 @@ export default async function AdminFeesPage() {
                       name="description"
                       defaultValue={tier.description ?? ""}
                       rows={2}
-                      className="textarea textarea-bordered w-full"
+                      className="textarea textarea-bordered w-full bg-base-200"
                     />
                   </fieldset>
                   <button type="submit" className="btn btn-primary btn-sm">
@@ -104,7 +104,7 @@ export default async function AdminFeesPage() {
           ))}
       </div>
 
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">Add tier</h2>
           <form
@@ -122,7 +122,7 @@ export default async function AdminFeesPage() {
                 id="new_tier_name"
                 name="name"
                 placeholder="e.g. champion"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
                 required
               />
             </fieldset>
@@ -134,7 +134,7 @@ export default async function AdminFeesPage() {
                 id="new_tier_display_name"
                 name="display_name"
                 placeholder="e.g. Champion"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
                 required
               />
             </fieldset>
@@ -148,7 +148,7 @@ export default async function AdminFeesPage() {
                 type="number"
                 step="0.01"
                 min="0"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
                 required
               />
             </fieldset>
@@ -160,7 +160,7 @@ export default async function AdminFeesPage() {
                 id="new_tier_guideline"
                 name="guideline"
                 placeholder="e.g. If you fly first class"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
             <fieldset className="fieldset">
@@ -171,7 +171,7 @@ export default async function AdminFeesPage() {
                 id="new_tier_description"
                 name="description"
                 rows={2}
-                className="textarea textarea-bordered w-full"
+                className="textarea textarea-bordered w-full bg-base-200"
               />
             </fieldset>
             <button type="submit" className="btn btn-primary btn-sm">

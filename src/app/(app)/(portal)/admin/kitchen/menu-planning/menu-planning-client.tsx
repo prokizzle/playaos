@@ -121,13 +121,24 @@ export function MenuPlanningClient({
                   <label className="fieldset-legend" htmlFor="menu-date">
                     Date
                   </label>
-                  <input id="menu-date" type="date" name="date" required className="input input-bordered w-full" />
+                  <input
+                    id="menu-date"
+                    type="date"
+                    name="date"
+                    required
+                    className="input input-bordered w-full bg-base-200"
+                  />
                 </fieldset>
                 <fieldset className="fieldset">
                   <label className="fieldset-legend" htmlFor="menu-meal-type">
                     Meal
                   </label>
-                  <select id="menu-meal-type" name="meal_type" className="select select-bordered w-full" required>
+                  <select
+                    id="menu-meal-type"
+                    name="meal_type"
+                    className="select select-bordered w-full bg-base-200"
+                    required
+                  >
                     {mealTypes.map((type) => (
                       <option key={type} value={type}>
                         {type.charAt(0).toUpperCase() + type.slice(1)}
@@ -139,7 +150,11 @@ export function MenuPlanningClient({
                   <label className="fieldset-legend" htmlFor="menu-station">
                     Station
                   </label>
-                  <select id="menu-station" name="station_assignment" className="select select-bordered w-full">
+                  <select
+                    id="menu-station"
+                    name="station_assignment"
+                    className="select select-bordered w-full bg-base-200"
+                  >
                     <option value="">Not assigned</option>
                     {kitchenStations.map((s) => (
                       <option key={s} value={s}>
@@ -159,7 +174,7 @@ export function MenuPlanningClient({
                   name="name"
                   placeholder="e.g., Tacos"
                   required
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -172,7 +187,7 @@ export function MenuPlanningClient({
                   name="description"
                   placeholder="Brief description..."
                   rows={2}
-                  className="textarea textarea-bordered w-full"
+                  className="textarea textarea-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -185,7 +200,7 @@ export function MenuPlanningClient({
                   name="prep_notes"
                   placeholder="Prep instructions, timing, etc."
                   rows={2}
-                  className="textarea textarea-bordered w-full"
+                  className="textarea textarea-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -219,7 +234,7 @@ export function MenuPlanningClient({
             const dateObj = parseISO(date);
 
             return (
-              <section key={date} className="rounded-lg border border-base-300 bg-base-100 p-4">
+              <section key={date} className="card bg-base-100 shadow p-4">
                 {/* Day Header */}
                 <div className="mb-4 flex items-center justify-between border-b pb-3">
                   <div>
@@ -272,7 +287,7 @@ export function MenuPlanningClient({
                         <div className="mb-2 flex items-center justify-between">
                           <span className="font-medium uppercase">{mealType}</span>
                           {mealItem.station_assignment && (
-                            <span className="badge badge-ghost badge-xs">{mealItem.station_assignment}</span>
+                            <span className="badge badge-ghost badge-sm">{mealItem.station_assignment}</span>
                           )}
                         </div>
                         <h3 className="font-semibold">{mealItem.name}</h3>
@@ -310,9 +325,9 @@ export function MenuPlanningClient({
                         )}
 
                         <div className="mt-2 flex gap-1">
-                          {mealItem.is_vegan && <span className="badge badge-success badge-xs">V</span>}
-                          {mealItem.is_vegetarian && <span className="badge badge-info badge-xs">VG</span>}
-                          {mealItem.is_gluten_free && <span className="badge badge-warning badge-xs">GF</span>}
+                          {mealItem.is_vegan && <span className="badge badge-success badge-sm">V</span>}
+                          {mealItem.is_vegetarian && <span className="badge badge-info badge-sm">VG</span>}
+                          {mealItem.is_gluten_free && <span className="badge badge-warning badge-sm">GF</span>}
                         </div>
                       </div>
                     );

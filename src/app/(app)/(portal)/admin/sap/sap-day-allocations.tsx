@@ -79,7 +79,7 @@ export function SapDayAllocations({
 
   return (
     <>
-      <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="flex items-center justify-between border-base-300 border-b p-6">
           <div>
             <h2 className="font-semibold text-lg">SAP Distribution by Day</h2>
@@ -106,7 +106,7 @@ export function SapDayAllocations({
                     type="date"
                     name="accessDate"
                     required
-                    className="input input-bordered input-sm"
+                    className="input input-bordered input-sm bg-base-200"
                   />
                 </fieldset>
                 <fieldset className="fieldset">
@@ -120,7 +120,7 @@ export function SapDayAllocations({
                     required
                     min="1"
                     defaultValue={1}
-                    className="input input-bordered input-sm w-20"
+                    className="input input-bordered input-sm w-20 bg-base-200"
                   />
                 </fieldset>
                 <fieldset className="fieldset flex-1">
@@ -132,7 +132,7 @@ export function SapDayAllocations({
                     type="text"
                     name="notes"
                     placeholder="e.g., Build crew early access"
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full bg-base-200"
                   />
                 </fieldset>
                 <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
@@ -253,7 +253,7 @@ export function SapDayAllocations({
                   required
                   min={editingAllocation.assignedCount}
                   defaultValue={editingAllocation.slotsAvailable}
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
                 {editingAllocation.assignedCount > 0 && (
                   <p className="mt-1 text-base-content/60 text-xs">
@@ -271,7 +271,7 @@ export function SapDayAllocations({
                   type="text"
                   name="notes"
                   defaultValue={editingAllocation.notes ?? ""}
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { getAllowedTaskStatuses } from "@/lib/contracts/tasks";
 
@@ -56,6 +56,13 @@ export function TaskDetailModal({
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+    }
+  }, []);
+
   if (!task) return null;
 
   const allowedStatuses = getAllowedTaskStatuses(task.status, statuses);
@@ -73,12 +80,14 @@ export function TaskDetailModal({
   }
 
   return (
-    <dialog ref={dialogRef} className="modal modal-open" onClose={onClose}>
+    <dialog ref={dialogRef} className="modal" onClose={onClose} aria-labelledby="task-detail-title">
       <div className="modal-box max-w-2xl">
         {isEditing ? (
           <form action={handleSubmit}>
             <input type="hidden" name="taskId" value={task.id} />
-            <h3 className="mb-4 font-bold text-lg">Edit Task</h3>
+            <h3 id="task-detail-title" className="mb-4 font-bold text-lg">
+              Edit Task
+            </h3>
 
             <div className="space-y-4">
               <fieldset className="fieldset">
@@ -91,7 +100,7 @@ export function TaskDetailModal({
                   name="title"
                   defaultValue={task.title}
                   required
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -103,7 +112,7 @@ export function TaskDetailModal({
                   id="edit-description"
                   name="description"
                   defaultValue={task.description ?? ""}
-                  className="textarea textarea-bordered w-full"
+                  className="textarea textarea-bordered w-full bg-base-200"
                   rows={3}
                 />
               </fieldset>
@@ -116,7 +125,7 @@ export function TaskDetailModal({
                   id="edit-notes"
                   name="notes"
                   defaultValue={task.notes ?? ""}
-                  className="textarea textarea-bordered w-full"
+                  className="textarea textarea-bordered w-full bg-base-200"
                   rows={4}
                   placeholder="Additional notes, context, or instructions..."
                 />
@@ -131,7 +140,7 @@ export function TaskDetailModal({
                     id="edit-phase"
                     name="phase"
                     defaultValue={task.phase}
-                    className="select select-bordered w-full"
+                    className="select select-bordered w-full bg-base-200"
                   >
                     {phases.map((p) => (
                       <option key={p} value={p}>
@@ -145,7 +154,12 @@ export function TaskDetailModal({
                   <label className="fieldset-legend" htmlFor="edit-team">
                     Team
                   </label>
-                  <select id="edit-team" name="team" defaultValue={task.team} className="select select-bordered w-full">
+                  <select
+                    id="edit-team"
+                    name="team"
+                    defaultValue={task.team}
+                    className="select select-bordered w-full bg-base-200"
+                  >
                     {teams.map((t) => (
                       <option key={t} value={t}>
                         {teamLabels[t]}
@@ -162,7 +176,7 @@ export function TaskDetailModal({
                     id="edit-priority"
                     name="priority"
                     defaultValue={task.priority}
-                    className="select select-bordered w-full"
+                    className="select select-bordered w-full bg-base-200"
                   >
                     {priorities.map((p) => (
                       <option key={p} value={p}>
@@ -180,7 +194,7 @@ export function TaskDetailModal({
                     id="edit-status"
                     name="status"
                     defaultValue={task.status}
-                    className="select select-bordered w-full"
+                    className="select select-bordered w-full bg-base-200"
                   >
                     {allowedStatuses.map((s) => (
                       <option key={s} value={s}>
@@ -198,7 +212,7 @@ export function TaskDetailModal({
                     id="edit-assignee"
                     name="assigneeId"
                     defaultValue={task.assignee_id ?? ""}
-                    className="select select-bordered w-full"
+                    className="select select-bordered w-full bg-base-200"
                   >
                     <option value="">Unassigned</option>
                     {admins.map((a) => (
@@ -218,7 +232,7 @@ export function TaskDetailModal({
                     type="date"
                     name="dueDate"
                     defaultValue={task.due_date ?? ""}
-                    className="input input-bordered w-full"
+                    className="input input-bordered w-full bg-base-200"
                   />
                 </fieldset>
 
@@ -233,13 +247,17 @@ export function TaskDetailModal({
                     step="0.5"
                     min="0"
                     defaultValue={task.estimated_duration_hours ?? ""}
-                    className="input input-bordered w-full"
+                    className="input input-bordered w-full bg-base-200"
                   />
                 </fieldset>
               </div>
             </div>
 
-            {error && <div className="mt-2 rounded bg-error/10 p-3 text-error text-sm">{error}</div>}
+            {error && (
+              <div role="alert" className="alert alert-error mt-2">
+                <span>{error}</span>
+              </div>
+            )}
 
             <div className="modal-action">
               <button type="button" className="btn btn-ghost" onClick={() => setIsEditing(false)} disabled={isPending}>
@@ -252,7 +270,9 @@ export function TaskDetailModal({
           </form>
         ) : (
           <>
-            <h3 className="font-bold text-lg">{task.title}</h3>
+            <h3 id="task-detail-title" className="font-bold text-lg">
+              {task.title}
+            </h3>
 
             {task.description && (
               <div className="mt-3">

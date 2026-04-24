@@ -49,7 +49,7 @@ export function InventoryItemForm({
   }
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+    <div className="card bg-base-100 shadow">
       <div className="border-base-300 border-b p-6">
         <h2 className="font-semibold text-lg">Add Inventory Item</h2>
       </div>
@@ -71,7 +71,7 @@ export function InventoryItemForm({
                 name="name"
                 required
                 placeholder="e.g., 50ft Extension Cord"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -79,7 +79,12 @@ export function InventoryItemForm({
               <label className="fieldset-legend" htmlFor="inventory-category">
                 Category *
               </label>
-              <select id="inventory-category" name="category" required className="select select-bordered w-full">
+              <select
+                id="inventory-category"
+                name="category"
+                required
+                className="select select-bordered w-full bg-base-200"
+              >
                 {categories.map((cat) => (
                   <option key={cat} value={cat}>
                     {categoryLabels[cat]}
@@ -92,7 +97,12 @@ export function InventoryItemForm({
               <label className="fieldset-legend" htmlFor="inventory-location">
                 Location *
               </label>
-              <select id="inventory-location" name="location" required className="select select-bordered w-full">
+              <select
+                id="inventory-location"
+                name="location"
+                required
+                className="select select-bordered w-full bg-base-200"
+              >
                 {locations.map((loc) => (
                   <option key={loc} value={loc}>
                     {locationLabels[loc]}
@@ -111,7 +121,7 @@ export function InventoryItemForm({
                 name="quantityOnHand"
                 defaultValue="0"
                 min="0"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -125,7 +135,7 @@ export function InventoryItemForm({
                 name="quantityNeeded"
                 defaultValue="0"
                 min="0"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -140,7 +150,7 @@ export function InventoryItemForm({
                 step="0.01"
                 min="0"
                 placeholder="0.00"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -153,7 +163,7 @@ export function InventoryItemForm({
                 type="url"
                 name="purchaseUrl"
                 placeholder="https://amazon.com/..."
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -174,7 +184,7 @@ export function InventoryItemForm({
               type="text"
               name="description"
               placeholder="Brief description..."
-              className="input input-bordered w-full"
+              className="input input-bordered w-full bg-base-200"
             />
           </fieldset>
 
@@ -186,7 +196,7 @@ export function InventoryItemForm({
               id="inventory-notes"
               name="notes"
               placeholder="Additional notes..."
-              className="textarea textarea-bordered w-full"
+              className="textarea textarea-bordered w-full bg-base-200"
               rows={2}
             />
           </fieldset>

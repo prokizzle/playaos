@@ -24,7 +24,7 @@ export function TeamForm({ year }: TeamFormProps) {
   }
 
   return (
-    <form ref={formRef} action={handleSubmit} className="card bg-base-100 shadow-sm">
+    <form ref={formRef} action={handleSubmit} className="card bg-base-100 shadow">
       <div className="card-body">
         <h2 className="card-title text-base">Create Team</h2>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -35,7 +35,7 @@ export function TeamForm({ year }: TeamFormProps) {
             <input
               id="new-team-name"
               name="name"
-              className="input input-bordered w-full"
+              className="input input-bordered w-full bg-base-200"
               placeholder="e.g. Finance, Operations"
               required
             />
@@ -47,7 +47,7 @@ export function TeamForm({ year }: TeamFormProps) {
             <input
               id="new-team-desc"
               name="description"
-              className="input input-bordered w-full"
+              className="input input-bordered w-full bg-base-200"
               placeholder="Brief description"
             />
           </fieldset>
@@ -59,7 +59,7 @@ export function TeamForm({ year }: TeamFormProps) {
           <textarea
             id="new-team-resp"
             name="responsibilities"
-            className="textarea textarea-bordered w-full"
+            className="textarea textarea-bordered w-full bg-base-200"
             placeholder="Key responsibilities for this team..."
             rows={2}
           />

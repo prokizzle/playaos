@@ -167,7 +167,7 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 disabled={loading}
-                className="input input-bordered w-full border border-base-300"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -181,7 +181,7 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
                 value={editPhone}
                 onChange={(e) => setEditPhone(e.target.value)}
                 disabled={loading}
-                className="input input-bordered w-full border border-base-300"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -203,7 +203,7 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
                 defaultValue={member.role || "applicant"}
                 onChange={handleRoleChange}
                 disabled={loading}
-                className="select select-bordered w-full border border-base-300"
+                className="select select-bordered w-full bg-base-200"
               >
                 {roles.map((role) => (
                   <option key={role} value={role}>
@@ -244,7 +244,7 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
                   defaultValue={member.status || "pending"}
                   onChange={handleStatusChange}
                   disabled={loading}
-                  className="select select-bordered w-full border border-base-300"
+                  className="select select-bordered w-full bg-base-200"
                 >
                   {statuses.map((status) => (
                     <option key={status} value={status}>

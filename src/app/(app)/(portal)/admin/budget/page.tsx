@@ -297,7 +297,7 @@ export default async function AdminBudgetPage() {
                         name="actualAmount"
                         defaultValue={item.actualAmount ?? ""}
                         placeholder="0"
-                        className="input input-bordered input-xs w-20 font-mono"
+                        className="input input-bordered input-xs w-20 bg-base-200 font-mono"
                         step="0.01"
                       />
                       <button type="submit" className="btn btn-xs btn-ghost">

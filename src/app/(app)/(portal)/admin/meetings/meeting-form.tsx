@@ -49,7 +49,7 @@ export function MeetingForm() {
   }
 
   return (
-    <div className="card bg-base-100 shadow-sm">
+    <div className="card bg-base-100 shadow">
       <div className="card-body">
         <h3 className="card-title flex items-center gap-2">
           <CalendarPlus className="h-5 w-5" />
@@ -66,7 +66,7 @@ export function MeetingForm() {
               name="title"
               type="text"
               required
-              className="input input-bordered w-full"
+              className="input input-bordered w-full bg-base-200"
               placeholder="e.g., All-Hands Meeting"
             />
           </fieldset>
@@ -78,7 +78,7 @@ export function MeetingForm() {
             <textarea
               id="meeting-description"
               name="description"
-              className="textarea textarea-bordered w-full"
+              className="textarea textarea-bordered w-full bg-base-200"
               rows={3}
               placeholder="Agenda, details, etc."
             />
@@ -89,7 +89,11 @@ export function MeetingForm() {
               <label className="fieldset-legend" htmlFor="meeting-target-group">
                 Target Group
               </label>
-              <select id="meeting-target-group" name="target_group" className="select select-bordered w-full">
+              <select
+                id="meeting-target-group"
+                name="target_group"
+                className="select select-bordered w-full bg-base-200"
+              >
                 <option value="all_members">All Members</option>
                 <option value="admins">Admins</option>
                 <option value="virgin_burners">Virgin Burners</option>
@@ -116,7 +120,7 @@ export function MeetingForm() {
             </div>
 
             {dateOptions.map((opt, index) => (
-              <div key={opt.id} className="rounded-lg border p-3">
+              <div key={opt.id} className="rounded-lg border border-base-300 bg-base-200 p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-base-content/60 text-xs">Option {index + 1}</span>
                   {dateOptions.length > 1 && (
@@ -133,21 +137,21 @@ export function MeetingForm() {
                   <input
                     type="datetime-local"
                     required
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full bg-base-200"
                     value={opt.starts_at}
                     onChange={(e) => updateDateOption(index, "starts_at", e.target.value)}
                     placeholder="Start time"
                   />
                   <input
                     type="datetime-local"
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full bg-base-200"
                     value={opt.ends_at}
                     onChange={(e) => updateDateOption(index, "ends_at", e.target.value)}
                     placeholder="End time (optional)"
                   />
                   <input
                     type="text"
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full bg-base-200"
                     value={opt.location}
                     onChange={(e) => updateDateOption(index, "location", e.target.value)}
                     placeholder="Location (optional)"

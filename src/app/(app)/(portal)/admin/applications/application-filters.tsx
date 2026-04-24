@@ -85,7 +85,7 @@ export function ApplicationFilters({
             placeholder="Search name or email..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="input input-bordered input-sm w-48 pr-8 pl-8"
+            className="input input-bordered input-sm w-48 bg-base-200 pr-8 pl-8"
           />
           <Search className="-translate-y-1/2 absolute top-1/2 left-2 h-4 w-4 text-base-content/40" />
           {search && (
@@ -103,7 +103,7 @@ export function ApplicationFilters({
         >
           <Filter className="h-4 w-4" />
           Filters
-          {hasActiveFilters && <span className="badge badge-primary badge-xs">!</span>}
+          {hasActiveFilters && <span className="badge badge-primary badge-sm">!</span>}
         </button>
 
         {isPending && <span className="loading loading-spinner loading-xs" />}

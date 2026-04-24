@@ -43,7 +43,7 @@ export default async function SmartShoppingListPage() {
 
       {/* Budget Overview */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="card border bg-base-100">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{shoppingItems.length}</div>
             <div className="text-base-content/60 text-sm">Items to Buy</div>

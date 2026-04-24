@@ -89,14 +89,14 @@ function YearCard({ year }: { year: YearData }) {
   );
 
   return (
-    <section className="rounded-lg border border-base-300 bg-base-100 p-6">
+    <section className="rounded-lg bg-base-100 p-6 shadow">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-3">
           <h2 className="font-bold text-xl">{year.year}</h2>
-          <span className={`badge ${badge.className}`}>{badge.label}</span>
+          <span className={`badge whitespace-nowrap ${badge.className}`}>{badge.label}</span>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {canFinalize && (
             <button type="button" className="btn btn-warning btn-sm" onClick={() => setConfirmAction("finalize")}>
               Finalize {year.year}
@@ -146,7 +146,7 @@ function YearCard({ year }: { year: YearData }) {
         </label>
         <textarea
           id={`lessons-${year.year}`}
-          className="textarea textarea-bordered w-full"
+          className="textarea textarea-bordered w-full bg-base-200"
           rows={3}
           placeholder="What went well? What would you change?"
           value={lessonsText}
@@ -209,7 +209,7 @@ function YearCard({ year }: { year: YearData }) {
 export function YearCards({ years }: YearCardsProps) {
   if (years.length === 0) {
     return (
-      <div className="rounded-lg border border-base-300 bg-base-100 p-8 text-center text-base-content/50">
+      <div className="rounded-lg bg-base-100 p-8 text-center text-base-content/50 shadow">
         No camp years found. Contact a developer to seed initial data.
       </div>
     );

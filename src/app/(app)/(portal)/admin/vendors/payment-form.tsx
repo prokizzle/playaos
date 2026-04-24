@@ -45,7 +45,7 @@ export function PaymentForm({ vendorId, createAction }: PaymentFormProps) {
           min="0"
           step="0.01"
           placeholder="0.00"
-          className="input input-bordered input-sm w-28"
+          className="input input-bordered input-sm w-28 bg-base-200"
         />
       </fieldset>
 
@@ -58,7 +58,7 @@ export function PaymentForm({ vendorId, createAction }: PaymentFormProps) {
           type="text"
           name="description"
           placeholder="e.g., Deposit, Final payment"
-          className="input input-bordered input-sm w-full"
+          className="input input-bordered input-sm w-full bg-base-200"
         />
       </fieldset>
 
@@ -66,7 +66,7 @@ export function PaymentForm({ vendorId, createAction }: PaymentFormProps) {
         <label className="fieldset-legend text-sm" htmlFor="payment-due-date">
           Due Date
         </label>
-        <input id="payment-due-date" type="date" name="dueDate" className="input input-bordered input-sm" />
+        <input id="payment-due-date" type="date" name="dueDate" className="input input-bordered input-sm bg-base-200" />
       </fieldset>
 
       <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>

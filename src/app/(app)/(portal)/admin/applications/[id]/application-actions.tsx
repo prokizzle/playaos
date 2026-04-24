@@ -94,7 +94,7 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
   const redFlags = application.interview_red_flags || [];
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+    <div className="rounded-lg bg-base-100 shadow">
       <div className="border-base-300 border-b p-6">
         <h2 className="font-semibold text-base-content text-lg">Actions</h2>
       </div>
@@ -116,7 +116,7 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
             </label>
             <select
               id="assign-interviewer"
-              className="select select-bordered w-full"
+              className="select select-bordered w-full bg-base-200"
               value={application.assigned_interviewer_id || ""}
               onChange={handleAssignInterviewer}
               disabled={isLoading}
@@ -188,7 +188,7 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
               ) : (
                 <div className="space-y-2">
                   <textarea
-                    className="textarea w-full border border-base-300 bg-base-100"
+                    className="textarea textarea-bordered w-full bg-base-200"
                     placeholder="Reason for rejection..."
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
@@ -255,7 +255,7 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
             ) : (
               <div className="space-y-2">
                 <textarea
-                  className="textarea w-full border border-base-300 bg-base-100"
+                  className="textarea textarea-bordered w-full bg-base-200"
                   placeholder="Describe the concern..."
                   value={redFlagText}
                   onChange={(e) => setRedFlagText(e.target.value)}
@@ -294,7 +294,7 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
             Add Note
           </h3>
           <textarea
-            className="textarea w-full border border-base-300 bg-base-100"
+            className="textarea textarea-bordered w-full bg-base-200"
             placeholder="Add a note about this applicant..."
             value={noteText}
             onChange={(e) => setNoteText(e.target.value)}

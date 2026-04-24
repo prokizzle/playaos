@@ -109,7 +109,7 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
       </div>
 
       {/* Scheduling Method Selection */}
-      <section className="card border border-base-300 bg-base-100 shadow-sm">
+      <section className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="mb-4 font-semibold text-base-content text-lg">Scheduling Method</h2>
           <p className="mb-6 text-base-content/70 text-sm">
@@ -124,7 +124,7 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
       <FeatureGate flag="google_calendar_scheduling">
         {schedulingType === "google" && (
           <>
-            <section className="card border border-base-300 bg-base-100 shadow-sm">
+            <section className="card bg-base-100 shadow">
               <div className="card-body">
                 <h2 className="mb-4 font-semibold text-base-content text-lg">Google Calendar</h2>
                 <p className="mb-4 text-base-content/70 text-sm">
@@ -143,7 +143,7 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
 
             {/* Availability Editor - only show when Google Calendar is connected */}
             {isGoogleConnected && interviewer && (
-              <section className="card border border-base-300 bg-base-100 shadow-sm">
+              <section className="card bg-base-100 shadow">
                 <div className="card-body">
                   <h2 className="mb-4 font-semibold text-base-content text-lg">Weekly Availability</h2>
                   <p className="mb-6 text-base-content/70 text-sm">
@@ -188,7 +188,7 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
 
       {/* External Scheduling Link Section */}
       {schedulingType === "external" && (
-        <section className="card border border-base-300 bg-base-100 shadow-sm">
+        <section className="card bg-base-100 shadow">
           <div className="card-body">
             <h2 className="mb-4 font-semibold text-base-content text-lg">Scheduling Link</h2>
             <p className="mb-4 text-base-content/70 text-sm">
@@ -210,7 +210,7 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
 
       {/* Reply to Schedule Section */}
       {schedulingType === "manual" && (
-        <section className="card border border-base-300 bg-base-100 shadow-sm">
+        <section className="card bg-base-100 shadow">
           <div className="card-body">
             <h2 className="mb-4 font-semibold text-base-content text-lg">Reply to Schedule</h2>
             <p className="text-base-content/70 text-sm">

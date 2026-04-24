@@ -71,7 +71,7 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
                 type="date"
                 required
                 defaultValue={date.date}
-                className="input input-bordered input-sm w-40"
+                className="input input-bordered input-sm w-40 bg-base-200"
               />
             </fieldset>
             <fieldset className="fieldset min-w-40 flex-1">
@@ -83,7 +83,7 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
                 name="title"
                 required
                 defaultValue={date.title}
-                className="input input-bordered input-sm w-full"
+                className="input input-bordered input-sm w-full bg-base-200"
               />
             </fieldset>
             <fieldset className="fieldset min-w-40 flex-1">
@@ -94,7 +94,7 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
                 id={`description-${date.id}`}
                 name="description"
                 defaultValue={date.description ?? ""}
-                className="input input-bordered input-sm w-full"
+                className="input input-bordered input-sm w-full bg-base-200"
               />
             </fieldset>
             <fieldset className="fieldset">
@@ -105,7 +105,7 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
                 id={`category-${date.id}`}
                 name="category"
                 defaultValue={date.category ?? "event"}
-                className="select select-bordered select-sm"
+                className="select select-bordered select-sm bg-base-200"
               >
                 <option value="dues">Dues</option>
                 <option value="documents">Documents</option>

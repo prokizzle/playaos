@@ -165,7 +165,7 @@ export default async function AdminInventoryPage(props: {
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card border bg-base-100">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{items.length}</div>
             <div className="text-base-content/60 text-sm">Item Types</div>
@@ -230,7 +230,7 @@ export default async function AdminInventoryPage(props: {
                   id="filter-category"
                   name="category"
                   defaultValue={searchParams.category || "all"}
-                  className="select select-bordered select-sm w-full sm:w-36"
+                  className="select select-bordered select-sm w-full bg-base-200 sm:w-36"
                 >
                   <option value="all">All Categories</option>
                   {CATEGORIES.map((cat) => (
@@ -248,7 +248,7 @@ export default async function AdminInventoryPage(props: {
                   id="filter-location"
                   name="location"
                   defaultValue={searchParams.location || "all"}
-                  className="select select-bordered select-sm w-full sm:w-36"
+                  className="select select-bordered select-sm w-full bg-base-200 sm:w-36"
                 >
                   <option value="all">All Locations</option>
                   {LOCATIONS.map((loc) => (

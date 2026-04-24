@@ -93,7 +93,7 @@ export function IngredientSummary({ menuItems, headcounts }: IngredientSummaryPr
         <div className="flex items-center gap-2">
           <Calendar className="h-4 w-4 text-base-content/60" />
           <select
-            className="select select-bordered select-sm"
+            className="select select-bordered select-sm bg-base-200"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
           >

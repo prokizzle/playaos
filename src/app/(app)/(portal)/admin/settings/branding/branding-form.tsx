@@ -68,7 +68,7 @@ export function BrandingForm({ initialValues, actions }: BrandingFormProps) {
         <legend className="fieldset-legend">Tagline</legend>
         <input
           type="text"
-          className="input input-bordered w-full"
+          className="input input-bordered w-full bg-base-200"
           value={tagline}
           onChange={(e) => setTagline(e.target.value)}
           maxLength={120}
@@ -81,7 +81,7 @@ export function BrandingForm({ initialValues, actions }: BrandingFormProps) {
       <fieldset className="fieldset">
         <legend className="fieldset-legend">Description</legend>
         <textarea
-          className="textarea textarea-bordered w-full"
+          className="textarea textarea-bordered w-full bg-base-200"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           maxLength={500}
@@ -96,7 +96,7 @@ export function BrandingForm({ initialValues, actions }: BrandingFormProps) {
         <legend className="fieldset-legend">Logo URL</legend>
         <input
           type="url"
-          className="input input-bordered w-full"
+          className="input input-bordered w-full bg-base-200"
           value={logoUrl}
           onChange={(e) => setLogoUrl(e.target.value)}
           placeholder="https://example.com/logo.png"
@@ -109,7 +109,7 @@ export function BrandingForm({ initialValues, actions }: BrandingFormProps) {
         <legend className="fieldset-legend">Hero Image URL</legend>
         <input
           type="url"
-          className="input input-bordered w-full"
+          className="input input-bordered w-full bg-base-200"
           value={heroUrl}
           onChange={(e) => setHeroUrl(e.target.value)}
           placeholder="https://example.com/hero.jpg"

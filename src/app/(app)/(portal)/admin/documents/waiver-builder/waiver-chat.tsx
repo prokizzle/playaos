@@ -152,7 +152,7 @@ export function WaiverChat({ templates }: WaiverChatProps) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       {/* Chat pane */}
-      <div className="flex flex-col rounded-lg border border-base-300 bg-base-100">
+      <div className="card bg-base-100 shadow flex flex-col">
         <div className="border-base-300 border-b p-4">
           <h2 className="flex items-center gap-2 font-semibold">
             <Sparkles className="h-5 w-5 text-primary" />
@@ -209,7 +209,7 @@ export function WaiverChat({ templates }: WaiverChatProps) {
         >
           <input
             type="text"
-            className="input input-bordered flex-1"
+            className="input input-bordered flex-1 bg-base-200"
             placeholder="Describe changes to the waiver..."
             aria-label="Chat message"
             value={input}
@@ -223,7 +223,7 @@ export function WaiverChat({ templates }: WaiverChatProps) {
       </div>
 
       {/* Preview pane */}
-      <div className="rounded-lg border border-base-300 bg-base-100">
+      <div className="card bg-base-100 shadow">
         <div className="border-base-300 border-b p-4">
           <h2 className="font-semibold">Preview</h2>
           <p className="text-base-content/60 text-xs">How members will see this waiver</p>

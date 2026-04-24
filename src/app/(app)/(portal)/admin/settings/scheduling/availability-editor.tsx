@@ -166,7 +166,7 @@ export function AvailabilityEditor({ interviewerId, initialPatterns, initialOver
             <select
               value={newDay}
               onChange={(e) => setNewDay(Number(e.target.value))}
-              className="select select-bordered select-sm"
+              className="select select-bordered select-sm bg-base-200"
             >
               {DAYS.map((day) => (
                 <option key={day.value} value={day.value}>
@@ -178,14 +178,14 @@ export function AvailabilityEditor({ interviewerId, initialPatterns, initialOver
               type="time"
               value={newStart}
               onChange={(e) => setNewStart(e.target.value)}
-              className="input input-bordered input-sm"
+              className="input input-bordered input-sm bg-base-200"
             />
             <span className="text-base-content/60">to</span>
             <input
               type="time"
               value={newEnd}
               onChange={(e) => setNewEnd(e.target.value)}
-              className="input input-bordered input-sm"
+              className="input input-bordered input-sm bg-base-200"
             />
             <button type="button" onClick={handleAddPattern} disabled={isPending} className="btn btn-primary btn-sm">
               {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
@@ -245,13 +245,13 @@ export function AvailabilityEditor({ interviewerId, initialPatterns, initialOver
               type="date"
               value={overrideDate}
               onChange={(e) => setOverrideDate(e.target.value)}
-              className="input input-bordered input-sm"
+              className="input input-bordered input-sm bg-base-200"
               min={format(new Date(), "yyyy-MM-dd")}
             />
             <select
               value={overrideType}
               onChange={(e) => setOverrideType(e.target.value as "block" | "available")}
-              className="select select-bordered select-sm"
+              className="select select-bordered select-sm bg-base-200"
             >
               <option value="block">Block entire day</option>
               <option value="available">Add availability</option>
@@ -262,14 +262,14 @@ export function AvailabilityEditor({ interviewerId, initialPatterns, initialOver
                   type="time"
                   value={overrideStart}
                   onChange={(e) => setOverrideStart(e.target.value)}
-                  className="input input-bordered input-sm"
+                  className="input input-bordered input-sm bg-base-200"
                 />
                 <span className="text-base-content/60">to</span>
                 <input
                   type="time"
                   value={overrideEnd}
                   onChange={(e) => setOverrideEnd(e.target.value)}
-                  className="input input-bordered input-sm"
+                  className="input input-bordered input-sm bg-base-200"
                 />
               </>
             )}
