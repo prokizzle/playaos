@@ -29,7 +29,7 @@ export default async function AdminDatesPage() {
     <div className="container space-y-6 py-6">
       <h1 className="font-bold text-2xl">Important Dates</h1>
 
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">Add New Date</h2>
           <form
@@ -43,19 +43,24 @@ export default async function AdminDatesPage() {
               <label className="fieldset-legend" htmlFor="title">
                 Title
               </label>
-              <input id="title" name="title" required className="input input-bordered w-full" />
+              <input id="title" name="title" required className="input input-bordered w-full bg-base-200" />
             </fieldset>
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="date">
                 Date
               </label>
-              <input id="date" name="date" type="date" required className="input input-bordered w-full" />
+              <input id="date" name="date" type="date" required className="input input-bordered w-full bg-base-200" />
             </fieldset>
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="category">
                 Category
               </label>
-              <select name="category" defaultValue="event" className="select select-bordered w-full">
+              <select
+                id="category"
+                name="category"
+                defaultValue="event"
+                className="select select-bordered w-full bg-base-200"
+              >
                 <option value="dues">Dues</option>
                 <option value="documents">Documents</option>
                 <option value="tickets">Tickets</option>
@@ -70,7 +75,7 @@ export default async function AdminDatesPage() {
                 id="notify_days"
                 name="notify_days"
                 placeholder="7, 3, 1"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
             <div className="flex items-end">
@@ -82,7 +87,7 @@ export default async function AdminDatesPage() {
               <label className="fieldset-legend" htmlFor="description">
                 Description (optional)
               </label>
-              <input id="description" name="description" className="input input-bordered w-full" />
+              <input id="description" name="description" className="input input-bordered w-full bg-base-200" />
             </fieldset>
           </form>
         </div>

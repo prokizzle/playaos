@@ -33,25 +33,25 @@ export default async function EmailHistoryPage() {
 
       {/* Stats Summary */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{broadcasts.length}</div>
             <div className="text-base-content/60 text-sm">Total Campaigns</div>
           </div>
         </div>
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.recipientCount || 0), 0)}</div>
             <div className="text-base-content/60 text-sm">Total Sent</div>
           </div>
         </div>
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.opened || 0), 0)}</div>
             <div className="text-base-content/60 text-sm">Total Opens</div>
           </div>
         </div>
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.clicked || 0), 0)}</div>
             <div className="text-base-content/60 text-sm">Total Clicks</div>

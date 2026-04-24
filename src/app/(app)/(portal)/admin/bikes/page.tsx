@@ -85,7 +85,7 @@ export default async function AdminBikesPage() {
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-4">
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <div className="flex items-center gap-2 text-primary">
               <Package className="h-5 w-5" />
@@ -95,7 +95,7 @@ export default async function AdminBikesPage() {
           </div>
         </div>
 
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <div className="flex items-center gap-2 text-success">
               <Bike className="h-5 w-5" />
@@ -105,7 +105,7 @@ export default async function AdminBikesPage() {
           </div>
         </div>
 
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <div className="flex items-center gap-2 text-warning">
               <Users className="h-5 w-5" />
@@ -115,7 +115,7 @@ export default async function AdminBikesPage() {
           </div>
         </div>
 
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <div className="flex items-center gap-2 text-info">
               <CheckCircle className="h-5 w-5" />

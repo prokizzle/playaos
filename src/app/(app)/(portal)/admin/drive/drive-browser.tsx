@@ -55,7 +55,7 @@ export function DriveBrowser({ initialFiles, folderId: _folderId }: DriveBrowser
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search files..."
-            className="input input-bordered w-full pl-9"
+            className="input input-bordered w-full bg-base-200 pl-9"
           />
         </div>
         <button type="submit" disabled={isPending} className="btn btn-primary">

@@ -463,7 +463,7 @@ export default async function AdminSapPage() {
                 name="totalAllocated"
                 defaultValue={allocation?.totalAllocated ?? 0}
                 min="0"
-                className="input input-bordered w-24"
+                className="input input-bordered w-24 bg-base-200"
               />
             </fieldset>
             <fieldset className="fieldset flex-1">
@@ -476,7 +476,7 @@ export default async function AdminSapPage() {
                 name="notes"
                 defaultValue={allocation?.notes ?? ""}
                 placeholder="e.g., Per placement confirmation email"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
             <button type="submit" className="btn btn-primary">

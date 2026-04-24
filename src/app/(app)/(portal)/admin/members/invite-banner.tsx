@@ -28,6 +28,14 @@ export function InviteBanner({ count, actions }: InviteBannerProps) {
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [result, setResult] = useState<{ sent?: number; failed?: number; error?: string } | null>(null);
 
+  const bannerClassName = result?.error
+    ? "alert alert-error"
+    : (result?.failed ?? 0) > 0
+      ? "alert alert-warning"
+      : result
+        ? "alert alert-success"
+        : "alert alert-info";
+
   if (count === 0 && !result) return null;
 
   async function handlePreview() {
@@ -66,7 +74,7 @@ export function InviteBanner({ count, actions }: InviteBannerProps) {
   return (
     <>
       {/* Banner */}
-      <div className="alert alert-info shadow-sm">
+      <div className={bannerClassName} role={result ? "alert" : "status"} aria-live={result ? "assertive" : "polite"}>
         <Users className="h-5 w-5" />
         <div className="flex-1">
           {result ? (

@@ -113,7 +113,7 @@ export default async function AdminGivebutterWidgetsPage() {
         const configuredKeys = new Set(categoryWidgets.map((w) => w.tier_key));
 
         return (
-          <div key={config.category} className="card border border-base-300 bg-base-100 shadow-sm">
+          <div key={config.category} className="card bg-base-100 shadow">
             <div className="card-body space-y-4">
               <h2 className="card-title">{config.title}</h2>
               <p className="text-base-content/60 text-sm">{config.description}</p>
@@ -138,31 +138,35 @@ export default async function AdminGivebutterWidgetsPage() {
                           <td className="font-mono">{w.widget_id}</td>
                           <td>{w.label || "-"}</td>
                           <td>
-                            <span className={`badge ${w.is_active ? "badge-success" : "badge-ghost"}`}>
+                            <span
+                              className={`badge badge-sm whitespace-nowrap ${w.is_active ? "badge-success" : "badge-ghost"}`}
+                            >
                               {w.is_active ? "Active" : "Inactive"}
                             </span>
                           </td>
-                          <td className="flex gap-2">
-                            <form
-                              action={async () => {
-                                "use server";
-                                await toggleWidget(w.id, !w.is_active);
-                              }}
-                            >
-                              <button type="submit" className="btn btn-outline btn-sm">
-                                {w.is_active ? "Deactivate" : "Activate"}
-                              </button>
-                            </form>
-                            <form
-                              action={async () => {
-                                "use server";
-                                await deleteWidget(w.id);
-                              }}
-                            >
-                              <button type="submit" className="btn btn-outline btn-error btn-sm">
-                                Delete
-                              </button>
-                            </form>
+                          <td>
+                            <div className="flex flex-wrap gap-2">
+                              <form
+                                action={async () => {
+                                  "use server";
+                                  await toggleWidget(w.id, !w.is_active);
+                                }}
+                              >
+                                <button type="submit" className="btn btn-outline btn-sm">
+                                  {w.is_active ? "Deactivate" : "Activate"}
+                                </button>
+                              </form>
+                              <form
+                                action={async () => {
+                                  "use server";
+                                  await deleteWidget(w.id);
+                                }}
+                              >
+                                <button type="submit" className="btn btn-outline btn-error btn-sm">
+                                  Delete
+                                </button>
+                              </form>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -181,7 +185,7 @@ export default async function AdminGivebutterWidgetsPage() {
                     "use server";
                     await upsertWidget(fd);
                   }}
-                  className="grid gap-4 md:grid-cols-4"
+                  className="grid gap-4 lg:grid-cols-4"
                 >
                   <input type="hidden" name="category" value={config.category} />
                   <fieldset className="fieldset">
@@ -191,7 +195,7 @@ export default async function AdminGivebutterWidgetsPage() {
                     <select
                       id={`tier_key_${config.category}`}
                       name="tier_key"
-                      className="select select-bordered w-full"
+                      className="select select-bordered w-full bg-base-200"
                       required
                     >
                       {config.tierKeys.map((key) => (
@@ -213,7 +217,7 @@ export default async function AdminGivebutterWidgetsPage() {
                       required
                       pattern="[a-zA-Z0-9]+"
                       title="Alphanumeric characters only"
-                      className="input input-bordered w-full font-mono"
+                      className="input input-bordered w-full bg-base-200 font-mono"
                     />
                   </fieldset>
                   <fieldset className="fieldset">
@@ -224,11 +228,11 @@ export default async function AdminGivebutterWidgetsPage() {
                       id={`label_${config.category}`}
                       name="label"
                       placeholder="e.g. Base tier widget"
-                      className="input input-bordered w-full"
+                      className="input input-bordered w-full bg-base-200"
                     />
                   </fieldset>
                   <div className="flex items-end">
-                    <button type="submit" className="btn btn-primary">
+                    <button type="submit" className="btn btn-primary w-full lg:w-auto">
                       Save
                     </button>
                   </div>

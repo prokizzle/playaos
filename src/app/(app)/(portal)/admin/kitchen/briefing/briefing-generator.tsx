@@ -91,7 +91,7 @@ export function BriefingGenerator({ dates, menuByDate, headcountByDate }: Briefi
             id="briefing-date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="select select-bordered w-full"
+            className="select select-bordered w-full bg-base-200"
           >
             {dates.length === 0 ? (
               <option value="">No menu items scheduled</option>

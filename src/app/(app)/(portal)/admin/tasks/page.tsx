@@ -346,7 +346,7 @@ export default async function AdminTasksPage(props: {
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card border bg-base-100">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{totalTasks}</div>
             <div className="text-base-content/60 text-sm">Total Tasks</div>
@@ -399,7 +399,7 @@ export default async function AdminTasksPage(props: {
                   id="filter-phase"
                   name="phase"
                   defaultValue={searchParams.phase || "all"}
-                  className="select select-bordered select-sm w-32"
+                  className="select select-bordered select-sm w-32 bg-base-200"
                 >
                   <option value="all">All Phases</option>
                   {PHASES.map((p) => (
@@ -417,7 +417,7 @@ export default async function AdminTasksPage(props: {
                   id="filter-task-status"
                   name="status"
                   defaultValue={searchParams.status || "all"}
-                  className="select select-bordered select-sm w-32"
+                  className="select select-bordered select-sm w-32 bg-base-200"
                 >
                   <option value="all">All Statuses</option>
                   {STATUSES.map((s) => (
@@ -435,7 +435,7 @@ export default async function AdminTasksPage(props: {
                   id="filter-team"
                   name="team"
                   defaultValue={searchParams.team || "all"}
-                  className="select select-bordered select-sm w-32"
+                  className="select select-bordered select-sm w-32 bg-base-200"
                 >
                   <option value="all">All Teams</option>
                   {TEAMS.map((t) => (

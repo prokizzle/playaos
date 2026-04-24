@@ -1,10 +1,12 @@
 import { redirect } from "next/navigation";
 
 import { and, asc, eq } from "drizzle-orm";
+import { Caravan, DollarSign, HeartHandshake, Receipt } from "lucide-react";
 
 import { NoActiveYearBanner } from "@/app/(app)/(portal)/admin/bookkeeping/components/no-active-year-banner";
 import { UnpaidMembers } from "@/components/admin/unpaid-members";
 import { SectionCard } from "@/components/ui/section-card";
+import { StatCard } from "@/components/ui/stat-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
@@ -105,43 +107,34 @@ export default async function AdminDuesPage() {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body p-4">
-            <p className="text-base-content/60 text-sm">Total Collected</p>
-            <p className="font-bold text-2xl text-success">${totalCollected.toLocaleString()}</p>
-          </div>
-        </div>
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body p-4">
-            <p className="text-base-content/60 text-sm">Base Dues</p>
-            <p className="font-bold text-2xl">
-              {paidBaseDues}/{totalMembers}
-            </p>
-            <p className="text-base-content/60 text-xs">
-              ${Number(baseDuesStats?.totalCollected || 0).toLocaleString()} collected
-            </p>
-          </div>
-        </div>
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body p-4">
-            <p className="text-base-content/60 text-sm">RV/Trailer Add-ons</p>
-            <p className="font-bold text-2xl">
-              {paidRvDues}/{totalRvOwners}
-            </p>
-            <p className="text-base-content/60 text-xs">
-              ${(Number(rv30Stats?.totalCollected || 0) + Number(rv50Stats?.totalCollected || 0)).toLocaleString()}{" "}
-              collected
-            </p>
-          </div>
-        </div>
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body p-4">
-            <p className="text-base-content/60 text-sm">Donations</p>
-            <p className="font-bold text-2xl text-success">
-              ${Number(donationStats?.totalCollected || 0).toLocaleString()}
-            </p>
-          </div>
-        </div>
+        <StatCard
+          icon={DollarSign}
+          label="Total Collected"
+          value={`$${totalCollected.toLocaleString()}`}
+          sub="All dues and donations"
+          variant="success"
+        />
+        <StatCard
+          icon={Receipt}
+          label="Base Dues"
+          value={`${paidBaseDues}/${totalMembers}`}
+          sub={`$${Number(baseDuesStats?.totalCollected || 0).toLocaleString()} collected`}
+          variant={paidBaseDues === totalMembers && totalMembers > 0 ? "success" : "default"}
+        />
+        <StatCard
+          icon={Caravan}
+          label="RV/Trailer Add-ons"
+          value={`${paidRvDues}/${totalRvOwners}`}
+          sub={`$${(Number(rv30Stats?.totalCollected || 0) + Number(rv50Stats?.totalCollected || 0)).toLocaleString()} collected`}
+          variant={totalRvOwners === 0 ? "default" : paidRvDues === totalRvOwners ? "success" : "warning"}
+        />
+        <StatCard
+          icon={HeartHandshake}
+          label="Donations"
+          value={`$${Number(donationStats?.totalCollected || 0).toLocaleString()}`}
+          sub={`${donors.length} donating members`}
+          variant={donors.length > 0 ? "success" : "default"}
+        />
       </div>
 
       {/* Dues Breakdown by Type */}

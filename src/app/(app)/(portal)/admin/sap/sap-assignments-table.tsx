@@ -58,7 +58,7 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
 
   return (
     <>
-      <div className="overflow-hidden rounded-lg border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow overflow-hidden">
         <div className="border-base-300 border-b p-6">
           <h2 className="font-semibold text-lg">Current Assignments</h2>
         </div>
@@ -159,7 +159,7 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
                   name="sapNumber"
                   defaultValue={editingAssignment.sapNumber ?? ""}
                   placeholder={`e.g., SAP-${new Date().getFullYear()}-001`}
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -173,7 +173,7 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
                   name="vehicleDescription"
                   defaultValue={editingAssignment.vehicleDescription ?? ""}
                   placeholder="e.g., Infrastructure Lead"
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -187,7 +187,7 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
                     type="date"
                     name="arrivalDate"
                     defaultValue={editingAssignment.arrivalDate ?? ""}
-                    className="input input-bordered w-full"
+                    className="input input-bordered w-full bg-base-200"
                   />
                 </fieldset>
 
@@ -200,7 +200,7 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
                     type="text"
                     value={editingAssignment.memberArrivalDate ?? "Not set"}
                     disabled
-                    className="input input-bordered w-full"
+                    className="input input-bordered w-full bg-base-200"
                   />
                 </fieldset>
               </div>
@@ -215,7 +215,7 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
                   name="licensePlate"
                   defaultValue={editingAssignment.licensePlate ?? ""}
                   placeholder="e.g., ABC-1234"
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -227,7 +227,7 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
                   id="edit-notes"
                   name="notes"
                   defaultValue={editingAssignment.notes ?? ""}
-                  className="textarea textarea-bordered w-full"
+                  className="textarea textarea-bordered w-full bg-base-200"
                   rows={2}
                 />
               </fieldset>

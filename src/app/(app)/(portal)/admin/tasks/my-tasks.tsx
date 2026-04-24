@@ -26,7 +26,7 @@ export function MyTasks({ tasks, phaseLabels, priorityColors, teamLabels, toggle
 
   if (tasks.length === 0) {
     return (
-      <div className="card border bg-base-100">
+      <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">My Tasks</h2>
           <p className="text-base-content/60">No tasks assigned to you yet.</p>
@@ -36,7 +36,7 @@ export function MyTasks({ tasks, phaseLabels, priorityColors, teamLabels, toggle
   }
 
   return (
-    <div className="card border bg-base-100">
+    <div className="card bg-base-100 shadow">
       <div className="card-body">
         <h2 className="card-title">My Tasks</h2>
         <p className="mb-4 text-base-content/60 text-sm">
@@ -54,9 +54,9 @@ export function MyTasks({ tasks, phaseLabels, priorityColors, teamLabels, toggle
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{task.title}</span>
-                  <span className={`badge badge-xs ${priorityColors[task.priority] || ""}`}>{task.priority}</span>
-                  {task.status === "blocked" && <span className="badge badge-xs badge-error">blocked</span>}
-                  {task.status === "in_progress" && <span className="badge badge-xs badge-info">in progress</span>}
+                  <span className={`badge badge-sm ${priorityColors[task.priority] || ""}`}>{task.priority}</span>
+                  {task.status === "blocked" && <span className="badge badge-sm badge-error">blocked</span>}
+                  {task.status === "in_progress" && <span className="badge badge-sm badge-info">in progress</span>}
                 </div>
                 {task.description && <p className="truncate text-base-content/60 text-sm">{task.description}</p>}
                 <div className="mt-1 flex items-center gap-2 text-base-content/60 text-xs">

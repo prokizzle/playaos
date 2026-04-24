@@ -53,7 +53,7 @@ export function CreateEventForm({ calendarId, onCreated }: CreateEventFormProps)
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="card border border-base-300 bg-base-100">
+    <form ref={formRef} onSubmit={handleSubmit} className="card bg-base-100 shadow">
       <div className="card-body gap-4">
         <h3 className="font-semibold">Create Event</h3>
 
@@ -72,7 +72,7 @@ export function CreateEventForm({ calendarId, onCreated }: CreateEventFormProps)
             id="summary"
             name="summary"
             required
-            className="input input-bordered w-full"
+            className="input input-bordered w-full bg-base-200"
             placeholder="Camp meeting, build day, etc."
           />
         </fieldset>
@@ -84,7 +84,7 @@ export function CreateEventForm({ calendarId, onCreated }: CreateEventFormProps)
           <textarea
             id="description"
             name="description"
-            className="textarea textarea-bordered w-full"
+            className="textarea textarea-bordered w-full bg-base-200"
             rows={2}
             placeholder="Optional details"
           />
@@ -98,12 +98,12 @@ export function CreateEventForm({ calendarId, onCreated }: CreateEventFormProps)
             type="text"
             id="location"
             name="location"
-            className="input input-bordered w-full"
+            className="input input-bordered w-full bg-base-200"
             placeholder="Optional location"
           />
         </fieldset>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input type="checkbox" id="allDay" name="allDay" className="checkbox checkbox-sm" />
           <label htmlFor="allDay" className="text-sm">
             All-day event
@@ -120,7 +120,7 @@ export function CreateEventForm({ calendarId, onCreated }: CreateEventFormProps)
               id="startDate"
               name="startDate"
               required
-              className="input input-bordered w-full"
+              className="input input-bordered w-full bg-base-200"
             />
           </fieldset>
 
@@ -128,11 +128,17 @@ export function CreateEventForm({ calendarId, onCreated }: CreateEventFormProps)
             <label className="fieldset-legend" htmlFor="endDate">
               End
             </label>
-            <input type="datetime-local" id="endDate" name="endDate" required className="input input-bordered w-full" />
+            <input
+              type="datetime-local"
+              id="endDate"
+              name="endDate"
+              required
+              className="input input-bordered w-full bg-base-200"
+            />
           </fieldset>
         </div>
 
-        <button type="submit" disabled={isPending} className="btn btn-primary btn-sm self-start">
+        <button type="submit" disabled={isPending} className="btn btn-primary btn-sm w-full sm:w-auto sm:self-start">
           {isPending ? (
             "Creating..."
           ) : (

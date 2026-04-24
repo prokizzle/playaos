@@ -132,7 +132,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                     id="new-tag-name"
                     name="name"
                     required
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full bg-base-200"
                     placeholder="Tag name"
                   />
                 </fieldset>
@@ -143,7 +143,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                   <input
                     id="new-tag-description"
                     name="description"
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full bg-base-200"
                     placeholder="Optional description"
                   />
                 </fieldset>
@@ -151,7 +151,11 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                   <label className="fieldset-legend text-sm" htmlFor="new-tag-color">
                     Color
                   </label>
-                  <select id="new-tag-color" name="color" className="select select-bordered select-sm w-full">
+                  <select
+                    id="new-tag-color"
+                    name="color"
+                    className="select select-bordered select-sm w-full bg-base-200"
+                  >
                     {tagColors.map((color) => (
                       <option key={color} value={color}>
                         {color.charAt(0).toUpperCase() + color.slice(1)}
@@ -182,15 +186,19 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                       name="name"
                       defaultValue={tag.name}
                       required
-                      className="input input-bordered input-sm w-full"
+                      className="input input-bordered input-sm w-full bg-base-200"
                     />
                     <input
                       name="description"
                       defaultValue={tag.description ?? ""}
-                      className="input input-bordered input-sm w-full"
+                      className="input input-bordered input-sm w-full bg-base-200"
                       placeholder="Description"
                     />
-                    <select name="color" defaultValue={tag.color} className="select select-bordered select-sm w-full">
+                    <select
+                      name="color"
+                      defaultValue={tag.color}
+                      className="select select-bordered select-sm w-full bg-base-200"
+                    >
                       {tagColors.map((color) => (
                         <option key={color} value={color}>
                           {color.charAt(0).toUpperCase() + color.slice(1)}
@@ -244,7 +252,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
               <input
                 type="text"
                 placeholder="Search members..."
-                className="input input-bordered input-sm w-64"
+                className="input input-bordered input-sm w-64 bg-base-200"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -293,7 +301,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                         <td>
                           {availableTags.length > 0 ? (
                             <select
-                              className="select select-bordered select-xs w-32"
+                              className="select select-bordered select-xs w-32 bg-base-200"
                               onChange={(e) => {
                                 if (e.target.value) {
                                   handleAssignTag(member.id, e.target.value);

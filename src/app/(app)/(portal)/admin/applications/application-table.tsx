@@ -191,7 +191,7 @@ export function ApplicationTable({ applications }: { applications: Application[]
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
               rows={4}
-              className="textarea textarea-bordered w-full"
+              className="textarea textarea-bordered w-full bg-base-200"
             />
             <button type="button" className="btn btn-primary" onClick={handleAddNote} disabled={!noteText}>
               Add Note
@@ -213,7 +213,7 @@ export function ApplicationTable({ applications }: { applications: Application[]
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               rows={4}
-              className="textarea textarea-bordered w-full"
+              className="textarea textarea-bordered w-full bg-base-200"
             />
             <button type="button" className="btn btn-error" onClick={handleReject} disabled={!rejectReason}>
               Reject Application

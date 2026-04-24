@@ -43,7 +43,7 @@ export function ExternalLinkForm({ initialUrl, isActive }: ExternalLinkFormProps
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://calendly.com/your-name"
-          className="input input-bordered w-full"
+          className="input input-bordered w-full bg-base-200"
           required
         />
         <p className="mt-1 text-base-content/60 text-xs">Enter your Calendly, Cal.com, or other scheduling tool link</p>

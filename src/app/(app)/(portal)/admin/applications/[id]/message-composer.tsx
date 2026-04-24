@@ -46,7 +46,7 @@ export function MessageComposer({ applicationId, sendMessageAction, onMessageSen
   };
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+    <div className="rounded-lg bg-base-100 shadow">
       <div className="border-base-300 border-b p-6">
         <h2 className="font-semibold text-base-content text-lg">Send Message</h2>
       </div>
@@ -64,7 +64,7 @@ export function MessageComposer({ applicationId, sendMessageAction, onMessageSen
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
             placeholder="Enter subject..."
-            className="input input-bordered w-full"
+            className="input input-bordered w-full bg-base-200"
             disabled={isPending}
           />
         </fieldset>
@@ -79,7 +79,7 @@ export function MessageComposer({ applicationId, sendMessageAction, onMessageSen
             onChange={(e) => setBody(e.target.value)}
             placeholder="Write your message..."
             rows={4}
-            className="textarea textarea-bordered w-full"
+            className="textarea textarea-bordered w-full bg-base-200"
             disabled={isPending}
           />
         </fieldset>

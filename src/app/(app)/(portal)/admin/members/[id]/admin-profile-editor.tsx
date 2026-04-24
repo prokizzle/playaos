@@ -98,7 +98,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
   return (
     <div className="space-y-6">
       {/* Admin-only fields */}
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">Role & Status</h2>
 
@@ -123,7 +123,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
                 value={selectedRole}
                 onChange={handleRoleChange}
                 disabled={loading}
-                className="select select-bordered w-full"
+                className="select select-bordered w-full bg-base-200"
               >
                 {ROLES.map((role) => (
                   <option key={role} value={role}>
@@ -142,7 +142,7 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
                 value={selectedStatus}
                 onChange={handleStatusChange}
                 disabled={loading}
-                className="select select-bordered w-full"
+                className="select select-bordered w-full bg-base-200"
               >
                 {ASSIGNABLE_STATUSES.map((status) => (
                   <option key={status} value={status}>

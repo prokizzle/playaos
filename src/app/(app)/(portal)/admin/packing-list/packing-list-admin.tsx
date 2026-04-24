@@ -102,25 +102,25 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
     <div className="space-y-6">
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card border bg-base-100">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{categories.length}</div>
             <div className="text-base-content/60 text-sm">Categories</div>
           </div>
         </div>
-        <div className="card border bg-base-100">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{items.length}</div>
             <div className="text-base-content/60 text-sm">Items</div>
           </div>
         </div>
-        <div className="card border bg-base-100">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{items.filter((i) => i.priority === "must").length}</div>
             <div className="text-base-content/60 text-sm">Must-Have Items</div>
           </div>
         </div>
-        <div className="card border bg-base-100">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{items.reduce((sum, i) => sum + i.usage_count, 0)}</div>
             <div className="text-base-content/60 text-sm">Total Item Trackings</div>
@@ -138,7 +138,7 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
 
       {/* Add Category Form */}
       {showCategoryForm && (
-        <div className="card border bg-base-100">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <h3 className="card-title">Add Category</h3>
             <form action={handleCreateCategory} className="flex gap-4">
@@ -147,14 +147,14 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                 name="name"
                 placeholder="Category name"
                 required
-                className="input input-bordered flex-1"
+                className="input input-bordered flex-1 bg-base-200"
               />
               <input
                 type="number"
                 name="sortOrder"
                 placeholder="Sort order"
                 defaultValue={categories.length + 1}
-                className="input input-bordered w-24"
+                className="input input-bordered w-24 bg-base-200"
               />
               <button type="submit" className="btn btn-primary" disabled={isPending}>
                 Add
@@ -169,7 +169,7 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
 
       {/* Categories and Items */}
       {itemsByCategory.map((category) => (
-        <div key={category.id} className="card border bg-base-100">
+        <div key={category.id} className="card bg-base-100 shadow">
           <div className="card-body">
             {/* Category Header */}
             {editingCategory?.id === category.id ? (
@@ -180,13 +180,13 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                   name="name"
                   defaultValue={category.name}
                   required
-                  className="input input-bordered flex-1"
+                  className="input input-bordered flex-1 bg-base-200"
                 />
                 <input
                   type="number"
                   name="sortOrder"
                   defaultValue={category.sort_order}
-                  className="input input-bordered w-24"
+                  className="input input-bordered w-24 bg-base-200"
                 />
                 <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
                   Save
@@ -234,9 +234,9 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                     name="name"
                     placeholder="Item name *"
                     required
-                    className="input input-bordered input-sm md:col-span-2"
+                    className="input input-bordered input-sm bg-base-200 md:col-span-2"
                   />
-                  <select name="priority" defaultValue="nice" className="select select-bordered select-sm">
+                  <select name="priority" defaultValue="nice" className="select select-bordered select-sm bg-base-200">
                     {PRIORITY_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
@@ -248,7 +248,7 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                     name="sortOrder"
                     placeholder="Sort"
                     defaultValue={category.items.length + 1}
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full bg-base-200"
                   />
                 </div>
                 <div className="mt-2">
@@ -256,7 +256,7 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                     type="text"
                     name="notes"
                     placeholder="Notes"
-                    className="input input-bordered input-sm w-full"
+                    className="input input-bordered input-sm w-full bg-base-200"
                   />
                 </div>
                 <div className="mt-3 flex gap-2">
@@ -297,12 +297,12 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                                   name="name"
                                   defaultValue={item.name}
                                   required
-                                  className="input input-bordered input-sm md:col-span-2"
+                                  className="input input-bordered input-sm bg-base-200 md:col-span-2"
                                 />
                                 <select
                                   name="priority"
                                   defaultValue={item.priority || "nice"}
-                                  className="select select-bordered select-sm"
+                                  className="select select-bordered select-sm bg-base-200"
                                 >
                                   {PRIORITY_OPTIONS.map((opt) => (
                                     <option key={opt.value} value={opt.value}>
@@ -314,7 +314,7 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                                   type="number"
                                   name="sortOrder"
                                   defaultValue={item.sort_order}
-                                  className="input input-bordered input-sm"
+                                  className="input input-bordered input-sm bg-base-200"
                                 />
                               </div>
                               <input
@@ -322,7 +322,7 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                                 name="notes"
                                 defaultValue={item.notes || ""}
                                 placeholder="Notes"
-                                className="input input-bordered input-sm w-full"
+                                className="input input-bordered input-sm w-full bg-base-200"
                               />
                               <div className="flex gap-2">
                                 <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>

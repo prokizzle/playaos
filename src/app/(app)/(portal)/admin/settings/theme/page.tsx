@@ -8,7 +8,7 @@ export default function AdminThemeSettingsPage() {
         <p className="mt-2 text-base-content/60">Choose how PlayaOS looks to you</p>
       </div>
 
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">Theme Mode</h2>
           <p className="mb-4 text-base-content/60 text-sm">

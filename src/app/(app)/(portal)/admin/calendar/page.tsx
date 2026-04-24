@@ -13,6 +13,7 @@ import { getValidGoogleAccessToken } from "@/lib/google/tokens";
 
 import { CalendarEventList } from "./calendar-event-list";
 import { CreateEventForm } from "./create-event-form";
+import { getCalendarEventKind } from "./event-kinds";
 import { SyncPanel } from "./sync-panel";
 
 export const metadata: Metadata = {
@@ -67,12 +68,12 @@ export default async function AdminCalendarPage({ searchParams }: PageProps) {
   }
 
   // Compute stats
-  const birthdayCount = events.filter((e) => e.summary.startsWith("🎂")).length;
-  const travelCount = events.filter((e) => e.summary.startsWith("🚗") || e.summary.startsWith("👋")).length;
+  const birthdayCount = events.filter((e) => getCalendarEventKind(e.summary) === "birthday").length;
+  const travelCount = events.filter((e) => getCalendarEventKind(e.summary) === "travel").length;
 
   return (
     <div className="space-y-8">
-      <div className="flex items-start justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 font-bold text-2xl">
             <Calendar className="h-6 w-6 text-primary" />
@@ -84,7 +85,7 @@ export default async function AdminCalendarPage({ searchParams }: PageProps) {
 
       {/* Stats Summary */}
       {events.length > 0 && (
-        <div className="stats border shadow">
+        <div className="stats stats-vertical lg:stats-horizontal w-full shadow">
           <div className="stat">
             <div className="stat-title">Events (30 days)</div>
             <div className="stat-value text-primary">{events.length}</div>
@@ -106,8 +107,13 @@ export default async function AdminCalendarPage({ searchParams }: PageProps) {
           <label className="fieldset-legend" htmlFor="cal-select">
             Calendar
           </label>
-          <form>
-            <select id="cal-select" name="cal" className="select select-bordered w-full" defaultValue={selectedCalId}>
+          <form className="space-y-2">
+            <select
+              id="cal-select"
+              name="cal"
+              className="select select-bordered w-full bg-base-200"
+              defaultValue={selectedCalId}
+            >
               {calendars.map((cal) => (
                 <option key={cal.id} value={cal.id}>
                   {cal.summary}

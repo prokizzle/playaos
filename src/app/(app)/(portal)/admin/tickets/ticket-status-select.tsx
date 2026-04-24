@@ -52,7 +52,7 @@ export function TicketStatusSelect({
                 id="ticket-status"
                 name="status"
                 defaultValue={currentStatus}
-                className="select select-bordered select-sm w-full"
+                className="select select-bordered select-sm w-full bg-base-200"
               >
                 {statuses.map((status) => (
                   <option key={status} value={status}>
@@ -72,7 +72,7 @@ export function TicketStatusSelect({
                 name="confirmationNumber"
                 defaultValue={currentConfirmation || ""}
                 placeholder={`e.g., BM${new Date().getFullYear()}-12345`}
-                className="input input-bordered input-sm w-full"
+                className="input input-bordered input-sm w-full bg-base-200"
               />
             </fieldset>
 

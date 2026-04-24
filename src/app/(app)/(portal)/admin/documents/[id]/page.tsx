@@ -24,7 +24,7 @@ export default async function DocumentDetailPage({ params }: PageProps) {
 
   return (
     <div className="container space-y-6 py-6">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <a href="/admin/documents" className="btn btn-ghost btn-sm">
           <ArrowLeft className="h-4 w-4" />
           Back to Documents
@@ -66,25 +66,33 @@ async function DocumentEditForm({ document, updateAction }: DocumentEditFormProp
     <form action={wrapper} className="space-y-4">
       <fieldset className="fieldset">
         <legend className="fieldset-legend">Document Name</legend>
-        <input name="name" type="text" className="input input-bordered w-full" defaultValue={document.name} required />
+        <input
+          id="document-name"
+          name="name"
+          type="text"
+          className="input input-bordered w-full bg-base-200"
+          defaultValue={document.name}
+          required
+        />
       </fieldset>
 
       <fieldset className="fieldset">
         <legend className="fieldset-legend">Description</legend>
         <textarea
+          id="document-description"
           name="description"
-          className="textarea textarea-bordered w-full"
+          className="textarea textarea-bordered w-full bg-base-200"
           rows={3}
           defaultValue={document.description || ""}
           placeholder="Optional description..."
         />
       </fieldset>
 
-      <div className="flex gap-2 border-base-300 border-t pt-4">
-        <button type="submit" className="btn btn-primary">
+      <div className="flex flex-col gap-2 border-base-300 border-t pt-4 sm:flex-row">
+        <button type="submit" className="btn btn-primary w-full sm:w-auto">
           Save Changes
         </button>
-        <a href="/admin/documents" className="btn btn-ghost">
+        <a href="/admin/documents" className="btn btn-ghost w-full sm:w-auto">
           Cancel
         </a>
       </div>
