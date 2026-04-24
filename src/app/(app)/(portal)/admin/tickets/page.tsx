@@ -140,7 +140,7 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
 
       {/* Stats Cards */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-6">
-        <div className="card border bg-base-100">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{stats.total}</div>
             <div className="text-base-content/60 text-sm">Total Members</div>
@@ -170,7 +170,7 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
             <div className="text-base-content/60 text-sm">Low Income</div>
           </div>
         </div>
-        <div className="card border bg-base-200">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl text-base-content/60">{stats.notSet}</div>
             <div className="text-base-content/60 text-sm">Not Set</div>
@@ -217,7 +217,7 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
               type="text"
               placeholder="Search name or email..."
               defaultValue={searchParams.search}
-              className="input input-bordered w-48"
+              className="input input-bordered w-48 bg-base-200"
             />
           </fieldset>
           <fieldset className="fieldset">
@@ -228,7 +228,7 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
               id="filter-ticket-status"
               name="status"
               defaultValue={searchParams.status || "all"}
-              className="select select-bordered w-44"
+              className="select select-bordered w-44 bg-base-200"
             >
               <option value="all">All Statuses</option>
               <option value="not_set">Not Set</option>

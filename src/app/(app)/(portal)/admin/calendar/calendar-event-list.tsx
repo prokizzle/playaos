@@ -8,6 +8,7 @@ import { Calendar, ExternalLink, MapPin, Trash2 } from "lucide-react";
 import type { GoogleCalendarEvent } from "@/lib/google/calendar";
 
 import { deleteEvent, getCalendarEvents } from "./actions";
+import { getCalendarEventKind } from "./event-kinds";
 
 interface CalendarEventListProps {
   calendarId: string;
@@ -43,7 +44,7 @@ export function CalendarEventList({ calendarId, initialEvents }: CalendarEventLi
 
   if (events.length === 0) {
     return (
-      <div className="rounded-lg border py-12 text-center text-base-content/60">
+      <div className="rounded-lg bg-base-100 py-12 text-center text-base-content/60 shadow">
         <Calendar className="mx-auto mb-4 h-12 w-12 opacity-50" />
         <p>No events in this date range.</p>
       </div>
@@ -52,70 +53,77 @@ export function CalendarEventList({ calendarId, initialEvents }: CalendarEventLi
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-base-content/60 text-sm">{events.length} events</p>
         <button type="button" onClick={handleRefresh} disabled={isPending} className="btn btn-ghost btn-xs">
           {isPending ? "Refreshing..." : "Refresh"}
         </button>
       </div>
 
-      {events.map((event) => (
-        <div key={event.id} className="card border border-base-300 bg-base-100">
-          <div className="card-body gap-2 p-4">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <h3 className="font-semibold">{event.summary}</h3>
-                  {event.summary.startsWith("🎂") && <span className="badge badge-secondary badge-sm">Birthday</span>}
-                  {(event.summary.startsWith("🚗") || event.summary.startsWith("👋")) && (
-                    <span className="badge badge-accent badge-sm">Travel</span>
+      {events.map((event) => {
+        const eventKind = getCalendarEventKind(event.summary);
+
+        return (
+          <div key={event.id} className="card bg-base-100 shadow">
+            <div className="card-body gap-2 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold">{event.summary}</h3>
+                    {eventKind === "birthday" && (
+                      <span className="badge badge-secondary badge-sm whitespace-nowrap">Birthday</span>
+                    )}
+                    {eventKind === "travel" && (
+                      <span className="badge badge-accent badge-sm whitespace-nowrap">Travel</span>
+                    )}
+                  </div>
+                  {event.description && (
+                    <p className="mt-1 line-clamp-2 text-base-content/60 text-sm">{event.description}</p>
                   )}
                 </div>
-                {event.description && (
-                  <p className="mt-1 line-clamp-2 text-base-content/60 text-sm">{event.description}</p>
-                )}
-              </div>
-              <div className="flex items-center gap-1">
-                {event.htmlLink && (
-                  <a
-                    href={event.htmlLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-ghost btn-xs"
-                    title="Open in Google Calendar"
+                <div className="flex shrink-0 items-center gap-1">
+                  {event.htmlLink && (
+                    <a
+                      href={event.htmlLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-ghost btn-xs"
+                      title="Open in Google Calendar"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(event.id)}
+                    disabled={deletingId === event.id}
+                    className="btn btn-ghost btn-xs text-error"
+                    title="Delete event"
+                    aria-label={`Delete ${event.summary}`}
                   >
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleDelete(event.id)}
-                  disabled={deletingId === event.id}
-                  className="btn btn-ghost btn-xs text-error"
-                  title="Delete event"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-base-content/60 text-sm">
-              <span className="flex items-center gap-1">
-                <Calendar className="h-3 w-3" />
-                {event.isAllDay
-                  ? format(parseISO(event.start), "MMM d, yyyy")
-                  : `${format(parseISO(event.start), "MMM d, h:mm a")} – ${format(parseISO(event.end), "h:mm a")}`}
-              </span>
-              {event.location && (
+              <div className="flex flex-wrap items-center gap-3 text-base-content/60 text-sm">
                 <span className="flex items-center gap-1">
-                  <MapPin className="h-3 w-3" />
-                  {event.location}
+                  <Calendar className="h-3 w-3" />
+                  {event.isAllDay
+                    ? format(parseISO(event.start), "MMM d, yyyy")
+                    : `${format(parseISO(event.start), "MMM d, h:mm a")} – ${format(parseISO(event.end), "h:mm a")}`}
                 </span>
-              )}
+                {event.location && (
+                  <span className="flex items-center gap-1 break-all">
+                    <MapPin className="h-3 w-3" />
+                    {event.location}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

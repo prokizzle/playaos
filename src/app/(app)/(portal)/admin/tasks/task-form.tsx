@@ -50,7 +50,7 @@ export function TaskForm({
   }
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+    <div className="card bg-base-100 shadow">
       <div className="border-base-300 border-b p-6">
         <h2 className="font-semibold text-lg">Add Task</h2>
       </div>
@@ -67,7 +67,7 @@ export function TaskForm({
                 name="title"
                 required
                 placeholder="e.g., Set up generator"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -75,7 +75,7 @@ export function TaskForm({
               <label className="fieldset-legend" htmlFor="task-phase">
                 Phase *
               </label>
-              <select id="task-phase" name="phase" required className="select select-bordered w-full">
+              <select id="task-phase" name="phase" required className="select select-bordered w-full bg-base-200">
                 {phases.map((p) => (
                   <option key={p} value={p}>
                     {phaseLabels[p]}
@@ -88,7 +88,7 @@ export function TaskForm({
               <label className="fieldset-legend" htmlFor="task-team">
                 Team *
               </label>
-              <select id="task-team" name="team" required className="select select-bordered w-full">
+              <select id="task-team" name="team" required className="select select-bordered w-full bg-base-200">
                 {teams.map((t) => (
                   <option key={t} value={t}>
                     {teamLabels[t]}
@@ -106,7 +106,7 @@ export function TaskForm({
                 name="priority"
                 required
                 defaultValue="medium"
-                className="select select-bordered w-full"
+                className="select select-bordered w-full bg-base-200"
               >
                 {priorities.map((p) => (
                   <option key={p} value={p}>
@@ -120,7 +120,7 @@ export function TaskForm({
               <label className="fieldset-legend" htmlFor="task-assignee">
                 Assignee
               </label>
-              <select id="task-assignee" name="assigneeId" className="select select-bordered w-full">
+              <select id="task-assignee" name="assigneeId" className="select select-bordered w-full bg-base-200">
                 <option value="">Unassigned</option>
                 {admins.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -141,7 +141,7 @@ export function TaskForm({
                 step="0.5"
                 min="0"
                 placeholder="e.g., 2"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -149,7 +149,12 @@ export function TaskForm({
               <label className="fieldset-legend" htmlFor="task-due-date">
                 Due Date
               </label>
-              <input id="task-due-date" type="date" name="dueDate" className="input input-bordered w-full" />
+              <input
+                id="task-due-date"
+                type="date"
+                name="dueDate"
+                className="input input-bordered w-full bg-base-200"
+              />
             </fieldset>
           </div>
 
@@ -161,7 +166,7 @@ export function TaskForm({
               id="task-description"
               name="description"
               placeholder="Detailed task description..."
-              className="textarea textarea-bordered w-full"
+              className="textarea textarea-bordered w-full bg-base-200"
               rows={3}
             />
           </fieldset>

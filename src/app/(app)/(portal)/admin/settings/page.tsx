@@ -24,7 +24,7 @@ export default async function AdvancedSettingsPage() {
       <div>
         <div className="flex items-center gap-3">
           <h1 className="font-bold text-3xl">Advanced Settings</h1>
-          <span className="badge badge-secondary">
+          <span className="badge badge-secondary badge-sm">
             <Shield className="mr-1 h-3 w-3" />
             Super Admin Only
           </span>
@@ -33,7 +33,7 @@ export default async function AdvancedSettingsPage() {
       </div>
 
       {/* Warning Banner */}
-      <div className="card border-warning/50 bg-warning/10">
+      <div className="card border border-warning/30 bg-warning/10">
         <div className="card-body flex-row items-center gap-3 py-4">
           <AlertTriangle className="h-5 w-5 text-warning" />
           <p className="text-sm text-warning">
@@ -45,7 +45,7 @@ export default async function AdvancedSettingsPage() {
       {/* Settings Sections */}
       <div className="grid gap-6 md:grid-cols-2">
         {/* Appearance */}
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Palette className="h-5 w-5" />
@@ -62,7 +62,7 @@ export default async function AdvancedSettingsPage() {
         </div>
 
         {/* User Management */}
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Users className="h-5 w-5" />
@@ -79,7 +79,7 @@ export default async function AdvancedSettingsPage() {
         </div>
 
         {/* API Configuration */}
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Key className="h-5 w-5" />
@@ -94,7 +94,7 @@ export default async function AdvancedSettingsPage() {
         </div>
 
         {/* Cron & Reminders */}
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Clock className="h-5 w-5" />
@@ -109,7 +109,7 @@ export default async function AdvancedSettingsPage() {
         </div>
 
         {/* Database Tools */}
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Database className="h-5 w-5" />
@@ -122,7 +122,7 @@ export default async function AdvancedSettingsPage() {
         </div>
 
         {/* Security / Sign-in */}
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Shield className="h-5 w-5" />
@@ -139,7 +139,7 @@ export default async function AdvancedSettingsPage() {
         </div>
 
         {/* Interview Scheduling */}
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Calendar className="h-5 w-5" />
@@ -157,27 +157,45 @@ export default async function AdvancedSettingsPage() {
       </div>
 
       {/* Standard Settings Links */}
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">Standard Settings</h2>
           <p className="text-base-content/60 text-sm">These settings are also available to regular admins</p>
           <div className="mt-4 grid gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
-            <Link href="/admin/settings/fees" className="rounded-md border p-3 text-sm hover:bg-base-200">
+            <Link
+              href="/admin/settings/fees"
+              className="rounded-lg bg-base-200 p-3 text-sm transition-colors hover:bg-base-300"
+            >
               RV Fees
             </Link>
-            <Link href="/admin/settings/discounts" className="rounded-md border p-3 text-sm hover:bg-base-200">
+            <Link
+              href="/admin/settings/discounts"
+              className="rounded-lg bg-base-200 p-3 text-sm transition-colors hover:bg-base-300"
+            >
               Discount Codes
             </Link>
-            <Link href="/admin/settings/dates" className="rounded-md border p-3 text-sm hover:bg-base-200">
+            <Link
+              href="/admin/settings/dates"
+              className="rounded-lg bg-base-200 p-3 text-sm transition-colors hover:bg-base-300"
+            >
               Important Dates
             </Link>
-            <Link href="/admin/settings/services" className="rounded-md border p-3 text-sm hover:bg-base-200">
+            <Link
+              href="/admin/settings/services"
+              className="rounded-lg bg-base-200 p-3 text-sm transition-colors hover:bg-base-300"
+            >
               Camp Services
             </Link>
-            <Link href="/admin/settings/scheduling" className="rounded-md border p-3 text-sm hover:bg-base-200">
+            <Link
+              href="/admin/settings/scheduling"
+              className="rounded-lg bg-base-200 p-3 text-sm transition-colors hover:bg-base-300"
+            >
               Interview Scheduling
             </Link>
-            <Link href="/admin/settings/branding" className="rounded-md border p-3 text-sm hover:bg-base-200">
+            <Link
+              href="/admin/settings/branding"
+              className="rounded-lg bg-base-200 p-3 text-sm transition-colors hover:bg-base-300"
+            >
               Camp Branding
             </Link>
           </div>

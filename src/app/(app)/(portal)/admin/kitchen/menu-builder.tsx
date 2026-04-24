@@ -92,13 +92,24 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
                   <label className="fieldset-legend" htmlFor="menu-date">
                     Date
                   </label>
-                  <input id="menu-date" type="date" name="date" required className="input input-bordered w-full" />
+                  <input
+                    id="menu-date"
+                    type="date"
+                    name="date"
+                    required
+                    className="input input-bordered w-full bg-base-200"
+                  />
                 </fieldset>
                 <fieldset className="fieldset">
                   <label className="fieldset-legend" htmlFor="menu-meal-type">
                     Meal Type
                   </label>
-                  <select id="menu-meal-type" name="meal_type" className="select select-bordered w-full" required>
+                  <select
+                    id="menu-meal-type"
+                    name="meal_type"
+                    className="select select-bordered w-full bg-base-200"
+                    required
+                  >
                     {mealTypes.map((type) => (
                       <option key={type} value={type}>
                         {type.charAt(0).toUpperCase() + type.slice(1)}
@@ -117,7 +128,7 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
                   name="name"
                   placeholder="e.g., Tacos"
                   required
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -130,7 +141,7 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
                   name="description"
                   placeholder="Brief description..."
                   rows={2}
-                  className="textarea textarea-bordered w-full"
+                  className="textarea textarea-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -229,9 +240,9 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
                         {item.description && <p className="text-base-content/60 text-sm">{item.description}</p>}
 
                         <div className="mt-1 flex gap-1">
-                          {item.is_vegan && <span className="badge badge-success badge-xs">V</span>}
-                          {item.is_vegetarian && <span className="badge badge-info badge-xs">VG</span>}
-                          {item.is_gluten_free && <span className="badge badge-warning badge-xs">GF</span>}
+                          {item.is_vegan && <span className="badge badge-success badge-sm">V</span>}
+                          {item.is_vegetarian && <span className="badge badge-info badge-sm">VG</span>}
+                          {item.is_gluten_free && <span className="badge badge-warning badge-sm">GF</span>}
                         </div>
 
                         {/* Ingredients (shown when selected) */}
@@ -278,7 +289,8 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
                               <input
                                 name="ingredient"
                                 placeholder="Ingredient"
-                                className="input input-bordered input-sm flex-1"
+                                aria-label="Ingredient name"
+                                className="input input-bordered input-sm flex-1 bg-base-200"
                                 required
                               />
                               <input
@@ -286,10 +298,21 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
                                 type="number"
                                 step="0.01"
                                 placeholder="Qty"
-                                className="input input-bordered input-sm w-16"
+                                aria-label="Quantity per person"
+                                className="input input-bordered input-sm w-16 bg-base-200"
                               />
-                              <input name="unit" placeholder="Unit" className="input input-bordered input-sm w-16" />
-                              <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
+                              <input
+                                name="unit"
+                                placeholder="Unit"
+                                aria-label="Unit of measurement"
+                                className="input input-bordered input-sm w-16 bg-base-200"
+                              />
+                              <button
+                                type="submit"
+                                className="btn btn-primary btn-sm"
+                                disabled={loading}
+                                aria-label="Add ingredient"
+                              >
                                 <Plus className="h-3 w-3" />
                               </button>
                             </form>

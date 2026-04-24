@@ -34,7 +34,7 @@ function SummaryCards({ members }: { members: MemberReadiness[] }) {
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="card-body py-4">
           <div className="flex items-center gap-3">
             <Users className="h-5 w-5 text-base-content/60" />
@@ -45,7 +45,7 @@ function SummaryCards({ members }: { members: MemberReadiness[] }) {
           </div>
         </div>
       </div>
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="card-body py-4">
           <div className="flex items-center gap-3">
             <CheckCircle2 className="h-5 w-5 text-success" />
@@ -56,7 +56,7 @@ function SummaryCards({ members }: { members: MemberReadiness[] }) {
           </div>
         </div>
       </div>
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="card-body py-4">
           <div className="flex items-center gap-3">
             <ClipboardList className="h-5 w-5 text-warning" />
@@ -67,7 +67,7 @@ function SummaryCards({ members }: { members: MemberReadiness[] }) {
           </div>
         </div>
       </div>
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="card-body py-4">
           <div className="flex items-center gap-3">
             <AlertTriangle className="h-5 w-5 text-error" />
@@ -99,7 +99,7 @@ function ReadinessTable({
 
   if (sorted.length === 0) {
     return (
-      <div className="card border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="card-body items-center py-12 text-center">
           <CheckCircle2 className="h-12 w-12 text-success" />
           <p className="font-medium text-lg">All members are fully ready!</p>
@@ -110,7 +110,7 @@ function ReadinessTable({
   }
 
   return (
-    <div className="card border border-base-300 bg-base-100 shadow-sm">
+    <div className="card bg-base-100 shadow">
       <div className="overflow-x-auto">
         <table className="table-sm table">
           <thead>
@@ -168,7 +168,7 @@ function ReadinessTable({
                   {member.outstandingItems.length > 0 ? (
                     <div className="flex flex-wrap gap-1">
                       {member.outstandingItems.map((item) => (
-                        <span key={item} className="badge badge-outline badge-xs">
+                        <span key={item} className="badge badge-outline badge-sm">
                           {item}
                         </span>
                       ))}

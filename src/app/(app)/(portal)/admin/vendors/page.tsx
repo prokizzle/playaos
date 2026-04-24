@@ -157,7 +157,7 @@ export default async function AdminVendorsPage({
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card border bg-base-100">
+        <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
             <div className="font-bold text-2xl">{stats.totalVendors}</div>
             <div className="text-base-content/60 text-sm">Vendors</div>

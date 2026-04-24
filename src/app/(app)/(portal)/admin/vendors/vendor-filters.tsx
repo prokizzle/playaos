@@ -27,7 +27,7 @@ export function VendorFilters({ years, currentYear, currentType }: VendorFilters
         </label>
         <select
           id="vendor-year-filter"
-          className="select select-bordered select-sm"
+          className="select select-bordered select-sm bg-base-200"
           value={currentYear}
           onChange={(e) => updateParam("year", e.target.value)}
         >
@@ -45,7 +45,7 @@ export function VendorFilters({ years, currentYear, currentType }: VendorFilters
         </label>
         <select
           id="vendor-type-filter"
-          className="select select-bordered select-sm"
+          className="select select-bordered select-sm bg-base-200"
           value={currentType}
           onChange={(e) => updateParam("type", e.target.value)}
         >

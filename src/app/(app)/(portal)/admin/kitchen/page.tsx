@@ -5,6 +5,7 @@ import { AlertTriangle, Calendar, ChefHat, Sparkles, Utensils } from "lucide-rea
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
+import { StatCard } from "@/components/ui/stat-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
@@ -104,35 +105,20 @@ export default async function KitchenPage() {
 
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="card bg-base-200">
-          <div className="card-body">
-            <div className="flex items-center gap-2">
-              <Calendar className="h-5 w-5 text-primary" />
-              <span className="text-base-content/60 text-sm">Menu Items</span>
-            </div>
-            <p className="font-bold text-2xl">{menuItemRows.length}</p>
-          </div>
-        </div>
-
-        <div className="card bg-base-200">
-          <div className="card-body">
-            <div className="flex items-center gap-2">
-              <Utensils className="h-5 w-5 text-secondary" />
-              <span className="text-base-content/60 text-sm">Daily Notes</span>
-            </div>
-            <p className="font-bold text-2xl">{dailyNoteRows.length}</p>
-          </div>
-        </div>
-
-        <div className="card bg-base-200">
-          <div className="card-body">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-warning" />
-              <span className="text-base-content/60 text-sm">Days with Alerts</span>
-            </div>
-            <p className="font-bold text-2xl">{allergyAlertRows.length}</p>
-          </div>
-        </div>
+        <StatCard
+          icon={Calendar}
+          label="Menu Items"
+          value={String(menuItemRows.length)}
+          sub="Meals planned this year"
+        />
+        <StatCard icon={Utensils} label="Daily Notes" value={String(dailyNoteRows.length)} sub="Prep notes recorded" />
+        <StatCard
+          icon={AlertTriangle}
+          label="Days with Alerts"
+          value={String(allergyAlertRows.length)}
+          sub="Dietary restrictions flagged"
+          variant={allergyAlertRows.length > 0 ? "warning" : "success"}
+        />
       </div>
 
       {/* Allergy Alerts Section */}

@@ -46,7 +46,7 @@ export function SyncPanel({ calendarId }: SyncPanelProps) {
   }
 
   return (
-    <div className="card border border-base-300 bg-base-100">
+    <div className="card bg-base-100 shadow">
       <div className="card-body gap-4">
         <h3 className="font-semibold">Sync to Calendar</h3>
         <p className="text-base-content/60 text-sm">
@@ -60,7 +60,12 @@ export function SyncPanel({ calendarId }: SyncPanelProps) {
         )}
 
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={handleSyncBirthdays} disabled={isPending} className="btn btn-outline btn-sm">
+          <button
+            type="button"
+            onClick={handleSyncBirthdays}
+            disabled={isPending}
+            className="btn btn-outline btn-sm w-full sm:w-auto"
+          >
             {activeSync === "birthdays" ? (
               "Syncing..."
             ) : (
@@ -71,7 +76,12 @@ export function SyncPanel({ calendarId }: SyncPanelProps) {
             )}
           </button>
 
-          <button type="button" onClick={handleSyncTravel} disabled={isPending} className="btn btn-outline btn-sm">
+          <button
+            type="button"
+            onClick={handleSyncTravel}
+            disabled={isPending}
+            className="btn btn-outline btn-sm w-full sm:w-auto"
+          >
             {activeSync === "travel" ? (
               "Syncing..."
             ) : (

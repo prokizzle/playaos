@@ -86,7 +86,7 @@ export function CheckinForm({ members, presentUserIds, onCheckedIn }: CheckinFor
             placeholder="Search member by name or email..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="input input-bordered w-full text-lg"
+            className="input input-bordered w-full bg-base-200 text-lg"
           />
           {search.length > 0 && (
             <div className="max-h-60 overflow-y-auto rounded-lg border border-base-300">
@@ -149,7 +149,7 @@ export function CheckinForm({ members, presentUserIds, onCheckedIn }: CheckinFor
             placeholder="Notes (optional)"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="input input-bordered w-full"
+            className="input input-bordered w-full bg-base-200"
           />
 
           <button

@@ -43,7 +43,7 @@ export function MealsSection({ days }: MealsSectionProps) {
         </label>
         <select
           id="meals-day"
-          className="select select-bordered w-full max-w-xs"
+          className="select select-bordered w-full bg-base-200 max-w-xs"
           value={selectedDate ?? ""}
           onChange={(e) => setSelectedDate(e.target.value || null)}
         >

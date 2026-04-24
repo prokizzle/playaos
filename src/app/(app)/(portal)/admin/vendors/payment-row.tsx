@@ -51,7 +51,7 @@ export function PaymentRow({ payment, statusColors, updateAction, markPaidAction
                   name="description"
                   defaultValue={payment.description ?? ""}
                   placeholder="e.g., Initial deposit"
-                  className="input input-bordered input-sm w-full"
+                  className="input input-bordered input-sm w-full bg-base-200"
                 />
               </fieldset>
 
@@ -67,7 +67,7 @@ export function PaymentRow({ payment, statusColors, updateAction, markPaidAction
                   step="0.01"
                   min="0"
                   defaultValue={payment.amount}
-                  className="input input-bordered input-sm w-full"
+                  className="input input-bordered input-sm w-full bg-base-200"
                 />
               </fieldset>
 
@@ -80,7 +80,7 @@ export function PaymentRow({ payment, statusColors, updateAction, markPaidAction
                   type="date"
                   name="dueDate"
                   defaultValue={payment.due_date ?? ""}
-                  className="input input-bordered input-sm w-full"
+                  className="input input-bordered input-sm w-full bg-base-200"
                 />
               </fieldset>
             </div>

@@ -25,11 +25,11 @@ export function InviteUserForm() {
   }
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-      <div className="border-base-300 border-b p-6">
+    <div className="card bg-base-100 shadow">
+      <div className="border-base-300 border-b px-6 py-4">
         <h2 className="font-semibold text-base-content text-lg">Add Member</h2>
       </div>
-      <div className="p-6">
+      <div className="card-body">
         <form action={handleSubmit} className="flex flex-wrap items-end gap-4">
           <fieldset className="fieldset">
             <label className="fieldset-legend" htmlFor="first_name">
@@ -40,7 +40,7 @@ export function InviteUserForm() {
               name="first_name"
               type="text"
               required
-              className="input input-bordered w-36 border border-base-300"
+              className="input input-bordered w-36 bg-base-200"
             />
           </fieldset>
           <fieldset className="fieldset">
@@ -52,26 +52,20 @@ export function InviteUserForm() {
               name="last_name"
               type="text"
               required
-              className="input input-bordered w-36 border border-base-300"
+              className="input input-bordered w-36 bg-base-200"
             />
           </fieldset>
           <fieldset className="fieldset">
             <label className="fieldset-legend" htmlFor="email">
               Email
             </label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              className="input input-bordered w-48 border border-base-300"
-            />
+            <input id="email" name="email" type="email" required className="input input-bordered w-48 bg-base-200" />
           </fieldset>
           <fieldset className="fieldset">
             <label className="fieldset-legend" htmlFor="phone">
               Phone
             </label>
-            <input id="phone" name="phone" type="tel" className="input input-bordered w-36 border border-base-300" />
+            <input id="phone" name="phone" type="tel" className="input input-bordered w-36 bg-base-200" />
           </fieldset>
           <fieldset className="fieldset">
             <label className="fieldset-legend" htmlFor="invite-role">
@@ -81,7 +75,7 @@ export function InviteUserForm() {
               id="invite-role"
               name="role"
               defaultValue="member"
-              className="select select-bordered w-32 border border-base-300"
+              className="select select-bordered w-32 bg-base-200"
             >
               {ROLES.map((role) => (
                 <option key={role} value={role}>
@@ -98,7 +92,7 @@ export function InviteUserForm() {
               id="invite-status"
               name="status"
               defaultValue="active"
-              className="select select-bordered w-32 border border-base-300"
+              className="select select-bordered w-32 bg-base-200"
             >
               {ASSIGNABLE_STATUSES.map((status) => (
                 <option key={status} value={status}>

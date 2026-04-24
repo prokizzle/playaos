@@ -38,7 +38,7 @@ function PresenceRow({ member, onCheckedOut }: { member: PresenceMember; onCheck
         <div className="flex flex-wrap items-center gap-2 text-base-content/60 text-xs">
           <span>In since {formatTime(member.checkedInAt)}</span>
           {member.type && (
-            <span className="badge badge-ghost badge-xs">
+            <span className="badge badge-ghost badge-sm">
               {CHECKIN_TYPE_LABELS[member.type as CheckinType] ?? member.type}
             </span>
           )}

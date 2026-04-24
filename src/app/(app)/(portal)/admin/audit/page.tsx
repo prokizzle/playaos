@@ -79,7 +79,7 @@ export default async function AuditPage() {
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body pb-2">
             <h3 className="card-title flex items-center gap-2 font-medium text-sm">
               <Mail className="h-4 w-4 text-primary" />
@@ -92,7 +92,7 @@ export default async function AuditPage() {
           </div>
         </div>
 
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body pb-2">
             <h3 className="card-title flex items-center gap-2 font-medium text-sm">
               <Webhook className="h-4 w-4 text-secondary" />
@@ -105,7 +105,7 @@ export default async function AuditPage() {
           </div>
         </div>
 
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body pb-2">
             <h3 className="card-title flex items-center gap-2 font-medium text-sm">
               <Webhook className="h-4 w-4 text-error" />

@@ -123,7 +123,7 @@ export default async function AdminMeetingsPage() {
 
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <div className="flex items-center gap-2">
               <Calendar className="h-5 w-5 text-primary" />
@@ -133,7 +133,7 @@ export default async function AdminMeetingsPage() {
           </div>
         </div>
 
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <div className="flex items-center gap-2">
               <CalendarCheck className="h-5 w-5 text-error" />
@@ -143,7 +143,7 @@ export default async function AdminMeetingsPage() {
           </div>
         </div>
 
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
+        <div className="card bg-base-100 shadow">
           <div className="card-body">
             <div className="flex items-center gap-2">
               <Users className="h-5 w-5 text-success" />

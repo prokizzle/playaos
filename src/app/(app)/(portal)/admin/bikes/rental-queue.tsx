@@ -45,15 +45,15 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
 
   return (
     <div className="overflow-x-auto">
-      <table className="table-sm table">
+      <table className="table-sm table min-w-[720px]">
         <thead>
           <tr>
-            <th>Member</th>
-            <th>Bike Type</th>
-            <th>Deposit</th>
-            <th>Reserved</th>
-            <th>Assign Bike</th>
-            <th>Action</th>
+            <th className="whitespace-nowrap">Member</th>
+            <th className="whitespace-nowrap">Bike Type</th>
+            <th className="whitespace-nowrap">Deposit</th>
+            <th className="whitespace-nowrap">Reserved</th>
+            <th className="whitespace-nowrap">Assign Bike</th>
+            <th className="whitespace-nowrap">Action</th>
           </tr>
         </thead>
         <tbody>
@@ -68,18 +68,22 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
                   </div>
                 </td>
                 <td>{rental.bikeType?.name}</td>
-                <td>${rental.depositAmount ? Number(rental.depositAmount).toFixed(2) : "0.00"}</td>
+                <td className="whitespace-nowrap">
+                  ${rental.depositAmount ? Number(rental.depositAmount).toFixed(2) : "0.00"}
+                </td>
                 <td>
-                  {rental.createdAt
-                    ? new Date(rental.createdAt).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                      })
-                    : "—"}
+                  <span className="whitespace-nowrap">
+                    {rental.createdAt
+                      ? new Date(rental.createdAt).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                        })
+                      : "—"}
+                  </span>
                 </td>
                 <td>
                   <select
-                    className="select select-bordered select-sm w-full max-w-[120px]"
+                    className="select select-bordered select-sm w-full max-w-[120px] bg-base-200"
                     value={selectedBikes[rental.id] || ""}
                     onChange={(e) =>
                       setSelectedBikes((prev) => ({
@@ -100,7 +104,7 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
                 <td>
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-primary btn-sm whitespace-nowrap"
                     onClick={() => handleCheckout(rental.id)}
                     disabled={!selectedBikes[rental.id] || loading === rental.id}
                   >

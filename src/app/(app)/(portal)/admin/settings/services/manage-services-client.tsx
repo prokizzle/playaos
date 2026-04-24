@@ -114,7 +114,7 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
                     <span className="label-text">Name</span>
                     <input
                       type="text"
-                      className="input input-bordered input-sm"
+                      className="input input-bordered input-sm bg-base-200"
                       value={editForm.name}
                       onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
                     />
@@ -123,7 +123,7 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
                     <span className="label-text">Nav label (optional)</span>
                     <input
                       type="text"
-                      className="input input-bordered input-sm"
+                      className="input input-bordered input-sm bg-base-200"
                       placeholder="e.g. Kitchen"
                       value={editForm.nav_label}
                       onChange={(e) => setEditForm((f) => ({ ...f, nav_label: e.target.value }))}
@@ -134,7 +134,7 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
                   <span className="label-text">Description</span>
                   <input
                     type="text"
-                    className="input input-bordered input-sm"
+                    className="input input-bordered input-sm bg-base-200"
                     value={editForm.description}
                     onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
                   />
@@ -143,7 +143,7 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
                   <span className="label-text">Sort order</span>
                   <input
                     type="number"
-                    className="input input-bordered input-sm w-24"
+                    className="input input-bordered input-sm w-24 bg-base-200"
                     value={editForm.sort_order}
                     onChange={(e) => setEditForm((f) => ({ ...f, sort_order: parseInt(e.target.value, 10) || 0 }))}
                   />
@@ -206,7 +206,7 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
               </div>
             </div>
           ) : (
-            <div key={s.id} className="card bg-base-100 shadow-sm">
+            <div key={s.id} className="card bg-base-100 shadow">
               <div className="card-body flex-row flex-wrap items-center justify-between gap-3 py-3">
                 <div>
                   <div className="flex items-center gap-2">
@@ -218,25 +218,25 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
                   {s.description && <p className="mt-0.5 text-base-content/60 text-sm">{s.description}</p>}
                   <div className="mt-1 flex flex-wrap gap-1">
                     {s.has_shifts && (
-                      <span className="badge badge-ghost badge-xs gap-0.5">
+                      <span className="badge badge-ghost badge-sm gap-0.5">
                         <Calendar className="h-3 w-3" />
                         Shifts
                       </span>
                     )}
                     {s.has_inventory && (
-                      <span className="badge badge-ghost badge-xs gap-0.5">
+                      <span className="badge badge-ghost badge-sm gap-0.5">
                         <Package className="h-3 w-3" />
                         Inventory
                       </span>
                     )}
                     {s.has_planning && (
-                      <span className="badge badge-ghost badge-xs gap-0.5">
+                      <span className="badge badge-ghost badge-sm gap-0.5">
                         <ClipboardList className="h-3 w-3" />
                         Planning
                       </span>
                     )}
                     {s.has_tasks && (
-                      <span className="badge badge-ghost badge-xs gap-0.5">
+                      <span className="badge badge-ghost badge-sm gap-0.5">
                         <CheckSquare className="h-3 w-3" />
                         Tasks
                       </span>
@@ -275,27 +275,37 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="form-control">
                 <span className="label-text">Name *</span>
-                <input name="name" type="text" className="input input-bordered input-sm" required />
+                <input name="name" type="text" className="input input-bordered input-sm bg-base-200" required />
               </label>
               <label className="form-control">
                 <span className="label-text">Slug (optional, auto from name)</span>
-                <input name="slug" type="text" className="input input-bordered input-sm" placeholder="e.g. kitchen" />
+                <input
+                  name="slug"
+                  type="text"
+                  className="input input-bordered input-sm bg-base-200"
+                  placeholder="e.g. kitchen"
+                />
               </label>
             </div>
             <label className="form-control">
               <span className="label-text">Description</span>
-              <input name="description" type="text" className="input input-bordered input-sm" />
+              <input name="description" type="text" className="input input-bordered input-sm bg-base-200" />
             </label>
             <label className="form-control">
               <span className="label-text">Sort order</span>
-              <input name="sort_order" type="number" defaultValue="0" className="input input-bordered input-sm w-24" />
+              <input
+                name="sort_order"
+                type="number"
+                defaultValue="0"
+                className="input input-bordered input-sm w-24 bg-base-200"
+              />
             </label>
             <label className="form-control">
               <span className="label-text">Nav label (optional)</span>
               <input
                 name="nav_label"
                 type="text"
-                className="input input-bordered input-sm"
+                className="input input-bordered input-sm bg-base-200"
                 placeholder="e.g. Kitchen"
               />
             </label>

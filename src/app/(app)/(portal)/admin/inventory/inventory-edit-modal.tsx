@@ -84,7 +84,7 @@ export function InventoryEditModal({
                   name="name"
                   required
                   defaultValue={item.name ?? ""}
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -97,7 +97,7 @@ export function InventoryEditModal({
                     id={`edit-category-${item.id}`}
                     name="category"
                     defaultValue={item.category}
-                    className="select select-bordered w-full"
+                    className="select select-bordered w-full bg-base-200"
                   >
                     {categories.map((cat) => (
                       <option key={cat} value={cat}>
@@ -116,7 +116,7 @@ export function InventoryEditModal({
                   id={`edit-location-${item.id}`}
                   name="location"
                   defaultValue={item.location}
-                  className="select select-bordered w-full"
+                  className="select select-bordered w-full bg-base-200"
                 >
                   {locations.map((loc) => (
                     <option key={loc} value={loc}>
@@ -136,7 +136,7 @@ export function InventoryEditModal({
                   name="quantityOnHand"
                   defaultValue={item.quantityOnHand}
                   min="0"
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -150,7 +150,7 @@ export function InventoryEditModal({
                   name="quantityNeeded"
                   defaultValue={item.quantityNeeded ?? 0}
                   min="0"
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -166,7 +166,7 @@ export function InventoryEditModal({
                   min="0"
                   defaultValue={item.unitCost ?? ""}
                   placeholder="0.00"
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -180,7 +180,7 @@ export function InventoryEditModal({
                   name="purchaseUrl"
                   defaultValue={item.purchaseUrl ?? ""}
                   placeholder="https://..."
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
             </div>
@@ -195,7 +195,7 @@ export function InventoryEditModal({
                 name="description"
                 defaultValue={item.description ?? ""}
                 placeholder="Brief description..."
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -208,7 +208,7 @@ export function InventoryEditModal({
                 name="notes"
                 defaultValue={item.notes ?? ""}
                 placeholder="Additional notes..."
-                className="textarea textarea-bordered w-full"
+                className="textarea textarea-bordered w-full bg-base-200"
                 rows={2}
               />
             </fieldset>

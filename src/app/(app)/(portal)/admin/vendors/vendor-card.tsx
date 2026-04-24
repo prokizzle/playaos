@@ -54,8 +54,8 @@ export function VendorCard({
   const isOnPlaya = vendor.vendor_type === "on_playa";
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-      <div className="flex items-start justify-between border-base-300 border-b p-6">
+    <div className="card bg-base-100 shadow">
+      <div className="flex items-start justify-between border-base-300 border-b px-6 py-4">
         {isEditing ? (
           <form action={handleUpdate} className="w-full space-y-4">
             <input type="hidden" name="vendorId" value={vendor.id} />
@@ -70,7 +70,7 @@ export function VendorCard({
                   name="name"
                   required
                   defaultValue={vendor.name}
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -83,7 +83,7 @@ export function VendorCard({
                   name="serviceType"
                   required
                   defaultValue={vendor.service_type}
-                  className="select select-bordered w-full"
+                  className="select select-bordered w-full bg-base-200"
                 >
                   {serviceTypes.map((type) => (
                     <option key={type} value={type}>
@@ -102,7 +102,7 @@ export function VendorCard({
                   name="vendorType"
                   value={vendorType}
                   onChange={(e) => setVendorType(e.target.value)}
-                  className="select select-bordered w-full"
+                  className="select select-bordered w-full bg-base-200"
                 >
                   {VENDOR_TYPES.map((type) => (
                     <option key={type} value={type}>
@@ -121,7 +121,7 @@ export function VendorCard({
                   type="text"
                   name="contactName"
                   defaultValue={vendor.contact_name ?? ""}
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -134,7 +134,7 @@ export function VendorCard({
                   type="email"
                   name="contactEmail"
                   defaultValue={vendor.contact_email ?? ""}
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -147,7 +147,7 @@ export function VendorCard({
                   type="tel"
                   name="contactPhone"
                   defaultValue={vendor.contact_phone ?? ""}
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -160,7 +160,7 @@ export function VendorCard({
                   type="url"
                   name="contractUrl"
                   defaultValue={vendor.contract_url ?? ""}
-                  className="input input-bordered w-full"
+                  className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
 
@@ -175,7 +175,7 @@ export function VendorCard({
                       type="url"
                       name="website"
                       defaultValue={vendor.website ?? ""}
-                      className="input input-bordered w-full"
+                      className="input input-bordered w-full bg-base-200"
                     />
                   </fieldset>
 
@@ -188,7 +188,7 @@ export function VendorCard({
                       type="text"
                       name="onPlayaAddress"
                       defaultValue={vendor.on_playa_address ?? ""}
-                      className="input input-bordered w-full"
+                      className="input input-bordered w-full bg-base-200"
                     />
                   </fieldset>
                 </>
@@ -203,7 +203,7 @@ export function VendorCard({
                 id={`edit-notes-${vendor.id}`}
                 name="notes"
                 defaultValue={vendor.notes ?? ""}
-                className="textarea textarea-bordered w-full"
+                className="textarea textarea-bordered w-full bg-base-200"
                 rows={2}
               />
             </fieldset>
@@ -222,9 +222,11 @@ export function VendorCard({
             <div>
               <h2 className="font-semibold text-lg">{vendor.name}</h2>
               <div className="mt-1 flex flex-wrap gap-2">
-                <span className="badge badge-outline">{serviceTypeLabels[vendor.service_type]}</span>
+                <span className="badge badge-outline badge-sm">{serviceTypeLabels[vendor.service_type]}</span>
                 {vendor.vendor_type && (
-                  <span className={`badge ${vendor.vendor_type === "on_playa" ? "badge-secondary" : "badge-ghost"}`}>
+                  <span
+                    className={`badge badge-sm ${vendor.vendor_type === "on_playa" ? "badge-secondary" : "badge-ghost"}`}
+                  >
                     {vendorTypeLabels[vendor.vendor_type as keyof typeof vendorTypeLabels] ?? vendor.vendor_type}
                   </span>
                 )}

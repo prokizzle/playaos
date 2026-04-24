@@ -32,7 +32,7 @@ interface ActivityFeedProps {
 export function ActivityFeed({ items }: ActivityFeedProps) {
   if (items.length === 0) {
     return (
-      <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+      <div className="card bg-base-100 shadow">
         <div className="border-base-300 border-b p-6">
           <h2 className="font-semibold text-base-content text-lg">Activity</h2>
         </div>
@@ -44,7 +44,7 @@ export function ActivityFeed({ items }: ActivityFeedProps) {
   }
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
+    <div className="card bg-base-100 shadow">
       <div className="border-base-300 border-b p-6">
         <h2 className="font-semibold text-base-content text-lg">Activity</h2>
       </div>

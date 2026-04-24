@@ -92,7 +92,7 @@ export default async function TeamsSettingsPage({ searchParams }: { searchParams
 
   return (
     <div className="space-y-8">
-      <div className="flex items-start justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="font-bold text-2xl text-base-content">Admin Teams</h1>
           <p className="mt-1 text-base-content/70">
@@ -101,7 +101,7 @@ export default async function TeamsSettingsPage({ searchParams }: { searchParams
         </div>
 
         {/* Year selector */}
-        <form className="flex items-center gap-2">
+        <form className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
           <label htmlFor="year-select" className="font-medium text-base-content/60 text-sm">
             Year
           </label>
@@ -109,7 +109,7 @@ export default async function TeamsSettingsPage({ searchParams }: { searchParams
             id="year-select"
             name="year"
             defaultValue={selectedYear}
-            className="select select-bordered select-sm"
+            className="select select-bordered select-sm bg-base-200"
             onChange={(e) => {
               const url = new URL(window.location.href);
               url.searchParams.set("year", e.target.value);
@@ -128,7 +128,7 @@ export default async function TeamsSettingsPage({ searchParams }: { searchParams
       <TeamForm year={selectedYear} />
 
       {teamsWithMembers.length === 0 ? (
-        <div className="py-12 text-center text-base-content/60">
+        <div className="rounded-lg bg-base-100 p-8 text-center text-base-content/60 shadow">
           No teams for {selectedYear}. Create one above to get started.
         </div>
       ) : (

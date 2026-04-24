@@ -34,11 +34,11 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, createAction }: Ve
   }
 
   return (
-    <div className="rounded-lg border border-base-300 bg-base-100 shadow-sm">
-      <div className="border-base-300 border-b p-6">
+    <div className="card bg-base-100 shadow">
+      <div className="border-base-300 border-b px-6 py-4">
         <h2 className="font-semibold text-lg">Add New Vendor</h2>
       </div>
-      <div className="p-6">
+      <div className="card-body">
         <form action={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <fieldset className="fieldset">
@@ -51,7 +51,7 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, createAction }: Ve
                 name="name"
                 required
                 placeholder="e.g., United Site Services"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -59,7 +59,12 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, createAction }: Ve
               <label className="fieldset-legend" htmlFor="vendor-service-type">
                 Service Type *
               </label>
-              <select id="vendor-service-type" name="serviceType" required className="select select-bordered w-full">
+              <select
+                id="vendor-service-type"
+                name="serviceType"
+                required
+                className="select select-bordered w-full bg-base-200"
+              >
                 {serviceTypes.map((type) => (
                   <option key={type} value={type}>
                     {serviceTypeLabels[type]}
@@ -77,7 +82,7 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, createAction }: Ve
                 name="vendorType"
                 value={vendorType}
                 onChange={(e) => setVendorType(e.target.value)}
-                className="select select-bordered w-full"
+                className="select select-bordered w-full bg-base-200"
               >
                 {VENDOR_TYPES.map((type) => (
                   <option key={type} value={type}>
@@ -96,7 +101,7 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, createAction }: Ve
                 type="text"
                 name="contactName"
                 placeholder="Primary contact person"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -109,7 +114,7 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, createAction }: Ve
                 type="email"
                 name="contactEmail"
                 placeholder="vendor@example.com"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -122,7 +127,7 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, createAction }: Ve
                 type="tel"
                 name="contactPhone"
                 placeholder="555-123-4567"
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -135,7 +140,7 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, createAction }: Ve
                 type="url"
                 name="contractUrl"
                 placeholder="https://..."
-                className="input input-bordered w-full"
+                className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
 
@@ -150,7 +155,7 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, createAction }: Ve
                     type="url"
                     name="website"
                     placeholder="https://..."
-                    className="input input-bordered w-full"
+                    className="input input-bordered w-full bg-base-200"
                   />
                 </fieldset>
 
@@ -163,7 +168,7 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, createAction }: Ve
                     type="text"
                     name="onPlayaAddress"
                     placeholder="e.g., 7:30 & Esplanade"
-                    className="input input-bordered w-full"
+                    className="input input-bordered w-full bg-base-200"
                   />
                 </fieldset>
               </>
@@ -178,7 +183,7 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, createAction }: Ve
               id="vendor-notes"
               name="notes"
               placeholder="Additional notes..."
-              className="textarea textarea-bordered w-full"
+              className="textarea textarea-bordered w-full bg-base-200"
               rows={2}
             />
           </fieldset>

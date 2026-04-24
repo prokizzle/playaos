@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Download, Loader2 } from "lucide-react";
 
@@ -16,8 +16,8 @@ interface MonarchExportButtonProps {
 }
 
 export function MonarchExportButton({ actions }: MonarchExportButtonProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [isExporting, setIsExporting] = useState(false);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
@@ -51,7 +51,7 @@ export function MonarchExportButton({ actions }: MonarchExportButtonProps) {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      setIsDialogOpen(false);
+      dialogRef.current?.close();
     } catch (error) {
       logError(error, { action: "exportForMonarch" });
       setExportError(error instanceof Error ? error.message : "Failed to export Monarch CSV.");
@@ -67,7 +67,7 @@ export function MonarchExportButton({ actions }: MonarchExportButtonProps) {
         className="btn btn-outline"
         onClick={() => {
           setExportError(null);
-          setIsDialogOpen(true);
+          dialogRef.current?.showModal();
         }}
       >
         <Download className="mr-2 h-4 w-4" />
@@ -75,76 +75,74 @@ export function MonarchExportButton({ actions }: MonarchExportButtonProps) {
       </button>
 
       {/* Export Dialog */}
-      {isDialogOpen && (
-        <div className="modal modal-open">
-          <div className="modal-box">
-            <h3 className="font-bold text-lg">Export for Monarch Money</h3>
-            <p className="py-2 text-base-content/60 text-sm">Export payments as CSV for import into Monarch Money.</p>
-            {exportError && (
-              <div role="alert" className="alert alert-error mt-3">
-                <span>{exportError}</span>
-              </div>
-            )}
-
-            <div className="mt-4 grid grid-cols-2 gap-4">
-              <fieldset className="fieldset">
-                <label className="fieldset-legend" htmlFor="monarch-start-date">
-                  Start Date
-                </label>
-                <input
-                  id="monarch-start-date"
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="input input-bordered w-full"
-                />
-              </fieldset>
-
-              <fieldset className="fieldset">
-                <label className="fieldset-legend" htmlFor="monarch-end-date">
-                  End Date
-                </label>
-                <input
-                  id="monarch-end-date"
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="input input-bordered w-full"
-                />
-              </fieldset>
+      <dialog ref={dialogRef} className="modal">
+        <div className="modal-box">
+          <h3 className="font-bold text-lg">Export for Monarch Money</h3>
+          <p className="py-2 text-base-content/60 text-sm">Export payments as CSV for import into Monarch Money.</p>
+          {exportError && (
+            <div role="alert" className="alert alert-error mt-3">
+              <span>{exportError}</span>
             </div>
+          )}
 
-            <div className="mt-4 rounded-lg bg-base-200 p-4">
-              <p className="font-medium text-sm">CSV Format:</p>
-              <p className="mt-1 text-base-content/60 text-xs">
-                Date, Merchant (Member Name), Category (Fee Tier), Amount
-              </p>
-            </div>
+          <div className="mt-4 grid grid-cols-2 gap-4">
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="monarch-start-date">
+                Start Date
+              </label>
+              <input
+                id="monarch-start-date"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="input input-bordered w-full bg-base-200"
+              />
+            </fieldset>
 
-            <div className="modal-action">
-              <button type="button" className="btn btn-outline" onClick={() => setIsDialogOpen(false)}>
-                Cancel
-              </button>
-              <button type="button" className="btn btn-primary" onClick={handleExport} disabled={isExporting}>
-                {isExporting ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Exporting...
-                  </>
-                ) : (
-                  <>
-                    <Download className="mr-2 h-4 w-4" />
-                    Download CSV
-                  </>
-                )}
-              </button>
-            </div>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="monarch-end-date">
+                End Date
+              </label>
+              <input
+                id="monarch-end-date"
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="input input-bordered w-full bg-base-200"
+              />
+            </fieldset>
           </div>
-          <button type="button" className="modal-backdrop" onClick={() => setIsDialogOpen(false)}>
-            close
-          </button>
+
+          <div className="mt-4 rounded-lg bg-base-200 p-4">
+            <p className="font-medium text-sm">CSV Format:</p>
+            <p className="mt-1 text-base-content/60 text-xs">
+              Date, Merchant (Member Name), Category (Fee Tier), Amount
+            </p>
+          </div>
+
+          <div className="modal-action">
+            <button type="button" className="btn btn-outline" onClick={() => dialogRef.current?.close()}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={handleExport} disabled={isExporting}>
+              {isExporting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Exporting...
+                </>
+              ) : (
+                <>
+                  <Download className="mr-2 h-4 w-4" />
+                  Download CSV
+                </>
+              )}
+            </button>
+          </div>
         </div>
-      )}
+        <form method="dialog" className="modal-backdrop">
+          <button type="submit">close</button>
+        </form>
+      </dialog>
     </>
   );
 }

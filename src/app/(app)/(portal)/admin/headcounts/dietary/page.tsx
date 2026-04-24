@@ -123,15 +123,15 @@ export default async function DietaryHeadcountPage() {
       {/* Summary stats */}
       <SectionCard title="Summary">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="rounded-lg border border-base-300 bg-base-100 p-4">
+          <div className="card bg-base-200 p-4">
             <div className="font-bold text-2xl">{membersWithRestrictions.length}</div>
             <div className="text-base-content/60 text-sm">Members with restrictions</div>
           </div>
-          <div className="rounded-lg border border-base-300 bg-base-100 p-4">
+          <div className="card bg-base-200 p-4">
             <div className="font-bold text-2xl">{noRestrictions}</div>
             <div className="text-base-content/60 text-sm">No restrictions</div>
           </div>
-          <div className="rounded-lg border border-base-300 bg-base-100 p-4">
+          <div className="card bg-base-200 p-4">
             <div className="font-bold text-2xl">{restrictions.length}</div>
             <div className="text-base-content/60 text-sm">Distinct restriction types</div>
           </div>

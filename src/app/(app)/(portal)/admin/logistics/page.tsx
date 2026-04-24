@@ -4,6 +4,7 @@ import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { CalendarX, Home, Truck, Users, Wrench } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
+import { StatCard } from "@/components/ui/stat-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
@@ -57,71 +58,47 @@ export default async function LogisticsPage() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body">
-            <div className="flex items-center gap-2 text-primary">
-              <Wrench className="h-5 w-5" />
-              <h3 className="font-semibold">Build Week (SAPs)</h3>
-            </div>
-            <p className="font-bold text-3xl">{buildWeek?.sapCount ?? 0}</p>
-            <p className="text-base-content/60 text-sm">{buildWeek?.confirmedBuildWeek ?? 0} confirmed</p>
-          </div>
-        </div>
-
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body">
-            <div className="flex items-center gap-2 text-primary">
-              <Truck className="h-5 w-5" />
-              <h3 className="font-semibold">Strike Crew</h3>
-            </div>
-            <p className="font-bold text-3xl">{strikeCrew?.strikeCrewCount ?? 0}</p>
-            <p className="text-base-content/60 text-sm">Available for strike</p>
-          </div>
-        </div>
-
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body">
-            <div className="flex items-center gap-2 text-primary">
-              <Home className="h-5 w-5" />
-              <h3 className="font-semibold">Shelters</h3>
-            </div>
-            <p className="font-bold text-3xl">{shelterTypes.reduce((sum, s) => sum + (s.shelterCount ?? 0), 0)}</p>
-            <p className="text-base-content/60 text-sm">
-              {shelterTypes.reduce((sum, s) => sum + (s.currentOccupants ?? 0), 0)} people housed
-            </p>
-          </div>
-        </div>
-
-        <div className="card border border-base-300 bg-base-100 shadow-sm">
-          <div className="card-body">
-            <div className="flex items-center gap-2 text-primary">
-              <Users className="h-5 w-5" />
-              <h3 className="font-semibold">Peak Attendance</h3>
-            </div>
-            <p className="font-bold text-3xl">
-              {Math.max(
-                ...(dailyHeadcountData.map((d) => d.totalPresent ?? 0).length > 0
-                  ? dailyHeadcountData.map((d) => d.totalPresent ?? 0)
-                  : [0]),
-              )}
-            </p>
-            <p className="text-base-content/60 text-sm">Max daily headcount</p>
-          </div>
-        </div>
-
-        <Link
-          href="/admin/logistics/unsure-dates"
-          className="card border border-base-300 bg-base-100 shadow-sm transition-shadow hover:shadow-md"
-        >
-          <div className="card-body">
-            <div className="flex items-center gap-2 text-warning">
-              <CalendarX className="h-5 w-5" />
-              <h3 className="font-semibold">Unsure Dates</h3>
-            </div>
-            <p className="font-bold text-3xl">{unsureDateCount}</p>
-            <p className="text-base-content/60 text-sm">Members need to confirm travel</p>
-          </div>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+        <StatCard
+          icon={Wrench}
+          label="Build Week (SAPs)"
+          value={String(buildWeek?.sapCount ?? 0)}
+          sub={`${buildWeek?.confirmedBuildWeek ?? 0} confirmed`}
+        />
+        <StatCard
+          icon={Truck}
+          label="Strike Crew"
+          value={String(strikeCrew?.strikeCrewCount ?? 0)}
+          sub="Available for strike"
+        />
+        <StatCard
+          icon={Home}
+          label="Shelters"
+          value={String(shelterTypes.reduce((sum, s) => sum + (s.shelterCount ?? 0), 0))}
+          sub={`${shelterTypes.reduce((sum, s) => sum + (s.currentOccupants ?? 0), 0)} people housed`}
+          variant="success"
+        />
+        <StatCard
+          icon={Users}
+          label="Peak Attendance"
+          value={String(
+            Math.max(
+              ...(dailyHeadcountData.map((d) => d.totalPresent ?? 0).length > 0
+                ? dailyHeadcountData.map((d) => d.totalPresent ?? 0)
+                : [0]),
+            ),
+          )}
+          sub="Max daily headcount"
+          variant="info"
+        />
+        <Link href="/admin/logistics/unsure-dates" className="hover:-translate-y-0.5 block transition-transform">
+          <StatCard
+            icon={CalendarX}
+            label="Unsure Dates"
+            value={String(unsureDateCount)}
+            sub="Members need to confirm travel"
+            variant="warning"
+          />
         </Link>
       </div>
 

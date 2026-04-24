@@ -80,10 +80,7 @@ export function ApplicationKanban({ applications }: ApplicationKanbanProps) {
               {/* Cards */}
               <div className="max-h-[60vh] flex-1 space-y-2 overflow-y-auto p-2">
                 {apps.map((app) => (
-                  <div
-                    key={app.id}
-                    className="rounded-lg border border-base-300 bg-base-100 p-3 shadow-sm transition-shadow hover:shadow-md"
-                  >
+                  <div key={app.id} className="card bg-base-100 shadow p-3 transition-shadow hover:shadow-md">
                     <div className="flex items-start gap-2">
                       <GripVertical className="mt-0.5 h-4 w-4 flex-shrink-0 text-base-content/60/50" />
                       <div className="min-w-0 flex-1">
