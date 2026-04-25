@@ -77,8 +77,11 @@ export function toolError(message: string): ToolResult {
  * errors and a small set of user-facing query errors are returned verbatim;
  * everything else (DB errors, drizzle internals, network failures) returns
  * a generic message. The original error is logged to stderr for ops debug.
+ *
+ * Exported so resource handlers (which throw rather than return ToolResult)
+ * can apply the same sanitization policy as tool handlers.
  */
-function sanitizeError(err: unknown): string {
+export function sanitizeError(err: unknown): string {
   if (!(err instanceof Error)) {
     console.error("[mcp] non-Error thrown:", err);
     return "Internal error";
@@ -102,5 +105,30 @@ export async function safeHandler(handler: () => Promise<unknown>): Promise<Tool
     return toolSuccess(result);
   } catch (err) {
     return toolError(sanitizeError(err));
+  }
+}
+
+/**
+ * Run a resource read `handler`, catch any thrown error, and re-throw it
+ * with a sanitized message. Resources don't have an `isError` field on
+ * their result type, so failures must propagate as thrown errors — but we
+ * still don't want to leak DB internals to AI clients. The original error
+ * is logged to stderr by `sanitizeError`.
+ *
+ * If the sanitized message matches the original error's message (i.e. the
+ * error was already "safe" — auth/scope/whitelisted), rethrow the original
+ * error so the class name and stack are preserved for ops debugging.
+ * Otherwise wrap in a new Error and attach the original via `cause` so the
+ * full chain is still recoverable from the logs.
+ */
+export async function safeResource<T>(handler: () => Promise<T>): Promise<T> {
+  try {
+    return await handler();
+  } catch (err) {
+    const message = sanitizeError(err);
+    if (err instanceof Error && err.message === message) {
+      throw err;
+    }
+    throw new Error(message, { cause: err });
   }
 }
