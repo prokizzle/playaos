@@ -5,6 +5,7 @@ import {
   adminGoogleTokens,
   adminTeamMembers,
   adminTeams,
+  apiKeys,
   appConfig,
   applicationAuditLogs,
   applicationMessages,
@@ -1351,5 +1352,16 @@ export const appConfigRelations = relations(appConfig, ({ one }) => ({
   organization: one(organizations, {
     fields: [appConfig.orgId],
     references: [organizations.id],
+  }),
+}));
+
+export const apiKeysRelations = relations(apiKeys, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [apiKeys.orgId],
+    references: [organizations.id],
+  }),
+  createdByUser: one(profiles, {
+    fields: [apiKeys.createdByUserId],
+    references: [profiles.id],
   }),
 }));
