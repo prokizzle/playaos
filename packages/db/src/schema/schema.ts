@@ -3207,6 +3207,29 @@ export const appConfig = pgTable(
   (table) => [unique("app_config_org_id_unique").on(table.orgId)],
 );
 
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    keyHash: text("key_hash").notNull(),
+    name: text().notNull(),
+    scopes: text().array().notNull().default(sql`'{}'`),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true, mode: "string" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    createdByUserId: uuid("created_by_user_id").references(() => profiles.id, { onDelete: "set null" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "string" }),
+  },
+  (table) => [
+    unique("api_keys_key_hash_key").on(table.keyHash),
+    index("api_keys_org_id_idx").on(table.orgId),
+    index("api_keys_key_hash_idx").on(table.keyHash).where(sql`${table.revokedAt} IS NULL`),
+  ],
+);
+
 export const orgIntegrations = pgTable(
   "org_integrations",
   {
