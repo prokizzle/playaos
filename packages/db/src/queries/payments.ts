@@ -1,7 +1,7 @@
 import { and, eq, type SQL } from "drizzle-orm";
 
 import { db } from "../client";
-import { feeAssignments, payments, userPaymentStatus } from "../schema/schema";
+import { duesPayments, feeAssignments, payments, userPaymentStatus } from "../schema/schema";
 
 type PaymentFilters = {
   userId?: string;
@@ -104,6 +104,55 @@ export async function getUserPaymentStatus(orgId: string, userId?: string, year?
 
   return db
     .select()
+    .from(userPaymentStatus)
+    .where(and(...conditions));
+}
+
+type DuesPaymentFilters = {
+  userId?: string;
+  year?: number;
+};
+
+/**
+ * List dues_payments rows for the org. Includes the underlying payment row
+ * (paymentStatus, amount, paymentDate, paymentMethod) via Drizzle relations.
+ *
+ * Used by the MCP `playaos_list_dues` tool.
+ */
+export async function listDuesPayments(orgId: string, filters: DuesPaymentFilters = {}) {
+  const conditions: SQL[] = [eq(duesPayments.orgId, orgId)];
+
+  if (filters.userId !== undefined) conditions.push(eq(duesPayments.userId, filters.userId));
+  if (filters.year !== undefined) conditions.push(eq(duesPayments.year, filters.year));
+
+  return db.query.duesPayments.findMany({
+    where: and(...conditions),
+    with: {
+      payment: {
+        columns: { id: true, paymentStatus: true, amount: true, paymentDate: true, paymentMethod: true },
+      },
+    },
+  });
+}
+
+/**
+ * Get the org-wide dues status from the `user_payment_status` view. Returns
+ * one row per (user, year) with their amountOwed / amountPaid / balance /
+ * paymentStatus. Callers can group/aggregate as needed.
+ */
+export async function getDuesStatus(orgId: string, year?: number) {
+  const conditions: SQL[] = [eq(userPaymentStatus.orgId, orgId)];
+  if (year !== undefined) conditions.push(eq(userPaymentStatus.year, year));
+
+  return db
+    .select({
+      userId: userPaymentStatus.userId,
+      year: userPaymentStatus.year,
+      paymentStatus: userPaymentStatus.paymentStatus,
+      amountOwed: userPaymentStatus.amountOwed,
+      amountPaid: userPaymentStatus.amountPaid,
+      balance: userPaymentStatus.balance,
+    })
     .from(userPaymentStatus)
     .where(and(...conditions));
 }
