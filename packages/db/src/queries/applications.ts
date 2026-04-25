@@ -3,7 +3,16 @@ import { and, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { db } from "../client";
 import { applications } from "../schema/schema";
 
-type ApplicationStatus = "pending" | "invite_sent" | "interview_scheduled" | "approved" | "waitlisted" | "rejected";
+/** All application statuses allowed by the DB CHECK constraint. */
+export type ApplicationStatus =
+  | "draft"
+  | "pending"
+  | "invite_sent"
+  | "interview_scheduled"
+  | "interviewed"
+  | "approved"
+  | "waitlisted"
+  | "rejected";
 
 type ApplicationFilters = {
   status?: ApplicationStatus | ApplicationStatus[];
@@ -77,6 +86,27 @@ export async function listApplications(orgId: string, filters: ApplicationFilter
       },
     },
   });
+}
+
+/**
+ * Update an application's status. The MCP auth layer is responsible for
+ * authorization (applications:write scope). Returns the updated application.
+ *
+ * Throws if the application doesn't exist in this org.
+ */
+export async function updateApplicationStatus(
+  orgId: string,
+  applicationId: string,
+  status: ApplicationStatus,
+): Promise<{ id: string; status: ApplicationStatus }> {
+  const [row] = await db
+    .update(applications)
+    .set({ status })
+    .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)))
+    .returning({ id: applications.id, status: applications.status });
+
+  if (!row) throw new Error("Application not found");
+  return { id: row.id, status: row.status as ApplicationStatus };
 }
 
 /**
