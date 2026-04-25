@@ -175,6 +175,28 @@ export async function cancelCalendarEvent(accessToken: string, calendarId: strin
 }
 
 /**
+ * Create a new Google Calendar and return its ID and name.
+ */
+export async function createCalendar(accessToken: string, summary: string): Promise<{ id: string; summary: string }> {
+  const response = await fetch("https://www.googleapis.com/calendar/v3/calendars", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ summary }),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Calendar creation failed: ${error}`);
+  }
+
+  const data: { id: string; summary: string } = await response.json();
+  return { id: data.id, summary: data.summary };
+}
+
+/**
  * List the user's writable Google Calendars.
  */
 export async function listCalendars(accessToken: string): Promise<GoogleCalendar[]> {

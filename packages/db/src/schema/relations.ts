@@ -5,6 +5,7 @@ import {
   adminGoogleTokens,
   adminTeamMembers,
   adminTeams,
+  appConfig,
   applicationAuditLogs,
   applicationMessages,
   applications,
@@ -1342,6 +1343,13 @@ export const webhookLogsRelations = relations(webhookLogs, ({ one }) => ({
 export const orgIntegrationsRelations = relations(orgIntegrations, ({ one }) => ({
   organization: one(organizations, {
     fields: [orgIntegrations.orgId],
+    references: [organizations.id],
+  }),
+}));
+
+export const appConfigRelations = relations(appConfig, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [appConfig.orgId],
     references: [organizations.id],
   }),
 }));
