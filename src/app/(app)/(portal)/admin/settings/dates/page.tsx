@@ -23,7 +23,12 @@ export default async function AdminDatesPage() {
     documents: "badge-secondary",
     tickets: "badge-error",
     event: "badge-outline",
+    other: "badge-ghost",
+    system: "badge-warning",
   };
+
+  const manualDates = dates.filter((d) => d.category !== "system");
+  const systemDates = dates.filter((d) => d.category === "system");
 
   return (
     <div className="container space-y-6 py-6">
@@ -37,7 +42,7 @@ export default async function AdminDatesPage() {
               "use server";
               await createImportantDate(fd);
             }}
-            className="grid gap-4 md:grid-cols-5"
+            className="grid gap-4 md:grid-cols-4"
           >
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="title">
@@ -47,9 +52,15 @@ export default async function AdminDatesPage() {
             </fieldset>
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="date">
-                Date
+                Start Date
               </label>
               <input id="date" name="date" type="date" required className="input input-bordered w-full bg-base-200" />
+            </fieldset>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="end_date">
+                End Date (optional)
+              </label>
+              <input id="end_date" name="end_date" type="date" className="input input-bordered w-full bg-base-200" />
             </fieldset>
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="category">
@@ -65,6 +76,8 @@ export default async function AdminDatesPage() {
                 <option value="documents">Documents</option>
                 <option value="tickets">Tickets</option>
                 <option value="event">Event</option>
+                <option value="other">Other</option>
+                <option value="system">System</option>
               </select>
             </fieldset>
             <fieldset className="fieldset">
@@ -78,12 +91,24 @@ export default async function AdminDatesPage() {
                 className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
+            <fieldset className="fieldset">
+              <label className="flex cursor-pointer items-center gap-2 pt-6">
+                <input
+                  type="checkbox"
+                  name="is_visible_checked"
+                  value="true"
+                  defaultChecked
+                  className="checkbox checkbox-sm"
+                />
+                <span className="text-sm">Visible to members</span>
+              </label>
+            </fieldset>
             <div className="flex items-end">
               <button type="submit" className="btn btn-primary">
                 Add
               </button>
             </div>
-            <fieldset className="fieldset md:col-span-5">
+            <fieldset className="fieldset md:col-span-4">
               <label className="fieldset-legend" htmlFor="description">
                 Description (optional)
               </label>
@@ -101,12 +126,13 @@ export default async function AdminDatesPage() {
                 <th>Date</th>
                 <th>Title</th>
                 <th>Category</th>
+                <th>Visible</th>
                 <th>Reminders</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {dates.map((d) => (
+              {manualDates.map((d) => (
                 <DateRow
                   key={d.id}
                   date={d}
@@ -114,10 +140,46 @@ export default async function AdminDatesPage() {
                   actions={{ update: updateImportantDate, delete: deleteImportantDate }}
                 />
               ))}
+              {manualDates.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="text-center text-base-content/60">
+                    No dates added yet.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
       </SectionCard>
+
+      {systemDates.length > 0 && (
+        <SectionCard title="System-managed Dates" noPadding>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Title</th>
+                  <th>Category</th>
+                  <th>Visible</th>
+                  <th>Reminders</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {systemDates.map((d) => (
+                  <DateRow
+                    key={d.id}
+                    date={d}
+                    categoryColors={categoryColors}
+                    actions={{ update: updateImportantDate, delete: deleteImportantDate }}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </SectionCard>
+      )}
     </div>
   );
 }

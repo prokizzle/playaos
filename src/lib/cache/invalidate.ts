@@ -88,7 +88,10 @@ export const invalidate = {
   settingsFees: () => revalidatePath("/admin/settings/fees"),
   settingsPricing: () => revalidatePath("/admin/settings/pricing"),
   settingsDiscounts: () => revalidatePath("/admin/settings/discounts"),
-  settingsDates: () => revalidatePath("/admin/settings/dates"),
+  settingsDates: () => {
+    revalidatePath("/admin/settings/dates");
+    revalidatePath("/member/important-dates");
+  },
   settingsScheduling: () => revalidatePath("/admin/settings/scheduling"),
   settingsIntegrations: () => {
     revalidatePath("/admin/settings/integrations");

@@ -235,10 +235,11 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
 
-    it("settingsDates invalidates /admin/settings/dates", () => {
+    it("settingsDates invalidates admin and member dates paths", () => {
       invalidate.settingsDates();
       expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/dates");
-      expect(revalidatePath).toHaveBeenCalledTimes(1);
+      expect(revalidatePath).toHaveBeenCalledWith("/member/important-dates");
+      expect(revalidatePath).toHaveBeenCalledTimes(2);
     });
 
     it("settingsScheduling invalidates /admin/settings/scheduling", () => {
