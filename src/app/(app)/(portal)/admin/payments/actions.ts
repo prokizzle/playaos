@@ -129,6 +129,8 @@ export async function recordRefund(formData: FormData) {
       const amount = parseFloat(formData.get("amount") as string);
       const reason = (formData.get("reason") as string | null)?.trim() ?? "";
       const notes = (formData.get("notes") as string | null)?.trim() ?? "";
+      const revertStatusRaw = formData.get("revert_status");
+      const revertStatus = revertStatusRaw === null ? true : String(revertStatusRaw) === "true";
 
       if (!memberId || !originalPaymentId || Number.isNaN(amount) || amount <= 0 || !reason) {
         throw new ValidationError("Member, original payment, valid positive amount, and reason are required");
@@ -242,8 +244,9 @@ export async function recordRefund(formData: FormData) {
         );
         const paymentStatusResult = paymentStatusRows[0];
 
-        // If refund causes member to no longer be "paid", return the member to approved.
-        if (memberProfile.status === "active" && paymentStatusResult?.get_payment_status !== "paid") {
+        // If refund causes member to no longer be "paid", optionally revert to approved.
+        // The admin confirms this choice in the refund dialog (revert_status flag).
+        if (revertStatus && memberProfile.status === "active" && paymentStatusResult?.get_payment_status !== "paid") {
           assertValidProfileTransition(memberProfile.status as ProfileStatus, "approved");
           await tx
             .update(profiles)
@@ -254,7 +257,7 @@ export async function recordRefund(formData: FormData) {
 
       invalidate.adminPayments();
       invalidate.adminProfiles();
-      track(memberId, EVENTS.REFUND_RECORDED, { amount, reason });
+      track(memberId, EVENTS.REFUND_RECORDED, { amount, reason, revertStatus });
     },
     { action: "recordRefund" },
   );

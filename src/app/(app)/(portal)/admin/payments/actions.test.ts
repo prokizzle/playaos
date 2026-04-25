@@ -246,6 +246,9 @@ function buildRefundFormData(overrides: Record<string, string> = {}) {
   fd.set("amount", overrides.amount ?? "50");
   fd.set("reason", overrides.reason ?? "Duplicate payment");
   fd.set("notes", overrides.notes ?? "");
+  if ("revert_status" in overrides) {
+    fd.set("revert_status", overrides.revert_status);
+  }
   return fd;
 }
 
@@ -348,6 +351,28 @@ describe("recordRefund", () => {
 
     expect(result.success).toBe(true);
     expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("does not revert active member status when revert_status=false", async () => {
+    mockFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
+    mockExecute.mockResolvedValue([{ get_payment_status: "unpaid" }]);
+
+    const result = await recordRefund(buildRefundFormData({ revert_status: "false" }));
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("defaults revert_status to true when field is omitted from FormData", async () => {
+    mockFindFirst.mockResolvedValue({ id: "member-1", status: "active" });
+    mockExecute.mockResolvedValue([{ get_payment_status: "unpaid" }]);
+
+    // omit revert_status entirely — should behave as true
+    const result = await recordRefund(buildRefundFormData());
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(assertValidProfileTransition).toHaveBeenCalledWith("active", "approved");
   });
 
   it("rejects when member does not belong to the org", async () => {
