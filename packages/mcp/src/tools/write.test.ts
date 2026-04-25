@@ -1,0 +1,202 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockValidate = vi.fn();
+const mockUpdateApplicationStatus = vi.fn();
+const mockSignupForShift = vi.fn();
+
+vi.mock("@playa-os/db", () => ({
+  validateApiKey: (raw: string) => mockValidate(raw),
+  updateApplicationStatus: (...args: unknown[]) => mockUpdateApplicationStatus(...args),
+  signupForShift: (...args: unknown[]) => mockSignupForShift(...args),
+  InvalidApiKeyError: class extends Error {
+    constructor(msg = "Invalid") {
+      super(msg);
+      this.name = "InvalidApiKeyError";
+    }
+  },
+  InsufficientScopeError: class extends Error {
+    constructor(scope: string) {
+      super(`API key missing required scope: ${scope}`);
+      this.name = "InsufficientScopeError";
+    }
+  },
+}));
+
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+
+import { registerWriteTools } from "./write";
+
+const ORIGINAL_ENV = process.env.PLAYAOS_API_KEY;
+const FULL_SCOPES = ["applications:write", "shifts:write", "dues:write", "emails:write"];
+
+async function callTool(server: McpServer, name: string, args: Record<string, unknown> = {}) {
+  const handlers = (
+    server as unknown as { _registeredTools: Record<string, { handler: (args: unknown) => Promise<unknown> }> }
+  )._registeredTools;
+  const tool = handlers[name];
+  if (!tool) throw new Error(`Tool not found: ${name}`);
+  return tool.handler(args);
+}
+
+describe("registerWriteTools", () => {
+  let server: McpServer;
+
+  beforeEach(() => {
+    process.env.PLAYAOS_API_KEY = "pk_live_test";
+    mockValidate.mockReset();
+    mockUpdateApplicationStatus.mockReset();
+    mockSignupForShift.mockReset();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    server = new McpServer({ name: "test", version: "0.0.0" });
+    registerWriteTools(server);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (ORIGINAL_ENV !== undefined) process.env.PLAYAOS_API_KEY = ORIGINAL_ENV;
+    else delete process.env.PLAYAOS_API_KEY;
+  });
+
+  it("registers all 4 write tools", () => {
+    const handlers = (server as unknown as { _registeredTools: Record<string, unknown> })._registeredTools;
+    expect(Object.keys(handlers).sort()).toEqual([
+      "playaos_collect_dues",
+      "playaos_send_email",
+      "playaos_signup_shift",
+      "playaos_update_application",
+    ]);
+  });
+
+  describe("playaos_update_application", () => {
+    it("updates status when scope is present", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockUpdateApplicationStatus.mockResolvedValueOnce({ id: "app-1", status: "approved" });
+
+      const result = (await callTool(server, "playaos_update_application", {
+        applicationId: "00000000-0000-0000-0000-000000000001",
+        status: "approved",
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBeUndefined();
+      const parsed = JSON.parse(result.content[0]!.text);
+      expect(parsed.application).toEqual({ id: "app-1", status: "approved" });
+      expect(mockUpdateApplicationStatus).toHaveBeenCalledWith(
+        "org-1",
+        "00000000-0000-0000-0000-000000000001",
+        "approved",
+      );
+    });
+
+    it("returns error when applications:write scope is missing", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: ["applications:read"], keyId: "k1" });
+
+      const result = (await callTool(server, "playaos_update_application", {
+        applicationId: "00000000-0000-0000-0000-000000000001",
+        status: "approved",
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain("applications:write");
+      expect(mockUpdateApplicationStatus).not.toHaveBeenCalled();
+    });
+
+    it("exposes 'Application not found' verbatim (whitelisted)", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockUpdateApplicationStatus.mockRejectedValueOnce(new Error("Application not found"));
+
+      const result = (await callTool(server, "playaos_update_application", {
+        applicationId: "00000000-0000-0000-0000-000000000099",
+        status: "approved",
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toBe("Application not found");
+    });
+  });
+
+  describe("playaos_signup_shift", () => {
+    it("signs up the member when scope is present", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockSignupForShift.mockResolvedValueOnce({ id: "signup-1" });
+
+      const result = (await callTool(server, "playaos_signup_shift", {
+        shiftId: "00000000-0000-0000-0000-000000000002",
+        memberId: "00000000-0000-0000-0000-000000000003",
+        role: "lead",
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBeUndefined();
+      const parsed = JSON.parse(result.content[0]!.text);
+      expect(parsed.signup).toEqual({ id: "signup-1" });
+      expect(mockSignupForShift).toHaveBeenCalledWith({
+        orgId: "org-1",
+        shiftId: "00000000-0000-0000-0000-000000000002",
+        userId: "00000000-0000-0000-0000-000000000003",
+        role: "lead",
+      });
+    });
+
+    it("returns error when shift is full (whitelisted user-facing message)", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockSignupForShift.mockRejectedValueOnce(new Error("Shift is full"));
+
+      const result = (await callTool(server, "playaos_signup_shift", {
+        shiftId: "00000000-0000-0000-0000-000000000002",
+        memberId: "00000000-0000-0000-0000-000000000003",
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toBe("Shift is full");
+    });
+  });
+
+  describe("playaos_collect_dues (stub)", () => {
+    it("returns 'not yet implemented' when scope is present", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      const result = (await callTool(server, "playaos_collect_dues", {
+        memberId: "00000000-0000-0000-0000-000000000004",
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain("not yet implemented");
+    });
+
+    it("returns scope error when dues:write is missing", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: ["dues:read"], keyId: "k1" });
+
+      const result = (await callTool(server, "playaos_collect_dues", {
+        memberId: "00000000-0000-0000-0000-000000000004",
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain("dues:write");
+    });
+  });
+
+  describe("playaos_send_email (stub)", () => {
+    it("returns 'not yet implemented' when scope is present", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      const result = (await callTool(server, "playaos_send_email", {
+        memberIds: ["00000000-0000-0000-0000-000000000005"],
+        templateKey: "welcome",
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain("not yet implemented");
+    });
+
+    it("returns scope error when emails:write is missing", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: [], keyId: "k1" });
+
+      const result = (await callTool(server, "playaos_send_email", {
+        memberIds: ["00000000-0000-0000-0000-000000000005"],
+        templateKey: "welcome",
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain("emails:write");
+    });
+  });
+});
