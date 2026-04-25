@@ -43,6 +43,7 @@ export async function bulkCreateUsers(
     const lastName = row.last_name ?? (row.name ?? "").trim().split(/\s+/).slice(1).join(" ");
 
     let clerkUserId: string;
+    let wasNewlyCreated = false;
     try {
       const clerkUser = await clerk.users.createUser({
         emailAddress: [row.email],
@@ -51,6 +52,7 @@ export async function bulkCreateUsers(
         skipPasswordRequirement: true,
       });
       clerkUserId = clerkUser.id;
+      wasNewlyCreated = true;
     } catch (err: unknown) {
       const errObj = err as { errors?: { code: string; message: string }[] };
       const code = errObj?.errors?.[0]?.code;
@@ -81,7 +83,7 @@ export async function bulkCreateUsers(
     // Create/upsert the profile in DB
     const profileId = crypto.randomUUID();
     try {
-      await db
+      const [inserted] = await db
         .insert(profiles)
         .values({
           id: profileId,
@@ -96,15 +98,45 @@ export async function bulkCreateUsers(
           orgId,
           referralCode: crypto.randomUUID().slice(0, 8),
         })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ id: profiles.id });
+
+      if (inserted) {
+        created++;
+      } else {
+        // Profile already exists (silent conflict skip) — clean up any newly created Clerk user
+        if (wasNewlyCreated) {
+          try {
+            await clerk.users.deleteUser(clerkUserId);
+          } catch (deleteErr) {
+            logError(deleteErr, {
+              action: "bulkCreateUsers.rollbackClerkUser",
+              extra: { email: row.email, clerkUserId },
+            });
+          }
+        }
+        failed++;
+        errors.push(`${row.email}: profile already exists`);
+      }
     } catch (insertError) {
-      logError((insertError as Error).message, {
+      logError(insertError, {
         action: "bulkCreateUsers.insertProfile",
         extra: { email: row.email },
       });
+      // Roll back the Clerk user only if we created it in this run
+      if (wasNewlyCreated) {
+        try {
+          await clerk.users.deleteUser(clerkUserId);
+        } catch (deleteErr) {
+          logError(deleteErr, {
+            action: "bulkCreateUsers.rollbackClerkUser",
+            extra: { email: row.email, clerkUserId },
+          });
+        }
+      }
+      failed++;
+      errors.push(`${row.email}: profile creation failed`);
     }
-
-    created++;
   }
 
   invalidate.adminProfiles();
