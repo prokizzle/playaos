@@ -1,3 +1,4 @@
+export * from "./api-keys";
 export type { DbSchema } from "./client";
 export { db } from "./client";
 export * from "./queries";
