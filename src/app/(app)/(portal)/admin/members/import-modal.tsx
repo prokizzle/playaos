@@ -292,12 +292,7 @@ export function ImportMembersModal() {
                   <button type="button" onClick={() => setState((s) => ({ ...s, step: "upload" }))} className="btn">
                     Back
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleImport}
-                    disabled={validCount === 0 || errorCount > 0}
-                    className="btn btn-primary"
-                  >
+                  <button type="button" onClick={handleImport} disabled={validCount === 0} className="btn btn-primary">
                     Import {validCount} Members
                   </button>
                 </div>
