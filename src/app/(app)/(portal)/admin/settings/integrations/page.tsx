@@ -9,7 +9,15 @@ import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { adminGoogleTokens } from "@/lib/drizzle/schema/schema";
+import { GOOGLE_CALENDAR_SCOPES } from "@/lib/google/constants";
 
+import {
+  createAndSaveCampCalendar,
+  getCampCalendarConfig,
+  getWritableCalendars,
+  saveCampCalendar,
+} from "./camp-calendar-actions";
+import { CampCalendarPanel } from "./camp-calendar-panel";
 import { GoogleServicesPanel } from "./google-services-panel";
 import { ResendContactSyncPanel } from "./resend-contact-sync-panel";
 
@@ -36,6 +44,8 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
     columns: { grantedScopes: true },
   });
   const grantedScopes = googleToken?.grantedScopes ?? [];
+  const calendarConnected = GOOGLE_CALENDAR_SCOPES.every((s) => grantedScopes.includes(s));
+  const campCalendarConfig = calendarConnected ? await getCampCalendarConfig() : null;
 
   return (
     <div className="space-y-8">
@@ -70,6 +80,19 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
         </p>
         <GoogleServicesPanel grantedScopes={grantedScopes} />
       </SectionCard>
+
+      {calendarConnected && (
+        <SectionCard title="Camp Calendar">
+          <p className="mb-4 text-base-content/70 text-sm">
+            Configure the shared camp calendar. All calendar features (events, sync) will use this calendar.
+          </p>
+          <CampCalendarPanel
+            actions={{ getCampCalendarConfig, saveCampCalendar, createAndSaveCampCalendar, getWritableCalendars }}
+            isSuperAdmin={role === "super_admin"}
+            initialConfig={campCalendarConfig}
+          />
+        </SectionCard>
+      )}
 
       <SectionCard title="Resend (email broadcasts)">
         <p className="mb-4 text-base-content/70 text-sm">

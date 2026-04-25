@@ -97,6 +97,10 @@ export const invalidate = {
     revalidatePath("/admin/settings/integrations");
     revalidatePath("/admin/settings/scheduling");
   },
+  adminIntegrations: () => {
+    revalidatePath("/admin/settings/integrations");
+    revalidatePath("/admin/calendar");
+  },
   settingsYears: () => revalidatePath("/admin/settings/years"),
   settingsTeams: () => revalidatePath("/admin/settings/teams"),
   settingsGivebutterWidgets: () => {

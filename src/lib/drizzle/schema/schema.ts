@@ -4056,3 +4056,17 @@ export const vendorPaymentSummary = pgView("vendor_payment_summary", {
 }).as(
   sql`SELECT v.id AS vendor_id, v.name AS vendor_name, v.service_type, v.vendor_type, v.year, count(vp.id) AS total_payments, sum( CASE WHEN vp.status = 'paid'::payment_status THEN 1 ELSE 0 END) AS paid_count, sum( CASE WHEN vp.status = 'pending'::payment_status THEN 1 ELSE 0 END) AS pending_count, sum( CASE WHEN vp.status = 'overdue'::payment_status THEN 1 ELSE 0 END) AS overdue_count, sum(vp.amount) AS total_amount, sum( CASE WHEN vp.status = 'paid'::payment_status THEN vp.amount ELSE 0::numeric END) AS paid_amount, sum( CASE WHEN vp.status = ANY (ARRAY['pending'::payment_status, 'overdue'::payment_status]) THEN vp.amount ELSE 0::numeric END) AS outstanding_amount FROM vendors v LEFT JOIN vendor_payments vp ON vp.vendor_id = v.id GROUP BY v.id, v.name, v.service_type, v.vendor_type, v.year`,
 );
+
+export const appConfig = pgTable(
+  "app_config",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    campGoogleCalendarId: text("camp_google_calendar_id"),
+    campGoogleCalendarName: text("camp_google_calendar_name"),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [unique("app_config_org_id_unique").on(table.orgId)],
+);

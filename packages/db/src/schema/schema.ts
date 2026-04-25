@@ -3193,6 +3193,20 @@ export const webhookLogs = pgTable(
   ],
 );
 
+export const appConfig = pgTable(
+  "app_config",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    campGoogleCalendarId: text("camp_google_calendar_id"),
+    campGoogleCalendarName: text("camp_google_calendar_name"),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [unique("app_config_org_id_unique").on(table.orgId)],
+);
+
 export const orgIntegrations = pgTable(
   "org_integrations",
   {
