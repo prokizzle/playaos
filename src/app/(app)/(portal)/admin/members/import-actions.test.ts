@@ -35,12 +35,14 @@ vi.mock("@/lib/auth/clerk", () => ({
 // Mock Clerk client — vi.hoisted() ensures these are initialized before vi.mock hoisting
 const mockCreateUser = vi.hoisted(() => vi.fn().mockResolvedValue({ id: "clerk-new-user" }));
 const mockGetUserList = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
+const mockDeleteUser = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
 vi.mock("@clerk/nextjs/server", () => ({
   clerkClient: vi.fn().mockResolvedValue({
     users: {
       createUser: mockCreateUser,
       getUserList: mockGetUserList,
+      deleteUser: mockDeleteUser,
     },
   }),
 }));
@@ -54,7 +56,7 @@ vi.mock("@/lib/cache", () => ({
 const mockFindMany = vi.fn();
 const mockFindFirst = vi.fn();
 const mockInsertValues = vi.fn();
-const mockOnConflictDoNothing = vi.fn();
+const mockReturning = vi.hoisted(() => vi.fn());
 const mockUpdateSet = vi.fn();
 const mockUpdateWhere = vi.fn();
 
@@ -69,7 +71,7 @@ vi.mock("@/lib/drizzle", () => ({
     insert: () => ({
       values: (...args: unknown[]) => {
         mockInsertValues(...args);
-        return { onConflictDoNothing: mockOnConflictDoNothing };
+        return { onConflictDoNothing: () => ({ returning: mockReturning }) };
       },
     }),
     update: () => ({
@@ -136,6 +138,8 @@ describe("bulkCreateUsers", () => {
     vi.clearAllMocks();
     mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
     mockInsertValues.mockResolvedValue(undefined);
+    // Default: insert succeeds and returns the new row
+    mockReturning.mockResolvedValue([{ id: "profile-id" }]);
   });
 
   it("creates Clerk users and inserts profiles", async () => {
@@ -319,18 +323,42 @@ describe("bulkCreateUsers — edge cases", () => {
     }
   });
 
-  it("logs error but still counts as created when DB insert fails", async () => {
-    mockOnConflictDoNothing.mockRejectedValueOnce(new Error("DB insert failed"));
+  it("rolls back Clerk user and counts as failed when DB insert fails", async () => {
+    mockReturning.mockRejectedValueOnce(new Error("DB insert failed"));
 
     const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
 
     const result = await bulkCreateUsers(rows);
 
-    // The function catches insert errors and still increments `created`
+    // DB insert failure should count as failed, not created
     if (!("error" in result)) {
-      expect(result.created).toBe(1);
+      expect(result.created).toBe(0);
+      expect(result.failed).toBe(1);
+      expect(result.errors[0]).toContain("alice@example.com");
     }
     expect(logError).toHaveBeenCalled();
+    // Newly-created Clerk user should be rolled back
+    expect(mockDeleteUser).toHaveBeenCalledWith("clerk-new-user");
+  });
+
+  it("does not roll back a pre-existing Clerk user when DB insert fails", async () => {
+    mockCreateUser.mockRejectedValueOnce({
+      errors: [{ code: "form_identifier_exists", message: "already exists" }],
+    });
+    mockGetUserList.mockResolvedValueOnce({ data: [{ id: "existing-clerk-user" }] });
+    mockReturning.mockRejectedValueOnce(new Error("DB insert failed"));
+
+    const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
+
+    const result = await bulkCreateUsers(rows);
+
+    if (!("error" in result)) {
+      expect(result.failed).toBe(1);
+      expect(result.errors[0]).toContain("alice@example.com");
+    }
+    expect(logError).toHaveBeenCalled();
+    // Pre-existing Clerk user must NOT be deleted
+    expect(mockDeleteUser).not.toHaveBeenCalled();
   });
 
   it("processes multiple rows and tracks mixed success/failure", async () => {
