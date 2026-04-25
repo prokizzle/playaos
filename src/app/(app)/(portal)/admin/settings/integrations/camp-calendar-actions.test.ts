@@ -1,0 +1,149 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createAndSaveCampCalendar, getCampCalendarConfig, saveCampCalendar } from "./camp-calendar-actions";
+
+const mockFindFirst = vi.fn();
+const mockInsertValues = vi.fn().mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue([]) });
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    query: {
+      appConfig: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
+    },
+    insert: () => ({ values: (...args: unknown[]) => mockInsertValues(...args) }),
+  },
+}));
+
+vi.mock("@/lib/auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "user-1",
+    userId: "user-1",
+    clerkUserId: "clerk-1",
+    clerkOrgId: "clerk-org-1",
+    role: "super_admin",
+    email: "test@example.com",
+  }),
+}));
+
+vi.mock("@/lib/cache", () => ({
+  invalidate: { adminIntegrations: vi.fn() },
+}));
+
+vi.mock("@/lib/google/tokens", () => ({
+  getValidGoogleAccessToken: vi.fn().mockResolvedValue("fake-access-token"),
+}));
+
+vi.mock("@/lib/google/calendar", () => ({
+  createCalendar: vi.fn().mockResolvedValue({ id: "new-cal-id", summary: "New Camp Calendar" }),
+  listCalendars: vi.fn().mockResolvedValue([
+    { id: "cal-1", summary: "Primary", primary: true },
+    { id: "cal-2", summary: "Camp Events", primary: false },
+  ]),
+}));
+
+describe("getCampCalendarConfig", () => {
+  it("returns config when configured", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      campGoogleCalendarId: "cal-123",
+      campGoogleCalendarName: "Camp Calendar",
+    });
+
+    const result = await getCampCalendarConfig();
+
+    expect(result).toEqual({ id: "cal-123", name: "Camp Calendar" });
+  });
+
+  it("returns null when not configured", async () => {
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    const result = await getCampCalendarConfig();
+
+    expect(result).toBeNull();
+  });
+
+  it("returns null when calendar ID is empty", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      campGoogleCalendarId: null,
+      campGoogleCalendarName: null,
+    });
+
+    const result = await getCampCalendarConfig();
+
+    expect(result).toBeNull();
+  });
+
+  it("defaults name to 'Camp Calendar' when name is null", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      campGoogleCalendarId: "cal-123",
+      campGoogleCalendarName: null,
+    });
+
+    const result = await getCampCalendarConfig();
+
+    expect(result).toEqual({ id: "cal-123", name: "Camp Calendar" });
+  });
+});
+
+describe("saveCampCalendar", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsertValues.mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue([]) });
+  });
+
+  it("saves calendar config successfully", async () => {
+    const result = await saveCampCalendar("cal-123", "My Camp Calendar");
+
+    expect(result.success).toBe(true);
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        campGoogleCalendarId: "cal-123",
+        campGoogleCalendarName: "My Camp Calendar",
+      }),
+    );
+  });
+
+  it("rejects non-super-admin users", async () => {
+    const { requireOrgContext } = await import("@/lib/auth/clerk");
+    vi.mocked(requireOrgContext).mockResolvedValueOnce({
+      orgId: "org-1",
+      profileId: "user-1",
+      userId: "user-1",
+      clerkUserId: "clerk-1",
+      clerkOrgId: "clerk-org-1",
+      role: "admin",
+      email: "test@example.com",
+    } as ReturnType<typeof requireOrgContext> extends Promise<infer T> ? T : never);
+
+    const result = await saveCampCalendar("cal-123", "Test");
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toContain("super admin");
+    }
+  });
+});
+
+describe("createAndSaveCampCalendar", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockInsertValues.mockReturnValue({ onConflictDoUpdate: vi.fn().mockResolvedValue([]) });
+  });
+
+  it("creates a Google Calendar and saves config", async () => {
+    const result = await createAndSaveCampCalendar("Waffles 2026");
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toEqual({ id: "new-cal-id", name: "New Camp Calendar" });
+    }
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        campGoogleCalendarId: "new-cal-id",
+        campGoogleCalendarName: "New Camp Calendar",
+      }),
+    );
+  });
+});
