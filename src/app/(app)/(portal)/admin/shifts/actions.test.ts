@@ -78,6 +78,7 @@ vi.mock("@/lib/drizzle", () => {
       }),
       query: {
         shifts: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
+        shiftTypes: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
         shiftSignups: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
         memberCampYears: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
         shelterAssignments: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
@@ -213,6 +214,7 @@ describe("createShift", () => {
   });
 
   it("creates a shift successfully", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "type-123" }); // shiftType org check
     const formData = new FormData();
     formData.set("shift_type_id", "type-123");
     formData.set("shift_date", "2025-08-25");
@@ -232,16 +234,17 @@ describe("createShift", () => {
         endTime: "12:00",
         maxSlots: 6,
         notes: "Breakfast service",
-        year: new Date().getFullYear(),
+        year: 2025,
         orgId: "org-1",
       }),
     );
   });
 
-  it("includes current year in shift data", async () => {
+  it("derives year from shift date, not server clock", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "type-123" }); // shiftType org check
     const formData = new FormData();
     formData.set("shift_type_id", "type-123");
-    formData.set("shift_date", "2025-08-25");
+    formData.set("shift_date", "2027-08-25");
     formData.set("start_time", "09:00");
     formData.set("end_time", "12:00");
     formData.set("max_slots", "6");
@@ -251,7 +254,7 @@ describe("createShift", () => {
 
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
-        year: new Date().getFullYear(),
+        year: 2027,
       }),
     );
   });
@@ -265,6 +268,7 @@ describe("bulkCreateShifts", () => {
   });
 
   it("creates multiple shifts for multiple dates", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "type-123" }); // shiftType org check
     const dates = ["2025-08-25", "2025-08-26", "2025-08-27"];
 
     const result = await bulkCreateShifts("type-123", dates, "09:00", "12:00", 6);
@@ -296,6 +300,7 @@ describe("deleteShift", () => {
   });
 
   it("deletes shift and its signups successfully", async () => {
+    mockFindFirst.mockResolvedValueOnce({ id: "shift-123" }); // existence check
     const result = await deleteShift("shift-123");
 
     expect(result.success).toBe(true);
@@ -509,6 +514,8 @@ describe("assignUserToShift", () => {
   });
 
   it("assigns user to shift successfully with forceAssign", async () => {
+    // Shift org check (always happens now)
+    mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     const result = await assignUserToShift("shift-1", "user-1", "admin-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
@@ -571,14 +578,14 @@ describe("assignUserToShift", () => {
   });
 
   it("skips validation when forceAssign is true", async () => {
+    // Shift org check (always happens now, even with forceAssign)
+    mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     const result = await assignUserToShift("shift-1", "user-1", "admin-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalled();
-    // Validation queries (shift + campYear) are skipped; the only findFirst call
-    // comes from the fire-and-forget notifyMemberOfShiftAssignment (shift lookup).
-    // So findFirst is called at most once (notification), never twice (validation).
-    expect(mockFindFirst).toHaveBeenCalledTimes(1);
+    // Shift org check + notification lookup = 2 calls; campYear is skipped
+    expect(mockFindFirst).toHaveBeenCalledTimes(2);
   });
 
   it("defaults forceAssigned to false when options not provided", async () => {
@@ -1083,17 +1090,9 @@ describe("getShelterMatesForShift", () => {
   it("excludes inactive shelter mates", async () => {
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1" }]);
     mockSelectWhere.mockResolvedValueOnce([{ shelterId: "s-1" }]);
-    mockSelectWhere.mockResolvedValueOnce([
-      {
-        userId: "u-2",
-        shelterId: "s-1",
-        shelterName: "Cabin A",
-        profileId: "p-2",
-        profileName: "Bob",
-        profileEmail: "bob@test.com",
-        profileStatus: "inactive",
-      },
-    ]);
+    // SQL now filters by profiles.status = 'active', so inactive members
+    // are excluded at the DB level — the query returns an empty result set
+    mockSelectWhere.mockResolvedValueOnce([]);
 
     const result = await getShelterMatesForShift("shift-1");
 
@@ -1179,24 +1178,12 @@ describe("publishShiftAssignments", () => {
   });
 
   it("skips non-confirmed signups", async () => {
-    mockSelectWhere.mockResolvedValueOnce([
-      {
-        shiftId: "shift-1",
-        shiftDate: "2025-08-25",
-        startTime: "09:00",
-        endTime: "12:00",
-        shiftTypeName: "Service Shift",
-        signupUserId: "u-1",
-        signupStatus: "cancelled",
-        signupRole: null,
-        profileName: "Alice",
-        profileEmail: "alice@test.com",
-      },
-    ]);
+    // SQL now filters by shiftSignups.status = 'confirmed', so cancelled/pending
+    // signups are excluded at the DB level — the query returns no rows
+    mockSelectWhere.mockResolvedValueOnce([]);
 
     const result = await publishShiftAssignments();
 
-    // All rows are non-confirmed, so memberShifts.size === 0
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error).toContain("No confirmed shift assignments to notify");
@@ -1749,11 +1736,13 @@ describe("updateShiftType – partial update branches", () => {
     });
   });
 
-  it("sends empty update when no fields provided", async () => {
+  it("rejects empty update when no fields provided", async () => {
     const result = await updateShiftType("type-1", {});
 
-    expect(result.success).toBe(true);
-    expect(mockUpdateSet).toHaveBeenCalledWith({});
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toContain("No fields to update");
+    }
   });
 });
 
@@ -1785,11 +1774,13 @@ describe("updateShift – individual field branches", () => {
     expect(mockUpdateSet).toHaveBeenCalledWith({ endTime: "17:00" });
   });
 
-  it("sends empty update when no fields provided", async () => {
+  it("rejects empty update when no fields provided", async () => {
     const result = await updateShift("shift-1", {});
 
-    expect(result.success).toBe(true);
-    expect(mockUpdateSet).toHaveBeenCalledWith({});
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toContain("No fields to update");
+    }
   });
 });
 
@@ -1801,17 +1792,17 @@ describe("assignUserToShift – additional branches", () => {
     mockFindFirst.mockResolvedValue(undefined);
   });
 
-  it("proceeds with assignment when shift not found (shift is falsy)", async () => {
-    // shift findFirst returns undefined
-    mockFindFirst.mockResolvedValueOnce(undefined);
-    // campYear findFirst returns undefined
+  it("rejects assignment when shift not found in org", async () => {
+    // shift findFirst returns undefined — shift not in this org
     mockFindFirst.mockResolvedValueOnce(undefined);
 
     const result = await assignUserToShift("shift-1", "user-1", "admin-1");
 
-    // When !shift, the (shift && campYear) block is skipped → proceeds to insert
-    expect(result.success).toBe(true);
-    expect(mockInsertValues).toHaveBeenCalled();
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toContain("not found");
+    }
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("proceeds with assignment when shift found but campYear missing", async () => {
@@ -1828,7 +1819,8 @@ describe("assignUserToShift – additional branches", () => {
   });
 
   it("defaults forceAssigned to false when options is undefined", async () => {
-    mockFindFirst.mockResolvedValueOnce(undefined);
+    // Shift org check + campYear lookup (no travel dates)
+    mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     mockFindFirst.mockResolvedValueOnce(undefined);
 
     await assignUserToShift("shift-1", "user-1", "admin-1", undefined);
@@ -2165,7 +2157,13 @@ describe("publishShiftAssignments – additional branches", () => {
     if (result.success) {
       expect(result.data?.totalMembers).toBe(2);
     }
-    expect(sendPush).toHaveBeenCalledTimes(2);
+    // Push notifications are batched into a single call with all user IDs
+    expect(sendPush).toHaveBeenCalledTimes(1);
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userIds: expect.arrayContaining(["u-1", "u-2"]),
+      }),
+    );
   });
 
   it("skips rows with confirmed status but null email, then processes valid ones", async () => {
@@ -2346,8 +2344,9 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
   });
 
   it("sends push notification with shift details when shift found", async () => {
-    // For the forceAssign path, no validation queries
-    // notifyMemberOfShiftAssignment calls db.query.shifts.findFirst
+    // First findFirst: shift org check (always happens)
+    mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    // Second findFirst: notification lookup with shiftType relation
     mockFindFirst.mockResolvedValueOnce({
       shiftDate: "2025-08-25",
       startTime: "09:00:00",
@@ -2370,6 +2369,9 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
   });
 
   it("handles null shiftType in notification gracefully", async () => {
+    // First findFirst: shift org check
+    mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    // Second findFirst: notification lookup — null shiftType
     mockFindFirst.mockResolvedValueOnce({
       shiftDate: "2025-08-25",
       startTime: null,
@@ -2390,7 +2392,9 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
   });
 
   it("does not send push when shift not found in notification", async () => {
-    // notifyMemberOfShiftAssignment: shift not found → returns early
+    // First findFirst: shift org check — shift exists
+    mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
+    // Second findFirst: notification lookup — shift not found (returns early)
     mockFindFirst.mockResolvedValueOnce(undefined);
 
     await assignUserToShift("shift-1", "user-1", "admin-1", { forceAssign: true });
