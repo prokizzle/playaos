@@ -1,4 +1,4 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, eq, type SQL, sql } from "drizzle-orm";
 
 import { db } from "../client";
 import { profiles } from "../schema/schema";
@@ -45,4 +45,23 @@ export async function listProfiles(orgId: string, filters: ProfileFilters = {}) 
   return db.query.profiles.findMany({
     where: and(...conditions),
   });
+}
+
+/**
+ * Count profiles grouped by role and status. Used by the MCP `playaos://members`
+ * resource to render a compact summary without pulling full profile rows
+ * (PII like email, phone, etc.). The aggregation runs in Postgres.
+ */
+export async function countProfilesByRoleAndStatus(
+  orgId: string,
+): Promise<Array<{ role: string | null; status: string | null; count: number }>> {
+  return db
+    .select({
+      role: profiles.role,
+      status: profiles.status,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(profiles)
+    .where(eq(profiles.orgId, orgId))
+    .groupBy(profiles.role, profiles.status);
 }
