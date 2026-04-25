@@ -1,4 +1,4 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, eq, type SQL, sql } from "drizzle-orm";
 
 import { db } from "../client";
 import { duesPayments, feeAssignments, payments, userPaymentStatus } from "../schema/schema";
@@ -162,4 +162,25 @@ export async function getDuesStatus(orgId: string, filters: DuesStatusFilters = 
     })
     .from(userPaymentStatus)
     .where(and(...conditions));
+}
+
+/**
+ * Aggregate dues for an org grouped by paymentStatus. Returns count and
+ * total balance per status. Used by the MCP `playaos://dues` resource
+ * to render a compact overview. Postgres sums the numeric balance with
+ * arbitrary precision (no float drift); the result is returned as a
+ * decimal string for the caller to format.
+ */
+export async function aggregateDuesByStatus(
+  orgId: string,
+): Promise<Array<{ paymentStatus: string | null; count: number; totalBalance: string }>> {
+  return db
+    .select({
+      paymentStatus: userPaymentStatus.paymentStatus,
+      count: sql<number>`count(*)::int`,
+      totalBalance: sql<string>`coalesce(sum(${userPaymentStatus.balance}), 0)::text`,
+    })
+    .from(userPaymentStatus)
+    .where(eq(userPaymentStatus.orgId, orgId))
+    .groupBy(userPaymentStatus.paymentStatus);
 }

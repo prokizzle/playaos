@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 
 import { db } from "../client";
 import { applications } from "../schema/schema";
@@ -124,4 +124,24 @@ export async function countApplicationsByStatus(orgId: string, year?: number) {
     columns: { status: true },
     where: and(...conditions),
   });
+}
+
+/**
+ * Count applications grouped by status and year for an org. Used by the MCP
+ * `playaos://applications` resource to render a compact summary without
+ * pulling full application rows (which include name/email joins and
+ * answers JSON). The aggregation runs in Postgres.
+ */
+export async function countApplicationsByStatusAndYear(
+  orgId: string,
+): Promise<Array<{ status: string | null; year: number | null; count: number }>> {
+  return db
+    .select({
+      status: applications.status,
+      year: applications.year,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(applications)
+    .where(eq(applications.orgId, orgId))
+    .groupBy(applications.status, applications.year);
 }
