@@ -15,8 +15,26 @@ interface ToolResult {
   isError?: boolean;
 }
 
+/**
+ * Error thrown by stub tool implementations. Its message is exposed to MCP
+ * clients verbatim so AI agents see "this tool is registered but not yet
+ * wired up" instead of a generic "Internal error".
+ */
+export class NotImplementedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NotImplementedError";
+  }
+}
+
 /** Error classes whose messages are safe to expose to MCP clients verbatim. */
-const SAFE_ERROR_NAMES = new Set(["InvalidApiKeyError", "InsufficientScopeError", "MissingApiKeyError", "ZodError"]);
+const SAFE_ERROR_NAMES = new Set([
+  "InvalidApiKeyError",
+  "InsufficientScopeError",
+  "MissingApiKeyError",
+  "NotImplementedError",
+  "ZodError",
+]);
 
 /**
  * Sentinel substrings that indicate intentional user-facing messages

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { safeHandler, toolError, toolSuccess } from "./tool-helpers";
+import { NotImplementedError, safeHandler, toolError, toolSuccess } from "./tool-helpers";
 
 describe("toolSuccess", () => {
   it("wraps a value as JSON-stringified text content", () => {
@@ -76,6 +76,14 @@ describe("safeHandler", () => {
       throw new Error("Member not found");
     });
     expect(result.content[0]?.text).toBe("Member not found");
+  });
+
+  it("exposes NotImplementedError message verbatim (for tool stubs)", async () => {
+    const result = await safeHandler(async () => {
+      throw new NotImplementedError("foo_tool is not yet implemented in this MCP version");
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toBe("foo_tool is not yet implemented in this MCP version");
   });
 
   it("returns 'Internal error' for non-Error throws", async () => {
