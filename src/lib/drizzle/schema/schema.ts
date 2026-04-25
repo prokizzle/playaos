@@ -1792,6 +1792,7 @@ export const importantDates = pgTable(
     title: text().notNull(),
     description: text(),
     date: date().notNull(),
+    endDate: date("end_date"),
     category: text(),
     isVisible: boolean("is_visible").default(true),
     year: integer().notNull(),
@@ -1811,8 +1812,9 @@ export const importantDates = pgTable(
     }),
     check(
       "important_dates_category_check",
-      sql`category = ANY (ARRAY['dues'::text, 'documents'::text, 'tickets'::text, 'event'::text, 'other'::text])`,
+      sql`category = ANY (ARRAY['dues'::text, 'documents'::text, 'tickets'::text, 'event'::text, 'other'::text, 'system'::text])`,
     ),
+    check("important_dates_end_date_check", sql`end_date IS NULL OR end_date >= date`),
   ],
 );
 
