@@ -1,0 +1,70 @@
+# PlayaOS — Goose Hints
+
+@CLAUDE.md
+
+## Quick Reference
+
+### Commands
+```bash
+pnpm dev              # localhost:3000
+pnpm dev:local        # SSL at local.wafflecamp.com
+pnpm run build
+npx biome check       # lint (NOT pnpm lint)
+npx biome check --write  # auto-fix
+pnpm test             # Vitest unit tests
+pnpm test:e2e         # Playwright E2E (workers: 1 for auth flows)
+pnpm db:pull          # Regenerate Drizzle schema after migrations
+pnpm build:packages && pnpm build:services  # workspace build
+pnpm typecheck:all
+```
+
+### Architecture
+- pnpm workspace: `apps/` (Next.js), `packages/` (shared libs), `services/` (backend)
+- Root `src/` IS the portal app — most dev work happens here
+- Middleware file is `src/proxy.ts` (not `middleware.ts`) — Clerk 7 + subdomain routing
+
+### Auth (Clerk)
+- Server actions: `requireOrgContext()` from `@/lib/auth/clerk` — returns `{ orgId, profileId, userId, ... }`
+- API routes: `getAuthenticatedUser(request)` from `@/lib/api/auth`
+- NEVER use `auth()` from `@clerk/nextjs/server` directly in server actions
+
+### Multi-Tenancy
+- Platform (`app.playaos.app`): manages orgs, uses `auth()` directly, route group `(platform)`
+- Portal (`{slug}.playaos.app`): per-camp, uses `requireOrgContext()`, route group `(portal)`
+- Middleware resolves org from subdomain → sets `x-org-host` header → `resolveOrgFromHost()`
+- Every tenant-scoped query must include `eq(table.orgId, orgId)`
+
+### Database (Drizzle + Supabase)
+- All queries via Drizzle ORM against Supabase Postgres
+- Fields are **camelCase** (Drizzle convention)
+- Migrations: `supabase migration new <name>` → `supabase db push` → `pnpm db:pull`
+- After `db:pull`: fix `.default(')` → `.default('')`, remove pgStatStatements views, restore orgId on views
+
+### Cache
+- Use `invalidate.*` from `@/lib/cache` ONLY — never `revalidatePath()` directly
+
+### Error Handling
+- Server actions: `withErrorHandling()`, return `Result<T>`, throw typed errors (`AuthError`, `NotFoundError`, etc.)
+- API routes: Zod validation via `schema.safeParse` → `apiError()` on failure
+- Client: `logError()` from `@/lib/errors/logger` (not Sentry directly)
+
+### Component-Action Pattern
+- Components receive actions as props: `FooActions` interface, parent wires, tests use `vi.fn()`
+
+### Parity Context
+- PlayaOS is a port of `waffles-admin-app`. "Parity" Linear issues reference waffles-admin PRs.
+- When triaging parity: check referenced PR, verify if feature/fix needs porting to PlayaOS
+
+### UI
+- Tailwind + DaisyUI. `cn()` / clsx for conditional classes.
+- Page bg: `bg-base-200`. Section cards: `card bg-base-100 shadow`.
+- `<PageHeader>` component for page titles.
+- DataTable for sortable/paginated data; raw `<table>` only for <20 items.
+
+### Testing Mocks
+```typescript
+// Auth mock
+vi.mock("@/lib/auth/clerk", () => ({ requireOrgContext: vi.fn().mockResolvedValue({ orgId: "org-1", ... }) }))
+// Drizzle mock: mock "@/lib/drizzle" with db exposing query.*, select, insert, update, delete
+// Use vi.hoisted() for vars referenced inside vi.mock() factories
+```
