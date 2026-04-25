@@ -30,6 +30,7 @@ export function RecordRefundDialog({ members, refundablePayments, actions }: Rec
   const [reason, setReason] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
   const [isConfirming, setIsConfirming] = useState(false);
+  const [revertStatus, setRevertStatus] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -45,6 +46,7 @@ export function RecordRefundDialog({ members, refundablePayments, actions }: Rec
     setReason("");
     setNotes("");
     setIsConfirming(false);
+    setRevertStatus(true);
     setErrorMessage(null);
   }
 
@@ -58,6 +60,7 @@ export function RecordRefundDialog({ members, refundablePayments, actions }: Rec
       formData.set("amount", amount);
       formData.set("reason", reason);
       formData.set("notes", notes);
+      formData.set("revert_status", revertStatus.toString());
 
       const result = await actions.record(formData);
       if (result.success) {
@@ -133,6 +136,7 @@ export function RecordRefundDialog({ members, refundablePayments, actions }: Rec
                   setSelectedPaymentId("");
                   setAmount("");
                   setIsConfirming(false);
+                  setRevertStatus(true);
                   setErrorMessage(null);
                 }}
                 required
@@ -159,6 +163,7 @@ export function RecordRefundDialog({ members, refundablePayments, actions }: Rec
                   setSelectedPaymentId(e.target.value);
                   setAmount("");
                   setIsConfirming(false);
+                  setRevertStatus(true);
                   setErrorMessage(null);
                 }}
                 disabled={!selectedMember}
@@ -273,10 +278,17 @@ export function RecordRefundDialog({ members, refundablePayments, actions }: Rec
                   {Math.max(0, selectedPayment.remainingRefundable - numericAmount).toFixed(2)}
                 </p>
                 {selectedMemberRecord.status === "active" && (
-                  <p className="text-warning-content">
-                    If this refund causes the member to fall below paid status, PlayaOS will move them from Active back
-                    to Approved.
-                  </p>
+                  <label className="flex cursor-pointer items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="checkbox checkbox-warning checkbox-sm mt-0.5"
+                      checked={revertStatus}
+                      onChange={(e) => setRevertStatus(e.target.checked)}
+                    />
+                    <span className="text-base-content/80 text-sm">
+                      Revert member status to <strong>Approved</strong> if this refund drops them below paid
+                    </span>
+                  </label>
                 )}
               </div>
             )}
