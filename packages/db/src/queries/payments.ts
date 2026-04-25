@@ -135,14 +135,21 @@ export async function listDuesPayments(orgId: string, filters: DuesPaymentFilter
   });
 }
 
+type DuesStatusFilters = {
+  userId?: string;
+  year?: number;
+};
+
 /**
- * Get the org-wide dues status from the `user_payment_status` view. Returns
- * one row per (user, year) with their amountOwed / amountPaid / balance /
- * paymentStatus. Callers can group/aggregate as needed.
+ * Get dues status rows from the `user_payment_status` view, scoped to the
+ * org and optionally narrowed to a single user and/or year. Returns one
+ * row per matching (user, year) with their amountOwed / amountPaid /
+ * balance / paymentStatus. Callers can group/aggregate as needed.
  */
-export async function getDuesStatus(orgId: string, year?: number) {
+export async function getDuesStatus(orgId: string, filters: DuesStatusFilters = {}) {
   const conditions: SQL[] = [eq(userPaymentStatus.orgId, orgId)];
-  if (year !== undefined) conditions.push(eq(userPaymentStatus.year, year));
+  if (filters.userId !== undefined) conditions.push(eq(userPaymentStatus.userId, filters.userId));
+  if (filters.year !== undefined) conditions.push(eq(userPaymentStatus.year, filters.year));
 
   return db
     .select({

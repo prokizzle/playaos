@@ -16,9 +16,12 @@
   "keywords": ["mcp", "playaos", "burning-man", "camp-management", "ai-agents"],
   "license": "MIT",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0"
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@playa-os/db": "workspace:*",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.5"
   }
 }
