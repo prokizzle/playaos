@@ -53,7 +53,7 @@ Each API key is granted one or more scopes. Tools and resources that require a s
 | `members:read` | `playaos_list_members`, `playaos_get_member`, `playaos://members` |
 | `members:write` | *(reserved for future tools)* |
 | `dues:read` | `playaos_list_dues`, `playaos://dues` |
-| `dues:write` | `playaos_collect_dues` *(coming soon)* |
+| `dues:write` | `playaos_collect_dues` |
 | `applications:read` | `playaos_list_applications`, `playaos://applications` |
 | `applications:write` | `playaos_update_application` |
 | `shifts:read` | `playaos_list_shifts` |
@@ -80,7 +80,7 @@ Each API key is granted one or more scopes. Tools and resources that require a s
 |------|-------|-------------|
 | `playaos_update_application` | `applications:write` | Approve, reject, waitlist, or otherwise update an application |
 | `playaos_signup_shift` | `shifts:write` | Sign a member up for a shift |
-| `playaos_collect_dues` | `dues:write` | Send a dues collection request to a member *(coming soon)* |
+| `playaos_collect_dues` | `dues:write` | Look up a member's dues status and return their payment link |
 | `playaos_send_email` | `emails:write` | Send a templated email to one or more members *(coming soon)* |
 
 ## Resources
