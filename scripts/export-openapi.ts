@@ -1,0 +1,46 @@
+/**
+ * Export the OpenAPI spec from the API service and write it to
+ * apps/docs/openapi.json for Mintlify to consume.
+ *
+ * Usage: pnpm tsx scripts/export-openapi.ts
+ */
+import { writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+async function main() {
+  // Dynamically import the compiled v1 router (run pnpm export-openapi which builds first)
+  const { v1Router } = await import("../services/api/dist/services/api/src/routes/v1/index.js");
+
+  const res = await v1Router.fetch(new Request("http://localhost/openapi.json"));
+  if (!res.ok) {
+    throw new Error(`Failed to fetch OpenAPI spec: ${res.status}`);
+  }
+
+  const spec = await res.json();
+
+  // Inject servers section — @hono/zod-openapi doesn't include this in the generated spec
+  spec.servers = [
+    {
+      url: "https://{camp}.playaos.app/api/v1",
+      description: "PlayaOS camp API",
+      variables: {
+        camp: {
+          default: "your-camp",
+          description: "Your camp's subdomain slug",
+        },
+      },
+    },
+  ];
+
+  const outPath = resolve(__dirname, "../apps/docs/openapi.json");
+  writeFileSync(outPath, JSON.stringify(spec, null, 2));
+  console.log(`OpenAPI spec written to ${outPath}`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
