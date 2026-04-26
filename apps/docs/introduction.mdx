@@ -1,0 +1,46 @@
+---
+title: Introduction
+description: Build on top of PlayaOS — the camp management platform for Burning Man theme camps.
+---
+
+## Overview
+
+The PlayaOS REST API lets you read and manage camp data from your own apps, scripts, and AI agents. Every request is scoped to a single camp (org), authenticated with a per-camp API key.
+
+**Base URL**
+
+```
+https://{your-camp}.playaos.app/api/v1
+```
+
+Replace `{your-camp}` with your camp's subdomain (e.g. `wafflecamp.playaos.app/api/v1`).
+
+## What You Can Do
+
+| Resource | Endpoints | Scope |
+|----------|-----------|-------|
+| Members | List, get | `members:read` |
+| Applications | List | `applications:read` |
+| Dues | List | `dues:read` |
+| Shifts | List | `shifts:read` |
+| Org config | Get | `org:read` |
+
+## Quick Start
+
+<Steps>
+  <Step title="Generate an API key">
+    In your camp's PlayaOS admin panel, go to **Settings → Developer → API Keys** and click **New Key**. Choose the scopes you need and save the key — it won't be shown again.
+  </Step>
+  <Step title="Make your first request">
+    ```bash
+    curl https://wafflecamp.playaos.app/api/v1/org \
+      -H "Authorization: Bearer pk_live_YOUR_KEY"
+    ```
+  </Step>
+  <Step title="Install the SDK (optional)">
+    ```bash
+    npm install @playaos/api-client
+    ```
+    See the [SDK Quickstart](/sdks/api-client) for full usage.
+  </Step>
+</Steps>
