@@ -4,7 +4,7 @@ import { db } from "../client";
 import { profiles } from "../schema/schema";
 
 type ProfileFilters = {
-  role?: "applicant" | "member" | "admin";
+  role?: "applicant" | "member" | "admin" | "super_admin";
   status?: string;
 };
 

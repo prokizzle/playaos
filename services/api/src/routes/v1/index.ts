@@ -1,0 +1,36 @@
+import { swaggerUI } from "@hono/swagger-ui";
+import { OpenAPIHono } from "@hono/zod-openapi";
+
+import { applicationsRouter } from "./applications.js";
+import { duesRouter } from "./dues.js";
+import { membersRouter } from "./members.js";
+import { orgRouter } from "./org.js";
+import { shiftsRouter } from "./shifts.js";
+
+export const v1Router = new OpenAPIHono();
+
+// Register the Bearer API key security scheme
+v1Router.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {
+  type: "http",
+  scheme: "bearer",
+  description: "API key in the format pk_live_*",
+});
+
+// Mount domain routers
+v1Router.route("/", membersRouter);
+v1Router.route("/", applicationsRouter);
+v1Router.route("/", duesRouter);
+v1Router.route("/", shiftsRouter);
+v1Router.route("/", orgRouter);
+
+// OpenAPI spec + Swagger UI
+v1Router.doc("/openapi.json", {
+  openapi: "3.0.0",
+  info: {
+    title: "PlayaOS API",
+    version: "1.0.0",
+    description: "REST API for PlayaOS — authenticate with an API key (pk_live_*) via Bearer token.",
+  },
+});
+
+v1Router.get("/docs", swaggerUI({ url: "/api/v1/openapi.json" }));
