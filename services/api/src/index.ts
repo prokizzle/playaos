@@ -5,6 +5,7 @@ import { logger } from "hono/logger";
 
 import { errorHandler } from "./middleware/error-handler.js";
 import { health } from "./routes/health.js";
+import { v1Router } from "./routes/v1/index.js";
 import { clerkWebhook } from "./routes/webhooks/clerk.js";
 import { createContext } from "./trpc/context.js";
 import { appRouter } from "./trpc/router.js";
@@ -60,14 +61,8 @@ app.use(
   }),
 );
 
-// REST API v1 mount point (domain routes will be added here)
-const apiV1 = new Hono();
-
-apiV1.get("/", (c) => {
-  return c.json({ message: "PlayaOS API v1", docs: "/api/v1/docs" });
-});
-
-app.route("/api/v1", apiV1);
+// REST API v1
+app.route("/api/v1", v1Router);
 
 export type { AppRouter } from "./trpc/router.js";
 export { app };
