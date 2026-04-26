@@ -22,10 +22,8 @@ interface BatchAssignModalProps {
   onAssign: (
     shiftId: string,
     userId: string,
-    adminUserId: string,
     options?: { forceAssign?: boolean },
   ) => Promise<Result<{ conflictType?: "availability"; error?: string } | undefined>>;
-  currentUserId: string;
   onClose: () => void;
   onComplete: () => void;
 }
@@ -36,14 +34,7 @@ interface AssignResult {
   error?: string;
 }
 
-export function BatchAssignModal({
-  memberIds,
-  shifts,
-  onAssign,
-  currentUserId,
-  onClose,
-  onComplete,
-}: BatchAssignModalProps) {
+export function BatchAssignModal({ memberIds, shifts, onAssign, onClose, onComplete }: BatchAssignModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selectedShiftId, setSelectedShiftId] = useState<string | null>(null);
   const [isAssigning, setIsAssigning] = useState(false);
@@ -85,7 +76,7 @@ export function BatchAssignModal({
 
     startTransition(async () => {
       for (const memberId of memberIds) {
-        const result = await onAssign(selectedShiftId, memberId, currentUserId, { forceAssign: false });
+        const result = await onAssign(selectedShiftId, memberId, { forceAssign: false });
 
         // Handle soft availability conflict (returned as success with conflictType in data)
         const conflictData = result.success ? result.data : undefined;

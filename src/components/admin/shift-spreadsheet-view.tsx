@@ -47,7 +47,6 @@ interface ShiftSpreadsheetViewProps {
   onAssignMember?: (
     shiftId: string,
     userId: string,
-    adminUserId: string,
     options?: { forceAssign?: boolean },
   ) => Promise<Result<{ conflictType?: "availability"; error?: string } | undefined>>;
   onDeleteShift?: (shiftId: string) => Promise<{ error?: string; success?: boolean }>;
@@ -71,7 +70,6 @@ interface ShiftSpreadsheetViewProps {
   onAssignShelter?: (
     shiftId: string,
     shelterId: string,
-    adminUserId: string,
     options?: { forceAssign?: boolean },
   ) => Promise<{
     error?: string;
@@ -181,12 +179,11 @@ export function ShiftSpreadsheetView({
       )}
 
       {/* Batch assign modal */}
-      {onAssignMember && currentUserId && (
+      {onAssignMember && (
         <BatchAssignModal
           memberIds={batchMemberIds}
           shifts={localShifts}
           onAssign={onAssignMember}
-          currentUserId={currentUserId}
           onClose={handleBatchClose}
           onComplete={handleBatchComplete}
         />

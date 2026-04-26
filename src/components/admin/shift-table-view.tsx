@@ -62,7 +62,6 @@ interface ShiftTableViewProps {
   onAssignMember?: (
     shiftId: string,
     userId: string,
-    adminUserId: string,
     options?: { forceAssign?: boolean },
   ) => Promise<Result<{ conflictType?: "availability"; error?: string } | undefined>>;
   onUpdateRole?: (signupId: string, role: string) => Promise<{ error?: string; success?: boolean }>;
@@ -520,10 +519,10 @@ export function ShiftTableView({
   }
 
   async function handleAddMember(shiftId: string) {
-    if (!selectedMemberId || !onAssignMember || !currentUserId) return;
+    if (!selectedMemberId || !onAssignMember) return;
 
     setAddMemberError(null);
-    const result = await onAssignMember(shiftId, selectedMemberId, currentUserId);
+    const result = await onAssignMember(shiftId, selectedMemberId);
     if (!result.success) {
       setAddMemberError(result.error);
       return;
