@@ -1,0 +1,45 @@
+---
+title: Authentication
+description: How to authenticate API requests with a PlayaOS API key.
+---
+
+## API Keys
+
+All API requests must include a **Bearer token** in the `Authorization` header:
+
+```
+Authorization: Bearer pk_live_YOUR_KEY
+```
+
+API keys are **camp-scoped** — a key from Camp A cannot access Camp B's data. Each key is also **scope-limited** to only the resources you explicitly grant at creation time.
+
+## Generating a Key
+
+1. Log into your camp's admin portal at `https://{your-camp}.playaos.app/admin`
+2. Navigate to **Settings → Developer → API Keys**
+3. Click **New Key**, enter a description, and select the [scopes](/scopes) you need
+4. Copy the key — it's only shown once
+
+Keys follow the format `pk_live_*` for production and `pk_test_*` for sandbox environments.
+
+## Security Best Practices
+
+<Warning>
+  API keys grant access to real camp data. Treat them like passwords.
+</Warning>
+
+- **Never commit keys to source control** — use environment variables
+- **Use the minimum scopes** required for your use case
+- **Rotate keys** if they may have been exposed
+- **Set a description** so you can identify and revoke keys later
+
+## Revoking a Key
+
+In **Settings → Developer → API Keys**, click the trash icon next to any key to revoke it immediately. Requests using that key will return `401 Unauthorized`.
+
+## Error Responses
+
+| Status | Code | Meaning |
+|--------|------|---------|
+| `401` | `AUTH_REQUIRED` | Key is missing, malformed, or revoked |
+| `403` | `FORBIDDEN` | Key exists but lacks the required scope |

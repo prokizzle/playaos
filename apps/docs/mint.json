@@ -1,0 +1,69 @@
+{
+  "$schema": "https://mintlify.com/schema.json",
+  "name": "PlayaOS Developer Docs",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "favicon": "/favicon.svg",
+  "colors": {
+    "primary": "#E85D04",
+    "light": "#FF8C42",
+    "dark": "#C14B00"
+  },
+  "topbarLinks": [
+    {
+      "name": "PlayaOS",
+      "url": "https://playaos.app"
+    }
+  ],
+  "topbarCtaButton": {
+    "name": "Get API Key",
+    "url": "https://app.playaos.app"
+  },
+  "tabs": [
+    {
+      "name": "API Reference",
+      "url": "api-reference"
+    }
+  ],
+  "anchors": [
+    {
+      "name": "GitHub",
+      "icon": "github",
+      "url": "https://github.com/feeling-mindful/playa-os"
+    }
+  ],
+  "navigation": [
+    {
+      "group": "Getting Started",
+      "pages": ["introduction", "authentication", "scopes", "errors"]
+    },
+    {
+      "group": "SDKs",
+      "pages": ["sdks/api-client", "sdks/mcp"]
+    },
+    {
+      "group": "Members",
+      "pages": ["api-reference/members/list", "api-reference/members/get"]
+    },
+    {
+      "group": "Applications",
+      "pages": ["api-reference/applications/list"]
+    },
+    {
+      "group": "Dues",
+      "pages": ["api-reference/dues/list"]
+    },
+    {
+      "group": "Shifts",
+      "pages": ["api-reference/shifts/list"]
+    },
+    {
+      "group": "Org",
+      "pages": ["api-reference/org/get"]
+    }
+  ],
+  "openapi": "openapi.json",
+  "footerSocials": {}
+}

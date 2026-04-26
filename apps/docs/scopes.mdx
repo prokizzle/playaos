@@ -1,0 +1,43 @@
+---
+title: Scopes
+description: API key permissions — what each scope grants access to.
+---
+
+## Overview
+
+API keys are permission-scoped. When you create a key, you choose which scopes to enable. A request to an endpoint that requires a scope your key doesn't have returns `403 Insufficient Scope`.
+
+## Available Scopes
+
+### Read Scopes
+
+| Scope | Grants access to |
+|-------|-----------------|
+| `members:read` | `GET /members`, `GET /members/{id}` |
+| `applications:read` | `GET /applications` |
+| `dues:read` | `GET /dues` |
+| `shifts:read` | `GET /shifts` |
+| `org:read` | `GET /org` |
+
+### Write Scopes
+
+| Scope | Grants access to |
+|-------|-----------------|
+| `members:write` | Update member records |
+| `applications:write` | Approve, reject, or update applications |
+| `dues:write` | Collect dues payments |
+| `shifts:write` | Sign members up for shifts |
+| `emails:write` | Send emails to members |
+
+## Principle of Least Privilege
+
+Grant only the scopes your integration actually needs:
+
+- A **public-facing member directory** only needs `members:read`
+- A **dues reminder bot** needs `members:read` + `dues:read`
+- A **shift scheduling dashboard** needs `members:read` + `shifts:read`
+- A **full AI agent integration** (via MCP) needs read + write scopes for the resources it manages
+
+## Scope Enforcement
+
+Scopes are enforced server-side on every request regardless of what the client sends. There is no way to elevate a key's permissions without regenerating it with wider scopes in the admin panel.

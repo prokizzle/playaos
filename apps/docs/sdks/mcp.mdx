@@ -1,0 +1,115 @@
+---
+title: "@playaos/mcp"
+description: MCP server for PlayaOS — lets AI agents manage camp data via natural language.
+---
+
+## Overview
+
+`@playaos/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server that exposes PlayaOS data as tools your AI agents can call. Instead of writing code to query the API, your agent can ask "who are the camp admins?" or "sign up member X for the Saturday morning shift."
+
+## Installation
+
+```bash
+npx --package=@playaos/mcp playaos-mcp
+```
+
+Or install globally:
+
+```bash
+npm install -g @playaos/mcp
+playaos-mcp
+```
+
+## Configuration
+
+The server reads these environment variables:
+
+```bash
+PLAYAOS_API_KEY=pk_live_YOUR_KEY         # required for all tools
+PLAYAOS_API_URL=https://your-camp.playaos.app  # required for write tools
+```
+
+`PLAYAOS_API_URL` must point to your camp's subdomain. Write tools (dues collection, shift signup, etc.) construct action URLs from this base and will error if it is not set.
+
+The key must have the scopes for the tools your agent will use. See [Scopes](/scopes) for details.
+
+## Claude Desktop Setup
+
+Add the following to your `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "playaos": {
+      "command": "npx",
+      "args": ["--package=@playaos/mcp", "playaos-mcp"],
+      "env": {
+        "PLAYAOS_API_KEY": "pk_live_YOUR_KEY",
+        "PLAYAOS_API_URL": "https://your-camp.playaos.app"
+      }
+    }
+  }
+}
+```
+
+Config file locations:
+- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+
+## Cursor / VS Code Setup
+
+In your MCP settings, add:
+
+```json
+{
+  "playaos": {
+    "command": "npx",
+    "args": ["--package=@playaos/mcp", "playaos-mcp"],
+    "env": {
+      "PLAYAOS_API_KEY": "pk_live_YOUR_KEY",
+      "PLAYAOS_API_URL": "https://your-camp.playaos.app"
+    }
+  }
+}
+```
+
+## Available Tools
+
+### Read Tools
+
+| Tool | Description | Scope |
+|------|-------------|-------|
+| `playaos_list_members` | List camp members, filter by role or status | `members:read` |
+| `playaos_get_member` | Get a single member profile by ID | `members:read` |
+| `playaos_list_applications` | List applications, filter by status or year | `applications:read` |
+| `playaos_list_dues` | List dues records, filter by member or year | `dues:read` |
+| `playaos_list_shifts` | List shifts with their type and signups | `shifts:read` |
+| `playaos_get_org` | Get camp org config (name, settings, features) | `org:read` |
+
+### Write Tools
+
+| Tool | Description | Scope |
+|------|-------------|-------|
+| `playaos_update_application` | Approve, reject, or update an application status | `applications:write` |
+| `playaos_signup_shift` | Sign a member up for a shift | `shifts:write` |
+| `playaos_collect_dues` | Collect dues payment from a member | `dues:write` |
+| `playaos_send_email` | Send an email to a member | `emails:write` |
+
+## Example Prompts
+
+Once connected, you can ask your AI agent:
+
+- *"List all admin members at the camp"*
+- *"Who has pending applications this year?"*
+- *"How many members still owe dues for 2025?"*
+- *"Sign up Jane Doe for the Saturday grill shift"*
+- *"What shifts are available on August 30th?"*
+- *"Approve the application for user ID abc-123"*
+
+## Security
+
+The MCP server uses your API key to authenticate with your camp's PlayaOS instance. Each tool call re-validates the key against the database so revocations take effect immediately — there is no credential caching.
+
+<Warning>
+  Only share your `PLAYAOS_API_KEY` with trusted AI clients and agents. A key with write scopes can modify member data.
+</Warning>
