@@ -36,7 +36,6 @@ interface ShiftDayPlannerViewProps {
   onAssignMember: (
     shiftId: string,
     userId: string,
-    adminUserId: string,
     options?: { forceAssign?: boolean },
   ) => Promise<Result<{ conflictType?: "availability"; error?: string } | undefined>>;
   onDeleteShift: (shiftId: string) => Promise<{ error?: string; success?: boolean }>;
@@ -138,8 +137,8 @@ export function ShiftDayPlannerView({
   }
 
   async function _handleAssign(userId: string, forceAssign = false) {
-    if (!selectedShift || !currentUserId) return { error: "Missing data" };
-    return onAssignMember(selectedShift.id, userId, currentUserId, { forceAssign });
+    if (!selectedShift) return { error: "Missing data" };
+    return onAssignMember(selectedShift.id, userId, { forceAssign });
   }
 
   return (
@@ -201,7 +200,7 @@ export function ShiftDayPlannerView({
           shiftDate={selectedShift.date}
           shiftTypeName={selectedShift.type}
           onClose={() => setSelectedShift(null)}
-          onAssign={(shiftId, userId, options) => onAssignMember(shiftId, userId, currentUserId ?? "", options)}
+          onAssign={onAssignMember}
           fetchAvailableMembers={fetchAvailableMembers}
         />
       )}

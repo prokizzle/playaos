@@ -516,14 +516,14 @@ describe("assignUserToShift", () => {
   it("assigns user to shift successfully with forceAssign", async () => {
     // Shift org check (always happens now)
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
-    const result = await assignUserToShift("shift-1", "user-1", "admin-1", { forceAssign: true });
+    const result = await assignUserToShift("shift-1", "user-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         shiftId: "shift-1",
         userId: "user-1",
-        signedUpByUserId: "admin-1",
+        signedUpByUserId: "admin-user",
         status: "confirmed",
         forceAssigned: true,
         orgId: "org-1",
@@ -539,7 +539,7 @@ describe("assignUserToShift", () => {
     // Second findFirst call: campYear lookup — member arrives after shift
     mockFindFirst.mockResolvedValueOnce({ arrivalDate: "2025-08-27", departureDate: "2025-09-01" });
 
-    const result = await assignUserToShift("shift-1", "user-1", "admin-1");
+    const result = await assignUserToShift("shift-1", "user-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -559,7 +559,7 @@ describe("assignUserToShift", () => {
     // campYear lookup — member is present
     mockFindFirst.mockResolvedValueOnce({ arrivalDate: "2025-08-20", departureDate: "2025-09-01" });
 
-    const result = await assignUserToShift("shift-1", "user-1", "admin-1");
+    const result = await assignUserToShift("shift-1", "user-1");
 
     expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalled();
@@ -571,7 +571,7 @@ describe("assignUserToShift", () => {
     // campYear lookup — no record
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    const result = await assignUserToShift("shift-1", "user-1", "admin-1");
+    const result = await assignUserToShift("shift-1", "user-1");
 
     expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalled();
@@ -580,7 +580,7 @@ describe("assignUserToShift", () => {
   it("skips validation when forceAssign is true", async () => {
     // Shift org check (always happens now, even with forceAssign)
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
-    const result = await assignUserToShift("shift-1", "user-1", "admin-1", { forceAssign: true });
+    const result = await assignUserToShift("shift-1", "user-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     expect(mockInsertValues).toHaveBeenCalled();
@@ -592,7 +592,7 @@ describe("assignUserToShift", () => {
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    await assignUserToShift("shift-1", "user-1", "admin-1");
+    await assignUserToShift("shift-1", "user-1");
 
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -605,7 +605,7 @@ describe("assignUserToShift", () => {
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    await assignUserToShift("shift-1", "user-1", "admin-1");
+    await assignUserToShift("shift-1", "user-1");
 
     // notifyMemberOfShiftAssignment is fire-and-forget, it calls db.query.shifts.findFirst
     // We just check it doesn't throw
@@ -616,9 +616,9 @@ describe("assignUserToShift", () => {
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    await assignUserToShift("shift-1", "user-1", "admin-1");
+    await assignUserToShift("shift-1", "user-1");
 
-    expect(track).toHaveBeenCalledWith("admin-1", "Shift Assignment Created", {
+    expect(track).toHaveBeenCalledWith("admin-user", "Shift Assignment Created", {
       shiftId: "shift-1",
       userId: "user-1",
     });
@@ -628,7 +628,7 @@ describe("assignUserToShift", () => {
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-09-05" });
     mockFindFirst.mockResolvedValueOnce({ arrivalDate: "2025-08-20", departureDate: "2025-09-01" });
 
-    const result = await assignUserToShift("shift-1", "user-1", "admin-1");
+    const result = await assignUserToShift("shift-1", "user-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -880,7 +880,7 @@ describe("assignShelterToShift", () => {
     mockFindFirst.mockResolvedValueOnce(undefined);
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", "admin-1", { forceAssign: true });
+    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -893,7 +893,7 @@ describe("assignShelterToShift", () => {
     // All inactive
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", profileId: "p-1", profileStatus: "inactive" }]);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", "admin-1");
+    const result = await assignShelterToShift("shift-1", "shelter-1");
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -905,7 +905,7 @@ describe("assignShelterToShift", () => {
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", profileId: "p-1", profileStatus: "active" }]);
     mockFindFirst.mockResolvedValueOnce(undefined); // shift not found
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", "admin-1");
+    const result = await assignShelterToShift("shift-1", "shelter-1");
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -919,7 +919,7 @@ describe("assignShelterToShift", () => {
     // campYear: member arrives after shift
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", arrivalDate: "2025-08-28", departureDate: "2025-09-01" }]);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", "admin-1");
+    const result = await assignShelterToShift("shift-1", "shelter-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -940,7 +940,7 @@ describe("assignShelterToShift", () => {
     // existing signup found
     mockFindFirst.mockResolvedValueOnce({ id: "existing-signup" });
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", "admin-1", { forceAssign: true });
+    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -957,7 +957,7 @@ describe("assignShelterToShift", () => {
     // No existing signup
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", "admin-1", { forceAssign: true });
+    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -1796,7 +1796,7 @@ describe("assignUserToShift – additional branches", () => {
     // shift findFirst returns undefined — shift not in this org
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    const result = await assignUserToShift("shift-1", "user-1", "admin-1");
+    const result = await assignUserToShift("shift-1", "user-1");
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -1811,7 +1811,7 @@ describe("assignUserToShift – additional branches", () => {
     // campYear not found
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    const result = await assignUserToShift("shift-1", "user-1", "admin-1");
+    const result = await assignUserToShift("shift-1", "user-1");
 
     // (shift && campYear) is false → skips validation → proceeds to insert
     expect(result.success).toBe(true);
@@ -1823,7 +1823,7 @@ describe("assignUserToShift – additional branches", () => {
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    await assignUserToShift("shift-1", "user-1", "admin-1", undefined);
+    await assignUserToShift("shift-1", "user-1", undefined);
 
     expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ forceAssigned: false }));
   });
@@ -1835,7 +1835,7 @@ describe("assignUserToShift – additional branches", () => {
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     mockFindFirst.mockResolvedValueOnce({ arrivalDate: "2025-08-27", departureDate: "2025-09-01" });
 
-    const result = await assignUserToShift("shift-1", "user-1", "admin-1");
+    const result = await assignUserToShift("shift-1", "user-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -1993,7 +1993,7 @@ describe("assignShelterToShift – additional branches", () => {
     // no existing signup
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", "admin-1");
+    const result = await assignShelterToShift("shift-1", "shelter-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -2013,7 +2013,7 @@ describe("assignShelterToShift – additional branches", () => {
     mockFindFirst.mockResolvedValueOnce(undefined);
 
     // Without travel dates, validateShiftAssignment returns valid
-    const result = await assignShelterToShift("shift-1", "shelter-1", "admin-1");
+    const result = await assignShelterToShift("shift-1", "shelter-1");
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -2039,7 +2039,7 @@ describe("assignShelterToShift – additional branches", () => {
     // u-2 not assigned
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", "admin-1", { forceAssign: true });
+    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -2060,7 +2060,7 @@ describe("assignShelterToShift – additional branches", () => {
     // u-1 not assigned
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    const result = await assignShelterToShift("shift-1", "shelter-1", "admin-1", { forceAssign: true });
+    const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
 
     expect(result.success).toBe(true);
     if (result.success) {
@@ -2354,7 +2354,7 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
       shiftType: { name: "Service Shift" },
     });
 
-    await assignUserToShift("shift-1", "user-1", "admin-1", { forceAssign: true });
+    await assignUserToShift("shift-1", "user-1", { forceAssign: true });
 
     // Wait for fire-and-forget notification
     await new Promise((r) => setTimeout(r, 50));
@@ -2379,7 +2379,7 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
       shiftType: null,
     });
 
-    await assignUserToShift("shift-1", "user-1", "admin-1", { forceAssign: true });
+    await assignUserToShift("shift-1", "user-1", { forceAssign: true });
 
     await new Promise((r) => setTimeout(r, 50));
 
@@ -2397,7 +2397,7 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
     // Second findFirst: notification lookup — shift not found (returns early)
     mockFindFirst.mockResolvedValueOnce(undefined);
 
-    await assignUserToShift("shift-1", "user-1", "admin-1", { forceAssign: true });
+    await assignUserToShift("shift-1", "user-1", { forceAssign: true });
 
     await new Promise((r) => setTimeout(r, 50));
 
