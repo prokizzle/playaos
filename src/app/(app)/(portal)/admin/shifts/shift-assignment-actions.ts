@@ -51,15 +51,10 @@ async function notifyMemberOfShiftAssignment(shiftId: string, userId: string, or
   }).catch(pushNoop);
 }
 
-export async function assignUserToShift(
-  shiftId: string,
-  userId: string,
-  adminUserId: string,
-  options?: { forceAssign?: boolean },
-) {
+export async function assignUserToShift(shiftId: string, userId: string, options?: { forceAssign?: boolean }) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId, profileId } = await requireOrgContext();
 
       // Always verify the shift belongs to this org, regardless of forceAssign
       const shift = await db.query.shifts.findFirst({
@@ -97,7 +92,7 @@ export async function assignUserToShift(
       await db.insert(shiftSignups).values({
         shiftId,
         userId,
-        signedUpByUserId: adminUserId,
+        signedUpByUserId: profileId,
         status: "confirmed",
         forceAssigned: options?.forceAssign ?? false,
         orgId,
@@ -106,7 +101,7 @@ export async function assignUserToShift(
       void notifyMemberOfShiftAssignment(shiftId, userId, orgId).catch(pushNoop);
 
       invalidate.adminShifts();
-      track(adminUserId, EVENTS.SHIFT_ASSIGNMENT_CREATED, { shiftId, userId });
+      track(profileId, EVENTS.SHIFT_ASSIGNMENT_CREATED, { shiftId, userId });
     },
     { action: "assignUserToShift" },
   );
@@ -119,15 +114,10 @@ export const assignMemberToShift = assignUserToShift;
  * Assigns all occupants of a shelter to a shift.
  * Validates group availability unless forceAssign is true.
  */
-export async function assignShelterToShift(
-  shiftId: string,
-  shelterId: string,
-  adminUserId: string,
-  options?: { forceAssign?: boolean },
-) {
+export async function assignShelterToShift(shiftId: string, shelterId: string, options?: { forceAssign?: boolean }) {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireOrgContext();
+      const { orgId, profileId } = await requireOrgContext();
 
       const assignments = await db
         .select({
@@ -216,7 +206,7 @@ export async function assignShelterToShift(
         await db.insert(shiftSignups).values({
           shiftId,
           userId,
-          signedUpByUserId: adminUserId,
+          signedUpByUserId: profileId,
           status: "confirmed",
           forceAssigned: options?.forceAssign ?? false,
           orgId,
