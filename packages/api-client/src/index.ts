@@ -1,3 +1,13 @@
-export { api } from "./react";
-export { ApiClientError, createRestClient, type RestClient } from "./rest";
-export { type ApiClient, type AppRouter, createApiClient } from "./trpc";
+export { createClient, PlayaOSClient } from "./client.js";
+export { ApiClientError } from "./error.js";
+export type {
+  Application,
+  ApplicationStatus,
+  DuesStatus,
+  Member,
+  MemberRole,
+  OrgConfig,
+  Shift,
+  ShiftSignup,
+  ShiftType,
+} from "./types.js";

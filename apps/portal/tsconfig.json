@@ -20,7 +20,7 @@
     ],
     "paths": {
       "@/*": ["./src/*"],
-      "@playa-os/api-client": ["../../packages/api-client/src"],
+      "@playaos/api-client": ["../../packages/api-client/src"],
       "@playa-os/auth": ["../../packages/auth/src"],
       "@playa-os/shared": ["../../packages/shared/src"],
       "@playa-os/ui": ["../../packages/ui/src"]
