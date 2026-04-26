@@ -3,11 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mockValidate = vi.fn();
 const mockUpdateApplicationStatus = vi.fn();
 const mockSignupForShift = vi.fn();
+const mockGetProfileById = vi.fn();
+const mockGetDuesStatus = vi.fn();
 
 vi.mock("@playa-os/db", () => ({
   validateApiKey: (raw: string) => mockValidate(raw),
   updateApplicationStatus: (...args: unknown[]) => mockUpdateApplicationStatus(...args),
   signupForShift: (...args: unknown[]) => mockSignupForShift(...args),
+  getProfileById: (...args: unknown[]) => mockGetProfileById(...args),
+  getDuesStatus: (...args: unknown[]) => mockGetDuesStatus(...args),
   InvalidApiKeyError: class extends Error {
     constructor(msg = "Invalid") {
       super(msg);
@@ -46,6 +50,8 @@ describe("registerWriteTools", () => {
     mockValidate.mockReset();
     mockUpdateApplicationStatus.mockReset();
     mockSignupForShift.mockReset();
+    mockGetProfileById.mockReset();
+    mockGetDuesStatus.mockReset();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     server = new McpServer({ name: "test", version: "0.0.0" });
     registerWriteTools(server);
@@ -53,6 +59,7 @@ describe("registerWriteTools", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     if (ORIGINAL_ENV !== undefined) process.env.PLAYAOS_API_KEY = ORIGINAL_ENV;
     else delete process.env.PLAYAOS_API_KEY;
   });
@@ -150,23 +157,96 @@ describe("registerWriteTools", () => {
     });
   });
 
-  describe("playaos_collect_dues (stub)", () => {
-    it("returns 'not yet implemented' when scope is present", async () => {
+  describe("playaos_collect_dues", () => {
+    const MEMBER_ID = "00000000-0000-0000-0000-000000000004";
+    const MOCK_PROFILE = {
+      id: MEMBER_ID,
+      firstName: "Jane",
+      lastName: "Doe",
+      name: "Jane Doe",
+      email: "jane@example.com",
+      orgId: "org-1",
+    };
+    const MOCK_DUES = [
+      {
+        userId: MEMBER_ID,
+        year: 2025,
+        paymentStatus: "unpaid",
+        amountOwed: "200.00",
+        amountPaid: "0.00",
+        balance: "200.00",
+      },
+    ];
+
+    it("returns dues status and payment link when member exists", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
       mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetProfileById.mockResolvedValueOnce(MOCK_PROFILE);
+      mockGetDuesStatus.mockResolvedValueOnce(MOCK_DUES);
 
       const result = (await callTool(server, "playaos_collect_dues", {
-        memberId: "00000000-0000-0000-0000-000000000004",
+        memberId: MEMBER_ID,
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBeUndefined();
+      const parsed = JSON.parse(result.content[0]!.text);
+      expect(parsed.memberId).toBe(MEMBER_ID);
+      expect(parsed.memberName).toBe("Jane Doe");
+      expect(parsed.email).toBe("jane@example.com");
+      expect(parsed.duesStatus).toEqual(MOCK_DUES);
+      expect(parsed.paymentLink).toBe("https://wafflecamp.playaos.app/member/pay-dues");
+      expect(mockGetProfileById).toHaveBeenCalledWith(MEMBER_ID, "org-1");
+      expect(mockGetDuesStatus).toHaveBeenCalledWith("org-1", { userId: MEMBER_ID });
+    });
+
+    it("returns empty duesStatus when member has no fee assignments", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetProfileById.mockResolvedValueOnce(MOCK_PROFILE);
+      mockGetDuesStatus.mockResolvedValueOnce([]);
+
+      const result = (await callTool(server, "playaos_collect_dues", {
+        memberId: MEMBER_ID,
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBeUndefined();
+      const parsed = JSON.parse(result.content[0]!.text);
+      expect(parsed.duesStatus).toEqual([]);
+    });
+
+    it("returns 'Member not found' when profile does not exist", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetProfileById.mockResolvedValueOnce(undefined);
+
+      const result = (await callTool(server, "playaos_collect_dues", {
+        memberId: MEMBER_ID,
       })) as { content: Array<{ text: string }>; isError?: boolean };
 
       expect(result.isError).toBe(true);
-      expect(result.content[0]!.text).toContain("not yet implemented");
+      expect(result.content[0]!.text).toBe("Member not found");
+      expect(mockGetDuesStatus).not.toHaveBeenCalled();
+    });
+
+    it("returns error when PLAYAOS_API_URL is not configured", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetProfileById.mockResolvedValueOnce(MOCK_PROFILE);
+
+      const result = (await callTool(server, "playaos_collect_dues", {
+        memberId: MEMBER_ID,
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain("PLAYAOS_API_URL");
+      expect(mockGetDuesStatus).not.toHaveBeenCalled();
     });
 
     it("returns scope error when dues:write is missing", async () => {
       mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: ["dues:read"], keyId: "k1" });
 
       const result = (await callTool(server, "playaos_collect_dues", {
-        memberId: "00000000-0000-0000-0000-000000000004",
+        memberId: MEMBER_ID,
       })) as { content: Array<{ text: string }>; isError?: boolean };
 
       expect(result.isError).toBe(true);
