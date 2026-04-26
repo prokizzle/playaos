@@ -6,22 +6,21 @@
   "bin": {
     "playaos-mcp": "./dist/cli.js"
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "files": ["dist"],
   "scripts": {
-    "build": "tsc && node -e \"const fs=require('fs');const f='dist/cli.js';fs.writeFileSync(f,'#!/usr/bin/env node\\n'+fs.readFileSync(f));\"",
-    "dev": "tsc --watch"
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest run"
   },
   "keywords": ["mcp", "playaos", "burning-man", "camp-management", "ai-agents"],
   "license": "MIT",
-  "dependencies": {
+  "dependencies": {},
+  "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@playa-os/db": "workspace:*",
-    "zod": "^3.25.76"
-  },
-  "devDependencies": {
+    "tsup": "^8.5.1",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.5"
+    "vitest": "^4.1.5",
+    "zod": "^3.25.76"
   }
 }
