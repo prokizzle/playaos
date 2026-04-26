@@ -48,6 +48,7 @@ const SAFE_MESSAGE_PREFIXES = [
   "Shift is full",
   "Member is already signed up",
   "Failed to sign up for shift",
+  "PLAYAOS_API_URL is not configured",
 ];
 
 /**

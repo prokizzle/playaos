@@ -10,7 +10,7 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { signupForShift, updateApplicationStatus } from "@playa-os/db";
+import { getDuesStatus, getProfileById, signupForShift, updateApplicationStatus } from "@playa-os/db";
 import { z } from "zod";
 
 import { withScope } from "../auth.js";
@@ -91,24 +91,35 @@ export function registerWriteTools(server: McpServer): void {
       ),
   );
 
-  // ─── playaos_collect_dues (stub) ──────────────────────────────────
-  // Dues collection goes through Givebutter (a third-party service) and
-  // requires triggering the existing payment-link flow. Direct MCP support
-  // is deferred until the dues-collection flow is decoupled from Next.js.
+  // ─── playaos_collect_dues ─────────────────────────────────────────
   server.registerTool(
     "playaos_collect_dues",
     {
       title: "Initiate dues collection",
-      description: "Send a dues collection request to a member. (Not yet implemented in v1 — tracked separately.)",
+      description:
+        "Look up a member's dues status and return a payment link they can use to pay. Dues email reminders are handled by a third-party service; this tool provides the payment URL for the member to self-serve.",
       inputSchema: {
-        memberId: z.string().uuid(),
-        amount: z.number().positive().optional(),
+        memberId: z.string().uuid().describe("The member's profile ID (uuid)"),
       },
     },
-    async () =>
+    async (input) =>
       safeHandler(async () =>
-        withScope("dues:write", async () => {
-          throw new NotImplementedError("playaos_collect_dues is not yet implemented in this MCP version");
+        withScope("dues:write", async (ctx) => {
+          const member = await getProfileById(input.memberId, ctx.orgId);
+          if (!member) throw new Error("Member not found");
+
+          const baseUrl = process.env.PLAYAOS_API_URL?.trim();
+          if (!baseUrl) throw new Error("PLAYAOS_API_URL is not configured");
+
+          const duesStatus = await getDuesStatus(ctx.orgId, { userId: input.memberId });
+
+          return {
+            memberId: member.id,
+            memberName: member.name,
+            email: member.email,
+            duesStatus,
+            paymentLink: new URL("/member/pay-dues", baseUrl).href,
+          };
         }),
       ),
   );
