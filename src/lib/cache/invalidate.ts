@@ -123,4 +123,5 @@ export const invalidate = {
     revalidatePath("/admin/settings/branding");
     revalidatePath("/");
   },
+  settingsDeveloper: () => revalidatePath("/admin/settings/developer"),
 };
