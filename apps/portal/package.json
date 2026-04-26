@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^7.2.3",
-    "@playa-os/api-client": "workspace:*",
+    "@playaos/api-client": "workspace:*",
     "@playa-os/auth": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@playa-os/ui": "workspace:*",
