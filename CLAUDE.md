@@ -12,13 +12,20 @@ pnpm workspace with three package groups:
 
 | Directory | Packages | Purpose |
 |-----------|----------|---------|
-| `apps/` | `marketing`, `platform`, `portal` | Deployable Next.js apps (portal is the main app in `src/`) |
-| `packages/` | `api-client`, `auth`, `db`, `shared`, `ui` | Shared libraries |
+| `apps/` | `docs`, `marketing`, `platform`, `portal` | Deployable Next.js apps (portal is the main app in `src/`) |
+| `packages/` | `api-client`, `auth`, `db`, `mcp`, `shared`, `ui` | Shared libraries |
 | `services/` | `ai`, `api`, `workers` | Backend services |
 
 The root `src/` directory **is** the portal app — the primary codebase. `apps/platform` and `apps/portal` are separate deployables being extracted. Most development happens in root `src/`.
 
 Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typecheck:all`.
+
+## Behavioral Guidelines
+
+- **Think before coding.** State assumptions explicitly. If multiple interpretations exist, present them — don't pick silently. Push back when a simpler approach exists.
+- **Simplicity first.** No features beyond what was asked. No abstractions for single-use code. No error handling for impossible scenarios. If you wrote 200 lines and it could be 50, rewrite it.
+- **Surgical changes.** Touch only what you must. Don't "improve" adjacent code, comments, or formatting. Match existing style. Every changed line should trace directly to the request. Remove imports/variables YOUR changes made unused — don't remove pre-existing dead code unless asked.
+- **Goal-driven execution.** Transform tasks into verifiable goals with success criteria. For multi-step tasks, state a brief plan with verification checks before implementing.
 
 ## Quality Standards
 
@@ -54,6 +61,7 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 - **API routes** use `getAuthenticatedUser(request)` from `@/lib/api/auth` — validates Clerk JWT from `Authorization: Bearer` header, returns `{ user: profile, error }`.
 - **Roles** live in `profile.role` (DB). Clerk session claims sync the role via `publicMetadata`.
 - **Never** use `auth()` from `@clerk/nextjs/server` directly in server actions — use `requireOrgContext()`.
+- **Admin-only server actions** use `requireAdminContext()` from `@/lib/auth/clerk` — throws `ForbiddenError` for non-admins. Use for exported server action functions that should only be callable by admins (e.g., admin portal data queries).
 - **Custom login forms** at `src/app/(app)/(auth)/login/` — platform and portal share a single route with host-based rendering (`platform-login-form.tsx`, `portal-login-form.tsx`). SSO callback at `src/app/(app)/(auth)/login/sso-callback/`. Shared sign-in hook: `src/hooks/use-email-password-sign-in.ts`.
 
 ## Org Context (Multi-Tenancy)
@@ -66,7 +74,9 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 
 ## Error Handling
 
-- **Server actions:** Wrap with `withErrorHandling()`, return `Result<T>`, call `requireOrgContext()`. Throw `AuthError`, `NotFoundError`, `ConflictError`, `ValidationError` when appropriate.
+- **Server actions:** Wrap with `withErrorHandling()`, return `Result<T>`, call `requireOrgContext()`. Throw `AuthError`, `NotFoundError`, `ConflictError`, `ValidationError` when appropriate. Read-only query functions called from components may return raw data (not `Result<T>`) when the component handles errors.
+  - **`"use server"` in split files:** When splitting a server action file, each new file needs its own `"use server"` directive — it's not inherited from the barrel.
+  - **Fire-and-forget calls:** `async` functions called without `await` need `.catch(pushNoop)` to prevent unhandled promise rejections: `void notifyMember(...).catch(pushNoop);`
 - **API routes:** Validate all JSON bodies with Zod; no manual `if (!field)`. Use `schema.safeParse` → `apiError()` on failure. `z.discriminatedUnion("action", [...])` for multi-action routes. Webhooks use signature validation, not Zod.
 - **Client:** `logError()` from `@/lib/errors/logger` (not Sentry directly).
 
@@ -76,7 +86,10 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 - **Supabase project**: `playa-os`. Migrations in `supabase/migrations/`.
 - **Query helpers:** `getProfileById()`, `getProfileByEmail()`, `listProfiles()` from `@/lib/queries` — use Drizzle, accept `orgId`.
 - **Migrations:** Use Supabase CLI — `supabase migration new <name>` to create, `supabase db push` to apply. After applying, run `pnpm db:pull` to regenerate Drizzle schema. Apply post-pull fixes: (1) `.default(')` → `.default('')`; (2) Remove `pgStatStatements`/`pgStatStatementsInfo` system views if pulled; (3) Add `orgId: uuid("org_id")` back to any views that lost it. Full steps: `.claude/skills/db-regen/SKILL.md`.
-- **Multi-tenancy:** Every tenant-scoped table has `orgId`. Always include `eq(table.orgId, orgId)` in queries.
+- **Multi-tenancy:** Every tenant-scoped table has `orgId`. Always include `eq(table.orgId, orgId)` in queries. Common pitfalls:
+  - Scope **JOIN conditions** to `orgId`, not just the `WHERE` clause — e.g., `leftJoin(shelterAssignments, and(eq(...shelterId), eq(...orgId)))`.
+  - Internal helpers (notifications, lookups) must also scope to `orgId` — don't assume the caller's `orgId` is implicit.
+  - Derive `year` from data (e.g., `Number(shiftDate.slice(0, 4))`) not `new Date().getFullYear()` — server clock ≠ data year.
 
 ## Cache
 
@@ -84,12 +97,19 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 
 ## Component-Action Pattern
 
-- Components receive **actions as props**, not imports. Define `FooActions` interfaces; parent wires `<Component actions={{ doThing: myAction }} />`; tests use `actions={{ doThing: vi.fn() }}`.
+- **Prefer** passing actions as props for components needing isolated unit tests. Define `FooActions` interfaces; parent wires `<Component actions={{ doThing: myAction }} />`; tests use `actions={{ doThing: vi.fn() }}`. Where actions are imported directly, mock the module with `vi.mock("../actions", () => ({ ... }))`.
 
 ## Testing
 
 - **Vitest:** `vi.mock`, `vi.fn`, `vi.spyOn`; tests next to source (`Component.test.tsx`); `@testing-library/react`.
-- **Auth mock pattern:** `vi.mock("@/lib/auth/clerk", () => ({ requireOrgContext: vi.fn().mockResolvedValue({ orgId: "org-1", profileId: "user-1", userId: "user-1", clerkUserId: "clerk-1", clerkOrgId: "clerk-org-1", role: "admin", email: "test@example.com" }) }))`
+- **Auth mock pattern:** Mock both `requireOrgContext` and `requireAdminContext` — admin action tests need both or Vitest calls through to the real function:
+  ```ts
+  vi.mock("@/lib/auth/clerk", () => {
+    const ctx = { orgId: "org-1", profileId: "user-1", userId: "user-1", clerkUserId: "clerk-1", clerkOrgId: "clerk-org-1", role: "admin", email: "test@example.com" };
+    return { requireOrgContext: vi.fn().mockResolvedValue(ctx), requireAdminContext: vi.fn().mockResolvedValue(ctx) };
+  });
+  ```
+- **Fake timers:** Components with auto-dismiss timers (e.g., `ToastProvider`) leak pending timers across tests. Use `vi.useFakeTimers({ shouldAdvanceTime: true })` at file level + `vi.clearAllTimers()` in `afterEach`.
 - **API route auth mock:** `vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: "user-1", role: "admin", orgId: "org-1", email: "test@example.com" } as any, error: null })`
 - **Drizzle mock:** mock `@/lib/drizzle` with a `db` object exposing `query.*`, `select`, `insert`, `update`, `delete`. Use `vi.hoisted()` for variables referenced inside `vi.mock()` factories.
 - **Playwright:** Scoped selectors (`page.locator("nav")`, `getByRole("main")`); `{ exact: true }` when needed.
@@ -134,6 +154,15 @@ All routes are nested under `src/app/(app)/` (the root layout group):
 - **Parity issue format:** "Parity: <description>" with description referencing `PR #NNN, ref <commit-hash>`.
 - **Sentry bugs from waffles-admin** should be investigated in PlayaOS — the same bugs likely exist since the codebase was ported. Even issues auto-created by Cursor bot with empty descriptions are real bugs to investigate; the bot simply lacked environment setup.
 - **When triaging parity items:** Check the referenced PR description for context, then verify whether the feature/fix already exists in PlayaOS or still needs porting.
+
+## Automated Guardrails (Hookify)
+
+Local hookify rules in `.claude/*.local.md` warn on common mistakes:
+- **`revalidatePath()`** outside `invalidate.ts` → use `invalidate.*` from `@/lib/cache`
+- **`@clerk/nextjs/server`** import in portal code → use `requireOrgContext()`
+- **`console.log`** in `.ts/.tsx` files → use `logError()` or remove
+- **Missing `orgId`** in portal action DB queries → always scope to org
+- **`/simplify`** runs automatically before completing tasks
 
 ---
 

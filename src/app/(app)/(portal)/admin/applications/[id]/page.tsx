@@ -11,7 +11,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
 
-import { getAdminUsers } from "../actions";
+import { getActiveInterviewerCount, getAdminUsers } from "../actions";
 import { getApplicationActivity, sendApplicationMessage } from "../message-actions";
 import { ActivityFeedWrapper } from "./activity-feed-wrapper";
 import { ApplicationActions } from "./application-actions";
@@ -84,7 +84,11 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   const notes = (application.interviewerNotes as { interviewer: string; date: string; note: string }[]) || [];
 
   // Fetch activity and admin users
-  const [activity, admins] = await Promise.all([getApplicationActivity(id), getAdminUsers()]);
+  const [activity, admins, activeInterviewerCount] = await Promise.all([
+    getApplicationActivity(id),
+    getAdminUsers(),
+    getActiveInterviewerCount(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -273,6 +277,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                 (application.interviewRedFlags as { flag: string; logged_by: string; logged_at: string }[]) || [],
             }}
             admins={admins}
+            hasActiveInterviewers={activeInterviewerCount > 0}
           />
 
           {/* Message Composer */}

@@ -7,7 +7,7 @@ import { getCampBranding } from "@/config/camp";
 import { EVENTS, track } from "@/lib/analytics";
 import { sendBrevoEvent } from "@/lib/analytics/destinations/brevo";
 import { getAppUrl } from "@/lib/app-url";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext, requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { getEmailSendProps } from "@/lib/cms/email-content";
 import {
@@ -300,6 +300,7 @@ export async function sendInterviewInvite(applicationId: string) {
   }
 
   invalidate.adminApplications();
+  invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.INTERVIEW_INVITE_SENT, { applicationId });
   return { success: true };
 }
@@ -457,6 +458,7 @@ export async function approveApplication(applicationId: string) {
   }
 
   invalidate.adminApplications();
+  invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.APPLICATION_APPROVED, { applicationId });
   return { success: true };
 }
@@ -554,6 +556,7 @@ export async function rejectApplication(applicationId: string, reason: string) {
   }
 
   invalidate.adminApplications();
+  invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.APPLICATION_REJECTED, { applicationId });
   return { success: true };
 }
@@ -651,6 +654,7 @@ export async function waitlistApplication(applicationId: string, reason?: string
   }
 
   invalidate.adminApplications();
+  invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.APPLICATION_WAITLISTED, { applicationId });
   return { success: true };
 }
@@ -705,6 +709,7 @@ export async function assignInterviewer(applicationId: string, interviewerIdPara
     }
 
     invalidate.adminApplications();
+    invalidate.adminApplicationDetail(applicationId);
     track(actorUserId, EVENTS.INTERVIEWER_ASSIGNED, { applicationId, interviewerId: interviewerIdParam });
     return { success: true };
   } catch (err) {
@@ -761,6 +766,7 @@ export async function markInterviewComplete(applicationId: string) {
   }
 
   invalidate.adminApplications();
+  invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.INTERVIEW_COMPLETED, { applicationId });
   return { success: true };
 }
@@ -801,6 +807,7 @@ export async function addRedFlag(applicationId: string, flag: string) {
   });
 
   invalidate.adminApplications();
+  invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.RED_FLAG_ADDED, { applicationId });
   return { success: true };
 }
@@ -815,6 +822,15 @@ export async function getAdminUsers() {
   });
 
   return admins;
+}
+
+export async function getActiveInterviewerCount(): Promise<number> {
+  const { orgId } = await requireAdminContext();
+  const result = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(interviewers)
+    .where(and(eq(interviewers.orgId, orgId), eq(interviewers.isActive, true)));
+  return result[0]?.count ?? 0;
 }
 
 export async function getInterviewerWorkload() {
@@ -869,6 +885,7 @@ export async function addInterviewNote(applicationId: string, note: string) {
   });
 
   invalidate.adminApplications();
+  invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.INTERVIEW_NOTE_ADDED, { applicationId });
   return { success: true };
 }
