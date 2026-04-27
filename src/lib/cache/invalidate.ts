@@ -21,6 +21,7 @@ export const invalidate = {
     revalidatePath("/admin/members"); // Legacy path during transition
   },
   adminApplications: () => revalidatePath("/admin/applications"),
+  adminApplicationDetail: (id: string) => revalidatePath(`/admin/applications/${id}`),
   adminShelters: () => revalidatePath("/admin/shelters"),
   adminShifts: () => revalidatePath("/admin/shifts"),
   adminDocuments: () => revalidatePath("/admin/documents"),

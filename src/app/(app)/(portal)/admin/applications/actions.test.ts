@@ -50,6 +50,7 @@ vi.mock("@/lib/cms/email-content", () => ({
 vi.mock("@/lib/cache", () => ({
   invalidate: {
     adminApplications: vi.fn(),
+    adminApplicationDetail: vi.fn(),
     adminProfiles: vi.fn(),
   },
 }));
@@ -138,6 +139,15 @@ vi.mock("@/config/camp", () => ({
 // Mock Clerk auth
 vi.mock("@/lib/auth/clerk", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+  }),
+  requireAdminContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-user",
     userId: "admin-user",
@@ -236,6 +246,7 @@ import {
   approveApplication,
   assignInterviewer,
   checkCapacity,
+  getActiveInterviewerCount,
   getAdminUsers,
   getApplications,
   getApprovedCount,
@@ -1136,6 +1147,7 @@ describe("sendInterviewInvite - additional branches", () => {
     await sendInterviewInvite("app-1");
 
     expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
     expect(track).toHaveBeenCalled();
   });
 });
@@ -1224,6 +1236,7 @@ describe("approveApplication - additional branches", () => {
     await approveApplication("app-1");
 
     expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
     expect(track).toHaveBeenCalled();
   });
 });
@@ -1298,6 +1311,7 @@ describe("rejectApplication - additional branches", () => {
     await rejectApplication("app-1", "reason");
 
     expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
     expect(track).toHaveBeenCalled();
   });
 });
@@ -1396,6 +1410,7 @@ describe("waitlistApplication - additional branches", () => {
     await waitlistApplication("app-1");
 
     expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
     expect(track).toHaveBeenCalled();
   });
 });
@@ -1424,6 +1439,7 @@ describe("markInterviewComplete - additional branches", () => {
     await markInterviewComplete("app-1");
 
     expect(invalidate.adminApplications).toHaveBeenCalled();
+    expect(invalidate.adminApplicationDetail).toHaveBeenCalledWith("app-1");
     expect(track).toHaveBeenCalled();
   });
 
@@ -1581,3 +1597,27 @@ describe("sendInterviewInvite - canSendInterviewInvite reason fallback", () => {
 // require CAMP_CAPACITY env var to be set before module evaluation.
 // These code paths cannot be tested without module re-evaluation since CAMP_CAPACITY is
 // computed as a module-level constant at import time.
+
+describe("getActiveInterviewerCount", () => {
+  beforeEach(() => {
+    resetDrizzleMock();
+  });
+
+  it("returns 0 when no active interviewers", async () => {
+    drizzleSelectQueue.push([{ count: 0 }]);
+    const result = await getActiveInterviewerCount();
+    expect(result).toBe(0);
+  });
+
+  it("returns the count of active interviewers scoped to the org", async () => {
+    drizzleSelectQueue.push([{ count: 3 }]);
+    const result = await getActiveInterviewerCount();
+    expect(result).toBe(3);
+  });
+
+  it("returns 0 when select result is empty", async () => {
+    drizzleSelectQueue.push([]);
+    const result = await getActiveInterviewerCount();
+    expect(result).toBe(0);
+  });
+});

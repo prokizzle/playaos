@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { AlertTriangle, Check, CheckCircle, Clock, MessageSquare, Send, User, X } from "lucide-react";
 
+import { useToast } from "@/components/ui/toast";
+
 import {
   addInterviewNote,
   addRedFlag,
@@ -23,9 +25,11 @@ interface ApplicationActionsProps {
     interview_red_flags: { flag: string; logged_by: string; logged_at: string }[] | null;
   };
   admins: { id: string; name: string | null }[];
+  hasActiveInterviewers: boolean;
 }
 
-export function ApplicationActions({ application, admins }: ApplicationActionsProps) {
+export function ApplicationActions({ application, admins, hasActiveInterviewers }: ApplicationActionsProps) {
+  const { toast } = useToast();
   const [noteText, setNoteText] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const [redFlagText, setRedFlagText] = useState("");
@@ -33,61 +37,26 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
   const [isRedFlagOpen, setIsRedFlagOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  async function handleSendInvite() {
-    setIsLoading(true);
-    await sendInterviewInvite(application.id);
-    setIsLoading(false);
-  }
+  const canSendInvite = hasActiveInterviewers || Boolean(application.assigned_interviewer_id);
 
-  async function handleApprove() {
+  async function run(
+    action: () => Promise<{ success?: true } | { error?: string }>,
+    successMsg: string,
+    fallbackError: string,
+  ) {
     setIsLoading(true);
-    await approveApplication(application.id);
-    setIsLoading(false);
-  }
-
-  async function handleReject() {
-    if (!rejectReason) return;
-    setIsLoading(true);
-    await rejectApplication(application.id, rejectReason);
-    setIsRejectOpen(false);
-    setRejectReason("");
-    setIsLoading(false);
-  }
-
-  async function handleWaitlist() {
-    setIsLoading(true);
-    await waitlistApplication(application.id);
-    setIsLoading(false);
-  }
-
-  async function handleAddNote() {
-    if (!noteText) return;
-    setIsLoading(true);
-    await addInterviewNote(application.id, noteText);
-    setNoteText("");
-    setIsLoading(false);
-  }
-
-  async function handleAssignInterviewer(e: React.ChangeEvent<HTMLSelectElement>) {
-    const interviewerId = e.target.value || null;
-    setIsLoading(true);
-    await assignInterviewer(application.id, interviewerId);
-    setIsLoading(false);
-  }
-
-  async function handleMarkComplete() {
-    setIsLoading(true);
-    await markInterviewComplete(application.id);
-    setIsLoading(false);
-  }
-
-  async function handleAddRedFlag() {
-    if (!redFlagText) return;
-    setIsLoading(true);
-    await addRedFlag(application.id, redFlagText);
-    setRedFlagText("");
-    setIsRedFlagOpen(false);
-    setIsLoading(false);
+    try {
+      const result = await action();
+      if ("error" in result) {
+        toast(result.error ?? fallbackError, "error");
+      } else {
+        toast(successMsg, "success");
+      }
+    } catch {
+      toast(fallbackError, "error");
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   const status = application.status ?? "pending";
@@ -99,15 +68,28 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
         <h2 className="font-semibold text-base-content text-lg">Actions</h2>
       </div>
       <div className="space-y-4 p-6">
-        {/* Status-based actions */}
         {status === "pending" && (
-          <button type="button" className="btn btn-primary w-full" onClick={handleSendInvite} disabled={isLoading}>
-            <Send className="mr-2 h-4 w-4" />
-            Send Interview Invite
-          </button>
+          <div className="space-y-2">
+            {!canSendInvite && (
+              <p className="flex items-center gap-1 text-sm text-warning">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                No active interviewers — add one in Settings before sending invites.
+              </p>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary w-full"
+              onClick={() =>
+                run(() => sendInterviewInvite(application.id), "Invite sent successfully", "Failed to send invite")
+              }
+              disabled={isLoading || !canSendInvite}
+            >
+              <Send className="mr-2 h-4 w-4" />
+              Send Interview Invite
+            </button>
+          </div>
         )}
 
-        {/* Interviewer Assignment - available for pending and invite_sent */}
         {["pending", "invite_sent", "interview_scheduled"].includes(status) && (
           <div className="space-y-2">
             <label htmlFor="assign-interviewer" className="flex items-center gap-2 font-medium text-sm">
@@ -118,7 +100,14 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
               id="assign-interviewer"
               className="select select-bordered w-full bg-base-200"
               value={application.assigned_interviewer_id || ""}
-              onChange={handleAssignInterviewer}
+              onChange={(e) => {
+                const interviewerId = e.target.value || null;
+                run(
+                  () => assignInterviewer(application.id, interviewerId),
+                  interviewerId ? "Interviewer assigned" : "Interviewer unassigned",
+                  "Failed to assign interviewer",
+                );
+              }}
               disabled={isLoading}
             >
               <option value="">Unassigned</option>
@@ -131,12 +120,17 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
           </div>
         )}
 
-        {/* Mark Interview Complete */}
         {["invite_sent", "interview_scheduled"].includes(status) && (
           <button
             type="button"
             className="btn btn-outline btn-info w-full"
-            onClick={handleMarkComplete}
+            onClick={() =>
+              run(
+                () => markInterviewComplete(application.id),
+                "Interview marked complete",
+                "Failed to mark interview complete",
+              )
+            }
             disabled={isLoading}
           >
             <CheckCircle className="mr-2 h-4 w-4" />
@@ -144,23 +138,35 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
           </button>
         )}
 
-        {/* Promote from waitlist */}
         {status === "waitlisted" && (
           <div className="border-base-300 border-t pt-4">
             <h3 className="mb-3 font-medium text-base-content">Waitlisted</h3>
-            <button type="button" className="btn btn-success w-full" onClick={handleApprove} disabled={isLoading}>
+            <button
+              type="button"
+              className="btn btn-success w-full"
+              onClick={() =>
+                run(() => approveApplication(application.id), "Application approved", "Failed to approve application")
+              }
+              disabled={isLoading}
+            >
               <Check className="mr-2 h-4 w-4" />
               Promote to Approved
             </button>
           </div>
         )}
 
-        {/* Approval/Rejection actions - show for all actionable statuses */}
         {!["approved", "rejected", "waitlisted"].includes(status) && (
           <div className="border-base-300 border-t pt-4">
             <h3 className="mb-3 font-medium text-base-content">Decision</h3>
             <div className="space-y-2">
-              <button type="button" className="btn btn-success w-full" onClick={handleApprove} disabled={isLoading}>
+              <button
+                type="button"
+                className="btn btn-success w-full"
+                onClick={() =>
+                  run(() => approveApplication(application.id), "Application approved", "Failed to approve application")
+                }
+                disabled={isLoading}
+              >
                 <Check className="mr-2 h-4 w-4" />
                 Approve Application
               </button>
@@ -168,7 +174,13 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
               <button
                 type="button"
                 className="btn btn-outline btn-warning w-full"
-                onClick={handleWaitlist}
+                onClick={() =>
+                  run(
+                    () => waitlistApplication(application.id),
+                    "Application added to waitlist",
+                    "Failed to waitlist application",
+                  )
+                }
                 disabled={isLoading}
               >
                 <Clock className="mr-2 h-4 w-4" />
@@ -187,7 +199,11 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
                 </button>
               ) : (
                 <div className="space-y-2">
+                  <label htmlFor="reject-reason" className="sr-only">
+                    Reason for rejection
+                  </label>
                   <textarea
+                    id="reject-reason"
                     className="textarea textarea-bordered w-full bg-base-200"
                     placeholder="Reason for rejection..."
                     value={rejectReason}
@@ -198,7 +214,17 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
                     <button
                       type="button"
                       className="btn btn-error flex-1"
-                      onClick={handleReject}
+                      onClick={() => {
+                        if (!rejectReason) return;
+                        const reason = rejectReason;
+                        setIsRejectOpen(false);
+                        setRejectReason("");
+                        run(
+                          () => rejectApplication(application.id, reason),
+                          "Application rejected",
+                          "Failed to reject application",
+                        );
+                      }}
                       disabled={isLoading || !rejectReason}
                     >
                       Confirm Reject
@@ -221,7 +247,6 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
           </div>
         )}
 
-        {/* Red Flags Section - show for all actionable statuses */}
         {!["approved", "rejected", "waitlisted"].includes(status) && (
           <div className="space-y-3 border-base-300 border-t pt-4">
             <h3 className="flex items-center gap-2 font-medium text-base-content">
@@ -265,7 +290,13 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
                   <button
                     type="button"
                     className="btn btn-warning btn-sm flex-1"
-                    onClick={handleAddRedFlag}
+                    onClick={() => {
+                      if (!redFlagText) return;
+                      const flag = redFlagText;
+                      setRedFlagText("");
+                      setIsRedFlagOpen(false);
+                      run(() => addRedFlag(application.id, flag), "Red flag logged", "Failed to log red flag");
+                    }}
                     disabled={isLoading || !redFlagText}
                   >
                     Log Flag
@@ -287,7 +318,6 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
           </div>
         )}
 
-        {/* Add note - always available */}
         <div className="border-base-300 border-t pt-4">
           <h3 className="mb-2 font-medium text-base-content">
             <MessageSquare className="mr-2 inline h-4 w-4" />
@@ -303,7 +333,12 @@ export function ApplicationActions({ application, admins }: ApplicationActionsPr
           <button
             type="button"
             className="btn btn-outline mt-2 w-full"
-            onClick={handleAddNote}
+            onClick={() => {
+              if (!noteText) return;
+              const note = noteText;
+              setNoteText("");
+              run(() => addInterviewNote(application.id, note), "Note added", "Failed to add note");
+            }}
             disabled={isLoading || !noteText}
           >
             Add Note
