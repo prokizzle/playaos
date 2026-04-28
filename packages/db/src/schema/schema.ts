@@ -3274,6 +3274,8 @@ export const organizations = pgTable(
     features: jsonb().default({}),
     plan: text().default("free"),
     planExpiresAt: timestamp("plan_expires_at", { withTimezone: true, mode: "string" }),
+    stripeCustomerId: text("stripe_customer_id"),
+    stripeSubscriptionId: text("stripe_subscription_id"),
     ownerClerkUserId: text("owner_clerk_user_id"),
     onboardingDismissed: boolean("onboarding_dismissed").default(false),
     logoUrl: text("logo_url"),
