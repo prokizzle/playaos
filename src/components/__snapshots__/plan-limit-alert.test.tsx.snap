@@ -5,21 +5,19 @@ exports[`PlanLimitAlert snapshots > renders correctly for members limit type 1`]
   class="alert alert-warning"
   role="alert"
 >
-  <div>
-    <p>
-      Your 
-      Camp
-       plan allows 
-      10
-       
-      members
-      .
-       
-      <span>
-        Ask your organization owner to upgrade.
-      </span>
-    </p>
-  </div>
+  <p>
+    Your 
+    Camp
+     plan allows 
+    10
+     
+    members
+    .
+     
+    <span>
+      Ask your organization owner to upgrade.
+    </span>
+  </p>
 </div>
 `;
 
@@ -28,21 +26,19 @@ exports[`PlanLimitAlert snapshots > renders correctly for regular member role (s
   class="alert alert-warning"
   role="alert"
 >
-  <div>
-    <p>
-      Your 
-      Free
-       plan allows 
-      25
-       
-      members
-      .
-       
-      <span>
-        Ask your organization owner to upgrade.
-      </span>
-    </p>
-  </div>
+  <p>
+    Your 
+    Free
+     plan allows 
+    25
+     
+    members
+    .
+     
+    <span>
+      Ask your organization owner to upgrade.
+    </span>
+  </p>
 </div>
 `;
 
@@ -51,25 +47,22 @@ exports[`PlanLimitAlert snapshots > renders correctly for super_admin role (incl
   class="alert alert-warning"
   role="alert"
 >
-  <div>
-    <p>
-      Your 
-      Free
-       plan allows 
-      25
-       
-      members
-      .
-       
-      <a
-        class="link font-semibold"
-        href="/billing"
-        rel="noopener noreferrer"
-        target="_blank"
-      >
-        Upgrade your plan
-      </a>
-    </p>
-  </div>
+  <p>
+    Your 
+    Free
+     plan allows 
+    25
+     
+    members
+    .
+     
+    <a
+      href="/billing"
+      rel="noopener noreferrer"
+      target="_blank"
+    >
+      Upgrade your plan
+    </a>
+  </p>
 </div>
 `;

@@ -58,7 +58,7 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
 
   return (
     <>
-      <div className="card bg-base-100 shadow overflow-hidden">
+      <div className="card overflow-hidden bg-base-100 shadow">
         <div className="border-base-300 border-b p-6">
           <h2 className="font-semibold text-lg">Current Assignments</h2>
         </div>

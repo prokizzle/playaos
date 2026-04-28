@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { AdminShellLayout, type NavItem } from "@playa-os/ui";
+import { AdminShellLayout, type NavItem } from "@playaos/ui";
 
 /**
  * Admin layout — sidebar navigation for camp administrators.
