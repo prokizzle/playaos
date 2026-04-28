@@ -8,7 +8,6 @@ import { PlanLimitAlert } from "./plan-limit-alert";
 describe("PlanLimitAlert", () => {
   const baseProps = {
     limitName: "members" as const,
-    currentCount: 25,
     maxAllowed: 25,
     planName: "Free",
   };
@@ -37,12 +36,10 @@ describe("PlanLimitAlert", () => {
   });
 
   it("maps limitName to correct display noun", () => {
-    render(<PlanLimitAlert limitName="admins" currentCount={1} maxAllowed={1} planName="Free" userRole="admin" />);
+    render(<PlanLimitAlert limitName="admins" maxAllowed={1} planName="Free" userRole="admin" />);
     expect(screen.getByText(/1 admin user/)).toBeInTheDocument();
 
-    render(
-      <PlanLimitAlert limitName="broadcasts" currentCount={100} maxAllowed={100} planName="Free" userRole="admin" />,
-    );
+    render(<PlanLimitAlert limitName="broadcasts" maxAllowed={100} planName="Free" userRole="admin" />);
     expect(screen.getByText(/100 monthly broadcasts/)).toBeInTheDocument();
   });
 });
@@ -50,7 +47,6 @@ describe("PlanLimitAlert", () => {
 describe("PlanLimitAlert snapshots", () => {
   const baseProps: ComponentProps<typeof PlanLimitAlert> = {
     limitName: "members",
-    currentCount: 25,
     maxAllowed: 25,
     planName: "Free",
     userRole: "member",
@@ -68,7 +64,7 @@ describe("PlanLimitAlert snapshots", () => {
 
   it("renders correctly for members limit type", () => {
     const { container } = render(
-      <PlanLimitAlert limitName="members" currentCount={10} maxAllowed={10} planName="Camp" userRole="admin" />,
+      <PlanLimitAlert limitName="members" maxAllowed={10} planName="Camp" userRole="admin" />,
     );
     expect(container.firstChild).toMatchSnapshot();
   });

@@ -12,7 +12,7 @@
     "@clerk/nextjs": "^7.2.3",
     "@playaos/api-client": "workspace:*",
     "@playa-os/auth": "workspace:*",
-    "@playa-os/ui": "workspace:*",
+    "@playaos/ui": "workspace:*",
     "@sentry/nextjs": "^10.45.0",
     "next": "^16.2.4",
     "react": "19.2.3",

@@ -1,0 +1,97 @@
+"use no memo";
+
+import { useState } from "react";
+
+import type { Column } from "@tanstack/react-table";
+import { ArrowDown, ArrowUp, ChevronsUpDown, EyeOff } from "lucide-react";
+
+export interface DataTableColumnHeaderProps<TData, TValue> extends React.HTMLAttributes<HTMLDivElement> {
+  column: Column<TData, TValue>;
+  title: string;
+}
+
+function getSortIcon(sort: "asc" | "desc" | false | undefined) {
+  switch (sort) {
+    case "desc":
+      return <ArrowDown />;
+    case "asc":
+      return <ArrowUp />;
+    default:
+      return <ChevronsUpDown />;
+  }
+}
+
+export function DataTableColumnHeader<TData, TValue>({
+  column,
+  title,
+  className,
+  ...props
+}: DataTableColumnHeaderProps<TData, TValue>) {
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+
+  if (!column.getCanSort()) {
+    return (
+      <div className={className} {...props}>
+        {title}
+      </div>
+    );
+  }
+
+  return (
+    <div className={className} {...props}>
+      <div data-open={dropdownOpen}>
+        <button
+          type="button"
+          aria-expanded={dropdownOpen}
+          aria-haspopup="listbox"
+          onClick={() => setDropdownOpen(!dropdownOpen)}
+        >
+          <span>{title}</span>
+          {getSortIcon(column.getIsSorted())}
+        </button>
+        {dropdownOpen && (
+          <ul>
+            <li>
+              <button
+                type="button"
+                onClick={() => {
+                  column.toggleSorting(false);
+                  setDropdownOpen(false);
+                }}
+              >
+                <ArrowUp />
+                Asc
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={() => {
+                  column.toggleSorting(true);
+                  setDropdownOpen(false);
+                }}
+              >
+                <ArrowDown />
+                Desc
+              </button>
+            </li>
+            {column.getCanHide() && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    column.toggleVisibility(false);
+                    setDropdownOpen(false);
+                  }}
+                >
+                  <EyeOff />
+                  Hide
+                </button>
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

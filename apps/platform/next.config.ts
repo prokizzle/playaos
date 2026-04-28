@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // Platform app serves app.playaos.app — no portal routes, no marketing routes.
-  transpilePackages: ["@playa-os/ui", "@playa-os/auth", "@playaos/api-client", "@playa-os/shared"],
+  transpilePackages: ["@playaos/ui", "@playa-os/auth", "@playaos/api-client", "@playa-os/shared"],
 };
 
 const hasSentryAuthToken = Boolean(process.env.SENTRY_AUTH_TOKEN);
