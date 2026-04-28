@@ -152,7 +152,7 @@ export function WaiverChat({ templates }: WaiverChatProps) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       {/* Chat pane */}
-      <div className="card bg-base-100 shadow flex flex-col">
+      <div className="card flex flex-col bg-base-100 shadow">
         <div className="border-base-300 border-b p-4">
           <h2 className="flex items-center gap-2 font-semibold">
             <Sparkles className="h-5 w-5 text-primary" />

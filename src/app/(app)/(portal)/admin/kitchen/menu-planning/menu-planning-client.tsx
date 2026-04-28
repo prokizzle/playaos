@@ -234,7 +234,7 @@ export function MenuPlanningClient({
             const dateObj = parseISO(date);
 
             return (
-              <section key={date} className="card bg-base-100 shadow p-4">
+              <section key={date} className="card bg-base-100 p-4 shadow">
                 {/* Day Header */}
                 <div className="mb-4 flex items-center justify-between border-b pb-3">
                   <div>

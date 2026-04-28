@@ -15,9 +15,8 @@ import {
 } from "@dnd-kit/core";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { DraggableRow } from "@playaos/ui";
 import { type ColumnDef, flexRender, type Table as TanStackTable } from "@tanstack/react-table";
-
-import { DraggableRow } from "./draggable-row";
 
 interface DataTableProps<TData, TValue> {
   table: TanStackTable<TData>;

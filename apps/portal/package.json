@@ -13,7 +13,7 @@
     "@playaos/api-client": "workspace:*",
     "@playa-os/auth": "workspace:*",
     "@playa-os/shared": "workspace:*",
-    "@playa-os/ui": "workspace:*",
+    "@playaos/ui": "workspace:*",
     "@sentry/nextjs": "^10.45.0",
     "clsx": "^2.1.1",
     "daisyui": "^5.5.19",

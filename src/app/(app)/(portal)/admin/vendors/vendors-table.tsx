@@ -98,7 +98,7 @@ export function VendorsTable({ vendors }: VendorsTableProps) {
 
   return (
     <div className="space-y-4">
-      <div className="card bg-base-100 shadow overflow-hidden">
+      <div className="card overflow-hidden bg-base-100 shadow">
         <DataTable table={table} columns={columns} />
       </div>
       <DataTablePagination table={table} />
