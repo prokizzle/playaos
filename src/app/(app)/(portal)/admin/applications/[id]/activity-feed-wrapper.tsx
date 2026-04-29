@@ -25,6 +25,7 @@ export function ActivityFeedWrapper({ initialActivity, applicationId }: Activity
     tables: [
       { table: "application_audit_logs", filter: { column: "application_id", value: applicationId } },
       { table: "applications", filter: { column: "id", value: applicationId } },
+      { table: "interview_bookings", filter: { column: "application_id", value: applicationId } },
     ],
   });
 
