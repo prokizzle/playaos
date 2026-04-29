@@ -1,0 +1,44 @@
+{
+  "name": "@playaos/ui-kit",
+  "version": "0.1.0",
+  "description": "PlayaOS branded components — fully themed, ships precompiled CSS",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./style.css": "./style.css"
+  },
+  "files": ["dist", "style.css", "README.md"],
+  "scripts": {
+    "build": "tsup && pnpm style:build",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "style:build": "postcss src/tokens.css -o style.css"
+  },
+  "keywords": ["playaos", "react", "ui", "design-system"],
+  "license": "MIT",
+  "peerDependencies": {
+    "@playaos/ui": ">=0.0.0",
+    "react": ">=19.0.0"
+  },
+  "devDependencies": {
+    "@playaos/ui": "workspace:*",
+    "@types/react": "^19.1.2",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.3",
+    "postcss-cli": "^11.0.1",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@playaos/ui-default": "workspace:*",
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.3.0"
+  }
+}
