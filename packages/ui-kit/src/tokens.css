@@ -1,0 +1,59 @@
+/**
+ * PlayaOS design tokens — CSS custom properties (internal build input).
+ * Import @playaos/ui-kit/style.css in your app to enable the PlayaOS theme.
+ * Override any variable in your own CSS to customise the theme.
+ */
+:root {
+  /* Brand colors */
+  --playaos-color-primary: #f97316; /* orange-500 */
+  --playaos-color-primary-hover: #ea6f0e; /* orange-600-ish */
+  --playaos-color-primary-foreground: #ffffff;
+
+  --playaos-color-secondary: #1e293b; /* slate-800 */
+  --playaos-color-secondary-foreground: #ffffff;
+
+  --playaos-color-accent: #fed7aa; /* orange-200 */
+  --playaos-color-accent-foreground: #7c2d12; /* orange-900 */
+
+  /* Neutrals */
+  --playaos-color-background: #ffffff;
+  --playaos-color-foreground: #0f172a; /* slate-900 */
+  --playaos-color-muted: #f8fafc; /* slate-50 */
+  --playaos-color-muted-foreground: #64748b; /* slate-500 */
+  --playaos-color-border: #e2e8f0; /* slate-200 */
+  --playaos-color-ring: #f97316;
+
+  /* Semantic */
+  --playaos-color-destructive: #ef4444; /* red-500 */
+  --playaos-color-destructive-foreground: #ffffff;
+  --playaos-color-warning: #f59e0b; /* amber-500 */
+  --playaos-color-warning-foreground: #ffffff;
+  --playaos-color-success: #22c55e; /* green-500 */
+  --playaos-color-success-foreground: #ffffff;
+
+  /* Typography */
+  --playaos-font-sans: ui-sans-serif, system-ui, -apple-system, "BlinkMacSystemFont", "Segoe UI", "Roboto", sans-serif;
+  --playaos-font-mono: ui-monospace, "SF Mono", "Consolas", "Liberation Mono", "Menlo", monospace;
+  --playaos-font-size-xs: 0.75rem;
+  --playaos-font-size-sm: 0.875rem;
+  --playaos-font-size-base: 1rem;
+  --playaos-font-size-lg: 1.125rem;
+  --playaos-font-size-xl: 1.25rem;
+
+  /* Radii */
+  --playaos-radius-sm: 0.25rem;
+  --playaos-radius-md: 0.5rem;
+  --playaos-radius-lg: 0.75rem;
+  --playaos-radius-xl: 1rem;
+  --playaos-radius-full: 9999px;
+
+  /* Shadows */
+  --playaos-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --playaos-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --playaos-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+
+  /* Motion */
+  --playaos-transition-fast: 100ms ease;
+  --playaos-transition-base: 150ms ease;
+  --playaos-transition-slow: 300ms ease;
+}
