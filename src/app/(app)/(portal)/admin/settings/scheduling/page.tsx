@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { and, eq } from "drizzle-orm";
+import { formatInTimeZone } from "date-fns-tz";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { FeatureFlagGate as FeatureGate } from "@/components/feature-flag-gate";
@@ -9,8 +11,10 @@ import { db } from "@/lib/drizzle";
 import {
   adminGoogleTokens,
   availabilityOverrides as availabilityOverridesTable,
+  interviewBookings,
   interviewerAvailability as interviewerAvailabilityTable,
   interviewers,
+  profiles,
 } from "@/lib/drizzle/schema/schema";
 
 import { AvailabilityEditor } from "./availability-editor";
@@ -39,32 +43,55 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
     where: and(eq(interviewers.userId, userId), eq(interviewers.orgId, orgId)),
   });
 
-  // Fetch availability and overrides separately
-  const interviewerAvailabilities = interviewer
-    ? await db.query.interviewerAvailability.findMany({
-        where: and(
-          eq(interviewerAvailabilityTable.interviewerId, interviewer.id),
-          eq(interviewerAvailabilityTable.orgId, orgId),
-        ),
-        columns: { id: true, dayOfWeek: true, startTime: true, endTime: true, timezone: true },
+  // All remaining queries are independent — run in parallel
+  const [interviewerAvailabilities, interviewerOverrides, upcomingBookings, googleToken] = await Promise.all([
+    interviewer
+      ? db.query.interviewerAvailability.findMany({
+          where: and(
+            eq(interviewerAvailabilityTable.interviewerId, interviewer.id),
+            eq(interviewerAvailabilityTable.orgId, orgId),
+          ),
+          columns: { id: true, dayOfWeek: true, startTime: true, endTime: true, timezone: true },
+        })
+      : Promise.resolve([]),
+    interviewer
+      ? db.query.availabilityOverrides.findMany({
+          where: and(
+            eq(availabilityOverridesTable.interviewerId, interviewer.id),
+            eq(availabilityOverridesTable.orgId, orgId),
+          ),
+          columns: { id: true, overrideDate: true, overrideType: true, startTime: true, endTime: true, reason: true },
+        })
+      : Promise.resolve([]),
+    db
+      .select({
+        id: interviewBookings.id,
+        applicationId: interviewBookings.applicationId,
+        candidateName: interviewBookings.candidateName,
+        startsAt: interviewBookings.startsAt,
+        endsAt: interviewBookings.endsAt,
+        candidateTimezone: interviewBookings.candidateTimezone,
+        googleEventId: interviewBookings.googleEventId,
+        interviewerName: profiles.name,
       })
-    : [];
-
-  const interviewerOverrides = interviewer
-    ? await db.query.availabilityOverrides.findMany({
-        where: and(
-          eq(availabilityOverridesTable.interviewerId, interviewer.id),
-          eq(availabilityOverridesTable.orgId, orgId),
+      .from(interviewBookings)
+      .leftJoin(interviewers, and(eq(interviewBookings.interviewerId, interviewers.id), eq(interviewers.orgId, orgId)))
+      .leftJoin(profiles, and(eq(interviewers.userId, profiles.id), eq(profiles.orgId, orgId)))
+      .where(
+        and(
+          eq(interviewBookings.orgId, orgId),
+          eq(interviewBookings.status, "confirmed"),
+          gt(interviewBookings.startsAt, sql`NOW()`),
         ),
-        columns: { id: true, overrideDate: true, overrideType: true, startTime: true, endTime: true, reason: true },
-      })
-    : [];
+      )
+      .orderBy(asc(interviewBookings.startsAt))
+      .limit(50),
+    db.query.adminGoogleTokens.findFirst({
+      where: and(eq(adminGoogleTokens.userId, userId), eq(adminGoogleTokens.orgId, orgId)),
+      columns: { userId: true },
+    }),
+  ]);
 
-  // Check Google connection
-  const googleToken = await db.query.adminGoogleTokens.findFirst({
-    where: and(eq(adminGoogleTokens.userId, userId), eq(adminGoogleTokens.orgId, orgId)),
-    columns: { userId: true },
-  });
   const isGoogleConnected = !!googleToken;
 
   const schedulingType = (interviewer?.schedulingType || "google") as "google" | "external" | "manual";
@@ -242,6 +269,75 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
           <h3 className="mb-2 font-semibold text-info">Complete Your Setup</h3>
           <p className="text-base-content/70 text-sm">Add your scheduling link to start conducting interviews.</p>
         </div>
+      )}
+
+      {/* Upcoming Interviews */}
+      {upcomingBookings.length > 0 && (
+        <section className="card bg-base-100 shadow">
+          <div className="card-body">
+            <h2 className="mb-4 font-semibold text-base-content text-lg">Upcoming Interviews</h2>
+            <div className="overflow-x-auto">
+              <table className="table table-sm">
+                <thead>
+                  <tr>
+                    <th>Candidate</th>
+                    <th>Interviewer</th>
+                    <th>Date & Time</th>
+                    <th>Duration</th>
+                    <th>Status</th>
+                    <th className="sr-only">Meeting</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {upcomingBookings.map((booking) => (
+                    <tr key={booking.id}>
+                      <td>
+                        <Link
+                          href={`/admin/applications/${booking.applicationId}`}
+                          className="link link-primary font-medium"
+                        >
+                          {booking.candidateName}
+                        </Link>
+                      </td>
+                      <td className="text-base-content/80">{booking.interviewerName ?? "—"}</td>
+                      <td className="text-base-content/80">
+                        {(() => {
+                          try {
+                            return formatInTimeZone(
+                              new Date(booking.startsAt),
+                              booking.candidateTimezone,
+                              "EEE, MMM d 'at' h:mm a zzz",
+                            );
+                          } catch {
+                            return new Intl.DateTimeFormat("en-US", {
+                              weekday: "short",
+                              month: "short",
+                              day: "numeric",
+                              hour: "numeric",
+                              minute: "2-digit",
+                              timeZone: "UTC",
+                              timeZoneName: "short",
+                            }).format(new Date(booking.startsAt));
+                          }
+                        })()}
+                      </td>
+                      <td className="text-base-content/60">
+                        {Math.round(
+                          (new Date(booking.endsAt).getTime() - new Date(booking.startsAt).getTime()) / 60000,
+                        )}{" "}
+                        min
+                      </td>
+                      <td>
+                        <span className="badge badge-sm badge-success">Confirmed</span>
+                      </td>
+                      <td>{booking.googleEventId && <span className="badge badge-sm badge-ghost">Meet</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
       )}
     </div>
   );
