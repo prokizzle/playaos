@@ -1,0 +1,44 @@
+{
+  "name": "@playaos/react",
+  "version": "0.1.0",
+  "description": "React hooks for PlayaOS — members, dues, shifts, applications, and org config",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "keywords": ["playaos", "burning-man", "camp-management", "react", "react-query"],
+  "license": "MIT",
+  "peerDependencies": {
+    "@playaos/api-client": ">=0.1.0",
+    "@tanstack/react-query": ">=5.0.0",
+    "react": ">=18.0.0"
+  },
+  "devDependencies": {
+    "@playaos/api-client": "workspace:*",
+    "@tanstack/react-query": "^5.75.2",
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "@vitest/coverage-v8": "^4.1.5",
+    "jsdom": "^26.1.0",
+    "react": "^19.1.0",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.5"
+  }
+}
