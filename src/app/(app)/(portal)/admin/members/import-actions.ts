@@ -8,7 +8,9 @@ import { invalidate } from "@/lib/cache";
 import type { ImportRow } from "@/lib/csv/parse";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
+import { PlanLimitError } from "@/lib/errors/errors";
 import { logError } from "@/lib/errors/logger";
+import { checkPlanLimit, statusCountsAgainstMemberCap } from "@/lib/gates/plan-limits";
 
 export async function validateImportEmails(emails: string[]): Promise<{ duplicates: string[] } | { error: string }> {
   const { orgId } = await requireAdminContext();
@@ -41,6 +43,24 @@ export async function bulkCreateUsers(
     // Use first_name/last_name from CSV when available; fall back to splitting combined name
     const firstName = row.first_name ?? (row.name ?? "").trim().split(/\s+/)[0] ?? "";
     const lastName = row.last_name ?? (row.name ?? "").trim().split(/\s+/).slice(1).join(" ");
+
+    // Gate per-row before any Clerk writes: a cap-rejected row must never
+    // create an orphaned Clerk user. Re-checking after each successful insert
+    // lets a 50-row import stop partway through cleanly rather than
+    // all-or-nothing precounting (which is also racy under concurrent imports).
+    // On exceed: log + skip the row, don't abort the whole batch.
+    if (statusCountsAgainstMemberCap(row.status)) {
+      try {
+        await checkPlanLimit(orgId, "members");
+      } catch (err) {
+        if (err instanceof PlanLimitError) {
+          failed++;
+          errors.push(`${row.email}: plan member cap reached (${err.message})`);
+          continue;
+        }
+        throw err;
+      }
+    }
 
     let clerkUserId: string;
     let wasNewlyCreated = false;

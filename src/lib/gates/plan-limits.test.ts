@@ -162,3 +162,24 @@ describe("checkPlanLimit", () => {
     await expect(checkPlanLimit("org-1", "unknown_limit" as any)).rejects.toThrow();
   });
 });
+
+describe("statusCountsAgainstMemberCap", () => {
+  // Lock the predicate to the same status set that countUsage's `inArray` uses.
+  // If the catalog drifts (e.g. someone adds "registered" to one but not the
+  // other), every consumer test in the repo passes while production silently
+  // double-counts or misses members. This test is the single tripwire.
+  it.each([
+    ["approved", true],
+    ["active", true],
+    ["applicant", false],
+    ["registered", false],
+    ["inactive", false],
+    ["rejected", false],
+    ["", false],
+    ["APPROVED", false],
+    ["active ", false],
+  ])("%s → %s", async (status, expected) => {
+    const { statusCountsAgainstMemberCap } = await import("./plan-limits");
+    expect(statusCountsAgainstMemberCap(status)).toBe(expected);
+  });
+});
