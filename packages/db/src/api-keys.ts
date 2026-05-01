@@ -45,6 +45,8 @@ export interface ApiKeyContext {
   orgId: string;
   scopes: ApiKeyScope[];
   keyId: string;
+  /** Plan tier of the org owning this key — drives per-tier rate limiting (PLA-389). */
+  plan: string;
 }
 
 /** Generate a new raw API key. Format: `pk_live_<48 hex chars>` (24 random bytes). */
@@ -78,6 +80,9 @@ export async function validateApiKey(rawKey: string): Promise<ApiKeyContext> {
       or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now.toISOString())),
     ),
     columns: { id: true, orgId: true, scopes: true, lastUsedAt: true },
+    // JOIN the org row in the same query so per-tier rate limiting (PLA-389)
+    // doesn't pay an extra roundtrip per request.
+    with: { organization: { columns: { plan: true } } },
   });
 
   if (!row) {
@@ -94,6 +99,7 @@ export async function validateApiKey(rawKey: string): Promise<ApiKeyContext> {
     orgId: row.orgId,
     scopes: row.scopes as ApiKeyScope[],
     keyId: row.id,
+    plan: row.organization?.plan ?? "free",
   };
 }
 

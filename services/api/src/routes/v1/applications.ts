@@ -1,7 +1,8 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { listApplications } from "@playa-os/db";
 
-import { apiKeyAuth, requireApiScope } from "../../middleware/api-key-auth.js";
+import { requireApiScope } from "../../middleware/api-key-auth.js";
+import { withApiKey } from "../../middleware/with-api-key.js";
 
 const APPLICATION_STATUSES = [
   "draft",
@@ -48,12 +49,17 @@ const listRoute = createRoute({
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description:
+        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+    },
   },
 });
 
 export const applicationsRouter = new OpenAPIHono();
 
-applicationsRouter.use("*", apiKeyAuth());
+applicationsRouter.use("*", ...withApiKey());
 
 applicationsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "applications:read");

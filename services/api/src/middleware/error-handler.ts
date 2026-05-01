@@ -1,6 +1,6 @@
 import type { ErrorHandler } from "hono";
 
-import { ApiError } from "../lib/errors.js";
+import { ApiError, TooManyRequestsError } from "../lib/errors.js";
 
 /**
  * Global error handler for the Hono app.
@@ -18,13 +18,16 @@ export const errorHandler: ErrorHandler = (err, c) => {
   });
 
   if (err instanceof ApiError) {
+    if (err instanceof TooManyRequestsError) {
+      c.header("Retry-After", String(err.retryAfterSeconds));
+    }
     return c.json(
       {
         error: err.message,
         code: err.code,
         ...(err.extra ? { details: err.extra } : {}),
       },
-      err.statusCode as 400 | 401 | 403 | 404 | 409 | 500,
+      err.statusCode as 400 | 401 | 403 | 404 | 409 | 429 | 500,
     );
   }
 
