@@ -74,11 +74,17 @@ describe("validateApiKey", () => {
       orgId: "org-1",
       scopes: ["members:read", "dues:read"],
       lastUsedAt: new Date().toISOString(),
+      organization: { plan: "camp" },
     });
 
     const ctx = await validateApiKey("pk_live_abc123");
 
-    expect(ctx).toEqual({ orgId: "org-1", scopes: ["members:read", "dues:read"], keyId: "key-1" });
+    expect(ctx).toEqual({
+      orgId: "org-1",
+      scopes: ["members:read", "dues:read"],
+      keyId: "key-1",
+      plan: "camp",
+    });
   });
 
   it("throttles last_used_at writes (skips update if recent)", async () => {
@@ -89,6 +95,7 @@ describe("validateApiKey", () => {
       orgId: "org-1",
       scopes: [],
       lastUsedAt: oneMinuteAgo.toISOString(),
+      organization: { plan: "free" },
     });
 
     await validateApiKey("pk_live_abc123");
@@ -104,6 +111,7 @@ describe("validateApiKey", () => {
       orgId: "org-1",
       scopes: [],
       lastUsedAt: tenMinutesAgo.toISOString(),
+      organization: { plan: "free" },
     });
 
     await validateApiKey("pk_live_abc123");
@@ -117,6 +125,7 @@ describe("validateApiKey", () => {
       orgId: "org-1",
       scopes: [],
       lastUsedAt: null,
+      organization: { plan: "free" },
     });
 
     await validateApiKey("pk_live_abc123");
@@ -127,17 +136,17 @@ describe("validateApiKey", () => {
 
 describe("requireScope", () => {
   it("returns silently when the scope is present", () => {
-    const ctx = { orgId: "org-1", scopes: ["members:read", "dues:write"] as const, keyId: "key-1" };
+    const ctx = { orgId: "org-1", scopes: ["members:read", "dues:write"] as const, keyId: "key-1", plan: "free" };
     expect(() => requireScope(ctx, "members:read")).not.toThrow();
   });
 
   it("throws InsufficientScopeError when the scope is missing", () => {
-    const ctx = { orgId: "org-1", scopes: ["members:read"] as const, keyId: "key-1" };
+    const ctx = { orgId: "org-1", scopes: ["members:read"] as const, keyId: "key-1", plan: "free" };
     expect(() => requireScope(ctx, "dues:write")).toThrow(InsufficientScopeError);
   });
 
   it("error message includes the missing scope name", () => {
-    const ctx = { orgId: "org-1", scopes: [] as const, keyId: "key-1" };
+    const ctx = { orgId: "org-1", scopes: [] as const, keyId: "key-1", plan: "free" };
     expect(() => requireScope(ctx, "shifts:write")).toThrow(/shifts:write/);
   });
 });

@@ -6,6 +6,7 @@ export type ErrorCode =
   | "VALIDATION"
   | "CONFLICT"
   | "PLAN_LIMIT"
+  | "RATE_LIMIT"
   | "DATABASE"
   | "UNKNOWN";
 
@@ -57,5 +58,12 @@ export class ValidationError extends ApiError {
 export class ConflictError extends ApiError {
   constructor(message: string) {
     super(message, "CONFLICT", 409);
+  }
+}
+
+/** Rate limit exceeded for the current plan tier (PLA-389). */
+export class TooManyRequestsError extends ApiError {
+  constructor(public retryAfterSeconds: number) {
+    super("Too Many Requests", "RATE_LIMIT", 429, { retryAfter: retryAfterSeconds });
   }
 }

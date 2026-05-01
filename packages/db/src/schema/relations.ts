@@ -72,6 +72,7 @@ import {
   pushLogs,
   pushQueue,
   pushSettings,
+  rateLimits,
   sapAllocations,
   sapAssignments,
   sapDayAllocations,
@@ -1363,5 +1364,12 @@ export const apiKeysRelations = relations(apiKeys, ({ one }) => ({
   createdByUser: one(profiles, {
     fields: [apiKeys.createdByUserId],
     references: [profiles.id],
+  }),
+}));
+
+export const rateLimitsRelations = relations(rateLimits, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [rateLimits.orgId],
+    references: [organizations.id],
   }),
 }));
