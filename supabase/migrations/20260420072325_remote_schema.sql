@@ -5920,7 +5920,7 @@ CREATE POLICY "Admins can read dismissed duplicates" ON "public"."dismissed_dupl
 
 CREATE POLICY "Admins can read merge logs" ON "public"."account_merge_logs" FOR SELECT USING (("account_merge_logs"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND (EXISTS ( SELECT 1
    FROM "public"."profiles" "p"
-  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub'::"text")) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND ("p"."role" = ANY (ARRAY['admin'::"text", 'super_admin'::"text"])))))));
+  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub'::"text")) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND ("p"."role" = ANY (ARRAY['admin'::"text", 'super_admin'::"text"]))))));
 
 
 
