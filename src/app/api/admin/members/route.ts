@@ -5,7 +5,9 @@ import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
+import { PlanLimitError } from "@/lib/errors/errors";
 import { logError } from "@/lib/errors/logger";
+import { checkPlanLimit, statusCountsAgainstMemberCap } from "@/lib/gates/plan-limits";
 
 const VALID_ROLES = ["member", "admin", "super_admin"] as const;
 const DEFAULT_MEMBER_ROLES = VALID_ROLES;
@@ -272,6 +274,24 @@ export async function POST(request: NextRequest) {
       return apiError("A user with this email already exists", 409);
     }
 
+    // Gate: this route defaults to status "active" — counts against the org's
+    // member cap. Apply checkPlanLimit before the insert so REST consumers
+    // can't bypass the cap by skipping the portal UI.
+    const finalStatus = memberStatus || "active";
+    if (statusCountsAgainstMemberCap(finalStatus)) {
+      try {
+        await checkPlanLimit(orgId, "members");
+      } catch (err) {
+        // 402 Payment Required: the org has hit its plan tier's cap, and the
+        // remedy is upgrading the plan — semantically a billing-state response,
+        // not 403 (you'd never be allowed) or 429 (rate-limit/time-based).
+        if (err instanceof PlanLimitError) {
+          return apiError(err.message, 402);
+        }
+        throw err;
+      }
+    }
+
     // Generate a referral code and a UUID for the new profile
     const referralCode = Math.random().toString(36).substring(2, 10).toUpperCase();
     const newId = crypto.randomUUID();
@@ -285,7 +305,7 @@ export async function POST(request: NextRequest) {
         email,
         phone: phone || null,
         role: role || "member",
-        status: memberStatus || "active",
+        status: finalStatus,
         referralCode,
         orgId,
       })

@@ -246,9 +246,10 @@ export const profilesRouter = router({
   updateRole: adminProcedure
     .input(z.object({ profileId: z.string(), role: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      // Note: checkPlanLimit is a Next.js-specific gate — omitted for API.
-      // Plan enforcement should be handled at the gateway or billing layer.
-
+      // TODO(PLA-415): port checkPlanLimit (currently in src/lib/gates) to
+      // @playa-os/db so this procedure can enforce admin-cap on role changes
+      // to admin/super_admin. The portal-side updateProfileRole already gates
+      // — this is a bypass path for tRPC clients until the gate is shared.
       await ctx.db
         .update(profiles)
         .set({ role: input.role })
@@ -332,6 +333,9 @@ export const profilesRouter = router({
       // Note: Clerk user creation is omitted — in the AWS migration, user
       // provisioning will be handled by Cognito or a dedicated auth service.
       // This procedure creates the DB profile record only.
+      // TODO(PLA-415): gate with checkPlanLimit("members") when status is
+      // approved/active. Currently relies on portal-side gating; clients
+      // that hit tRPC directly bypass the cap.
 
       const profileId = crypto.randomUUID();
 
