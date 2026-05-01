@@ -13,6 +13,7 @@ import {
   pgEnum,
   pgTable,
   pgView,
+  primaryKey,
   smallint,
   text,
   time,
@@ -3156,6 +3157,21 @@ export const vendorQuotes = pgTable(
       name: "vendor_quotes_vendor_id_fkey",
     }).onDelete("cascade"),
     unique("vendor_quotes_vendor_id_year_key").on(table.vendorId, table.year),
+  ],
+);
+
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    windowStart: timestamp("window_start", { withTimezone: true, mode: "string" }).notNull(),
+    requestCount: integer("request_count").notNull().default(1),
+  },
+  (table) => [
+    primaryKey({ columns: [table.orgId, table.windowStart], name: "rate_limits_pkey" }),
+    index("idx_rate_limits_window_start").using("btree", table.windowStart.asc().nullsLast()),
   ],
 );
 

@@ -1,7 +1,8 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getDuesStatus } from "@playa-os/db";
 
-import { apiKeyAuth, requireApiScope } from "../../middleware/api-key-auth.js";
+import { requireApiScope } from "../../middleware/api-key-auth.js";
+import { withApiKey } from "../../middleware/with-api-key.js";
 
 const DuesStatusSchema = z
   .object({
@@ -36,12 +37,17 @@ const listRoute = createRoute({
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description:
+        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+    },
   },
 });
 
 export const duesRouter = new OpenAPIHono();
 
-duesRouter.use("*", apiKeyAuth());
+duesRouter.use("*", ...withApiKey());
 
 duesRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "dues:read");

@@ -1,7 +1,8 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getProfileById, listProfiles } from "@playa-os/db";
 
-import { apiKeyAuth, requireApiScope } from "../../middleware/api-key-auth.js";
+import { requireApiScope } from "../../middleware/api-key-auth.js";
+import { withApiKey } from "../../middleware/with-api-key.js";
 
 const MemberSchema = z
   .object({
@@ -47,6 +48,11 @@ const listRoute = createRoute({
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description:
+        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+    },
   },
 });
 
@@ -67,12 +73,17 @@ const getRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found" },
+    429: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description:
+        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+    },
   },
 });
 
 export const membersRouter = new OpenAPIHono();
 
-membersRouter.use("*", apiKeyAuth());
+membersRouter.use("*", ...withApiKey());
 
 membersRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
