@@ -9,10 +9,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@clerk/nextjs": "^7.2.3",
-    "@playaos/api-client": "workspace:*",
+    "@clerk/nextjs": "^7.2.9",
     "@playa-os/auth": "workspace:*",
     "@playa-os/shared": "workspace:*",
+    "@playaos/api-client": "workspace:*",
     "@playaos/ui": "workspace:*",
     "@sentry/nextjs": "^10.45.0",
     "clsx": "^2.1.1",
