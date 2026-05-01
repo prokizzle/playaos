@@ -48,13 +48,26 @@ function getLimitValue(plan: (typeof PLANS)[string], limitName: LimitName): numb
   }
 }
 
+/**
+ * Single source of truth for which profile statuses count against an org's
+ * `members` plan limit. Mirrors the predicate used by countUsage() so callers
+ * deciding *whether* to invoke checkPlanLimit("members") can't drift from
+ * what the gate actually counts. Re-export so insert callsites can short-
+ * circuit before paying the gate's two queries when status doesn't matter.
+ */
+export const MEMBER_CAP_STATUSES = ["approved", "active"] as const;
+
+export function statusCountsAgainstMemberCap(status: string): boolean {
+  return (MEMBER_CAP_STATUSES as readonly string[]).includes(status);
+}
+
 async function countUsage(orgId: string, limitName: LimitName): Promise<number> {
   switch (limitName) {
     case "members": {
       const [row] = await db
         .select({ count: count() })
         .from(profiles)
-        .where(and(eq(profiles.orgId, orgId), inArray(profiles.status, ["approved", "active"])));
+        .where(and(eq(profiles.orgId, orgId), inArray(profiles.status, MEMBER_CAP_STATUSES)));
       return row?.count ?? 0;
     }
     case "admins": {

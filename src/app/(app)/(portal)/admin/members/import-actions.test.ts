@@ -10,6 +10,14 @@ vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
+// PLA-390: gate added to bulkCreateUsers per row. Default to no-op so existing
+// tests pass; per-test overrides simulate the at-cap rejection on specific rows.
+vi.mock("@/lib/gates/plan-limits", () => ({
+  checkPlanLimit: vi.fn().mockResolvedValue(undefined),
+  // Pure predicate — preserve real behavior so callers' branch logic is testable.
+  statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
+}));
+
 // Mock Clerk auth
 vi.mock("@/lib/auth/clerk", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
@@ -140,6 +148,52 @@ describe("bulkCreateUsers", () => {
     mockInsertValues.mockResolvedValue(undefined);
     // Default: insert succeeds and returns the new row
     mockReturning.mockResolvedValue([{ id: "profile-id" }]);
+  });
+
+  it("calls checkPlanLimit per active/approved row but not per applicant row (PLA-390 gate)", async () => {
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    vi.mocked(checkPlanLimit).mockClear();
+
+    const rows: ImportRow[] = [
+      { name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" },
+      { name: "Bob Jones", email: "bob@example.com", role: "applicant", status: "applicant" },
+      { name: "Carol Doe", email: "carol@example.com", role: "member", status: "approved" },
+    ];
+
+    await bulkCreateUsers(rows);
+
+    expect(checkPlanLimit).toHaveBeenCalledTimes(2);
+    expect(checkPlanLimit).toHaveBeenCalledWith(expect.any(String), "members");
+  });
+
+  it("skips a row and continues batch when checkPlanLimit throws PlanLimitError (PLA-390 gate)", async () => {
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { PlanLimitError } = await import("@/lib/errors/errors");
+    vi.mocked(checkPlanLimit)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(
+        new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    const rows: ImportRow[] = [
+      { name: "Alice", email: "alice@example.com", role: "member", status: "active" },
+      { name: "Bob", email: "bob@example.com", role: "member", status: "active" },
+      { name: "Carol", email: "carol@example.com", role: "member", status: "active" },
+    ];
+
+    const result = await bulkCreateUsers(rows);
+
+    if ("error" in result) throw new Error(`unexpected batch error: ${result.error}`);
+    expect(result.created).toBe(2);
+    expect(result.failed).toBe(1);
+    expect(result.errors[0]).toContain("bob@example.com");
+    expect(result.errors[0]).toContain("plan member cap reached");
+    // The cap-rejected row must NOT have created a Clerk user — gate runs
+    // before Clerk write so a 50-row over-cap import doesn't leave 40 orphan
+    // identities behind.
+    expect(mockCreateUser).toHaveBeenCalledTimes(2);
+    expect(mockCreateUser).not.toHaveBeenCalledWith(expect.objectContaining({ emailAddress: ["bob@example.com"] }));
   });
 
   it("creates Clerk users and inserts profiles", async () => {

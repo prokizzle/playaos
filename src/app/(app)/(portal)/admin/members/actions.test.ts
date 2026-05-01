@@ -82,6 +82,8 @@ vi.mock("@/lib/queries/camp-years", () => ({
 // Mock plan limits
 vi.mock("@/lib/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn(),
+  // Pure predicate — preserve real behavior so callers' branch logic is testable.
+  statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
 }));
 
 // Mock requireOrgContext
@@ -446,6 +448,45 @@ describe("inviteUser", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Service unavailable");
+  });
+
+  it("calls checkPlanLimit('members') before Clerk write when status is active (PLA-390 gate)", async () => {
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    mockCreateUser.mockResolvedValueOnce({ id: "u-1" });
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({ onConflictDoNothing: vi.fn().mockResolvedValue(undefined) }),
+    });
+
+    await inviteUser(makeFormData({ status: "active" }));
+
+    expect(checkPlanLimit).toHaveBeenCalledWith(expect.any(String), "members");
+  });
+
+  it("skips checkPlanLimit when status is applicant (PLA-390 gate)", async () => {
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    vi.mocked(checkPlanLimit).mockClear();
+    mockCreateUser.mockResolvedValueOnce({ id: "u-2" });
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({ onConflictDoNothing: vi.fn().mockResolvedValue(undefined) }),
+    });
+
+    await inviteUser(makeFormData({ status: "applicant" }));
+
+    expect(checkPlanLimit).not.toHaveBeenCalled();
+  });
+
+  it("returns error and does not create Clerk user when at member cap (PLA-390 gate)", async () => {
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { PlanLimitError } = await import("@/lib/errors/errors");
+    vi.mocked(checkPlanLimit).mockRejectedValueOnce(
+      new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),
+    );
+
+    const result = await inviteUser(makeFormData({ status: "active" }));
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Free plan allows 10 members");
+    expect(mockCreateUser).not.toHaveBeenCalled();
   });
 });
 

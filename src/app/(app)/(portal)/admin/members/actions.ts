@@ -14,7 +14,7 @@ import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors/erro
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError, logInfo } from "@/lib/errors/logger";
-import { checkPlanLimit } from "@/lib/gates/plan-limits";
+import { checkPlanLimit, statusCountsAgainstMemberCap } from "@/lib/gates/plan-limits";
 import { upsertCampYear } from "@/lib/queries/camp-years";
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
@@ -243,6 +243,13 @@ export async function inviteUser(formData: FormData) {
       const role = formData.get("role") as string;
       const status = formData.get("status") as string;
       const virginBurner = formData.get("virgin_burner") === "on";
+
+      // Gate before any external (Clerk) writes — fail-closed if the org is at
+      // its plan's member cap. Only approved/active inviteUser calls consume
+      // the cap; statusCountsAgainstMemberCap mirrors countUsage's predicate.
+      if (statusCountsAgainstMemberCap(status)) {
+        await checkPlanLimit(orgId, "members");
+      }
 
       // Create user in Clerk
       let clerkUserId: string;

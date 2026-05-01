@@ -28,6 +28,14 @@ vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
+// PLA-390: gate added to POST. Default to no-op so existing happy-path
+// tests pass; per-test overrides simulate the at-cap rejection.
+vi.mock("@/lib/gates/plan-limits", () => ({
+  checkPlanLimit: vi.fn().mockResolvedValue(undefined),
+  // Pure predicate — preserve real behavior so callers' branch logic is testable.
+  statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
+}));
+
 vi.mock("@/lib/drizzle", () => ({
   db: {
     query: {
@@ -728,6 +736,41 @@ describe("POST /api/admin/members", () => {
     mockAdminAuth();
     const res = await POST(makePostRequest({ lastName: "User", email: "test@example.com" }));
     expect(res.status).toBe(400);
+  });
+
+  it("returns 402 + propagates the upgrade message when checkPlanLimit throws (PLA-390 gate)", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+    const { PlanLimitError } = await import("@/lib/errors/errors");
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    vi.mocked(checkPlanLimit).mockRejectedValueOnce(
+      new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),
+    );
+
+    const res = await POST(makePostRequest({ firstName: "Over", lastName: "Cap", email: "over@example.com" }));
+
+    expect(res.status).toBe(402);
+    expect(mockInsert).not.toHaveBeenCalled();
+    // The user-facing upgrade message must reach the client — clients drive
+    // the upgrade prompt off this string.
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toContain("Free plan allows 10 members");
+  });
+
+  it("skips checkPlanLimit when status is 'inactive' (PLA-390 gate)", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue(null);
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    vi.mocked(checkPlanLimit).mockClear();
+
+    const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-2" }]);
+    mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ returning: returningMock }) });
+
+    await POST(
+      makePostRequest({ firstName: "Test", lastName: "User", email: "inactive@example.com", status: "inactive" }),
+    );
+
+    expect(checkPlanLimit).not.toHaveBeenCalled();
   });
 
   it("allows super_admin to create members", async () => {
