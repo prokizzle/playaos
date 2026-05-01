@@ -1,46 +1,45 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Application Page (Unauthenticated) @public", () => {
-  test("should display email entry form for unauthenticated users", async ({ page }) => {
+  test("should display application start form", async ({ page }) => {
     await page.goto("/apply");
 
-    // Should show the email entry form - heading says "Camper Application"
     await expect(page.getByRole("heading", { name: /camper application/i })).toBeVisible();
-    // Email input uses placeholder since fieldset-legend doesn't create proper label association
     await expect(page.getByPlaceholder(/you@example\.com|email/i)).toBeVisible();
     await expect(page.getByRole("button", { name: /continue with email/i })).toBeVisible();
   });
 
-  test("should show disabled button until email is entered", async ({ page }) => {
+  test("Continue with Email button enables only when all required fields are filled", async ({ page }) => {
     await page.goto("/apply");
 
     const continueButton = page.getByRole("button", { name: /continue with email/i });
 
-    // Button should be disabled initially
+    // Initially disabled (Clerk loads + empty fields)
     await expect(continueButton).toBeDisabled();
 
-    // Enter an email using placeholder selector
+    // Fill email only — should still be disabled (firstName + lastName required)
     await page.getByPlaceholder(/you@example\.com|email/i).fill("test@example.com");
+    await expect(continueButton).toBeDisabled();
 
-    // Button should become enabled
-    await expect(continueButton).toBeEnabled();
+    // Fill first + last name — button should become enabled once Clerk loads
+    await page.getByLabel(/first name/i).fill("Test");
+    await page.getByLabel(/last name/i).fill("Applicant");
+
+    // Wait up to 5s for Clerk to be ready (clerkReady flag)
+    await expect(continueButton).toBeEnabled({ timeout: 5_000 });
   });
 
-  test("should preserve referral code in URL", async ({ page }) => {
+  test("preserves referral code in URL", async ({ page }) => {
     await page.goto("/apply?ref=abc123");
 
-    // The ref parameter should be in the URL
     expect(page.url()).toContain("ref=abc123");
-
-    // Page should still show the application entry
     await expect(page.getByRole("heading", { name: /camper application/i })).toBeVisible();
   });
 
-  test("should be responsive on mobile", async ({ page }) => {
+  test("is responsive on mobile", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/apply");
 
-    // Form should be visible and properly sized
     const emailInput = page.getByPlaceholder(/you@example\.com|email/i);
     await expect(emailInput).toBeVisible();
 

@@ -24,6 +24,10 @@ const isPublicRoute = createRouteMatcher([
   "/monitoring(.*)",
 ]);
 
+// Auth routes that always belong on the platform host (app.) — never the marketing
+// host. Visiting these on the marketing domain redirects the user to the platform.
+const isAuthRoute = createRouteMatcher(["/login(.*)", "/sign-up(.*)", "/sign-in(.*)"]);
+
 // Routes that belong exclusively to each domain
 const isPortalRoute = createRouteMatcher(["/admin(.*)", "/member(.*)"]);
 // Routes that belong exclusively to the platform console.
@@ -57,6 +61,13 @@ export default clerkMiddleware(async (auth, request) => {
     // Portal routes don't belong on the marketing site
     if (isPortalRoute(request)) {
       return NextResponse.redirect(new URL("/", request.url));
+    }
+    // Auth routes belong on the platform — preserve path + query when redirecting.
+    // The platform login page handles the already-signed-in case server-side.
+    if (isAuthRoute(request)) {
+      const platformUrl = new URL(request.url);
+      platformUrl.hostname = `app.${BASE_DOMAIN}`;
+      return NextResponse.redirect(platformUrl);
     }
     // Rewrite root to static marketing page (URL stays as /)
     if (request.nextUrl.pathname === "/") {

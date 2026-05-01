@@ -26,19 +26,6 @@ export const INVENTORY_CATEGORIES = [
 ] as const;
 export type InventoryCategory = (typeof INVENTORY_CATEGORIES)[number];
 
-export const INVENTORY_LOCATIONS = [
-  "container_b1",
-  "container_b2",
-  "container_b3",
-  "chilly",
-  "storage_unit",
-  "personal",
-  "onsite",
-  "offsite",
-  "unknown",
-] as const;
-export type InventoryLocation = (typeof INVENTORY_LOCATIONS)[number];
-
 export const INVENTORY_CONDITIONS = ["functional", "needs_repair", "inaccurate", "broken"] as const;
 export type InventoryCondition = (typeof INVENTORY_CONDITIONS)[number];
 
@@ -89,18 +76,6 @@ export function assertValidCategory(category: string): asserts category is Inven
   if (!INVENTORY_CATEGORIES.includes(category as InventoryCategory)) {
     throw new ContractError(
       `Invalid inventory category: ${category}. Must be one of: ${INVENTORY_CATEGORIES.join(", ")}`,
-      "precondition",
-    );
-  }
-}
-
-/**
- * Assert valid inventory location
- */
-export function assertValidLocation(location: string): asserts location is InventoryLocation {
-  if (!INVENTORY_LOCATIONS.includes(location as InventoryLocation)) {
-    throw new ContractError(
-      `Invalid inventory location: ${location}. Must be one of: ${INVENTORY_LOCATIONS.join(", ")}`,
       "precondition",
     );
   }

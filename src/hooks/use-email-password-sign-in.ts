@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { useSignIn } from "@clerk/nextjs";
 
+import { extractFieldMessage } from "@/lib/auth/clerk-errors";
 import { logError } from "@/lib/errors/logger";
 
 type SignInStatus = "idle" | "loading" | "verifying_trust" | "needs_second_factor" | "success" | "error";
@@ -29,6 +30,15 @@ interface UseEmailPasswordSignInOptions {
   ssoCallbackUrl: string;
 }
 
+interface SignInFieldErrors {
+  /** Error for the email/identifier field (e.g., "Couldn't find your account"). */
+  identifier: string | null;
+  /** Error for the password field (e.g., "Password is incorrect"). */
+  password: string | null;
+  /** Error for the verification code field (MFA, client trust, etc.). */
+  code: string | null;
+}
+
 interface UseEmailPasswordSignInReturn {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signInWithOAuth: (provider: "oauth_google" | "oauth_apple") => Promise<void>;
@@ -39,7 +49,12 @@ interface UseEmailPasswordSignInReturn {
   status: SignInStatus;
   /** True when an API call is in flight — use to disable buttons without changing the rendered view */
   isBusy: boolean;
+  /** Combined error for global display. Falls back through Clerk reactive errors → local error. */
   error: string | null;
+  /** Field-level errors for inline display next to the corresponding input. */
+  fieldErrors: SignInFieldErrors;
+  /** True when any field-level error is present. Lets consumers suppress a redundant global alert. */
+  hasFieldError: boolean;
   /** The chosen second-factor strategy after sign-in routes to MFA. Null until MFA is required. */
   secondFactorStrategy: SecondFactorStrategy | null;
 }
@@ -48,12 +63,20 @@ function extractClerkError(errors: ReturnType<typeof useSignIn>["errors"]): stri
   return (
     errors?.global?.[0]?.longMessage ??
     errors?.global?.[0]?.message ??
-    errors?.fields?.password?.longMessage ??
-    errors?.fields?.password?.message ??
-    errors?.fields?.identifier?.longMessage ??
-    errors?.fields?.identifier?.message ??
+    extractFieldMessage(errors?.fields?.password) ??
+    extractFieldMessage(errors?.fields?.identifier) ??
+    extractFieldMessage(errors?.fields?.code) ??
     null
   );
+}
+
+function extractFieldErrors(errors: ReturnType<typeof useSignIn>["errors"], suppressed: boolean): SignInFieldErrors {
+  if (suppressed) return { identifier: null, password: null, code: null };
+  return {
+    identifier: extractFieldMessage(errors?.fields?.identifier),
+    password: extractFieldMessage(errors?.fields?.password),
+    code: extractFieldMessage(errors?.fields?.code),
+  };
 }
 
 function navigateTo(url: string, router: ReturnType<typeof useRouter>) {
@@ -81,6 +104,8 @@ export function useEmailPasswordSignIn({
   const rawClerkError = extractClerkError(errors);
   const clerkError = suppressClerkError ? null : rawClerkError;
   const error = clerkError ?? localError;
+  const fieldErrors = extractFieldErrors(errors, suppressClerkError);
+  const hasFieldError = Boolean(fieldErrors.identifier || fieldErrors.password || fieldErrors.code);
 
   function deriveStatus(): SignInStatus {
     // Preserve verification/MFA views during API calls to avoid flashing back to sign-in form
@@ -385,6 +410,8 @@ export function useEmailPasswordSignIn({
     status,
     isBusy,
     error,
+    fieldErrors,
+    hasFieldError,
     secondFactorStrategy,
   };
 }

@@ -15,7 +15,6 @@ import {
   assertValidDepositAmount,
   assertValidDepositStatus,
   assertValidInventoryPackingPriority,
-  assertValidLocation,
   assertValidQuantity,
   assertValidRentalStatus,
   assertValidRentalStatusTransition,
@@ -33,7 +32,6 @@ import {
   INVENTORY_CATEGORIES,
   INVENTORY_CONDITION_TRANSITIONS,
   INVENTORY_CONDITIONS,
-  INVENTORY_LOCATIONS,
   INVENTORY_TRANSACTION_TYPES,
   isValidBikeStatusTransition,
   isValidConditionTransition,
@@ -93,18 +91,6 @@ describe("Inventory Validators", () => {
 
     it("rejects invalid category", () => {
       expect(() => assertValidCategory("invalid")).toThrow(ContractError);
-    });
-  });
-
-  describe("assertValidLocation", () => {
-    it("accepts valid locations", () => {
-      for (const loc of INVENTORY_LOCATIONS) {
-        expect(() => assertValidLocation(loc)).not.toThrow();
-      }
-    });
-
-    it("rejects invalid location", () => {
-      expect(() => assertValidLocation("garage")).toThrow(ContractError);
     });
   });
 
@@ -763,12 +749,6 @@ describe("Constants", () => {
     expect(INVENTORY_CATEGORIES).toContain("kitchen");
     expect(INVENTORY_CATEGORIES).toContain("tools");
     expect(INVENTORY_CATEGORIES).toContain("safety");
-  });
-
-  it("has all expected locations", () => {
-    expect(INVENTORY_LOCATIONS).toContain("container_b1");
-    expect(INVENTORY_LOCATIONS).toContain("container_b2");
-    expect(INVENTORY_LOCATIONS).toContain("chilly");
   });
 
   it("has consistent transition tables", () => {

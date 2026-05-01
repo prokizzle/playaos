@@ -24,6 +24,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:e2e:seed": "tsx e2e/scripts/seed-clerk-users.ts",
+    "test:e2e:login": "playwright test e2e/login.public.spec.ts e2e/login.owner.spec.ts e2e/login.admin.spec.ts e2e/login.member.spec.ts",
     "test:e2e:public": "playwright test --grep @public",
     "test:e2e:applicant": "playwright test --grep @applicant",
     "test:e2e:member": "playwright test --grep @member",
@@ -130,6 +132,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.3.8",
+    "@clerk/testing": "^2.0.23",
     "@next/bundle-analyzer": "^16.2.4",
     "@playwright/test": "^1.59.1",
     "@tailwindcss/postcss": "^4.2.4",

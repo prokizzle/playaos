@@ -1,12 +1,13 @@
 "use server";
 
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { requireAdminContext } from "@/lib/auth/clerk";
 import { isRvType, type ShelterType } from "@/lib/contracts/shelters";
 import { db } from "@/lib/drizzle";
 import {
   inventoryItems,
+  inventoryLocations,
   memberCampYears,
   menuItems,
   profiles,
@@ -334,13 +335,17 @@ export async function exportBuildStrikePacket(): Promise<ExportResult> {
       name: inventoryItems.name,
       category: inventoryItems.category,
       quantityOnHand: inventoryItems.quantityOnHand,
-      location: inventoryItems.location,
+      location: inventoryLocations.slug,
       packingPriority: inventoryItems.packingPriority,
       loadLast: inventoryItems.loadLast,
     })
     .from(inventoryItems)
+    .innerJoin(
+      inventoryLocations,
+      and(eq(inventoryItems.locationId, inventoryLocations.id), eq(inventoryLocations.orgId, orgId)),
+    )
     .where(and(eq(inventoryItems.orgId, orgId)))
-    .orderBy(inventoryItems.location, inventoryItems.packingPriority, inventoryItems.name);
+    .orderBy(asc(inventoryLocations.sortOrder), asc(inventoryItems.packingPriority), asc(inventoryItems.name));
 
   // Build tasks CSV
   const taskHeaders = ["Task", "Description", "Phase", "Team", "Due Date", "Min People", "Safety Critical"];

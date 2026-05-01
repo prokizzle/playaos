@@ -1,16 +1,11 @@
 # Local development reverse proxy
-# Provides HTTPS for subdomain testing with Clerk auth
+# Provides HTTPS + wildcard subdomain routing for *.playaos.local
 #
-# Usage: caddy run --config .local-dev/Caddyfile
+# Usage (called by pnpm dev:local): caddy start --config .local-dev/Caddyfile --adapter caddyfile
+# DNS wildcard *.playaos.local → 127.0.0.1 is handled by dnsmasq (pnpm dev:setup)
+# Caddy handles WebSocket upgrades (HMR) automatically — no manual header forwarding needed.
 
-playaos.local {
-	reverse_proxy localhost:3000
-}
-
-app.playaos.local {
-	reverse_proxy localhost:3000
-}
-
-demo-camp.playaos.local {
+*.playaos.local, playaos.local {
+	tls internal
 	reverse_proxy localhost:3000
 }

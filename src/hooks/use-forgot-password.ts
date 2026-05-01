@@ -6,12 +6,22 @@ import { useRouter } from "next/navigation";
 
 import { useSignIn } from "@clerk/nextjs";
 
+import { extractFieldMessage } from "@/lib/auth/clerk-errors";
 import { logError } from "@/lib/errors/logger";
 
 type ForgotPasswordStatus = "idle" | "loading" | "code_sent" | "needs_new_password" | "success" | "error";
 
 interface UseForgotPasswordOptions {
   redirectUrl: string;
+}
+
+interface ForgotPasswordFieldErrors {
+  /** Error for the email/identifier field. */
+  identifier: string | null;
+  /** Error for the reset code field. */
+  code: string | null;
+  /** Error for the new password field. */
+  password: string | null;
 }
 
 interface UseForgotPasswordReturn {
@@ -22,7 +32,12 @@ interface UseForgotPasswordReturn {
   status: ForgotPasswordStatus;
   /** True when an API call is in flight — use to disable buttons without changing the rendered step */
   isBusy: boolean;
+  /** Combined error for global display. Falls back through Clerk reactive errors → local error. */
   error: string | null;
+  /** Field-level errors for inline display next to the corresponding input. */
+  fieldErrors: ForgotPasswordFieldErrors;
+  /** True when any field-level error is present. Lets consumers suppress a redundant global alert. */
+  hasFieldError: boolean;
 }
 
 function navigateTo(url: string, router: ReturnType<typeof useRouter>) {
@@ -45,16 +60,21 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
   const rawClerkFieldError =
     errors?.global?.[0]?.longMessage ??
     errors?.global?.[0]?.message ??
-    errors?.fields?.code?.longMessage ??
-    errors?.fields?.code?.message ??
-    errors?.fields?.password?.longMessage ??
-    errors?.fields?.password?.message ??
-    errors?.fields?.identifier?.longMessage ??
-    errors?.fields?.identifier?.message ??
+    extractFieldMessage(errors?.fields?.code) ??
+    extractFieldMessage(errors?.fields?.password) ??
+    extractFieldMessage(errors?.fields?.identifier) ??
     null;
 
   const clerkFieldError = suppressClerkError ? null : rawClerkFieldError;
   const error = clerkFieldError ?? localError;
+  const fieldErrors: ForgotPasswordFieldErrors = suppressClerkError
+    ? { identifier: null, code: null, password: null }
+    : {
+        identifier: extractFieldMessage(errors?.fields?.identifier),
+        code: extractFieldMessage(errors?.fields?.code),
+        password: extractFieldMessage(errors?.fields?.password),
+      };
+  const hasFieldError = Boolean(fieldErrors.identifier || fieldErrors.code || fieldErrors.password);
 
   function deriveStatus(): ForgotPasswordStatus {
     // Preserve the current step while a request is in flight so the UI doesn't flash back to step 1.
@@ -220,5 +240,15 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
     setSuppressClerkError(true);
   }, []);
 
-  return { sendResetCode, verifyResetCode, submitNewPassword, resetFlow, status, isBusy, error };
+  return {
+    sendResetCode,
+    verifyResetCode,
+    submitNewPassword,
+    resetFlow,
+    status,
+    isBusy,
+    error,
+    fieldErrors,
+    hasFieldError,
+  };
 }
