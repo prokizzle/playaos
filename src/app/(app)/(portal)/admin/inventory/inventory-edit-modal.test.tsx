@@ -4,12 +4,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InventoryItem } from "./inventory.types";
 import { InventoryEditModal } from "./inventory-edit-modal";
 
+const mockLocations = [
+  { id: "loc-b1-uuid", name: "Container B1", slug: "container_b1", sortOrder: 1 },
+  { id: "loc-onsite-uuid", name: "On-site", slug: "onsite", sortOrder: 7 },
+];
+
 const mockItem: InventoryItem = {
   id: "abc-123",
   name: "Test Item",
   description: "A test item",
   category: "tools",
-  location: "container_b1",
+  locationId: "loc-b1-uuid",
+  locationName: "Container B1",
   quantityOnHand: 5,
   quantityNeeded: 10,
   unitCost: "12.50",
@@ -21,8 +27,7 @@ const defaultProps = {
   item: mockItem,
   categories: ["tools", "kitchen"] as const,
   categoryLabels: { tools: "Tools", kitchen: "Kitchen" } as Record<string, string>,
-  locations: ["container_b1", "onsite"] as const,
-  locationLabels: { container_b1: "Container B1", onsite: "On-site" } as Record<string, string>,
+  locations: mockLocations,
   updateAction: vi.fn(),
   deleteAction: vi.fn(),
 };
@@ -136,7 +141,7 @@ describe("InventoryEditModal", () => {
     await renderModal();
     const locationSelect = screen.getByLabelText("Location") as HTMLSelectElement;
     const options = Array.from(locationSelect.options);
-    expect(options.map((o) => o.value)).toEqual(["container_b1", "onsite"]);
+    expect(options.map((o) => o.value)).toEqual(["loc-b1-uuid", "loc-onsite-uuid"]);
     expect(options.map((o) => o.text)).toEqual(["Container B1", "On-site"]);
   });
 
@@ -176,7 +181,8 @@ describe("InventoryEditModal", () => {
       name: null,
       description: null,
       category: "tools",
-      location: "onsite",
+      locationId: "loc-onsite-uuid",
+      locationName: "On-site",
       quantityOnHand: 0,
       quantityNeeded: null,
       unitCost: null,
@@ -249,9 +255,9 @@ describe("InventoryEditModal", () => {
     expect(categorySelect.value).toBe("tools");
   });
 
-  it("defaults location select to item's current location", async () => {
+  it("defaults location select to item's current locationId", async () => {
     await renderModal();
     const locationSelect = screen.getByLabelText("Location") as HTMLSelectElement;
-    expect(locationSelect.value).toBe("container_b1");
+    expect(locationSelect.value).toBe("loc-b1-uuid");
   });
 });

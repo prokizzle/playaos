@@ -4,7 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { INVENTORY_CONDITIONS, INVENTORY_LOCATIONS, isValidConditionTransition } from "@/lib/contracts/inventory";
+import { INVENTORY_CONDITIONS, isValidConditionTransition } from "@/lib/contracts/inventory";
 import { db } from "@/lib/drizzle";
 import { inventoryAuditLogs, inventoryItems, inventoryTransactions } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
@@ -37,8 +37,11 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const location = searchParams.get("location");
 
-    if (!location || !INVENTORY_LOCATIONS.includes(location as (typeof INVENTORY_LOCATIONS)[number])) {
-      return apiError(`location is required. Must be one of: ${INVENTORY_LOCATIONS.join(", ")}`, 400);
+    if (!location) {
+      return apiError("location (UUID) is required", 400);
+    }
+    if (!z.string().uuid().safeParse(location).success) {
+      return apiError("location must be a valid UUID", 400);
     }
 
     // Single query: items + latest audit per item via LEFT JOIN LATERAL
@@ -59,7 +62,7 @@ export async function GET(request: NextRequest) {
         i.id,
         i.name,
         i.category,
-        i.location,
+        il.slug AS location,
         i.quantity_on_hand,
         i.quantity_needed,
         i.condition_status,
@@ -68,6 +71,7 @@ export async function GET(request: NextRequest) {
         a.audited_at AS last_audited_at,
         a.audited_by AS last_audited_by
       FROM inventory_items i
+      JOIN inventory_locations il ON il.id = i.location_id AND il.org_id = ${user.orgId}::uuid
       LEFT JOIN LATERAL (
         SELECT al.audited_at, al.audited_by
         FROM inventory_audit_logs al
@@ -75,7 +79,8 @@ export async function GET(request: NextRequest) {
         ORDER BY al.audited_at DESC
         LIMIT 1
       ) a ON true
-      WHERE i.location = ${location}
+      WHERE i.location_id = ${location}::uuid
+        AND i.org_id = ${user.orgId}::uuid
       ORDER BY i.packing_priority ASC NULLS LAST
     `);
 

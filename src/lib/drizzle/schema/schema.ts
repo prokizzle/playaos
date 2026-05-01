@@ -60,17 +60,6 @@ export const inventoryCategory = pgEnum("inventory_category", [
   "other",
 ]);
 export const inventoryCondition = pgEnum("inventory_condition", ["functional", "needs_repair", "inaccurate", "broken"]);
-export const inventoryLocation = pgEnum("inventory_location", [
-  "container_b1",
-  "container_b2",
-  "container_b3",
-  "chilly",
-  "storage_unit",
-  "personal",
-  "onsite",
-  "offsite",
-  "unknown",
-]);
 export const inventoryUsageCategory = pgEnum("inventory_usage_category", [
   "general",
   "external_gifts",
@@ -1070,6 +1059,32 @@ export const checklistItems = pgTable(
   ],
 );
 
+export const inventoryLocations = pgTable(
+  "inventory_locations",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    name: text().notNull(),
+    slug: text().notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_inventory_locations_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    uniqueIndex("inventory_locations_org_id_slug_key").using(
+      "btree",
+      table.orgId.asc().nullsLast(),
+      table.slug.asc().nullsLast(),
+    ),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "inventory_locations_org_id_fkey",
+    }).onDelete("cascade"),
+    unique("inventory_locations_org_id_id_key").on(table.orgId, table.id),
+  ],
+);
+
 export const inventoryItems = pgTable(
   "inventory_items",
   {
@@ -1079,7 +1094,7 @@ export const inventoryItems = pgTable(
     category: inventoryCategory().default("other").notNull(),
     quantityOnHand: integer("quantity_on_hand").default(0).notNull(),
     quantityNeeded: integer("quantity_needed").default(0),
-    location: inventoryLocation().default("unknown").notNull(),
+    locationId: uuid("location_id").notNull(),
     unitCost: numeric("unit_cost", { precision: 10, scale: 2 }),
     purchaseUrl: text("purchase_url"),
     notes: text(),
@@ -1097,13 +1112,13 @@ export const inventoryItems = pgTable(
     index("idx_inventory_condition").using("btree", table.conditionStatus.asc().nullsLast().op("enum_ops")),
     index("idx_inventory_items_audited_by").using("btree", table.auditedBy.asc().nullsLast().op("uuid_ops")),
     index("idx_inventory_items_category").using("btree", table.category.asc().nullsLast().op("enum_ops")),
-    index("idx_inventory_items_location").using("btree", table.location.asc().nullsLast().op("enum_ops")),
+    index("idx_inventory_items_location_id").using("btree", table.locationId.asc().nullsLast().op("uuid_ops")),
     index("idx_inventory_items_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     index("idx_inventory_items_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
     index("idx_inventory_load_order").using(
       "btree",
-      table.location.asc().nullsLast().op("int4_ops"),
-      table.packingPriority.asc().nullsLast().op("enum_ops"),
+      table.locationId.asc().nullsLast().op("uuid_ops"),
+      table.packingPriority.asc().nullsLast().op("int4_ops"),
     ),
     foreignKey({
       columns: [table.auditedBy],
@@ -1115,6 +1130,11 @@ export const inventoryItems = pgTable(
       foreignColumns: [organizations.id],
       name: "inventory_items_org_id_organizations_id_fk",
     }),
+    foreignKey({
+      columns: [table.orgId, table.locationId],
+      foreignColumns: [inventoryLocations.orgId, inventoryLocations.id],
+      name: "inventory_items_org_location_id_fkey",
+    }).onDelete("restrict"),
   ],
 );
 
@@ -3490,9 +3510,10 @@ export const buildWeekTasksByDay = pgView("build_week_tasks_by_day", {
 );
 
 export const containerManifest = pgView("container_manifest", {
+  orgId: uuid("org_id"),
   id: uuid(),
   name: text(),
-  location: inventoryLocation(),
+  location: text(),
   quantityOnHand: integer("quantity_on_hand"),
   conditionStatus: inventoryCondition("condition_status"),
   packingPriority: integer("packing_priority"),
@@ -3500,7 +3521,7 @@ export const containerManifest = pgView("container_manifest", {
   usageCategory: inventoryUsageCategory("usage_category"),
   loadInstruction: text("load_instruction"),
 }).as(
-  sql`SELECT id, name, location, quantity_on_hand, condition_status, packing_priority, load_last, usage_category, CASE WHEN load_last = true THEN 'LOAD LAST - Keep Accessible'::text WHEN packing_priority < 25 THEN 'Load First'::text WHEN packing_priority < 75 THEN 'Normal'::text ELSE 'Load Near End'::text END AS load_instruction FROM inventory_items WHERE year::numeric = EXTRACT(year FROM CURRENT_DATE) AND location <> 'unknown'::inventory_location ORDER BY location, packing_priority, name`,
+  sql`SELECT i.org_id, i.id, i.name, il.slug AS location, i.quantity_on_hand, i.condition_status, i.packing_priority, i.load_last, i.usage_category, CASE WHEN i.load_last = true THEN 'LOAD LAST - Keep Accessible'::text WHEN i.packing_priority < 25 THEN 'Load First'::text WHEN i.packing_priority < 75 THEN 'Normal'::text ELSE 'Load Near End'::text END AS load_instruction FROM inventory_items i JOIN inventory_locations il ON il.id = i.location_id WHERE i.year::numeric = EXTRACT(year FROM CURRENT_DATE) AND il.slug <> 'unknown'::text ORDER BY i.org_id, il.slug, i.packing_priority, i.name`,
 );
 
 export const dailyHeadcount = pgView("daily_headcount", {
@@ -3573,6 +3594,7 @@ export const interviewerWorkload = pgView("interviewer_workload", {
 );
 
 export const inventoryByCategory = pgView("inventory_by_category", {
+  orgId: uuid("org_id"),
   category: inventoryCategory(),
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   itemCount: bigint("item_count", { mode: "number" }),
@@ -3581,18 +3603,17 @@ export const inventoryByCategory = pgView("inventory_by_category", {
   // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   itemsToPurchase: bigint("items_to_purchase", { mode: "number" }),
 }).as(
-  sql`SELECT category, count(*) AS item_count, sum(quantity_on_hand) AS total_items, sum( CASE WHEN quantity_on_hand < quantity_needed THEN 1 ELSE 0 END) AS items_to_purchase FROM inventory_items GROUP BY category ORDER BY category`,
+  sql`SELECT org_id, category, count(*) AS item_count, sum(quantity_on_hand) AS total_items, sum( CASE WHEN quantity_on_hand < quantity_needed THEN 1 ELSE 0 END) AS items_to_purchase FROM inventory_items GROUP BY org_id, category ORDER BY org_id, category`,
 );
 
 export const inventoryByLocation = pgView("inventory_by_location", {
-  location: inventoryLocation(),
-  // You can use { mode: "bigint" } if numbers are exceeding js number limitations
+  orgId: uuid("org_id"),
+  location: text(),
   itemCount: bigint("item_count", { mode: "number" }),
-  // You can use { mode: "bigint" } if numbers are exceeding js number limitations
   totalItems: bigint("total_items", { mode: "number" }),
   totalValue: numeric("total_value"),
 }).as(
-  sql`SELECT location, count(*) AS item_count, sum(quantity_on_hand) AS total_items, sum(quantity_on_hand::numeric * COALESCE(unit_cost, 0::numeric)) AS total_value FROM inventory_items GROUP BY location ORDER BY location`,
+  sql`SELECT i.org_id, il.slug AS location, count(*) AS item_count, sum(i.quantity_on_hand) AS total_items, sum(i.quantity_on_hand::numeric * COALESCE(i.unit_cost, 0::numeric)) AS total_value FROM inventory_items i JOIN inventory_locations il ON il.id = i.location_id GROUP BY i.org_id, il.slug ORDER BY i.org_id, il.slug`,
 );
 
 export const inventoryShoppingList = pgView("inventory_shopping_list", {
@@ -3607,11 +3628,11 @@ export const inventoryShoppingList = pgView("inventory_shopping_list", {
   estimatedCost: numeric("estimated_cost"),
   purchaseUrl: text("purchase_url"),
   notes: text(),
-  location: inventoryLocation(),
+  location: text(),
   lastAuditedAt: timestamp("last_audited_at", { withTimezone: true, mode: "string" }),
   lastAuditedBy: uuid("last_audited_by"),
 }).as(
-  sql`SELECT i.id, i.org_id, i.name, i.category, i.quantity_on_hand, i.quantity_needed, GREATEST(0, i.quantity_needed - i.quantity_on_hand) AS quantity_to_buy, i.unit_cost, GREATEST(0, i.quantity_needed - i.quantity_on_hand)::numeric * COALESCE(i.unit_cost, 0::numeric) AS estimated_cost, i.purchase_url, i.notes, i.location, al.audited_at AS last_audited_at, al.audited_by AS last_audited_by FROM inventory_items i LEFT JOIN LATERAL ( SELECT inventory_audit_logs.audited_at, inventory_audit_logs.audited_by FROM inventory_audit_logs WHERE inventory_audit_logs.item_id = i.id ORDER BY inventory_audit_logs.audited_at DESC LIMIT 1) al ON true WHERE i.quantity_on_hand < i.quantity_needed ORDER BY i.category, i.name`,
+  sql`SELECT i.id, i.org_id, i.name, i.category, i.quantity_on_hand, i.quantity_needed, GREATEST(0, i.quantity_needed - i.quantity_on_hand) AS quantity_to_buy, i.unit_cost, GREATEST(0, i.quantity_needed - i.quantity_on_hand)::numeric * COALESCE(i.unit_cost, 0::numeric) AS estimated_cost, i.purchase_url, i.notes, il.slug AS location, al.audited_at AS last_audited_at, al.audited_by AS last_audited_by FROM inventory_items i JOIN inventory_locations il ON il.id = i.location_id LEFT JOIN LATERAL ( SELECT inventory_audit_logs.audited_at, inventory_audit_logs.audited_by FROM inventory_audit_logs WHERE inventory_audit_logs.item_id = i.id ORDER BY inventory_audit_logs.audited_at DESC LIMIT 1) al ON true WHERE i.quantity_on_hand < i.quantity_needed ORDER BY i.category, i.name`,
 );
 
 export const kitchenAllergyAlerts = pgView("kitchen_allergy_alerts", {

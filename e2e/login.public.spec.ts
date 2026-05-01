@@ -1,62 +1,86 @@
 import { expect, test } from "@playwright/test";
 
+import { BASE_DOMAIN, BASE_DOMAIN_REGEX, MARKETING_BASE_URL } from "./config";
 import { LoginPage } from "./pages";
 
-test.describe("Login Page @public", () => {
-  test("should display login form with magic link", async ({ page }) => {
-    const loginPage = new LoginPage(page);
-    await loginPage.goto();
-    await loginPage.waitForLoad();
+const PLATFORM_LOGIN_URL_RE = new RegExp(`^https://app\\.${BASE_DOMAIN_REGEX}/login`);
+const PLATFORM_SIGNUP_URL_RE = new RegExp(`^https://app\\.${BASE_DOMAIN_REGEX}/sign-up`);
 
-    await expect(loginPage.cardTitle).toBeVisible();
-    await expect(loginPage.emailInput).toBeVisible();
-    await expect(loginPage.submitButton).toBeVisible();
-    // Button text is "Send code" for magic link tab
-    await expect(loginPage.submitButton).toHaveText(/send code/i);
+test.describe("Login form (public, platform host) @public", () => {
+  test("renders email + password form with forgot password CTA", async ({ page }) => {
+    const login = new LoginPage(page);
+    await login.goto();
+    await login.waitForLoad();
+
+    await expect(login.emailInput).toBeVisible();
+    await expect(login.passwordInput).toBeVisible();
+    await expect(login.submitButton).toBeVisible();
+    await expect(login.submitButton).toHaveText(/sign in/i);
+    await expect(login.forgotPasswordButton).toBeVisible();
   });
 
-  test("should require email before submitting", async ({ page }) => {
-    const loginPage = new LoginPage(page);
-    await loginPage.goto();
-    await loginPage.waitForLoad();
+  test("shows inline password field error on wrong credentials", async ({ page }) => {
+    const login = new LoginPage(page);
+    await login.goto();
+    await login.waitForLoad();
 
-    // Try to submit without email (HTML5 validation should prevent this)
-    await loginPage.submitButton.click();
+    await login.signIn("not-a-real-user@example.com", "definitely-wrong");
 
-    // Should still be on login page
+    // Either field-level error or a global alert is acceptable — silent
+    // failure is the bug we're guarding against.
+    const anyError = login.emailFieldError.or(login.passwordFieldError).or(login.globalErrorAlert);
+    await expect(anyError.first()).toBeVisible({ timeout: 8_000 });
+  });
+
+  test("forgot password button switches to reset email step", async ({ page }) => {
+    const login = new LoginPage(page);
+    await login.goto();
+    await login.waitForLoad();
+
+    await login.clickForgotPassword();
+
+    await expect(page.getByRole("heading", { name: /reset your password/i })).toBeVisible();
+    await expect(page.getByLabel(/email/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: /send reset code/i })).toBeVisible();
+  });
+
+  test("HTML5 required attribute prevents empty submission", async ({ page }) => {
+    const login = new LoginPage(page);
+    await login.goto();
+    await login.waitForLoad();
+
+    await login.submitButton.click();
+    // Browser blocks submission, URL stays on /login
     await expect(page).toHaveURL(/\/login/);
   });
+});
 
-  test("should show loading state when submitting", async ({ page }) => {
-    const loginPage = new LoginPage(page);
-    await loginPage.goto();
-    await loginPage.waitForLoad();
-
-    // Fill in a valid email
-    await loginPage.emailInput.fill("test@example.com");
-    await loginPage.submitButton.click();
-
-    // Button should show "Sending..." state (may be brief)
-    // Check either the loading text or that we're still on the page
-    await page.waitForTimeout(500);
+test.describe("Marketing host redirects auth routes to platform @public", () => {
+  // Skip if Caddy + dnsmasq aren't set up — these tests need real subdomain routing.
+  test.beforeEach(async () => {
+    if (process.env.PLAYWRIGHT_RUN_HOST_TESTS) return;
+    if (BASE_DOMAIN !== "playaos.local") return;
+    try {
+      // @ts-expect-error rejectUnauthorized is a Node-only fetch option
+      await fetch(`${MARKETING_BASE_URL}/`, { method: "HEAD", rejectUnauthorized: false });
+    } catch (err) {
+      test.skip(
+        true,
+        `Skipping host-redirect tests — ${MARKETING_BASE_URL} unreachable (${(err as Error).message}). Set PLAYWRIGHT_RUN_HOST_TESTS=1 to force.`,
+      );
+    }
   });
 
-  test("should be responsive on mobile", async ({ page }) => {
-    const loginPage = new LoginPage(page);
+  test("playaos.local/login redirects to app.playaos.local/login", async ({ page }) => {
+    const response = await page.goto(`${MARKETING_BASE_URL}/login`, { waitUntil: "commit" });
+    await page.waitForURL(PLATFORM_LOGIN_URL_RE);
+    expect(page.url()).toMatch(PLATFORM_LOGIN_URL_RE);
+    expect(response?.status()).toBeLessThan(500);
+  });
 
-    // Set mobile viewport
-    await page.setViewportSize({ width: 375, height: 667 });
-
-    await loginPage.goto();
-    await loginPage.waitForLoad();
-
-    // Form should still be visible and usable
-    await expect(loginPage.emailInput).toBeVisible();
-    await expect(loginPage.submitButton).toBeVisible();
-
-    // Check that form elements are not cut off
-    const emailBox = await loginPage.emailInput.boundingBox();
-    expect(emailBox).toBeTruthy();
-    expect(emailBox?.width).toBeLessThanOrEqual(375);
+  test("playaos.local/sign-up redirects to app.playaos.local/sign-up", async ({ page }) => {
+    await page.goto(`${MARKETING_BASE_URL}/sign-up`, { waitUntil: "commit" });
+    await page.waitForURL(PLATFORM_SIGNUP_URL_RE);
+    expect(page.url()).toMatch(PLATFORM_SIGNUP_URL_RE);
   });
 });

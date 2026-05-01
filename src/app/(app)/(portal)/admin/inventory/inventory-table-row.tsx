@@ -1,15 +1,14 @@
 "use client";
 
-import type { InventoryItem } from "./inventory.types";
+import type { InventoryItem, InventoryLocationRow } from "./inventory.types";
 import { InventoryEditModal } from "./inventory-edit-modal";
 
 interface InventoryTableRowProps {
   item: InventoryItem;
   categories: readonly string[];
   categoryLabels: Record<string, string>;
-  locations: readonly string[];
-  locationLabels: Record<string, string>;
-  updateAction: (formData: FormData) => Promise<void>;
+  locations: InventoryLocationRow[];
+  updateAction: (formData: FormData) => Promise<{ error?: string }>;
   deleteAction: (formData: FormData) => Promise<void>;
   /** When false, omit the Category column (e.g. kitchen inventory where all are kitchen) */
   showCategory?: boolean;
@@ -20,7 +19,6 @@ export function InventoryTableRow({
   categories,
   categoryLabels,
   locations,
-  locationLabels,
   updateAction,
   deleteAction,
   showCategory = true,
@@ -40,7 +38,7 @@ export function InventoryTableRow({
           <span className="badge badge-outline">{categoryLabels[item.category]}</span>
         </td>
       )}
-      <td className="text-sm">{locationLabels[item.location]}</td>
+      <td className="text-sm">{item.locationName}</td>
       <td className="text-right font-mono">{item.quantityOnHand}</td>
       <td>
         {needPurchase ? (
@@ -55,7 +53,6 @@ export function InventoryTableRow({
           categories={categories}
           categoryLabels={categoryLabels}
           locations={locations}
-          locationLabels={locationLabels}
           updateAction={updateAction}
           deleteAction={deleteAction}
           lockCategory={!showCategory}

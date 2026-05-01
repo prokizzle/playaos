@@ -10,6 +10,7 @@ import { useAuth, useSignIn } from "@clerk/nextjs";
 import { GoogleIcon } from "@/components/icons/google-icon";
 import { useEmailPasswordSignIn } from "@/hooks/use-email-password-sign-in";
 import { useForgotPassword } from "@/hooks/use-forgot-password";
+import { cn } from "@/lib/utils";
 
 interface LoginCardProps {
   title: string;
@@ -30,7 +31,7 @@ export function LoginCard({
   signUpHref,
   signUpLabel,
 }: LoginCardProps) {
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, isLoaded: authLoaded } = useAuth();
   const { signIn } = useSignIn();
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -57,7 +58,8 @@ export function LoginCard({
     }
   }, [isSignedIn, router]);
 
-  const isLoading = signInFlow.isBusy || forgotFlow.isBusy || isPasskeyLoading || isSignedIn === true;
+  const isLoading = !authLoaded || signInFlow.isBusy || forgotFlow.isBusy || isPasskeyLoading || isSignedIn === true;
+  const hasSignInFieldError = signInFlow.hasFieldError;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -154,7 +156,7 @@ export function LoginCard({
           <h1 className="mb-2 text-center font-bold text-2xl">Two-factor authentication</h1>
           <p className="mb-4 text-center text-base-content/60 text-sm">{mfaPrompt}</p>
 
-          {signInFlow.error && (
+          {!hasSignInFieldError && signInFlow.error && (
             <div className="rounded-lg border border-error/20 bg-error/5 p-3 text-error text-sm" role="alert">
               {signInFlow.error}
             </div>
@@ -168,7 +170,7 @@ export function LoginCard({
               <input
                 id="mfa-code"
                 type="text"
-                className="input input-bordered w-full"
+                className={cn("input input-bordered w-full", signInFlow.fieldErrors.code && "input-error")}
                 placeholder="Enter 6-digit code"
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
@@ -177,7 +179,14 @@ export function LoginCard({
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 pattern="[0-9]*"
+                aria-invalid={signInFlow.fieldErrors.code ? true : undefined}
+                aria-describedby={signInFlow.fieldErrors.code ? "mfa-code-error" : undefined}
               />
+              {signInFlow.fieldErrors.code && (
+                <p id="mfa-code-error" className="mt-1 text-error text-xs" role="alert">
+                  {signInFlow.fieldErrors.code}
+                </p>
+              )}
             </fieldset>
 
             <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>
@@ -203,7 +212,7 @@ export function LoginCard({
             We sent a verification code to <strong>{email}</strong> to confirm it&apos;s you.
           </p>
 
-          {signInFlow.error && (
+          {!hasSignInFieldError && signInFlow.error && (
             <div className="rounded-lg border border-error/20 bg-error/5 p-3 text-error text-sm" role="alert">
               {signInFlow.error}
             </div>
@@ -217,14 +226,21 @@ export function LoginCard({
               <input
                 id="code"
                 type="text"
-                className="input input-bordered w-full"
+                className={cn("input input-bordered w-full", signInFlow.fieldErrors.code && "input-error")}
                 placeholder="Enter 6-digit code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 required
                 disabled={isLoading}
                 autoComplete="one-time-code"
+                aria-invalid={signInFlow.fieldErrors.code ? true : undefined}
+                aria-describedby={signInFlow.fieldErrors.code ? "client-trust-code-error" : undefined}
               />
+              {signInFlow.fieldErrors.code && (
+                <p id="client-trust-code-error" className="mt-1 text-error text-xs" role="alert">
+                  {signInFlow.fieldErrors.code}
+                </p>
+              )}
             </fieldset>
 
             <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>
@@ -273,12 +289,6 @@ export function LoginCard({
       <div className="card-body">
         <h1 className="mb-4 text-center font-bold text-2xl">{title}</h1>
 
-        {(signInFlow.error || passkeyError) && (
-          <div className="rounded-lg border border-error/20 bg-error/5 p-3 text-error text-sm" role="alert">
-            {signInFlow.error ?? passkeyError}
-          </div>
-        )}
-
         <form onSubmit={handleSubmit}>
           <fieldset className="fieldset mb-3">
             <label className="fieldset-legend" htmlFor="email">
@@ -287,35 +297,49 @@ export function LoginCard({
             <input
               id="email"
               type="email"
-              className="input input-bordered w-full"
+              className={cn("input input-bordered w-full", signInFlow.fieldErrors.identifier && "input-error")}
               placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
               disabled={isLoading}
               autoComplete="email"
+              aria-invalid={signInFlow.fieldErrors.identifier ? true : undefined}
+              aria-describedby={signInFlow.fieldErrors.identifier ? "email-error" : undefined}
             />
+            {signInFlow.fieldErrors.identifier && (
+              <p id="email-error" className="mt-1 text-error text-xs" role="alert">
+                {signInFlow.fieldErrors.identifier}
+              </p>
+            )}
           </fieldset>
 
-          <fieldset className="fieldset mb-2">
+          <fieldset className="fieldset mb-1">
             <label className="fieldset-legend" htmlFor="password">
               Password
             </label>
             <input
               id="password"
               type="password"
-              className="input input-bordered w-full"
+              className={cn("input input-bordered w-full", signInFlow.fieldErrors.password && "input-error")}
               placeholder="Enter your password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
               disabled={isLoading}
               autoComplete="current-password"
+              aria-invalid={signInFlow.fieldErrors.password ? true : undefined}
+              aria-describedby={signInFlow.fieldErrors.password ? "password-error" : undefined}
             />
+            {signInFlow.fieldErrors.password && (
+              <p id="password-error" className="mt-1 text-error text-xs" role="alert">
+                {signInFlow.fieldErrors.password}
+              </p>
+            )}
           </fieldset>
 
-          <div className="mb-4 text-right">
-            <button type="button" className="link link-primary text-sm" onClick={switchToForgotPassword}>
+          <div className="mb-4 flex justify-end">
+            <button type="button" className="btn btn-ghost btn-xs text-primary" onClick={switchToForgotPassword}>
               Forgot password?
             </button>
           </div>
@@ -323,6 +347,12 @@ export function LoginCard({
           <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>
             {isLoading ? <span className="loading loading-spinner" /> : "Sign in"}
           </button>
+
+          {!hasSignInFieldError && (signInFlow.error || passkeyError) && (
+            <div className="mt-3 rounded-lg border border-error/30 bg-error/10 p-3 text-error text-sm" role="alert">
+              {signInFlow.error ?? passkeyError}
+            </div>
+          )}
         </form>
 
         {passkeysEnabled && (
@@ -408,6 +438,8 @@ function ForgotPasswordCard({
   handleSubmitNewPassword,
   switchToSignIn,
 }: ForgotPasswordCardProps) {
+  const hasFieldError = forgotFlow.hasFieldError;
+
   // Step 3: Set new password
   if (forgotFlow.status === "needs_new_password") {
     return (
@@ -416,7 +448,7 @@ function ForgotPasswordCard({
           <h1 className="mb-2 text-center font-bold text-2xl">Set new password</h1>
           <p className="mb-4 text-center text-base-content/60 text-sm">Enter your new password below.</p>
 
-          {forgotFlow.error && (
+          {!hasFieldError && forgotFlow.error && (
             <div className="rounded-lg border border-error/20 bg-error/5 p-3 text-error text-sm" role="alert">
               {forgotFlow.error}
             </div>
@@ -430,14 +462,21 @@ function ForgotPasswordCard({
               <input
                 id="new-password"
                 type="password"
-                className="input input-bordered w-full"
+                className={cn("input input-bordered w-full", forgotFlow.fieldErrors.password && "input-error")}
                 placeholder="Enter new password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
                 disabled={isLoading}
                 autoComplete="new-password"
+                aria-invalid={forgotFlow.fieldErrors.password ? true : undefined}
+                aria-describedby={forgotFlow.fieldErrors.password ? "new-password-error" : undefined}
               />
+              {forgotFlow.fieldErrors.password && (
+                <p id="new-password-error" className="mt-1 text-error text-xs" role="alert">
+                  {forgotFlow.fieldErrors.password}
+                </p>
+              )}
             </fieldset>
 
             <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>
@@ -459,7 +498,7 @@ function ForgotPasswordCard({
             We sent a password reset code to <strong>{resetEmail}</strong>.
           </p>
 
-          {forgotFlow.error && (
+          {!hasFieldError && forgotFlow.error && (
             <div className="rounded-lg border border-error/20 bg-error/5 p-3 text-error text-sm" role="alert">
               {forgotFlow.error}
             </div>
@@ -473,14 +512,21 @@ function ForgotPasswordCard({
               <input
                 id="reset-code"
                 type="text"
-                className="input input-bordered w-full"
+                className={cn("input input-bordered w-full", forgotFlow.fieldErrors.code && "input-error")}
                 placeholder="Enter 6-digit code"
                 value={resetCode}
                 onChange={(e) => setResetCode(e.target.value)}
                 required
                 disabled={isLoading}
                 autoComplete="one-time-code"
+                aria-invalid={forgotFlow.fieldErrors.code ? true : undefined}
+                aria-describedby={forgotFlow.fieldErrors.code ? "reset-code-error" : undefined}
               />
+              {forgotFlow.fieldErrors.code && (
+                <p id="reset-code-error" className="mt-1 text-error text-xs" role="alert">
+                  {forgotFlow.fieldErrors.code}
+                </p>
+              )}
             </fieldset>
 
             <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>
@@ -505,12 +551,6 @@ function ForgotPasswordCard({
           Enter your email and we&apos;ll send you a code to reset your password.
         </p>
 
-        {forgotFlow.error && (
-          <div className="rounded-lg border border-error/20 bg-error/5 p-3 text-error text-sm" role="alert">
-            {forgotFlow.error}
-          </div>
-        )}
-
         <form onSubmit={handleForgotPasswordSubmit}>
           <fieldset className="fieldset mb-4">
             <label className="fieldset-legend" htmlFor="reset-email">
@@ -519,18 +559,31 @@ function ForgotPasswordCard({
             <input
               id="reset-email"
               type="email"
-              className="input input-bordered w-full"
+              className={cn("input input-bordered w-full", forgotFlow.fieldErrors.identifier && "input-error")}
               placeholder="you@example.com"
               value={resetEmail}
               onChange={(e) => setResetEmail(e.target.value)}
               required
               disabled={isLoading}
+              aria-invalid={forgotFlow.fieldErrors.identifier ? true : undefined}
+              aria-describedby={forgotFlow.fieldErrors.identifier ? "reset-email-error" : undefined}
             />
+            {forgotFlow.fieldErrors.identifier && (
+              <p id="reset-email-error" className="mt-1 text-error text-xs" role="alert">
+                {forgotFlow.fieldErrors.identifier}
+              </p>
+            )}
           </fieldset>
 
           <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>
             {isLoading ? <span className="loading loading-spinner" /> : "Send reset code"}
           </button>
+
+          {!hasFieldError && forgotFlow.error && (
+            <div className="mt-3 rounded-lg border border-error/30 bg-error/10 p-3 text-error text-sm" role="alert">
+              {forgotFlow.error}
+            </div>
+          )}
         </form>
 
         <button type="button" className="btn btn-ghost btn-sm mt-2" onClick={switchToSignIn} disabled={isLoading}>
