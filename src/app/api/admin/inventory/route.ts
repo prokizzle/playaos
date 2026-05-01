@@ -4,12 +4,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import {
-  INVENTORY_CATEGORIES,
-  INVENTORY_CONDITIONS,
-  INVENTORY_LOCATIONS,
-  isValidConditionTransition,
-} from "@/lib/contracts/inventory";
+import { INVENTORY_CATEGORIES, INVENTORY_CONDITIONS, isValidConditionTransition } from "@/lib/contracts/inventory";
 import { db } from "@/lib/drizzle";
 import { inventoryItems, inventoryTransactions } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
@@ -69,8 +64,8 @@ export async function GET(request: NextRequest) {
       conditions.push(eq(inventoryItems.category, category as (typeof INVENTORY_CATEGORIES)[number]));
     }
 
-    if (location && INVENTORY_LOCATIONS.includes(location as (typeof INVENTORY_LOCATIONS)[number])) {
-      conditions.push(eq(inventoryItems.location, location as (typeof INVENTORY_LOCATIONS)[number]));
+    if (location && z.string().uuid().safeParse(location).success) {
+      conditions.push(eq(inventoryItems.locationId, location));
     }
 
     if (condition && INVENTORY_CONDITIONS.includes(condition as (typeof INVENTORY_CONDITIONS)[number])) {
@@ -87,12 +82,28 @@ export async function GET(request: NextRequest) {
     const whereClause = and(...conditions);
 
     const [items, countResult] = await Promise.all([
-      db.query.inventoryItems.findMany({
-        where: whereClause,
-        orderBy: [asc(sortColumn)],
-        limit,
-        offset,
-      }),
+      db
+        .select({
+          id: inventoryItems.id,
+          name: inventoryItems.name,
+          category: inventoryItems.category,
+          locationId: inventoryItems.locationId,
+          quantityOnHand: inventoryItems.quantityOnHand,
+          quantityNeeded: inventoryItems.quantityNeeded,
+          conditionStatus: inventoryItems.conditionStatus,
+          packingPriority: inventoryItems.packingPriority,
+          loadLast: inventoryItems.loadLast,
+          usageCategory: inventoryItems.usageCategory,
+          unitCost: inventoryItems.unitCost,
+          purchaseUrl: inventoryItems.purchaseUrl,
+          createdAt: inventoryItems.createdAt,
+          updatedAt: inventoryItems.updatedAt,
+        })
+        .from(inventoryItems)
+        .where(whereClause)
+        .orderBy(asc(sortColumn))
+        .limit(limit)
+        .offset(offset),
       db.select({ count: sql<number>`count(*)` }).from(inventoryItems).where(whereClause),
     ]);
 
@@ -102,7 +113,7 @@ export async function GET(request: NextRequest) {
       id: item.id,
       name: item.name,
       category: item.category,
-      location: item.location,
+      locationId: item.locationId,
       quantityOnHand: item.quantityOnHand,
       quantityNeeded: item.quantityNeeded,
       conditionStatus: item.conditionStatus,

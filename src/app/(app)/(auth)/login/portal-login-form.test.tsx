@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@clerk/nextjs", () => ({
-  useAuth: () => ({ isSignedIn: false }),
+  useAuth: () => ({ isSignedIn: false, isLoaded: true }),
   useSignIn: () => ({ signIn: null, errors: {}, fetchStatus: "idle" }),
 }));
 
@@ -21,6 +21,9 @@ vi.mock("@/hooks/use-email-password-sign-in", () => ({
     status: "idle",
     isBusy: false,
     error: null,
+    fieldErrors: { identifier: null, password: null, code: null },
+    hasFieldError: false,
+    secondFactorStrategy: null,
   }),
 }));
 
@@ -33,6 +36,8 @@ vi.mock("@/hooks/use-forgot-password", () => ({
     status: "idle",
     isBusy: false,
     error: null,
+    fieldErrors: { identifier: null, code: null, password: null },
+    hasFieldError: false,
   }),
 }));
 

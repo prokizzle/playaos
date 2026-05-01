@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 import * as dotenv from "dotenv";
 
+import { PLATFORM_BASE_URL, PORTAL_BASE_URL } from "./e2e/config";
+
 // Load environment variables from .env.local for E2E tests
 dotenv.config({ path: ".env.local" });
 
@@ -78,44 +80,53 @@ export default defineConfig({
 
   // Configure projects for major browsers
   projects: [
-    // Authentication setup - runs before tests that need auth
+    // Clerk auth setup — runs once, signs in each test user, saves per-role state
     {
-      name: "setup",
-      testMatch: /.*\.setup\.ts/,
+      name: "clerk-setup",
+      testMatch: /clerk-auth\.setup\.ts/,
     },
 
-    // Desktop browsers (authenticated tests only)
-    {
-      name: "chromium",
-      testIgnore: /.*\.public\.spec\.ts/,
-      use: {
-        ...devices["Desktop Chrome"],
-        storageState: "e2e/.auth/user.json",
-      },
-      dependencies: ["setup"],
-    },
-
-    // Mobile viewports (authenticated tests only)
-    // CI-only by default — run locally with: npx playwright test --project=mobile-chrome
-    ...(process.env.CI
-      ? [
-          {
-            name: "mobile-chrome",
-            testIgnore: /.*\.public\.spec\.ts/,
-            use: {
-              ...devices["Pixel 5"],
-              storageState: "e2e/.auth/user.json",
-            },
-            dependencies: ["setup"],
-          },
-        ]
-      : []),
-
-    // Tests that don't require authentication
+    // Public tests — no auth, exercises login form UI and host-based redirects
     {
       name: "public",
       testMatch: /.*\.public\.spec\.ts/,
       use: { ...devices["Desktop Chrome"] },
+    },
+
+    // Owner tests — platform side, signed in as super_admin
+    {
+      name: "owner",
+      testMatch: /.*\.owner\.spec\.ts/,
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: "e2e/.clerk/owner.json",
+        baseURL: PLATFORM_BASE_URL,
+      },
+      dependencies: ["clerk-setup"],
+    },
+
+    // Admin tests — portal subdomain, admin role
+    {
+      name: "admin",
+      testMatch: /.*\.admin\.spec\.ts/,
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: "e2e/.clerk/admin.json",
+        baseURL: PORTAL_BASE_URL,
+      },
+      dependencies: ["clerk-setup"],
+    },
+
+    // Member tests — portal subdomain, member role
+    {
+      name: "member",
+      testMatch: /.*\.member\.spec\.ts/,
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: "e2e/.clerk/member.json",
+        baseURL: PORTAL_BASE_URL,
+      },
+      dependencies: ["clerk-setup"],
     },
   ],
 

@@ -3612,10 +3612,11 @@ export type Database = {
           description: string | null;
           id: string;
           load_last: boolean | null;
-          location: Database["public"]["Enums"]["inventory_location"];
+          location_id: string;
           name: string;
           need_to_purchase: boolean;
           notes: string | null;
+          org_id: string;
           packing_priority: number | null;
           purchase_url: string | null;
           quantity_needed: number | null;
@@ -3632,10 +3633,11 @@ export type Database = {
           description?: string | null;
           id?: string;
           load_last?: boolean | null;
-          location?: Database["public"]["Enums"]["inventory_location"];
+          location_id: string;
           name: string;
           need_to_purchase?: boolean;
           notes?: string | null;
+          org_id: string;
           packing_priority?: number | null;
           purchase_url?: string | null;
           quantity_needed?: number | null;
@@ -3652,10 +3654,11 @@ export type Database = {
           description?: string | null;
           id?: string;
           load_last?: boolean | null;
-          location?: Database["public"]["Enums"]["inventory_location"];
+          location_id?: string;
           name?: string;
           need_to_purchase?: boolean;
           notes?: string | null;
+          org_id?: string;
           packing_priority?: number | null;
           purchase_url?: string | null;
           quantity_needed?: number | null;
@@ -7214,8 +7217,9 @@ export type Database = {
           id: string | null;
           load_instruction: string | null;
           load_last: boolean | null;
-          location: Database["public"]["Enums"]["inventory_location"] | null;
+          location: string | null;
           name: string | null;
+          org_id: string | null;
           packing_priority: number | null;
           quantity_on_hand: number | null;
           usage_category: Database["public"]["Enums"]["inventory_usage_category"] | null;
@@ -7225,8 +7229,9 @@ export type Database = {
           id?: string | null;
           load_instruction?: never;
           load_last?: boolean | null;
-          location?: Database["public"]["Enums"]["inventory_location"] | null;
+          location?: string | null;
           name?: string | null;
+          org_id?: string | null;
           packing_priority?: number | null;
           quantity_on_hand?: number | null;
           usage_category?: Database["public"]["Enums"]["inventory_usage_category"] | null;
@@ -7236,8 +7241,9 @@ export type Database = {
           id?: string | null;
           load_instruction?: never;
           load_last?: boolean | null;
-          location?: Database["public"]["Enums"]["inventory_location"] | null;
+          location?: string | null;
           name?: string | null;
+          org_id?: string | null;
           packing_priority?: number | null;
           quantity_on_hand?: number | null;
           usage_category?: Database["public"]["Enums"]["inventory_usage_category"] | null;
@@ -7305,7 +7311,8 @@ export type Database = {
       inventory_by_location: {
         Row: {
           item_count: number | null;
-          location: Database["public"]["Enums"]["inventory_location"] | null;
+          location: string | null;
+          org_id: string | null;
           total_items: number | null;
           total_value: number | null;
         };

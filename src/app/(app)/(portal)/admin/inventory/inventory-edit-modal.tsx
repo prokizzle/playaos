@@ -2,15 +2,14 @@
 
 import { useRef, useState, useTransition } from "react";
 
-import type { InventoryItem } from "./inventory.types";
+import type { InventoryItem, InventoryLocationRow } from "./inventory.types";
 
 interface InventoryEditModalProps {
   item: InventoryItem;
   categories: readonly string[];
   categoryLabels: Record<string, string>;
-  locations: readonly string[];
-  locationLabels: Record<string, string>;
-  updateAction: (formData: FormData) => Promise<void>;
+  locations: InventoryLocationRow[];
+  updateAction: (formData: FormData) => Promise<{ error?: string }>;
   deleteAction: (formData: FormData) => Promise<void>;
   /** When true, category is locked and hidden (e.g. kitchen inventory) */
   lockCategory?: boolean;
@@ -21,7 +20,6 @@ export function InventoryEditModal({
   categories,
   categoryLabels,
   locations,
-  locationLabels,
   updateAction,
   deleteAction,
   lockCategory = false,
@@ -30,9 +28,11 @@ export function InventoryEditModal({
   const [isPending, startUpdateTransition] = useTransition();
   const [isDeleting, startDeleteTransition] = useTransition();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   function open() {
     setShowDeleteConfirm(false);
+    setUpdateError(null);
     dialogRef.current?.showModal();
   }
 
@@ -41,9 +41,18 @@ export function InventoryEditModal({
   }
 
   function handleUpdate(formData: FormData) {
+    setUpdateError(null);
     startUpdateTransition(async () => {
-      await updateAction(formData);
-      close();
+      try {
+        const result = await updateAction(formData);
+        if (result?.error) {
+          setUpdateError(result.error);
+        } else {
+          close();
+        }
+      } catch {
+        setUpdateError("An unexpected error occurred");
+      }
     });
   }
 
@@ -114,13 +123,13 @@ export function InventoryEditModal({
                 </label>
                 <select
                   id={`edit-location-${item.id}`}
-                  name="location"
-                  defaultValue={item.location}
+                  name="locationId"
+                  defaultValue={item.locationId}
                   className="select select-bordered w-full bg-base-200"
                 >
                   {locations.map((loc) => (
-                    <option key={loc} value={loc}>
-                      {locationLabels[loc]}
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name}
                     </option>
                   ))}
                 </select>
@@ -212,6 +221,12 @@ export function InventoryEditModal({
                 rows={2}
               />
             </fieldset>
+
+            {updateError && (
+              <div role="alert" aria-live="assertive" className="alert alert-error py-2 text-sm">
+                <span>{updateError}</span>
+              </div>
+            )}
 
             <div className="flex items-center justify-between pt-2">
               <div>

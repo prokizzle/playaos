@@ -1,32 +1,25 @@
-import { cache } from "react";
+import { redirect } from "next/navigation";
 
-import { headers } from "next/headers";
-
+import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 
-import { type ResolvedOrg, resolveOrgFromHost } from "@/lib/org-context";
+import { getRequestOrg } from "@/lib/org-context.server";
 import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
 
 import { PlatformLoginForm } from "../platform-login-form";
 import { PortalLoginForm } from "../portal-login-form";
 
-const getLoginOrg = cache(async (): Promise<ResolvedOrg | null> => {
-  const hdrs = await headers();
-  const host = hdrs.get("x-org-host") ?? hdrs.get("host") ?? "";
-  try {
-    return await resolveOrgFromHost(host);
-  } catch {
-    return null;
-  }
-});
-
 export async function generateMetadata(): Promise<Metadata> {
-  const org = await getLoginOrg();
+  const org = await getRequestOrg();
   return { title: org ? `Sign in | ${org.name}` : "Sign in | PlayaOS" };
 }
 
 export default async function LoginPage() {
-  const [org, authSettings] = await Promise.all([getLoginOrg(), getAuthSignInSettings()]);
+  // If already signed in, leave /login immediately — no form flash.
+  // Portal: /dashboard (middleware routes to admin/member by role).
+  // Platform: /orgs (org picker so the user can pick or register a camp).
+  const [{ userId }, org, authSettings] = await Promise.all([auth(), getRequestOrg(), getAuthSignInSettings()]);
+  if (userId) redirect(org ? "/dashboard" : "/orgs");
 
   if (!org) {
     return (

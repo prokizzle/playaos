@@ -2,17 +2,17 @@ import Link from "next/link";
 
 import { and, asc, eq } from "drizzle-orm";
 import { Package } from "lucide-react";
+import { z } from "zod";
 
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { requireUUID } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
-import { inventoryItems } from "@/lib/drizzle/schema/schema";
+import { inventoryItems, inventoryLocations } from "@/lib/drizzle/schema/schema";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
 
-import { LOCATIONS, type Location, locationLabels, requireLocation } from "../../inventory/inventory.types";
 import { InventoryItemForm } from "../../inventory/inventory-item-form";
 import { InventoryTableRow } from "../../inventory/inventory-table-row";
 
@@ -21,7 +21,8 @@ async function createKitchenItem(formData: FormData): Promise<{ error?: string }
   await requireAuth();
   const { orgId } = await requireOrgContext();
 
-  const location = requireLocation(formData.get("location"));
+  const locationId = formData.get("locationId") as string;
+  requireUUID(locationId, "locationId");
 
   try {
     await db.insert(inventoryItems).values({
@@ -30,7 +31,7 @@ async function createKitchenItem(formData: FormData): Promise<{ error?: string }
       category: "kitchen" as const,
       quantityOnHand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
       quantityNeeded: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
-      location,
+      locationId,
       unitCost: formData.get("unitCost") ? (formData.get("unitCost") as string) : null,
       purchaseUrl: (formData.get("purchaseUrl") as string) || null,
       notes: (formData.get("notes") as string) || null,
@@ -47,7 +48,7 @@ async function createKitchenItem(formData: FormData): Promise<{ error?: string }
   return {};
 }
 
-async function updateKitchenItem(formData: FormData) {
+async function updateKitchenItem(formData: FormData): Promise<{ error?: string }> {
   "use server";
   await requireAuth();
   const { orgId } = await requireOrgContext();
@@ -55,9 +56,10 @@ async function updateKitchenItem(formData: FormData) {
   requireUUID(itemId, "itemId");
   const name = (formData.get("name") as string)?.trim();
 
-  if (!name) return;
+  if (!name) return { error: "Name is required" };
 
-  const location = requireLocation(formData.get("location"));
+  const locationId = formData.get("locationId") as string;
+  requireUUID(locationId, "locationId");
 
   try {
     await db
@@ -65,7 +67,7 @@ async function updateKitchenItem(formData: FormData) {
       .set({
         name,
         description: (formData.get("description") as string) || null,
-        location,
+        locationId,
         quantityOnHand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
         quantityNeeded: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
         unitCost: formData.get("unitCost") ? (formData.get("unitCost") as string) : null,
@@ -75,10 +77,12 @@ async function updateKitchenItem(formData: FormData) {
       .where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
   } catch (error) {
     logError(error, { action: "updateKitchenInventoryItem", extra: { itemId } });
+    return { error: error instanceof Error ? error.message : "Failed to update item" };
   }
 
   invalidate.adminInventory();
   invalidate.adminKitchen();
+  return {};
 }
 
 async function deleteItem(formData: FormData) {
@@ -104,30 +108,50 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
 
   const conditions = [eq(inventoryItems.category, "kitchen"), eq(inventoryItems.orgId, orgId)];
 
-  if (searchParams.location && searchParams.location !== "all") {
-    conditions.push(eq(inventoryItems.location, searchParams.location as Location));
+  if (
+    searchParams.location &&
+    searchParams.location !== "all" &&
+    z.string().uuid().safeParse(searchParams.location).success
+  ) {
+    conditions.push(eq(inventoryItems.locationId, searchParams.location));
   }
 
-  const items = await db
-    .select()
-    .from(inventoryItems)
-    .where(and(...conditions))
-    .orderBy(asc(inventoryItems.name));
+  const [items, locations] = await Promise.all([
+    db
+      .select({
+        id: inventoryItems.id,
+        name: inventoryItems.name,
+        description: inventoryItems.description,
+        category: inventoryItems.category,
+        locationId: inventoryItems.locationId,
+        locationName: inventoryLocations.name,
+        quantityOnHand: inventoryItems.quantityOnHand,
+        quantityNeeded: inventoryItems.quantityNeeded,
+        unitCost: inventoryItems.unitCost,
+        purchaseUrl: inventoryItems.purchaseUrl,
+        notes: inventoryItems.notes,
+      })
+      .from(inventoryItems)
+      .innerJoin(
+        inventoryLocations,
+        and(eq(inventoryItems.locationId, inventoryLocations.id), eq(inventoryItems.orgId, inventoryLocations.orgId)),
+      )
+      .where(and(...conditions))
+      .orderBy(asc(inventoryItems.name)),
+    db
+      .select({
+        id: inventoryLocations.id,
+        name: inventoryLocations.name,
+        slug: inventoryLocations.slug,
+        sortOrder: inventoryLocations.sortOrder,
+      })
+      .from(inventoryLocations)
+      .where(eq(inventoryLocations.orgId, orgId))
+      .orderBy(asc(inventoryLocations.sortOrder)),
+  ]);
 
-  // Map to camelCase for client components
-  const mappedItems = items.map((i) => ({
-    id: i.id,
-    name: i.name,
-    description: i.description,
-    category: i.category,
-    location: i.location,
-    quantityOnHand: i.quantityOnHand,
-    quantityNeeded: i.quantityNeeded,
-    unitCost: i.unitCost,
-    purchaseUrl: i.purchaseUrl,
-    notes: i.notes,
-  }));
-
+  const typedLocations = locations;
+  const hasLocations = typedLocations.length > 0;
   const totalItems = items.reduce((sum, i) => sum + i.quantityOnHand, 0);
   const needPurchase = items.filter((i) => (i.quantityNeeded ?? 0) > i.quantityOnHand).length;
 
@@ -185,9 +209,9 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
                 className="select select-bordered select-sm w-full bg-base-200 sm:w-36"
               >
                 <option value="all">All Locations</option>
-                {LOCATIONS.map((loc) => (
-                  <option key={loc} value={loc}>
-                    {locationLabels[loc]}
+                {typedLocations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name}
                   </option>
                 ))}
               </select>
@@ -213,14 +237,13 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
               </tr>
             </thead>
             <tbody>
-              {mappedItems.map((item) => (
+              {items.map((item) => (
                 <InventoryTableRow
                   key={item.id}
                   item={item}
                   categories={["kitchen"]}
                   categoryLabels={{ kitchen: "Kitchen" }}
-                  locations={LOCATIONS}
-                  locationLabels={locationLabels}
+                  locations={typedLocations}
                   updateAction={updateKitchenItem}
                   deleteAction={deleteItem}
                   showCategory={false}
@@ -239,13 +262,23 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
       </SectionCard>
 
       {/* Add Item Form - category locked to kitchen */}
-      <InventoryItemForm
-        categories={["kitchen"]}
-        categoryLabels={{ kitchen: "Kitchen" }}
-        locations={LOCATIONS}
-        locationLabels={locationLabels}
-        createAction={createKitchenItem}
-      />
+      {hasLocations ? (
+        <InventoryItemForm
+          categories={["kitchen"]}
+          categoryLabels={{ kitchen: "Kitchen" }}
+          locations={typedLocations}
+          createAction={createKitchenItem}
+        />
+      ) : (
+        <SectionCard>
+          <p className="text-base-content/60 text-sm">
+            Add an inventory location before creating kitchen items.{" "}
+            <a href="/admin/inventory" className="link link-primary">
+              Go to Inventory settings
+            </a>
+          </p>
+        </SectionCard>
+      )}
     </div>
   );
 }

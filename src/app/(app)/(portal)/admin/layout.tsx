@@ -46,8 +46,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   });
   const orgName = org?.name ?? "Admin";
 
-  // Get admin roles (finance, operations, membership)
-  const adminRoles = (profile?.adminRoles as string[] | null) ?? [];
+  // Get admin roles (finance, operations, membership). Filter empty strings —
+  // legacy DB rows may have had a `'{""}'::text[]` default which would otherwise
+  // grant admin access to non-admins via the `adminRoles.length > 0` branch below.
+  const adminRoles = ((profile?.adminRoles as string[] | null) ?? []).filter((r) => r.length > 0);
 
   // Developers get super_admin-equivalent access (all roles)
   const isDeveloper = profile?.isDeveloper === true;

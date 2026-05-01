@@ -9,6 +9,8 @@ const nextConfig = {
   experimental: {
     authInterrupts: true,
   },
+  // Allow *.playaos.local hostnames for local dev (Caddy reverse proxy)
+  allowedDevOrigins: ["playaos.local", "*.playaos.local"],
   compiler: {
     removeConsole: process.env.NODE_ENV === "production",
   },

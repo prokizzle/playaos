@@ -1,27 +1,19 @@
 import Link from "next/link";
 
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { Sparkles } from "lucide-react";
+import { z } from "zod";
 
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { requireUUID } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
-import { inventoryItems, inventoryShoppingList } from "@/lib/drizzle/schema/schema";
+import { inventoryItems, inventoryLocations, inventoryShoppingList } from "@/lib/drizzle/schema/schema";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
 
-import {
-  CATEGORIES,
-  type Category,
-  categoryLabels,
-  LOCATIONS,
-  type Location,
-  locationLabels,
-  requireCategory,
-  requireLocation,
-} from "./inventory.types";
+import { CATEGORIES, type Category, categoryLabels, requireCategory } from "./inventory.types";
 import { InventoryItemForm } from "./inventory-item-form";
 import { InventoryTableRow } from "./inventory-table-row";
 
@@ -31,7 +23,8 @@ async function createItem(formData: FormData): Promise<{ error?: string }> {
   const { orgId } = await requireOrgContext();
 
   const category = requireCategory(formData.get("category"));
-  const location = requireLocation(formData.get("location"));
+  const locationId = formData.get("locationId") as string;
+  requireUUID(locationId, "locationId");
 
   try {
     await db.insert(inventoryItems).values({
@@ -40,7 +33,7 @@ async function createItem(formData: FormData): Promise<{ error?: string }> {
       category,
       quantityOnHand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
       quantityNeeded: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
-      location,
+      locationId,
       unitCost: formData.get("unitCost") ? Number.parseFloat(formData.get("unitCost") as string).toString() : null,
       purchaseUrl: (formData.get("purchaseUrl") as string) || null,
       notes: (formData.get("notes") as string) || null,
@@ -55,7 +48,7 @@ async function createItem(formData: FormData): Promise<{ error?: string }> {
   return {};
 }
 
-async function updateItem(formData: FormData) {
+async function updateItem(formData: FormData): Promise<{ error?: string }> {
   "use server";
   await requireAuth();
   const { orgId } = await requireOrgContext();
@@ -63,11 +56,12 @@ async function updateItem(formData: FormData) {
   requireUUID(itemId, "itemId");
   const name = (formData.get("name") as string)?.trim();
 
-  if (!name) return;
+  if (!name) return { error: "Name is required" };
 
   const categoryValue = formData.get("category") as string | null;
   const category = categoryValue ? requireCategory(categoryValue) : undefined;
-  const location = requireLocation(formData.get("location"));
+  const locationId = formData.get("locationId") as string;
+  requireUUID(locationId, "locationId");
 
   try {
     await db
@@ -76,7 +70,7 @@ async function updateItem(formData: FormData) {
         name,
         description: (formData.get("description") as string) || null,
         ...(category !== undefined ? { category } : {}),
-        location,
+        locationId,
         quantityOnHand: parseInt(formData.get("quantityOnHand") as string, 10) || 0,
         quantityNeeded: parseInt(formData.get("quantityNeeded") as string, 10) || 0,
         unitCost: formData.get("unitCost") ? Number.parseFloat(formData.get("unitCost") as string).toString() : null,
@@ -86,9 +80,11 @@ async function updateItem(formData: FormData) {
       .where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
   } catch (error) {
     logError(error, { action: "updateInventoryItem", extra: { itemId } });
+    return { error: error instanceof Error ? error.message : "Failed to update item" };
   }
 
   invalidate.adminInventory();
+  return {};
 }
 
 async function deleteItem(formData: FormData) {
@@ -113,28 +109,60 @@ export default async function AdminInventoryPage(props: {
   const searchParams = await props.searchParams;
   const { orgId } = await requireOrgContext();
 
-  // Build query with filters - no year filter (inventory is year-agnostic)
   const conditions = [eq(inventoryItems.orgId, orgId)];
 
   if (searchParams.category && searchParams.category !== "all") {
     conditions.push(eq(inventoryItems.category, searchParams.category as Category));
   }
 
-  if (searchParams.location && searchParams.location !== "all") {
-    conditions.push(eq(inventoryItems.location, searchParams.location as Location));
+  if (
+    searchParams.location &&
+    searchParams.location !== "all" &&
+    z.string().uuid().safeParse(searchParams.location).success
+  ) {
+    conditions.push(eq(inventoryItems.locationId, searchParams.location));
   }
 
   const isShoppingView = searchParams.view === "shopping";
 
-  const [items, shoppingList] = await Promise.all([
+  const [items, locations, shoppingList] = await Promise.all([
     db
-      .select()
+      .select({
+        id: inventoryItems.id,
+        name: inventoryItems.name,
+        description: inventoryItems.description,
+        category: inventoryItems.category,
+        locationId: inventoryItems.locationId,
+        locationName: inventoryLocations.name,
+        quantityOnHand: inventoryItems.quantityOnHand,
+        quantityNeeded: inventoryItems.quantityNeeded,
+        unitCost: inventoryItems.unitCost,
+        purchaseUrl: inventoryItems.purchaseUrl,
+        notes: inventoryItems.notes,
+      })
       .from(inventoryItems)
+      .innerJoin(
+        inventoryLocations,
+        and(eq(inventoryItems.locationId, inventoryLocations.id), eq(inventoryItems.orgId, inventoryLocations.orgId)),
+      )
       .where(and(...conditions))
       .orderBy(inventoryItems.category, inventoryItems.name),
-    isShoppingView ? db.select().from(inventoryShoppingList) : Promise.resolve(null),
+    db
+      .select({
+        id: inventoryLocations.id,
+        name: inventoryLocations.name,
+        slug: inventoryLocations.slug,
+        sortOrder: inventoryLocations.sortOrder,
+      })
+      .from(inventoryLocations)
+      .where(eq(inventoryLocations.orgId, orgId))
+      .orderBy(asc(inventoryLocations.sortOrder)),
+    isShoppingView
+      ? db.select().from(inventoryShoppingList).where(eq(inventoryShoppingList.orgId, orgId))
+      : Promise.resolve(null),
   ]);
 
+  const typedLocations = locations;
   const totalItems = items.reduce((sum, i) => sum + i.quantityOnHand, 0);
   const needPurchase = items.filter((i) => (i.quantityNeeded ?? 0) > i.quantityOnHand).length;
   const shoppingTotal = shoppingList?.reduce((sum, i) => sum + Number(i.estimatedCost ?? 0), 0) ?? 0;
@@ -157,8 +185,7 @@ export default async function AdminInventoryPage(props: {
         <InventoryItemForm
           categories={CATEGORIES}
           categoryLabels={categoryLabels}
-          locations={LOCATIONS}
-          locationLabels={locationLabels}
+          locations={typedLocations}
           createAction={createItem}
         />
       )}
@@ -201,8 +228,7 @@ export default async function AdminInventoryPage(props: {
                 <InventoryItemForm
                   categories={CATEGORIES}
                   categoryLabels={categoryLabels}
-                  locations={LOCATIONS}
-                  locationLabels={locationLabels}
+                  locations={typedLocations}
                   createAction={createItem}
                 />
               )}
@@ -251,9 +277,9 @@ export default async function AdminInventoryPage(props: {
                   className="select select-bordered select-sm w-full bg-base-200 sm:w-36"
                 >
                   <option value="all">All Locations</option>
-                  {LOCATIONS.map((loc) => (
-                    <option key={loc} value={loc}>
-                      {locationLabels[loc]}
+                  {typedLocations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.name}
                     </option>
                   ))}
                 </select>
@@ -335,8 +361,7 @@ export default async function AdminInventoryPage(props: {
                     item={item}
                     categories={CATEGORIES}
                     categoryLabels={categoryLabels}
-                    locations={LOCATIONS}
-                    locationLabels={locationLabels}
+                    locations={typedLocations}
                     updateAction={updateItem}
                     deleteAction={deleteItem}
                   />

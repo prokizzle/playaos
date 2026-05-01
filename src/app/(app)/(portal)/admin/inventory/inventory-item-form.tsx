@@ -2,21 +2,16 @@
 
 import { useRef, useState } from "react";
 
+import type { InventoryLocationRow } from "./inventory.types";
+
 interface InventoryItemFormProps {
   categories: readonly string[];
   categoryLabels: Record<string, string>;
-  locations: readonly string[];
-  locationLabels: Record<string, string>;
+  locations: InventoryLocationRow[];
   createAction: (formData: FormData) => Promise<{ error?: string }>;
 }
 
-export function InventoryItemForm({
-  categories,
-  categoryLabels,
-  locations,
-  locationLabels,
-  createAction,
-}: InventoryItemFormProps) {
+export function InventoryItemForm({ categories, categoryLabels, locations, createAction }: InventoryItemFormProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +33,23 @@ export function InventoryItemForm({
     } finally {
       setIsPending(false);
     }
+  }
+
+  // No locations configured for this org — block item creation. Without this
+  // guard, the required <select> renders with zero <option> elements and the
+  // form is unsubmittable with no path forward.
+  if (locations.length === 0) {
+    return (
+      <div className="alert alert-warning">
+        <div className="flex flex-col gap-1">
+          <span className="font-semibold">No inventory locations yet</span>
+          <span className="text-sm">
+            At least one storage location is required before creating inventory items. Contact a developer to seed
+            initial locations for your camp.
+          </span>
+        </div>
+      </div>
+    );
   }
 
   if (!isExpanded) {
@@ -99,13 +111,13 @@ export function InventoryItemForm({
               </label>
               <select
                 id="inventory-location"
-                name="location"
+                name="locationId"
                 required
                 className="select select-bordered w-full bg-base-200"
               >
                 {locations.map((loc) => (
-                  <option key={loc} value={loc}>
-                    {locationLabels[loc]}
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name}
                   </option>
                 ))}
               </select>

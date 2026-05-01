@@ -1,108 +1,63 @@
 /**
- * Anonymous User E2E Tests
+ * Anonymous (signed-out) user flows.
  *
- * Tests for unauthenticated users:
- * - /apply shows email entry form
- * - Entering email triggers magic link flow
- * - Cannot access protected routes (redirects to login)
+ * Verifies what unauthenticated users see when navigating the app:
+ *   - Public routes (/login, /apply) render normally.
+ *   - Protected routes get bounced — by Clerk's middleware to its hosted
+ *     sign-in page, OR by our portal layout to /login on portal subdomains.
+ *
+ * The exact redirect target depends on the host: protected platform routes
+ * (/orgs, /dashboard) go through Clerk's hosted UI. Protected portal routes
+ * (/admin/*, /member/*) follow the same pattern when accessed without a
+ * session.
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 test.describe("Anonymous User Flows @public", () => {
-  test.describe("Apply Page Access", () => {
-    test("should display application start page with email form", async ({ page }) => {
-      await page.goto("/apply");
-
-      // Should see email entry form on the apply page - heading says "Camper Application"
-      await expect(page.getByRole("heading", { name: /camper application/i })).toBeVisible();
-      await expect(page.getByPlaceholder(/you@example\.com|email/i)).toBeVisible();
-    });
-
-    test("should show magic link prompt after entering email", async ({ page }) => {
-      await page.goto("/apply");
-
-      // Enter an email address using placeholder selector
-      const emailInput = page.getByPlaceholder(/you@example\.com|email/i);
-      await emailInput.fill("new-applicant@example.com");
-
-      // Submit the form - use exact match to avoid matching Next.js Dev Tools button
-      const submitButton = page.getByRole("button", { name: /continue with email|submit|send magic link/i });
-      await submitButton.click();
-
-      // Should either show success message or redirect to magic link confirmation
-      // The exact behavior depends on implementation
-      await page.waitForTimeout(1000);
-
-      // Page should indicate magic link was sent or show next step
-      const pageContent = await page.content();
-      const hasMagicLinkMessage =
-        pageContent.toLowerCase().includes("magic link") ||
-        pageContent.toLowerCase().includes("check your email") ||
-        pageContent.toLowerCase().includes("email sent");
-
-      // Either shows magic link message or moves to next step
-      expect(hasMagicLinkMessage || page.url().includes("/apply")).toBeTruthy();
-    });
-  });
-
-  test.describe("Protected Route Access", () => {
-    test("should redirect to login when accessing /member/dashboard", async ({ page }) => {
-      await page.goto("/member/dashboard");
-
-      // Should redirect to login page
-      await expect(page).toHaveURL(/\/login/);
-
-      // Login page should be visible - use placeholder selector
-      await expect(page.getByPlaceholder(/you@example\.com|email/i)).toBeVisible();
-    });
-
-    test("should redirect to login when accessing /member/profile", async ({ page }) => {
-      await page.goto("/member/profile");
-
-      // Should redirect to login page
-      await expect(page).toHaveURL(/\/login/);
-    });
-
-    test("should redirect to login when accessing /admin/dashboard", async ({ page }) => {
-      await page.goto("/admin/dashboard");
-
-      // Should redirect to login page
-      await expect(page).toHaveURL(/\/login/);
-    });
-
-    test("should redirect to login when accessing /admin/members", async ({ page }) => {
-      await page.goto("/admin/members");
-
-      // Should redirect to login page
-      await expect(page).toHaveURL(/\/login/);
-    });
-
-    test("should preserve redirect URL when redirecting to login", async ({ page }) => {
-      await page.goto("/member/dashboard");
-
-      // Should redirect to login with redirect parameter
-      await expect(page).toHaveURL(/\/login\?redirect=/);
-
-      // The redirect param should contain the original path
-      expect(page.url()).toContain("redirect=%2Fmember%2Fdashboard");
-    });
-  });
-
-  test.describe("Public Route Access", () => {
-    test("should allow access to /login without authentication", async ({ page }) => {
+  test.describe("Public routes are reachable", () => {
+    test("/login renders the platform login form", async ({ page }) => {
       await page.goto("/login");
-
-      // Should stay on login page (not redirect)
       await expect(page).toHaveURL(/\/login/);
-      await expect(page.getByPlaceholder(/you@example\.com|email/i)).toBeVisible();
+      // New Clerk login form: email + password (no magic link)
+      await expect(page.locator("#email")).toBeVisible();
+      await expect(page.locator("#password")).toBeVisible();
     });
 
-    test("should allow access to /apply without authentication", async ({ page }) => {
+    test("/apply renders the camper application start", async ({ page }) => {
       await page.goto("/apply");
-
-      // Should stay on apply page (not redirect)
       await expect(page).toHaveURL(/\/apply/);
+      await expect(page.getByRole("heading", { name: /camper application/i })).toBeVisible();
+    });
+  });
+
+  test.describe("Protected routes bounce signed-out users", () => {
+    // After Clerk migration, unauthenticated access to protected routes
+    // redirects to Clerk's hosted Sign-In page (e.g., *.accounts.dev/sign-in)
+    // rather than to our local /login. The exact host depends on which Clerk
+    // instance the publishable key points at.
+    const expectsClerkHostedRedirect = async (page: Page, path: string) => {
+      await page.goto(path);
+      // Either: redirected to Clerk hosted sign-in, OR to local /login (portal)
+      await page.waitForURL(/\/(login|sign-in)(\/|\?|$)/, { timeout: 10_000 });
+      const url = page.url();
+      expect(url).toMatch(/\/(login|sign-in)/);
+    };
+
+    test("/dashboard requires auth", async ({ page }) => {
+      await expectsClerkHostedRedirect(page, "/dashboard");
+    });
+
+    test("/orgs requires auth", async ({ page }) => {
+      await expectsClerkHostedRedirect(page, "/orgs");
+    });
+
+    test("/admin/dashboard requires auth", async ({ page }) => {
+      await expectsClerkHostedRedirect(page, "/admin/dashboard");
+    });
+
+    test("/member/dashboard requires auth", async ({ page }) => {
+      await expectsClerkHostedRedirect(page, "/member/dashboard");
     });
   });
 });

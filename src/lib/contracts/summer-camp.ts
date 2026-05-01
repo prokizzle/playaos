@@ -9,7 +9,7 @@
  */
 
 import { ContractError, requires } from "./index";
-import type { InventoryCondition, InventoryLocation } from "./inventory";
+import type { InventoryCondition } from "./inventory";
 
 // =============================================================================
 // RSVP STATE MACHINE
@@ -351,7 +351,7 @@ export function assertItemVerified(item: InventoryVerificationItem): void {
 // =============================================================================
 
 export interface ContainerSession {
-  container_location: InventoryLocation;
+  container_location: string;
   processing_phase: ContainerProcessingPhase;
   items_total: number;
   items_verified: number;
