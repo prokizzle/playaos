@@ -3418,11 +3418,19 @@ export const webhookLogs = pgTable(
     errorMessage: text("error_message"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     orgId: uuid("org_id").notNull(),
+    providerEventId: text("provider_event_id"),
   },
   (table) => [
     index("idx_webhook_logs_created").using("btree", table.createdAt.asc().nullsLast().op("timestamptz_ops")),
     index("idx_webhook_logs_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     index("idx_webhook_logs_provider").using("btree", table.provider.asc().nullsLast().op("text_ops")),
+    uniqueIndex("idx_webhook_logs_provider_event_id_unique")
+      .using(
+        "btree",
+        table.provider.asc().nullsLast().op("text_ops"),
+        table.providerEventId.asc().nullsLast().op("text_ops"),
+      )
+      .where(sql`provider_event_id IS NOT NULL`),
     index("idx_webhook_logs_status").using("btree", table.processingStatus.asc().nullsLast().op("text_ops")),
     foreignKey({
       columns: [table.orgId],
@@ -3435,7 +3443,7 @@ export const webhookLogs = pgTable(
     ),
     check(
       "webhook_logs_provider_check",
-      sql`provider = ANY (ARRAY['givebutter'::text, 'calcom'::text, 'resend'::text, 'documenso'::text])`,
+      sql`provider = ANY (ARRAY['givebutter'::text, 'calcom'::text, 'resend'::text, 'documenso'::text, 'stripe'::text])`,
     ),
   ],
 );
