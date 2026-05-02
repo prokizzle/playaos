@@ -4,6 +4,10 @@ export type {
   DataTableColumnHeaderProps,
   DataTablePaginationProps,
   DataTableViewOptionsProps,
+  EditableRowActions,
+  EditableRowDisplayState,
+  EditableRowEditState,
+  EditableRowProps,
   NavItem,
 } from "@playaos/ui-default";
 export {
@@ -12,6 +16,7 @@ export {
   DataTablePagination,
   DataTableViewOptions,
   DraggableRow,
+  EditableRow,
   fieldMessageId,
 } from "@playaos/ui-default";
 
