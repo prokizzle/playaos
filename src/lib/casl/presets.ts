@@ -33,8 +33,14 @@ export function buildPresetFeatures(preset: OrgPreset) {
       can("access", "KitchenManagement");
       can("access", "BudgetManagement");
       can("access", "SummerCamp");
+      can("access", "InventoryManagement");
+      can("access", "TasksManagement");
+      can("access", "VendorManagement");
+      can("access", "CampCheckin");
+      can("access", "AdminTeams");
       cannot("access", "VehicleRegistration");
       cannot("access", "CrewManagement");
+      cannot("access", "BikeRentals");
       break;
 
     case "art_car":
@@ -44,6 +50,12 @@ export function buildPresetFeatures(preset: OrgPreset) {
       cannot("access", "ShelterManagement");
       cannot("access", "KitchenManagement");
       cannot("access", "SummerCamp");
+      cannot("access", "InventoryManagement");
+      cannot("access", "TasksManagement");
+      cannot("access", "VendorManagement");
+      cannot("access", "CampCheckin");
+      cannot("access", "AdminTeams");
+      cannot("access", "BikeRentals");
       break;
 
     case "mutant_vehicle":
@@ -53,6 +65,12 @@ export function buildPresetFeatures(preset: OrgPreset) {
       cannot("access", "ShelterManagement");
       cannot("access", "KitchenManagement");
       cannot("access", "SummerCamp");
+      cannot("access", "InventoryManagement");
+      cannot("access", "TasksManagement");
+      cannot("access", "VendorManagement");
+      cannot("access", "CampCheckin");
+      cannot("access", "AdminTeams");
+      cannot("access", "BikeRentals");
       break;
 
     case "regional_camp":
@@ -60,9 +78,15 @@ export function buildPresetFeatures(preset: OrgPreset) {
       can("access", "ShelterManagement");
       can("access", "KitchenManagement");
       can("access", "BudgetManagement");
+      can("access", "InventoryManagement");
+      can("access", "TasksManagement");
+      can("access", "VendorManagement");
+      can("access", "CampCheckin");
+      can("access", "AdminTeams");
       cannot("access", "VehicleRegistration");
       cannot("access", "CrewManagement");
       cannot("access", "SummerCamp");
+      cannot("access", "BikeRentals");
       break;
 
     case "membership":
@@ -73,16 +97,28 @@ export function buildPresetFeatures(preset: OrgPreset) {
       cannot("access", "VehicleRegistration");
       cannot("access", "CrewManagement");
       cannot("access", "SummerCamp");
+      cannot("access", "InventoryManagement");
+      cannot("access", "TasksManagement");
+      cannot("access", "VendorManagement");
+      cannot("access", "CampCheckin");
+      cannot("access", "AdminTeams");
+      cannot("access", "BikeRentals");
       break;
 
     case "operations":
       can("access", "BudgetManagement");
+      can("access", "InventoryManagement");
+      can("access", "TasksManagement");
+      can("access", "VendorManagement");
+      can("access", "AdminTeams");
       cannot("access", "ApplicationWorkflow");
       cannot("access", "ShelterManagement");
       cannot("access", "KitchenManagement");
       cannot("access", "VehicleRegistration");
       cannot("access", "CrewManagement");
       cannot("access", "SummerCamp");
+      cannot("access", "CampCheckin");
+      cannot("access", "BikeRentals");
       break;
 
     case "lite":
@@ -93,6 +129,12 @@ export function buildPresetFeatures(preset: OrgPreset) {
       cannot("access", "VehicleRegistration");
       cannot("access", "CrewManagement");
       cannot("access", "SummerCamp");
+      cannot("access", "InventoryManagement");
+      cannot("access", "TasksManagement");
+      cannot("access", "VendorManagement");
+      cannot("access", "CampCheckin");
+      cannot("access", "AdminTeams");
+      cannot("access", "BikeRentals");
       break;
 
     case "festival_camp":
@@ -100,9 +142,15 @@ export function buildPresetFeatures(preset: OrgPreset) {
       can("access", "ApplicationWorkflow");
       can("access", "ShelterManagement");
       can("access", "BudgetManagement");
+      can("access", "TasksManagement");
+      can("access", "VendorManagement");
+      can("access", "AdminTeams");
       cannot("access", "VehicleRegistration");
       cannot("access", "KitchenManagement");
       cannot("access", "SummerCamp");
+      cannot("access", "InventoryManagement");
+      cannot("access", "CampCheckin");
+      cannot("access", "BikeRentals");
       break;
   }
 
