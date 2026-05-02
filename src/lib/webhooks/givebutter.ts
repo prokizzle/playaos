@@ -101,13 +101,27 @@ function categorizeLineItem(title: string): string {
 const TIER_DUES_SLUGS = ["base_dues", "standard_dues", "supporter_dues", "patron_dues"] as const;
 
 /**
- * Resolve fee_tier_id for tier dues and use tier_dues enum when we have a matching fee_tier.
- * Call within a transaction; returns values to set on dues_payments.
+ * Resolve fee_tier_id for tier dues. Call within a transaction; returns
+ * values to set on dues_payments.
+ *
+ * Preserves the original specific duesType (e.g. `base_dues`) and only
+ * adds the fee_tier_id pointer when a matching tier row exists. Earlier
+ * versions of this function smashed the duesType to a generic `tier_dues`
+ * sentinel whenever a fee_tier matched, but the dues_summary and
+ * member_dues_status views filter on the specific enum values
+ * (`base_dues`, `standard_dues`, etc.) — `tier_dues` would match neither,
+ * so future canonical payments would silently vanish from admin totals
+ * and break auto-activation. PLA-235 caught this when the canonical-tier
+ * seed made every org guaranteed to hit the fee_tier match path.
+ *
+ * Org scoping: the fee_tiers UNIQUE constraint includes org_id (PLA-235);
+ * scope by org_id to avoid cross-tenant pointers from .limit(1).
  */
 async function resolveTierDues(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   duesType: DuesType,
   year: number,
+  orgId: string,
 ): Promise<{ duesType: DuesType; feeTierId: string | null }> {
   if (!TIER_DUES_SLUGS.includes(duesType as (typeof TIER_DUES_SLUGS)[number])) {
     return { duesType, feeTierId: null };
@@ -116,12 +130,9 @@ async function resolveTierDues(
   const [ft] = await tx
     .select({ id: feeTiers.id })
     .from(feeTiers)
-    .where(and(eq(feeTiers.name, slug), eq(feeTiers.year, year)))
+    .where(and(eq(feeTiers.name, slug), eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)))
     .limit(1);
-  if (ft) {
-    return { duesType: "tier_dues", feeTierId: ft.id };
-  }
-  return { duesType, feeTierId: null };
+  return { duesType, feeTierId: ft?.id ?? null };
 }
 
 type DuesType =
@@ -208,7 +219,7 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
       // Webhook context: use calendar year since we don't have org-level activeYear here.
       // The dues_payment.year records when the payment was made, not which camp year it's for.
       const currentYear = new Date().getFullYear();
-      const { duesType, feeTierId } = await resolveTierDues(tx, rawDuesType, currentYear);
+      const { duesType, feeTierId } = await resolveTierDues(tx, rawDuesType, currentYear, orgId);
 
       const existingByTicketResult = await tx.execute<{ id: string }>(sql`
         SELECT id FROM dues_payments
@@ -497,6 +508,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
             tx,
             itemDuesType,
             currentYear,
+            orgId,
           );
           await tx.insert(duesPayments).values({
             orgId,
