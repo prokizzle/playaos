@@ -1,0 +1,144 @@
+# PlayaOS — agent context
+
+PlayaOS is a multi-tenant Burning Man camp membership and operations platform.
+Next.js 16 (App Router), pnpm workspace, Drizzle + Supabase Postgres, Clerk auth.
+
+This file is the AI/agent entry point. Start here.
+
+## Repo orientation
+
+- **Root `src/`** is the portal app — most code lives here. `apps/portal` and
+  `apps/platform` are extraction targets but not active.
+- **`packages/`** — `api-client`, `auth`, `db`, `mcp`, `shared`, `ui`,
+  `ui-default`, `ui-kit`. Workspace deps via `@playaos/*` and `@playa-os/*`.
+- **`services/`** — `ai`, `api` (tRPC + REST Hono), `workers`. Built independently.
+- **`docs/glossary.md`** — domain vocabulary. Use these terms in code/UI/docs.
+- **`.cursor/rules/*.mdc`** — scoped per-topic guides (server actions, API,
+  cache, tests, email, schema regen, forms, components, etc.). The closest
+  rule to what you're touching is the right context.
+- **`CLAUDE.md`** — top-level conventions and quality bar.
+
+## When to read which doc
+
+- Building or modifying a UI in the portal → see "UI kit" below + `.cursor/rules/ui-kit.mdc`.
+- Server actions / API routes → `.cursor/rules/api-routes.mdc`, `.cursor/rules/server-actions.mdc`.
+- Database / Drizzle / migrations → `CLAUDE.md` Database section + `.cursor/rules/database-schema-regen.mdc`.
+- Auth / org context → `CLAUDE.md` Auth + Org Context sections.
+- Forms specifically → `.cursor/rules/form-patterns.mdc` + the UI kit Field/Input/Select primitives.
+
+## UI kit — three-tier architecture
+
+PlayaOS ships three UI packages. Pick the right one when writing imports:
+
+| Package | What it is | When to import from it |
+|---|---|---|
+| `@playaos/ui` | **Headless** primitives. No styling, just structure + behavior contracts (forwardRef, accessibility wiring, loading↔disabled coupling). | Building a new primitive, or wrapping the kit at a different brand. Rare from portal code. |
+| `@playaos/ui-default` | **DaisyUI-styled** wrappers around the headless layer. Vanilla Tailwind classes. | Apps that want PlayaOS structure without the brand colors (rare). |
+| `@playaos/ui-kit` | **PlayaOS-branded** wrappers around ui-default with token-based color overrides. | **Default for portal code.** This is what `src/**/*.tsx` should import. |
+
+The portal's Next config has all three in `transpilePackages`. New portal code should import from `@playaos/ui-kit` unless there's a specific reason to pick a lower layer.
+
+## UI kit — component catalog (primitives shipped so far)
+
+Each primitive is available at all three layers; portal code imports from `@playaos/ui-kit`.
+
+| Component | Required props | Notes |
+|---|---|---|
+| `Button` | — | `variant: "primary"\|"ghost"\|"error"`, `size: "sm"\|"md"`. `loading` ↔ disabled + `aria-busy`; pair with `loadingLabel="Saving…"` for screen-reader-friendly status. **Default `type="button"`** so a forgotten prop can't accidentally submit a form. |
+| `Field` | `htmlFor` (required), `label` | Wraps `<fieldset>` + `<label htmlFor>` + child input + optional helper/error message. **Required `htmlFor` is enforced at the type level** to block orphaned labels. `error` replaces `helper` when set. Don't pass `className="fieldset ..."` — the wrapper already prepends `fieldset`. |
+| `Input` | — | Forwards to `<input>` with forwardRef. `inputSize: "sm"\|"md"` (avoids native `size` clash). Brand layer adds `focus-visible` ring. |
+| `Select` | — | Mirrors Input. `selectSize: "sm"\|"md"`. Children are `<option>` elements. |
+| `PageHeader` | `title` | Always wraps `title` in `<h1>`. **Do NOT pass an `<h1>` as `title`** — produces nested headings. Pass plain text or non-heading ReactNodes. |
+| `Card` | — | Replaces both inline `card bg-base-100 shadow` divs and the legacy `SectionCard` atom. Header band is conditional on `title`/`subtitle`/`actions`. `noPadding` for flush content (e.g. tables). Per-slot className props (`titleClassName`, `subtitleClassName`, `actionsClassName`) match `PageHeader`'s shape. |
+
+## Anti-patterns to avoid
+
+Caught during review of the first dogfood pilot (PR #163):
+
+1. **Don't pass `className="fieldset ..."` to `<Field>`.** The wrapper already
+   adds `fieldset`, so doing so produces `fieldset fieldset ...` in the DOM.
+   Just pass layout classes (`md:col-span-4`, `min-w-40 flex-1`, etc.).
+2. **Don't pass `<h1>Foo</h1>` as `<PageHeader title>`.** `PageHeader` already
+   renders an `<h1>`; nesting produces invalid markup. Pass `"Foo"` or a span.
+3. **Don't make `Field` `htmlFor` optional.** It's required for accessibility
+   (WCAG 1.3.1 / 4.1.2). The type system enforces this — TS errors are real.
+4. **Don't use `loadingLabel="…"` for ambiguous status.** Screen readers will
+   announce "horizontal ellipsis" or nothing useful. Use `"Saving…"`,
+   `"Deleting…"`, etc. so the announce is meaningful.
+5. **Don't use `focus:` for the brand ring.** Use `focus-visible:` —
+   keyboard-only focus, not mouse-click focus.
+
+## Common patterns
+
+### Form layout (from `/admin/settings/dates`)
+
+```tsx
+import { Button, Card, Field, Input, PageHeader, Select } from "@playaos/ui-kit";
+
+<PageHeader title="Important Dates" />
+
+<Card title="Add New Date">
+  <form action={createDate} className="grid gap-4 md:grid-cols-4">
+    <Field htmlFor="title" label="Title">
+      <Input id="title" name="title" required />
+    </Field>
+    <Field htmlFor="category" label="Category">
+      <Select id="category" name="category" defaultValue="event">
+        <option value="event">Event</option>
+        {/* ... */}
+      </Select>
+    </Field>
+    <div className="flex items-end">
+      <Button type="submit">Add</Button>
+    </div>
+    <Field htmlFor="description" label="Description (optional)" className="md:col-span-4">
+      <Input id="description" name="description" />
+    </Field>
+  </form>
+</Card>
+```
+
+### Card with flush table
+
+```tsx
+<Card title="Members" noPadding>
+  <div className="overflow-x-auto">
+    <table className="table">{/* ... */}</table>
+  </div>
+</Card>
+```
+
+### Loading-aware action button
+
+```tsx
+const [saving, setSaving] = useState(false);
+
+<Button loading={saving} loadingLabel="Saving…" onClick={handleSave}>
+  Save
+</Button>
+```
+
+The `loading` prop disables the button, sets `aria-busy="true"`, and swaps
+the visible label. Pair with the underlying server action's pending state.
+
+## Pilot status (PLA-428)
+
+The kit is mid-adoption. As of PR #163, the only portal page consuming
+the kit end-to-end is `/admin/settings/dates`. Subsequent migrations land
+as their own PRs (PLA-428 epic). When migrating a page:
+
+1. Import from `@playaos/ui-kit`.
+2. Replace inline DaisyUI patterns (`<div className="card ...">`,
+   `<fieldset className="fieldset">`, `<button className="btn ...">`) with
+   the kit primitives.
+3. Add a structural Playwright spec under `e2e/smoke/<page>.admin.spec.ts`
+   asserting the migrated primitives render their semantic markup.
+4. Verify visual identity in dev — the default layer maps to DaisyUI
+   classes that match the portal's existing look. Visual diff should be zero.
+
+## Discovery for agents
+
+This file is at the repo root. The detailed scoped guides live in
+`.cursor/rules/`. CLAUDE.md is the top-level conventions doc. New agent
+context for the UI kit should be added here AND mirrored in
+`.cursor/rules/ui-kit.mdc` so cursor users get the scoped variant.

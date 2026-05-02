@@ -1,0 +1,50 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { Button } from "./Button";
+
+describe("Button (headless)", () => {
+  it("renders children with default type=button (avoids accidental form submit)", () => {
+    render(<Button>Click me</Button>);
+    const btn = screen.getByRole("button", { name: "Click me" });
+    expect(btn).toBeInTheDocument();
+    // Default `type="button"` is the safer default — buttons inside a <form>
+    // shouldn't accidentally submit just because the consumer forgot the prop.
+    expect(btn).toHaveAttribute("type", "button");
+  });
+
+  it("loading state implies disabled and swaps content for loadingLabel", () => {
+    render(
+      <Button loading loadingLabel="Saving…">
+        Save
+      </Button>,
+    );
+    expect(screen.queryByText("Save")).not.toBeInTheDocument();
+    expect(screen.getByText("Saving…")).toBeInTheDocument();
+    expect(screen.getByRole("button")).toBeDisabled();
+  });
+
+  it("loading without loadingLabel keeps the children but still disables", () => {
+    render(<Button loading>Save</Button>);
+    expect(screen.getByText("Save")).toBeInTheDocument();
+    expect(screen.getByRole("button")).toBeDisabled();
+  });
+
+  it("forwards onClick when not loading or disabled", () => {
+    const handler = vi.fn();
+    render(<Button onClick={handler}>Tap</Button>);
+    fireEvent.click(screen.getByRole("button"));
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not fire onClick when loading", () => {
+    const handler = vi.fn();
+    render(
+      <Button loading onClick={handler}>
+        Tap
+      </Button>,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    expect(handler).not.toHaveBeenCalled();
+  });
+});
