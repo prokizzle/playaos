@@ -101,8 +101,8 @@
 |------|-----------|
 | **Broadcast** | A bulk email sent to a segment of members. Distinct from transactional emails (which are triggered by actions). |
 | **Transactional Email** | An email triggered by a specific action (shift assignment, payment confirmation, document reminder). Has per-recipient data or attachments. |
-| **Email Template** | The React Email component + Storyblok CMS content that defines an email's layout and copy. |
-| **Email Base** | Shared header/footer content for all emails, managed in Storyblok. |
+| **Email Template** | The React Email component that defines an email's layout and copy. |
+| **Email Base** | Shared header/footer content for all emails. |
 
 ## Inventory & Equipment
 
@@ -134,9 +134,6 @@
 
 | Term | Definition |
 |------|-----------|
-| **Storyblok** | Headless CMS used for managing page content and email template copy. Content is fetched at runtime. |
-| **Blok** | A Storyblok content component/block. Accessed via `blokText()` (plain text) or `blokRichText()` (rich text). |
-| **Story** | A Storyblok content entry (analogous to a "page" or "document" in the CMS). |
 | **Resend** | Transactional email service. All API calls go through the rate-limited `enqueueResend()` queue. |
 | **Givebutter Widget** | Embedded payment form from Givebutter, used for dues collection. |
 

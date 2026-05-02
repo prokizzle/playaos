@@ -45,7 +45,7 @@ Audit of **public** pages that can be cited by AI (apply, terms, privacy, delete
 - **Schema markup:** **Missing.** No JSON-LD for `Organization`, `WebSite`, `FAQPage`, or `Article`. Adding these would help Google AI Overviews and Perplexity (30–40% visibility boost per the skill).
 - **FAQ:** No FAQ section on the apply or homepage. Adding an FAQ with natural-language questions (e.g. “How do I apply?”, “What are the dues?”) plus FAQPage schema would improve extractability.
 - **Statistics / citations:** No cited stats or external sources on public pages. Adding one or two sourced stats (e.g. camp size, years at the event) would support authority.
-- **Freshness:** Terms and privacy show “Updated at” dates, which is good. Apply content is CMS-driven (Storyblok); ensure key copy has a visible “last updated” or year where it makes sense.
+- **Freshness:** Terms and privacy show “Updated at” dates, which is good. Apply content is component-driven; ensure key copy has a visible “last updated” or year where it makes sense.
 - **Headings:** Terms and privacy use H1/H2. Apply page structure is component-based; ensure a clear H1 and H2s that match query phrases (“How to apply”, “What we offer”, etc.).
 
 ---

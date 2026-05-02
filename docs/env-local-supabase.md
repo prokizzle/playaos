@@ -23,9 +23,9 @@ Use Supabase local (Studio, API, Inbucket) with the Next.js app.
    - `SUPABASE_JWT_SECRET` → local JWT secret
    - `NEXT_PUBLIC_APP_URL` → `http://localhost:3000`
 
-   Any other entries in `.env.local` (e.g. Storyblok, Resend) are left unchanged.
+   Any other entries in `.env.local` (e.g. Resend, Clerk) are left unchanged.
 
-3. Add any other secrets you need (e.g. `NEXT_PUBLIC_STORYBLOK_CONTENT_API_ACCESS_TOKEN`).
+3. Add any other secrets you need (e.g. `RESEND_API_KEY`).
 
 ## After `supabase stop` / `supabase start`
 
