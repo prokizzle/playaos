@@ -68,6 +68,54 @@ describe("requirePortalAuth", () => {
     expect(result.email).toBe("test@example.com");
   });
 
+  it("surfaces organizations.features through the auth context", async () => {
+    // PortalLayout depends on this property to wire FeaturesProvider —
+    // regression here would silently disable per-org feature toggles for
+    // every client component using <FeatureGate>.
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({
+      id: "org-1",
+      slug: "waffles",
+      name: "Waffles",
+      features: { InventoryManagement: true, BudgetManagement: false },
+    });
+    mockDbQuery.profiles.findFirst.mockResolvedValue({
+      id: "profile-1",
+      email: "test@example.com",
+      role: "member",
+      clerkUserId: "clerk-user-1",
+    });
+
+    const result = await requirePortalAuth();
+
+    expect(result.features).toEqual({ InventoryManagement: true, BudgetManagement: false });
+  });
+
+  it("normalizes malformed features jsonb to null so callers can't crash", async () => {
+    // org.features is `unknown` per Drizzle — a stray non-object scalar
+    // would crash `flag in features` in every downstream consumer. The
+    // auth-layer guard absorbs this once so layouts don't have to re-validate.
+    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({
+      id: "org-1",
+      slug: "waffles",
+      name: "Waffles",
+      features: "garbage-string", // malformed: not a Record
+    });
+    mockDbQuery.profiles.findFirst.mockResolvedValue({
+      id: "profile-1",
+      email: "test@example.com",
+      role: "member",
+      clerkUserId: "clerk-user-1",
+    });
+
+    const result = await requirePortalAuth();
+
+    expect(result.features).toBeNull();
+  });
+
   it("throws AuthError when no userId from Clerk", async () => {
     mockAuth.mockResolvedValue({ userId: null });
     await expect(requirePortalAuth()).rejects.toThrow(AuthError);

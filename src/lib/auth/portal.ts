@@ -4,6 +4,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { and, eq } from "drizzle-orm";
 
 import { buildOrgAbility } from "@/lib/casl/build-ability";
+import { isPlainFeaturesObject } from "@/lib/casl/features";
 import { db } from "@/lib/drizzle";
 import { orgAbilities, profiles } from "@/lib/drizzle/schema/schema";
 import { AuthError } from "@/lib/errors/errors";
@@ -120,5 +121,12 @@ export async function requirePortalAuth() {
     role: profile.role,
     email: profile.email,
     ability,
+    // organizations.features jsonb — normalized here so every caller gets
+    // a guaranteed shape (`Record<string, unknown> | null`) and doesn't
+    // have to re-validate. A stray non-object scalar (string, number,
+    // array) would otherwise crash `flag in features` in any consumer.
+    // Distinct from `ability` (built from org_abilities role rules);
+    // this is the OrgFeature flag map per PLA-238.
+    features: isPlainFeaturesObject(org.features) ? org.features : null,
   };
 }
