@@ -14,6 +14,15 @@ const ALL_OPTIONAL_FEATURES = [
   "VehicleRegistration",
   "CrewManagement",
   "SummerCamp",
+  // PLA-238 Phase 1 additions — every preset must explicitly allow or deny
+  // each, so they belong in the deny-everything-by-default presets (membership,
+  // lite) and are tested per-preset elsewhere in this file.
+  "InventoryManagement",
+  "TasksManagement",
+  "VendorManagement",
+  "CampCheckin",
+  "AdminTeams",
+  "BikeRentals",
 ] as const;
 
 function expectBaseFeatures(ability: ReturnType<typeof buildPresetFeatures>) {
@@ -64,6 +73,15 @@ describe("buildPresetFeatures", () => {
         ["VehicleRegistration", "CrewManagement"],
       );
     });
+
+    it("enables the PLA-238 admin-surface flags except BikeRentals", () => {
+      const ability = buildPresetFeatures("theme_camp");
+      expectFeatureState(
+        ability,
+        ["InventoryManagement", "TasksManagement", "VendorManagement", "CampCheckin", "AdminTeams"],
+        ["BikeRentals"],
+      );
+    });
   });
 
   describe("art_car", () => {
@@ -80,6 +98,15 @@ describe("buildPresetFeatures", () => {
       const ability = buildPresetFeatures("art_car");
       // BudgetManagement is neither explicitly can nor cannot — CASL defaults to false
       expect(ability.can("access", "BudgetManagement")).toBe(false);
+    });
+
+    it("disables every PLA-238 admin-surface flag (vehicle-only preset)", () => {
+      const ability = buildPresetFeatures("art_car");
+      expectFeatureState(
+        ability,
+        [],
+        ["InventoryManagement", "TasksManagement", "VendorManagement", "CampCheckin", "AdminTeams", "BikeRentals"],
+      );
     });
   });
 
@@ -103,6 +130,15 @@ describe("buildPresetFeatures", () => {
         ["VehicleRegistration", "CrewManagement", "SummerCamp"],
       );
     });
+
+    it("enables the PLA-238 admin-surface flags except BikeRentals", () => {
+      const ability = buildPresetFeatures("regional_camp");
+      expectFeatureState(
+        ability,
+        ["InventoryManagement", "TasksManagement", "VendorManagement", "CampCheckin", "AdminTeams"],
+        ["BikeRentals"],
+      );
+    });
   });
 
   describe("membership", () => {
@@ -113,11 +149,11 @@ describe("buildPresetFeatures", () => {
   });
 
   describe("operations", () => {
-    it("enables only BudgetManagement among optional features", () => {
+    it("enables BudgetManagement + ops admin-surface flags, disables everything else", () => {
       const ability = buildPresetFeatures("operations");
       expectFeatureState(
         ability,
-        ["BudgetManagement"],
+        ["BudgetManagement", "InventoryManagement", "TasksManagement", "VendorManagement", "AdminTeams"],
         [
           "ApplicationWorkflow",
           "ShelterManagement",
@@ -125,6 +161,8 @@ describe("buildPresetFeatures", () => {
           "VehicleRegistration",
           "CrewManagement",
           "SummerCamp",
+          "CampCheckin",
+          "BikeRentals",
         ],
       );
     });
@@ -150,6 +188,15 @@ describe("buildPresetFeatures", () => {
     it("does not enable CrewManagement (not mentioned in preset)", () => {
       const ability = buildPresetFeatures("festival_camp");
       expect(ability.can("access", "CrewManagement")).toBe(false);
+    });
+
+    it("enables the PLA-238 admin-surface flags except inventory/checkin/bikes", () => {
+      const ability = buildPresetFeatures("festival_camp");
+      expectFeatureState(
+        ability,
+        ["TasksManagement", "VendorManagement", "AdminTeams"],
+        ["InventoryManagement", "CampCheckin", "BikeRentals"],
+      );
     });
   });
 
