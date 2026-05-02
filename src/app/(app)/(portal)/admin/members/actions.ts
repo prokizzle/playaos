@@ -102,14 +102,27 @@ export async function updateProfileRole(profileId: string, role: string) {
         throw new ValidationError(`Invalid role. Must be one of: ${ASSIGNABLE_MEMBER_ROLES.join(", ")}`);
       }
 
-      if (role === "admin" || role === "super_admin") {
-        await checkPlanLimit(orgId, "admins");
-      }
-
+      // Fetch the profile first so we can both surface NotFound and check
+      // the current role before deciding whether to fire the admin gate.
       const profile = await db.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-        columns: { clerkUserId: true },
+        columns: { role: true, clerkUserId: true },
       });
+
+      if (!profile) {
+        throw new NotFoundError("Profile", profileId);
+      }
+
+      // Admin-cap gate fires only on actual promotions into the admin tier.
+      // Skip on swaps within the tier (admin ↔ super_admin) — countUsage
+      // already includes this profile, so a swap doesn't change the count
+      // and gating would block legitimate role changes at capacity.
+      if (role === "admin" || role === "super_admin") {
+        const isPromotion = profile.role !== "admin" && profile.role !== "super_admin";
+        if (isPromotion) {
+          await checkPlanLimit(orgId, "admins");
+        }
+      }
 
       await db
         .update(profiles)
@@ -157,6 +170,16 @@ export async function updateProfileStatus(profileId: string, status: string) {
       }
 
       assertValidProfileTransition(profile.status as ProfileStatus, status);
+
+      // Member-cap gate on transitions where the count goes UP (was not
+      // counted, now counts). Closes the bypass where an applicant or
+      // pending profile could be promoted past the cap via status change
+      // alone (the invite-time gate skips counted-status invites).
+      const wasCount = statusCountsAgainstMemberCap(profile.status ?? "");
+      const willCount = statusCountsAgainstMemberCap(status);
+      if (!wasCount && willCount) {
+        await checkPlanLimit(orgId, "members");
+      }
 
       await db
         .update(profiles)
