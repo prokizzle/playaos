@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import { Button, Card, Checkbox, Field, Input, Select } from "@playaos/ui-kit";
+import { Button, Card, Checkbox, Field, Input, Select, Textarea } from "@playaos/ui-kit";
 
 import type { InventoryLocationRow } from "./inventory.types";
 
@@ -132,18 +132,8 @@ export function InventoryItemForm({ categories, categoryLabels, locations, creat
           <Input id="inventory-description" type="text" name="description" placeholder="Brief description..." />
         </Field>
 
-        {/* Field accepts any ReactNode children — a <textarea> works in place
-            of <Input>. A dedicated Textarea primitive is a follow-up if more
-            forms need it; for now the textarea keeps its DaisyUI classes
-            inline since Field doesn't paint the input itself. */}
         <Field htmlFor="inventory-notes" label="Notes">
-          <textarea
-            id="inventory-notes"
-            name="notes"
-            placeholder="Additional notes..."
-            className="textarea textarea-bordered w-full bg-base-200"
-            rows={2}
-          />
+          <Textarea id="inventory-notes" name="notes" placeholder="Additional notes..." rows={2} />
         </Field>
 
         <div className="flex gap-2">

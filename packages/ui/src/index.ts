@@ -29,3 +29,5 @@ export type { PlanLimitAlertProps } from "./plan-limit-alert";
 export { PlanLimitAlert } from "./plan-limit-alert";
 export type { SelectProps, SelectSize } from "./Select";
 export { Select } from "./Select";
+export type { TextareaProps, TextareaSize } from "./Textarea";
+export { Textarea } from "./Textarea";
