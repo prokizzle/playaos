@@ -3,6 +3,19 @@ import { ForbiddenError } from "@/lib/errors/errors";
 import type { OrgFeature } from "./abilities";
 
 /**
+ * Narrow a jsonb-typed value (Drizzle types unparameterised `jsonb()` as
+ * `unknown`) to a `Record<string, unknown>`. Returns false on null, arrays,
+ * primitives — anywhere `flag in value` would throw or behave unexpectedly.
+ *
+ * Lives alongside isFeatureEnabled so layouts and any other consumer reading
+ * `organizations.features` can guard with the same predicate (the alternative
+ * was inline copies in PortalLayout + AdminLayout — easy to drift).
+ */
+export function isPlainFeaturesObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
  * Per-org feature toggle check. Reads `organizations.features` jsonb directly
  * (not the cached CASL ability) so admin-driven toggle changes take effect on
  * the very next request without re-deriving the ability from preset.

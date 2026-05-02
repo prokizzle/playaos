@@ -9,6 +9,7 @@ import { NotificationToastListener } from "@/components/notification-toast-liste
 import { SignOutButton } from "@/components/sign-out-button";
 import { ToastProvider } from "@/components/ui/toast";
 import { requirePortalAuth } from "@/lib/auth/portal";
+import { isPlainFeaturesObject } from "@/lib/casl/features";
 import { db } from "@/lib/drizzle";
 import { organizations, profiles } from "@/lib/drizzle/schema/schema";
 import { getPlanningYear } from "@/lib/queries/active-year";
@@ -45,7 +46,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     columns: { name: true, features: true },
   });
   const orgName = org?.name ?? "Admin";
-  const orgFeatures = (org?.features as Record<string, unknown> | null) ?? null;
+  // Guard against non-object jsonb (stray scalars would crash `flag in features`).
+  const rawOrgFeatures = isPlainFeaturesObject(org?.features) ? org.features : null;
 
   // Get admin roles (finance, operations, membership). Filter empty strings —
   // legacy DB rows may have had a `'{""}'::text[]` default which would otherwise
@@ -70,6 +72,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   const isSuperAdmin = profile.role === "super_admin" || isDeveloper;
+
+  // super_admin / isDeveloper see every gated nav entry — match the FeatureGate
+  // bypass in (portal)/layout.tsx. Pass {} so isFeatureEnabled defaults to
+  // allow on every flag, even ones the org has toggled off.
+  const orgFeatures = isSuperAdmin ? {} : rawOrgFeatures;
 
   const planningYearRow = effectiveRoles.includes("finance") ? await getPlanningYear(orgId) : null;
 
