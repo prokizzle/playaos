@@ -1,6 +1,8 @@
 # PRD: Configurable Camp Branding
 
-**Status:** Draft  
+> **Superseded (2026-05-02):** This PRD predates PlayaOS's two foundational decisions: (1) multi-tenancy is per-org row + subdomain (one DB, many camps — see CLAUDE.md "Org Context"), not "one camp per deployment"; (2) Storyblok and Sanity are both rejected — PlayaOS owns content via the block-canvas (PLA-436) and inline literals. Treat this document as historical context for the waffles-admin port; do not implement its plan.
+
+**Status:** Superseded  
 **Created:** 2025-02-25  
 **Updated:** 2025-02-25 (Sanity + Vercel toolbar option)  
 **Context:** This admin app was originally built for Waffles & House. We want it configurable so it can be customized for different camps (e.g., BRC Pickleball Club) via **Storyblok**, **Sanity (with Vercel toolbar)**, and/or **local config**, without forking the codebase.
