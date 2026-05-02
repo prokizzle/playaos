@@ -179,6 +179,10 @@ Local hookify rules in `.claude/*.local.md` warn on common mistakes:
 - **Missing `orgId`** in portal action DB queries → always scope to org
 - **`/simplify`** runs automatically before completing tasks
 
+## Code review — which agents to trust
+
+Reviewer-prioritization guidance based on direct evidence from PRs #154–#163: **[.claude/rules/code-review-toolkit-priority.md](./.claude/rules/code-review-toolkit-priority.md)** (mirror at `.cursor/rules/code-review-toolkit-priority.mdc`). TL;DR — Cursor Bugbot ~zero false positives; Copilot best on API design and latent bugs; Greptile best on architectural asymmetry; CodeRabbit's "Major" tier is solid but skip "Low value". Run the `simplify` skill BEFORE opening the PR (cheaper than discovering the same finding via CI bot).
+
 ## ADRs — when to write one
 
 When you change `package.json` deps, `next.config.*`, `tailwind.config.*`, `drizzle.config.*`, root middleware (`src/proxy.ts`), `src/lib/auth/**`, `src/lib/errors/**` top-level patterns, schema-shape decisions (jsonb/array columns, new RLS policy patterns, `DROP TABLE/COLUMN`), or add a new `packages/*` or `services/*` directory — **stop and check whether an ADR is warranted**. The full trigger list and ADR format live in **[.cursor/rules/auto-adr.mdc](./.cursor/rules/auto-adr.mdc)**. ADRs go in `docs/decisions/NNN-slug.md` (no `ADR-` prefix on the filename); match the existing 001–006 format. Ship the ADR in the same PR as the change. If a change looks ADR-shaped but isn't, add `[no-adr]` to the commit message body with a one-line reason.
