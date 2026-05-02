@@ -24,10 +24,15 @@ function Harness({ actions }: { actions: EditableRowActions }) {
                 <button type="button" onClick={startEdit}>
                   Edit
                 </button>
-                <button type="button" onClick={deleteState.run} disabled={deleteState.isPending}>
-                  {deleteState.isPending ? "Deleting…" : "Delete"}
-                </button>
-                {deleteState.error && <p data-testid="delete-error">{deleteState.error}</p>}
+                {/* `deleteState` is undefined when `actions.delete` is omitted —
+                    the Harness gates the Delete button on its presence so each
+                    test path matches the realistic consumer pattern. */}
+                {deleteState && (
+                  <button type="button" onClick={deleteState.run} disabled={deleteState.isPending}>
+                    {deleteState.isPending ? "Deleting…" : "Delete"}
+                  </button>
+                )}
+                {deleteState?.error && <p data-testid="delete-error">{deleteState.error}</p>}
               </td>
             </>
           )}
@@ -227,6 +232,29 @@ describe("EditableRow (headless)", () => {
 
     resolve({});
     await waitFor(() => expect(screen.getByText("display")).toBeInTheDocument());
+  });
+
+  it("omits `deleteState` when `actions.delete` is not provided", async () => {
+    // Some rows (e.g. vendor payments) only support edit, not delete.
+    // The molecule should pass `deleteState: undefined` so consumers
+    // get a compile-time error if they accidentally wire a Delete button
+    // to a missing handler. The Harness gates the Delete render on
+    // `deleteState` truthiness, so omitting `actions.delete` should
+    // remove the Delete button from the DOM.
+    const update = vi.fn<(fd: FormData) => Promise<{ error?: string } | undefined>>().mockResolvedValue({});
+    const actions: EditableRowActions = { update };
+    render(<Harness actions={actions} />);
+
+    expect(screen.getByText("display")).toBeInTheDocument();
+    // No Delete button rendered because `deleteState` is undefined.
+    expect(screen.queryByText("Delete")).not.toBeInTheDocument();
+    expect(screen.queryByText("Deleting…")).not.toBeInTheDocument();
+
+    // Edit/save still work normally.
+    fireEvent.click(screen.getByText("Edit"));
+    fireEvent.submit(screen.getByTestId("form"));
+    await waitFor(() => expect(screen.getByText("display")).toBeInTheDocument());
+    expect(update).toHaveBeenCalledTimes(1);
   });
 
   it("clears stale delete error on mode transitions (startEdit / cancel / successful save)", async () => {
