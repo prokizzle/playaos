@@ -1,6 +1,8 @@
 # Agent Instructions — PlayaOS
 
 Scoped guides: **[.cursor/rules/](./.cursor/rules/)**.
+Top-level orientation for AI assistants: **[llms.txt](./llms.txt)** (architecture, anti-patterns, common code patterns).
+Architecture decisions: **[docs/decisions/](./docs/decisions/)** (ADRs — read before changing established conventions).
 
 ## Glossary
 
@@ -13,10 +15,12 @@ pnpm workspace with three package groups:
 | Directory | Packages | Purpose |
 |-----------|----------|---------|
 | `apps/` | `docs`, `marketing`, `platform`, `portal` | Deployable Next.js apps (portal is the main app in `src/`) |
-| `packages/` | `api-client`, `auth`, `db`, `mcp`, `shared`, `ui` | Shared libraries |
+| `packages/` | `api-client`, `auth`, `db`, `mcp`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
 | `services/` | `ai`, `api`, `workers` | Backend services |
 
 The root `src/` directory **is** the portal app — the primary codebase. `apps/platform` and `apps/portal` are separate deployables being extracted. Most development happens in root `src/`.
+
+**Namespace gotcha:** UI kit packages use `@playaos/*` (no hyphen) — `@playaos/ui`, `@playaos/ui-default`, `@playaos/ui-kit`. Database / shared packages use `@playa-os/*` (hyphen) — `@playa-os/db`, `@playa-os/api-client`. Easy to mix up at import time.
 
 Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typecheck:all`.
 
@@ -41,6 +45,8 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 | Unit tests | `pnpm test`, `pnpm test -- <pattern>`, `pnpm test:watch` |
 | E2E | `pnpm test:e2e`; `workers: 1` for auth flows |
 | DB schema | `pnpm db:pull` after migrations; apply post-pull fixes (see below) |
+| UI kit dist | `pnpm --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build` after editing kit source so tsc sees new types |
+| Workspace deps | After adding `@playaos/*` to root `package.json`: `pnpm install` + add to `transpilePackages` in `next.config.mjs` |
 
 ## Code Style
 
@@ -113,10 +119,11 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 - **API route auth mock:** `vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: "user-1", role: "admin", orgId: "org-1", email: "test@example.com" } as any, error: null })`
 - **Drizzle mock:** mock `@/lib/drizzle` with a `db` object exposing `query.*`, `select`, `insert`, `update`, `delete`. Use `vi.hoisted()` for variables referenced inside `vi.mock()` factories.
 - **Playwright:** Scoped selectors (`page.locator("nav")`, `getByRole("main")`); `{ exact: true }` when needed.
+- **Playwright project discovery:** files MUST end in `.public.spec.ts` / `.owner.spec.ts` / `.admin.spec.ts` / `.member.spec.ts` to be picked up by the matching project in `playwright.config.ts`. Files without one of these suffixes are silently ignored — no error, just zero discovered tests.
 
 ## Storage
 
-- **Cloudflare R2** for file storage. Use `src/lib/storage/client.ts` — `uploadFile`, `deleteFile`, `getSignedDownloadUrl`, `getPublicUrl`.
+- **Supabase Storage** for files. Use `src/lib/storage/client.ts` — `uploadFile`, `deleteFile`, `getSignedDownloadUrl`, `getPublicUrl`. (Migrated from Cloudflare R2 on 2026-03-28.)
 - Client-side uploads use presigned PUT URLs from `POST /api/storage/upload-url`.
 
 ## Real-time
@@ -148,6 +155,14 @@ All routes are nested under `src/app/(app)/` (the root layout group):
 
 - Tailwind + DaisyUI. Fields: `<fieldset className="fieldset">`, `<label className="fieldset-legend">`. Use `cn()` / clsx for conditional classes.
 
+## UI kit (@playaos/ui-kit)
+
+Three-tier kit: `@playaos/ui` (headless) → `@playaos/ui-default` (DaisyUI base) → `@playaos/ui-kit` (PlayaOS branded). **Portal code imports from `@playaos/ui-kit`.**
+
+Primitives so far: `Button`, `Field`, `Input`, `Select`, `PageHeader`, `Card`. Critical contracts: `Field`'s `htmlFor` is required at the type level; `PageHeader` wraps `title` in `<h1>` (don't pass an `<h1>` yourself); `Card` has per-slot className props (`titleClassName`, `subtitleClassName`, `actionsClassName`) that match `PageHeader`'s shape.
+
+Full reference + anti-patterns: **[llms.txt](./llms.txt)** and **[.cursor/rules/ui-kit.mdc](./.cursor/rules/ui-kit.mdc)**. Adding a new primitive or migrating a page: **[ADR-005](./docs/decisions/005-ui-kit-three-tier-architecture.md)** + **[ADR-006](./docs/decisions/006-ui-kit-dogfooding-strategy.md)**.
+
 ## Parity Port Context
 
 - **PlayaOS** is a port of the **waffles-admin** app. Many Linear issues are "Parity" tasks that reference specific waffles-admin PRs and commits.
@@ -163,6 +178,10 @@ Local hookify rules in `.claude/*.local.md` warn on common mistakes:
 - **`console.log`** in `.ts/.tsx` files → use `logError()` or remove
 - **Missing `orgId`** in portal action DB queries → always scope to org
 - **`/simplify`** runs automatically before completing tasks
+
+## ADRs — when to write one
+
+When you change `package.json` deps, `next.config.*`, `tailwind.config.*`, `drizzle.config.*`, root middleware (`src/proxy.ts`), `src/lib/auth/**`, `src/lib/errors/**` top-level patterns, schema-shape decisions (jsonb/array columns, new RLS policy patterns, `DROP TABLE/COLUMN`), or add a new `packages/*` or `services/*` directory — **stop and check whether an ADR is warranted**. The full trigger list and ADR format live in **[.cursor/rules/auto-adr.mdc](./.cursor/rules/auto-adr.mdc)**. ADRs go in `docs/decisions/NNN-slug.md` (no `ADR-` prefix on the filename); match the existing 001–006 format. Ship the ADR in the same PR as the change. If a change looks ADR-shaped but isn't, add `[no-adr]` to the commit message body with a one-line reason.
 
 ---
 

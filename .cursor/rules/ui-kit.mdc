@@ -1,0 +1,79 @@
+---
+description: How to use the @playaos/ui-kit primitives in portal code. Read before adding or modifying any admin UI.
+globs: src/**/*.tsx, src/**/*.ts, e2e/**/*.spec.ts
+alwaysApply: false
+---
+
+# UI kit usage rules
+
+PlayaOS ships a three-tier UI kit. Portal code imports from `@playaos/ui-kit`.
+This rule is the agent guidance — see `/llms.txt` for the full reference.
+
+## Imports
+
+- **Portal pages, components, server actions, e2e specs**: import from `@playaos/ui-kit`.
+- **Building a new primitive at the unstyled layer**: `@playaos/ui` (headless).
+- **Building a non-PlayaOS variant of an existing primitive**: `@playaos/ui-default` (Tailwind base).
+
+```tsx
+// Right
+import { Button, Card, Field, Input, Select, PageHeader } from "@playaos/ui-kit";
+
+// Wrong — these layers exist for kit authors, not portal consumers
+import { Button } from "@playaos/ui";          // headless, no styles
+import { Button } from "@playaos/ui-default";  // not PlayaOS-branded
+```
+
+## Primitive contracts
+
+Each primitive has invariants the type system or runtime tests enforce. Don't fight them.
+
+### `<Button>`
+
+- `variant: "primary" | "ghost" | "error"` (defaults to `primary`)
+- `size: "sm" | "md"` (defaults to `md`)
+- `loading: boolean` — disables the button AND sets `aria-busy="true"`. Use `loadingLabel="Saving…"` (descriptive) for screen-reader-friendly status. Don't use `loadingLabel="…"` — ambiguous.
+- **Default `type="button"`** — forgetting this prop won't accidentally submit a form. Pass `type="submit"` explicitly when needed.
+
+### `<Field>`
+
+- `htmlFor: string` — **REQUIRED**. Wires the label to the input id. Type system blocks consumers from shipping orphaned labels.
+- `label: ReactNode` — REQUIRED. The visible legend text.
+- `helper?: ReactNode` / `error?: ReactNode` — error replaces helper when set.
+- **Don't pass `className="fieldset ..."`.** The wrapper already prepends `fieldset` via `cn()`. Pass layout-only classes (`md:col-span-4`, `min-w-40 flex-1`).
+
+### `<Input>` / `<Select>`
+
+- ForwardRef'd. `inputSize` / `selectSize` instead of native `size` (avoids HTML attribute clash).
+- The id passed to the input/select MUST match the `htmlFor` on the parent `<Field>` for label association.
+
+### `<PageHeader>`
+
+- `title: ReactNode` — REQUIRED. **Component already renders `<h1>` around it.** Don't pass `<h1>...</h1>` as the title — produces nested headings (invalid HTML).
+- `subtitle?` / `actions?` — optional slots.
+
+### `<Card>`
+
+- Optional `title` / `subtitle` / `actions` — header band is conditional (only renders when at least one is set).
+- `noPadding` — for flush content like a `<table>`. Defaults to `false` (DaisyUI `card-body` padding applied).
+- Per-slot className props: `titleClassName` / `subtitleClassName` / `actionsClassName` mirror `PageHeader`. Use them for spacing/typography overrides; the default layer already applies the legacy `SectionCard` defaults (`font-semibold text-lg` / `text-base-content/60 text-sm` / `flex gap-2`).
+
+## Don't
+
+- Don't import from `@/components/ui/section-card` in new code — `Card` from the kit replaces it. Existing uses can be migrated as you touch them.
+- Don't add a new local atom in `src/components/ui/` if the kit could grow to cover it. Promote to `@playaos/ui` (headless) + `@playaos/ui-default` + `@playaos/ui-kit` instead.
+- Don't introduce `cva` or another variant abstraction. The kit uses plain `cn()` + variant-to-class maps. Match the established pattern.
+- Don't use `focus:` for the brand focus ring — use `focus-visible:` per the project a11y rules.
+
+## Migrating a portal page to the kit
+
+1. Replace `<div className="card ...">` + `<div className="card-body">` with `<Card title="...">`.
+2. Replace `<fieldset className="fieldset"><label className="fieldset-legend" htmlFor="x">Title</label><input id="x" ...></fieldset>` with `<Field htmlFor="x" label="Title"><Input id="x" ... /></Field>`.
+3. Replace `<button className="btn btn-primary">Save</button>` with `<Button>Save</Button>` (variant defaults to primary).
+4. Replace `<button className="btn btn-error btn-sm" disabled={deleting}>{deleting ? "…" : "Delete"}</button>` with `<Button variant="error" size="sm" loading={deleting} loadingLabel="Deleting…">Delete</Button>`.
+5. Add a structural Playwright spec at `e2e/smoke/<page>.admin.spec.ts` (the suffix is required for project discovery — see `playwright.config.ts`).
+6. Run `npx tsc --noEmit -p tsconfig.json` and `npx biome check` before opening the PR.
+
+## Checkboxes
+
+There's no `<Checkbox>` primitive yet (sufficiently different layout from a labeled input that wedging it into `Field` would distort the API). Keep the inline DaisyUI `<input type="checkbox" className="checkbox checkbox-sm" />` pattern until a `Checkbox` molecule lands. File any need against PLA-428.

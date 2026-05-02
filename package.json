@@ -67,6 +67,8 @@
     "@pipedream/sdk": "^2.4.7",
     "@playa-os/db": "workspace:*",
     "@playaos/ui": "workspace:*",
+    "@playaos/ui-default": "workspace:*",
+    "@playaos/ui-kit": "workspace:*",
     "@react-email/components": "^1.0.12",
     "@react-email/render": "^2.0.7",
     "@segment/analytics-next": "^1.83.0",

@@ -1,204 +1,153 @@
 ---
-description: Auto-generate Architecture Decision Records when significant patterns change
-globs: ["**/*.ts", "**/*.tsx", "docs/decisions/**"]
+description: When to write or update an Architecture Decision Record. Read before merging changes that touch architecturally-significant surfaces (config, deps, new packages, auth, schema, top-level patterns).
+globs: docs/decisions/**, package.json, next.config.*, tailwind.config.*, drizzle.config.*, supabase/migrations/**, packages/*/package.json, services/*/package.json, src/lib/auth/**, src/proxy.ts
 alwaysApply: false
 ---
 
-# Auto-ADR (Automatic Decision Recording)
+# Auto-ADR — when (and how) to record decisions
 
-Automatically detect and draft Architecture Decision Records when significant architectural changes are made.
+ADRs (Architecture Decision Records) live at `docs/decisions/NNN-slug.md`. They capture **why** we made a structural choice so future contributors don't have to reverse-engineer it from PR descriptions and commit messages.
 
-## Trigger Conditions
+Existing ADRs (anchor patterns to match):
 
-Generate ADR draft when I detect:
+- `001-result-type-error-handling.md`
+- `002-supabase-rls-auth.md`
+- `003-migration-rollback-strategy.md`
+- `004-drizzle-value-and-tsvector.md`
+- `005-ui-kit-three-tier-architecture.md`
+- `006-ui-kit-dogfooding-strategy.md`
 
-### 1. New Pattern Introduction
-- First use of a new library/approach
-- New folder structure pattern
-- New state management approach
-- New API integration pattern
+## When to write a new ADR
 
-### 2. Pattern Replacement
-- Replacing one library with another
-- Changing component structure approach
-- Switching state management
-- Updating data fetching patterns
+Write one when ANY of these is true:
 
-### 3. Significant Refactoring
-- Extracting shared utilities
-- Creating new abstractions
-- Consolidating duplicate code
-- Splitting large components
+| Trigger | Examples |
+|---|---|
+| **A new top-level package or service** | New `packages/<name>/`, new `services/<name>/`, splitting an existing package |
+| **Adoption of a new external library that shapes architecture** | Replacing one auth provider with another, adopting a new state-management library, switching ORMs |
+| **Removal/deprecation of a long-standing pattern** | Dropping a CASL-equivalent, removing webhook idempotency, abandoning a feature-flag system |
+| **Change to root config that affects every consumer** | `next.config.*` `transpilePackages` additions, `tailwind.config.*` preset changes, `drizzle.config.*` driver swap, `pnpm.overrides` introductions |
+| **Auth, middleware, or org-resolution changes** | `src/proxy.ts` middleware logic, `src/lib/auth/*`, Clerk session-claims changes, RLS strategy change |
+| **DB schema decisions, not just migrations** | Choosing jsonb over a relational table for a feature, partial unique indexes, RLS policy patterns |
+| **Cross-cutting conventions** | New error type, new directory layout, new test infra (Playwright project shape, vitest mock patterns) |
 
-### 4. Breaking Changes
-- API contract changes
-- Prop interface changes
-- Removing deprecated patterns
-- Updating core dependencies
+You do NOT need an ADR for:
 
-## Detection Signals
+- Bug fixes, even substantial ones
+- Adding a new server action / API route that follows established patterns
+- Drizzle migrations that fit the existing `db:pull` workflow
+- Adding a feature behind an existing toggle/flag mechanism
+- Style changes / refactors that don't change the conventions
 
-| Signal | Indicates |
-|--------|-----------|
-| New package in import | New library adoption |
-| New folder in structure | Architectural change |
-| Deleted pattern across files | Pattern deprecation |
-| New hook with 5+ usages | Established pattern |
-| Changed core utility | Breaking change |
+If unsure, lean toward writing one — they're cheap and only useful in retrospect.
 
-## Auto-Draft Format
+## When to update an existing ADR
 
-When triggered, I will draft:
+| Situation | Action |
+|---|---|
+| The decision is being changed | Add a new ADR with status `Accepted` and link back; update the old ADR's status to `Superseded by ADR-NNN` |
+| The decision is being clarified (no change in direction) | Edit in place, update `**Date**` to the latest revision date if substantive |
+| The decision is being abandoned | Update old ADR's status to `Deprecated` with a one-line "why" |
+
+Never silently rewrite history — preserve the original decision so future readers see the reasoning that was current at the time.
+
+## Format
+
+Match the existing ADRs exactly. Header at the top:
 
 ```markdown
-# ADR-XXX: [Auto-Detected Title]
+# ADR-NNN: Title in sentence case
 
-> ⚠️ AUTO-GENERATED - Please review and complete
-
-## Status
-Proposed
-
-## Date
-{current_date}
-
-## Context
-**Detected Change:** {what I observed}
-**Files Affected:** {list of files}
-**Trigger:** {what triggered this ADR}
-
-> 👤 Please describe the problem this solves:
-> [USER INPUT NEEDED]
+**Status**: Accepted
+**Date**: YYYY-MM-DD
+**Context**: 1-2 sentences describing the problem.
 
 ## Decision
-**Observed Pattern:**
-{code example of new pattern}
 
-**Replaces:**
-{old pattern if applicable}
+The actual choice + the rationale...
 
-> 👤 Please confirm this is the intended approach:
-> [USER INPUT NEEDED]
+## Rationale (or "Why X over Y")
+
+Why this approach beats the alternatives we considered...
 
 ## Consequences
 
-### Benefits (Observed)
-- {auto-detected benefit 1}
-- {auto-detected benefit 2}
+### Good
+- ...
 
-### Tradeoffs
-> 👤 Please list any tradeoffs:
-> [USER INPUT NEEDED]
+### Bad
+- ...
 
-## Alternatives Considered
-> 👤 Were other options evaluated?
-> [USER INPUT NEEDED]
+## What we considered and rejected
 
-## Evidence
-- PR: #{current_pr_if_any}
-- Files: {affected_files}
-- Commit: {current_commit}
+- **Option B** — Why it was rejected
+- **Option C** — Why it was rejected
 ```
 
-## Workflow Integration
+Sections beyond these (`## Anti-patterns`, `## Playbook for next time`, `## How to add a new X`) are encouraged when the decision creates an ongoing pattern others will need to follow.
 
-### During PR Creation
-```
-┌─────────────────────────────────────────────────────────────┐
-│  Creating PR for RBW-3459...                                │
-├─────────────────────────────────────────────────────────────┤
-│  📝 Architectural Change Detected                           │
-│                                                             │
-│  Change: First use of useWatch pattern                      │
-│  Scope: 3 form components                                   │
-│  Impact: Establishes new form state pattern                 │
-│                                                             │
-│  Draft ADR? (y/n/later)                                     │
-└─────────────────────────────────────────────────────────────┘
-```
+## Filename + numbering
 
-### Background Detection
-When reviewing code, silently track:
-- New patterns introduced
-- Patterns used 5+ times (becoming standard)
-- Patterns removed entirely (deprecated)
-
-### Periodic Summary
-```
-📊 Pattern Evolution This Week
-
-New Patterns Established:
-  - useWatch for form state (7 usages)
-  - AbortController in all async hooks
-
-Patterns Declining:
-  - methods.watch() (2 remaining, was 15)
-
-Suggested ADRs:
-  1. ADR: Migrate from watch() to useWatch
-  2. ADR: Require AbortController in async effects
-
-Draft these? (all/select/skip)
-```
-
-## ADR File Management
-
-### Numbering
 ```bash
-# Auto-determine next ADR number
-NEXT=$(ls docs/decisions/ADR-*.md 2>/dev/null | \
-       sed 's/.*ADR-0*//' | \
-       sed 's/-.*//' | \
-       sort -n | \
-       tail -1)
-NEXT=$((NEXT + 1))
+# Get the next number
+ls docs/decisions/[0-9]*.md | sort | tail -1
+# Pick NNN+1, zero-padded to 3 digits.
+# Example: highest is 006, so the next is 007.
+
+# Slug: lowercase, hyphenated, descriptive, ≤60 chars
+docs/decisions/007-{kebab-case-slug}.md
 ```
 
-### File Location
+No `ADR-` prefix in filenames — the convention is `NNN-slug.md`.
+
+## Detection heuristics for agents
+
+When you're working on a PR and any of these change, **stop and ask whether an ADR is warranted** before opening the PR:
+
 ```
-docs/decisions/ADR-{NUMBER}-{slug}.md
-```
-
-### Slug Generation
-- Lowercase
-- Hyphens for spaces
-- Max 50 characters
-- Descriptive
-
-Examples:
-- `ADR-042-use-react-query-for-data-fetching.md`
-- `ADR-043-migrate-watch-to-usewatch.md`
-- `ADR-044-abortcontroller-in-async-effects.md`
-
-## Integration with Commands
-
-| Command | Auto-ADR Behavior |
-|---------|-------------------|
-| `/full-flow` | Check for ADR triggers after implementation |
-| `/refactor-new` | Draft ADR for significant refactors |
-| `/migration-plan` | Auto-create ADR for migration decisions |
-| `/pr-review` | Flag if PR needs ADR but doesn't have one |
-
-## Suppressing Auto-ADR
-
-For minor changes that don't need ADR:
-```
-# In commit message or PR description
-[no-adr] Minor refactoring
-```
-
-Or respond to prompt:
-```
-Draft ADR? (y/n/never-for-this-pattern)
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-         Adds pattern to ignore list
+package.json:
+  - new top-level dependencies
+  - removed dependencies that were widely imported
+  - new pnpm.overrides entries
+next.config.*:
+  - new transpilePackages
+  - new images.remotePatterns categories
+  - new redirects/rewrites that aren't a one-off
+src/proxy.ts:
+  - any logic change to org resolution, auth gating, or header forwarding
+src/lib/auth/**:
+  - new requireXContext() helper
+  - changes to ability/role flow
+  - changes to clerk session claims
+src/lib/errors/**:
+  - new ErrorCode or top-level error class
+  - changes to withErrorHandling shape
+src/lib/drizzle/schema/**:
+  - new top-level table not driven by an existing feature
+  - jsonb/array column types added (worth a note about why over relational)
+supabase/migrations/**:
+  - DROP TABLE / DROP COLUMN / DROP POLICY / DROP FUNCTION (per ADR-003)
+  - new RLS policy pattern
+packages/**:
+  - new package directory
+  - workspace pnpm graph changes (new peerDependencies, new exports map paths)
+services/**:
+  - new service directory
+  - cross-service comms pattern (queue, webhook, RPC)
 ```
 
-## ADR Templates Directory
+If the change matches one of these but you decide an ADR isn't warranted, write one sentence in the PR description explaining why ("not architectural — this just …").
 
-Maintain templates at:
-```
-docs/decisions/templates/
-├── full-adr.md          # Complete ADR format
-├── quick-decision.md    # Lightweight decisions
-└── migration-adr.md     # Migration-specific
-```
+## Workflow
+
+1. Make the change in your branch.
+2. Before committing, draft `docs/decisions/NNN-slug.md` using the format above.
+3. Status starts as `Accepted` if the decision is already being shipped — `Proposed` only if you want async review first.
+4. Commit the ADR in the same PR as the change it documents.
+5. Reference the ADR in the PR description (e.g. "Captured as ADR-007").
+
+For follow-on PRs that touch the same surface, link to the ADR in the PR description so reviewers can verify the change is consistent with the existing decision (or, if not, add a superseding ADR).
+
+## Suppression
+
+If a change *looks* like it should trigger an ADR but doesn't merit one, add `[no-adr]` to the commit message body with one line explaining why. Reviewers can then push back if they disagree.
