@@ -15,7 +15,7 @@ pnpm workspace with three package groups:
 | Directory | Packages | Purpose |
 |-----------|----------|---------|
 | `apps/` | `docs`, `marketing`, `platform`, `portal` | Deployable Next.js apps (portal is the main app in `src/`) |
-| `packages/` | `api-client`, `auth`, `db`, `mcp`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
+| `packages/` | `api-client`, `auth`, `db`, `mcp`, `react`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
 | `services/` | `ai`, `api`, `workers` | Backend services |
 
 The root `src/` directory **is** the portal app — the primary codebase. `apps/platform` and `apps/portal` are separate deployables being extracted. Most development happens in root `src/`.
@@ -39,7 +39,7 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 
 | Purpose | Command |
 |--------|--------|
-| Dev | `pnpm dev` (localhost:3000); `pnpm dev:local` for SSL (local.wafflecamp.com) |
+| Dev | `pnpm dev` (localhost:3000); `pnpm dev:local` for SSL on `*.playaos.local` (Caddy wildcard via hostctl + dnsmasq; setup with `pnpm dev:setup`) |
 | Build | `pnpm run build` |
 | Lint | `npx biome check` (not `pnpm lint`); `npx biome check --write` to fix |
 | Unit tests | `pnpm test`, `pnpm test -- <pattern>`, `pnpm test:watch` |
@@ -144,7 +144,8 @@ All routes are nested under `src/app/(app)/` (the root layout group):
 
 ## CMS / Content
 
-- **Storyblok** is the CMS (email templates, Pay Dues page, etc.). **Payload CMS is removed** — do not implement Payload-related issues; close/cancel as superseded by Storyblok.
+- **No third-party CMS, and none planned.** Do not add new Storyblok-coupled code, and do not reintroduce Storyblok / Payload / Sanity / Contentful as npm deps. Removal of existing Storyblok-shaped scaffolding is tracked under **PLA-443** (audit + remove via PLA-444; docs cleanup via PLA-445).
+- **Where content actually lives today** (until PLA-444 finishes): apply + pay-dues components consume `Blok`-typed props with defaults from `src/lib/cms/{apply-*, pay-dues, landing, email-content}.ts`; the email path includes `src/lib/email/render-cms-body.tsx` which renders Storyblok-shaped HTML. None of this fetches anything externally (no `storyblok-js-client` dep) — it always falls back to the inline defaults. The `cms-accounts` admin page is a stub. **Forward direction**: marketing → block-canvas (`@playaos/ui-kit` `<Canvas>` + `page_blocks` table — **planned, not built; see PLA-436**); product flows → plain React with inline literals; email → typed React + Resend (the `render-cms-body` shell goes).
 
 ## Email
 
@@ -159,7 +160,7 @@ All routes are nested under `src/app/(app)/` (the root layout group):
 
 Three-tier kit: `@playaos/ui` (headless) → `@playaos/ui-default` (DaisyUI base) → `@playaos/ui-kit` (PlayaOS branded). **Portal code imports from `@playaos/ui-kit`.**
 
-Primitives so far: `Button`, `Field`, `Input`, `Select`, `PageHeader`, `Card`. Critical contracts: `Field`'s `htmlFor` is required at the type level; `PageHeader` wraps `title` in `<h1>` (don't pass an `<h1>` yourself); `Card` has per-slot className props (`titleClassName`, `subtitleClassName`, `actionsClassName`) that match `PageHeader`'s shape.
+Primitives so far: `Button`, `Field`, `Input`, `Select`, `Checkbox`, `PageHeader`, `Card`, `DataTable`, `DirectoryProfileCard`, `PlanLimitAlert`. Critical contracts: `Field`'s `htmlFor` is required at the type level; `PageHeader` wraps `title` in `<h1>` (don't pass an `<h1>` yourself); `Card` has per-slot className props (`titleClassName`, `subtitleClassName`, `actionsClassName`) that match `PageHeader`'s shape.
 
 Full reference + anti-patterns: **[llms.txt](./llms.txt)** and **[.cursor/rules/ui-kit.mdc](./.cursor/rules/ui-kit.mdc)**. Adding a new primitive or migrating a page: **[ADR-005](./docs/decisions/005-ui-kit-three-tier-architecture.md)** + **[ADR-006](./docs/decisions/006-ui-kit-dogfooding-strategy.md)**.
 

@@ -60,8 +60,7 @@ Consent is stored in the database (`profiles.email_marketing_opt_in`) with times
 - **Behavior:** Checkbox is **optional** and defaults to **unchecked**. User must actively check it to opt in. Submitting the form sends the magic link and, if checked, records `email_marketing_opt_in: true` and `marketing_opt_in_at`.
 
 **Code reference (default copy):**  
-`waffles-admin-app/src/lib/storyblok/apply-signup.ts` (e.g. `opt_in_text: "Send me updates about Example Camp events and community news"`).  
-UI: `waffles-admin-app/src/app/(public)/apply/blocks/signup-email-form.tsx` (checkbox + `optInText`).
+UI: `src/app/(app)/(public)/apply/blocks/signup-email-form.tsx` (checkbox + `optInText`). Default copy lives in `src/lib/cms/apply-signup.ts` (`APPLY_SIGNUP_DEFAULTS.email_form.opt_in_text`), currently surfaced through the `blokText()` API. Both are slated for inlining when the Storyblok scaffolding comes out (PLA-444).
 
 **Member Preferences – web**
 

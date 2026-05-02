@@ -1,5 +1,7 @@
 # Linear issues to mark Done (Storyblok email migration + Dependabot)
 
+> **Superseded (2026-05-02):** Storyblok has been removed from PlayaOS — see PLA-443. Email templates are now typed React + Resend. This file is kept as historical context for the WAFW (waffles-admin) parity port; do not act on its recommendations.
+
 Use this list to bulk-update Linear. These were completed in recent commits on `develop`.
 
 ## Storyblok email migration (mark Done)
