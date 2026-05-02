@@ -23,6 +23,8 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
+import { citext } from "./citext";
+
 export const appRole = pgEnum("app_role", ["applicant", "member", "admin", "super_admin"]);
 export const bikeOwnership = pgEnum("bike_ownership", ["camp_owned", "member_stored"]);
 export const budgetCategory = pgEnum("budget_category", [
@@ -741,7 +743,7 @@ export const profiles = pgTable(
   "profiles",
   {
     id: uuid().primaryKey().notNull(),
-    email: text().notNull(),
+    email: citext("email").notNull(),
     phone: text(),
     emergencyContact: text("emergency_contact"),
     birthday: date(),
@@ -1581,7 +1583,7 @@ export const emailBroadcastRecipients = pgTable(
     id: uuid().defaultRandom().primaryKey().notNull(),
     broadcastId: uuid("broadcast_id").notNull(),
     userId: uuid("user_id").notNull(),
-    email: text().notNull(),
+    email: citext("email").notNull(),
     sentAt: timestamp("sent_at", { withTimezone: true, mode: "string" }).defaultNow(),
     deliveredAt: timestamp("delivered_at", { withTimezone: true, mode: "string" }),
     openedAt: timestamp("opened_at", { withTimezone: true, mode: "string" }),
@@ -3672,7 +3674,7 @@ export const kitchenIngredientNeeds = pgView("kitchen_ingredient_needs", {
 export const liabilityAlerts = pgView("liability_alerts", {
   userId: uuid("user_id"),
   name: text(),
-  email: text(),
+  email: citext("email"),
   phone: text(),
   arrivalDate: date("arrival_date"),
   daysUntilArrival: integer("days_until_arrival"),
@@ -3684,7 +3686,7 @@ export const liabilityAlerts = pgView("liability_alerts", {
 
 export const memberCurrentYear = pgView("member_current_year", {
   id: uuid(),
-  email: text(),
+  email: citext("email"),
   phone: text(),
   emergencyContact: text("emergency_contact"),
   birthday: date(),
@@ -3773,7 +3775,7 @@ export const memberCurrentYear = pgView("member_current_year", {
 export const memberDuesStatus = pgView("member_dues_status", {
   userId: uuid("user_id"),
   name: text(),
-  email: text(),
+  email: citext("email"),
   memberStatus: text("member_status"),
   orgId: uuid("org_id"),
   year: integer(),
@@ -3935,7 +3937,7 @@ export const shiftEligibilityPool = pgView("shift_eligibility_pool", {
 export const shiftGapMembers = pgView("shift_gap_members", {
   userId: uuid("user_id"),
   name: text(),
-  email: text(),
+  email: citext("email"),
   phone: text(),
   arrivalDate: date("arrival_date"),
   departureDate: date("departure_date"),
@@ -4012,7 +4014,7 @@ export const tasksByTeam = pgView("tasks_by_team", {
 export const ticketGaps = pgView("ticket_gaps", {
   userId: uuid("user_id"),
   name: text(),
-  email: text(),
+  email: citext("email"),
   ticketStatus: ticketStatus("ticket_status"),
   memberStatus: text("member_status"),
   applicationStatus: text("application_status"),
@@ -4032,7 +4034,7 @@ export const tshirtSizeTotals = pgView("tshirt_size_totals", {
 export const userPaymentBreakdown = pgView("user_payment_breakdown", {
   userId: uuid("user_id"),
   name: text(),
-  email: text(),
+  email: citext("email"),
   year: integer(),
   baseDuesOwed: numeric("base_dues_owed"),
   addonDuesOwed: numeric("addon_dues_owed"),
@@ -4047,7 +4049,7 @@ export const userPaymentStatus = pgView("user_payment_status", {
   userId: uuid("user_id"),
   orgId: uuid("org_id"),
   name: text(),
-  email: text(),
+  email: citext("email"),
   year: integer(),
   amountOwed: numeric("amount_owed"),
   amountPaid: numeric("amount_paid"),

@@ -189,7 +189,7 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
       const [attendee] = await tx
         .select({ id: profiles.id, name: profiles.name, status: profiles.status })
         .from(profiles)
-        .where(eq(profiles.email, payload.data.email.toLowerCase()));
+        .where(eq(profiles.email, payload.data.email));
 
       if (!attendee) {
         throw new Error(`Profile not found for attendee: ${payload.data.email}`);
@@ -408,7 +408,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
         const [payer] = await db
           .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
           .from(profiles)
-          .where(eq(profiles.email, payload.data.email.toLowerCase()));
+          .where(eq(profiles.email, payload.data.email));
 
         if (!payer) throw new Error(`Profile not found for payer: ${payload.data.email}`);
 
@@ -416,10 +416,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
       }
 
       // No existing payment — resolve payer first, then create refunded record
-      const [payer] = await db
-        .select({ id: profiles.id })
-        .from(profiles)
-        .where(eq(profiles.email, payload.data.email.toLowerCase()));
+      const [payer] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.email, payload.data.email));
 
       await db.insert(payments).values({
         orgId,
@@ -447,7 +444,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
       const [payer] = await tx
         .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
         .from(profiles)
-        .where(eq(profiles.email, payload.data.email.toLowerCase()));
+        .where(eq(profiles.email, payload.data.email));
 
       if (!payer) {
         throw new Error(`Profile not found for payer: ${payload.data.email}`);
