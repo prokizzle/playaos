@@ -36,9 +36,9 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 
-import { FeatureGate } from "@/components/feature-gate";
 import { getCampFeatures } from "@/config/camp";
 import type { OrgFeature } from "@/lib/casl/abilities";
+import { isFeatureEnabled } from "@/lib/casl/features";
 import { cn } from "@/lib/utils";
 
 type AdminRole = "finance" | "operations" | "membership" | "scholarship";
@@ -88,7 +88,13 @@ const navSections: NavSection[] = [
         requiredRole: "finance",
         requiredFeature: "BudgetManagement",
       },
-      { href: "/admin/vendors", label: "Vendors", icon: Building2, requiredRole: "finance" },
+      {
+        href: "/admin/vendors",
+        label: "Vendors",
+        icon: Building2,
+        requiredRole: "finance",
+        requiredFeature: "VendorManagement",
+      },
     ],
   },
   {
@@ -102,9 +108,9 @@ const navSections: NavSection[] = [
     title: "Camp",
     items: [
       { href: "/admin/shelters", label: "Shelters", icon: Home, requiredFeature: "ShelterManagement" },
-      { href: "/admin/inventory", label: "Inventory", icon: Package },
+      { href: "/admin/inventory", label: "Inventory", icon: Package, requiredFeature: "InventoryManagement" },
       { href: "/admin/shifts", label: "Shifts", icon: Calendar },
-      { href: "/admin/tasks", label: "Tasks", icon: CheckSquare },
+      { href: "/admin/tasks", label: "Tasks", icon: CheckSquare, requiredFeature: "TasksManagement" },
       { href: "/admin/packing-list", label: "Packing List", icon: ClipboardList },
     ],
   },
@@ -153,7 +159,7 @@ const navSections: NavSection[] = [
       { href: "/admin/tickets", label: "Tickets", icon: Ticket },
       { href: "/admin/sap", label: "Early Arrival", icon: Car },
       { href: "/admin/bikes", label: "Bike Fleet", icon: Bike, requiredFeature: "VehicleRegistration" },
-      { href: "/admin/checkin", label: "Check-In", icon: LogIn },
+      { href: "/admin/checkin", label: "Check-In", icon: LogIn, requiredFeature: "CampCheckin" },
     ],
   },
   {
@@ -189,6 +195,7 @@ interface SettingsItem {
   href: string;
   label: string;
   requiredRole?: AdminRole;
+  requiredFeature?: OrgFeature; // Mirrors NavItem — wrap in <FeatureGate> when set
 }
 
 const settingsItems: SettingsItem[] = [
@@ -199,16 +206,17 @@ const settingsItems: SettingsItem[] = [
   { href: "/admin/settings/scheduling", label: "Interview Scheduling" },
   { href: "/admin/settings/integrations", label: "Integrations" },
   { href: "/admin/settings/years", label: "Camp Years" },
-  { href: "/admin/settings/teams", label: "Admin Teams" },
+  { href: "/admin/settings/teams", label: "Admin Teams", requiredFeature: "AdminTeams" },
 ];
 
 interface AdminNavProps {
   adminRoles: string[];
   isFullAdmin?: boolean; // true for admin/super_admin role, false for role-based access only
   planningYear?: number | null; // Year number if a planning year exists (for dynamic nav item)
+  features?: Record<string, unknown> | null; // organizations.features jsonb (default-allow on absent)
 }
 
-export function AdminNav({ adminRoles, isFullAdmin = false, planningYear }: AdminNavProps) {
+export function AdminNav({ adminRoles, isFullAdmin = false, planningYear, features = null }: AdminNavProps) {
   const pathname = usePathname();
 
   // Filter items based on required roles
@@ -221,6 +229,18 @@ export function AdminNav({ adminRoles, isFullAdmin = false, planningYear }: Admi
     }
     // Role-only users see ONLY items that match their specific roles
     return requiredRole && adminRoles.includes(requiredRole);
+  };
+
+  // Feature filtering — read directly from organizations.features (default-allow
+  // on absent flag). Deliberately NOT going through CASL FeatureGate, which
+  // checks ability.can(...) — the ability is built from org_abilities and does
+  // not include preset OrgFeature flags. Pre-PLA-238 the existing tags relied
+  // on the same broken path; doing this filter here resolves both that latent
+  // bug and the empty-Settings-header issue (sections/items are filtered
+  // before render, so no header is shown when nothing passes both checks).
+  const passesFeature = (requiredFeature?: OrgFeature) => {
+    if (!requiredFeature) return true;
+    return isFeatureEnabled(features, requiredFeature);
   };
 
   // Add dynamic "[Year] Setup" item to Bookkeeping section when a planning year exists
@@ -240,15 +260,17 @@ export function AdminNav({ adminRoles, isFullAdmin = false, planningYear }: Admi
     return section;
   });
 
-  // Filter sections to only include those with visible items
+  // Filter sections to only include those with visible items (role + feature)
   const visibleSections = sectionsWithDynamicItems
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => canSeeItem(item.requiredRole)),
+      items: section.items.filter((item) => canSeeItem(item.requiredRole) && passesFeature(item.requiredFeature)),
     }))
     .filter((section) => section.items.length > 0);
 
-  const visibleSettingsItems = settingsItems.filter((item) => canSeeItem(item.requiredRole));
+  const visibleSettingsItems = settingsItems.filter(
+    (item) => canSeeItem(item.requiredRole) && passesFeature(item.requiredFeature),
+  );
 
   return (
     <nav className="flex flex-col">
@@ -261,13 +283,13 @@ export function AdminNav({ adminRoles, isFullAdmin = false, planningYear }: Admi
             </div>
           )}
 
-          {/* Section items */}
+          {/* Section items — feature filter already applied to visibleSections */}
           <div className="flex flex-col gap-0.5">
             {section.items.map((item) => {
               const Icon = item.icon;
               const isActive = pathname.startsWith(item.href);
 
-              const link = (
+              return (
                 <Link
                   key={item.href}
                   href={item.href}
@@ -282,16 +304,6 @@ export function AdminNav({ adminRoles, isFullAdmin = false, planningYear }: Admi
                   {item.label}
                 </Link>
               );
-
-              if (item.requiredFeature) {
-                return (
-                  <FeatureGate key={item.href} feature={item.requiredFeature}>
-                    {link}
-                  </FeatureGate>
-                );
-              }
-
-              return link;
             })}
           </div>
         </div>

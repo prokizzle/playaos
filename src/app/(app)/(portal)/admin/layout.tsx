@@ -42,9 +42,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   const org = await db.query.organizations.findFirst({
     where: eq(organizations.id, orgId),
-    columns: { name: true },
+    columns: { name: true, features: true },
   });
   const orgName = org?.name ?? "Admin";
+  const orgFeatures = (org?.features as Record<string, unknown> | null) ?? null;
 
   // Get admin roles (finance, operations, membership). Filter empty strings —
   // legacy DB rows may have had a `'{""}'::text[]` default which would otherwise
@@ -117,6 +118,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               adminRoles={effectiveRoles}
               isFullAdmin={ADMIN_ROLES.includes(profile?.role ?? "") || isDeveloper}
               planningYear={planningYearRow?.year ?? null}
+              features={orgFeatures}
             />
 
             {/* Super Admin Only: Advanced Settings */}
