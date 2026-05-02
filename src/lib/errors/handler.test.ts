@@ -1,3 +1,4 @@
+import { PlanLimitError } from "@playa-os/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuthError, NotFoundError } from "./errors";
@@ -108,5 +109,48 @@ describe("withErrorHandling", () => {
       error: "string error",
       code: "UNKNOWN",
     });
+  });
+
+  // PlanLimitError lives in @playa-os/db so it can't extend portal's
+  // ActionError. categorizeError must recognize it via duck-typing on
+  // the `code` field — this test pins that bridge so a regression in
+  // KNOWN_ERROR_CODES or the duck-type predicate is caught immediately.
+  it("categorizes PlanLimitError from @playa-os/db as PLAN_LIMIT via duck-typing", async () => {
+    const error = new PlanLimitError({
+      limitName: "members",
+      currentCount: 10,
+      maxAllowed: 10,
+      planName: "Free",
+    });
+
+    const result = await withErrorHandling(
+      async () => {
+        throw error;
+      },
+      { action: "inviteUser" },
+    );
+
+    expect(result).toEqual({
+      success: false,
+      error: "Your Free plan allows 10 members. Upgrade your plan to add more.",
+      code: "PLAN_LIMIT",
+    });
+  });
+
+  it("does NOT misclassify foreign errors with a string `code` outside the KNOWN_ERROR_CODES set", async () => {
+    // Postgres-style SQLSTATE error: has a string `code` field but value
+    // is not in our domain (e.g. "23505" = unique_violation). Must fall
+    // through to UNKNOWN, otherwise foreign error codes would poison
+    // the Result classification.
+    const pgError = Object.assign(new Error("duplicate key"), { code: "23505" });
+
+    const result = await withErrorHandling(
+      async () => {
+        throw pgError;
+      },
+      { action: "createProfile" },
+    );
+
+    expect(result.code).toBe("UNKNOWN");
   });
 });

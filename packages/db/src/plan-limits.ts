@@ -1,0 +1,167 @@
+/**
+ * Per-org plan-limit gate. Single source of truth for whether an org can
+ * add another member / admin / broadcast / custom-domain feature.
+ *
+ * Lives in @playa-os/db so both the portal app and the services/api Hono
+ * server can call it. The portal's `src/lib/gates/plan-limits.ts` is now
+ * a compat re-export.
+ *
+ * The PlanLimitError this throws is duck-type-compatible with the portal's
+ * ActionError shape (carries `code: "PLAN_LIMIT"` + an `extra` payload), so
+ * `withErrorHandling` in `src/lib/errors/handler.ts` recognizes it and maps
+ * it to the right Result shape without requiring class-inheritance from
+ * portal-only code.
+ */
+
+import { and, count, eq, gte, inArray } from "drizzle-orm";
+
+import { db } from "./client";
+import { getPlanLimitNoun } from "./plan-limit-nouns";
+import { PLANS, type PlanDefinition } from "./plans";
+import { notificationLog, organizations, profiles } from "./schema/schema";
+
+// Re-exported so `import { getPlanLimitNoun } from "@playa-os/db"` keeps
+// working for any callsite that doesn't need the dedicated browser-safe
+// subpath. The pure helper itself lives in ./plan-limit-nouns so it can
+// be consumed without importing the DB client.
+export { getPlanLimitNoun };
+
+export type LimitName = "members" | "admins" | "broadcasts" | "customDomain";
+
+export interface PlanLimitErrorDetails {
+  limitName: string;
+  currentCount: number;
+  maxAllowed: number;
+  planName: string;
+}
+
+/**
+ * Thrown when an org has exceeded one of its plan tier's limits. Carries
+ * `code: "PLAN_LIMIT"` and the same `extra` shape as the portal's
+ * ActionError descendants — `categorizeError` in the portal's
+ * withErrorHandling recognizes it via duck-typing without an inheritance
+ * dependency on portal-only classes.
+ */
+export class PlanLimitError extends Error {
+  readonly code = "PLAN_LIMIT" as const;
+  readonly extra: PlanLimitErrorDetails;
+  readonly limitName: string;
+  readonly currentCount: number;
+  readonly maxAllowed: number;
+  readonly planName: string;
+
+  constructor(details: PlanLimitErrorDetails) {
+    const noun = getPlanLimitNoun(details.limitName, details.maxAllowed);
+    super(`Your ${details.planName} plan allows ${details.maxAllowed} ${noun}. Upgrade your plan to add more.`);
+    this.name = "PlanLimitError";
+    this.extra = details;
+    this.limitName = details.limitName;
+    this.currentCount = details.currentCount;
+    this.maxAllowed = details.maxAllowed;
+    this.planName = details.planName;
+  }
+}
+
+/**
+ * Single source of truth for which profile statuses count against an org's
+ * `members` plan limit. Mirrors the predicate used by countUsage() so callers
+ * deciding *whether* to invoke checkPlanLimit("members") can't drift from
+ * what the gate actually counts. Re-export so insert callsites can short-
+ * circuit before paying the gate's two queries when status doesn't matter.
+ */
+export const MEMBER_CAP_STATUSES = ["approved", "active"] as const;
+
+export function statusCountsAgainstMemberCap(status: string): boolean {
+  return (MEMBER_CAP_STATUSES as readonly string[]).includes(status);
+}
+
+/** Check whether an org has exceeded a plan limit. Throws PlanLimitError if exceeded. */
+export async function checkPlanLimit(orgId: string, limitName: LimitName): Promise<void> {
+  // Sequential: the org lookup determines whether we need a count at all.
+  // The Network tier has Infinity caps (and `customDomain: true`), so for
+  // those plans we want to short-circuit before paying for COUNT(*) on the
+  // profiles/notification_log tables. A parallel form would force the count
+  // even for unlimited tiers, regressing perf on the highest-volume orgs.
+  const org = await db.query.organizations.findFirst({
+    where: eq(organizations.id, orgId),
+    columns: { plan: true },
+  });
+
+  const planId = org?.plan ?? "free";
+  const plan = PLANS[planId] ?? PLANS.free;
+
+  // Boolean gate for customDomain
+  if (limitName === "customDomain") {
+    if (!plan.customDomain) {
+      throw new PlanLimitError({ limitName, currentCount: 0, maxAllowed: 0, planName: plan.name });
+    }
+    return;
+  }
+
+  // Infinity means unlimited — skip the count entirely.
+  const max = getLimitValue(plan, limitName);
+  if (max === Number.POSITIVE_INFINITY) return;
+
+  const currentCount = await countUsage(orgId, limitName);
+  if (currentCount >= max) {
+    throw new PlanLimitError({ limitName, currentCount, maxAllowed: max, planName: plan.name });
+  }
+}
+
+function getLimitValue(plan: PlanDefinition, limitName: LimitName): number {
+  switch (limitName) {
+    case "members":
+      return plan.maxMembers;
+    case "admins":
+      return plan.maxAdmins;
+    case "broadcasts":
+      return plan.maxBroadcasts;
+    default:
+      return 0;
+  }
+}
+
+async function countUsage(orgId: string, limitName: LimitName): Promise<number> {
+  switch (limitName) {
+    case "members": {
+      const [row] = await db
+        .select({ count: count() })
+        .from(profiles)
+        .where(and(eq(profiles.orgId, orgId), inArray(profiles.status, MEMBER_CAP_STATUSES)));
+      return row?.count ?? 0;
+    }
+    case "admins": {
+      // NOTE: status-agnostic on purpose — every admin/super_admin profile
+      // consumes an admin slot regardless of status. Asymmetric with the
+      // members count (which filters by MEMBER_CAP_STATUSES). This mirrors
+      // the original portal-side gate semantics — see PLA-422 for the
+      // open question of whether to align them.
+      const [row] = await db
+        .select({ count: count() })
+        .from(profiles)
+        .where(and(eq(profiles.orgId, orgId), inArray(profiles.role, ["admin", "super_admin"])));
+      return row?.count ?? 0;
+    }
+    case "broadcasts": {
+      // UTC month boundary — DB createdAt timestamps are UTC, so computing
+      // the boundary in local time would shift the count window by hours
+      // on non-UTC servers (yielding under- or over-counts at month rollover).
+      const now = new Date();
+      const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
+      const [row] = await db
+        .select({ count: count() })
+        .from(notificationLog)
+        .where(
+          and(
+            eq(notificationLog.orgId, orgId),
+            eq(notificationLog.category, "admin_broadcast"),
+            eq(notificationLog.status, "sent"),
+            gte(notificationLog.createdAt, startOfMonth.toISOString()),
+          ),
+        );
+      return row?.count ?? 0;
+    }
+    default:
+      return 0;
+  }
+}

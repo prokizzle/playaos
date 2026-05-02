@@ -19,6 +19,14 @@
     "./queries": {
       "types": "./src/queries/index.ts",
       "default": "./src/queries/index.ts"
+    },
+    "./plans": {
+      "types": "./src/plans.ts",
+      "default": "./src/plans.ts"
+    },
+    "./plan-limit-nouns": {
+      "types": "./src/plan-limit-nouns.ts",
+      "default": "./src/plan-limit-nouns.ts"
     }
   },
   "scripts": {
