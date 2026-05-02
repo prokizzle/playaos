@@ -19,10 +19,25 @@ vi.mock("@/lib/cache", () => ({
   },
 }));
 
-// Mock contracts
+// Mock contracts. Allowlist mirrors PROFILE_STATUSES in src/lib/contracts/profile-status.ts
+// so tests exercising real production transitions (e.g. pending → approved)
+// don't short-circuit at the validation step before reaching the cap-gate logic.
 vi.mock("@/lib/contracts", () => ({
   assertValidProfileStatus: vi.fn((status: string) => {
-    if (!["active", "inactive", "pending", "suspended"].includes(status)) {
+    const valid = [
+      "registered",
+      "pending",
+      "invite_sent",
+      "interview_scheduled",
+      "interviewed",
+      "approved",
+      "waitlisted",
+      "active",
+      "rejected",
+      "inactive",
+      "suspended", // legacy, retained for the existing transition-rejection test
+    ];
+    if (!valid.includes(status)) {
       throw new Error(`Invalid profile status: ${status}`);
     }
   }),
@@ -217,15 +232,16 @@ describe("updateProfileRole", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupOrgContext();
-  });
-
-  it("updates role successfully when authenticated", async () => {
+    // Default profile fixture — overridden per-test for swap/NotFound cases.
+    mockFindFirst.mockResolvedValue({ role: "member", clerkUserId: null });
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockResolvedValue(undefined),
       }),
     });
+  });
 
+  it("updates role successfully when authenticated", async () => {
     const result = await updateProfileRole("profile-1", "admin");
 
     expect(result.success).toBe(true);
@@ -233,7 +249,7 @@ describe("updateProfileRole", () => {
   });
 
   it("returns error when database update fails", async () => {
-    mockUpdate.mockReturnValue({
+    mockUpdate.mockReturnValueOnce({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockRejectedValue(new Error("Update failed")),
       }),
@@ -258,16 +274,52 @@ describe("updateProfileRole", () => {
   });
 
   it("skips plan check when demoting to member", async () => {
-    mockUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
     const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
 
     const result = await updateProfileRole("profile-1", "member");
     expect(checkPlanLimit).not.toHaveBeenCalled();
     expect(result.success).toBe(true);
+  });
+
+  it("returns NotFound when profile doesn't exist", async () => {
+    mockFindFirst.mockResolvedValueOnce(undefined);
+
+    const result = await updateProfileRole("ghost", "admin");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("not found");
+  });
+
+  it("skips admin-cap gate on admin → super_admin swap (count unchanged)", async () => {
+    // The current profile is already in the admin tier — promoting is a
+    // swap, the count includes this row, total can't change. Gate must
+    // NOT fire even when the org is at the admin cap.
+    mockFindFirst.mockResolvedValueOnce({ role: "admin", clerkUserId: null });
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+
+    const result = await updateProfileRole("profile-1", "super_admin");
+
+    expect(checkPlanLimit).not.toHaveBeenCalled();
+    expect(result.success).toBe(true);
+  });
+
+  it("skips admin-cap gate on super_admin → admin swap (count unchanged)", async () => {
+    mockFindFirst.mockResolvedValueOnce({ role: "super_admin", clerkUserId: null });
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+
+    const result = await updateProfileRole("profile-1", "admin");
+
+    expect(checkPlanLimit).not.toHaveBeenCalled();
+    expect(result.success).toBe(true);
+  });
+
+  it("fires admin-cap gate on member → admin (actual promotion)", async () => {
+    // mockFindFirst already returns role:"member" from beforeEach
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+
+    await updateProfileRole("profile-1", "admin");
+
+    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins");
   });
 });
 
@@ -317,6 +369,69 @@ describe("updateProfileStatus", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Invalid transition from suspended to active");
+  });
+
+  it("fires member-cap gate on transitions where the count goes UP", async () => {
+    // pending → approved: was-not-counted → now-counted, gate must fire.
+    // (pending → active is not a valid production transition; pending must
+    // go through approved first per PROFILE_TRANSITIONS.)
+    mockFindFirst.mockResolvedValue({ status: "pending" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    });
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+
+    const result = await updateProfileStatus("profile-1", "approved");
+
+    expect(result.success).toBe(true);
+    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "members");
+  });
+
+  it("skips member-cap gate when source status already counts (active → approved)", async () => {
+    // active → approved: both count, total is unchanged. Gate must NOT fire.
+    // Asserts on result.success too so the test can't pass vacuously by
+    // having the validator reject "approved" before the gate-skip branch runs.
+    mockFindFirst.mockResolvedValue({ status: "active" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    });
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+
+    const result = await updateProfileStatus("profile-1", "approved");
+
+    expect(result.success).toBe(true);
+    expect(checkPlanLimit).not.toHaveBeenCalled();
+  });
+
+  it("skips member-cap gate on demotion (active → inactive)", async () => {
+    // Was counted, now isn't — count goes DOWN. Gate must NOT fire.
+    mockFindFirst.mockResolvedValue({ status: "active" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    });
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+
+    const result = await updateProfileStatus("profile-1", "inactive");
+
+    expect(result.success).toBe(true);
+    expect(checkPlanLimit).not.toHaveBeenCalled();
+  });
+
+  it("rejects status promotion when member cap reached", async () => {
+    // Closes the bypass: pending profile + cap-full org → invite skipped
+    // the gate, this transition must catch it. Use pending → approved
+    // since that's the real production transition path.
+    mockFindFirst.mockResolvedValue({ status: "pending" });
+    const { PlanLimitError } = await import("@/lib/errors/errors");
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    vi.mocked(checkPlanLimit).mockRejectedValueOnce(
+      new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),
+    );
+
+    const result = await updateProfileStatus("profile-1", "approved");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Free plan allows 10 members");
   });
 });
 
@@ -709,15 +824,17 @@ describe("updateProfileRole — additional branches", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupOrgContext();
-  });
-
-  it("checks plan limit for super_admin role", async () => {
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    // Default to a non-admin profile so promotions trigger the gate.
+    mockFindFirst.mockResolvedValue({ role: "member", clerkUserId: null });
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockResolvedValue(undefined),
       }),
     });
+  });
+
+  it("checks plan limit for super_admin role", async () => {
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
 
     await updateProfileRole("profile-1", "super_admin");
 
@@ -726,11 +843,6 @@ describe("updateProfileRole — additional branches", () => {
 
   it("rejects applicant role assignment from members admin", async () => {
     const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
-    mockUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
 
     const result = await updateProfileRole("profile-1", "applicant");
 
