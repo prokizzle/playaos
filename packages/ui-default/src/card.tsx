@@ -10,6 +10,16 @@ export interface CardProps extends HeadlessCardProps {
    * the headless layer applies no padding.
    */
   noPadding?: boolean;
+  /**
+   * Header layout/padding variant.
+   * - `"default"` (DaisyUI-aligned): `flex items-center justify-between`
+   *   with asymmetric `px-6 py-4`. Pair with `actions` for a title/actions
+   *   row.
+   * - `"uniform"`: uniform `p-6` padding. The flex layout is dropped when
+   *   no `actions` are present so a lone heading sits naturally without
+   *   a forced row. Use this for full-form add/edit cards.
+   */
+  headerVariant?: "default" | "uniform";
 }
 
 /**
@@ -32,15 +42,33 @@ export function Card({
   subtitleClassName,
   actionsClassName,
   noPadding,
+  headerVariant = "default",
   title,
   subtitle,
   actions,
   children,
 }: CardProps) {
+  // Truthy check — JSX renders `false`/`null`/`undefined` as nothing, so
+  // the common conditional pattern `actions={cond && <Button/>}` should
+  // be treated as "no actions" when `cond` is false. `actions != null`
+  // would mis-classify `false` as present and apply the flex layout.
+  const hasActions = Boolean(actions);
+
+  // For `uniform`, the flex pair-with-actions layout is only added when
+  // actions are present — otherwise a lone heading would sit inside an
+  // unnecessary `flex justify-between` row, leaving an awkward gap on
+  // the right.
+  const headerLayout =
+    headerVariant === "uniform"
+      ? hasActions
+        ? "flex items-center justify-between border-base-300 border-b p-6"
+        : "border-base-300 border-b p-6"
+      : "flex items-center justify-between border-base-300 border-b px-6 py-4";
+
   return (
     <HeadlessCard
       className={cn("card bg-base-100 shadow", className)}
-      headerClassName={cn("flex items-center justify-between border-base-300 border-b px-6 py-4", headerClassName)}
+      headerClassName={cn(headerLayout, headerClassName)}
       bodyClassName={cn(noPadding ? undefined : "card-body", bodyClassName)}
       titleClassName={cn("font-semibold text-lg", titleClassName)}
       subtitleClassName={cn("text-base-content/60 text-sm", subtitleClassName)}
