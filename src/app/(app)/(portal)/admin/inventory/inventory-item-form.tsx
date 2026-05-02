@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import { Button, Card, Field, Input, Select } from "@playaos/ui-kit";
+import { Button, Card, Checkbox, Field, Input, Select } from "@playaos/ui-kit";
 
 import type { InventoryLocationRow } from "./inventory.types";
 
@@ -125,16 +125,7 @@ export function InventoryItemForm({ categories, categoryLabels, locations, creat
             <Input id="inventory-purchase-url" type="url" name="purchaseUrl" placeholder="https://amazon.com/..." />
           </Field>
 
-          {/* Checkbox kept inline — Field+Checkbox is a future molecule
-              (the layout differs from a labeled input enough that wedging
-              it into Field would distort the API). Same convention used
-              in /admin/settings/dates. */}
-          <fieldset className="fieldset">
-            <label className="fieldset-legend flex cursor-pointer items-center gap-2">
-              <input type="checkbox" name="needToPurchase" className="checkbox checkbox-warning" />
-              <span>Need to Purchase</span>
-            </label>
-          </fieldset>
+          <Checkbox name="needToPurchase" label="Need to Purchase" variant="warning" labelClassName="fieldset-legend" />
         </div>
 
         <Field htmlFor="inventory-description" label="Description">
