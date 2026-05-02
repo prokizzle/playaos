@@ -14,22 +14,33 @@ export interface EditableRowActions {
   update: (formData: FormData) => Promise<{ error?: string } | undefined>;
   /**
    * Called when the delete handler runs. Same return semantics as
-   * `update`. The most common no-op case is a wrapping `confirm()` that
-   * the user dismissed:
+   * `update`. Optional — omit when the row has no Delete affordance
+   * (e.g. payment rows that only support edit + status changes). When
+   * omitted, `deleteState.run` is a no-op and `isPending`/`error` stay
+   * at their initial values; the consumer's `display` render-prop just
+   * doesn't wire a Delete button.
+   *
+   * The most common no-op case for the wrapped `confirm()` pattern:
    *
    *   delete: async () => {
    *     if (!confirm("...")) return;  // undefined — no-op
    *     return baseActions.delete(id);
    *   }
    */
-  delete: () => Promise<{ error?: string } | undefined>;
+  delete?: () => Promise<{ error?: string } | undefined>;
 }
 
 export interface EditableRowDisplayState {
   /** Switch to edit mode. Wire to an Edit button's `onClick`. */
   startEdit: () => void;
-  /** Wire to a Delete button: `loading={deleteState.isPending}`, `onClick={deleteState.run}`. */
-  deleteState: {
+  /**
+   * Wire to a Delete button: `loading={deleteState?.isPending}`,
+   * `onClick={deleteState?.run}`. Present only when `actions.delete` is
+   * provided — `undefined` when omitted. The TypeScript narrow lets
+   * consumers without a Delete handler get a compile-time error if
+   * they accidentally wire a Delete button to a missing handler.
+   */
+  deleteState?: {
     isPending: boolean;
     run: () => void;
     error: string | null;
@@ -138,6 +149,10 @@ export function EditableRow({ actions, display, edit, className }: EditableRowPr
   }
 
   async function runDelete() {
+    // No delete handler configured — `deleteState.run` is a no-op so
+    // consumers without a Delete affordance can omit `actions.delete`
+    // entirely without runtime errors.
+    if (!actions.delete) return;
     setIsDeleting(true);
     try {
       const result = await actions.delete();
@@ -156,6 +171,11 @@ export function EditableRow({ actions, display, edit, className }: EditableRowPr
     }
   }
 
+  // Pass `deleteState` only when a delete handler is configured. Omitted
+  // (undefined) otherwise so consumers without delete get a compile-time
+  // error if they try to wire `deleteState.run` to a button.
+  const deleteState = actions.delete ? { isPending: isDeleting, run: runDelete, error: deleteError } : undefined;
+
   return (
     <tr className={className}>
       {editing
@@ -163,10 +183,7 @@ export function EditableRow({ actions, display, edit, className }: EditableRowPr
             saveState: { isPending: isSaving, onSubmit, error: saveError },
             cancel,
           })
-        : display({
-            startEdit,
-            deleteState: { isPending: isDeleting, run: runDelete, error: deleteError },
-          })}
+        : display({ startEdit, deleteState })}
     </tr>
   );
 }

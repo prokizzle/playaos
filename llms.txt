@@ -44,7 +44,7 @@ Each primitive is available at all three layers; portal code imports from `@play
 
 | Component | Required props | Notes |
 |---|---|---|
-| `Button` | — | `variant: "primary"\|"ghost"\|"error"`, `size: "sm"\|"md"`. `loading` ↔ disabled + `aria-busy`; pair with `loadingLabel="Saving…"` for screen-reader-friendly status. **Default `type="button"`** so a forgotten prop can't accidentally submit a form. |
+| `Button` | — | `variant: "primary"\|"ghost"\|"error"\|"success"`, `size: "xs"\|"sm"\|"md"`. `loading` ↔ disabled + `aria-busy`; pair with `loadingLabel="Saving…"` for screen-reader-friendly status. **Default `type="button"`** so a forgotten prop can't accidentally submit a form. |
 | `Field` | `htmlFor` (required), `label` | Wraps `<fieldset>` + `<label htmlFor>` + child input + optional helper/error message. **Required `htmlFor` is enforced at the type level** to block orphaned labels. `error` replaces `helper` when set. Don't pass `className="fieldset ..."` — the wrapper already prepends `fieldset`. |
 | `Input` | — | Forwards to `<input>` with forwardRef. `inputSize: "sm"\|"md"` (avoids native `size` clash). Brand layer adds `focus-visible` ring. |
 | `Select` | — | Mirrors Input. `selectSize: "sm"\|"md"`. Children are `<option>` elements. |
@@ -59,7 +59,7 @@ Behavior molecules own a state machine but leave layout to render-prop callbacks
 
 | Molecule | Purpose | Notes |
 |---|---|---|
-| `EditableRow` | Editable table row state machine | Owns `editing`/`saving`/`deleting`/`error` state + the `<tr>` wrapper. `actions={{ update(formData), delete() }}`. Render `display({ startEdit, deleteState })` for read mode and `edit({ saveState, cancel })` for edit mode. Save errors keep edit mode open; delete normally unmounts the row on success (only errors stay visible). Doesn't ship a confirmation primitive — wrap your `delete` with `confirm()` if needed. |
+| `EditableRow` | Editable table row state machine | Owns `editing`/`saving`/`deleting`/`error` state + the `<tr>` wrapper. `actions={{ update(formData), delete?() }}` — `delete` is **optional** (rows that only support edit, e.g. vendor payments, omit it; `deleteState.run` is then a no-op). Render `display({ startEdit, deleteState })` for read mode and `edit({ saveState, cancel })` for edit mode. Save errors keep edit mode open; delete normally unmounts the row on success (only errors stay visible). Doesn't ship a confirmation primitive — wrap your `delete` with `confirm()` if needed. Mode flips no-op while a save/delete is in flight (prevents silent state loss). |
 
 ## Anti-patterns to avoid
 

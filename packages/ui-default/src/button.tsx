@@ -1,19 +1,24 @@
 import { forwardRef } from "react";
 
-import { type ButtonProps, Button as HeadlessButton } from "@playaos/ui";
+import { type ButtonProps, type ButtonSize, type ButtonVariant, Button as HeadlessButton } from "@playaos/ui";
 
 import { cn } from "./lib/cn.js";
 
+// `satisfies Record<...>` makes a missing key a compile error so that
+// adding a new variant/size to the headless type forces a class-map
+// update here. `as const` alone wouldn't catch the gap.
 const VARIANT_CLASS = {
   primary: "btn btn-primary",
   ghost: "btn btn-ghost",
   error: "btn btn-error",
-} as const;
+  success: "btn btn-success",
+} as const satisfies Record<ButtonVariant, string>;
 
 const SIZE_CLASS = {
+  xs: "btn-xs",
   sm: "btn-sm",
   md: "",
-} as const;
+} as const satisfies Record<ButtonSize, string>;
 
 export type { ButtonProps, ButtonSize, ButtonVariant } from "@playaos/ui";
 
