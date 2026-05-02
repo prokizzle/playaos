@@ -1,16 +1,9 @@
-/** Shared noun mapping for plan limit display strings */
-const PLAN_LIMIT_NOUNS: Record<string, { singular: string; plural: string }> = {
-  members: { singular: "member", plural: "members" },
-  admins: { singular: "admin user", plural: "admin users" },
-  camps: { singular: "organization", plural: "organizations" },
-  broadcasts: { singular: "monthly broadcast", plural: "monthly broadcasts" },
-  customDomain: { singular: "custom domain", plural: "custom domains" },
-  email: { singular: "email integration", plural: "email integrations" },
-};
-
-/** Returns the correct singular/plural noun for a limit name and count. */
-export function getPlanLimitNoun(limitName: string, count: number): string {
-  const entry = PLAN_LIMIT_NOUNS[limitName];
-  if (!entry) return limitName;
-  return count === 1 ? entry.singular : entry.plural;
-}
+// Compat shim — getPlanLimitNoun now lives in @playa-os/db (alongside the
+// gate that uses it). Existing portal imports from this path keep working
+// via the re-export.
+//
+// Imports from `@playa-os/db/plan-limit-nouns` (the dedicated subpath
+// export) rather than the package root so client components consuming
+// this shim — e.g. plan-limit-alert.tsx — don't pull drizzle-orm/postgres-js
+// into their browser bundles.
+export { getPlanLimitNoun } from "@playa-os/db/plan-limit-nouns";

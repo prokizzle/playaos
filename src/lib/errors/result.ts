@@ -1,13 +1,20 @@
+// Single source of truth for the known error codes. Tuple form so we can
+// derive both the type union (compile-time) and a runtime Set for the
+// duck-typed external-error categorization in handler.ts — no manual
+// keep-in-sync comment can drift.
+export const ERROR_CODES = [
+  "AUTH_REQUIRED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "VALIDATION",
+  "CONFLICT",
+  "PLAN_LIMIT",
+  "DATABASE",
+  "UNKNOWN",
+] as const;
+
 /** Known error codes for programmatic handling */
-export type ErrorCode =
-  | "AUTH_REQUIRED"
-  | "FORBIDDEN"
-  | "NOT_FOUND"
-  | "VALIDATION"
-  | "CONFLICT"
-  | "PLAN_LIMIT"
-  | "DATABASE"
-  | "UNKNOWN";
+export type ErrorCode = (typeof ERROR_CODES)[number];
 
 /** Success case - includes data payload */
 export type Success<T> = { success: true; data: T };
