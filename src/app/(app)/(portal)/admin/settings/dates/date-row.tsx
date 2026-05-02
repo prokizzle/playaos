@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { Button, Field, Input, Select } from "@playaos/ui-kit";
+
 interface DateRowProps {
   date: {
     id: string;
@@ -68,63 +70,45 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
       <tr>
         <td colSpan={6}>
           <form onSubmit={handleSave} className="flex flex-wrap items-end gap-3 py-2">
-            <fieldset className="fieldset">
-              <label className="fieldset-legend" htmlFor={`date-${date.id}`}>
-                Date
-              </label>
-              <input
+            <Field htmlFor={`date-${date.id}`} label="Date">
+              <Input
                 id={`date-${date.id}`}
                 name="date"
                 type="date"
+                inputSize="sm"
                 required
                 defaultValue={date.date}
-                className="input input-bordered input-sm w-40 bg-base-200"
+                className="w-40"
               />
-            </fieldset>
-            <fieldset className="fieldset">
-              <label className="fieldset-legend" htmlFor={`end-date-${date.id}`}>
-                End Date
-              </label>
-              <input
+            </Field>
+            <Field htmlFor={`end-date-${date.id}`} label="End Date">
+              <Input
                 id={`end-date-${date.id}`}
                 name="end_date"
                 type="date"
+                inputSize="sm"
                 defaultValue={date.endDate ?? ""}
-                className="input input-bordered input-sm w-40 bg-base-200"
+                className="w-40"
               />
-            </fieldset>
-            <fieldset className="fieldset min-w-40 flex-1">
-              <label className="fieldset-legend" htmlFor={`title-${date.id}`}>
-                Title
-              </label>
-              <input
-                id={`title-${date.id}`}
-                name="title"
-                required
-                defaultValue={date.title}
-                className="input input-bordered input-sm w-full bg-base-200"
-              />
-            </fieldset>
-            <fieldset className="fieldset min-w-40 flex-1">
-              <label className="fieldset-legend" htmlFor={`description-${date.id}`}>
-                Description
-              </label>
-              <input
+            </Field>
+            <Field htmlFor={`title-${date.id}`} label="Title" className="min-w-40 flex-1">
+              <Input id={`title-${date.id}`} name="title" inputSize="sm" required defaultValue={date.title} />
+            </Field>
+            <Field htmlFor={`description-${date.id}`} label="Description" className="min-w-40 flex-1">
+              <Input
                 id={`description-${date.id}`}
                 name="description"
+                inputSize="sm"
                 defaultValue={date.description ?? ""}
-                className="input input-bordered input-sm w-full bg-base-200"
               />
-            </fieldset>
-            <fieldset className="fieldset">
-              <label className="fieldset-legend" htmlFor={`category-${date.id}`}>
-                Category
-              </label>
-              <select
+            </Field>
+            <Field htmlFor={`category-${date.id}`} label="Category">
+              <Select
                 id={`category-${date.id}`}
                 name="category"
+                selectSize="sm"
                 defaultValue={date.category ?? "event"}
-                className="select select-bordered select-sm bg-base-200"
+                className="w-auto"
               >
                 <option value="dues">Dues</option>
                 <option value="documents">Documents</option>
@@ -132,8 +116,8 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
                 <option value="event">Event</option>
                 <option value="other">Other</option>
                 <option value="system">System</option>
-              </select>
-            </fieldset>
+              </Select>
+            </Field>
             <fieldset className="fieldset">
               <label className="flex cursor-pointer items-center gap-2">
                 <input
@@ -147,19 +131,20 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
               </label>
             </fieldset>
             <div className="flex items-end gap-2 pb-1">
-              <button type="submit" disabled={saving} className="btn btn-primary btn-sm">
-                {saving ? "Saving…" : "Save"}
-              </button>
-              <button
+              <Button type="submit" size="sm" loading={saving} loadingLabel="Saving…">
+                Save
+              </Button>
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setEditing(false);
                   setError(null);
                 }}
-                className="btn btn-ghost btn-sm"
               >
                 Cancel
-              </button>
+              </Button>
             </div>
             {error && <p className="w-full text-error text-sm">{error}</p>}
           </form>
@@ -192,12 +177,19 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
       <td className="text-base-content/60 text-sm">{date.notifyDaysBefore?.join(", ") || "-"} days</td>
       <td>
         <div className="flex gap-2">
-          <button type="button" onClick={() => setEditing(true)} className="btn btn-ghost btn-sm">
+          <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
             Edit
-          </button>
-          <button type="button" onClick={handleDelete} disabled={deleting} className="btn btn-error btn-sm">
-            {deleting ? "…" : "Delete"}
-          </button>
+          </Button>
+          <Button
+            type="button"
+            variant="error"
+            size="sm"
+            loading={deleting}
+            loadingLabel="Deleting…"
+            onClick={handleDelete}
+          >
+            Delete
+          </Button>
         </div>
         {error && <p className="mt-1 text-error text-xs">{error}</p>}
       </td>
