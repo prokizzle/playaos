@@ -1852,7 +1852,7 @@ describe("resolveTierDues — fee tier resolution", () => {
     mockTransaction().mockImplementation(txPassthrough);
   });
 
-  it("resolves to tier_dues with feeTierId when fee tier is found", async () => {
+  it("preserves the specific duesType and sets feeTierId when fee tier is found (PLA-235)", async () => {
     setupPaymentQueues({ feeTierResult: [{ id: "ft-standard-1" }] });
     const payload = makeTransactionPayload({
       transactions: [
@@ -1866,8 +1866,11 @@ describe("resolveTierDues — fee tier resolution", () => {
       ],
     });
     await processGivebutterPayment(payload, JSON.stringify(payload));
+    // duesType stays "standard_dues" (not "tier_dues") so dues_summary and
+    // member_dues_status views can match the canonical enum filters; the
+    // fee_tier_id pointer is the only added piece.
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
-      expect.objectContaining({ duesType: "tier_dues", feeTierId: "ft-standard-1" }),
+      expect.objectContaining({ duesType: "standard_dues", feeTierId: "ft-standard-1" }),
     );
   });
 
