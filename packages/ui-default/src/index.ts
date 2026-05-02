@@ -6,6 +6,8 @@ export type { ButtonProps, ButtonSize, ButtonVariant } from "./button.js";
 export { Button } from "./button.js";
 export type { CardProps } from "./card.js";
 export { Card } from "./card.js";
+export type { CheckboxProps, CheckboxSize, CheckboxVariant } from "./checkbox.js";
+export { Checkbox } from "./checkbox.js";
 export type { DataTableProps } from "./data-table/data-table.js";
 export { DataTable } from "./data-table/data-table.js";
 export type { DataTableColumnHeaderProps } from "./data-table/data-table-column-header.js";

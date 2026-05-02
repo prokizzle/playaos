@@ -50,6 +50,7 @@ Each primitive is available at all three layers; portal code imports from `@play
 | `Select` | — | Mirrors Input. `selectSize: "sm"\|"md"`. Children are `<option>` elements. |
 | `PageHeader` | `title` | Always wraps `title` in `<h1>`. **Do NOT pass an `<h1>` as `title`** — produces nested headings. Pass plain text or non-heading ReactNodes. |
 | `Card` | — | Replaces both inline `card bg-base-100 shadow` divs and the legacy `SectionCard` atom. Header band is conditional on `title`/`subtitle`/`actions`. `noPadding` for flush content (e.g. tables). `headerVariant: "default" \| "uniform"` — `default` uses DaisyUI-aligned `flex ... px-6 py-4`; `uniform` uses legacy portal `p-6` and drops the flex layout when no actions are present (use this for full-form add/edit cards). Per-slot className props (`titleClassName`, `subtitleClassName`, `actionsClassName`) match `PageHeader`'s shape. |
+| `Checkbox` | `label` | Inline checkbox with wrapper-`<label>` strategy — the entire row is the hit target, no `htmlFor` plumbing. **Don't use `Field` for checkboxes** — Field is for stacked label-on-top fields; checkboxes are inline. `size: "sm"\|"md"\|"lg"`, `variant: "default"\|"warning"\|"success"\|"error"`, optional `description` linked via `aria-describedby`. Slot classNames (`labelClassName`, `textClassName`, `descriptionClassName`, `wrapperClassName`) for fine-tuning. |
 
 ## Anti-patterns to avoid
 
