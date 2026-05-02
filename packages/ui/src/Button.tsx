@@ -1,7 +1,7 @@
 import { type ButtonHTMLAttributes, forwardRef, type ReactNode } from "react";
 
-export type ButtonVariant = "primary" | "ghost" | "error";
-export type ButtonSize = "sm" | "md";
+export type ButtonVariant = "primary" | "ghost" | "error" | "success";
+export type ButtonSize = "xs" | "sm" | "md";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Visual variant. Default-layer maps these to DaisyUI btn classes; brand layer overrides. */

@@ -78,14 +78,14 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
                 type="button"
                 variant="error"
                 size="sm"
-                loading={deleteState.isPending}
+                loading={deleteState?.isPending}
                 loadingLabel="Deleting…"
-                onClick={deleteState.run}
+                onClick={deleteState?.run}
               >
                 Delete
               </Button>
             </div>
-            {deleteState.error && (
+            {deleteState?.error && (
               <p role="alert" className="mt-1 text-error text-xs">
                 {deleteState.error}
               </p>
