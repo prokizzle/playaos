@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Button, Field, Input, Select } from "@playaos/ui-kit";
+import { Button, Checkbox, Field, Input, Select } from "@playaos/ui-kit";
 
 interface DateRowProps {
   date: {
@@ -118,18 +118,14 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
                 <option value="system">System</option>
               </Select>
             </Field>
-            <fieldset className="fieldset">
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  name="is_visible_checked"
-                  value="true"
-                  defaultChecked={date.isVisible ?? true}
-                  className="checkbox checkbox-sm"
-                />
-                <span className="text-sm">Visible</span>
-              </label>
-            </fieldset>
+            <Checkbox
+              name="is_visible_checked"
+              value="true"
+              label="Visible"
+              size="sm"
+              defaultChecked={date.isVisible ?? true}
+              textClassName="text-sm"
+            />
             <div className="flex items-end gap-2 pb-1">
               <Button type="submit" size="sm" loading={saving} loadingLabel="Saving…">
                 Save
