@@ -1,8 +1,6 @@
 "use client";
 
-import { useState } from "react";
-
-import { Button, Checkbox, Field, Input, Select } from "@playaos/ui-kit";
+import { Button, Checkbox, EditableRow, Field, Input, Select } from "@playaos/ui-kit";
 
 interface DateRowProps {
   date: {
@@ -23,11 +21,6 @@ interface DateRowProps {
 }
 
 export function DateRow({ date, actions, categoryColors }: DateRowProps) {
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   // Append T00:00:00 to avoid UTC parsing shifting the date by a day in US timezones
   const formatSingleDate = (d: string) =>
     new Date(`${d}T00:00:00`).toLocaleDateString("en-US", {
@@ -40,36 +33,69 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
     ? `${formatSingleDate(date.date)} – ${formatSingleDate(date.endDate)}`
     : formatSingleDate(date.date);
 
-  async function handleSave(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    const formData = new FormData(e.currentTarget);
-    const result = await actions.update(date.id, formData);
-    setSaving(false);
-    if (result?.error) {
-      setError(result.error);
-    } else {
-      setEditing(false);
-    }
-  }
-
-  async function handleDelete() {
-    if (!confirm(`Delete "${date.title}"?`)) return;
-    setDeleting(true);
-    setError(null);
-    const result = await actions.delete(date.id);
-    setDeleting(false);
-    if (result?.error) {
-      setError(result.error);
-    }
-  }
-
-  if (editing) {
-    return (
-      <tr>
+  return (
+    <EditableRow
+      actions={{
+        update: (formData) => actions.update(date.id, formData),
+        // Wrap delete with a native confirm so a misclick doesn't drop the row.
+        // The kit's EditableRow doesn't ship a confirmation primitive — that's
+        // a future Dialog primitive's job.
+        // Return `undefined` (not `{}`) on cancel so the molecule treats it as
+        // a no-op and preserves any prior `deleteError` for context.
+        delete: async () => {
+          if (!confirm(`Delete "${date.title}"?`)) return undefined;
+          return actions.delete(date.id);
+        },
+      }}
+      display={({ startEdit, deleteState }) => (
+        <>
+          <td className="whitespace-nowrap">{formattedDate}</td>
+          <td>
+            <div>
+              <p className="font-medium">{date.title}</p>
+              {date.description && <p className="text-base-content/60 text-sm">{date.description}</p>}
+            </div>
+          </td>
+          <td>
+            <span className={`badge ${categoryColors[date.category ?? "event"] || "badge-outline"}`}>
+              {date.category ?? "event"}
+            </span>
+          </td>
+          <td>
+            {(date.isVisible ?? true) ? (
+              <span className="badge badge-sm badge-success">Yes</span>
+            ) : (
+              <span className="badge badge-sm badge-ghost">No</span>
+            )}
+          </td>
+          <td className="text-base-content/60 text-sm">{date.notifyDaysBefore?.join(", ") || "-"} days</td>
+          <td>
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={startEdit}>
+                Edit
+              </Button>
+              <Button
+                type="button"
+                variant="error"
+                size="sm"
+                loading={deleteState.isPending}
+                loadingLabel="Deleting…"
+                onClick={deleteState.run}
+              >
+                Delete
+              </Button>
+            </div>
+            {deleteState.error && (
+              <p role="alert" className="mt-1 text-error text-xs">
+                {deleteState.error}
+              </p>
+            )}
+          </td>
+        </>
+      )}
+      edit={({ saveState, cancel }) => (
         <td colSpan={6}>
-          <form onSubmit={handleSave} className="flex flex-wrap items-end gap-3 py-2">
+          <form onSubmit={saveState.onSubmit} className="flex flex-wrap items-end gap-3 py-2">
             <Field htmlFor={`date-${date.id}`} label="Date">
               <Input
                 id={`date-${date.id}`}
@@ -127,68 +153,21 @@ export function DateRow({ date, actions, categoryColors }: DateRowProps) {
               textClassName="text-sm"
             />
             <div className="flex items-end gap-2 pb-1">
-              <Button type="submit" size="sm" loading={saving} loadingLabel="Saving…">
+              <Button type="submit" size="sm" loading={saveState.isPending} loadingLabel="Saving…">
                 Save
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setEditing(false);
-                  setError(null);
-                }}
-              >
+              <Button type="button" variant="ghost" size="sm" onClick={cancel}>
                 Cancel
               </Button>
             </div>
-            {error && <p className="w-full text-error text-sm">{error}</p>}
+            {saveState.error && (
+              <p role="alert" className="w-full text-error text-sm">
+                {saveState.error}
+              </p>
+            )}
           </form>
         </td>
-      </tr>
-    );
-  }
-
-  return (
-    <tr>
-      <td className="whitespace-nowrap">{formattedDate}</td>
-      <td>
-        <div>
-          <p className="font-medium">{date.title}</p>
-          {date.description && <p className="text-base-content/60 text-sm">{date.description}</p>}
-        </div>
-      </td>
-      <td>
-        <span className={`badge ${categoryColors[date.category ?? "event"] || "badge-outline"}`}>
-          {date.category ?? "event"}
-        </span>
-      </td>
-      <td>
-        {(date.isVisible ?? true) ? (
-          <span className="badge badge-sm badge-success">Yes</span>
-        ) : (
-          <span className="badge badge-sm badge-ghost">No</span>
-        )}
-      </td>
-      <td className="text-base-content/60 text-sm">{date.notifyDaysBefore?.join(", ") || "-"} days</td>
-      <td>
-        <div className="flex gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-          <Button
-            type="button"
-            variant="error"
-            size="sm"
-            loading={deleting}
-            loadingLabel="Deleting…"
-            onClick={handleDelete}
-          >
-            Delete
-          </Button>
-        </div>
-        {error && <p className="mt-1 text-error text-xs">{error}</p>}
-      </td>
-    </tr>
+      )}
+    />
   );
 }

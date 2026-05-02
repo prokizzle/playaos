@@ -19,6 +19,13 @@ export { DataTableViewOptions } from "./data-table/data-table-view-options";
 export { DraggableRow } from "./data-table/draggable-row";
 export type { DirectoryProfileCardProps } from "./directory-profile-card";
 export { DirectoryProfileCard } from "./directory-profile-card";
+export type {
+  EditableRowActions,
+  EditableRowDisplayState,
+  EditableRowEditState,
+  EditableRowProps,
+} from "./EditableRow";
+export { EditableRow } from "./EditableRow";
 export type { FieldProps } from "./Field";
 export { Field, fieldMessageId } from "./Field";
 export type { InputProps, InputSize } from "./Input";
