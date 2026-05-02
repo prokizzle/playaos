@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 const mockFindFirst = vi.hoisted(() => vi.fn());
 const mockSelect = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/drizzle", () => ({
+vi.mock("./client", () => ({
   db: {
     query: {
       organizations: { findFirst: mockFindFirst },

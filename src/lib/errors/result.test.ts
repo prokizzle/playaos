@@ -1,4 +1,6 @@
-import { err, isErr, isOk, ok, type Result } from "./result";
+import { expectTypeOf } from "vitest";
+
+import { ERROR_CODES, type ErrorCode, err, isErr, isOk, ok, type Result } from "./result";
 
 describe("Result type", () => {
   describe("ok()", () => {
@@ -80,6 +82,21 @@ describe("Result type", () => {
     it("isErr returns false for success", () => {
       const result: Result<{ id: string }> = ok({ id: "1" });
       expect(isErr(result)).toBe(false);
+    });
+  });
+
+  // ErrorCode must remain in lockstep with the ERROR_CODES tuple — the
+  // tuple feeds the runtime KNOWN_ERROR_CODES Set in handler.ts. Drift
+  // would silently downgrade a valid code to "UNKNOWN" via duck-typing.
+  describe("ERROR_CODES tuple ↔ ErrorCode type parity", () => {
+    it("ErrorCode union equals (typeof ERROR_CODES)[number]", () => {
+      expectTypeOf<ErrorCode>().toEqualTypeOf<(typeof ERROR_CODES)[number]>();
+    });
+
+    it("ERROR_CODES is non-empty and frozen-shape (length is the source of truth)", () => {
+      expect(ERROR_CODES.length).toBeGreaterThan(0);
+      expect(ERROR_CODES).toContain("PLAN_LIMIT");
+      expect(ERROR_CODES).toContain("UNKNOWN");
     });
   });
 });

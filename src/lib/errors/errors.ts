@@ -1,4 +1,9 @@
-import { getPlanLimitNoun } from "@/lib/gates/plan-limit-nouns";
+// PlanLimitError now lives in @playa-os/db so the gate can be reused in
+// services/api without depending on portal-only ActionError. The error
+// class is duck-type-compatible — it carries `code: "PLAN_LIMIT"` and an
+// `extra` payload like ActionError descendants — and `categorizeError` in
+// withErrorHandling recognizes it without an instanceof relationship.
+export { PlanLimitError } from "@playa-os/db";
 
 import type { ErrorCode } from "./result";
 
@@ -49,26 +54,5 @@ export class ValidationError extends ActionError {
     public fields?: Record<string, string>,
   ) {
     super(message, "VALIDATION", fields ? { fields } : undefined);
-  }
-}
-
-/** Organization has exceeded plan tier limits */
-export class PlanLimitError extends ActionError {
-  limitName: string;
-  currentCount: number;
-  maxAllowed: number;
-  planName: string;
-
-  constructor(details: { limitName: string; currentCount: number; maxAllowed: number; planName: string }) {
-    const noun = getPlanLimitNoun(details.limitName, details.maxAllowed);
-    super(
-      `Your ${details.planName} plan allows ${details.maxAllowed} ${noun}. Upgrade your plan to add more.`,
-      "PLAN_LIMIT",
-      details,
-    );
-    this.limitName = details.limitName;
-    this.currentCount = details.currentCount;
-    this.maxAllowed = details.maxAllowed;
-    this.planName = details.planName;
   }
 }

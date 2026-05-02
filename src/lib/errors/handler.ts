@@ -1,7 +1,7 @@
 import { ActionError } from "./errors";
 import { logError } from "./logger";
 import type { ErrorCode, Result } from "./result";
-import { err } from "./result";
+import { ERROR_CODES, err } from "./result";
 
 type ActionContext = {
   action: string;
@@ -28,9 +28,26 @@ export async function withErrorHandling<T>(fn: () => Promise<T>, ctx: ActionCont
   }
 }
 
+// Derived from the ERROR_CODES tuple in ./result so a new code added there
+// is automatically recognized here — no parallel runtime list to keep in sync.
+const KNOWN_ERROR_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>(ERROR_CODES);
+
 function categorizeError(error: unknown): ErrorCode {
   if (error instanceof ActionError) {
     return error.code;
+  }
+  // Duck-typed: external error classes (e.g., @playa-os/db's PlanLimitError)
+  // can't extend our portal-only ActionError, so they expose the same
+  // `code` field shape and are recognized here. Restricted to KNOWN_ERROR_CODES
+  // so a stray Error with an unrelated `code` field can't poison the categorization.
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof (error as { code: unknown }).code === "string" &&
+    KNOWN_ERROR_CODES.has((error as { code: ErrorCode }).code)
+  ) {
+    return (error as { code: ErrorCode }).code;
   }
   return "UNKNOWN";
 }

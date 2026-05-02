@@ -1,16 +1,17 @@
+import {
+  applications,
+  checkPlanLimit,
+  memberCampYears,
+  PlanLimitError,
+  profileEditLogs,
+  profiles,
+  shiftSignups,
+  statusCountsAgainstMemberCap,
+} from "@playa-os/db";
 import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq, ilike, inArray, ne, or, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
-// Import schema tables from packages/db via relative path
-// (services/api does not yet declare @playa-os/db as a workspace dependency)
-import {
-  applications,
-  memberCampYears,
-  profileEditLogs,
-  profiles,
-  shiftSignups,
-} from "../../../../../packages/db/src/schema/schema.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors.js";
 import { adminProcedure, protectedProcedure, router } from "../trpc.js";
 
@@ -21,6 +22,25 @@ import { adminProcedure, protectedProcedure, router } from "../trpc.js";
  *   - src/app/(app)/(portal)/admin/members/actions.ts
  *   - src/app/(app)/(portal)/member/profile/actions.ts
  */
+
+// PlanLimitError comes from @playa-os/db (portal-independent), so callers
+// have to translate it to a tRPC-shaped FORBIDDEN response. Centralize the
+// translation so updateRole + invite can't drift in how they surface caps.
+//
+// NOTE: checkPlanLimit uses @playa-os/db's internal db singleton, not
+// the tRPC ctx.db. In production both resolve to the same Postgres URL,
+// but services/api allocates a separate connection pool. See PLA-423 for
+// the schema-aligned DI refactor that consolidates this.
+async function assertPlanLimit(orgId: string, limitName: "members" | "admins"): Promise<void> {
+  try {
+    await checkPlanLimit(orgId, limitName);
+  } catch (err) {
+    if (err instanceof PlanLimitError) {
+      throw new TRPCError({ code: "FORBIDDEN", message: err.message, cause: err });
+    }
+    throw err;
+  }
+}
 
 // ── Profile status state machine (ported from src/lib/contracts/profile-status.ts) ──
 
@@ -246,10 +266,29 @@ export const profilesRouter = router({
   updateRole: adminProcedure
     .input(z.object({ profileId: z.string(), role: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      // TODO(PLA-415): port checkPlanLimit (currently in src/lib/gates) to
-      // @playa-os/db so this procedure can enforce admin-cap on role changes
-      // to admin/super_admin. The portal-side updateProfileRole already gates
-      // — this is a bypass path for tRPC clients until the gate is shared.
+      // Mirror the portal-side gate: an admin-cap check fires when a role is
+      // promoted to admin or super_admin. Demotions to lower roles always pass.
+      // Swaps within the admin tier (admin ↔ super_admin) skip the gate too —
+      // countUsage("admins") already includes the profile being updated, so
+      // the count wouldn't change and gating would block legitimate swaps at
+      // capacity (Cursor Bugbot, PR #158).
+      if (input.role === "admin" || input.role === "super_admin") {
+        const [current] = await ctx.db
+          .select({ role: profiles.role })
+          .from(profiles)
+          .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)))
+          .limit(1);
+        // Surface a missing profile as NotFound rather than letting the gate
+        // throw FORBIDDEN (which would mask a bad profileId) or letting the
+        // UPDATE silently affect zero rows.
+        if (!current) {
+          throw new NotFoundError("Profile", input.profileId);
+        }
+        const isPromotion = current.role !== "admin" && current.role !== "super_admin";
+        if (isPromotion) {
+          await assertPlanLimit(ctx.orgId, "admins");
+        }
+      }
       await ctx.db
         .update(profiles)
         .set({ role: input.role })
@@ -273,6 +312,21 @@ export const profilesRouter = router({
       }
 
       assertValidProfileTransition(profile.status as ProfileStatus, input.status);
+
+      // Closes the invite-pending → updateStatus-approve bypass: an active
+      // tRPC client could otherwise skip the invite member-cap gate by
+      // creating a pending profile (which doesn't count) and then promoting
+      // it via updateStatus. Gate the transition only when the count goes UP
+      // (was not counted, now is) — same-cap-state transitions and
+      // demotions don't need the check. (Cursor Bugbot, PR #158.)
+      // `profile.status` is typed `string | null` by the schema; null falls
+      // through to "" which trivially doesn't count, preserving the gate's
+      // "going UP" semantics.
+      const wasCount = statusCountsAgainstMemberCap(profile.status ?? "");
+      const willCount = statusCountsAgainstMemberCap(input.status);
+      if (!wasCount && willCount) {
+        await assertPlanLimit(ctx.orgId, "members");
+      }
 
       await ctx.db
         .update(profiles)
@@ -333,9 +387,24 @@ export const profilesRouter = router({
       // Note: Clerk user creation is omitted — in the AWS migration, user
       // provisioning will be handled by Cognito or a dedicated auth service.
       // This procedure creates the DB profile record only.
-      // TODO(PLA-415): gate with checkPlanLimit("members") when status is
-      // approved/active. Currently relies on portal-side gating; clients
-      // that hit tRPC directly bypass the cap.
+
+      // Mirror the portal-side gate: an approved/active invite consumes
+      // the member cap; admin/super_admin invites also consume the admin
+      // cap. Both gates may fire (an active super_admin invite). Run in
+      // parallel since they're independent DB reads.
+      //
+      // The admin gate fires regardless of status because countUsage("admins")
+      // is status-agnostic — see the NOTE in @playa-os/db plan-limits.ts.
+      const gates: Promise<void>[] = [];
+      if (statusCountsAgainstMemberCap(input.status)) {
+        gates.push(assertPlanLimit(ctx.orgId, "members"));
+      }
+      if (input.role === "admin" || input.role === "super_admin") {
+        gates.push(assertPlanLimit(ctx.orgId, "admins"));
+      }
+      if (gates.length > 0) {
+        await Promise.all(gates);
+      }
 
       const profileId = crypto.randomUUID();
 
