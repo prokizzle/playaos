@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { Button, Card, Checkbox, Field, Input, Select, Textarea } from "@playaos/ui-kit";
 import { CalendarPlus, Plus, Trash2 } from "lucide-react";
 
 import { createMeeting } from "./actions";
@@ -49,123 +50,110 @@ export function MeetingForm() {
   }
 
   return (
-    <div className="card bg-base-100 shadow">
-      <div className="card-body">
-        <h3 className="card-title flex items-center gap-2">
-          <CalendarPlus className="h-5 w-5" />
-          Create Meeting
-        </h3>
+    // No `title` prop — the original renders an `<h3>` inline inside the
+    // body (no header band), so we render the heading as the first child
+    // for visual parity. Kit's Card title would force an `<h2>` in a
+    // separate header band, changing the visual.
+    <Card>
+      <h3 className="card-title flex items-center gap-2">
+        <CalendarPlus className="h-5 w-5" />
+        Create Meeting
+      </h3>
 
-        <form ref={formRef} action={handleSubmit} className="space-y-4">
-          <fieldset className="fieldset">
-            <label className="fieldset-legend" htmlFor="meeting-title">
-              Title
-            </label>
-            <input
-              id="meeting-title"
-              name="title"
-              type="text"
-              required
-              className="input input-bordered w-full bg-base-200"
-              placeholder="e.g., All-Hands Meeting"
-            />
-          </fieldset>
+      <form ref={formRef} action={handleSubmit} className="space-y-4">
+        <Field htmlFor="meeting-title" label="Title">
+          <Input id="meeting-title" name="title" type="text" required placeholder="e.g., All-Hands Meeting" />
+        </Field>
 
-          <fieldset className="fieldset">
-            <label className="fieldset-legend" htmlFor="meeting-description">
-              Description
-            </label>
-            <textarea
-              id="meeting-description"
-              name="description"
-              className="textarea textarea-bordered w-full bg-base-200"
-              rows={3}
-              placeholder="Agenda, details, etc."
-            />
-          </fieldset>
+        <Field htmlFor="meeting-description" label="Description">
+          <Textarea id="meeting-description" name="description" rows={3} placeholder="Agenda, details, etc." />
+        </Field>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <fieldset className="fieldset">
-              <label className="fieldset-legend" htmlFor="meeting-target-group">
-                Target Group
-              </label>
-              <select
-                id="meeting-target-group"
-                name="target_group"
-                className="select select-bordered w-full bg-base-200"
-              >
-                <option value="all_members">All Members</option>
-                <option value="admins">Admins</option>
-                <option value="virgin_burners">Virgin Burners</option>
-              </select>
-            </fieldset>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field htmlFor="meeting-target-group" label="Target Group">
+            <Select id="meeting-target-group" name="target_group">
+              <option value="all_members">All Members</option>
+              <option value="admins">Admins</option>
+              <option value="virgin_burners">Virgin Burners</option>
+            </Select>
+          </Field>
 
-            <fieldset className="fieldset">
-              <label className="fieldset-legend flex items-center gap-2">
-                <input type="checkbox" name="is_mandatory" className="checkbox checkbox-sm" />
-                Mandatory Meeting
-              </label>
-              <p className="text-base-content/60 text-xs">Members will see a persistent banner until they RSVP</p>
-            </fieldset>
+          {/* Description text (`text-xs` smaller than the kit's default
+              `text-sm`) overrides the default via tailwind-merge to match
+              the original visual exactly. */}
+          <Checkbox
+            name="is_mandatory"
+            label="Mandatory Meeting"
+            description="Members will see a persistent banner until they RSVP"
+            size="sm"
+            labelClassName="fieldset-legend"
+            descriptionClassName="text-xs"
+          />
+        </div>
+
+        {/* Date Options sub-list. The pattern (controlled state + add/remove
+            row controls) is a candidate for a future `RepeatableField`
+            molecule if it recurs. Per PLA-448's out-of-scope list,
+            keeping it inline for now. */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="font-medium text-sm">Date & Time Options</span>
+            <Button type="button" variant="ghost" size="xs" onClick={addDateOption} className="gap-1">
+              <Plus className="h-3 w-3" />
+              Add Option
+            </Button>
           </div>
 
-          {/* Date Options */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-sm">Date & Time Options</span>
-              <button type="button" onClick={addDateOption} className="btn btn-ghost btn-xs gap-1">
-                <Plus className="h-3 w-3" />
-                Add Option
-              </button>
-            </div>
-
-            {dateOptions.map((opt, index) => (
-              <div key={opt.id} className="rounded-lg border border-base-300 bg-base-200 p-3">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-base-content/60 text-xs">Option {index + 1}</span>
-                  {dateOptions.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeDateOption(index)}
-                      className="btn btn-ghost btn-xs text-error"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-                <div className="grid gap-2 md:grid-cols-3">
-                  <input
-                    type="datetime-local"
-                    required
-                    className="input input-bordered input-sm w-full bg-base-200"
-                    value={opt.starts_at}
-                    onChange={(e) => updateDateOption(index, "starts_at", e.target.value)}
-                    placeholder="Start time"
-                  />
-                  <input
-                    type="datetime-local"
-                    className="input input-bordered input-sm w-full bg-base-200"
-                    value={opt.ends_at}
-                    onChange={(e) => updateDateOption(index, "ends_at", e.target.value)}
-                    placeholder="End time (optional)"
-                  />
-                  <input
-                    type="text"
-                    className="input input-bordered input-sm w-full bg-base-200"
-                    value={opt.location}
-                    onChange={(e) => updateDateOption(index, "location", e.target.value)}
-                    placeholder="Location (optional)"
-                  />
-                </div>
+          {dateOptions.map((opt, index) => (
+            <div key={opt.id} className="rounded-lg border border-base-300 bg-base-200 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-base-content/60 text-xs">Option {index + 1}</span>
+                {dateOptions.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => removeDateOption(index)}
+                    className="text-error"
+                    aria-label={`Remove option ${index + 1}`}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                )}
               </div>
-            ))}
-          </div>
+              <div className="grid gap-2 md:grid-cols-3">
+                <Input
+                  type="datetime-local"
+                  inputSize="sm"
+                  required
+                  value={opt.starts_at}
+                  onChange={(e) => updateDateOption(index, "starts_at", e.target.value)}
+                  placeholder="Start time"
+                  aria-label={`Option ${index + 1} start time`}
+                />
+                <Input
+                  type="datetime-local"
+                  inputSize="sm"
+                  value={opt.ends_at}
+                  onChange={(e) => updateDateOption(index, "ends_at", e.target.value)}
+                  placeholder="End time (optional)"
+                  aria-label={`Option ${index + 1} end time`}
+                />
+                <Input
+                  type="text"
+                  inputSize="sm"
+                  value={opt.location}
+                  onChange={(e) => updateDateOption(index, "location", e.target.value)}
+                  placeholder="Location (optional)"
+                  aria-label={`Option ${index + 1} location`}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
 
-          <button type="submit" className="btn btn-primary">
-            Create Meeting
-          </button>
-        </form>
-      </div>
-    </div>
+        <Button type="submit">Create Meeting</Button>
+      </form>
+    </Card>
   );
 }
