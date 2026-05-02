@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ORG_FEATURES, type OrgFeature } from "./abilities";
-import { isFeatureEnabled, requireFeatureFromOrg } from "./features";
+import { isFeatureEnabled, isPlainFeaturesObject, requireFeatureFromOrg } from "./features";
 
 describe("isFeatureEnabled — default-allow semantics", () => {
   it("returns true when features is null", () => {
@@ -67,6 +67,38 @@ describe("requireFeatureFromOrg — guard semantics", () => {
     expect(() => requireFeatureFromOrg({ InventoryManagement: false }, "InventoryManagement")).toThrow(
       /Feature "InventoryManagement" is disabled/,
     );
+  });
+});
+
+describe("isPlainFeaturesObject — jsonb shape guard", () => {
+  // The guard is the only thing keeping `flag in features` from crashing in
+  // requirePortalAuth + the layouts when an org has malformed jsonb. Pin its
+  // contract so a future refactor that loosens it can't reintroduce the bug.
+
+  it("accepts plain objects (the happy path)", () => {
+    expect(isPlainFeaturesObject({})).toBe(true);
+    expect(isPlainFeaturesObject({ InventoryManagement: true })).toBe(true);
+    expect(isPlainFeaturesObject({ a: { nested: true } })).toBe(true);
+  });
+
+  it("rejects null", () => {
+    expect(isPlainFeaturesObject(null)).toBe(false);
+  });
+
+  it("rejects undefined", () => {
+    expect(isPlainFeaturesObject(undefined)).toBe(false);
+  });
+
+  it("rejects arrays (typeof []==='object' but `flag in []` would behave on indices)", () => {
+    expect(isPlainFeaturesObject([])).toBe(false);
+    expect(isPlainFeaturesObject([{ InventoryManagement: true }])).toBe(false);
+  });
+
+  it("rejects primitive scalars", () => {
+    expect(isPlainFeaturesObject("InventoryManagement")).toBe(false);
+    expect(isPlainFeaturesObject(42)).toBe(false);
+    expect(isPlainFeaturesObject(true)).toBe(false);
+    expect(isPlainFeaturesObject(false)).toBe(false);
   });
 });
 
