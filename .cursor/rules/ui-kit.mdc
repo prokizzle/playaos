@@ -56,6 +56,7 @@ Each primitive has invariants the type system or runtime tests enforce. Don't fi
 
 - Optional `title` / `subtitle` / `actions` — header band is conditional (only renders when at least one is set).
 - `noPadding` — for flush content like a `<table>`. Defaults to `false` (DaisyUI `card-body` padding applied).
+- `headerVariant: "default" | "uniform"` — `default` (DaisyUI-aligned) uses `flex items-center justify-between` with asymmetric `px-6 py-4`; pair it with `actions`. `uniform` (legacy portal pattern) uses `p-6` and drops the flex layout when no actions are present — use it for full-form add/edit cards (the legacy `border-b p-6` shape that bit PR #163 and PR #165). Reach for `uniform` instead of `headerClassName="p-6"`.
 - Per-slot className props: `titleClassName` / `subtitleClassName` / `actionsClassName` mirror `PageHeader`. Use them for spacing/typography overrides; the default layer already applies the legacy `SectionCard` defaults (`font-semibold text-lg` / `text-base-content/60 text-sm` / `flex gap-2`).
 
 ## Don't
