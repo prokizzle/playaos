@@ -1,4 +1,4 @@
-// AdminShellLayout ships with DaisyUI classes already applied (requires DaisyUI in consumer config).
+// AdminShellLayout / MemberShellLayout ship with DaisyUI classes already applied (requires DaisyUI in consumer config).
 // DraggableRow has no className prop — DnD inline styles are applied by the headless component.
 // EditableRow is a behavior molecule with no theme overrides — re-exported as-is.
 export {
@@ -11,6 +11,8 @@ export {
   type EditableRowEditState,
   type EditableRowProps,
   fieldMessageId,
+  MemberShellLayout,
+  type MemberShellLayoutProps,
   type NavItem,
 } from "@playaos/ui";
 
