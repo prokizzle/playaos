@@ -7,19 +7,89 @@ import { Menu, User } from "lucide-react";
 export interface NavItem {
   href: string;
   label: string;
+  /** Optional icon rendered before the label inside the Link. */
+  icon?: ReactNode;
 }
 
 export interface AdminShellLayoutProps {
-  navItems: NavItem[];
+  /**
+   * Items rendered as the default sidebar nav. Ignored when `navSlot`
+   * is provided (and truthy). Both `navItems` and `navSlot` are
+   * optional — omit both to render a sidebar without a nav section.
+   */
+  navItems?: NavItem[];
+  /**
+   * Replaces the default `navItems.map(...)` rendering. Use this when
+   * the consumer's nav has logic the kit shouldn't model — feature
+   * gates, role-based filtering, expandable sections, current-route
+   * highlighting, etc. (e.g. portal `<AdminNav>`). When provided,
+   * `navItems` is ignored.
+   */
+  navSlot?: ReactNode;
   orgName: string;
   profileName: string;
+  /**
+   * Rendered after `<p>{profileName}</p>` in the sidebar header. Use
+   * for badges or status pills (e.g. "Super Admin"). Header layout
+   * stays vertical-stack — drop in a `<span className="badge ...">` or
+   * similar.
+   */
+  sidebarHeaderExtra?: ReactNode;
+  /**
+   * Rendered between the main nav and the Member View link block. Use
+   * for additional nav sections that should sit below the main nav but
+   * above the cross-portal link (e.g. "Advanced Settings", "Cron &
+   * Reminders" rendered conditionally for super admins).
+   */
+  sidebarSections?: ReactNode;
+  /**
+   * Rendered at the very bottom of the sidebar, below Member View.
+   * Use for Sign Out or other terminal actions. Falls into the
+   * sticky-bottom slot via `mt-auto pt-4`.
+   */
+  sidebarFooter?: ReactNode;
+  /**
+   * Member View link destination. Defaults to `/member`. Set when the
+   * consumer's member portal lives at a different path (e.g.
+   * `/member/dashboard`).
+   */
+  memberViewHref?: string;
+  /** Member View link label. Defaults to "Member View". */
+  memberViewLabel?: ReactNode;
+  /**
+   * Suppresses the Member View link entirely. Use when the consumer
+   * doesn't have a corresponding member portal.
+   */
+  hideMemberView?: boolean;
   children: ReactNode;
 }
 
 /**
  * Shared admin shell layout — DaisyUI drawer with responsive sidebar.
+ *
+ * The default chrome covers the simple case (org name, profile name,
+ * a flat list of nav items, a Member View link). Slots
+ * (`sidebarHeaderExtra`, `sidebarSections`, `sidebarFooter`, `navSlot`)
+ * extend without forcing the consumer to fork the layout.
+ *
+ * For provider wrappers (toast contexts, notification listeners),
+ * wrap `<AdminShellLayout>` in JSX from the consumer side — the kit
+ * doesn't ship a "provider slot" because consumers compose those
+ * naturally outside the layout.
  */
-export function AdminShellLayout({ navItems, orgName, profileName, children }: AdminShellLayoutProps) {
+export function AdminShellLayout({
+  navItems,
+  navSlot,
+  orgName,
+  profileName,
+  sidebarHeaderExtra,
+  sidebarSections,
+  sidebarFooter,
+  memberViewHref = "/member",
+  memberViewLabel = "Member View",
+  hideMemberView = false,
+  children,
+}: AdminShellLayoutProps) {
   return (
     <div className="drawer lg:drawer-open">
       <input id="admin-drawer" type="checkbox" className="drawer-toggle" />
@@ -45,30 +115,50 @@ export function AdminShellLayout({ navItems, orgName, profileName, children }: A
       {/* Sidebar drawer */}
       <div className="drawer-side z-50">
         <label htmlFor="admin-drawer" aria-label="close sidebar" className="drawer-overlay" />
-        <aside className="min-h-full w-64 bg-base-200 p-4">
+        <aside className="flex min-h-full w-64 flex-col bg-base-200 p-4">
           {/* Header */}
           <div className="mb-8">
             <h1 className="font-bold text-xl">{orgName}</h1>
             <p className="text-base-content/60 text-sm">{profileName}</p>
+            {sidebarHeaderExtra}
           </div>
 
-          <nav>
-            <ul className="menu w-full">
-              {navItems.map((item) => (
-                <li key={item.href}>
-                  <Link href={item.href}>{item.label}</Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          {/* Nav — truthy `navSlot` wins when both are provided so
+              consumers don't accidentally render two navs side-by-side.
+              Truthy check (not `??`) because the common conditional
+              pattern `navSlot={flag && <AdminNav/>}` evaluates to
+              `false` when the flag is off; with `??` that `false`
+              would suppress the default `navItems` rendering and leave
+              the sidebar empty. */}
+          {navSlot ? (
+            navSlot
+          ) : (
+            <nav>
+              <ul className="menu w-full">
+                {navItems?.map((item) => (
+                  <li key={item.href}>
+                    <Link href={item.href}>
+                      {item.icon}
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
 
-          {/* Member View Link */}
-          <div className="mt-8 border-t pt-4">
-            <Link href="/member" className="btn btn-outline w-full">
-              <User className="mr-2 h-4 w-4" />
-              Member View
-            </Link>
-          </div>
+          {sidebarSections}
+
+          {!hideMemberView && (
+            <div className="mt-8 border-t pt-4">
+              <Link href={memberViewHref} className="btn btn-outline w-full">
+                <User className="mr-2 h-4 w-4" />
+                {memberViewLabel}
+              </Link>
+            </div>
+          )}
+
+          {sidebarFooter && <div className="mt-auto pt-4">{sidebarFooter}</div>}
         </aside>
       </div>
     </div>
