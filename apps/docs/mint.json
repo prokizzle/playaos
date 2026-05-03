@@ -41,7 +41,7 @@
     },
     {
       "group": "SDKs",
-      "pages": ["sdks/api-client", "sdks/mcp"]
+      "pages": ["sdks/sdk", "sdks/api-client", "sdks/mcp"]
     },
     {
       "group": "Members",
