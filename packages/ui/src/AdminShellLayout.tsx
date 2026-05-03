@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 
 import Link from "next/link";
 
-import { Menu, User } from "lucide-react";
+import { User } from "lucide-react";
+
+import { DrawerHamburger } from "./internal/DrawerHamburger";
 
 export interface NavItem {
   href: string;
@@ -99,9 +101,7 @@ export function AdminShellLayout({
         {/* Mobile navbar with hamburger */}
         <div className="navbar sticky top-0 z-40 w-full bg-base-200 lg:hidden">
           <div className="flex-none">
-            <label htmlFor="admin-drawer" aria-label="open sidebar" className="btn btn-square btn-ghost">
-              <Menu className="h-6 w-6" />
-            </label>
+            <DrawerHamburger drawerInputId="admin-drawer" />
           </div>
           <div className="flex-1 px-2">
             <span className="font-bold">{orgName}</span>
