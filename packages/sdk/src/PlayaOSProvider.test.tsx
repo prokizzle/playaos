@@ -142,6 +142,53 @@ describe("PlayaOSProvider", () => {
     ).not.toThrow();
   });
 
+  it("applies appearance.variables as CSS custom properties on a display:contents wrapper", () => {
+    // The wrapper hosts the CSS variables but is layout-invisible
+    // (display: contents) so it doesn't perturb consumer flex/grid trees.
+    const { container } = render(
+      <PlayaOSProvider
+        apiKey="pk_test_abc"
+        organization="demo-camp"
+        appearance={{ variables: { colorPrimary: "#ff0066", borderRadiusSm: "4px" } }}
+      >
+        <p>hello</p>
+      </PlayaOSProvider>,
+    );
+    const wrapper = container.firstChild as HTMLElement;
+    expect(wrapper).toBeInstanceOf(HTMLDivElement);
+    expect(wrapper.style.display).toBe("contents");
+    expect(wrapper.style.getPropertyValue("--playaos-color-primary")).toBe("#ff0066");
+    expect(wrapper.style.getPropertyValue("--playaos-border-radius-sm")).toBe("4px");
+  });
+
+  it("does NOT emit a wrapper element when no CSS variables are passed (no DOM noise / no invalid nesting)", () => {
+    // Without variables there's nothing for a wrapper to host. Skipping
+    // it eliminates an entire class of bugs — most importantly, an
+    // unconditional `<div>` is invalid HTML inside `<table>`/`<tbody>`/`<tr>`
+    // contexts. Common case: no theming → no DOM impact at all.
+    const { container } = render(
+      <PlayaOSProvider apiKey="pk_test_abc" organization="demo-camp">
+        <p data-testid="leaf">hello</p>
+      </PlayaOSProvider>,
+    );
+    const firstChild = container.firstChild as HTMLElement;
+    // The Provider's child renders directly under the test container —
+    // no intermediate `<div>` wrapper.
+    expect(firstChild.tagName).toBe("P");
+    expect(firstChild.dataset.testid).toBe("leaf");
+  });
+
+  it("does NOT emit a wrapper when appearance is passed but variables is empty/absent", () => {
+    // elements-only appearance shouldn't trigger the wrapper either —
+    // slot classes don't need a DOM host (consumers apply them directly).
+    const { container } = render(
+      <PlayaOSProvider apiKey="pk_test_abc" organization="demo-camp" appearance={{ elements: { card: "rounded-2xl" } }}>
+        <p>hello</p>
+      </PlayaOSProvider>,
+    );
+    expect((container.firstChild as HTMLElement).tagName).toBe("P");
+  });
+
   it("forwards a non-empty appearance through to the context value", () => {
     let captured: PlayaOSContextValue | undefined;
     function Probe() {
