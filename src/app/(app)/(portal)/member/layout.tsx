@@ -3,8 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { currentUser } from "@clerk/nextjs/server";
+import { MemberShellLayout } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
-import { Menu } from "lucide-react";
 
 import { MemberNav } from "@/components/member-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
@@ -245,63 +245,33 @@ export default async function MemberLayout({ children }: { children: React.React
   }
 
   return (
+    // ToastProvider + NotificationToastListener wrap the kit shell — the kit
+    // doesn't ship a "provider slot" because consumers compose those naturally
+    // outside the layout (see MemberShellLayout JSDoc).
     <ToastProvider>
       <NotificationToastListener targetRole="member" />
-      <div className="drawer lg:drawer-open">
-        <input id="member-drawer" type="checkbox" className="drawer-toggle" />
-
-        {/* Main content area */}
-        <div className="drawer-content flex flex-col">
-          {/* Top navbar */}
-          <div className="navbar sticky top-0 z-40 w-full bg-base-200">
-            <div className="flex-none lg:hidden">
-              <label htmlFor="member-drawer" aria-label="open sidebar" className="btn btn-square btn-ghost">
-                <Menu className="h-6 w-6" />
-              </label>
-            </div>
-            <div className="flex-1 px-2 lg:hidden">
-              <Image src={logo.src} alt={logo.alt} width={927} height={888} className="h-8 w-auto" priority />
-            </div>
-            <div className="hidden flex-1 lg:block" />
-            <div className="flex-none">
-              <UserMenu
-                name={profile?.name ?? null}
-                profilePhotoPath={profile?.profilePhotoPath ?? null}
-                gravatarUrl={getGravatarUrl(profile?.email ?? "", 64)}
-              />
-            </div>
-          </div>
-
-          {/* Page content */}
-          <main className="flex-1 p-4 md:p-8">{mainContent}</main>
-        </div>
-
-        {/* Sidebar drawer */}
-        <div className="drawer-side z-50">
-          <label htmlFor="member-drawer" aria-label="close sidebar" className="drawer-overlay" />
-          <aside className="min-h-full w-64 bg-base-200 p-4">
-            {/* Header */}
-            <div className="mb-8">
-              <Image src={logo.src} alt={logo.alt} width={927} height={888} className="w-[180px]" priority />
-              <p className="text-base-content/60 text-sm">{profile?.name}</p>
-            </div>
-
-            {/* Navigation */}
-            <MemberNav />
-
-            {/* Admin Panel Link */}
-            {isAdmin && (
-              <div className="mt-8 border-t pt-4">
-                <Link href="/admin/dashboard" className="btn btn-outline w-full">
-                  Admin Panel
-                </Link>
-              </div>
-            )}
-
-            {/* Sign out available via UserMenu in navbar */}
-          </aside>
-        </div>
-      </div>
+      <MemberShellLayout
+        navbarLogo={<Image src={logo.src} alt={logo.alt} width={927} height={888} className="h-8 w-auto" priority />}
+        sidebarLogo={<Image src={logo.src} alt={logo.alt} width={927} height={888} className="w-[180px]" priority />}
+        profileName={profile?.name ?? undefined}
+        userMenuSlot={
+          <UserMenu
+            name={profile?.name ?? null}
+            profilePhotoPath={profile?.profilePhotoPath ?? null}
+            gravatarUrl={getGravatarUrl(profile?.email ?? "", 64)}
+          />
+        }
+        nav={<MemberNav />}
+        sidebarFooter={
+          isAdmin && (
+            <Link href="/admin/dashboard" className="btn btn-outline w-full">
+              Admin Panel
+            </Link>
+          )
+        }
+      >
+        {mainContent}
+      </MemberShellLayout>
     </ToastProvider>
   );
 }
