@@ -53,6 +53,12 @@ Each primitive is available at all three layers; portal code imports from `@play
 | `Card` | — | Replaces both inline `card bg-base-100 shadow` divs and the legacy `SectionCard` atom. Header band is conditional on `title`/`subtitle`/`actions`. `noPadding` for flush content (e.g. tables). `headerVariant: "default" \| "uniform"` — `default` uses DaisyUI-aligned `flex ... px-6 py-4`; `uniform` uses legacy portal `p-6` and drops the flex layout when no actions are present (use this for full-form add/edit cards). Per-slot className props (`titleClassName`, `subtitleClassName`, `actionsClassName`) match `PageHeader`'s shape. |
 | `Checkbox` | `label` | Inline checkbox with wrapper-`<label>` strategy — the entire row is the hit target, no `htmlFor` plumbing. **Don't use `Field` for checkboxes** — Field is for stacked label-on-top fields; checkboxes are inline. `size: "sm"\|"md"\|"lg"`, `variant: "default"\|"warning"\|"success"\|"error"`, optional `description` linked via `aria-describedby`. Slot classNames (`labelClassName`, `textClassName`, `descriptionClassName`, `wrapperClassName`) for fine-tuning. |
 
+## UI kit — layout shells
+
+| Layout | Required props | Notes |
+|---|---|---|
+| `AdminShellLayout` | `orgName`, `profileName`, `children` | DaisyUI drawer with responsive sidebar. Default chrome covers org name + profile + flat nav (when `navItems` provided) + Member View link. Both `navItems` and `navSlot` are optional — pass `navItems` for a flat list, `navSlot` to replace the default rendering with a feature-gated nav (portal `<AdminNav>`), or omit both for a sidebar without nav. When both are passed, `navSlot` wins. **Slots** for extension: `sidebarHeaderExtra` (badge after profile name), `sidebarSections` (between main nav and Member View — e.g. Advanced Settings), `sidebarFooter` (below Member View — Sign Out). Member View link is configurable (`memberViewHref`/`memberViewLabel`) and can be hidden (`hideMemberView`). `NavItem.icon?` prepends an icon before the label. For provider wrappers (toast contexts, etc.) wrap externally in JSX — the kit doesn't ship a "provider slot." |
+
 ## UI kit — molecules (composed behaviors)
 
 Behavior molecules own a state machine but leave layout to render-prop callbacks. Use them when you'd otherwise hand-roll the same `useState` quartet on every consumer.
