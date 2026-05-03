@@ -1,4 +1,5 @@
 "use no memo";
+"use client";
 
 import { useState } from "react";
 
