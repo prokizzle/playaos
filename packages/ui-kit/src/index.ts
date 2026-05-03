@@ -8,6 +8,7 @@ export type {
   EditableRowDisplayState,
   EditableRowEditState,
   EditableRowProps,
+  MemberShellLayoutProps,
   NavItem,
 } from "@playaos/ui-default";
 export {
@@ -18,6 +19,7 @@ export {
   DraggableRow,
   EditableRow,
   fieldMessageId,
+  MemberShellLayout,
 } from "@playaos/ui-default";
 
 // PlayaOS brand-themed components
