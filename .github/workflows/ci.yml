@@ -62,25 +62,39 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # App/service consumers reference workspace packages via their built
+      # `dist/` outputs (gitignored). Without this step, tsc sees the
+      # consumers but can't resolve `@playaos/api-client` etc. See
+      # `transpilePackages` in next.config.mjs for the runtime side.
+      - name: Build workspace packages
+        run: pnpm build:packages
+
+      # Namespace gotcha: db/auth/shared use @playa-os/* (hyphen);
+      # api-client/ui use @playaos/* (no hyphen). Mismatched filters
+      # silently match nothing — every step here ran as a no-op for
+      # months until PR #186 caught it. See CLAUDE.md "Namespace gotcha".
       - name: Type check packages
         run: |
-          pnpm --filter @playaos/shared exec tsc --noEmit
-          pnpm --filter @playaos/db exec tsc --noEmit
-          pnpm --filter @playaos/auth exec tsc --noEmit
+          pnpm --filter @playa-os/shared exec tsc --noEmit
+          pnpm --filter @playa-os/db exec tsc --noEmit
+          pnpm --filter @playa-os/auth exec tsc --noEmit
           pnpm --filter @playaos/api-client exec tsc --noEmit
           pnpm --filter @playaos/ui exec tsc --noEmit
 
       - name: Type check services
         run: |
-          pnpm --filter @playaos/api exec tsc --noEmit
-          pnpm --filter @playaos/workers exec tsc --noEmit
-          pnpm --filter @playaos/ai exec tsc --noEmit
+          pnpm --filter @playa-os/api exec tsc --noEmit
+          pnpm --filter @playa-os/workers exec tsc --noEmit
+          pnpm --filter @playa-os/ai exec tsc --noEmit
 
       - name: Type check apps
         run: |
-          pnpm --filter @playaos/platform exec tsc --noEmit
-          pnpm --filter @playaos/portal exec tsc --noEmit
-          pnpm --filter @playaos/marketing exec tsc --noEmit
+          pnpm --filter @playa-os/platform exec tsc --noEmit
+          pnpm --filter @playa-os/portal exec tsc --noEmit
+          # Marketing is Astro — `tsc --noEmit` doesn't validate .astro
+          # files. `astro check` is the equivalent typecheck (re-uses the
+          # tsconfig under the hood plus walks .astro frontmatter).
+          pnpm --filter @playa-os/marketing run check
 
   test:
     name: Unit Tests
@@ -132,24 +146,30 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # See CI Type Check job — Next.js app builds need workspace
+      # packages compiled first so consumers can resolve their types
+      # (transpilePackages handles the runtime, not type resolution).
+      - name: Build workspace packages
+        run: pnpm build:packages
+
       - name: Build Platform (Next.js)
-        run: pnpm --filter @playaos/platform run build
+        run: pnpm --filter @playa-os/platform run build
         env:
           NEXT_PUBLIC_APP_URL: https://app.playaos.app
 
       - name: Build Portal (Next.js)
-        run: pnpm --filter @playaos/portal run build
+        run: pnpm --filter @playa-os/portal run build
         env:
           NEXT_PUBLIC_APP_URL: https://playaos.app
 
       - name: Build Marketing (Astro)
-        run: pnpm --filter @playaos/marketing run build
+        run: pnpm --filter @playa-os/marketing run build
 
       - name: Build API Service
-        run: pnpm --filter @playaos/api exec tsc
+        run: pnpm --filter @playa-os/api exec tsc
 
       - name: Build Workers Service
-        run: pnpm --filter @playaos/workers exec tsc
+        run: pnpm --filter @playa-os/workers exec tsc
 
       - name: Build AI Service
-        run: pnpm --filter @playaos/ai exec tsc
+        run: pnpm --filter @playa-os/ai exec tsc

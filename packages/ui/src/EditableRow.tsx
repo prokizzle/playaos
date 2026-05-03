@@ -1,3 +1,5 @@
+"use client";
+
 import { type FormEvent, type ReactNode, useState } from "react";
 
 export interface EditableRowActions {
