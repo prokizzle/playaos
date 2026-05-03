@@ -38,6 +38,7 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "./src"),
       "@playaos/api-client": path.resolve(__dirname, "./packages/api-client/src/index.ts"),
+      "@playaos/sdk": path.resolve(__dirname, "./packages/sdk/src/index.ts"),
     },
   },
 });

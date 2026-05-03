@@ -4,7 +4,7 @@ import { withAxiom } from "next-axiom";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  transpilePackages: ["@playaos/ui", "@playaos/ui-default", "@playaos/ui-kit"],
+  transpilePackages: ["@playaos/ui", "@playaos/ui-default", "@playaos/ui-kit", "@playaos/sdk"],
   reactCompiler: true,
   experimental: {
     authInterrupts: true,
