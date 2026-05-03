@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 
 import Link from "next/link";
 
@@ -92,16 +92,23 @@ export function AdminShellLayout({
   hideMemberView = false,
   children,
 }: AdminShellLayoutProps) {
+  // useId so two AdminShellLayouts on the same page don't collide on a
+  // hardcoded `id="admin-drawer"`. SSR-safe — same id across server and
+  // client. The sidebar id is derived so DrawerHamburger can wire
+  // aria-controls at the disclosed region (the <aside>) instead of at
+  // the hidden checkbox.
+  const drawerId = useId();
+  const sidebarId = `${drawerId}-sidebar`;
   return (
     <div className="drawer lg:drawer-open">
-      <input id="admin-drawer" type="checkbox" className="drawer-toggle" />
+      <input id={drawerId} type="checkbox" className="drawer-toggle" />
 
       {/* Main content area */}
       <div className="drawer-content flex flex-col">
         {/* Mobile navbar with hamburger */}
         <div className="navbar sticky top-0 z-40 w-full bg-base-200 lg:hidden">
           <div className="flex-none">
-            <DrawerHamburger drawerInputId="admin-drawer" />
+            <DrawerHamburger drawerInputId={drawerId} controlledRegionId={sidebarId} />
           </div>
           <div className="flex-1 px-2">
             <span className="font-bold">{orgName}</span>
@@ -114,8 +121,8 @@ export function AdminShellLayout({
 
       {/* Sidebar drawer */}
       <div className="drawer-side z-50">
-        <label htmlFor="admin-drawer" aria-label="close sidebar" className="drawer-overlay" />
-        <aside className="flex min-h-full w-64 flex-col bg-base-200 p-4">
+        <label htmlFor={drawerId} aria-label="close sidebar" className="drawer-overlay" />
+        <aside id={sidebarId} className="flex min-h-full w-64 flex-col bg-base-200 p-4">
           {/* Header */}
           <div className="mb-8">
             <h1 className="font-bold text-xl">{orgName}</h1>
