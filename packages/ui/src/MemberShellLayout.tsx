@@ -72,7 +72,11 @@ export function MemberShellLayout({
   // useId so two MemberShellLayouts on the same page (e.g. nested or
   // server-rendered then client-rehydrated) don't collide on a hardcoded
   // `id="member-drawer"`. SSR-safe — same id across server and client.
+  // The sidebar id is derived so DrawerHamburger can wire aria-controls
+  // at the disclosed region (the <aside>) instead of at the hidden
+  // checkbox.
   const drawerId = useId();
+  const sidebarId = `${drawerId}-sidebar`;
   return (
     <div className="drawer lg:drawer-open">
       <input id={drawerId} type="checkbox" className="drawer-toggle" />
@@ -82,7 +86,7 @@ export function MemberShellLayout({
         {/* Persistent top navbar (mobile + desktop) */}
         <div className="navbar sticky top-0 z-40 w-full bg-base-200">
           <div className="flex-none lg:hidden">
-            <DrawerHamburger drawerInputId={drawerId} />
+            <DrawerHamburger drawerInputId={drawerId} controlledRegionId={sidebarId} />
           </div>
           {/* Mobile-only logo. Desktop hides this and pushes UserMenu to
               the right via the empty spacer below. */}
@@ -98,7 +102,7 @@ export function MemberShellLayout({
       {/* Sidebar drawer */}
       <div className="drawer-side z-50">
         <label htmlFor={drawerId} aria-label="close sidebar" className="drawer-overlay" />
-        <aside className="min-h-full w-64 bg-base-200 p-4">
+        <aside id={sidebarId} className="min-h-full w-64 bg-base-200 p-4">
           {/* Header — sidebar logo (typically larger than the navbar
               variant) above optional profile name */}
           <div className="mb-8">

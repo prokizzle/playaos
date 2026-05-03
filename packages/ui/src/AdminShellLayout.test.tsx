@@ -66,6 +66,21 @@ describe("AdminShellLayout", () => {
       expect(orgNames.length).toBeGreaterThanOrEqual(2);
     });
 
+    it("hamburger's aria-controls matches the sidebar <aside> id (disclosure pattern wired correctly)", () => {
+      const { container } = render(
+        <AdminShellLayout navItems={NAV_ITEMS} orgName="Camp" profileName="Bob">
+          <div>content</div>
+        </AdminShellLayout>,
+      );
+      // The shell generates a useId-derived sidebar id and assigns it to
+      // <aside>; DrawerHamburger should reference the same id via aria-controls.
+      const trigger = screen.getByRole("button", { name: "open sidebar" });
+      const ariaControls = trigger.getAttribute("aria-controls");
+      expect(ariaControls).toBeTruthy();
+      const referencedRegion = container.querySelector(`#${CSS.escape(ariaControls!)}`);
+      expect(referencedRegion?.tagName).toBe("ASIDE");
+    });
+
     it("renders the default Member View link to /member", () => {
       render(
         <AdminShellLayout navItems={NAV_ITEMS} orgName="Camp" profileName="Bob">

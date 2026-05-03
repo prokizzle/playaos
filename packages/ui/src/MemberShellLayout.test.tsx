@@ -103,6 +103,21 @@ describe("MemberShellLayout", () => {
     expect(container.querySelector("aside .border-t")).toBeNull();
   });
 
+  it("hamburger's aria-controls matches the sidebar <aside> id (disclosure pattern wired correctly)", () => {
+    const { container } = render(
+      <MemberShellLayout navbarLogo={NAVBAR_LOGO} sidebarLogo={SIDEBAR_LOGO} userMenuSlot={USER_MENU} nav={NAV}>
+        <div>page</div>
+      </MemberShellLayout>,
+    );
+    // The shell generates a useId-derived sidebar id and assigns it to
+    // <aside>; DrawerHamburger should reference the same id via aria-controls.
+    const trigger = screen.getByRole("button", { name: "open sidebar" });
+    const ariaControls = trigger.getAttribute("aria-controls");
+    expect(ariaControls).toBeTruthy();
+    const referencedRegion = container.querySelector(`#${CSS.escape(ariaControls!)}`);
+    expect(referencedRegion?.tagName).toBe("ASIDE");
+  });
+
   it("renders a mobile hamburger trigger via the shared DrawerHamburger subcomponent", () => {
     // Hamburger mechanics (button semantics, Enter/Space activation) are
     // covered by `DrawerHamburger.test.tsx`. Here we just confirm the
