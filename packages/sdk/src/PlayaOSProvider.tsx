@@ -4,6 +4,7 @@ import { useMemo } from "react";
 
 import { createClient } from "@playaos/api-client";
 
+import { variablesToStyle } from "./appearance";
 import { PlayaOSContext } from "./context";
 import type { PlayaOSAppearance, PlayaOSProviderProps } from "./types";
 
@@ -48,5 +49,30 @@ export function PlayaOSProvider({ apiKey, organization, baseUrl, appearance, chi
     [client, organization, appearance],
   );
 
-  return <PlayaOSContext.Provider value={value}>{children}</PlayaOSContext.Provider>;
+  // The Provider only emits a wrapper element when there are CSS variables
+  // to host. Without variables, a wrapper would be pure DOM noise — and
+  // worse, an unconditional `<div>` is invalid HTML in some contexts (a
+  // consumer placing the Provider inside `<table>` / `<tbody>` / `<tr>`
+  // would emit invalid markup). Rendering as a Fragment in the no-vars
+  // path eliminates that bug for the common case.
+  //
+  // When variables ARE present we accept the wrapper trade-off: the
+  // wrapper scopes CSS custom properties so multiple Providers (e.g. two
+  // camps embedded in one page) don't trample each other's tokens.
+  // `display: contents` keeps it layout-invisible; CSS variables still
+  // cascade to descendants regardless of display. Consumers who set
+  // `variables` and place the Provider inside table-content elements
+  // should hoist the Provider above the table.
+  const variables = appearance?.variables;
+  const hasVariables = variables !== undefined && Object.keys(variables).length > 0;
+  const wrapperStyle = useMemo(
+    () => (hasVariables && variables ? variablesToStyle(variables) : undefined),
+    [hasVariables, variables],
+  );
+
+  return (
+    <PlayaOSContext.Provider value={value}>
+      {wrapperStyle ? <div style={wrapperStyle}>{children}</div> : children}
+    </PlayaOSContext.Provider>
+  );
 }
