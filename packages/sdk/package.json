@@ -1,0 +1,33 @@
+{
+  "name": "@playaos/sdk",
+  "version": "0.1.0",
+  "description": "PlayaOS SDK — Provider, hooks, and drop-in components for embedding PlayaOS into your own Vercel site",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": ["playaos", "burning-man", "camp-management", "sdk", "react"],
+  "license": "MIT",
+  "peerDependencies": {
+    "react": ">=19.0.0"
+  },
+  "dependencies": {
+    "@playaos/api-client": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.2",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3"
+  }
+}
