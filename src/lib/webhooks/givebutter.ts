@@ -185,11 +185,14 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
   try {
     // 2. All mutations in a single atomic transaction
     const result = await db.transaction(async (tx) => {
-      // Find ATTENDEE profile by ticket email
+      // Find ATTENDEE profile by ticket email + orgId. profiles is
+      // tenant-scoped (rows have an org_id column) and emails can
+      // collide across orgs — without the orgId filter, this lookup
+      // could attach the webhook event to a profile in another camp.
       const [attendee] = await tx
         .select({ id: profiles.id, name: profiles.name, status: profiles.status })
         .from(profiles)
-        .where(eq(profiles.email, payload.data.email));
+        .where(and(eq(profiles.email, payload.data.email), eq(profiles.orgId, orgId)));
 
       if (!attendee) {
         throw new Error(`Profile not found for attendee: ${payload.data.email}`);
@@ -404,19 +407,25 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
         .where(eq(payments.givebutterTransactionId, payload.data.id));
 
       if (existingPayment) {
-        // Find payer for refund processing
+        // Find payer for refund processing — scoped to orgId because
+        // profiles is tenant-scoped (rows have an org_id column) and
+        // emails can collide across orgs.
         const [payer] = await db
           .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
           .from(profiles)
-          .where(eq(profiles.email, payload.data.email));
+          .where(and(eq(profiles.email, payload.data.email), eq(profiles.orgId, orgId)));
 
         if (!payer) throw new Error(`Profile not found for payer: ${payload.data.email}`);
 
         return processRefund(log.id, existingPayment.id, payer, transaction, orgId);
       }
 
-      // No existing payment — resolve payer first, then create refunded record
-      const [payer] = await db.select({ id: profiles.id }).from(profiles).where(eq(profiles.email, payload.data.email));
+      // No existing payment — resolve payer first, then create refunded record.
+      // Same orgId scope reasoning as above.
+      const [payer] = await db
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(and(eq(profiles.email, payload.data.email), eq(profiles.orgId, orgId)));
 
       await db.insert(payments).values({
         orgId,
@@ -440,11 +449,13 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
 
     // 3. Normal payment — all mutations in one atomic transaction
     const result = await db.transaction(async (tx) => {
-      // Find PAYER profile by transaction email
+      // Find PAYER profile by transaction email + orgId. profiles is
+      // tenant-scoped (rows have an org_id column) and emails can
+      // collide across orgs.
       const [payer] = await tx
         .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
         .from(profiles)
-        .where(eq(profiles.email, payload.data.email));
+        .where(and(eq(profiles.email, payload.data.email), eq(profiles.orgId, orgId)));
 
       if (!payer) {
         throw new Error(`Profile not found for payer: ${payload.data.email}`);
