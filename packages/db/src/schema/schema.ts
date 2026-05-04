@@ -3298,6 +3298,10 @@ export const organizations = pgTable(
     heroUrl: text("hero_url"),
     tagline: text(),
     description: text(),
+    crowdedOrgId: text("crowded_org_id"),
+    crowdedChapterId: text("crowded_chapter_id"),
+    financialProvider: text("financial_provider"),
+    crowdedStatus: text("crowded_status"),
   },
   (table) => [
     uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId.asc().nullsLast()),

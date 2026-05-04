@@ -3,7 +3,7 @@
   "info": {
     "title": "PlayaOS API",
     "version": "1.0.0",
-    "description": "REST API for PlayaOS — authenticate with an API key (pk_live_*) via Bearer token."
+    "description": "REST API for PlayaOS \u2014 authenticate with an API key (pk_live_*) via Bearer token."
   },
   "servers": [
     {
@@ -29,76 +29,175 @@
       "Member": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" },
-          "firstName": { "type": "string" },
-          "lastName": { "type": "string" },
-          "name": { "type": "string", "nullable": true },
-          "email": { "type": "string" },
-          "role": { "type": "string", "nullable": true },
-          "status": { "type": "string", "nullable": true },
-          "orgId": { "type": "string" },
-          "createdAt": { "type": "string", "nullable": true }
+          "id": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "nullable": true
+          }
         },
         "required": ["id", "firstName", "lastName", "email", "orgId"]
       },
       "Application": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" },
-          "userId": { "type": "string" },
-          "orgId": { "type": "string" },
-          "status": { "type": "string", "nullable": true },
-          "year": { "type": "integer" },
-          "createdAt": { "type": "string", "nullable": true },
-          "updatedAt": { "type": "string", "nullable": true }
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "year": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          }
         },
         "required": ["id", "userId", "orgId", "year"]
       },
       "DuesStatus": {
         "type": "object",
         "properties": {
-          "userId": { "type": "string", "nullable": true },
-          "year": { "type": "integer", "nullable": true },
-          "paymentStatus": { "type": "string", "nullable": true },
-          "amountOwed": { "type": "string", "nullable": true },
-          "amountPaid": { "type": "string", "nullable": true },
-          "balance": { "type": "string", "nullable": true }
+          "userId": {
+            "type": "string",
+            "nullable": true
+          },
+          "year": {
+            "type": "integer",
+            "nullable": true
+          },
+          "paymentStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "amountOwed": {
+            "type": "string",
+            "nullable": true
+          },
+          "amountPaid": {
+            "type": "string",
+            "nullable": true
+          },
+          "balance": {
+            "type": "string",
+            "nullable": true
+          }
         }
       },
       "ShiftSignup": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" },
-          "userId": { "type": "string" },
-          "status": { "type": "string", "nullable": true },
-          "role": { "type": "string", "nullable": true }
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "role": {
+            "type": "string",
+            "nullable": true
+          }
         },
         "required": ["id", "userId"]
       },
       "ShiftType": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" },
-          "name": { "type": "string" },
-          "description": { "type": "string", "nullable": true }
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
         },
         "required": ["id", "name"]
       },
       "Shift": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" },
-          "orgId": { "type": "string" },
-          "shiftDate": { "type": "string" },
-          "year": { "type": "integer" },
-          "startTime": { "type": "string", "nullable": true },
-          "endTime": { "type": "string", "nullable": true },
-          "maxSlots": { "type": "integer", "nullable": true },
-          "isPublished": { "type": "boolean", "nullable": true },
-          "shiftType": { "$ref": "#/components/schemas/ShiftType", "nullable": true },
+          "id": {
+            "type": "string"
+          },
+          "orgId": {
+            "type": "string"
+          },
+          "shiftDate": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "startTime": {
+            "type": "string",
+            "nullable": true
+          },
+          "endTime": {
+            "type": "string",
+            "nullable": true
+          },
+          "maxSlots": {
+            "type": "integer",
+            "nullable": true
+          },
+          "isPublished": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "shiftType": {
+            "$ref": "#/components/schemas/ShiftType",
+            "nullable": true
+          },
           "shiftSignups": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/ShiftSignup" }
+            "items": {
+              "$ref": "#/components/schemas/ShiftSignup"
+            }
           }
         },
         "required": ["id", "orgId", "shiftDate", "year", "shiftSignups"]
@@ -106,23 +205,51 @@
       "Org": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" },
-          "name": { "type": "string" },
-          "slug": { "type": "string" },
-          "preset": { "type": "string", "nullable": true },
-          "customDomain": { "type": "string", "nullable": true },
-          "settings": { "type": "object", "nullable": true },
-          "features": { "type": "object", "nullable": true },
-          "plan": { "type": "string", "nullable": true },
-          "logoUrl": { "type": "string", "nullable": true }
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "preset": {
+            "type": "string",
+            "nullable": true
+          },
+          "customDomain": {
+            "type": "string",
+            "nullable": true
+          },
+          "settings": {
+            "type": "object",
+            "nullable": true
+          },
+          "features": {
+            "type": "object",
+            "nullable": true
+          },
+          "plan": {
+            "type": "string",
+            "nullable": true
+          },
+          "logoUrl": {
+            "type": "string",
+            "nullable": true
+          }
         },
         "required": ["id", "name", "slug"]
       },
       "Error": {
         "type": "object",
         "properties": {
-          "error": { "type": "string" },
-          "code": { "type": "string" }
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
         },
         "required": ["error", "code"]
       }
@@ -135,7 +262,11 @@
         "summary": "List camp members",
         "description": "List camp members, optionally filtered by role or status.",
         "operationId": "listMembers",
-        "security": [{ "apiKey": [] }],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "role",
@@ -152,7 +283,9 @@
             "in": "query",
             "required": false,
             "description": "Filter by status",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -162,18 +295,32 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": { "$ref": "#/components/schemas/Member" }
+                  "items": {
+                    "$ref": "#/components/schemas/Member"
+                  }
                 }
               }
             }
           },
           "401": {
             "description": "Unauthorized",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
             "description": "Insufficient scope",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -183,32 +330,63 @@
         "tags": ["Members"],
         "summary": "Get a member by ID",
         "operationId": "getMember",
-        "security": [{ "apiKey": [] }],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "description": "Member profile ID (uuid)",
-            "schema": { "type": "string", "format": "uuid" }
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Member profile",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Member" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
             "description": "Insufficient scope",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "description": "Member not found",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -219,7 +397,11 @@
         "summary": "List camp applications",
         "description": "List applications with optional status and year filters.",
         "operationId": "listApplications",
-        "security": [{ "apiKey": [] }],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "status",
@@ -245,7 +427,9 @@
             "in": "query",
             "required": false,
             "description": "Filter by year (e.g. 2025)",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -255,18 +439,32 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": { "$ref": "#/components/schemas/Application" }
+                  "items": {
+                    "$ref": "#/components/schemas/Application"
+                  }
                 }
               }
             }
           },
           "401": {
             "description": "Unauthorized",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
             "description": "Insufficient scope",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -277,21 +475,30 @@
         "summary": "List dues payment status",
         "description": "Returns per-member, per-year dues rows with owed/paid/balance amounts.",
         "operationId": "listDues",
-        "security": [{ "apiKey": [] }],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "userId",
             "in": "query",
             "required": false,
             "description": "Filter to a single member",
-            "schema": { "type": "string", "format": "uuid" }
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           {
             "name": "year",
             "in": "query",
             "required": false,
             "description": "Filter by year",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -301,18 +508,32 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": { "$ref": "#/components/schemas/DuesStatus" }
+                  "items": {
+                    "$ref": "#/components/schemas/DuesStatus"
+                  }
                 }
               }
             }
           },
           "401": {
             "description": "Unauthorized",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
             "description": "Insufficient scope",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -323,35 +544,47 @@
         "summary": "List shifts",
         "description": "Returns shifts with their type and signup list.",
         "operationId": "listShifts",
-        "security": [{ "apiKey": [] }],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
         "parameters": [
           {
             "name": "year",
             "in": "query",
             "required": false,
             "description": "Filter by year",
-            "schema": { "type": "integer" }
+            "schema": {
+              "type": "integer"
+            }
           },
           {
             "name": "fromDate",
             "in": "query",
             "required": false,
             "description": "Filter from date (YYYY-MM-DD)",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "toDate",
             "in": "query",
             "required": false,
             "description": "Filter to date (YYYY-MM-DD)",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "publishedOnly",
             "in": "query",
             "required": false,
             "description": "Only return published shifts",
-            "schema": { "type": "boolean" }
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -361,18 +594,32 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": { "$ref": "#/components/schemas/Shift" }
+                  "items": {
+                    "$ref": "#/components/schemas/Shift"
+                  }
                 }
               }
             }
           },
           "401": {
             "description": "Unauthorized",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
             "description": "Insufficient scope",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -383,23 +630,171 @@
         "summary": "Get organization config",
         "description": "Returns the organization's settings, features, and branding.",
         "operationId": "getOrg",
-        "security": [{ "apiKey": [] }],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Organization config",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Org" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Org"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthorized",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
             "description": "Insufficient scope",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "description": "Org not found",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payments/page": {
+      "post": {
+        "summary": "Get a pre-identified payment page URL for a member",
+        "operationId": "getPaymentPage",
+        "tags": ["Payments"],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["memberId"],
+                "properties": {
+                  "memberId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "duesCollectionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Reserved for future use — accepted but not yet acted on"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Payment page URL with member identifier embedded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["provider", "url", "modalSupported"],
+                  "properties": {
+                    "provider": {
+                      "type": "string",
+                      "enum": ["givebutter", "crowded"]
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "modalSupported": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No payment provider configured for this organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
