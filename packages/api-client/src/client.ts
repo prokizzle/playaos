@@ -1,5 +1,14 @@
 import { type ApiClientError, parseError } from "./error.js";
-import type { Application, ApplicationStatus, DuesStatus, Member, MemberRole, OrgConfig, Shift } from "./types.js";
+import type {
+  Application,
+  ApplicationStatus,
+  DuesStatus,
+  Member,
+  MemberRole,
+  OrgConfig,
+  PaymentPageResponse,
+  Shift,
+} from "./types.js";
 
 export type { ApiClientError };
 
@@ -26,6 +35,16 @@ function buildUrl(base: string, path: string, params?: Record<string, string | n
 async function request<T>(url: string, apiKey: string): Promise<T> {
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${apiKey}` },
+  });
+  if (!res.ok) throw await parseError(res);
+  return res.json() as Promise<T>;
+}
+
+async function post<T>(url: string, apiKey: string, body: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
   if (!res.ok) throw await parseError(res);
   return res.json() as Promise<T>;
@@ -65,6 +84,11 @@ export class PlayaOSClient {
 
   readonly org = {
     get: (): Promise<OrgConfig> => request(buildUrl(this.baseUrl, "/org"), this.apiKey),
+  };
+
+  readonly payments = {
+    page: (memberId: string, duesCollectionId?: string): Promise<PaymentPageResponse> =>
+      post(buildUrl(this.baseUrl, "/payments/page"), this.apiKey, { memberId, duesCollectionId }),
   };
 }
 

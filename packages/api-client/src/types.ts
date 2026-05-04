@@ -80,3 +80,9 @@ export type ApplicationStatus =
   | "rejected";
 
 export type MemberRole = "member" | "admin" | "applicant" | "super_admin";
+
+export interface PaymentPageResponse {
+  provider: "givebutter" | "crowded";
+  url: string;
+  modalSupported: boolean;
+}
