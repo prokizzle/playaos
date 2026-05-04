@@ -7,6 +7,7 @@ import { logInfo, logWarning } from "@/lib/errors/logger";
 interface PaymentEvent {
   crowdedIntentId: string;
   crowdedPaymentId: string;
+  profileId?: string;
 }
 
 interface ApplicationEvent {
@@ -20,13 +21,13 @@ async function findPaymentByIntentId(intentId: string) {
   return rows[0] ?? null;
 }
 
-export async function processCrowdedPaymentSucceeded({ crowdedIntentId, crowdedPaymentId }: PaymentEvent) {
+export async function processCrowdedPaymentSucceeded({ crowdedIntentId, crowdedPaymentId, profileId }: PaymentEvent) {
   const payment = await findPaymentByIntentId(crowdedIntentId);
 
   if (!payment) {
     logWarning("No payment found for Crowded intent", {
       action: "webhook:crowded.payment_succeeded",
-      extra: { crowdedIntentId },
+      extra: { crowdedIntentId, profileId },
     });
     return;
   }
@@ -40,18 +41,20 @@ export async function processCrowdedPaymentSucceeded({ crowdedIntentId, crowdedP
     return;
   }
 
+  // Write profileId to userId if the pre-created record has no owner yet (SDK-initiated flow).
   await db
     .update(payments)
     .set({
       paymentStatus: "succeeded",
       crowdedPaymentId,
       paymentDate: new Date().toISOString(),
+      ...(profileId && !payment.userId ? { userId: profileId } : {}),
     })
     .where(eq(payments.id, payment.id));
 
   logInfo("Payment succeeded", {
     action: "webhook:crowded.payment_succeeded",
-    extra: { paymentId: payment.id, crowdedPaymentId },
+    extra: { paymentId: payment.id, crowdedPaymentId, profileId },
   });
 }
 

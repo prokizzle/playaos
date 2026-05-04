@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { logError, logWarning } from "@/lib/errors/logger";
+import { type CrowdedWebhookPayload, extractCrowdedProfileId } from "@/lib/payments/providers";
 import {
   processCrowdedApplicationApproved,
   processCrowdedApplicationRejected,
@@ -28,34 +29,53 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
-  const payload = JSON.parse(rawPayload) as Record<string, unknown>;
+  let payload: CrowdedWebhookPayload;
+  try {
+    payload = JSON.parse(rawPayload) as CrowdedWebhookPayload;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
 
   try {
-    const event = payload.event as string;
+    const event = payload.event;
 
     if (event === "payment.succeeded") {
+      const crowdedIntentId = payload.crowded_intent_id;
+      const crowdedPaymentId = payload.crowded_payment_id;
+      if (!crowdedIntentId || !crowdedPaymentId) {
+        logWarning("Crowded payment.succeeded missing required IDs", {
+          action: "webhook:crowded",
+          extra: { crowdedIntentId, crowdedPaymentId },
+        });
+        return NextResponse.json({ received: true });
+      }
       await processCrowdedPaymentSucceeded({
-        crowdedIntentId: payload.crowded_intent_id as string,
-        crowdedPaymentId: payload.crowded_payment_id as string,
+        crowdedIntentId,
+        crowdedPaymentId,
+        profileId: extractCrowdedProfileId(payload) ?? undefined,
       });
     } else if (event === "payment.failed") {
+      const crowdedIntentId = payload.crowded_intent_id;
+      if (!crowdedIntentId) return NextResponse.json({ received: true });
       await processCrowdedPaymentFailed({
-        crowdedIntentId: payload.crowded_intent_id as string,
-        crowdedPaymentId: payload.crowded_payment_id as string,
+        crowdedIntentId,
+        crowdedPaymentId: payload.crowded_payment_id ?? "",
       });
     } else if (event === "refund.processed") {
+      const crowdedIntentId = payload.crowded_intent_id;
+      if (!crowdedIntentId) return NextResponse.json({ received: true });
       await processCrowdedRefundProcessed({
-        crowdedIntentId: payload.crowded_intent_id as string,
-        crowdedPaymentId: payload.crowded_payment_id as string,
+        crowdedIntentId,
+        crowdedPaymentId: payload.crowded_payment_id ?? "",
       });
     } else if (event === "application.approved") {
-      await processCrowdedApplicationApproved({
-        crowdedChapterId: payload.chapter_id as string,
-      });
+      if (!payload.chapter_id) return NextResponse.json({ received: true });
+      await processCrowdedApplicationApproved({ crowdedChapterId: payload.chapter_id });
     } else if (event === "application.rejected") {
+      if (!payload.chapter_id) return NextResponse.json({ received: true });
       await processCrowdedApplicationRejected({
-        crowdedChapterId: payload.chapter_id as string,
-        rejectionReason: payload.rejection_reason as string | undefined,
+        crowdedChapterId: payload.chapter_id,
+        rejectionReason: payload.rejection_reason,
       });
     }
 
