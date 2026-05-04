@@ -26,6 +26,7 @@ import { PaymentConfirmationEmail } from "@/lib/email/templates/payment-confirma
 import { logError, logInfo } from "@/lib/errors/logger";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
+import { extractGivebutterProfileId } from "@/lib/payments/providers";
 import { isQueueEnabled } from "@/lib/queue/config";
 import { enqueue } from "@/lib/queue/producer";
 import type { WebhookSideEffectsPayload } from "@/lib/queue/types";
@@ -449,16 +450,23 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
 
     // 3. Normal payment — all mutations in one atomic transaction
     const result = await db.transaction(async (tx) => {
-      // Find PAYER profile by transaction email + orgId. profiles is
-      // tenant-scoped (rows have an org_id column) and emails can
-      // collide across orgs.
-      const [payer] = await tx
-        .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
-        .from(profiles)
-        .where(and(eq(profiles.email, payload.data.email), eq(profiles.orgId, orgId)));
+      // Prefer direct profileId from playaos_member (SDK-initiated flow) over email lookup.
+      // Both are scoped to orgId; the direct ID path skips email collision risk.
+      // Treat empty string as absent — custom_fields values can be empty strings.
+      const sdkProfileId = extractGivebutterProfileId(payload) || null;
+
+      const [payer] = sdkProfileId
+        ? await tx
+            .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
+            .from(profiles)
+            .where(and(eq(profiles.id, sdkProfileId), eq(profiles.orgId, orgId)))
+        : await tx
+            .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
+            .from(profiles)
+            .where(and(eq(profiles.email, payload.data.email), eq(profiles.orgId, orgId)));
 
       if (!payer) {
-        throw new Error(`Profile not found for payer: ${payload.data.email}`);
+        throw new Error(`Profile not found for payer: ${sdkProfileId || payload.data.email}`);
       }
 
       // Upsert payment record — ON CONFLICT updates with full details
