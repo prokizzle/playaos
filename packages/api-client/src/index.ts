@@ -7,6 +7,7 @@ export type {
   Member,
   MemberRole,
   OrgConfig,
+  PaymentPageResponse,
   Shift,
   ShiftSignup,
   ShiftType,

@@ -5,6 +5,7 @@ import { applicationsRouter } from "./applications.js";
 import { duesRouter } from "./dues.js";
 import { membersRouter } from "./members.js";
 import { orgRouter } from "./org.js";
+import { paymentsRouter } from "./payments.js";
 import { shiftsRouter } from "./shifts.js";
 
 export const v1Router = new OpenAPIHono();
@@ -22,6 +23,7 @@ v1Router.route("/", applicationsRouter);
 v1Router.route("/", duesRouter);
 v1Router.route("/", shiftsRouter);
 v1Router.route("/", orgRouter);
+v1Router.route("/", paymentsRouter);
 
 // OpenAPI spec + Swagger UI
 v1Router.doc("/openapi.json", {
