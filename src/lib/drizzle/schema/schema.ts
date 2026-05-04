@@ -13,6 +13,7 @@ import {
   pgPolicy,
   pgTable,
   pgView,
+  primaryKey,
   smallint,
   text,
   time,
@@ -4124,5 +4125,20 @@ export const apiKeys = pgTable(
     unique("api_keys_key_hash_key").on(table.keyHash),
     index("api_keys_org_id_idx").on(table.orgId),
     index("api_keys_key_hash_idx").on(table.keyHash).where(sql`${table.revokedAt} IS NULL`),
+  ],
+);
+
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    windowStart: timestamp("window_start", { withTimezone: true, mode: "string" }).notNull(),
+    requestCount: integer("request_count").notNull().default(1),
+  },
+  (table) => [
+    primaryKey({ columns: [table.orgId, table.windowStart], name: "rate_limits_pkey" }),
+    index("idx_rate_limits_window_start").using("btree", table.windowStart.asc().nullsLast()),
   ],
 );
