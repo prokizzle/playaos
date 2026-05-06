@@ -311,6 +311,14 @@ describe("invalidate", () => {
     });
   });
 
+  describe("block-canvas editor", () => {
+    it("marketingPagesEdit invalidates the per-page editor route", () => {
+      invalidate.marketingPagesEdit("pricing");
+      expect(revalidatePath).toHaveBeenCalledWith("/marketing/pages/pricing/edit");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("additional admin paths", () => {
     it("adminMeetings invalidates /admin/meetings", () => {
       invalidate.adminMeetings();
