@@ -63,6 +63,7 @@ import {
   orgIntegrations,
   packingListCategories,
   packingListItems,
+  pageBlocks,
   payments,
   phoneVerifications,
   playaResources,
@@ -1369,6 +1370,17 @@ export const apiKeysRelations = relations(apiKeys, ({ one }) => ({
   }),
   createdByUser: one(profiles, {
     fields: [apiKeys.createdByUserId],
+    references: [profiles.id],
+  }),
+}));
+
+export const pageBlocksRelations = relations(pageBlocks, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [pageBlocks.orgId],
+    references: [organizations.id],
+  }),
+  updatedByProfile: one(profiles, {
+    fields: [pageBlocks.updatedBy],
     references: [profiles.id],
   }),
 }));

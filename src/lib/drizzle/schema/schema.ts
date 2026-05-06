@@ -4142,3 +4142,32 @@ export const rateLimits = pgTable(
     index("idx_rate_limits_window_start").using("btree", table.windowStart.asc().nullsLast()),
   ],
 );
+
+// PLA-438 / ADR-009: persistence for the block-canvas runtime.
+// page_id encodes either a global slug (e.g. "pricing") or an org-scoped
+// path (e.g. "{orgId}/dashboard"). The check constraint enforces the
+// namespacing invariant at the DB layer (rejects empty slugs in either
+// shape).
+export const pageBlocks = pgTable(
+  "page_blocks",
+  {
+    pageId: text("page_id").primaryKey().notNull(),
+    orgId: uuid("org_id").references(() => organizations.id, { onDelete: "cascade" }),
+    blocks: jsonb().notNull().default([]),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedBy: uuid("updated_by").references(() => profiles.id, { onDelete: "set null" }),
+  },
+  (table) => [
+    index("page_blocks_org_id_idx").on(table.orgId).where(sql`${table.orgId} IS NOT NULL`),
+    check(
+      "page_blocks_global_or_scoped",
+      sql`(
+        (${table.orgId} IS NULL AND ${table.pageId} !~ '/' AND length(${table.pageId}) > 0)
+        OR
+        (${table.orgId} IS NOT NULL
+          AND ${table.pageId} LIKE (${table.orgId}::text || '/%')
+          AND length(${table.pageId}) > length(${table.orgId}::text) + 1)
+      )`,
+    ),
+  ],
+);
