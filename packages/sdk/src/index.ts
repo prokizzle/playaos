@@ -1,6 +1,10 @@
 export type { ResolvedAppearance } from "./appearance";
-export type { DuesStatusBadgeProps, GivebutterPaymentWidgetProps } from "./components";
-export { DuesStatusBadge, GivebutterPaymentWidget } from "./components";
+export type {
+  CrowdedPaymentWidgetProps,
+  DuesStatusBadgeProps,
+  GivebutterPaymentWidgetProps,
+} from "./components";
+export { CrowdedPaymentWidget, DuesStatusBadge, GivebutterPaymentWidget } from "./components";
 export { usePlayaOSContext } from "./context";
 export type { UseDuesStatusResult, UseDuesStatusStatus } from "./hooks";
 export { useAppearance, useDuesStatus } from "./hooks";
