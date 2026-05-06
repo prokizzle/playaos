@@ -146,3 +146,5 @@ skills/
 .premium/
 .worktrees/
 .superpowers/
+
+.claude/scheduled_tasks.lock
