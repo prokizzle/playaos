@@ -14,7 +14,12 @@ export interface CrowdedPaymentWidgetProps {
   readonly memberId: string;
   /** Called when polling detects the member's dues transitioned to paid. */
   readonly onSuccess?: () => void;
-  /** Called on a fetch failure (URL load) or when polling exceeds the timeout. */
+  /**
+   * Called on:
+   * - URL fetch failure (network error or non-Crowded provider)
+   * - Popup blocked (button click couldn't open the payment tab)
+   * - Polling timeout (5 minutes elapsed without a paid transition)
+   */
   readonly onError?: (error: Error) => void;
   /** Extra className applied to the outer card container. */
   readonly className?: string;
@@ -48,7 +53,7 @@ function isPaid(rows: DuesStatus[] | undefined): boolean {
  * Drop-in widget that lets a member pay dues via Crowded.
  *
  * Crowded's checkout is hosted on their domain — no iframe embed library.
- * v1 ships a new-tab redirect: clicking "Pay Dues" calls `window.open(url)`
+ * v1 ships a new-tab redirect: clicking "Pay Dues" calls `globalThis.open(url)`
  * with the member-tagged URL from `client.payments.page()`. After the new
  * tab opens, the widget polls `useDuesStatus` every 10s for up to 5 min.
  * When the latest dues row transitions to paid (balance ≤ 0 with amount
@@ -76,10 +81,14 @@ export function CrowdedPaymentWidget({ memberId, onSuccess, onError, className }
   const { client } = usePlayaOSContext();
   const { elements } = useAppearance();
   const dues = useDuesStatus(memberId);
-  const { refetch, data: duesData } = dues;
+  const { refetch, data: duesData, status: duesStatus } = dues;
 
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<Error | null>(null);
+  // Popup-blocked errors are retryable (the user can click again after
+  // allowing popups), so they live in a separate state from fetchError —
+  // which represents fatal errors that disable the button.
+  const [popupError, setPopupError] = useState<Error | null>(null);
   const [isPolling, setIsPolling] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
 
@@ -100,6 +109,7 @@ export function CrowdedPaymentWidget({ memberId, onSuccess, onError, className }
   useEffect(() => {
     setPaymentUrl(null);
     setFetchError(null);
+    setPopupError(null);
     setIsPolling(false);
     setTimedOut(false);
     if (!memberId) return;
@@ -110,13 +120,17 @@ export function CrowdedPaymentWidget({ memberId, onSuccess, onError, className }
         if (controller.signal.aborted) return;
         // Provider guard: this widget only handles Crowded responses.
         if (res.provider !== "crowded") {
-          setFetchError(new Error(`This widget requires a Crowded payment provider (got "${res.provider}").`));
+          const err = new Error(`This widget requires a Crowded payment provider (got "${res.provider}").`);
+          setFetchError(err);
+          onErrorRef.current?.(err);
           return;
         }
         setPaymentUrl(res.url);
       } catch (e) {
         if (controller.signal.aborted) return;
-        setFetchError(e instanceof Error ? e : new Error(String(e)));
+        const err = e instanceof Error ? e : new Error(String(e));
+        setFetchError(err);
+        onErrorRef.current?.(err);
       }
     })();
     return () => controller.abort();
@@ -153,24 +167,31 @@ export function CrowdedPaymentWidget({ memberId, onSuccess, onError, className }
     }
   }, [isPolling, duesData]);
 
+  // The Pay Dues button stays disabled until the initial dues fetch has
+  // resolved. Without this, a click during the loading window would leave
+  // wasPaidAtPollStart=false even for members who turn out to be already
+  // paid, producing a spurious onSuccess on the first poll.
+  const duesReady = duesStatus === "success" || duesStatus === "error";
+
   const startPayment = useCallback(() => {
-    if (!paymentUrl) return;
+    if (!paymentUrl || !duesReady) return;
+    // Clear any stale popup error from a prior attempt.
+    setPopupError(null);
     // Snapshot the paid state at this moment so the polling effect can
     // distinguish "already paid before clicking" from a real transition.
     wasPaidAtPollStart.current = isPaid(duesData);
     const opened = globalThis.open(paymentUrl, "_blank", "noopener,noreferrer");
     if (!opened) {
-      // Popup blocked — fall back to same-tab navigation as a graceful
-      // degradation. Most browsers allow popups for direct user-click
-      // events, so this is rare in practice.
+      // Popup blocked. Surface a retryable error — leaving the button
+      // enabled so the user can click again after allowing popups.
       const err = new Error("Could not open payment page (popup blocked). Please allow popups and retry.");
-      setFetchError(err);
-      onError?.(err);
+      setPopupError(err);
+      onErrorRef.current?.(err);
       return;
     }
     setTimedOut(false);
     setIsPolling(true);
-  }, [paymentUrl, duesData, onError]);
+  }, [paymentUrl, duesReady, duesData]);
 
   const handleRefresh = useCallback(() => {
     setTimedOut(false);
@@ -181,7 +202,14 @@ export function CrowdedPaymentWidget({ memberId, onSuccess, onError, className }
     <div className={cn("playaos-crowded-payment-widget", elements["crowdedPaymentWidget.card"], className)}>
       {fetchError && (
         <p className="text-red-600 text-sm" role="alert">
-          {fetchError.message}
+          Unable to load payment page. Please try again.
+        </p>
+      )}
+      {popupError && !fetchError && (
+        <p className="text-red-600 text-sm" role="alert">
+          {/* Popup-blocked is the only safe error message to show verbatim
+              — it's user-actionable and doesn't leak internal details. */}
+          {popupError.message}
         </p>
       )}
       <button
@@ -192,7 +220,7 @@ export function CrowdedPaymentWidget({ memberId, onSuccess, onError, className }
           elements["crowdedPaymentWidget.button"],
         )}
         onClick={startPayment}
-        disabled={!paymentUrl || !!fetchError || isPolling}
+        disabled={!paymentUrl || !!fetchError || !duesReady || isPolling}
         aria-label="Pay dues via Crowded"
       >
         {isPolling ? "Waiting for payment…" : "Pay Dues"}
