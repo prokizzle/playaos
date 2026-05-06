@@ -137,7 +137,7 @@ describe("CrowdedPaymentWidget", () => {
     expect(onError.mock.calls[0]?.[0]).toBeInstanceOf(Error);
   });
 
-  it("fetch error is surfaced and the button is disabled when popup is blocked", async () => {
+  it("popup-blocked surfaces a retryable error — button stays enabled and onError fires", async () => {
     mocks.paymentsPage.mockResolvedValue({ provider: "crowded", url: PAYMENT_URL, modalSupported: false });
     openSpy.mockReturnValue(null); // popup blocked
     const onError = vi.fn();
@@ -147,22 +147,69 @@ describe("CrowdedPaymentWidget", () => {
     fireEvent.click(getByRole("button", { name: /pay dues/i }));
 
     await waitFor(() => expect(getByRole("alert")).toBeInTheDocument());
+    expect(getByRole("alert").textContent).toMatch(/popup blocked/i);
     expect(onError).toHaveBeenCalledOnce();
-    expect(getByRole("button", { name: /pay dues/i })).toBeDisabled();
+    // Popup-blocked is retryable — the user can click again after allowing popups.
+    expect(getByRole("button", { name: /pay dues/i })).not.toBeDisabled();
   });
 
-  it("rejects non-Crowded provider responses with a fetch error", async () => {
+  it("popup-blocked error clears on a successful retry", async () => {
+    mocks.paymentsPage.mockResolvedValue({ provider: "crowded", url: PAYMENT_URL, modalSupported: false });
+    openSpy.mockReturnValueOnce(null).mockReturnValue({} as Window); // first blocked, then allowed
+    const { getByRole, queryByRole } = render(withProvider(<CrowdedPaymentWidget memberId={MEMBER_ID} />));
+
+    await waitFor(() => expect(getByRole("button", { name: /pay dues/i })).not.toBeDisabled());
+    fireEvent.click(getByRole("button", { name: /pay dues/i }));
+    await waitFor(() => expect(getByRole("alert")).toBeInTheDocument());
+
+    fireEvent.click(getByRole("button", { name: /pay dues/i }));
+    await waitFor(() => expect(queryByRole("alert")).toBeNull());
+  });
+
+  it("rejects non-Crowded provider responses with a generic error and fires onError", async () => {
     mocks.paymentsPage.mockResolvedValue({ provider: "givebutter", url: PAYMENT_URL, modalSupported: true });
-    const { getByRole } = render(withProvider(<CrowdedPaymentWidget memberId={MEMBER_ID} />));
+    const onError = vi.fn();
+    const { getByRole } = render(withProvider(<CrowdedPaymentWidget memberId={MEMBER_ID} onError={onError} />));
     await waitFor(() => expect(getByRole("alert")).toBeInTheDocument());
+    // User-facing message is generic — does not leak provider name details.
+    expect(getByRole("alert").textContent).toMatch(/unable to load payment page/i);
     expect(getByRole("button", { name: /pay dues/i })).toBeDisabled();
+    expect(onError).toHaveBeenCalledOnce();
   });
 
-  it("shows an error message when payments.page() rejects", async () => {
-    mocks.paymentsPage.mockRejectedValue(new Error("network error"));
-    const { getByRole } = render(withProvider(<CrowdedPaymentWidget memberId={MEMBER_ID} />));
+  it("payments.page() rejection surfaces a generic message and fires onError", async () => {
+    mocks.paymentsPage.mockRejectedValue(new Error("internal: 500 server error"));
+    const onError = vi.fn();
+    const { getByRole } = render(withProvider(<CrowdedPaymentWidget memberId={MEMBER_ID} onError={onError} />));
     await waitFor(() => expect(getByRole("alert")).toBeInTheDocument());
+    // User-facing message is generic — internal error details do not leak.
+    expect(getByRole("alert").textContent).toMatch(/unable to load payment page/i);
+    expect(getByRole("alert").textContent).not.toMatch(/500/);
     expect(getByRole("button", { name: /pay dues/i })).toBeDisabled();
+    expect(onError).toHaveBeenCalledOnce();
+  });
+
+  it("Pay Dues stays disabled until the initial dues fetch resolves", async () => {
+    mocks.paymentsPage.mockResolvedValue({ provider: "crowded", url: PAYMENT_URL, modalSupported: false });
+    let resolveDues!: (rows: unknown) => void;
+    mocks.duesList.mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolveDues = r as typeof resolveDues;
+        }),
+    );
+
+    const { getByRole } = render(withProvider(<CrowdedPaymentWidget memberId={MEMBER_ID} />));
+
+    // Even after payments.page() resolves, dues is still loading → button disabled.
+    await waitFor(() => expect(mocks.paymentsPage).toHaveBeenCalled());
+    expect(getByRole("button", { name: /pay dues/i })).toBeDisabled();
+
+    // Once dues resolves, the button enables.
+    await act(async () => {
+      resolveDues(UNPAID_DUES);
+    });
+    await waitFor(() => expect(getByRole("button", { name: /pay dues/i })).not.toBeDisabled());
   });
 
   it("merges appearance.elements['crowdedPaymentWidget.button'] onto the button", async () => {
