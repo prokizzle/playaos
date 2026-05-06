@@ -41,6 +41,21 @@ export {
   useEditMode,
 } from "@playaos/ui-default";
 
+// Block-canvas blocks (PLA-440). Each block ships its render component
+// + Zod schema + defaults. The default `marketingRegistry` aggregates
+// all three for the marketing page pilot (PLA-441).
+export type { CTABlockProps } from "./blocks/cta-block.js";
+export { ctaBlock, ctaBlockDefaults, ctaBlockSchema } from "./blocks/cta-block.js";
+export type { FeatureGridBlockProps } from "./blocks/feature-grid-block.js";
+export {
+  featureGridBlock,
+  featureGridBlockDefaults,
+  featureGridBlockSchema,
+} from "./blocks/feature-grid-block.js";
+export type { HeroBlockProps } from "./blocks/hero-block.js";
+export { heroBlock, heroBlockDefaults, heroBlockSchema } from "./blocks/hero-block.js";
+export type { MarketingBlock } from "./blocks/registry.js";
+export { marketingRegistry } from "./blocks/registry.js";
 // PlayaOS brand-themed components
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./button.js";
 export { Button } from "./button.js";

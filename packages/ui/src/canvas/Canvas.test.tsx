@@ -13,8 +13,8 @@ const heroBlock = defineBlock<{ title: string }>({
 
 const ctaBlock = defineBlock<{ href: string }>({
   label: "CTA",
-  render: ({ props }) => (
-    <a data-testid="cta" href={props.href}>
+  render: ({ id, props }) => (
+    <a data-testid="cta" data-block-id={id} href={props.href}>
       Click
     </a>
   ),
