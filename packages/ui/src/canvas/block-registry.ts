@@ -37,8 +37,14 @@ export interface BlockDef<TProps = Record<string, unknown>> {
  * once at module load via `defineRegistry()`. The freeze is recursive so
  * consumers can't mutate individual `BlockDef` props (e.g.
  * `registry.hero.label = "..."` throws in strict mode). See ADR-009.
+ *
+ * The inner `BlockDef<any>` is intentional: a registry is heterogeneous
+ * over arbitrary prop shapes per kind. Type safety is recovered at the
+ * consumer site via `BlockFromRegistry<typeof myRegistry>`, which
+ * derives a discriminated union of correctly-typed blocks.
  */
-export type BlockRegistry = Readonly<Record<string, Readonly<BlockDef>>>;
+// biome-ignore lint/suspicious/noExplicitAny: registry maps kind→def for arbitrary heterogeneous prop shapes
+export type BlockRegistry = Readonly<Record<string, Readonly<BlockDef<any>>>>;
 
 /**
  * Build a sealed registry. Call once at module load with all block defs;
