@@ -10,13 +10,19 @@
     "check": "astro check"
   },
   "dependencies": {
+    "@astrojs/react": "^4.4.1",
+    "@playaos/ui-kit": "workspace:*",
     "@tailwindcss/vite": "^4.2.2",
     "astro": "^5.15.8",
     "daisyui": "^5.5.19",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
     "tailwindcss": "^4.2.2"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.8",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
     "typescript": "^5.9.3"
   }
 }
