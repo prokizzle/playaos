@@ -8,6 +8,15 @@ export type { CardProps } from "./Card";
 export { Card } from "./Card";
 export type { CheckboxProps, CheckboxSize, CheckboxVariant } from "./Checkbox";
 export { Checkbox } from "./Checkbox";
+// Block-canvas primitives (PLA-439, ADR-009).
+export type { Block, BlockDef, BlockFromRegistry, BlockPatch, BlockRegistry, Path } from "./canvas/block-registry";
+export { defineBlock, defineRegistry } from "./canvas/block-registry";
+export type { CanvasProps } from "./canvas/Canvas";
+export { Canvas } from "./canvas/Canvas";
+export type { EditableProps } from "./canvas/Editable";
+export { Editable } from "./canvas/Editable";
+export type { EditMode, EditModeContextValue, EditModeProviderProps } from "./canvas/EditModeProvider";
+export { EditModeProvider, useEditMode } from "./canvas/EditModeProvider";
 export type { DataTableProps } from "./data-table/data-table";
 export { DataTable } from "./data-table/data-table";
 export type { DataTableColumnHeaderProps } from "./data-table/data-table-column-header";
