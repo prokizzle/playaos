@@ -1,182 +1,79 @@
 ---
-import CTA from "@/components/CTA.astro";
+import { type Block } from "@playaos/ui-kit";
+import PageCanvas from "@/components/PageCanvas";
+import { loadPageBlocks } from "@/lib/page-blocks";
 import BaseLayout from "@/layouts/BaseLayout.astro";
 
+// Fetched at build time. Falls back to the static seed below if the
+// Supabase env isn't configured (local `astro dev` without `.env.local`)
+// or the fetch fails — keeps the build robust.
+const fetched = await loadPageBlocks("pricing");
+
+// Match the rest of the marketing app's app-URL pattern (Header.astro,
+// Footer.astro, CTA.astro, Hero.astro all use this same env var).
 const appUrl = import.meta.env.APP_URL || "https://app.playaos.app";
 
-const tiers = [
+// Default block content. Mirrors the seed migration (PLA-441) so dev
+// builds without a Supabase connection render the same page as
+// production. When the seed migration runs, this fallback becomes
+// dead-data; we keep it as a build-time safety net.
+const fallback: ReadonlyArray<Block> = [
   {
-    name: "Free",
-    price: "$0",
-    period: "forever",
-    description: "Perfect for trying PlayaOS with a single camp.",
-    cta: "Get Started",
-    ctaStyle: "btn-outline btn-primary",
-    features: [
-      "1 camp",
-      "Up to 25 members",
-      "Member management",
-      "Application forms",
-      "Basic shift scheduling",
-      "Community support",
-    ],
+    id: "hero-1",
+    kind: "hero",
+    props: {
+      title: "Pricing that grows with your camp",
+      subtitle: "Start free, upgrade when you need more. No surprises, no per-seat tax.",
+      primaryCta: { label: "Get started free", href: `${appUrl}/sign-up` },
+      secondaryCta: { label: "Talk to us", href: "mailto:hello@playaos.app" },
+    },
   },
   {
-    name: "Pro",
-    price: "$25",
-    period: "/month",
-    description: "Everything you need to run your camp like a pro.",
-    cta: "Start Free Trial",
-    ctaStyle: "btn-primary",
-    highlight: true,
-    features: [
-      "Unlimited camps",
-      "Unlimited members",
-      "Shelter assignments",
-      "Advanced shift scheduling",
-      "Payment collection",
-      "Kitchen operations",
-      "Custom branding",
-      "Email notifications",
-      "Priority support",
-    ],
+    id: "feat-1",
+    kind: "featureGrid",
+    props: {
+      heading: "Everything you need to run a camp",
+      features: [
+        {
+          id: "f-members",
+          title: "Member management",
+          body: "Invite, approve, and manage member rosters per camp.",
+        },
+        {
+          id: "f-shifts",
+          title: "Shift scheduling",
+          body: "Build, publish, and track shift coverage with realtime updates.",
+        },
+        {
+          id: "f-payments",
+          title: "Payments + dues",
+          body: "Collect dues, track balances, and reconcile per-member contributions.",
+        },
+      ],
+    },
   },
   {
-    name: "Enterprise",
-    price: "Custom",
-    period: "",
-    description: "For large organizations managing multiple camps.",
-    cta: "Contact Us",
-    ctaStyle: "btn-outline btn-primary",
-    features: [
-      "Everything in Pro",
-      "Dedicated account manager",
-      "Custom integrations",
-      "SSO / SAML",
-      "SLA guarantee",
-      "On-call support",
-      "Data export & API access",
-      "Training sessions",
-    ],
+    id: "cta-1",
+    kind: "cta",
+    props: {
+      headline: "Ready to run your camp the easy way?",
+      body: "Free for up to 25 members. Upgrade any time.",
+      cta: { label: "Start free", href: `${appUrl}/sign-up` },
+    },
   },
 ];
+
+const blocks = fetched ?? fallback;
 ---
 
 <BaseLayout
   title="Pricing - PlayaOS"
   description="Simple, transparent pricing for camps of every size. Start free, upgrade when you need to."
 >
-  <section class="px-4 py-20 lg:px-8">
-    <div class="mx-auto max-w-7xl">
-      <!-- Header -->
-      <div class="mb-16 text-center">
-        <h1 class="text-4xl font-bold sm:text-5xl">Simple, transparent pricing</h1>
-        <p class="mx-auto mt-4 max-w-2xl text-lg text-base-content/70">
-          Start free with one camp. Upgrade when you need more features or want to manage
-          additional camps.
-        </p>
-      </div>
-
-      <!-- Pricing cards -->
-      <div class="mx-auto grid max-w-5xl grid-cols-1 gap-8 md:grid-cols-3">
-        {tiers.map((tier) => (
-          <div class={`card bg-base-100 shadow-sm ${tier.highlight ? "border-2 border-primary shadow-lg" : "border border-base-200"}`}>
-            {tier.highlight && (
-              <div class="rounded-t-2xl bg-primary px-4 py-1.5 text-center text-sm font-medium text-primary-content">
-                Most popular
-              </div>
-            )}
-            <div class="card-body">
-              <h2 class="text-xl font-bold">{tier.name}</h2>
-              <div class="mt-2 flex items-baseline gap-1">
-                <span class="text-4xl font-extrabold">{tier.price}</span>
-                {tier.period && <span class="text-base-content/60">{tier.period}</span>}
-              </div>
-              <p class="mt-2 text-sm text-base-content/70">{tier.description}</p>
-
-              <a href={`${appUrl}/login`} class={`btn mt-6 w-full ${tier.ctaStyle}`}>
-                {tier.cta}
-              </a>
-
-              <ul class="mt-6 space-y-3">
-                {tier.features.map((feature) => (
-                  <li class="flex items-start gap-2 text-sm">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-4 w-4 shrink-0 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
-                    {feature}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <!-- Feature comparison -->
-      <div class="mx-auto mt-20 max-w-4xl">
-        <h2 class="mb-8 text-center text-2xl font-bold">Feature comparison</h2>
-        <div class="overflow-x-auto">
-          <table class="table table-zebra w-full">
-            <thead>
-              <tr>
-                <th>Feature</th>
-                <th class="text-center">Free</th>
-                <th class="text-center">Pro</th>
-                <th class="text-center">Enterprise</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                ["Camps", "1", "Unlimited", "Unlimited"],
-                ["Members", "25", "Unlimited", "Unlimited"],
-                ["Member management", "yes", "yes", "yes"],
-                ["Application forms", "yes", "yes", "yes"],
-                ["Shelter assignments", "no", "yes", "yes"],
-                ["Shift scheduling", "Basic", "Advanced", "Advanced"],
-                ["Payment collection", "no", "yes", "yes"],
-                ["Kitchen operations", "no", "yes", "yes"],
-                ["Custom branding", "no", "yes", "yes"],
-                ["Email notifications", "Basic", "Full", "Full"],
-                ["API access", "no", "no", "yes"],
-                ["SSO / SAML", "no", "no", "yes"],
-                ["Support", "Community", "Priority", "Dedicated"],
-              ].map(([feature, free, pro, enterprise]) => (
-                <tr>
-                  <td class="font-medium">{feature}</td>
-                  <td class="text-center">
-                    {free === "yes" ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-5 w-5 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
-                    ) : free === "no" ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-5 w-5 text-base-content/30" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-                    ) : (
-                      <span class="text-sm">{free}</span>
-                    )}
-                  </td>
-                  <td class="text-center">
-                    {pro === "yes" ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-5 w-5 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
-                    ) : pro === "no" ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-5 w-5 text-base-content/30" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-                    ) : (
-                      <span class="text-sm">{pro}</span>
-                    )}
-                  </td>
-                  <td class="text-center">
-                    {enterprise === "yes" ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-5 w-5 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
-                    ) : enterprise === "no" ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-5 w-5 text-base-content/30" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-                    ) : (
-                      <span class="text-sm">{enterprise}</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </section>
+  {/* Astro renders <PageCanvas> to static HTML at build time (no
+      `client:` directive → zero JS shipped). The tree wraps an
+      EditModeProvider (initialMode="live", initialBlocks=blocks) +
+      Canvas in a single React component so Astro's SSR keeps the
+      provider context boundary intact. PLA-441 pilot. */}
+  <PageCanvas blocks={blocks} />
 </BaseLayout>
