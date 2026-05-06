@@ -6,7 +6,12 @@ export type {
 } from "./components";
 export { CrowdedPaymentWidget, DuesStatusBadge, GivebutterPaymentWidget } from "./components";
 export { usePlayaOSContext } from "./context";
-export type { UseDuesStatusResult, UseDuesStatusStatus } from "./hooks";
-export { useAppearance, useDuesStatus } from "./hooks";
+export type {
+  UseDuesStatusResult,
+  UseDuesStatusStatus,
+  UseRealtimeResult,
+  UseRealtimeStatus,
+} from "./hooks";
+export { useAppearance, useDuesStatus, useRealtime } from "./hooks";
 export { PlayaOSProvider } from "./PlayaOSProvider";
 export type { PlayaOSAppearance, PlayaOSContextValue, PlayaOSProviderProps } from "./types";
