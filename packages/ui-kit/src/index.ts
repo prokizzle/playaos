@@ -1,25 +1,44 @@
-// Re-exports from ui-default that need no brand overrides
+// Re-exports from ui-default that need no brand overrides.
+// Block-canvas primitives (Canvas / Editable / EditModeProvider / block-registry,
+// PLA-439, ADR-009) are headless behavior — no brand overrides needed.
 export type {
   AdminShellLayoutProps,
+  Block,
+  BlockDef,
+  BlockFromRegistry,
+  BlockPatch,
+  BlockRegistry,
+  CanvasProps,
   DataTableColumnHeaderProps,
   DataTablePaginationProps,
   DataTableViewOptionsProps,
+  EditableProps,
   EditableRowActions,
   EditableRowDisplayState,
   EditableRowEditState,
   EditableRowProps,
+  EditMode,
+  EditModeContextValue,
+  EditModeProviderProps,
   MemberShellLayoutProps,
   NavItem,
+  Path,
 } from "@playaos/ui-default";
 export {
   AdminShellLayout,
+  Canvas,
   DataTableColumnHeader,
   DataTablePagination,
   DataTableViewOptions,
   DraggableRow,
+  defineBlock,
+  defineRegistry,
+  Editable,
   EditableRow,
+  EditModeProvider,
   fieldMessageId,
   MemberShellLayout,
+  useEditMode,
 } from "@playaos/ui-default";
 
 // PlayaOS brand-themed components
