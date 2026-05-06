@@ -72,7 +72,7 @@ export function Canvas({ registry, blocks: blocksProp, onUnknownKind }: CanvasPr
           return null;
         }
         const Render = def.render;
-        return <Render key={block.id} props={block.props} />;
+        return <Render key={block.id} id={block.id} props={block.props} />;
       })}
     </>
   );
