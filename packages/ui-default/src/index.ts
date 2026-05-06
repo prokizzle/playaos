@@ -1,19 +1,38 @@
 // AdminShellLayout / MemberShellLayout ship with DaisyUI classes already applied (requires DaisyUI in consumer config).
 // DraggableRow has no className prop — DnD inline styles are applied by the headless component.
 // EditableRow is a behavior molecule with no theme overrides — re-exported as-is.
+// Block-canvas primitives (Canvas / Editable / EditModeProvider / block-registry) are pure
+// behavior — no DaisyUI to apply. Pass through from @playaos/ui untouched.
 export {
   AdminShellLayout,
   type AdminShellLayoutProps,
+  type Block,
+  type BlockDef,
+  type BlockFromRegistry,
+  type BlockPatch,
+  type BlockRegistry,
+  Canvas,
+  type CanvasProps,
   DraggableRow,
+  defineBlock,
+  defineRegistry,
+  Editable,
+  type EditableProps,
   EditableRow,
   type EditableRowActions,
   type EditableRowDisplayState,
   type EditableRowEditState,
   type EditableRowProps,
+  type EditMode,
+  type EditModeContextValue,
+  EditModeProvider,
+  type EditModeProviderProps,
   fieldMessageId,
   MemberShellLayout,
   type MemberShellLayoutProps,
   type NavItem,
+  type Path,
+  useEditMode,
 } from "@playaos/ui";
 
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./button.js";

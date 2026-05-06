@@ -13,7 +13,9 @@ export default defineConfig({
     exclude: ["**/node_modules/**", "**/dist/**", ".next/**", "e2e/**", ".worktrees/**"],
     coverage: {
       provider: "v8",
-      reporter: ["text", "json", "html"],
+      // lcov is for SonarCloud (sonar-project.properties points at coverage/lcov.info);
+      // text/json/html stay for local dev + CI artifact viewing.
+      reporter: ["text", "json", "html", "lcov"],
       exclude: [
         "node_modules/**",
         "src/test/**",
