@@ -39,6 +39,7 @@
   "dependencies": {
     "@playaos/ui-default": "workspace:*",
     "clsx": "^2.1.1",
-    "tailwind-merge": "^3.3.0"
+    "tailwind-merge": "^3.3.0",
+    "zod": "^3.25.76"
   }
 }

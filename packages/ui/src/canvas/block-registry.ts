@@ -22,8 +22,12 @@ export interface BlockDef<TProps = Record<string, unknown>> {
   /** The component that renders this block in `live`, `preview`, and
    *  `edit` modes alike. The render output should be identical between
    *  modes — edit chrome is added by overlay, not by swapping the
-   *  rendered tree. */
-  readonly render: ComponentType<{ props: TProps }>;
+   *  rendered tree.
+   *
+   *  Receives the block's `id` alongside `props` so descendant
+   *  `<Editable>` calls have a stable `blockId` to dispatch against
+   *  without each block having to carry its own id-tracking ref. */
+  readonly render: ComponentType<{ id: string; props: TProps }>;
   /** Defaults applied when a new block of this kind is created. */
   readonly defaults: TProps;
 }
