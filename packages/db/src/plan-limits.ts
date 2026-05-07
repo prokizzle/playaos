@@ -13,12 +13,17 @@
  * portal-only code.
  */
 
-import { and, count, eq, gte, inArray } from "drizzle-orm";
+import { and, count, type ExtractTablesWithRelations, eq, gte, inArray, sql } from "drizzle-orm";
+import type { PgTransaction } from "drizzle-orm/pg-core";
+import type { PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 
-import { db } from "./client";
+import { type DbSchema, db } from "./client";
 import { getPlanLimitNoun } from "./plan-limit-nouns";
 import { PLANS, type PlanDefinition } from "./plans";
 import { notificationLog, organizations, profiles } from "./schema/schema";
+
+/** Drizzle transaction type — pass as `tx` to run queries inside an open transaction. */
+export type Tx = PgTransaction<PostgresJsQueryResultHKT, DbSchema, ExtractTablesWithRelations<DbSchema>>;
 
 // Re-exported so `import { getPlanLimitNoun } from "@playa-os/db"` keeps
 // working for any callsite that doesn't need the dedicated browser-safe
@@ -75,14 +80,16 @@ export function statusCountsAgainstMemberCap(status: string): boolean {
   return (MEMBER_CAP_STATUSES as readonly string[]).includes(status);
 }
 
-/** Check whether an org has exceeded a plan limit. Throws PlanLimitError if exceeded. */
-export async function checkPlanLimit(orgId: string, limitName: LimitName): Promise<void> {
+/** Check whether an org has exceeded a plan limit. Throws PlanLimitError if exceeded.
+ *  Pass `tx` to run the queries inside an existing transaction (required when using runWithCapGate). */
+export async function checkPlanLimit(orgId: string, limitName: LimitName, tx?: Tx): Promise<void> {
+  const q = tx ?? db;
   // Sequential: the org lookup determines whether we need a count at all.
   // The Network tier has Infinity caps (and `customDomain: true`), so for
   // those plans we want to short-circuit before paying for COUNT(*) on the
   // profiles/notification_log tables. A parallel form would force the count
   // even for unlimited tiers, regressing perf on the highest-volume orgs.
-  const org = await db.query.organizations.findFirst({
+  const org = await q.query.organizations.findFirst({
     where: eq(organizations.id, orgId),
     columns: { plan: true },
   });
@@ -102,10 +109,52 @@ export async function checkPlanLimit(orgId: string, limitName: LimitName): Promi
   const max = getLimitValue(plan, limitName);
   if (max === Number.POSITIVE_INFINITY) return;
 
-  const currentCount = await countUsage(orgId, limitName);
+  const currentCount = await countUsage(orgId, limitName, q);
   if (currentCount >= max) {
     throw new PlanLimitError({ limitName, currentCount, maxAllowed: max, planName: plan.name });
   }
+}
+
+/**
+ * Acquires the org-level row lock without running any cap check. Use when the
+ * cap-check logic is conditional on data read inside the lock — the caller
+ * reads the current row, decides whether checkPlanLimit is needed, and calls
+ * it explicitly with the `tx` handle. This prevents TOCTOU races where the
+ * promotion/cap-delta decision was made from stale pre-lock data.
+ */
+export async function runWithOrgLock<T>(orgId: string, action: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    // Row-level lock on the org — all concurrent cap mutations for this org
+    // block here until the first one commits, then re-read the updated count.
+    const [orgRow] = await tx.execute(sql`SELECT id FROM ${organizations} WHERE id = ${orgId} FOR UPDATE`);
+    if (!orgRow) throw new Error(`Organization not found: ${orgId}`);
+    return action(tx as Tx);
+  });
+}
+
+/**
+ * Atomically gate a cap-consuming write behind a plan limit check.
+ * Opens a transaction, takes SELECT FOR UPDATE on the org row (serialising
+ * all concurrent requests for the same org), runs one or more cap checks
+ * inside the lock, then hands a transaction handle to the caller's action.
+ *
+ * Usage:
+ *   await runWithCapGate(orgId, "members", (tx) =>
+ *     tx.update(profiles).set({ status }).where(...),
+ *   );
+ */
+export async function runWithCapGate<T>(
+  orgId: string,
+  limitNames: LimitName | LimitName[],
+  action: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  const names = Array.isArray(limitNames) ? limitNames : [limitNames];
+  return runWithOrgLock(orgId, async (tx) => {
+    for (const name of names) {
+      await checkPlanLimit(orgId, name, tx);
+    }
+    return action(tx);
+  });
 }
 
 function getLimitValue(plan: PlanDefinition, limitName: LimitName): number {
@@ -121,10 +170,10 @@ function getLimitValue(plan: PlanDefinition, limitName: LimitName): number {
   }
 }
 
-async function countUsage(orgId: string, limitName: LimitName): Promise<number> {
+async function countUsage(orgId: string, limitName: LimitName, q: typeof db | Tx): Promise<number> {
   switch (limitName) {
     case "members": {
-      const [row] = await db
+      const [row] = await q
         .select({ count: count() })
         .from(profiles)
         .where(and(eq(profiles.orgId, orgId), inArray(profiles.status, MEMBER_CAP_STATUSES)));
@@ -136,7 +185,7 @@ async function countUsage(orgId: string, limitName: LimitName): Promise<number> 
       // members count (which filters by MEMBER_CAP_STATUSES). This mirrors
       // the original portal-side gate semantics — see PLA-422 for the
       // open question of whether to align them.
-      const [row] = await db
+      const [row] = await q
         .select({ count: count() })
         .from(profiles)
         .where(and(eq(profiles.orgId, orgId), inArray(profiles.role, ["admin", "super_admin"])));
@@ -148,7 +197,7 @@ async function countUsage(orgId: string, limitName: LimitName): Promise<number> 
       // on non-UTC servers (yielding under- or over-counts at month rollover).
       const now = new Date();
       const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
-      const [row] = await db
+      const [row] = await q
         .select({ count: count() })
         .from(notificationLog)
         .where(

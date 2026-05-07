@@ -85,7 +85,7 @@ vi.mock("@/lib/errors/logger", () => ({
 
 // Mock plan limits
 vi.mock("@/lib/gates/plan-limits", () => ({
-  checkPlanLimit: vi.fn(),
+  runWithCapGate: vi.fn(),
 }));
 
 // Mock contracts
@@ -431,10 +431,13 @@ describe("sendInterviewInvite", () => {
 });
 
 describe("approveApplication", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     resetDrizzleMock();
-    mockTransaction().mockImplementation(txPassthrough);
+    // approveApplication uses runWithCapGate (not db.transaction directly).
+    // Call through so the tx callback runs against the mocked db.
+    const { runWithCapGate } = await import("@/lib/gates/plan-limits");
+    vi.mocked(runWithCapGate).mockImplementation((_orgId, _limitNames, action) => action(db));
   });
 
   it("approves application and updates profile", async () => {
@@ -474,7 +477,8 @@ describe("approveApplication", () => {
   });
 
   it("returns error on update failure", async () => {
-    mockTransaction().mockRejectedValueOnce(new Error("DB error"));
+    const { runWithCapGate } = await import("@/lib/gates/plan-limits");
+    vi.mocked(runWithCapGate).mockRejectedValueOnce(new Error("DB error"));
 
     const result = await approveApplication("app-1");
 
@@ -501,8 +505,8 @@ describe("approveApplication", () => {
 
   it("rejects when org exceeds plan member limit", async () => {
     const { PlanLimitError } = await import("@/lib/errors/errors");
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
-    vi.mocked(checkPlanLimit).mockRejectedValueOnce(
+    const { runWithCapGate } = await import("@/lib/gates/plan-limits");
+    vi.mocked(runWithCapGate).mockRejectedValueOnce(
       new PlanLimitError({ limitName: "members", currentCount: 25, maxAllowed: 25, planName: "Free" }),
     );
 
@@ -1153,10 +1157,11 @@ describe("sendInterviewInvite - additional branches", () => {
 });
 
 describe("approveApplication - additional branches", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     resetDrizzleMock();
-    mockTransaction().mockImplementation(txPassthrough);
+    const { runWithCapGate } = await import("@/lib/gates/plan-limits");
+    vi.mocked(runWithCapGate).mockImplementation((_orgId, _limitNames, action) => action(db));
   });
 
   it("skips email and brevo when profile has no email", async () => {
@@ -1201,7 +1206,8 @@ describe("approveApplication - additional branches", () => {
   });
 
   it("returns 'Unknown error' when non-Error is thrown", async () => {
-    mockTransaction().mockRejectedValueOnce(42);
+    const { runWithCapGate } = await import("@/lib/gates/plan-limits");
+    vi.mocked(runWithCapGate).mockRejectedValueOnce(42);
 
     const result = await approveApplication("app-1");
 

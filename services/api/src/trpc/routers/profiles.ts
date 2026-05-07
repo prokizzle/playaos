@@ -1,12 +1,16 @@
 import {
   applications,
   checkPlanLimit,
+  type LimitName,
   memberCampYears,
   PlanLimitError,
   profileEditLogs,
   profiles,
+  runWithCapGate,
+  runWithOrgLock,
   shiftSignups,
   statusCountsAgainstMemberCap,
+  type Tx,
 } from "@playa-os/db";
 import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq, ilike, inArray, ne, or, type SQL } from "drizzle-orm";
@@ -23,23 +27,28 @@ import { adminProcedure, protectedProcedure, router } from "../trpc.js";
  *   - src/app/(app)/(portal)/member/profile/actions.ts
  */
 
-// PlanLimitError comes from @playa-os/db (portal-independent), so callers
-// have to translate it to a tRPC-shaped FORBIDDEN response. Centralize the
-// translation so updateRole + invite can't drift in how they surface caps.
-//
-// NOTE: checkPlanLimit uses @playa-os/db's internal db singleton, not
-// the tRPC ctx.db. In production both resolve to the same Postgres URL,
-// but services/api allocates a separate connection pool. See PLA-423 for
-// the schema-aligned DI refactor that consolidates this.
-async function assertPlanLimit(orgId: string, limitName: "members" | "admins"): Promise<void> {
-  try {
-    await checkPlanLimit(orgId, limitName);
-  } catch (err) {
-    if (err instanceof PlanLimitError) {
-      throw new TRPCError({ code: "FORBIDDEN", message: err.message, cause: err });
-    }
-    throw err;
+// Maps PlanLimitError → TRPCError FORBIDDEN so callers don't each need their own try/catch.
+function mapPlanLimitError(err: unknown): never {
+  if (err instanceof PlanLimitError) {
+    throw new TRPCError({ code: "FORBIDDEN", message: err.message, cause: err });
   }
+  throw err;
+}
+
+// Wraps runWithCapGate and translates PlanLimitError → TRPCError FORBIDDEN.
+async function runWithCapGateTRPC<T>(
+  orgId: string,
+  limitNames: LimitName | LimitName[],
+  action: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  return runWithCapGate(orgId, limitNames, action).catch(mapPlanLimitError);
+}
+
+// Wraps runWithOrgLock (lock only, no cap check) and translates
+// PlanLimitError → TRPCError FORBIDDEN so conditional checkPlanLimit calls
+// inside the action are translated to the right tRPC error code.
+async function runWithOrgLockTRPC<T>(orgId: string, action: (tx: Tx) => Promise<T>): Promise<T> {
+  return runWithOrgLock(orgId, action).catch(mapPlanLimitError);
 }
 
 // ── Profile status state machine (ported from src/lib/contracts/profile-status.ts) ──
@@ -272,23 +281,38 @@ export const profilesRouter = router({
       // countUsage("admins") already includes the profile being updated, so
       // the count wouldn't change and gating would block legitimate swaps at
       // capacity (Cursor Bugbot, PR #158).
+      //
+      // Profile is re-read inside the org lock to prevent TOCTOU: isPromotion
+      // computed from stale pre-lock data could skip a now-required cap check
+      // if another request changed the profile while we were waiting for the lock.
       if (input.role === "admin" || input.role === "super_admin") {
-        const [current] = await ctx.db
-          .select({ role: profiles.role })
-          .from(profiles)
-          .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)))
-          .limit(1);
-        // Surface a missing profile as NotFound rather than letting the gate
-        // throw FORBIDDEN (which would mask a bad profileId) or letting the
-        // UPDATE silently affect zero rows.
-        if (!current) {
-          throw new NotFoundError("Profile", input.profileId);
-        }
-        const isPromotion = current.role !== "admin" && current.role !== "super_admin";
-        if (isPromotion) {
-          await assertPlanLimit(ctx.orgId, "admins");
-        }
+        await runWithOrgLockTRPC(ctx.orgId, async (tx) => {
+          const [current] = await tx
+            .select({ role: profiles.role })
+            .from(profiles)
+            .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)))
+            .limit(1);
+          // Surface a missing profile as NotFound rather than letting the gate
+          // throw FORBIDDEN (which would mask a bad profileId) or letting the
+          // UPDATE silently affect zero rows.
+          if (!current) throw new NotFoundError("Profile", input.profileId);
+          const isPromotion = current.role !== "admin" && current.role !== "super_admin";
+          if (isPromotion) {
+            await checkPlanLimit(ctx.orgId, "admins", tx);
+          }
+          await tx
+            .update(profiles)
+            .set({ role: input.role })
+            .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)));
+        });
+        return;
       }
+      const [profile] = await ctx.db
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)))
+        .limit(1);
+      if (!profile) throw new NotFoundError("Profile", input.profileId);
       await ctx.db
         .update(profiles)
         .set({ role: input.role })
@@ -300,37 +324,44 @@ export const profilesRouter = router({
     .input(z.object({ profileId: z.string(), status: z.string() }))
     .mutation(async ({ input, ctx }) => {
       assertValidProfileStatus(input.status);
+      // Capture the narrowed type so async closures below can use ProfileStatus.
+      // TypeScript's assertion-function narrowing doesn't carry into closures.
+      const targetStatus = input.status;
+
+      // Profile is re-read inside the org lock to prevent TOCTOU: wasCount
+      // computed from stale pre-lock data could skip a now-required cap check
+      // if another request changed the profile while we were waiting for the
+      // lock. Gate fires only when the count goes UP (was not counted, now is).
+      if (statusCountsAgainstMemberCap(targetStatus)) {
+        await runWithOrgLockTRPC(ctx.orgId, async (tx) => {
+          const [fresh] = await tx
+            .select({ status: profiles.status })
+            .from(profiles)
+            .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)))
+            .limit(1);
+          if (!fresh) throw new NotFoundError("Profile", input.profileId);
+          assertValidProfileTransition(fresh.status as ProfileStatus, targetStatus);
+          if (!statusCountsAgainstMemberCap(fresh.status ?? "")) {
+            await checkPlanLimit(ctx.orgId, "members", tx);
+          }
+          await tx
+            .update(profiles)
+            .set({ status: targetStatus })
+            .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)));
+        });
+        return;
+      }
 
       const [profile] = await ctx.db
         .select({ status: profiles.status })
         .from(profiles)
         .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)))
         .limit(1);
-
-      if (!profile) {
-        throw new NotFoundError("Profile", input.profileId);
-      }
-
-      assertValidProfileTransition(profile.status as ProfileStatus, input.status);
-
-      // Closes the invite-pending → updateStatus-approve bypass: an active
-      // tRPC client could otherwise skip the invite member-cap gate by
-      // creating a pending profile (which doesn't count) and then promoting
-      // it via updateStatus. Gate the transition only when the count goes UP
-      // (was not counted, now is) — same-cap-state transitions and
-      // demotions don't need the check. (Cursor Bugbot, PR #158.)
-      // `profile.status` is typed `string | null` by the schema; null falls
-      // through to "" which trivially doesn't count, preserving the gate's
-      // "going UP" semantics.
-      const wasCount = statusCountsAgainstMemberCap(profile.status ?? "");
-      const willCount = statusCountsAgainstMemberCap(input.status);
-      if (!wasCount && willCount) {
-        await assertPlanLimit(ctx.orgId, "members");
-      }
-
+      if (!profile) throw new NotFoundError("Profile", input.profileId);
+      assertValidProfileTransition(profile.status as ProfileStatus, targetStatus);
       await ctx.db
         .update(profiles)
-        .set({ status: input.status })
+        .set({ status: targetStatus })
         .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)));
     }),
 
@@ -390,51 +421,41 @@ export const profilesRouter = router({
 
       // Mirror the portal-side gate: an approved/active invite consumes
       // the member cap; admin/super_admin invites also consume the admin
-      // cap. Both gates may fire (an active super_admin invite). Run in
-      // parallel since they're independent DB reads.
+      // cap. Both gates may fire (an active super_admin invite).
       //
       // The admin gate fires regardless of status because countUsage("admins")
       // is status-agnostic — see the NOTE in @playa-os/db plan-limits.ts.
-      const gates: Promise<void>[] = [];
-      if (statusCountsAgainstMemberCap(input.status)) {
-        gates.push(assertPlanLimit(ctx.orgId, "members"));
-      }
-      if (input.role === "admin" || input.role === "super_admin") {
-        gates.push(assertPlanLimit(ctx.orgId, "admins"));
-      }
-      if (gates.length > 0) {
-        await Promise.all(gates);
-      }
+      const limitNames: LimitName[] = [];
+      if (statusCountsAgainstMemberCap(input.status)) limitNames.push("members");
+      if (input.role === "admin" || input.role === "super_admin") limitNames.push("admins");
 
       const profileId = crypto.randomUUID();
+      const profileValues = {
+        id: profileId,
+        clerkUserId: null,
+        email: input.email,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        phone: input.phone || null,
+        role: input.role,
+        status: input.status,
+        burningManBefore: !(input.virginBurner ?? false),
+        orgId: ctx.orgId,
+        referralCode: crypto.randomUUID().slice(0, 8),
+      };
 
-      // Check for existing profile with same email in this org
-      const [existing] = await ctx.db
-        .select({ id: profiles.id })
-        .from(profiles)
-        .where(and(eq(profiles.email, input.email), eq(profiles.orgId, ctx.orgId)))
-        .limit(1);
-
-      if (existing) {
-        throw new ConflictError("A user with this email already exists in this organization");
-      }
-
-      await ctx.db
-        .insert(profiles)
-        .values({
-          id: profileId,
-          clerkUserId: null,
-          email: input.email,
-          firstName: input.firstName,
-          lastName: input.lastName,
-          phone: input.phone || null,
-          role: input.role,
-          status: input.status,
-          burningManBefore: !(input.virginBurner ?? false),
-          orgId: ctx.orgId,
-          referralCode: crypto.randomUUID().slice(0, 8),
-        })
-        .onConflictDoNothing();
+      // Always run under the org lock — even when no cap limits apply, the lock
+      // serialises concurrent invites for the same org and prevents the
+      // check-then-insert race on the (orgId, email) pair.
+      await runWithCapGateTRPC(ctx.orgId, limitNames, async (tx) => {
+        const [existing] = await tx
+          .select({ id: profiles.id })
+          .from(profiles)
+          .where(and(eq(profiles.email, input.email), eq(profiles.orgId, ctx.orgId)))
+          .limit(1);
+        if (existing) throw new ConflictError("A user with this email already exists in this organization");
+        await tx.insert(profiles).values(profileValues).onConflictDoNothing();
+      });
 
       return { profileId };
     }),
