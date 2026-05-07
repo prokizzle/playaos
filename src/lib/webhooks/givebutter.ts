@@ -3,7 +3,6 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
 import { getAppUrl } from "@/lib/app-url";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
-import { getEmailSendProps } from "@/lib/cms/email-content";
 import { assertValidPaymentStatus } from "@/lib/contracts";
 import { assertApplicationProfileSync } from "@/lib/contracts/application-profile-sync";
 import { db } from "@/lib/drizzle";
@@ -21,6 +20,7 @@ import {
   webhookLogs,
 } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
+import { getEmailSendProps } from "@/lib/email/email-content";
 import { DonationThanksEmail } from "@/lib/email/templates/donation-thanks";
 import { PaymentConfirmationEmail } from "@/lib/email/templates/payment-confirmation";
 import { logError, logInfo } from "@/lib/errors/logger";

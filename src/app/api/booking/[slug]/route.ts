@@ -6,7 +6,6 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { getCampBranding } from "@/config/camp";
-import { getEmailSendProps } from "@/lib/cms/email-content";
 import { assertApplicationProfileSync } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
 import {
@@ -18,6 +17,7 @@ import {
   profiles,
 } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
+import { getEmailSendProps } from "@/lib/email/email-content";
 import { InterviewConfirmationEmail } from "@/lib/email/templates/interview-confirmation";
 import { logError } from "@/lib/errors/logger";
 import { createCalendarEvent } from "@/lib/google/calendar";

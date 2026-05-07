@@ -1,9 +1,9 @@
 import { Link, Section, Text } from "@react-email/components";
 
 import { getCampBranding } from "@/config/camp";
-import type { EmailBaseContent, EmailTemplateContent } from "@/lib/cms/email-content";
-import { interpolateVariables } from "@/lib/cms/email-content";
-import { renderCmsBody } from "@/lib/email/render-cms-body";
+import type { EmailBaseContent, EmailTemplateContent } from "@/lib/email/email-content";
+import { interpolateVariables } from "@/lib/email/email-content";
+import { renderEmailBody } from "@/lib/email/render-email-body";
 
 import { BaseTemplate, styles } from "./base-template";
 
@@ -40,7 +40,7 @@ export function OnboardingReminderEmail({
         baseContent={baseContent}
       >
         <Text style={styles.heading}>{interpolateVariables(content.heading, vars)}</Text>
-        {content.body ? renderCmsBody(content.body, vars) : null}
+        {content.body ? renderEmailBody(content.body, vars) : null}
         {pendingItems.map((item) => (
           <Section key={item.title} style={{ ...styles.highlight, marginTop: 16 }}>
             <Text style={{ ...styles.paragraph, margin: 0, fontWeight: "bold" }}>{item.title}</Text>

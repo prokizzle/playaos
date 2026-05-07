@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getHeroProps, getLogoProps } from "./site-settings";
+import { getHeroProps, getLogoProps } from "./site-images";
 
 describe("getLogoProps", () => {
   it("returns org logo from allowed host", () => {

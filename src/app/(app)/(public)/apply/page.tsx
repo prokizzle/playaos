@@ -8,15 +8,28 @@ import { auth } from "@clerk/nextjs/server";
 import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
-import { getCampBranding } from "@/config/camp";
+import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
-import { APPLY_SIGNUP_DEFAULTS } from "@/lib/cms/apply";
-import { getHeroProps } from "@/lib/cms/site-settings";
+import { getHeroProps } from "@/lib/branding/site-images";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
 
 import { ApplicationWizard } from "./application-wizard";
 import { EmailGate } from "./components";
+
+const SIGNUP_PERKS = getCampFeatures().offersMeals
+  ? [
+      "Community meals and shared resources",
+      "Power, water, showers & shade structures",
+      "Dance floor with house music",
+      "~100 person participatory community",
+    ]
+  : [
+      "Community and shared resources",
+      "Power, water, showers & shade structures",
+      "Dance floor with house music",
+      "~100 person participatory community",
+    ];
 
 export function generateMetadata(): Metadata {
   const { name } = getCampBranding();
@@ -48,14 +61,14 @@ function ValueProposition({ heroSrc, heroAlt }: { heroSrc: string; heroAlt: stri
       <div className="p-4">
         <p className="mb-3 font-medium text-sm">What you get as a campmate:</p>
         <ul className="space-y-1.5 text-base-content/60 text-sm">
-          {APPLY_SIGNUP_DEFAULTS.perks.items.map((perk) => (
-            <li key={perk.text} className="flex items-start gap-2">
+          {SIGNUP_PERKS.map((perk) => (
+            <li key={perk} className="flex items-start gap-2">
               <span className="text-primary">✓</span>
-              <span>{perk.text}</span>
+              <span>{perk}</span>
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-base-content/60 text-xs">{APPLY_SIGNUP_DEFAULTS.perks.footer}</p>
+        <p className="mt-3 text-base-content/60 text-xs">Takes about 5 minutes to complete</p>
       </div>
     </div>
   );
@@ -72,15 +85,15 @@ export default async function ApplyPage() {
         <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
           <div className="space-y-6 bg-base-100 px-4 py-6 sm:px-6 sm:py-8 md:px-8 md:py-10">
             <div className="text-center">
-              <h1 className="mb-2 font-bold text-3xl">{APPLY_SIGNUP_DEFAULTS.hero.title}</h1>
-              <p className="text-base-content/80">{APPLY_SIGNUP_DEFAULTS.hero.subtitle}</p>
+              <h1 className="mb-2 font-bold text-3xl">Camper Application</h1>
+              <p className="text-base-content/80">Join our community for Burning Man {new Date().getFullYear()}</p>
             </div>
             <ValueProposition heroSrc={hero.src} heroAlt={hero.alt} />
             <EmailGate />
           </div>
         </div>
         <p className="mt-4 text-center text-base-content/60 text-sm">
-          {APPLY_SIGNUP_DEFAULTS.login_text}{" "}
+          Already a member?{" "}
           <Link href="/login" className="link link-primary">
             Login instead
           </Link>

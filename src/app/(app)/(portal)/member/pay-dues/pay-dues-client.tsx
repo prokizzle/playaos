@@ -5,7 +5,6 @@ import { useMemo, useState, useTransition } from "react";
 import { DuesTierSelector } from "@/components/payments/dues-tier-selector";
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
 import { RichText } from "@/components/richtext-html";
-import type { TierLabelsOverride } from "@/lib/cms/pay-dues";
 import type { DuesTier } from "@/lib/content";
 import { getDuesTierKey, resolveWidgetId, type WidgetConfig } from "@/lib/contracts";
 
@@ -21,8 +20,6 @@ interface PayDuesClientProps {
   chooseTierTitle?: string;
   chooseTierIntroHtml?: string;
   completePaymentTitle?: string;
-  /** Optional tier title/subtitle/body overrides from Storyblok */
-  tierLabels?: TierLabelsOverride;
 }
 
 export function PayDuesClient({
@@ -35,7 +32,6 @@ export function PayDuesClient({
   chooseTierTitle = "Choose Your Tier",
   chooseTierIntroHtml = "<p>Dues are sliding scale — pay what you honestly can. If everyone does, it evens out to cover our costs.</p>",
   completePaymentTitle = "Complete Payment",
-  tierLabels,
 }: PayDuesClientProps) {
   const [selectedTier, setSelectedTier] = useState<DuesTier | null>(initialTier);
   const [isPending, startTransition] = useTransition();
@@ -66,7 +62,6 @@ export function PayDuesClient({
               disabled={isPending}
               minTier={minTier}
               minTierReason={minTierReason}
-              tierLabels={tierLabels}
             />
             {isPending && (
               <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-base-100/50">

@@ -4,7 +4,6 @@ import { useState } from "react";
 
 import { Check, Info } from "lucide-react";
 
-import type { TierLabelsOverride } from "@/lib/cms/pay-dues";
 import { DUES_TIERS, type DuesTier, type DuesTierInfo, formatCurrency } from "@/lib/content";
 
 interface DuesTierSelectorProps {
@@ -15,8 +14,6 @@ interface DuesTierSelectorProps {
   minTierReason?: string;
   /** Configurable tiers from DB; when omitted, uses static DUES_TIERS. */
   tiers?: DuesTierInfo[];
-  /** Optional overrides from Storyblok: title (name), subtitle (guideline), body (description) per tier */
-  tierLabels?: TierLabelsOverride;
 }
 
 export function DuesTierSelector({
@@ -26,7 +23,6 @@ export function DuesTierSelector({
   minTier,
   minTierReason,
   tiers,
-  tierLabels,
 }: DuesTierSelectorProps) {
   const list = tiers ?? DUES_TIERS;
   const minTierIndex = minTier ? list.findIndex((t) => t.id === minTier) : -1;
@@ -41,10 +37,6 @@ export function DuesTierSelector({
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         {list.map((tier, index) => {
-          const labels = tierLabels?.[tier.id as keyof typeof tierLabels];
-          const title = labels?.title?.trim() || tier.name;
-          const subtitle = labels?.subtitle?.trim() || tier.guideline;
-          const body = labels?.body?.trim() || tier.description;
           const isSelected = selectedTier === tier.id;
           const isTierDisabled = disabled || (minTierIndex >= 0 && index < minTierIndex);
 
@@ -71,12 +63,12 @@ export function DuesTierSelector({
               )}
 
               <div className="mb-2 flex items-baseline justify-between">
-                <span className="font-semibold text-lg">{title}</span>
+                <span className="font-semibold text-lg">{tier.name}</span>
                 <span className="font-bold text-primary text-xl">{formatCurrency(tier.amount)}</span>
               </div>
 
-              <p className="text-base-content/60 text-sm">{subtitle}</p>
-              <p className="mt-2 text-base-content/80 text-xs">{body}</p>
+              <p className="text-base-content/60 text-sm">{tier.guideline}</p>
+              <p className="mt-2 text-base-content/80 text-xs">{tier.description}</p>
             </button>
           );
         })}
@@ -92,7 +84,6 @@ interface DuesTierSelectorWithStateProps {
   minTier?: DuesTier | null;
   minTierReason?: string;
   tiers?: DuesTierInfo[];
-  tierLabels?: TierLabelsOverride;
 }
 
 export function DuesTierSelectorWithState({
@@ -102,7 +93,6 @@ export function DuesTierSelectorWithState({
   minTier,
   minTierReason,
   tiers,
-  tierLabels,
 }: DuesTierSelectorWithStateProps) {
   const [selectedTier, setSelectedTier] = useState<DuesTier | null>(initialTier);
 
@@ -119,7 +109,6 @@ export function DuesTierSelectorWithState({
       minTier={minTier}
       minTierReason={minTierReason}
       tiers={tiers}
-      tierLabels={tierLabels}
     />
   );
 }

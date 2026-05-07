@@ -1,9 +1,9 @@
 import { Link, Section, Text } from "@react-email/components";
 
 import { getCampBranding } from "@/config/camp";
-import type { EmailBaseContent, EmailTemplateContent } from "@/lib/cms/email-content";
-import { interpolateVariables } from "@/lib/cms/email-content";
-import { renderCmsBody } from "@/lib/email/render-cms-body";
+import type { EmailBaseContent, EmailTemplateContent } from "@/lib/email/email-content";
+import { interpolateVariables } from "@/lib/email/email-content";
+import { renderEmailBody } from "@/lib/email/render-email-body";
 
 import { BaseTemplate, styles } from "./base-template";
 
@@ -49,7 +49,7 @@ export function PaymentReminderEmail({
     <BaseTemplate preview={interpolateVariables(c.previewText || c.subject, vars)} baseContent={baseContent}>
       <Text style={styles.heading}>{interpolateVariables(c.heading, vars)}</Text>
 
-      {renderCmsBody(c.body, vars)}
+      {renderEmailBody(c.body, vars)}
 
       <Section style={styles.highlight}>
         <Text style={{ ...styles.paragraph, margin: 0, fontWeight: "bold" }}>Amount Due: ${amountOwed.toFixed(2)}</Text>

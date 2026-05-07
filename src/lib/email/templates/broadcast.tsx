@@ -1,10 +1,10 @@
 import { Section, Text } from "@react-email/components";
 import sanitizeHtml from "sanitize-html";
 
-import type { EmailBaseContent, EmailTemplateContent } from "@/lib/cms/email-content";
-import { interpolateVariables } from "@/lib/cms/email-content";
+import type { EmailBaseContent, EmailTemplateContent } from "@/lib/email/email-content";
+import { interpolateVariables } from "@/lib/email/email-content";
 import { nl2br } from "@/lib/email/nl2br";
-import { renderCmsBody } from "@/lib/email/render-cms-body";
+import { renderEmailBody } from "@/lib/email/render-email-body";
 
 import { BaseTemplate, styles } from "./base-template";
 
@@ -46,7 +46,7 @@ export function BroadcastEmail({ firstName, subject, body, content, baseContent 
       >
         <Text style={styles.heading}>{interpolateVariables(content.heading || subject, vars)}</Text>
         {content.body ? (
-          <Section style={contentStyles.container}>{renderCmsBody(content.body, vars)}</Section>
+          <Section style={contentStyles.container}>{renderEmailBody(content.body, vars)}</Section>
         ) : (
           <Text style={styles.paragraph}>Hi {firstName},</Text>
         )}

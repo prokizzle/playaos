@@ -6,18 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { useForm } from "@tanstack/react-form";
 
-import type {
-  ApplyStep0Blok,
-  ApplyStep1Blok,
-  ApplyStep2Blok,
-  ApplyStep3Blok,
-  ApplyStep4Blok,
-  ApplyStep5Blok,
-} from "@/lib/cms/apply";
 import { logError } from "@/lib/errors/logger";
 
 import { getCurrentUserApplication, getReferrerByCode, saveDraft, submitApplication } from "./actions";
-import { Step0Sections, Step1Sections, Step2Sections, Step3Sections, Step4Sections, Step5Sections } from "./blocks";
 import {
   Step0Acknowledgment,
   Step1Contact,
@@ -85,28 +76,12 @@ function useApplicationForm(refCode: string | null) {
 }
 
 interface ApplicationWizardProps {
-  step0Sections?: ApplyStep0Blok[] | null;
-  step1Sections?: ApplyStep1Blok[] | null;
-  step2Sections?: ApplyStep2Blok[] | null;
-  step3Sections?: ApplyStep3Blok[] | null;
-  step4Sections?: ApplyStep4Blok[] | null;
-  step5Sections?: ApplyStep5Blok[] | null;
-  /** When true, skip auth/draft loading for Storyblok Visual Editor preview */
+  /** When true, skip auth/draft loading and start at the requested step. */
   preview?: boolean;
-  /** Which step to show in preview mode (default 0) */
   previewStep?: number;
 }
 
-export function ApplicationWizard({
-  step0Sections,
-  step1Sections,
-  step2Sections,
-  step3Sections,
-  step4Sections,
-  step5Sections,
-  preview,
-  previewStep = 0,
-}: ApplicationWizardProps) {
+export function ApplicationWizard({ preview, previewStep = 0 }: Readonly<ApplicationWizardProps>) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const refCode = searchParams.get("ref");
@@ -299,48 +274,14 @@ export function ApplicationWizard({
 
         {/* Form content */}
         <form onSubmit={(e) => e.preventDefault()}>
-          {currentStep === 0 &&
-            (step0Sections?.length ? (
-              <Step0Sections sections={step0Sections} form={form} errors={validationErrors} />
-            ) : (
-              <Step0Acknowledgment form={form} errors={validationErrors} />
-            ))}
-          {currentStep === 1 &&
-            (step1Sections?.length ? (
-              <Step1Sections
-                sections={step1Sections}
-                form={form}
-                referrer={referrer}
-                onClearReferrer={clearReferrer}
-                errors={validationErrors}
-              />
-            ) : (
-              <Step1Contact form={form} referrer={referrer} onClearReferrer={clearReferrer} errors={validationErrors} />
-            ))}
-          {currentStep === 2 &&
-            (step2Sections?.length ? (
-              <Step2Sections sections={step2Sections} form={form} errors={validationErrors} />
-            ) : (
-              <Step2Connection form={form} errors={validationErrors} />
-            ))}
-          {currentStep === 3 &&
-            (step3Sections?.length ? (
-              <Step3Sections sections={step3Sections} form={form} errors={validationErrors} />
-            ) : (
-              <Step3Logistics form={form} errors={validationErrors} />
-            ))}
-          {currentStep === 4 &&
-            (step4Sections?.length ? (
-              <Step4Sections sections={step4Sections} form={form} errors={validationErrors} />
-            ) : (
-              <Step4Participation form={form} errors={validationErrors} />
-            ))}
-          {currentStep === 5 &&
-            (step5Sections?.length ? (
-              <Step5Sections sections={step5Sections} form={form} errors={validationErrors} />
-            ) : (
-              <Step5About form={form} errors={validationErrors} />
-            ))}
+          {currentStep === 0 && <Step0Acknowledgment form={form} errors={validationErrors} />}
+          {currentStep === 1 && (
+            <Step1Contact form={form} referrer={referrer} onClearReferrer={clearReferrer} errors={validationErrors} />
+          )}
+          {currentStep === 2 && <Step2Connection form={form} errors={validationErrors} />}
+          {currentStep === 3 && <Step3Logistics form={form} errors={validationErrors} />}
+          {currentStep === 4 && <Step4Participation form={form} errors={validationErrors} />}
+          {currentStep === 5 && <Step5About form={form} errors={validationErrors} />}
 
           {/* Navigation buttons */}
           <WizardNavigation

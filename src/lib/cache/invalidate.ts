@@ -36,9 +36,6 @@ export const invalidate = {
   adminVendors: () => {
     revalidatePath("/admin/vendors");
   },
-  adminCmsAccounts: () => {
-    revalidatePath("/admin/cms-accounts");
-  },
   adminCheckin: () => revalidatePath("/admin/checkin"),
   adminTickets: () => revalidatePath("/admin/tickets"),
   adminMemberTags: () => revalidatePath("/admin/member-tags"),

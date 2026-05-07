@@ -5,7 +5,6 @@ import { GivebutterWidget } from "@/components/payments/givebutter-widget";
 import { SectionCard } from "@/components/ui/section-card";
 import { getCampBranding } from "@/config/camp";
 import { requireOrgContext } from "@/lib/auth/clerk";
-import { getCampInfo } from "@/lib/cms";
 import { formatCurrency, GIVEBUTTER_CHECKOUT_HELP, RV_FEES } from "@/lib/content";
 import { ensureResolvedWidgetId, getRvAddonTierKey, resolveWidgetId, type WidgetConfig } from "@/lib/contracts";
 import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
@@ -15,7 +14,6 @@ import { givebutterWidgets, memberDuesStatus, shelters } from "@/lib/drizzle/sch
 export default async function PayRvFeesPage() {
   const camp = getCampBranding();
   const { profileId, orgId } = await requireOrgContext();
-  const [campInfo] = await Promise.all([getCampInfo()]);
 
   const year = new Date().getFullYear();
 
@@ -78,22 +76,15 @@ export default async function PayRvFeesPage() {
   const rvWidgetId = hasRV ? resolveWidgetId(widgets, "rv_addon", rvTierKey) : null;
   if (rvWidgetId) ensureResolvedWidgetId(rvWidgetId);
 
-  // Resolve CMS display content with hardcoded fallbacks
   const rvFees = {
-    description: campInfo?.rvFees?.description ?? RV_FEES.description,
-    warning: campInfo?.rvFees?.warning ?? RV_FEES.warning,
-    options:
-      campInfo?.rvFees?.options && campInfo.rvFees.options.length > 0
-        ? campInfo.rvFees.options.map((o) => ({ amps: o.amps, amount: o.amount, description: o.description ?? "" }))
-        : [...RV_FEES.options],
+    description: RV_FEES.description,
+    warning: RV_FEES.warning,
+    options: [...RV_FEES.options],
   };
   const checkoutHelp = {
-    title: campInfo?.givebutterCheckoutHelp?.title ?? GIVEBUTTER_CHECKOUT_HELP.title,
-    steps:
-      campInfo?.givebutterCheckoutHelp?.steps && campInfo.givebutterCheckoutHelp.steps.length > 0
-        ? campInfo.givebutterCheckoutHelp.steps.map((s) => s.text)
-        : [...GIVEBUTTER_CHECKOUT_HELP.steps],
-    rvNote: campInfo?.givebutterCheckoutHelp?.rvNote ?? GIVEBUTTER_CHECKOUT_HELP.rvNote,
+    title: GIVEBUTTER_CHECKOUT_HELP.title,
+    steps: [...GIVEBUTTER_CHECKOUT_HELP.steps],
+    rvNote: GIVEBUTTER_CHECKOUT_HELP.rvNote,
   };
 
   return (

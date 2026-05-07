@@ -5,7 +5,7 @@
 
 import type React from "react";
 
-import type { EmailBaseContent } from "@/lib/cms/email-content";
+import type { EmailBaseContent } from "@/lib/email/email-content";
 import { ApplicationMessage } from "@/lib/email/templates/application-message";
 import { ApplicationReceivedEmail } from "@/lib/email/templates/application-received";
 import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
