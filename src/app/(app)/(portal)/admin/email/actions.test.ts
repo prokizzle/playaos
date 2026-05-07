@@ -74,7 +74,7 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-vi.mock("@/lib/cms/email-content", () => ({
+vi.mock("@/lib/email/email-content", () => ({
   fetchEmailBaseContent: mockFetchEmailBaseContent,
   fetchEmailTemplateDraft: mockFetchEmailTemplateDraft,
 }));

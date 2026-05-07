@@ -16,7 +16,7 @@ vi.mock("@/lib/email/client", () => ({
 }));
 
 // Mock Sanity email content
-vi.mock("@/lib/cms/email-content", () => ({
+vi.mock("@/lib/email/email-content", () => ({
   fetchEmailBaseContent: vi.fn(() =>
     Promise.resolve({
       logoImage: "",

@@ -6,11 +6,11 @@ import { eq } from "drizzle-orm";
 
 import { getCampBranding } from "@/config/camp";
 import { getAppUrl } from "@/lib/app-url";
-import { getEmailSendProps } from "@/lib/cms/email-content";
 import { assertBookingIsConfirmed, type InterviewBookingStatus } from "@/lib/contracts/interview-booking";
 import { db } from "@/lib/drizzle";
 import { applications, interviewBookings, interviewers, profiles } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
+import { getEmailSendProps } from "@/lib/email/email-content";
 import { InterviewCancellationEmail } from "@/lib/email/templates/interview-cancellation";
 import { logError } from "@/lib/errors/logger";
 import { cancelCalendarEvent } from "@/lib/google/calendar";

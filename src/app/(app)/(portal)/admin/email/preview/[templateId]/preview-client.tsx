@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import Link from "next/link";
 
-import type { EmailTemplateContent } from "@/lib/cms/email-content";
+import type { EmailTemplateContent } from "@/lib/email/email-content";
 import type { EmailPreviewId } from "@/lib/email/preview-metadata";
 
 import type { CmsPreviewResult } from "../../actions";

@@ -4,12 +4,44 @@ import { and, eq } from "drizzle-orm";
 
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
-import { APPLY_STATUS_DEFAULTS } from "@/lib/cms/apply";
 import { db } from "@/lib/drizzle";
 import { applications, bookingLinks, profiles } from "@/lib/drizzle/schema/schema";
 import { requireAuth } from "@/lib/errors/helpers";
 
-const D = APPLY_STATUS_DEFAULTS.content;
+const STATUS_COPY = {
+  pending_title: "Application Under Review",
+  pending_description:
+    "Thank you for applying! Our team is reviewing your application. We typically respond within 5-7 days.",
+  pending_badge: "Pending Review",
+  invite_sent_title: "Interview Invitation Sent",
+  invite_sent_description:
+    "Great news! We'd like to get to know you better. Please check your email for an interview invitation link and schedule a time that works for you.",
+  invite_sent_badge: "Action Required",
+  invite_help: "Can't find the email? Check your spam folder or contact us.",
+  interview_scheduled_title: "Interview Scheduled",
+  interview_scheduled_description:
+    "Your interview is confirmed! We look forward to meeting you. Check your email for the calendar invite with video call details.",
+  interview_scheduled_badge: "Interview Scheduled",
+  interview_label: "Interview scheduled for:",
+  interviewed_title: "Interview Complete",
+  interviewed_description:
+    "Thank you for taking the time to meet with us! We're discussing your application and will reach out soon with our decision.",
+  interviewed_badge: "Under Consideration",
+  approved_title: "Welcome!",
+  approved_description:
+    "Congratulations! Your application has been approved. Check your email for next steps including payment information and camp guidelines.",
+  approved_badge: "Approved",
+  dashboard_button: "Go to Member Dashboard",
+  rejected_title: "Application Status",
+  rejected_description:
+    "Thank you for your interest. Unfortunately, we're unable to offer you a spot this year. We encourage you to apply again next year.",
+  rejected_badge: "Not Accepted",
+  details_heading: "Application Details",
+  applied_label: "Applied:",
+  year_label: "Year:",
+} as const;
+
+const D = STATUS_COPY;
 
 const badgeClasses: Record<string, string> = {
   pending: "badge-warning",

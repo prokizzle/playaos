@@ -10,8 +10,7 @@ import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { getCampFeatures } from "@/config/camp";
-import { getLandingDefaults } from "@/lib/cms/landing";
-import { getHeroProps, getLogoProps } from "@/lib/cms/site-settings";
+import { getHeroProps, getLogoProps } from "@/lib/branding/site-images";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 import { type ResolvedOrg, resolveOrgFromHost } from "@/lib/org-context";
@@ -116,6 +115,10 @@ export default async function Home() {
   );
 }
 
+const LANDING_PERKS = getCampFeatures().offersMeals
+  ? ["Community meals and shared resources", "Power, water, showers & shade structures", "Shared spaces and events"]
+  : ["Community and shared resources", "Power, water, showers & shade structures", "Shared spaces and events"];
+
 function LandingPageFallback({
   dashboardHref,
   heroSrc,
@@ -127,39 +130,35 @@ function LandingPageFallback({
   heroAlt: string;
   org: ResolvedOrg;
 }) {
-  const d = getLandingDefaults().hero;
-
   return (
     <>
-      {/* Hero section */}
       <div className="text-center">
         <h1 className="mb-2 font-bold text-3xl">{org.name}</h1>
-        <p className="text-base-content/80">{org.tagline ?? d.subtitle}</p>
+        <p className="text-base-content/80">{org.tagline ?? "A Burning Man Theme Camp"}</p>
       </div>
 
-      {/* Camp photo */}
       <div className="overflow-hidden rounded-lg">
         <div className="relative h-48 w-full">
           <Image src={heroSrc} alt={heroAlt} fill className="object-cover" priority />
         </div>
       </div>
 
-      {/* About */}
       <div className="space-y-3 text-center">
-        <p className="text-base-content/80 text-sm">{org.description ?? d.description}</p>
+        <p className="text-base-content/80 text-sm">
+          {org.description ?? `We're a participatory community on the playa. Join us!`}
+        </p>
         {!org.description && (
           <ul className="space-y-1 text-base-content/60 text-sm">
-            {d.perks.map((perk) => (
+            {LANDING_PERKS.map((perk) => (
               <li key={perk}>{perk}</li>
             ))}
           </ul>
         )}
       </div>
 
-      {/* CTA buttons */}
       <div className="space-y-3">
         <Link href="/apply" className="btn btn-primary btn-block">
-          {d.apply_button_text}
+          Apply to Join
         </Link>
         {dashboardHref ? (
           <Link href={dashboardHref} className="btn btn-outline btn-block">
@@ -167,17 +166,16 @@ function LandingPageFallback({
           </Link>
         ) : (
           <Link href="/login" className="btn btn-outline btn-block">
-            {d.login_button_text}
+            Member Login
           </Link>
         )}
       </div>
 
-      {/* Check status link */}
       {!dashboardHref && (
         <p className="text-center text-base-content/60 text-sm">
-          {d.status_text}{" "}
+          Already applied?{" "}
           <Link href="/apply/status" className="link link-primary">
-            {d.status_link_text}
+            Check your application status
           </Link>
         </p>
       )}

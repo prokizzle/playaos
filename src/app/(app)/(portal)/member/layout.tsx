@@ -11,7 +11,7 @@ import { NotificationToastListener } from "@/components/notification-toast-liste
 import { ToastProvider } from "@/components/ui/toast";
 import { UserMenu } from "@/components/user-menu";
 import { requireOrgContext } from "@/lib/auth/clerk";
-import { getLogoProps } from "@/lib/cms/site-settings";
+import { getLogoProps } from "@/lib/branding/site-images";
 import { db } from "@/lib/drizzle";
 import {
   documentSignatures,

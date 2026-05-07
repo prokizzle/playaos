@@ -1,8 +1,8 @@
 import { Body, Container, Head, Html, Img, Link, Preview, Section, Text } from "@react-email/components";
 import sanitizeHtml from "sanitize-html";
 
-import type { EmailBaseContent } from "@/lib/cms/email-content";
-import { getEmailBaseDefaults } from "@/lib/cms/email-content";
+import type { EmailBaseContent } from "@/lib/email/email-content";
+import { getEmailBaseDefaults } from "@/lib/email/email-content";
 
 interface BaseTemplateProps {
   preview: string;

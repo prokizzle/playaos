@@ -2,8 +2,6 @@ import Link from "next/link";
 
 import { CheckCircle2, Circle, ExternalLink } from "lucide-react";
 
-import type { CmsOnboardingStep } from "@/lib/cms";
-
 export interface OnboardingStatus {
   pay_dues: boolean;
   pay_rv_dues: boolean;
@@ -26,7 +24,6 @@ interface GettingStartedChecklistProps {
   status: OnboardingStatus;
   settings: CampSettings;
   pendingDocuments?: PendingDocument[];
-  cmsSuggestions?: CmsOnboardingStep[];
 }
 
 function StatusIcon({ complete }: { complete: boolean }) {
@@ -95,8 +92,7 @@ export function GettingStartedChecklist({
   status,
   settings,
   pendingDocuments = [],
-  cmsSuggestions,
-}: GettingStartedChecklistProps) {
+}: Readonly<GettingStartedChecklistProps>) {
   // Required items (tracked with progress)
   const requiredItems = [
     {
@@ -138,7 +134,6 @@ export function GettingStartedChecklist({
     })),
   ];
 
-  // Suggestion items: CMS overrides hardcoded defaults when available
   const defaultSuggestions = [
     {
       id: "join_whatsapp",
@@ -174,19 +169,7 @@ export function GettingStartedChecklist({
     },
   ];
 
-  const suggestionItems =
-    cmsSuggestions && cmsSuggestions.length > 0
-      ? cmsSuggestions
-          .map((s) => ({
-            id: s.stepId,
-            title: s.title,
-            description: s.description ?? "",
-            actionUrl: s.actionUrl ?? undefined,
-            actionLabel: s.actionLabel ?? undefined,
-            isExternal: s.isExternal ?? false,
-          }))
-          .filter((s) => s.actionUrl)
-      : defaultSuggestions.filter((s) => s.actionUrl);
+  const suggestionItems = defaultSuggestions.filter((s) => s.actionUrl);
 
   const completedCount = requiredItems.filter((s) => s.complete).length;
   const totalRequired = requiredItems.length;

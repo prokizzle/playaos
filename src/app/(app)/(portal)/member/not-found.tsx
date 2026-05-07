@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { Home, Search, User, Users } from "lucide-react";
 
-import { getLogoProps } from "@/lib/cms/site-settings";
+import { getLogoProps } from "@/lib/branding/site-images";
 
 export default function MemberNotFound() {
   const logo = getLogoProps();
