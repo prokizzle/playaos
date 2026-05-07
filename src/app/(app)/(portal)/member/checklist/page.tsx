@@ -4,7 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
-import { getLogoProps } from "@/lib/cms/site-settings";
+import { getLogoProps } from "@/lib/branding/site-images";
 import { db } from "@/lib/drizzle";
 import {
   checklistCategories,

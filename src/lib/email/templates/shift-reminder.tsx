@@ -1,8 +1,8 @@
 import { Section, Text } from "@react-email/components";
 
-import type { EmailBaseContent, EmailTemplateContent } from "@/lib/cms/email-content";
-import { interpolateVariables } from "@/lib/cms/email-content";
-import { renderCmsBody } from "@/lib/email/render-cms-body";
+import type { EmailBaseContent, EmailTemplateContent } from "@/lib/email/email-content";
+import { interpolateVariables } from "@/lib/email/email-content";
+import { renderEmailBody } from "@/lib/email/render-email-body";
 
 import { BaseTemplate, styles } from "./base-template";
 
@@ -37,7 +37,7 @@ export function ShiftReminderEmail({
         baseContent={baseContent}
       >
         <Text style={styles.heading}>{interpolateVariables(content.heading, vars)}</Text>
-        {content.body ? renderCmsBody(content.body, vars) : null}
+        {content.body ? renderEmailBody(content.body, vars) : null}
         <Section style={styles.highlight}>
           <Text style={{ ...styles.paragraph, margin: 0, fontWeight: "bold" }}>{shiftType}</Text>
           <Text style={{ ...styles.paragraph, margin: "8px 0 0" }}>📅 {shiftDate}</Text>

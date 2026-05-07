@@ -1,8 +1,8 @@
 import { Button, Section, Text } from "@react-email/components";
 
-import type { EmailBaseContent, EmailTemplateContent } from "@/lib/cms/email-content";
-import { getEmailBaseDefaults, interpolateVariables } from "@/lib/cms/email-content";
-import { renderCmsBody } from "@/lib/email/render-cms-body";
+import type { EmailBaseContent, EmailTemplateContent } from "@/lib/email/email-content";
+import { getEmailBaseDefaults, interpolateVariables } from "@/lib/email/email-content";
+import { renderEmailBody } from "@/lib/email/render-email-body";
 
 import { BaseTemplate, styles } from "./base-template";
 
@@ -26,7 +26,7 @@ export function BulkImportWelcomeEmail({ firstName, content, baseContent }: Bulk
       >
         <Text style={styles.heading}>{interpolateVariables(content.heading, vars)}</Text>
         {content.body ? (
-          <Section style={{ marginBottom: 16 }}>{renderCmsBody(content.body, vars)}</Section>
+          <Section style={{ marginBottom: 16 }}>{renderEmailBody(content.body, vars)}</Section>
         ) : (
           <Text style={styles.paragraph}>Hey {firstName},</Text>
         )}

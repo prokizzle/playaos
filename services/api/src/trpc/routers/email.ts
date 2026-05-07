@@ -55,17 +55,6 @@ export const emailRouter = router({
       });
     }),
 
-  /** Render email preview with CMS draft content. */
-  getEmailCmsPreview: protectedProcedure
-    // TODO: Requires Storyblok CMS integration — fetchEmailTemplateDraft()
-    .input(z.object({ templateId: z.string() }))
-    .query(async () => {
-      throw new TRPCError({
-        code: "NOT_IMPLEMENTED",
-        message: "Requires CMS (Storyblok) integration for email preview",
-      });
-    }),
-
   /** Sync all email templates to Resend dashboard. Requires super_admin. */
   syncEmailTemplates: adminProcedure
     // TODO: Requires Resend integration — syncTemplatesToResend()

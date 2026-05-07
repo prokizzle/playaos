@@ -1,6 +1,6 @@
 import { Link, Text } from "@react-email/components";
 
-import type { EmailBaseContent } from "@/lib/cms/email-content";
+import type { EmailBaseContent } from "@/lib/email/email-content";
 
 import { BaseTemplate, styles } from "./base-template";
 

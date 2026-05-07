@@ -1,8 +1,8 @@
 import { Link, Text } from "@react-email/components";
 
-import type { EmailBaseContent, EmailTemplateContent } from "@/lib/cms/email-content";
-import { interpolateVariables } from "@/lib/cms/email-content";
-import { renderCmsBody } from "@/lib/email/render-cms-body";
+import type { EmailBaseContent, EmailTemplateContent } from "@/lib/email/email-content";
+import { interpolateVariables } from "@/lib/email/email-content";
+import { renderEmailBody } from "@/lib/email/render-email-body";
 
 import { BaseTemplate, styles } from "./base-template";
 
@@ -35,7 +35,7 @@ export function TravelDateNudgeEmail({
         baseContent={baseContent}
       >
         <Text style={styles.heading}>{interpolateVariables(content.heading, vars)}</Text>
-        {content.body ? renderCmsBody(content.body, vars) : null}
+        {content.body ? renderEmailBody(content.body, vars) : null}
         {content.ctaText && content.ctaUrl && (
           <Link href={interpolateVariables(content.ctaUrl, vars)} style={styles.button}>
             {interpolateVariables(content.ctaText, vars)}

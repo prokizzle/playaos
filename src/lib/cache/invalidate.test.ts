@@ -140,12 +140,6 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
 
-    it("adminCmsAccounts invalidates /admin/cms-accounts", () => {
-      invalidate.adminCmsAccounts();
-      expect(revalidatePath).toHaveBeenCalledWith("/admin/cms-accounts");
-      expect(revalidatePath).toHaveBeenCalledTimes(1);
-    });
-
     it("adminCheckin invalidates /admin/checkin", () => {
       invalidate.adminCheckin();
       expect(revalidatePath).toHaveBeenCalledWith("/admin/checkin");

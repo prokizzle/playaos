@@ -1,4 +1,3 @@
-export { CampInfoSection } from "./camp-info-section";
 export { EmailGate } from "./email-gate";
 export { Step0Acknowledgment } from "./step-0-acknowledgment";
 export { Step1Contact } from "./step-1-contact";

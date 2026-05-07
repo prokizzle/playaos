@@ -1,49 +1,31 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-// Mock the sanity email-content module to avoid @sanity/client initialization (requires projectId)
-vi.mock("@/lib/cms/email-content", () => ({
-  interpolateVariables: (template: string, vars: Record<string, string | number>) =>
-    template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => (key in vars ? String(vars[key]) : match)),
-}));
-
-import { renderCmsBody } from "./render-cms-body";
+import { renderEmailBody } from "./render-email-body";
 
 // Helper: render to static HTML string for assertion
 function renderToHtml(body: string, vars: Record<string, string | number> = {}): string {
-  const node = renderCmsBody(body, vars);
-  // renderCmsBody returns a React element — serialize to check sanitized HTML
+  const node = renderEmailBody(body, vars);
+  // renderEmailBody returns a React element — serialize to check sanitized HTML
   // We extract the __html from the dangerouslySetInnerHTML prop
   const element = node as React.ReactElement;
   const div = element.props.children as React.ReactElement;
   return div.props.dangerouslySetInnerHTML.__html as string;
 }
 
-describe("renderCmsBody", () => {
+describe("renderEmailBody", () => {
   // ---------------------------------------------------------------------------
   // Sanitization
   // ---------------------------------------------------------------------------
 
-  it("strips <script> tags", () => {
-    const html = renderToHtml('<p>Hello</p><script>alert("xss")</script>');
-    expect(html).not.toContain("<script");
-    expect(html).toContain("<p>Hello</p>");
-  });
-
-  it("strips <img> tags", () => {
-    const html = renderToHtml('<p>Hi</p><img src="x" onerror="alert(1)">');
-    expect(html).not.toContain("<img");
-    expect(html).toContain("<p>Hi</p>");
-  });
-
-  it("strips event handler attributes", () => {
-    const html = renderToHtml('<p onclick="alert(1)">Click</p>');
-    expect(html).not.toContain("onclick");
-    expect(html).toContain("<p>Click</p>");
-  });
-
-  it("strips onerror attributes from elements", () => {
-    const html = renderToHtml('<a href="x" onerror="alert(1)">Link</a>');
-    expect(html).not.toContain("onerror");
+  it.each([
+    ["script tags", '<p>Hello</p><script>alert("xss")</script>', "<script", "<p>Hello</p>"],
+    ["img tags", '<p>Hi</p><img src="x" onerror="alert(1)">', "<img", "<p>Hi</p>"],
+    ["onclick attributes", '<p onclick="alert(1)">Click</p>', "onclick", "<p>Click</p>"],
+    ["onerror attributes", '<a href="x" onerror="alert(1)">Link</a>', "onerror", null],
+  ])("strips %s", (_, input, stripExpect, keepExpect) => {
+    const html = renderToHtml(input);
+    expect(html).not.toContain(stripExpect);
+    if (keepExpect) expect(html).toContain(keepExpect);
   });
 
   it("allows safe tags to pass through", () => {
@@ -106,7 +88,7 @@ describe("renderCmsBody", () => {
   });
 
   it("returns a React element (Section wrapper)", () => {
-    const node = renderCmsBody("<p>Test</p>", {});
+    const node = renderEmailBody("<p>Test</p>", {});
     expect(node).toBeTruthy();
     const element = node as React.ReactElement;
     expect(element.type).toBeDefined();

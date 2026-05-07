@@ -1,7 +1,7 @@
 import { Section } from "@react-email/components";
 import sanitizeHtml from "sanitize-html";
 
-import { interpolateVariables } from "@/lib/cms/email-content";
+import { interpolateVariables } from "@/lib/email/email-content";
 import { styles } from "@/lib/email/templates/base-template";
 
 const ALLOWED_TAGS = ["p", "br", "strong", "em", "b", "i", "ul", "ol", "li", "a", "h2", "h3"];
@@ -13,12 +13,11 @@ const bodyWrapperStyle = {
 };
 
 /**
- * Render CMS body HTML with variable interpolation and sanitization.
- *
- * The body is an HTML string from Storyblok's richtext field (via `blokRichText()`).
- * Variables are interpolated, HTML is sanitized to email-safe tags, then rendered inline.
+ * Render an email body HTML string: interpolate `{{vars}}`, sanitize to a safe
+ * tag whitelist, then render inline. Used by every email template that has a
+ * configurable body literal.
  */
-export function renderCmsBody(body: string, vars: Record<string, string | number>): React.ReactNode {
+export function renderEmailBody(body: string, vars: Record<string, string | number>): React.ReactNode {
   const interpolated = interpolateVariables(body, vars);
   const sanitized = sanitizeHtml(interpolated, {
     allowedTags: ALLOWED_TAGS,

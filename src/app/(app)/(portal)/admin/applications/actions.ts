@@ -9,7 +9,6 @@ import { sendBrevoEvent } from "@/lib/analytics/destinations/brevo";
 import { getAppUrl } from "@/lib/app-url";
 import { requireAdminContext, requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
-import { getEmailSendProps } from "@/lib/cms/email-content";
 import {
   type ApplicationStatus,
   assertApplicationProfileSync,
@@ -32,6 +31,7 @@ import {
   profiles,
 } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
+import { getEmailSendProps } from "@/lib/email/email-content";
 import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
 import { logError } from "@/lib/errors/logger";
 import { checkPlanLimit } from "@/lib/gates/plan-limits";

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 
 import { SignOutButton } from "@/components/sign-out-button";
-import { getLogoProps } from "@/lib/cms/site-settings";
+import { getLogoProps } from "@/lib/branding/site-images";
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
   const logo = getLogoProps();

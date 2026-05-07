@@ -14,7 +14,6 @@ import { CardSection } from "@/components/ui/card-section";
 import { CopyButton } from "@/components/ui/copy-button";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { requireOrgContext } from "@/lib/auth/clerk";
-import { getOnboardingSteps } from "@/lib/cms";
 import { db } from "@/lib/drizzle";
 import {
   campSettings,
@@ -35,57 +34,49 @@ export async function ReadinessSection() {
     const activeYear = await getActiveYear(orgId);
     const year = activeYear?.year ?? new Date().getFullYear();
 
-    const [
-      profile,
-      duesStatusRow,
-      signedDocs,
-      gateStatuses,
-      shelterAssignmentData,
-      campSettingsRows,
-      cmsOnboardingSteps,
-    ] = await Promise.all([
-      db.query.profiles.findFirst({
-        where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-        columns: { role: true, referralCode: true, dietaryRestrictions: true, otherAllergies: true, hasEpipen: true },
-      }),
-      db
-        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
-        .from(memberDuesStatus)
-        .where(
-          and(
-            eq(memberDuesStatus.userId, profileId),
-            eq(memberDuesStatus.orgId, orgId),
-            eq(memberDuesStatus.year, year),
-          ),
-        )
-        .limit(1)
-        .then((rows) => rows[0] ?? null),
-      db.query.documentSignatures.findMany({
-        where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
-        columns: { documentId: true },
-      }),
-      getGateStatuses(profileId, orgId),
-      db
-        .select({ id: shelterAssignments.id, shelterYear: shelters.year })
-        .from(shelterAssignments)
-        .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
-        .where(and(eq(shelterAssignments.userId, profileId), eq(shelterAssignments.orgId, orgId)))
-        .limit(1)
-        .then((rows) => {
-          const sa = rows[0] ?? null;
-          if (sa && sa.shelterYear === year) return sa;
-          return null;
-        })
-        .catch((err) => {
-          logError(err, { action: "dashboard.shelterAssignment", userId: profileId });
-          return null;
+    const [profile, duesStatusRow, signedDocs, gateStatuses, shelterAssignmentData, campSettingsRows] =
+      await Promise.all([
+        db.query.profiles.findFirst({
+          where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+          columns: { role: true, referralCode: true, dietaryRestrictions: true, otherAllergies: true, hasEpipen: true },
         }),
-      db.query.campSettings.findMany({
-        where: eq(campSettings.orgId, orgId),
-        columns: { key: true, value: true },
-      }),
-      getOnboardingSteps(),
-    ]);
+        db
+          .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+          .from(memberDuesStatus)
+          .where(
+            and(
+              eq(memberDuesStatus.userId, profileId),
+              eq(memberDuesStatus.orgId, orgId),
+              eq(memberDuesStatus.year, year),
+            ),
+          )
+          .limit(1)
+          .then((rows) => rows[0] ?? null),
+        db.query.documentSignatures.findMany({
+          where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
+          columns: { documentId: true },
+        }),
+        getGateStatuses(profileId, orgId),
+        db
+          .select({ id: shelterAssignments.id, shelterYear: shelters.year })
+          .from(shelterAssignments)
+          .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+          .where(and(eq(shelterAssignments.userId, profileId), eq(shelterAssignments.orgId, orgId)))
+          .limit(1)
+          .then((rows) => {
+            const sa = rows[0] ?? null;
+            if (sa && sa.shelterYear === year) return sa;
+            return null;
+          })
+          .catch((err) => {
+            logError(err, { action: "dashboard.shelterAssignment", userId: profileId });
+            return null;
+          }),
+        db.query.campSettings.findMany({
+          where: eq(campSettings.orgId, orgId),
+          columns: { key: true, value: true },
+        }),
+      ]);
 
     const allRequiredDocs = await db.query.documents.findMany({
       where: and(
@@ -128,7 +119,6 @@ export async function ReadinessSection() {
           status={onboardingStatus}
           settings={campSettingsMap}
           pendingDocuments={pendingDocuments}
-          cmsSuggestions={cmsOnboardingSteps}
         />
 
         {gateStatuses.overallReadiness < 100 && <CampReadinessChecklist gates={gateStatuses} />}
