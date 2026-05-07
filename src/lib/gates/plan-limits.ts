@@ -6,6 +6,10 @@ export {
   getPlanLimitNoun,
   type LimitName,
   MEMBER_CAP_STATUSES,
+  PlanLimitError,
   type PlanLimitErrorDetails,
+  runWithCapGate,
+  runWithOrgLock,
   statusCountsAgainstMemberCap,
+  type Tx,
 } from "@playa-os/db";

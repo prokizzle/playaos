@@ -16,18 +16,17 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(resolve(__dirname, "../profiles.ts"), "utf8");
 
 describe("tRPC profiles router — plan-limit gate wiring (PLA-415)", () => {
-  it("imports checkPlanLimit and PlanLimitError from @playa-os/db", () => {
-    expect(SOURCE).toMatch(/checkPlanLimit/);
+  it("imports runWithCapGate and PlanLimitError from @playa-os/db", () => {
+    expect(SOURCE).toMatch(/runWithCapGate/);
     expect(SOURCE).toMatch(/PlanLimitError/);
     expect(SOURCE).toContain('from "@playa-os/db"');
   });
 
   it("translates PlanLimitError into a tRPC FORBIDDEN response", () => {
-    // The shared assertPlanLimit helper is the only place that maps
-    // PlanLimitError → TRPCError. Pinning it here means the per-procedure
-    // assertions below can stay focused on whether the gate fires at all,
-    // not on how the error is shaped.
-    expect(SOURCE).toMatch(/function assertPlanLimit\b/);
+    // runWithCapGateTRPC is the only place that maps PlanLimitError → TRPCError.
+    // Pinning it here means per-procedure assertions below can stay focused on
+    // whether the gate fires at all, not on how the error is shaped.
+    expect(SOURCE).toMatch(/function runWithCapGateTRPC\b/);
     expect(SOURCE).toMatch(/instanceof PlanLimitError/);
     expect(SOURCE).toMatch(/code: "FORBIDDEN"/);
   });
@@ -47,7 +46,10 @@ describe("tRPC profiles router — plan-limit gate wiring (PLA-415)", () => {
 
     expect(slice).toMatch(/input\.role === "admin"/);
     expect(slice).toMatch(/input\.role === "super_admin"/);
-    expect(slice).toMatch(/assertPlanLimit\(ctx\.orgId, "admins"\)/);
+    // Lock-without-automatic-cap-check wrapper used (TOCTOU fix): profile is
+    // re-read inside the lock so the promotion decision can't race.
+    expect(slice).toMatch(/runWithOrgLockTRPC\(ctx\.orgId,/);
+    expect(slice).toMatch(/checkPlanLimit\(ctx\.orgId, "admins", tx\)/);
     // Swap-within-admin-tier (admin ↔ super_admin) must skip the gate —
     // countUsage("admins") already includes the profile being updated, so
     // gating would block legitimate swaps at capacity. Pin that the gate
@@ -59,7 +61,7 @@ describe("tRPC profiles router — plan-limit gate wiring (PLA-415)", () => {
 
   it("invite gates members on counted statuses AND admins on admin/super_admin role", () => {
     const start = SOURCE.indexOf("invite: adminProcedure");
-    const end = SOURCE.indexOf("updateProfileFull", start);
+    const end = SOURCE.indexOf("updateFull: adminProcedure", start);
     // `>= 0` rather than `> 0` — `indexOf` returns 0 for a match at file
     // start, which is unlikely (imports come first) but the test should
     // assert "found" not "found and not at offset 0".
@@ -71,17 +73,16 @@ describe("tRPC profiles router — plan-limit gate wiring (PLA-415)", () => {
     // literal status check — keeps this gate's accounting in sync with
     // countUsage's predicate (single source of truth).
     expect(slice).toMatch(/statusCountsAgainstMemberCap\(input\.status\)/);
-    expect(slice).toMatch(/assertPlanLimit\(ctx\.orgId, "members"\)/);
+    expect(slice).toMatch(/limitNames\.push\("members"\)/);
     // Admin cap must also fire for admin/super_admin invites — both gates
     // can fire on the same request (e.g., active super_admin invite).
     expect(slice).toMatch(/input\.role === "admin"/);
     expect(slice).toMatch(/input\.role === "super_admin"/);
-    expect(slice).toMatch(/assertPlanLimit\(ctx\.orgId, "admins"\)/);
-    // Both gates must be awaited on a Promise.all so an admin+active
-    // invite cannot bypass either cap; this guards against a refactor
-    // that wraps the admin check in `else if` (mutually exclusive) and
-    // silently drops one gate. Pin the parallel-await pattern.
-    expect(slice).toMatch(/Promise\.all\(gates\)/);
+    expect(slice).toMatch(/limitNames\.push\("admins"\)/);
+    // Both caps accumulate into a single limitNames array passed to a single
+    // runWithCapGateTRPC call — one lock, one transaction, both checks —
+    // so an admin+active invite cannot bypass either cap.
+    expect(slice).toMatch(/runWithCapGateTRPC\(ctx\.orgId, limitNames,/);
   });
 
   it("updateRole throws NotFound when profile doesn't exist (avoids gate masking bad profileId)", () => {
@@ -107,13 +108,16 @@ describe("tRPC profiles router — plan-limit gate wiring (PLA-415)", () => {
     expect(end).toBeGreaterThan(start);
     const slice = SOURCE.slice(start, end);
 
-    // Both sides of the transition use the shared predicate so the
-    // accounting can't drift. profile.status is `string | null` per the
-    // schema, hence the `?? ""` coercion — captured loosely here.
-    expect(slice).toMatch(/statusCountsAgainstMemberCap\(profile\.status\b/);
-    expect(slice).toMatch(/statusCountsAgainstMemberCap\(input\.status\)/);
-    expect(slice).toMatch(/!wasCount && willCount/);
-    expect(slice).toMatch(/assertPlanLimit\(ctx\.orgId, "members"\)/);
+    // Outer guard: only enter the locked path when the target status counts.
+    // targetStatus is the narrowed alias for input.status (assertion-function
+    // narrowing doesn't carry into async closures, so a local is used).
+    expect(slice).toMatch(/statusCountsAgainstMemberCap\((?:input\.status|targetStatus)\)/);
+    // Profile is re-read inside the lock (TOCTOU fix): fresh.status drives
+    // whether the cap check fires, not a pre-lock snapshot.
+    expect(slice).toMatch(/statusCountsAgainstMemberCap\(fresh\.status\b/);
+    // Lock-without-automatic-cap-check wrapper; cap check is conditional.
+    expect(slice).toMatch(/runWithOrgLockTRPC\(ctx\.orgId,/);
+    expect(slice).toMatch(/checkPlanLimit\(ctx\.orgId, "members", tx\)/);
   });
 
   it("no stale TODO(PLA-415) markers remain", () => {
