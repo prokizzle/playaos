@@ -97,6 +97,8 @@ vi.mock("@/lib/queries/camp-years", () => ({
 // Mock plan limits
 vi.mock("@/lib/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn(),
+  runWithCapGate: vi.fn(),
+  runWithOrgLock: vi.fn(),
   // Pure predicate — preserve real behavior so callers' branch logic is testable.
   statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
 }));
@@ -108,15 +110,18 @@ vi.mock("@/lib/auth/clerk", () => ({
   requireAdminContext: (...args: unknown[]) => mockRequireOrgContext(...args),
 }));
 
-// Mock Drizzle db
-const mockFindFirst = vi.fn();
-const mockFindMany = vi.fn();
-const mockUpdate = vi.fn();
-const mockDelete = vi.fn();
-const mockInsert = vi.fn();
+// Mock Drizzle db — shared factory so mockTx and the db mock don't duplicate structure.
+// vi.hoisted runs before vi.mock, making these available inside the factory below.
+const { mockFindFirst, mockFindMany, mockUpdate, mockDelete, mockInsert, mockTx } = vi.hoisted(() => {
+  const mockFindFirst = vi.fn();
+  const mockFindMany = vi.fn();
+  const mockUpdate = vi.fn();
+  const mockDelete = vi.fn();
+  const mockInsert = vi.fn();
 
-vi.mock("@/lib/drizzle", () => ({
-  db: {
+  // Distinct transaction object so tests fail if actions.ts uses the global db
+  // instead of threading the locked tx through (which would defeat TOCTOU safety).
+  const mockTx = {
     query: {
       profiles: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),
@@ -130,6 +135,14 @@ vi.mock("@/lib/drizzle", () => ({
     update: (...args: unknown[]) => mockUpdate(...args),
     delete: (...args: unknown[]) => mockDelete(...args),
     insert: (...args: unknown[]) => mockInsert(...args),
+  };
+
+  return { mockFindFirst, mockFindMany, mockUpdate, mockDelete, mockInsert, mockTx };
+});
+
+vi.mock("@/lib/drizzle", () => ({
+  db: {
+    ...mockTx,
     select: vi.fn().mockReturnValue({
       from: vi.fn().mockReturnValue({
         where: vi.fn().mockResolvedValue([{ count: 0 }]),
@@ -182,6 +195,19 @@ function setupOrgContext(overrides: Record<string, unknown> = {}) {
   });
 }
 
+async function setupRoleUpdateMocks() {
+  vi.clearAllMocks();
+  setupOrgContext();
+  mockFindFirst.mockResolvedValue({ role: "member", clerkUserId: null });
+  mockUpdate.mockReturnValue({
+    set: vi.fn().mockReturnValue({
+      where: vi.fn().mockResolvedValue(undefined),
+    }),
+  });
+  const { runWithOrgLock } = await import("@/lib/gates/plan-limits");
+  vi.mocked(runWithOrgLock).mockImplementation((_orgId, action) => action(mockTx as never));
+}
+
 // ---------------------------------------------------------------------------
 // getProfiles
 // ---------------------------------------------------------------------------
@@ -229,16 +255,8 @@ describe("getProfiles", () => {
 // updateProfileRole
 // ---------------------------------------------------------------------------
 describe("updateProfileRole", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    setupOrgContext();
-    // Default profile fixture — overridden per-test for swap/NotFound cases.
-    mockFindFirst.mockResolvedValue({ role: "member", clerkUserId: null });
-    mockUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
+  beforeEach(async () => {
+    await setupRoleUpdateMocks();
   });
 
   it("updates role successfully when authenticated", async () => {
@@ -274,10 +292,10 @@ describe("updateProfileRole", () => {
   });
 
   it("skips plan check when demoting to member", async () => {
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { runWithOrgLock } = await import("@/lib/gates/plan-limits");
 
     const result = await updateProfileRole("profile-1", "member");
-    expect(checkPlanLimit).not.toHaveBeenCalled();
+    expect(runWithOrgLock).not.toHaveBeenCalled();
     expect(result.success).toBe(true);
   });
 
@@ -299,6 +317,8 @@ describe("updateProfileRole", () => {
 
     const result = await updateProfileRole("profile-1", "super_admin");
 
+    // runWithOrgLock is still called (target is admin-tier) but checkPlanLimit
+    // must not fire because the profile is already in the admin tier.
     expect(checkPlanLimit).not.toHaveBeenCalled();
     expect(result.success).toBe(true);
   });
@@ -319,7 +339,7 @@ describe("updateProfileRole", () => {
 
     await updateProfileRole("profile-1", "admin");
 
-    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins");
+    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins", mockTx);
   });
 });
 
@@ -327,9 +347,12 @@ describe("updateProfileRole", () => {
 // updateProfileStatus
 // ---------------------------------------------------------------------------
 describe("updateProfileStatus", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     setupOrgContext();
+    // Default: call through so the write action runs and error propagation is testable.
+    const { runWithOrgLock } = await import("@/lib/gates/plan-limits");
+    vi.mocked(runWithOrgLock).mockImplementation((_orgId, action) => action(mockTx as never));
   });
 
   it("updates status successfully with valid transition", async () => {
@@ -384,7 +407,7 @@ describe("updateProfileStatus", () => {
     const result = await updateProfileStatus("profile-1", "approved");
 
     expect(result.success).toBe(true);
-    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "members");
+    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "members", expect.anything());
   });
 
   it("skips member-cap gate when source status already counts (active → approved)", async () => {
@@ -400,6 +423,8 @@ describe("updateProfileStatus", () => {
     const result = await updateProfileStatus("profile-1", "approved");
 
     expect(result.success).toBe(true);
+    // runWithOrgLock is called (target status counts) but checkPlanLimit
+    // must not fire because the source also counts — count is unchanged.
     expect(checkPlanLimit).not.toHaveBeenCalled();
   });
 
@@ -409,12 +434,13 @@ describe("updateProfileStatus", () => {
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
     });
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { runWithOrgLock } = await import("@/lib/gates/plan-limits");
 
     const result = await updateProfileStatus("profile-1", "inactive");
 
     expect(result.success).toBe(true);
-    expect(checkPlanLimit).not.toHaveBeenCalled();
+    // Target doesn't count → outer guard skips the lock entirely.
+    expect(runWithOrgLock).not.toHaveBeenCalled();
   });
 
   it("rejects status promotion when member cap reached", async () => {
@@ -821,16 +847,8 @@ describe("getProfiles — additional branches", () => {
 // updateProfileRole — additional branches
 // ---------------------------------------------------------------------------
 describe("updateProfileRole — additional branches", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    setupOrgContext();
-    // Default to a non-admin profile so promotions trigger the gate.
-    mockFindFirst.mockResolvedValue({ role: "member", clerkUserId: null });
-    mockUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
+  beforeEach(async () => {
+    await setupRoleUpdateMocks();
   });
 
   it("checks plan limit for super_admin role", async () => {
@@ -838,17 +856,17 @@ describe("updateProfileRole — additional branches", () => {
 
     await updateProfileRole("profile-1", "super_admin");
 
-    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins");
+    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins", mockTx);
   });
 
   it("rejects applicant role assignment from members admin", async () => {
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { runWithOrgLock } = await import("@/lib/gates/plan-limits");
 
     const result = await updateProfileRole("profile-1", "applicant");
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Invalid role");
-    expect(checkPlanLimit).not.toHaveBeenCalled();
+    expect(runWithOrgLock).not.toHaveBeenCalled();
   });
 });
 

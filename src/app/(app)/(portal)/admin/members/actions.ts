@@ -14,7 +14,7 @@ import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors/erro
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError, logInfo } from "@/lib/errors/logger";
-import { checkPlanLimit, statusCountsAgainstMemberCap } from "@/lib/gates/plan-limits";
+import { checkPlanLimit, runWithOrgLock, statusCountsAgainstMemberCap } from "@/lib/gates/plan-limits";
 import { upsertCampYear } from "@/lib/queries/camp-years";
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
@@ -102,39 +102,49 @@ export async function updateProfileRole(profileId: string, role: string) {
         throw new ValidationError(`Invalid role. Must be one of: ${ASSIGNABLE_MEMBER_ROLES.join(", ")}`);
       }
 
-      // Fetch the profile first so we can both surface NotFound and check
-      // the current role before deciding whether to fire the admin gate.
-      const profile = await db.query.profiles.findFirst({
-        where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-        columns: { role: true, clerkUserId: true },
-      });
+      let clerkUserId: string | null = null;
 
-      if (!profile) {
-        throw new NotFoundError("Profile", profileId);
-      }
-
-      // Admin-cap gate fires only on actual promotions into the admin tier.
-      // Skip on swaps within the tier (admin ↔ super_admin) — countUsage
-      // already includes this profile, so a swap doesn't change the count
-      // and gating would block legitimate role changes at capacity.
       if (role === "admin" || role === "super_admin") {
-        const isPromotion = profile.role !== "admin" && profile.role !== "super_admin";
-        if (isPromotion) {
-          await checkPlanLimit(orgId, "admins");
-        }
+        // Lock the org row + re-read the profile inside the lock to prevent
+        // TOCTOU — isAdminPromotion must be computed from fresh data so a
+        // concurrent demotion between a pre-lock read and the write can't skip
+        // a now-required cap check.
+        clerkUserId = await runWithOrgLock(orgId, async (tx) => {
+          const fresh = await tx.query.profiles.findFirst({
+            where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+            columns: { role: true, clerkUserId: true },
+          });
+          if (!fresh) throw new NotFoundError("Profile", profileId);
+          // Gate only on actual promotions — admin ↔ super_admin swaps don't
+          // change the count, so gating would block capacity-full orgs.
+          if (fresh.role !== "admin" && fresh.role !== "super_admin") {
+            await checkPlanLimit(orgId, "admins", tx);
+          }
+          await tx
+            .update(profiles)
+            .set({ role })
+            .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+          return fresh.clerkUserId;
+        });
+      } else {
+        const profile = await db.query.profiles.findFirst({
+          where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+          columns: { clerkUserId: true },
+        });
+        if (!profile) throw new NotFoundError("Profile", profileId);
+        clerkUserId = profile.clerkUserId;
+        await db
+          .update(profiles)
+          .set({ role })
+          .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
       }
-
-      await db
-        .update(profiles)
-        .set({ role })
-        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
 
       // Sync role to Clerk publicMetadata for middleware auth checks
-      if (profile?.clerkUserId) {
+      if (clerkUserId) {
         try {
           const clerk = await clerkClient();
-          const clerkUser = await clerk.users.getUser(profile.clerkUserId);
-          await clerk.users.updateUserMetadata(profile.clerkUserId, {
+          const clerkUser = await clerk.users.getUser(clerkUserId);
+          await clerk.users.updateUserMetadata(clerkUserId, {
             publicMetadata: { ...clerkUser.publicMetadata, role },
           });
         } catch (error) {
@@ -160,38 +170,50 @@ export async function updateProfileStatus(profileId: string, status: string) {
 
       assertValidProfileStatus(status);
 
-      const profile = await db.query.profiles.findFirst({
-        where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-        columns: { status: true, clerkUserId: true },
-      });
+      let clerkUserId: string | null = null;
 
-      if (!profile) {
-        throw new NotFoundError("Profile", profileId);
+      if (statusCountsAgainstMemberCap(status)) {
+        // Target status consumes the member cap — lock org + re-read the
+        // profile inside the lock to prevent TOCTOU on the wasCount check.
+        clerkUserId = await runWithOrgLock(orgId, async (tx) => {
+          const fresh = await tx.query.profiles.findFirst({
+            where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+            columns: { status: true, clerkUserId: true },
+          });
+          if (!fresh) throw new NotFoundError("Profile", profileId);
+          assertValidProfileTransition(fresh.status as ProfileStatus, status);
+          // Gate only on transitions where the count goes UP — skip if the
+          // source status already counts (approved → active stays flat).
+          if (!statusCountsAgainstMemberCap(fresh.status ?? "")) {
+            await checkPlanLimit(orgId, "members", tx);
+          }
+          await tx
+            .update(profiles)
+            .set({ status })
+            .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+          return fresh.clerkUserId;
+        });
+      } else {
+        // Target status doesn't consume the cap — no lock needed.
+        const profile = await db.query.profiles.findFirst({
+          where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+          columns: { status: true, clerkUserId: true },
+        });
+        if (!profile) throw new NotFoundError("Profile", profileId);
+        assertValidProfileTransition(profile.status as ProfileStatus, status);
+        clerkUserId = profile.clerkUserId;
+        await db
+          .update(profiles)
+          .set({ status })
+          .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
       }
-
-      assertValidProfileTransition(profile.status as ProfileStatus, status);
-
-      // Member-cap gate on transitions where the count goes UP (was not
-      // counted, now counts). Closes the bypass where an applicant or
-      // pending profile could be promoted past the cap via status change
-      // alone (the invite-time gate skips counted-status invites).
-      const wasCount = statusCountsAgainstMemberCap(profile.status ?? "");
-      const willCount = statusCountsAgainstMemberCap(status);
-      if (!wasCount && willCount) {
-        await checkPlanLimit(orgId, "members");
-      }
-
-      await db
-        .update(profiles)
-        .set({ status })
-        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
 
       // Sync status to Clerk publicMetadata so middleware can reject deactivated users
-      if (profile.clerkUserId) {
+      if (clerkUserId) {
         try {
           const clerk = await clerkClient();
-          const clerkUser = await clerk.users.getUser(profile.clerkUserId);
-          await clerk.users.updateUserMetadata(profile.clerkUserId, {
+          const clerkUser = await clerk.users.getUser(clerkUserId);
+          await clerk.users.updateUserMetadata(clerkUserId, {
             publicMetadata: { ...clerkUser.publicMetadata, status },
           });
         } catch (error) {
