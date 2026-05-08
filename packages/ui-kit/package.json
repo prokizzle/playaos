@@ -31,7 +31,7 @@
     "@playaos/ui": "workspace:*",
     "@types/react": "^19.1.2",
     "autoprefixer": "^10.4.21",
-    "postcss": "^8.5.3",
+    "postcss": "^8.5.14",
     "postcss-cli": "^11.0.1",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3"

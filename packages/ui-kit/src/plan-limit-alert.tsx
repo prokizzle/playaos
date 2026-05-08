@@ -10,7 +10,7 @@ export function PlanLimitAlert({ className, ...props }: PlanLimitAlertProps) {
     <DefaultPlanLimitAlert
       className={cn(
         "border-[var(--playaos-color-primary)] bg-[var(--playaos-color-accent)] text-[var(--playaos-color-accent-foreground)]",
-        "[&_a]:text-[var(--playaos-color-primary)] [&_a:hover]:text-[var(--playaos-color-primary-hover)]",
+        "[&_a:hover]:text-[var(--playaos-color-primary-hover)] [&_a]:text-[var(--playaos-color-primary)]",
         className,
       )}
       {...props}

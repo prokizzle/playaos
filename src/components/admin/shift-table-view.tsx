@@ -334,6 +334,7 @@ export function ShiftTableView({
   onUpdateRole,
   fetchAvailableMembers,
   memberTags,
+  // biome-ignore lint/correctness/noUnusedFunctionParameters: reserved for future per-row "is me" highlighting
   currentUserId,
   shiftRoles,
 }: ShiftTableViewProps) {

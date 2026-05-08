@@ -37,10 +37,12 @@ async function main() {
 
   const outPath = resolve(__dirname, "../apps/docs/openapi.json");
   writeFileSync(outPath, JSON.stringify(spec, null, 2));
+  // biome-ignore lint/suspicious/noConsole: CLI script output
   console.log(`OpenAPI spec written to ${outPath}`);
 }
 
 main().catch((err) => {
+  // biome-ignore lint/suspicious/noConsole: CLI script fatal error
   console.error(err);
   process.exit(1);
 });

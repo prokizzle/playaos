@@ -1,4 +1,4 @@
-import type { ApplicationStatus, DuesStatus, Member, MemberRole, Shift } from "@playaos/api-client";
+import type { ApplicationStatus, MemberRole } from "@playaos/api-client";
 
 export const keys = {
   all: ["@playaos"] as const,
