@@ -226,6 +226,8 @@ describe("GivebutterPaymentWidget", () => {
     rerender(withProvider(<GivebutterPaymentWidget memberId="22222222-2222-2222-2222-222222222222" />));
 
     await waitFor(() => expect(mocks.paymentsPage).toHaveBeenCalledTimes(2));
+    // Wait for the second fetch's state update to propagate before clicking.
+    await waitFor(() => expect(getByRole("button", { name: /pay dues/i })).not.toBeDisabled());
     fireEvent.click(getByRole("button", { name: /pay dues/i }));
     await waitFor(() => expect((getByTitle("Givebutter payment") as HTMLIFrameElement).src).toBe(SECOND));
   });
