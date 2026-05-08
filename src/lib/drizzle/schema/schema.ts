@@ -2701,6 +2701,17 @@ export const organizations = pgTable(
   ],
 );
 
+export const orgConfigs = pgTable("org_configs", {
+  orgId: uuid("org_id")
+    .primaryKey()
+    .notNull()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  planTier: text("plan_tier"),
+  featureFlags: jsonb("feature_flags").notNull().default({}),
+  clerkMetadataHash: text("clerk_metadata_hash"),
+  syncedAt: timestamp("synced_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+});
+
 export const packingListCategories = pgTable(
   "packing_list_categories",
   {
