@@ -5,6 +5,7 @@ import { DirectoryProfileCard } from "./directory-profile-card";
 
 // next/image renders as a plain img in the jsdom test environment
 vi.mock("next/image", () => ({
+  // biome-ignore lint/performance/noImgElement: intentional mock for jsdom — next/image can't render in tests
   default: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
 }));
 

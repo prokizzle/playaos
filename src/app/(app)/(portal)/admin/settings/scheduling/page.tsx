@@ -277,7 +277,7 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
           <div className="card-body">
             <h2 className="mb-4 font-semibold text-base-content text-lg">Upcoming Interviews</h2>
             <div className="overflow-x-auto">
-              <table className="table table-sm">
+              <table className="table-sm table">
                 <thead>
                   <tr>
                     <th>Candidate</th>

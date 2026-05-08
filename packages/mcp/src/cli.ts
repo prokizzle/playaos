@@ -9,6 +9,7 @@ async function main() {
 }
 
 main().catch((err) => {
+  // biome-ignore lint/suspicious/noConsole: MCP process startup — no logger available
   console.error("PlayaOS MCP server failed to start:", err);
   process.exit(1);
 });

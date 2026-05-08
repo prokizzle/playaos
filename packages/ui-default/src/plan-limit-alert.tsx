@@ -9,7 +9,7 @@ export function PlanLimitAlert({ className, ...props }: PlanLimitAlertProps) {
   return (
     <HeadlessPlanLimitAlert
       className={cn(
-        "rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-amber-900",
+        "rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-800 text-sm [&_a:hover]:text-amber-900 [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4",
         className,
       )}
       {...props}
