@@ -13,7 +13,7 @@
     "@playa-os/auth": "workspace:*",
     "@playaos/api-client": "workspace:*",
     "@playaos/ui": "workspace:*",
-    "@sentry/nextjs": "^10.45.0",
+    "@sentry/nextjs": "^10.52.0",
     "next": "^16.2.4",
     "react": "19.2.3",
     "react-dom": "19.2.3"
@@ -23,7 +23,7 @@
     "@types/node": "^22.15.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "autoprefixer": "^10.4.27",
+    "autoprefixer": "^10.5.0",
     "daisyui": "^5.5.19",
     "postcss": "^8.5.14",
     "tailwindcss": "^4.2.4",
