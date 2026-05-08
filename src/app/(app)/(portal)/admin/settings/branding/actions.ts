@@ -1,20 +1,25 @@
 "use server";
 
 import { eq } from "drizzle-orm";
-import { z } from "zod";
+import { z } from "zod/v4";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache/invalidate";
 import { db } from "@/lib/drizzle";
 import { organizations } from "@/lib/drizzle/schema/schema";
+import { insertOrgSchema } from "@/lib/drizzle/schemas/organizations";
 import { withErrorHandling } from "@/lib/errors/handler";
 
-const updateBrandingSchema = z.object({
-  logoUrl: z.string().url().nullable(),
-  heroUrl: z.string().url().nullable(),
-  tagline: z.string().max(120).nullable(),
-  description: z.string().max(500).nullable(),
-});
+// Derived from generated org schema — column existence is verified at compile time.
+// .extend() adds URL and length constraints that are business rules, not DB constraints.
+const updateBrandingSchema = insertOrgSchema
+  .pick({ logoUrl: true, heroUrl: true, tagline: true, description: true })
+  .extend({
+    logoUrl: z.string().url().nullable(),
+    heroUrl: z.string().url().nullable(),
+    tagline: z.string().max(120).nullable(),
+    description: z.string().max(500).nullable(),
+  });
 
 export type BrandingInput = z.infer<typeof updateBrandingSchema>;
 

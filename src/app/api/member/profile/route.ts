@@ -1,51 +1,53 @@
 import type { NextRequest } from "next/server";
 
 import { and, eq } from "drizzle-orm";
-import { z } from "zod";
+import { z } from "zod/v4";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
+import { insertProfileSchema } from "@/lib/drizzle/schemas/profiles";
 import { logError } from "@/lib/errors/logger";
 import { getCampYear, getYearsAttended, upsertCampYear } from "@/lib/queries/camp-years";
 
-const updateProfileSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters").optional(),
-  phone: z.string().optional().nullable(),
-  birthday: z.string().optional().nullable(),
-  bio: z.string().optional().nullable(),
-  // Legacy emergency contact (deprecated)
-  emergencyContact: z.string().optional().nullable(),
-  // New structured emergency contact fields
-  emergencyContactName: z.string().optional().nullable(),
-  emergencyContactRelationship: z.string().optional().nullable(),
-  emergencyContactPhone: z.string().optional().nullable(),
-  // Attendance dates
-  arrivalDate: z.string().optional().nullable(),
-  departureDate: z.string().optional().nullable(),
-  isBuildWeek: z.boolean().optional(),
-  buildArrivalDate: z.string().optional().nullable(),
-  isStrike: z.boolean().optional(),
-  // Transport
-  transportMode: z.enum(["driving", "flying", "burner_bus", "rideshare", "other"]).optional().nullable(),
-  burnerBusArrivalDate: z.string().optional().nullable(),
-  burnerBusArrivalTime: z.string().optional().nullable(),
-  // Container shipping
-  containerService: z.string().optional().nullable(),
-  containerItemCount: z.number().optional().nullable(),
-  otherAllergies: z.string().optional().nullable(),
-  containerShippingNotes: z.string().optional().nullable(),
-  // Bike rental
-  wantsBikeRental: z.boolean().optional(),
-  bikeTypePreference: z.enum(["ebike", "pedal"]).optional().nullable(),
-  // Food & gear
-  dietaryRestrictions: z.array(z.string()).optional(),
-  hasEpipen: z.boolean().optional(),
-  tshirtSize: z.string().optional().nullable(),
-  cookOrCleanPreference: z.enum(["cook", "clean", "no_preference"]).optional().nullable(),
-  // Push notifications
-  onesignalSubscriptionId: z.string().optional().nullable(),
-});
+// Profile-side fields are derived from the generated schema — column presence is
+// verified at compile time. Camp-year fields (arrival/departure, transport, etc.)
+// are added via .extend() since they live in the member_camp_years table, not profiles.
+const updateProfileSchema = insertProfileSchema
+  .pick({
+    phone: true,
+    birthday: true,
+    bio: true,
+    emergencyContact: true,
+    emergencyContactName: true,
+    emergencyContactRelationship: true,
+    emergencyContactPhone: true,
+    otherAllergies: true,
+    dietaryRestrictions: true,
+    hasEpipen: true,
+    tshirtSize: true,
+    onesignalSubscriptionId: true,
+  })
+  .extend({
+    name: z.string().min(2, "Name must be at least 2 characters").optional(),
+    arrivalDate: z.string().optional().nullable(),
+    departureDate: z.string().optional().nullable(),
+    isBuildWeek: z.boolean().optional(),
+    buildArrivalDate: z.string().optional().nullable(),
+    isStrike: z.boolean().optional(),
+    transportMode: z
+      .enum(["personal_vehicle", "rv", "burner_bus", "rideshare", "other", "burner_air", "private_plane"])
+      .optional()
+      .nullable(),
+    burnerBusArrivalDate: z.string().optional().nullable(),
+    burnerBusArrivalTime: z.string().optional().nullable(),
+    containerService: z.string().optional().nullable(),
+    containerItemCount: z.number().optional().nullable(),
+    containerShippingNotes: z.string().optional().nullable(),
+    wantsBikeRental: z.boolean().optional(),
+    bikeTypePreference: z.enum(["ebike", "pedal"]).optional().nullable(),
+    cookOrCleanPreference: z.enum(["cook", "clean", "no_preference"]).optional().nullable(),
+  });
 
 /**
  * GET /api/member/profile
@@ -153,7 +155,7 @@ export async function PATCH(request: NextRequest) {
     const validated = updateProfileSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0]?.message ?? "Validation error", 400);
     }
 
     const data = validated.data;
