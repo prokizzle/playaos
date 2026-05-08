@@ -2,7 +2,7 @@
 
 import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
 import { count, eq } from "drizzle-orm";
-import { z } from "zod";
+import { z } from "zod/v4";
 
 import { PLANS } from "@/config/plans";
 import type { OrgPreset } from "@/lib/casl/presets";
@@ -10,10 +10,13 @@ import { buildPresetFeatures } from "@/lib/casl/presets";
 import { seedOrgAbilities } from "@/lib/casl/seed-org-abilities";
 import { db } from "@/lib/drizzle";
 import { organizations, profiles } from "@/lib/drizzle/schema/schema";
+import { insertOrgSchema } from "@/lib/drizzle/schemas/organizations";
 
 import crypto from "node:crypto";
 
-const schema = z.object({
+// Derived from generated org schema — name and slug are verified against DB column definitions.
+// .extend() adds length, regex, and preset enum constraints (business rules, not DB constraints).
+const schema = insertOrgSchema.pick({ name: true, slug: true }).extend({
   name: z.string().min(2).max(80),
   slug: z
     .string()
