@@ -84,9 +84,11 @@ export function toolError(message: string): ToolResult {
  */
 export function sanitizeError(err: unknown): string {
   if (!(err instanceof Error)) {
+    // biome-ignore lint/suspicious/noConsole: MCP package — no app logger available
     console.error("[mcp] non-Error thrown:", err);
     return "Internal error";
   }
+  // biome-ignore lint/suspicious/noConsole: MCP package — no app logger available
   console.error("[mcp] tool error:", err.name, err.message);
 
   if (SAFE_ERROR_NAMES.has(err.name)) return err.message;

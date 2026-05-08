@@ -46,6 +46,8 @@ async function renderAndOpenModal(): Promise<OpenedModalHandles> {
   render(withProvider(<GivebutterPaymentWidget memberId={MEMBER_ID} onSuccess={onSuccess} onError={onError} />));
   await waitFor(() => expect(mocks.paymentsPage).toHaveBeenCalled());
   const btn = document.querySelector("button[aria-label='Pay dues via Givebutter']") as HTMLButtonElement;
+  // Wait for the state update to enable the button before clicking (API call resolves before setState propagates).
+  await waitFor(() => expect(btn.disabled).toBe(false));
   fireEvent.click(btn);
   await waitFor(() => expect(document.querySelector("iframe[title='Givebutter payment']")).not.toBeNull());
   return { onSuccess, onError };

@@ -48,7 +48,10 @@ export async function getOrCreateStripeCustomer(orgId: string): Promise<string> 
       where: eq(organizations.id, orgId),
       columns: { stripeCustomerId: true },
     });
-    return updated!.stripeCustomerId!;
+    if (!updated?.stripeCustomerId) {
+      throw new Error(`Failed to resolve Stripe customer for organization ${orgId} after concurrent create`);
+    }
+    return updated.stripeCustomerId;
   }
 
   return customer.id;

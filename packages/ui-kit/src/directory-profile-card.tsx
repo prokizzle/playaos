@@ -13,7 +13,7 @@ export function DirectoryProfileCard({ className, ...props }: DirectoryProfileCa
         "[&_h2]:text-[var(--playaos-color-foreground)]",
         "[&_h3]:text-[var(--playaos-color-muted-foreground)]",
         "[&_p]:text-[var(--playaos-color-muted-foreground)]",
-        "[&_a]:text-[var(--playaos-color-primary)] [&_a:hover]:text-[var(--playaos-color-primary-hover)]",
+        "[&_a:hover]:text-[var(--playaos-color-primary-hover)] [&_a]:text-[var(--playaos-color-primary)]",
         "[&_[data-badge]]:bg-[var(--playaos-color-accent)] [&_[data-badge]]:text-[var(--playaos-color-accent-foreground)]",
         className,
       )}
