@@ -99,7 +99,10 @@ export async function GET(request: NextRequest) {
     }
 
     if (searchQuery) {
-      const searchCondition = or(ilike(profiles.name, `%${searchQuery}%`), ilike(profiles.email, `%${searchQuery}%`));
+      const searchCondition = or(
+        sql`word_similarity(lower(immutable_unaccent(${profiles.name})), lower(immutable_unaccent(${searchQuery}))) > 0.3`,
+        ilike(profiles.email, `%${searchQuery}%`),
+      );
       if (searchCondition) {
         conditions.push(searchCondition);
       }
