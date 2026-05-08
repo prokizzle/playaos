@@ -4,6 +4,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
+import { isUniqueViolation } from "@/lib/drizzle/errors";
 import { memberTagAssignments, memberTags, profiles } from "@/lib/drizzle/schema/schema";
 
 import { MemberTagsManager } from "./member-tags-manager";
@@ -22,9 +23,8 @@ async function createTag(formData: FormData): Promise<{ error?: string }> {
   try {
     await db.insert(memberTags).values({ name, description, color, orgId });
   } catch (error: unknown) {
-    const err = error as { code?: string; message?: string };
-    if (err.code === "23505") return { error: "A tag with this name already exists" };
-    return { error: err.message ?? "Unknown error" };
+    if (isUniqueViolation(error)) return { error: "A tag with this name already exists" };
+    return { error: error instanceof Error ? error.message : "Unknown error" };
   }
 
   invalidate.adminMemberTags();
@@ -77,24 +77,30 @@ async function assignTag(userId: string, tagId: string): Promise<{ error?: strin
       orgId,
     });
   } catch (error: unknown) {
-    const err = error as { code?: string; message?: string };
-    if (err.code === "23505") return { error: "Member already has this tag" };
-    return { error: err.message ?? "Unknown error" };
+    if (isUniqueViolation(error)) return { error: "Member already has this tag" };
+    return { error: error instanceof Error ? error.message : "Unknown error" };
   }
 
   invalidate.adminMemberTags();
   return {};
 }
 
-async function removeTag(userId: string, _tagId: string): Promise<{ error?: string }> {
+async function removeTag(userId: string, tagId: string): Promise<{ error?: string }> {
   "use server";
+  const { orgId } = await requireOrgContext();
 
   try {
-    await db.delete(memberTagAssignments).where(eq(memberTagAssignments.userId, userId));
-    // Actually delete the specific assignment
-    // We need both conditions; let's use a different approach
+    await db
+      .delete(memberTagAssignments)
+      .where(
+        and(
+          eq(memberTagAssignments.userId, userId),
+          eq(memberTagAssignments.tagId, tagId),
+          eq(memberTagAssignments.orgId, orgId),
+        ),
+      );
   } catch (error: unknown) {
-    return { error: (error as Error).message };
+    return { error: error instanceof Error ? error.message : "Unknown error" };
   }
 
   invalidate.adminMemberTags();

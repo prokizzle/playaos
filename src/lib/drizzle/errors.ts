@@ -8,5 +8,7 @@ export function isUniqueViolation(err: unknown): boolean {
   if (typeof err !== "object" || err === null) return false;
   const code = (err as { code?: unknown }).code;
   if (typeof code === "string" && code === PG_UNIQUE_VIOLATION) return true;
-  return err instanceof Error && /duplicate key value/i.test(err.message);
+  return (
+    err instanceof Error && (/duplicate key value/i.test(err.message) || err.message.includes(PG_UNIQUE_VIOLATION))
+  );
 }
