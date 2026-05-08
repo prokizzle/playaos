@@ -657,7 +657,7 @@ describe("applyDiscount", () => {
   it("returns friendly error for duplicate discount (23505)", async () => {
     // applyDiscount uses insert without onConflictDoUpdate, catches errors
     mockInsertValues.mockImplementationOnce(() => {
-      throw new Error("23505 unique constraint violation");
+      throw Object.assign(new Error("duplicate key value violates unique constraint"), { code: "23505" });
     });
 
     const result = await applyDiscount("user-1", "discount-1", "admin-1");
@@ -763,9 +763,9 @@ describe("applyDiscount — additional branches", () => {
     if (!result.success) expect(result.error).toContain("This discount has already been applied");
   });
 
-  it("returns friendly error for unique constraint keyword", async () => {
+  it("returns friendly error for SQLSTATE 23505 in message (no .code property)", async () => {
     mockInsertValues.mockImplementationOnce(() => {
-      throw new Error("unique constraint violated");
+      throw new Error("23505 unique constraint violation");
     });
 
     const result = await applyDiscount("user-1", "discount-1", "admin-1");

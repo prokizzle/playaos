@@ -8,6 +8,7 @@ import { hasAdminRole } from "@/lib/auth/roles";
 import { invalidate } from "@/lib/cache";
 import { assertValidScholarshipTransition, type ScholarshipStatus } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
+import { isUniqueViolation } from "@/lib/drizzle/errors";
 import { discountCodes, scholarships } from "@/lib/drizzle/schema/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
@@ -65,10 +66,7 @@ export async function createScholarship(input: CreateScholarshipInput) {
         if (!result) throw new Error("Failed to create discount code");
         discountCode = result;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        if (message.includes("23505") || message.includes("duplicate") || message.includes("unique")) {
-          throw new ConflictError(`Promo code "${code}" already exists`);
-        }
+        if (isUniqueViolation(err)) throw new ConflictError(`Promo code "${code}" already exists`);
         throw err;
       }
 

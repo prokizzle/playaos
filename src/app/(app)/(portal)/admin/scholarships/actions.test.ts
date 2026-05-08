@@ -195,7 +195,8 @@ describe("createScholarship", () => {
   });
 
   it("returns conflict error for duplicate promo code (23505)", async () => {
-    mockInsertReturning.mockRejectedValueOnce(new Error("23505 unique constraint violation"));
+    const pgError = Object.assign(new Error("duplicate key value violates unique constraint"), { code: "23505" });
+    mockInsertReturning.mockRejectedValueOnce(pgError);
 
     const result = await createScholarship({
       userId: "u1",

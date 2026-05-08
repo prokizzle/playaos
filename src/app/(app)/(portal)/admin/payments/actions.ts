@@ -9,6 +9,7 @@ import { hasAdminRole } from "@/lib/auth/roles";
 import { invalidate } from "@/lib/cache";
 import { assertApplicationProfileSync, assertValidProfileTransition, type ProfileStatus } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
+import { isUniqueViolation } from "@/lib/drizzle/errors";
 import {
   discountsApplied,
   duesPayments,
@@ -351,10 +352,7 @@ export async function applyDiscount(userId: string, discountCodeId: string, admi
           orgId,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Unknown error";
-        if (message.includes("23505") || message.includes("duplicate") || message.includes("unique")) {
-          throw new ConflictError("This discount has already been applied");
-        }
+        if (isUniqueViolation(err)) throw new ConflictError("This discount has already been applied");
         throw err;
       }
 
