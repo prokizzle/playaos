@@ -54,10 +54,7 @@ clerkWebhook.post("/", async (c) => {
           .where(and(eq(profiles.email, email), isNull(profiles.clerkUserId))),
         // Guard: exclude orgs that already have a profile linked to this Clerk user
         // to avoid unique-index conflicts on (clerk_user_id, org_id).
-        db
-          .select({ orgId: profiles.orgId })
-          .from(profiles)
-          .where(eq(profiles.clerkUserId, id)),
+        db.select({ orgId: profiles.orgId }).from(profiles).where(eq(profiles.clerkUserId, id)),
       ]);
 
       if (unlinked.length > 0) {
