@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { and, asc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { db } from "@/lib/drizzle";
@@ -56,7 +56,9 @@ export async function GET(request: NextRequest) {
     ];
 
     if (searchQuery) {
-      conditions.push(ilike(profiles.name, `%${searchQuery}%`));
+      conditions.push(
+        sql`word_similarity(lower(immutable_unaccent(${profiles.name})), lower(immutable_unaccent(${searchQuery}))) > 0.3`,
+      );
     }
 
     if (filter === "attending" && attendingUserIds && attendingUserIds.length > 0) {
