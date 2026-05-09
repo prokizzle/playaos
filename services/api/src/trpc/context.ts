@@ -1,7 +1,7 @@
 import type { FetchCreateContextFnOptions } from "@trpc/server/adapters/fetch";
 import type { Context } from "hono";
 
-import { getDb } from "../lib/db.js";
+import { db } from "../lib/db.js";
 import { type AuthUser, validateToken } from "../middleware/auth.js";
 
 /** User info extracted from JWT for tRPC context. Derives from AuthUser minus orgId. */
@@ -9,11 +9,14 @@ export type ContextUser = Omit<AuthUser, "orgId">;
 
 /** The tRPC context available to all procedures */
 export interface TRPCContext {
-  db: ReturnType<typeof getDb>;
+  db: typeof db;
   user: ContextUser | null;
   orgId: string | null;
   profileId: string | null;
 }
+
+// Re-exported so callers can type-annotate procedure inputs without importing from @playa-os/db directly.
+export type { DbSchema } from "../lib/db.js";
 
 /**
  * Creates the tRPC context for each request.
@@ -28,7 +31,6 @@ export interface TRPCContext {
  * with db, user, orgId, and profileId.
  */
 export async function createContext(_opts: FetchCreateContextFnOptions, c: Context): Promise<Record<string, unknown>> {
-  const db = getDb();
   const authHeader = c.req.header("Authorization");
 
   if (!authHeader?.startsWith("Bearer ")) {
