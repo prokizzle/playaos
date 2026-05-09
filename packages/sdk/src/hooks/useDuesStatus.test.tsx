@@ -66,7 +66,7 @@ describe("useDuesStatus", () => {
     render(withProvider(<Probe />));
 
     await waitFor(() => expect(mocks.duesList).toHaveBeenCalled());
-    expect(mocks.duesList).toHaveBeenCalledWith({ userId: "member-42" });
+    expect(mocks.duesList).toHaveBeenCalledWith({ userId: "member-42" }, { signal: expect.any(AbortSignal) });
   });
 
   it("omits the param when called with no memberId (whole-list mode)", async () => {
@@ -78,7 +78,7 @@ describe("useDuesStatus", () => {
     render(withProvider(<Probe />));
 
     await waitFor(() => expect(mocks.duesList).toHaveBeenCalled());
-    expect(mocks.duesList).toHaveBeenCalledWith(undefined);
+    expect(mocks.duesList).toHaveBeenCalledWith(undefined, { signal: expect.any(AbortSignal) });
   });
 
   it("captures errors and exposes status='error'", async () => {
@@ -167,8 +167,8 @@ describe("useDuesStatus", () => {
     // Two distinct scopes → two distinct in-flight requests. If the keys
     // collided, only one fetch would fire.
     await waitFor(() => expect(mocks.duesList).toHaveBeenCalledTimes(2));
-    expect(mocks.duesList).toHaveBeenCalledWith(undefined);
-    expect(mocks.duesList).toHaveBeenCalledWith({ userId: "__all__" });
+    expect(mocks.duesList).toHaveBeenCalledWith(undefined, { signal: expect.any(AbortSignal) });
+    expect(mocks.duesList).toHaveBeenCalledWith({ userId: "__all__" }, { signal: expect.any(AbortSignal) });
 
     resolve1([]);
     resolve2([]);
@@ -416,5 +416,80 @@ describe("useDuesStatus", () => {
     }
     expect(() => render(<Probe />)).toThrow(/PlayaOSProvider/);
     spy.mockRestore();
+  });
+
+  it("unmount aborts the in-flight request via AbortSignal", async () => {
+    let capturedSignal: AbortSignal | undefined;
+    let resolveP!: (v: unknown[]) => void;
+    mocks.duesList.mockImplementation((_params: unknown, opts: { signal?: AbortSignal }) => {
+      capturedSignal = opts?.signal;
+      return new Promise((r) => {
+        resolveP = r as typeof resolveP;
+      });
+    });
+
+    function Probe() {
+      useDuesStatus("u1");
+      return null;
+    }
+    const { unmount } = render(withProvider(<Probe />));
+
+    await waitFor(() => expect(mocks.duesList).toHaveBeenCalled());
+    expect(capturedSignal?.aborted).toBe(false);
+
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
+
+    // Resolving after unmount must not throw (no setState on unmounted component).
+    await act(async () => {
+      resolveP([]);
+    });
+  });
+
+  it("dedup-aware cancel: unmounting one of two consumers does NOT abort; unmounting both does", async () => {
+    let capturedSignal: AbortSignal | undefined;
+    let resolveP!: (v: unknown[]) => void;
+    mocks.duesList.mockImplementation((_params: unknown, opts: { signal?: AbortSignal }) => {
+      capturedSignal = opts?.signal;
+      return new Promise((r) => {
+        resolveP = r as typeof resolveP;
+      });
+    });
+
+    function Probe() {
+      useDuesStatus("shared-member");
+      return null;
+    }
+
+    // Two consumers inside the same Provider share one dedup entry.
+    const { rerender, unmount } = render(
+      withProvider(
+        <>
+          <Probe key="a" />
+          <Probe key="b" />
+        </>,
+      ),
+    );
+
+    await waitFor(() => expect(mocks.duesList).toHaveBeenCalledTimes(1));
+    expect(capturedSignal?.aborted).toBe(false);
+
+    // Drop consumer b — shared request must remain alive.
+    rerender(
+      withProvider(
+        <>
+          <Probe key="a" />
+        </>,
+      ),
+    );
+    expect(capturedSignal?.aborted).toBe(false);
+
+    // Drop the last consumer — NOW the request should be aborted.
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
+
+    await act(async () => {
+      resolveP([]);
+    });
   });
 });
