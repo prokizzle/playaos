@@ -32,19 +32,21 @@ function buildUrl(base: string, path: string, params?: Record<string, string | n
   return url.toString();
 }
 
-async function request<T>(url: string, apiKey: string): Promise<T> {
+async function request<T>(url: string, apiKey: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${apiKey}` },
+    signal,
   });
   if (!res.ok) throw await parseError(res);
   return res.json() as Promise<T>;
 }
 
-async function post<T>(url: string, apiKey: string, body: unknown): Promise<T> {
+async function post<T>(url: string, apiKey: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
   if (!res.ok) throw await parseError(res);
   return res.json() as Promise<T>;
@@ -60,35 +62,44 @@ export class PlayaOSClient {
   }
 
   readonly members = {
-    list: (params?: { role?: MemberRole; status?: string }): Promise<Member[]> =>
-      request(buildUrl(this.baseUrl, "/members", params), this.apiKey),
+    list: (params?: { role?: MemberRole; status?: string }, opts?: { signal?: AbortSignal }): Promise<Member[]> =>
+      request(buildUrl(this.baseUrl, "/members", params), this.apiKey, opts?.signal),
 
-    get: (id: string): Promise<Member> =>
-      request(buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}`), this.apiKey),
+    get: (id: string, opts?: { signal?: AbortSignal }): Promise<Member> =>
+      request(buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
   };
 
   readonly applications = {
-    list: (params?: { status?: ApplicationStatus; year?: number }): Promise<Application[]> =>
-      request(buildUrl(this.baseUrl, "/applications", params), this.apiKey),
+    list: (
+      params?: { status?: ApplicationStatus; year?: number },
+      opts?: { signal?: AbortSignal },
+    ): Promise<Application[]> => request(buildUrl(this.baseUrl, "/applications", params), this.apiKey, opts?.signal),
   };
 
   readonly dues = {
-    list: (params?: { userId?: string; year?: number }): Promise<DuesStatus[]> =>
-      request(buildUrl(this.baseUrl, "/dues", params), this.apiKey),
+    list: (params?: { userId?: string; year?: number }, opts?: { signal?: AbortSignal }): Promise<DuesStatus[]> =>
+      request(buildUrl(this.baseUrl, "/dues", params), this.apiKey, opts?.signal),
   };
 
   readonly shifts = {
-    list: (params?: { year?: number; fromDate?: string; toDate?: string; publishedOnly?: boolean }): Promise<Shift[]> =>
-      request(buildUrl(this.baseUrl, "/shifts", params), this.apiKey),
+    list: (
+      params?: { year?: number; fromDate?: string; toDate?: string; publishedOnly?: boolean },
+      opts?: { signal?: AbortSignal },
+    ): Promise<Shift[]> => request(buildUrl(this.baseUrl, "/shifts", params), this.apiKey, opts?.signal),
   };
 
   readonly org = {
-    get: (): Promise<OrgConfig> => request(buildUrl(this.baseUrl, "/org"), this.apiKey),
+    get: (opts?: { signal?: AbortSignal }): Promise<OrgConfig> =>
+      request(buildUrl(this.baseUrl, "/org"), this.apiKey, opts?.signal),
   };
 
   readonly payments = {
-    page: (memberId: string, duesCollectionId?: string): Promise<PaymentPageResponse> =>
-      post(buildUrl(this.baseUrl, "/payments/page"), this.apiKey, { memberId, duesCollectionId }),
+    page: (
+      memberId: string,
+      duesCollectionId?: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<PaymentPageResponse> =>
+      post(buildUrl(this.baseUrl, "/payments/page"), this.apiKey, { memberId, duesCollectionId }, opts?.signal),
   };
 }
 
