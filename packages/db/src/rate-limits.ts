@@ -6,6 +6,11 @@
  * org never lose increments. Cleanup is handled by a pg_cron job
  * (`cron-rate-limits-cleanup`) that purges rows older than 2 minutes.
  *
+ * window_start is computed via date_trunc('minute', now()) inside the upsert
+ * so all instances agree on the window boundary regardless of clock skew
+ * (PLA-414). retryAfter is derived from the returned window_start so all
+ * clock references come from the same Postgres source.
+ *
  * Limits:
  *   - free:    60 requests / minute
  *   - camp:   600 requests / minute
@@ -41,11 +46,6 @@ export type RateLimitDecision =
   | { allowed: true; limit: null }
   | { allowed: false; limit: number; retryAfter: number };
 
-/** Round a Date down to the start of its containing 1-minute window. */
-function windowStartFor(now: Date): Date {
-  return new Date(Math.floor(now.getTime() / WINDOW_MS) * WINDOW_MS);
-}
-
 /**
  * Increment the org's per-window counter and decide whether the request
  * passes. Network tier short-circuits before touching the DB.
@@ -63,17 +63,17 @@ export async function checkRateLimit(orgId: string, plan: PlanId): Promise<RateL
     return { allowed: true, limit: null };
   }
 
-  const now = new Date();
-  const windowStart = windowStartFor(now);
-
-  // postgres-js's db.execute returns a RowList (array-like) directly — index 0
-  // is the first row, not result.rows[0].
-  const rows = await db.execute<{ request_count: number }>(sql`
+  // window_start is computed by Postgres (date_trunc('minute', now())) so all
+  // instances agree on the window boundary even with sub-second clock skew
+  // between nodes (PLA-414). The RETURNING clause sends window_start back so
+  // retryAfter can be derived from the same clock reference.
+  const rows = await db.execute<{ request_count: number; window_start: Date }>(sql`
+    WITH current_window AS (SELECT date_trunc('minute', now()) AS window_start)
     INSERT INTO rate_limits (org_id, window_start, request_count)
-    VALUES (${orgId}, ${windowStart.toISOString()}, 1)
+    SELECT ${orgId}, window_start, 1 FROM current_window
     ON CONFLICT (org_id, window_start)
     DO UPDATE SET request_count = rate_limits.request_count + 1
-    RETURNING request_count
+    RETURNING request_count, window_start
   `);
 
   // Postgres guarantees one row from this upsert (the conflict either inserts
@@ -87,7 +87,8 @@ export async function checkRateLimit(orgId: string, plan: PlanId): Promise<RateL
   const count = row.request_count;
 
   if (count > limit) {
-    const retryAfter = Math.max(1, Math.ceil((windowStart.getTime() + WINDOW_MS - now.getTime()) / 1000));
+    const windowEnd = row.window_start.getTime() + WINDOW_MS;
+    const retryAfter = Math.max(1, Math.ceil((windowEnd - Date.now()) / 1000));
     return { allowed: false, limit, retryAfter };
   }
 
