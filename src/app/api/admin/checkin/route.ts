@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const validated = checkInSchema.safeParse(body);
-    if (!validated.success) return apiError(validated.error.errors[0].message, 400);
+    if (!validated.success) return apiError(validated.error.issues[0].message, 400);
 
     const { userId, type, notes } = validated.data;
     const orgId = user.orgId;

@@ -651,7 +651,7 @@ describe("PATCH /api/member/shelter", () => {
       user: null,
       error: "Missing or invalid authorization header",
     });
-    const res = await PATCH(makeRequest("PATCH", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await PATCH(makeRequest("PATCH", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
   });
 
@@ -661,7 +661,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         name: "Updated",
       }),
     );
@@ -678,7 +678,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         name: "Updated",
       }),
     );
@@ -707,7 +707,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         rvLengthFt: 35,
         rvAmperage: 50,
       }),
@@ -735,7 +735,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         rvLengthFt: 40,
       }),
     );
@@ -759,7 +759,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         shelterLengthFt: 12,
         shelterWidthFt: 10,
         shelterHeightFt: 8,
@@ -779,7 +779,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         shelterLengthFt: null,
         shelterWidthFt: null,
         shelterHeightFt: null,
@@ -804,7 +804,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         maxOccupants: 5,
       }),
     );
@@ -827,7 +827,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         needsPower: true,
         needsPumping: true,
       }),
@@ -851,7 +851,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         shelterDescription: "A custom geodesic dome",
       }),
     );
@@ -874,7 +874,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         name: "",
       }),
     );
@@ -899,7 +899,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         maxOccupants: 3,
       }),
     );
@@ -916,7 +916,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         name: "Updated",
       }),
     );
@@ -932,7 +932,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         name: "Updated",
       }),
     );
@@ -957,7 +957,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         needsPower: false,
         // needsPumping intentionally omitted
       }),
@@ -981,7 +981,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         needsPumping: true,
         // needsPower intentionally omitted
       }),
@@ -1006,7 +1006,7 @@ describe("PATCH /api/member/shelter", () => {
     // shelterHeightFt is null triggers the ternary's false branch: null instead of String()
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         shelterLengthFt: 12,
         shelterWidthFt: 10,
         shelterHeightFt: null,
@@ -1029,7 +1029,7 @@ describe("PATCH /api/member/shelter", () => {
     // Contract will throw for null description on "other" type, resulting in 500
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         shelterDescription: null,
       }),
     );
@@ -1052,7 +1052,7 @@ describe("PATCH /api/member/shelter", () => {
 
     const res = await PATCH(
       makeRequest("PATCH", {
-        shelterId: "00000000-0000-0000-0000-000000000001",
+        shelterId: "00000000-0000-4000-8000-000000000001",
         name: "Updated Tent",
       }),
     );
@@ -1072,13 +1072,13 @@ describe("DELETE /api/member/shelter", () => {
       user: null,
       error: "Missing or invalid authorization header",
     });
-    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
   });
 
   it("returns 401 with default Unauthorized message when error is null and user is null", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
-    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
     const body = await res.json();
     expect(body.error).toBe("Unauthorized");
@@ -1088,7 +1088,7 @@ describe("DELETE /api/member/shelter", () => {
     mockAuth();
     mockFindFirstShelter.mockResolvedValue(null);
 
-    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(404);
   });
 
@@ -1102,7 +1102,7 @@ describe("DELETE /api/member/shelter", () => {
       name: "Other Tent",
     });
 
-    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(403);
   });
 
@@ -1134,7 +1134,7 @@ describe("DELETE /api/member/shelter", () => {
     // delete is called twice: once for feeAssignments, once for shelters
     mockDeleteChain.mockReturnValue({ where: whereMock });
 
-    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(200);
     // Should have called delete twice (fee assignments + shelter)
     expect(mockDeleteChain).toHaveBeenCalledTimes(2);
@@ -1155,7 +1155,7 @@ describe("DELETE /api/member/shelter", () => {
     const whereMock = vi.fn().mockResolvedValue(undefined);
     mockDeleteChain.mockReturnValue({ where: whereMock });
 
-    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(200);
     expect(mockDeleteChain).toHaveBeenCalledTimes(2);
   });
@@ -1177,7 +1177,7 @@ describe("DELETE /api/member/shelter", () => {
 
     const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
 
-    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(200);
     expect(vi.mocked(notifyAdminsOfMemberChange)).toHaveBeenCalledWith(
       expect.objectContaining({ memberName: "A member" }),
@@ -1201,7 +1201,7 @@ describe("DELETE /api/member/shelter", () => {
 
     const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
 
-    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(200);
     expect(vi.mocked(notifyAdminsOfMemberChange)).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1214,7 +1214,7 @@ describe("DELETE /api/member/shelter", () => {
     mockAuth();
     mockFindFirstShelter.mockRejectedValueOnce(new Error("DB error"));
 
-    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("DB error");
@@ -1224,7 +1224,7 @@ describe("DELETE /api/member/shelter", () => {
     mockAuth();
     mockFindFirstShelter.mockRejectedValueOnce("string error");
 
-    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to delete shelter");
@@ -1245,7 +1245,7 @@ describe("DELETE /api/member/shelter", () => {
     const whereMock = vi.fn().mockResolvedValue(undefined);
     mockDeleteChain.mockReturnValue({ where: whereMock });
 
-    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);

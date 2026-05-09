@@ -1,7 +1,7 @@
 {
   "name": "@playaos/mcp",
   "version": "0.1.0",
-  "description": "MCP server for PlayaOS — AI agents can manage camp data via natural language",
+  "description": "MCP server for PlayaOS \u2014 AI agents can manage camp data via natural language",
   "type": "module",
   "bin": {
     "playaos-mcp": "./dist/cli.js"
@@ -21,6 +21,6 @@
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "vitest": "^4.1.5",
-    "zod": "^3.25.76"
+    "zod": "^4.4.3"
   }
 }

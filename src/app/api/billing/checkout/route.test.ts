@@ -36,7 +36,7 @@ function makeRequest(body: unknown) {
   }) as unknown as Parameters<typeof POST>[0];
 }
 
-const VALID_BODY = { planId: "camp", interval: "monthly", orgId: "00000000-0000-0000-0000-000000000001" };
+const VALID_BODY = { planId: "camp", interval: "monthly", orgId: "00000000-0000-4000-8000-000000000001" };
 
 describe("POST /api/billing/checkout", () => {
   beforeEach(() => {

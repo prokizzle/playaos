@@ -89,7 +89,7 @@ export async function updateProfile(data: ProfileFormData) {
 
       const validated = profileSchema.safeParse(data);
       if (!validated.success) {
-        throw new ValidationError(validated.error.errors[0].message);
+        throw new ValidationError(validated.error.issues[0].message);
       }
 
       const currentYear = new Date().getFullYear();

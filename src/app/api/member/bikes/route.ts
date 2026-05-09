@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
     const validated = reserveBikeSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     const { bikeTypeId } = validated.data;

@@ -165,7 +165,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const validated = createShelterSchema.safeParse(body);
-    if (!validated.success) return apiError(validated.error.errors[0].message, 400);
+    if (!validated.success) return apiError(validated.error.issues[0].message, 400);
 
     const {
       shelterType,
@@ -278,7 +278,7 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
     const validated = updateShelterSchema.safeParse(body);
-    if (!validated.success) return apiError(validated.error.errors[0].message, 400);
+    if (!validated.success) return apiError(validated.error.issues[0].message, 400);
 
     const { shelterId, ...updateFields } = validated.data;
     const orgId = user.orgId;
@@ -372,7 +372,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const body = await request.json();
     const validated = deleteShelterSchema.safeParse(body);
-    if (!validated.success) return apiError(validated.error.errors[0].message, 400);
+    if (!validated.success) return apiError(validated.error.issues[0].message, 400);
 
     const { shelterId } = validated.data;
     const orgId = user.orgId;

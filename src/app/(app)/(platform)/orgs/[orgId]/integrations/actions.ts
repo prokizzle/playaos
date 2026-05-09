@@ -63,7 +63,7 @@ export async function saveResendIntegration(orgId: string, formData: FormData) {
     provider: "resend",
     apiKey: formData.get("apiKey"),
   });
-  if (!parsed.success) return { error: parsed.error.errors[0].message };
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const encrypted = encryptCredentials({ apiKey: parsed.data.apiKey });
 
@@ -109,7 +109,7 @@ export async function saveSmtpIntegration(orgId: string, formData: FormData) {
     user: formData.get("user"),
     pass: formData.get("pass"),
   });
-  if (!parsed.success) return { error: parsed.error.errors[0].message };
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const { provider: _provider, ...creds } = parsed.data;
   const encrypted = encryptCredentials(creds);
@@ -147,7 +147,7 @@ export async function registerResendDomain(orgId: string, formData: FormData) {
   await requireOrgOwner(orgId);
 
   const parsed = resendDomainSchema.safeParse({ domain: formData.get("domain") });
-  if (!parsed.success) return { error: parsed.error.errors[0].message };
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   try {
     const resend = getResend(); // PlayaOS master key

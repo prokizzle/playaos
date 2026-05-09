@@ -15,7 +15,7 @@ import type { Result } from "@/lib/errors/result";
 const blockSchema = z.object({
   id: z.string().min(1),
   kind: z.string().min(1),
-  props: z.record(z.unknown()),
+  props: z.record(z.string(), z.unknown()),
 });
 
 const saveBlocksSchema = z.object({

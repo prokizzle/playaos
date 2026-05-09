@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
     const validated = auditItemSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     const { itemId, actualCount, conditionStatus, notes } = validated.data;
