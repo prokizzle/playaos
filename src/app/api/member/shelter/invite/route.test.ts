@@ -78,8 +78,8 @@ describe("POST /api/member/shelter/invite", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized" });
     const res = await POST(
       makeRequest({
-        shelterId: "00000000-0000-0000-0000-000000000001",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(401);
@@ -95,8 +95,8 @@ describe("POST /api/member/shelter/invite", () => {
 
     const res = await POST(
       makeRequest({
-        shelterId: "00000000-0000-0000-0000-000000000001",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(403);
@@ -115,8 +115,8 @@ describe("POST /api/member/shelter/invite", () => {
 
     const res = await POST(
       makeRequest({
-        shelterId: "00000000-0000-0000-0000-000000000001",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(409);
@@ -126,7 +126,7 @@ describe("POST /api/member/shelter/invite", () => {
     mockAuth();
     const res = await POST(
       makeRequest({
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(400);
@@ -137,7 +137,7 @@ describe("POST /api/member/shelter/invite", () => {
     const res = await POST(
       makeRequest({
         shelterId: "not-a-uuid",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(400);
@@ -149,8 +149,8 @@ describe("POST /api/member/shelter/invite", () => {
 
     const res = await POST(
       makeRequest({
-        shelterId: "00000000-0000-0000-0000-000000000001",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(404);
@@ -168,8 +168,8 @@ describe("POST /api/member/shelter/invite", () => {
 
     const res = await POST(
       makeRequest({
-        shelterId: "00000000-0000-0000-0000-000000000001",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(409);
@@ -189,8 +189,8 @@ describe("POST /api/member/shelter/invite", () => {
 
     const res = await POST(
       makeRequest({
-        shelterId: "00000000-0000-0000-0000-000000000001",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(409);
@@ -209,8 +209,8 @@ describe("POST /api/member/shelter/invite", () => {
 
     const res = await POST(
       makeRequest({
-        shelterId: "00000000-0000-0000-0000-000000000001",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(409);
@@ -235,8 +235,8 @@ describe("POST /api/member/shelter/invite", () => {
 
     const res = await POST(
       makeRequest({
-        shelterId: "00000000-0000-0000-0000-000000000001",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(201);
@@ -248,8 +248,8 @@ describe("POST /api/member/shelter/invite", () => {
 
     const res = await POST(
       makeRequest({
-        shelterId: "00000000-0000-0000-0000-000000000001",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(500);
@@ -263,8 +263,8 @@ describe("POST /api/member/shelter/invite", () => {
 
     const res = await POST(
       makeRequest({
-        shelterId: "00000000-0000-0000-0000-000000000001",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(500);
@@ -276,8 +276,8 @@ describe("POST /api/member/shelter/invite", () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: null });
     const res = await POST(
       makeRequest({
-        shelterId: "00000000-0000-0000-0000-000000000001",
-        inviteeUserId: "00000000-0000-0000-0000-000000000002",
+        shelterId: "00000000-0000-4000-8000-000000000001",
+        inviteeUserId: "00000000-0000-4000-8000-000000000002",
       }),
     );
     expect(res.status).toBe(401);

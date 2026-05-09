@@ -183,7 +183,7 @@ describe("POST /api/admin/bikes", () => {
       user: null,
       error: "Missing or invalid authorization header",
     });
-    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
   });
 
@@ -200,7 +200,7 @@ describe("POST /api/admin/bikes", () => {
     const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
     mockInsert.mockReturnValue({ values: valuesMock });
 
-    const res = await POST(makePostRequest({ bikeId: "B-101", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-101", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(409);
   });
 
@@ -211,7 +211,7 @@ describe("POST /api/admin/bikes", () => {
     const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
     mockInsert.mockReturnValue({ values: valuesMock });
 
-    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.bikeId).toBe("B-201");
@@ -222,7 +222,7 @@ describe("POST /api/admin/bikes", () => {
       user: null,
       error: null,
     });
-    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
     const body = await res.json();
     expect(body.error).toBe("Unauthorized");
@@ -234,7 +234,7 @@ describe("POST /api/admin/bikes", () => {
       user: { id: "member-1", role: "member", orgId: "org-1" } as any,
       error: null,
     });
-    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(403);
   });
 
@@ -245,7 +245,7 @@ describe("POST /api/admin/bikes", () => {
     const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
     mockInsert.mockReturnValue({ values: valuesMock });
 
-    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("some other db error");
@@ -258,7 +258,7 @@ describe("POST /api/admin/bikes", () => {
     const valuesMock = vi.fn().mockReturnValue({ returning: returningMock });
     mockInsert.mockReturnValue({ values: valuesMock });
 
-    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to add bike");
@@ -274,7 +274,7 @@ describe("POST /api/admin/bikes", () => {
     const res = await POST(
       makePostRequest({
         bikeId: "B-201",
-        typeId: "00000000-0000-0000-0000-000000000001",
+        typeId: "00000000-0000-4000-8000-000000000001",
         notes: "Flat tire",
       }),
     );
@@ -436,7 +436,7 @@ describe("GET /api/admin/bikes — additional branches", () => {
       error: null,
     });
 
-    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ bikeId: "B-201", typeId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(403);
     const body = await res.json();
     expect(body.error).toBe("Admin access required");

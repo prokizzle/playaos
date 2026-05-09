@@ -46,7 +46,7 @@ vi.mock("@/lib/queries/camp-years", () => ({
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
 const { GET, PATCH, DELETE } = await import("./route");
 
-const MEMBER_ID = "00000000-0000-0000-0000-000000000001";
+const MEMBER_ID = "00000000-0000-4000-8000-000000000001";
 
 function makeRequest(method: string, body?: Record<string, unknown>): NextRequest {
   const init: RequestInit = {

@@ -22,7 +22,7 @@ export const waiverContentSchema = z.object({
 export type WaiverSection = z.infer<typeof waiverSectionSchema>;
 export type WaiverContent = z.infer<typeof waiverContentSchema>;
 
-export function parseWaiverContent(data: unknown): z.SafeParseReturnType<unknown, WaiverContent> {
+export function parseWaiverContent(data: unknown): ReturnType<typeof waiverContentSchema.safeParse> {
   return waiverContentSchema.safeParse(data);
 }
 

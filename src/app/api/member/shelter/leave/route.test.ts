@@ -57,7 +57,7 @@ describe("POST /api/member/shelter/leave", () => {
 
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized" });
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
   });
 
@@ -65,7 +65,7 @@ describe("POST /api/member/shelter/leave", () => {
     mockAuth();
     mockFindFirstAssignment.mockResolvedValue(null);
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(404);
   });
 
@@ -73,7 +73,7 @@ describe("POST /api/member/shelter/leave", () => {
     mockAuth();
     mockFindFirstAssignment.mockResolvedValue({ id: "assign-1", isOwner: true });
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(403);
   });
 
@@ -84,7 +84,7 @@ describe("POST /api/member/shelter/leave", () => {
     const whereMock = vi.fn().mockResolvedValue(undefined);
     mockDeleteChain.mockReturnValue({ where: whereMock });
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(200);
   });
 
@@ -99,7 +99,7 @@ describe("POST /api/member/shelter/leave", () => {
     mockAuth();
     mockFindFirstAssignment.mockRejectedValue(new Error("DB failure"));
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("DB failure");
@@ -109,7 +109,7 @@ describe("POST /api/member/shelter/leave", () => {
     mockAuth();
     mockFindFirstAssignment.mockRejectedValue("unexpected string");
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to leave shelter");

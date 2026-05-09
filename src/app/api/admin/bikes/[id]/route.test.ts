@@ -43,7 +43,7 @@ vi.mock("@/lib/drizzle", () => ({
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
 const { PATCH, DELETE } = await import("./route");
 
-const BIKE_ID = "00000000-0000-0000-0000-000000000001";
+const BIKE_ID = "00000000-0000-4000-8000-000000000001";
 
 function makeRequest(method: string, body?: Record<string, unknown>): NextRequest {
   const init: RequestInit = {

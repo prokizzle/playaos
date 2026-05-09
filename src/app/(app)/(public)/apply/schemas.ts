@@ -3,7 +3,7 @@ import { z } from "zod";
 // Per-step validation schemas
 export const step0Schema = z.object({
   acknowledged_expectations: z.literal(true, {
-    errorMap: () => ({ message: "Please acknowledge the expectations to continue" }),
+    error: "Please acknowledge the expectations to continue",
   }),
 });
 
@@ -20,16 +20,16 @@ export const step1Schema = z.object({
 
 export const step2Schema = z.object({
   how_heard: z.string().min(1, "Please tell us how you heard about us"),
-  burning_man_before: z.enum(["yes", "no"], { required_error: "Please select an option" }),
+  burning_man_before: z.enum(["yes", "no"], { error: "Please select an option" }),
   burning_man_years: z.string().optional(),
 });
 
 export const step3Schema = z.object({
   shelter_type: z.enum(["joining_rv", "bringing_rv", "shiftpod_tent", "car", "truck", "van", "unsure"], {
-    required_error: "Please select a shelter type",
+    error: "Please select a shelter type",
   }),
   shelter_mates: z.string().optional(),
-  ticket_status: z.enum(["looking", "have_ticket", "unsure"], { required_error: "Please select your ticket status" }),
+  ticket_status: z.enum(["looking", "have_ticket", "unsure"], { error: "Please select your ticket status" }),
 });
 
 export const step4Schema = z
@@ -50,7 +50,7 @@ export const step4Schema = z
 
 export const step5Schema = z.object({
   about_yourself: z.string().min(50, "Please write at least 50 characters about yourself"),
-  agrees_to_principles: z.literal(true, { errorMap: () => ({ message: "You must agree to the 10 Principles" }) }),
+  agrees_to_principles: z.literal(true, { error: "You must agree to the 10 Principles" }),
 });
 
 // Combined schema for full submission

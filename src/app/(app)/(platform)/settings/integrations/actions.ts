@@ -34,7 +34,7 @@ export async function savePlatformResend(formData: FormData) {
   await requirePlatformAdmin();
 
   const parsed = resendSchema.safeParse({ apiKey: formData.get("apiKey") });
-  if (!parsed.success) return { error: parsed.error.errors[0].message };
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const encrypted = encryptCredentials({ apiKey: parsed.data.apiKey });
 
@@ -77,7 +77,7 @@ export async function savePlatformSmtp(formData: FormData) {
     user: formData.get("user"),
     pass: formData.get("pass"),
   });
-  if (!parsed.success) return { error: parsed.error.errors[0].message };
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const encrypted = encryptCredentials(parsed.data);
 

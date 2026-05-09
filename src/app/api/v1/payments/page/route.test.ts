@@ -33,8 +33,8 @@ vi.mock("@/lib/errors/logger", () => ({ logError: vi.fn() }));
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
 const { POST } = await import("./route");
 
-const MEMBER_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
-const ORG_ID = "11111111-2222-3333-4444-555555555555";
+const MEMBER_ID = "aaaaaaaa-bbbb-4ccc-addd-eeeeeeeeeeee";
+const ORG_ID = "11111111-2222-4333-8444-555555555555";
 
 function makeRequest(body: Record<string, unknown>, auth = true): NextRequest {
   const headers: Record<string, string> = { "Content-Type": "application/json" };

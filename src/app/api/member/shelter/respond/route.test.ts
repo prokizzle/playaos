@@ -59,7 +59,7 @@ describe("POST /api/member/shelter/respond", () => {
 
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized" });
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(401);
   });
 
@@ -67,7 +67,7 @@ describe("POST /api/member/shelter/respond", () => {
     mockAuth();
     mockFindFirstAssignment.mockResolvedValue(null);
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(404);
   });
 
@@ -75,7 +75,7 @@ describe("POST /api/member/shelter/respond", () => {
     mockAuth();
     mockFindFirstAssignment.mockResolvedValue({ id: "assign-1", status: "confirmed", userId: "user-1" });
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(400);
   });
 
@@ -87,7 +87,7 @@ describe("POST /api/member/shelter/respond", () => {
     const setMock = vi.fn(() => ({ where: whereMock }));
     mockUpdateChain.mockReturnValue({ set: setMock });
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(200);
     expect(mockUpdateChain).toHaveBeenCalled();
   });
@@ -99,7 +99,7 @@ describe("POST /api/member/shelter/respond", () => {
     const whereMock = vi.fn().mockResolvedValue(undefined);
     mockDeleteChain.mockReturnValue({ where: whereMock });
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: false }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: false }));
     expect(res.status).toBe(200);
     expect(mockDeleteChain).toHaveBeenCalled();
   });
@@ -107,7 +107,7 @@ describe("POST /api/member/shelter/respond", () => {
   it("returns 400 for missing accept field", async () => {
     mockAuth();
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(400);
   });
 
@@ -115,7 +115,7 @@ describe("POST /api/member/shelter/respond", () => {
     mockAuth();
     mockFindFirstAssignment.mockRejectedValue(new Error("DB failure"));
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("DB failure");
@@ -125,7 +125,7 @@ describe("POST /api/member/shelter/respond", () => {
     mockAuth();
     mockFindFirstAssignment.mockRejectedValue("unexpected string");
 
-    const res = await POST(makeRequest({ assignmentId: "00000000-0000-0000-0000-000000000001", accept: true }));
+    const res = await POST(makeRequest({ assignmentId: "00000000-0000-4000-8000-000000000001", accept: true }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to respond to invitation");

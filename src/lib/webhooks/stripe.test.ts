@@ -36,7 +36,7 @@ vi.mock("@/lib/errors/logger", () => ({
 
 import { processStripeEvent } from "./stripe";
 
-const ORG_ID = "00000000-0000-0000-0000-000000000001";
+const ORG_ID = "00000000-0000-4000-8000-000000000001";
 const CUSTOMER_ID = "cus_test_1";
 const SUB_ID = "sub_test_1";
 const PRICE_CAMP_M = "price_camp_monthly_test";
