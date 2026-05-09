@@ -49,16 +49,18 @@ describe("GET /api/embed/v1/dues/tiers", () => {
     expect(res.status).toBe(400);
   });
 
-  it("returns 429 when rate limit exceeded", async () => {
+  it("returns 429 when rate limit exceeded — rate limiter receives orgId", async () => {
     mockRateLimit.mockReturnValue(false);
     const res = await GET(makeRequest());
     expect(res.status).toBe(429);
+    expect(mockRateLimit).toHaveBeenCalledWith("org-1");
   });
 
-  it("returns 401 for invalid camp key", async () => {
+  it("returns 401 for invalid camp key — rate limit is not checked", async () => {
     mockResolveCampKey.mockResolvedValue(null);
     const res = await GET(makeRequest());
     expect(res.status).toBe(401);
+    expect(mockRateLimit).not.toHaveBeenCalled();
   });
 
   it("includes CORS headers on success", async () => {

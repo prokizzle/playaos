@@ -32,13 +32,13 @@ export async function GET(request: NextRequest) {
     return apiError("camp_key is required", 400, embedApiHeaders());
   }
 
-  if (!checkEmbedRateLimit(campKey)) {
-    return apiError("Too many requests", 429, embedApiHeaders());
-  }
-
   const orgId = await resolveCampKey(campKey);
   if (!orgId) {
     return apiError("Invalid camp key", 401, embedApiHeaders());
+  }
+
+  if (!checkEmbedRateLimit(orgId)) {
+    return apiError("Too many requests", 429, embedApiHeaders());
   }
 
   const year = new Date().getFullYear();

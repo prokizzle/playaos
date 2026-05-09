@@ -17,8 +17,8 @@ export type EmbedAuthResult =
  * Authenticate an embed API request that requires a member identity.
  *
  * Validates:
- * 1. Camp key (X-Camp-Key header) → resolves orgId
- * 2. Rate limit for the camp key (60 req/min)
+ * 1. Camp key (X-Camp-Key header) → resolves orgId (cached; avoids per-request DB hit)
+ * 2. Rate limit by orgId (60 req/min per org — bounds one org's DB load)
  * 3. Clerk JWT (Authorization: Bearer) → resolves clerkUserId
  * 4. Profile in the resolved org
  *
@@ -31,13 +31,13 @@ export async function authenticateEmbedRequest(request: NextRequest): Promise<Em
     return { orgId: null, profileId: null, error: "X-Camp-Key header is required", status: 400 };
   }
 
-  if (!checkEmbedRateLimit(campKey)) {
-    return { orgId: null, profileId: null, error: "Too many requests", status: 429 };
-  }
-
   const orgId = await resolveCampKey(campKey);
   if (!orgId) {
     return { orgId: null, profileId: null, error: "Invalid camp key", status: 401 };
+  }
+
+  if (!checkEmbedRateLimit(orgId)) {
+    return { orgId: null, profileId: null, error: "Too many requests", status: 429 };
   }
 
   const authHeader = request.headers.get("authorization");
