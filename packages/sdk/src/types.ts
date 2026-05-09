@@ -50,6 +50,10 @@ export interface PlayaOSContextValue {
   client: PlayaOSClient;
   /** Camp slug as passed to the Provider. */
   organization: string;
+  /** Camp API key (pk_live_* / pk_test_*). Used by embed components to authenticate embed API requests. */
+  apiKey: string;
+  /** Resolved base URL of the PlayaOS portal (e.g. https://your-camp.playaos.app). */
+  baseUrl: string;
   /** Always-present appearance object — defaults to `{}` if unset. */
   appearance: PlayaOSAppearance;
 }

@@ -47,13 +47,13 @@ export async function getAuthenticatedUser(request: NextRequest) {
 /**
  * Standard error response for API routes
  */
-export function apiError(message: string, status: number) {
-  return NextResponse.json({ error: message }, { status });
+export function apiError(message: string, status: number, headers?: Record<string, string>) {
+  return NextResponse.json({ error: message }, { status, headers });
 }
 
 /**
  * Standard success response for API routes
  */
-export function apiSuccess<T>(data: T, status = 200) {
-  return NextResponse.json(data, { status });
+export function apiSuccess<T>(data: T, status = 200, headers?: Record<string, string>) {
+  return NextResponse.json(data, { status, headers });
 }
