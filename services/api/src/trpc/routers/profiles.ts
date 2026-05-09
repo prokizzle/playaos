@@ -9,6 +9,7 @@ import {
   runWithCapGate,
   runWithOrgLock,
   shiftSignups,
+  statusCountsAgainstAdminCap,
   statusCountsAgainstMemberCap,
   type Tx,
 } from "@playa-os/db";
@@ -288,7 +289,7 @@ export const profilesRouter = router({
       if (input.role === "admin" || input.role === "super_admin") {
         await runWithOrgLockTRPC(ctx.orgId, async (tx) => {
           const [current] = await tx
-            .select({ role: profiles.role })
+            .select({ role: profiles.role, status: profiles.status })
             .from(profiles)
             .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)))
             .limit(1);
@@ -297,7 +298,9 @@ export const profilesRouter = router({
           // UPDATE silently affect zero rows.
           if (!current) throw new NotFoundError("Profile", input.profileId);
           const isPromotion = current.role !== "admin" && current.role !== "super_admin";
-          if (isPromotion) {
+          // Also skip when the profile's status doesn't count against the cap —
+          // promoting a pending member to admin doesn't consume an admin slot.
+          if (isPromotion && statusCountsAgainstAdminCap(current.status ?? "")) {
             await checkPlanLimit(ctx.orgId, "admins", tx);
           }
           await tx
@@ -335,7 +338,7 @@ export const profilesRouter = router({
       if (statusCountsAgainstMemberCap(targetStatus)) {
         await runWithOrgLockTRPC(ctx.orgId, async (tx) => {
           const [fresh] = await tx
-            .select({ status: profiles.status })
+            .select({ status: profiles.status, role: profiles.role })
             .from(profiles)
             .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)))
             .limit(1);
@@ -343,6 +346,15 @@ export const profilesRouter = router({
           assertValidProfileTransition(fresh.status as ProfileStatus, targetStatus);
           if (!statusCountsAgainstMemberCap(fresh.status ?? "")) {
             await checkPlanLimit(ctx.orgId, "members", tx);
+          }
+          // Also gate admin cap when transitioning an admin-role profile into a
+          // counted status — mirrors countUsage("admins") which filters by both
+          // role and status so this is the only place that could bypass it.
+          if (
+            (fresh.role === "admin" || fresh.role === "super_admin") &&
+            !statusCountsAgainstAdminCap(fresh.status ?? "")
+          ) {
+            await checkPlanLimit(ctx.orgId, "admins", tx);
           }
           await tx
             .update(profiles)
@@ -420,14 +432,13 @@ export const profilesRouter = router({
       // This procedure creates the DB profile record only.
 
       // Mirror the portal-side gate: an approved/active invite consumes
-      // the member cap; admin/super_admin invites also consume the admin
-      // cap. Both gates may fire (an active super_admin invite).
-      //
-      // The admin gate fires regardless of status because countUsage("admins")
-      // is status-agnostic — see the NOTE in @playa-os/db plan-limits.ts.
+      // the member cap; admin/super_admin invites in a counted status also
+      // consume the admin cap. Both gates may fire (e.g. an active super_admin
+      // invite). Predicates mirror countUsage so the two can never drift.
       const limitNames: LimitName[] = [];
       if (statusCountsAgainstMemberCap(input.status)) limitNames.push("members");
-      if (input.role === "admin" || input.role === "super_admin") limitNames.push("admins");
+      if ((input.role === "admin" || input.role === "super_admin") && statusCountsAgainstAdminCap(input.status))
+        limitNames.push("admins");
 
       const profileId = crypto.randomUUID();
       const profileValues = {

@@ -14,7 +14,12 @@ import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors/erro
 import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError, logInfo } from "@/lib/errors/logger";
-import { checkPlanLimit, runWithOrgLock, statusCountsAgainstMemberCap } from "@/lib/gates/plan-limits";
+import {
+  checkPlanLimit,
+  runWithOrgLock,
+  statusCountsAgainstAdminCap,
+  statusCountsAgainstMemberCap,
+} from "@/lib/gates/plan-limits";
 import { upsertCampYear } from "@/lib/queries/camp-years";
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
@@ -112,12 +117,17 @@ export async function updateProfileRole(profileId: string, role: string) {
         clerkUserId = await runWithOrgLock(orgId, async (tx) => {
           const fresh = await tx.query.profiles.findFirst({
             where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-            columns: { role: true, clerkUserId: true },
+            columns: { role: true, status: true, clerkUserId: true },
           });
           if (!fresh) throw new NotFoundError("Profile", profileId);
-          // Gate only on actual promotions — admin ↔ super_admin swaps don't
-          // change the count, so gating would block capacity-full orgs.
-          if (fresh.role !== "admin" && fresh.role !== "super_admin") {
+          // Gate only on actual promotions that consume a slot: admin ↔ super_admin
+          // swaps don't change the count. Also skip when the profile's status
+          // wouldn't count against the cap (pending promotions don't consume slots).
+          if (
+            fresh.role !== "admin" &&
+            fresh.role !== "super_admin" &&
+            statusCountsAgainstAdminCap(fresh.status ?? "")
+          ) {
             await checkPlanLimit(orgId, "admins", tx);
           }
           await tx
@@ -178,7 +188,7 @@ export async function updateProfileStatus(profileId: string, status: string) {
         clerkUserId = await runWithOrgLock(orgId, async (tx) => {
           const fresh = await tx.query.profiles.findFirst({
             where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-            columns: { status: true, clerkUserId: true },
+            columns: { status: true, role: true, clerkUserId: true },
           });
           if (!fresh) throw new NotFoundError("Profile", profileId);
           assertValidProfileTransition(fresh.status as ProfileStatus, status);
@@ -186,6 +196,15 @@ export async function updateProfileStatus(profileId: string, status: string) {
           // source status already counts (approved → active stays flat).
           if (!statusCountsAgainstMemberCap(fresh.status ?? "")) {
             await checkPlanLimit(orgId, "members", tx);
+          }
+          // Also gate admin cap when an admin-role profile enters a counted
+          // status — mirrors countUsage("admins") which filters by both role
+          // and status so only this path can bypass it.
+          if (
+            (fresh.role === "admin" || fresh.role === "super_admin") &&
+            !statusCountsAgainstAdminCap(fresh.status ?? "")
+          ) {
+            await checkPlanLimit(orgId, "admins", tx);
           }
           await tx
             .update(profiles)
@@ -290,10 +309,13 @@ export async function inviteUser(formData: FormData) {
       const virginBurner = formData.get("virgin_burner") === "on";
 
       // Gate before any external (Clerk) writes — fail-closed if the org is at
-      // its plan's member cap. Only approved/active inviteUser calls consume
-      // the cap; statusCountsAgainstMemberCap mirrors countUsage's predicate.
+      // its plan caps. Only approved/active inviteUser calls consume a slot;
+      // both predicates mirror countUsage so the gates can never drift.
       if (statusCountsAgainstMemberCap(status)) {
         await checkPlanLimit(orgId, "members");
+      }
+      if ((role === "admin" || role === "super_admin") && statusCountsAgainstAdminCap(status)) {
+        await checkPlanLimit(orgId, "admins");
       }
 
       // Create user in Clerk
