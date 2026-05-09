@@ -2,40 +2,10 @@ import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import {
-  memberCampYears,
-  profiles,
-  shelterAssignments,
-  shelters,
-} from "../../../../../packages/db/src/schema/schema.js";
+import { profiles, shelterAssignments, shelters } from "../../../../../packages/db/src/schema/schema.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors.js";
 import { protectedProcedure, router } from "../trpc.js";
-
-// ── Camp year helper (same as profiles router) ──
-
-async function upsertCampYear(
-  db: ReturnType<typeof import("../../lib/db.js").getDb>,
-  userId: string,
-  year: number,
-  orgId: string,
-  fields: Record<string, unknown> = {},
-) {
-  const values = {
-    userId,
-    year,
-    orgId,
-    ...fields,
-    updatedAt: new Date().toISOString(),
-  };
-
-  return db
-    .insert(memberCampYears)
-    .values(values as typeof memberCampYears.$inferInsert)
-    .onConflictDoUpdate({
-      target: [memberCampYears.userId, memberCampYears.year],
-      set: { ...fields, updatedAt: new Date().toISOString() } as Partial<typeof memberCampYears.$inferInsert>,
-    });
-}
+import { upsertCampYear } from "./shared/camp-year.js";
 
 // ── Valid attendance responses ──
 
@@ -67,7 +37,16 @@ export const onboardingRouter = router({
         emergencyContactPhone: z.string(),
         dietaryRestrictions: z.array(z.string()),
         tshirtSize: z.string(),
-        transportMode: z.string(),
+        transportMode: z.enum([
+          "personal_vehicle",
+          "rv",
+          "burner_bus",
+          "burner_air",
+          "private_plane",
+          "rideshare",
+          "other",
+          "unsure",
+        ]),
       }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -92,7 +71,7 @@ export const onboardingRouter = router({
           })
           .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId))),
         upsertCampYear(ctx.db, userId, currentYear, ctx.orgId, {
-          transportMode: input.transportMode === "unsure" ? null : input.transportMode || null,
+          transportMode: input.transportMode === "unsure" ? null : input.transportMode,
         }),
       ]);
     }),

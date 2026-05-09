@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 
-import { getDb } from "../lib/db.js";
+import { db } from "../lib/db.js";
 import { getUser } from "./auth.js";
 
 /** Resolved org context set on Hono context */
@@ -52,7 +52,6 @@ async function resolveOrgFromHost(hostname: string): Promise<OrgContext | null> 
 
 /** Look up org by slug */
 async function resolveOrgBySlug(slug: string): Promise<OrgContext | null> {
-  const db = getDb();
   const result = await db.execute(sql`SELECT id, slug FROM organizations WHERE slug = ${slug} LIMIT 1`);
   const row = result[0] as { id: string; slug: string } | undefined;
   if (!row) return null;
@@ -62,7 +61,6 @@ async function resolveOrgBySlug(slug: string): Promise<OrgContext | null> {
 
 /** Look up org by ID */
 async function resolveOrgById(orgId: string): Promise<OrgContext | null> {
-  const db = getDb();
   const result = await db.execute(sql`SELECT id, slug FROM organizations WHERE id = ${orgId} LIMIT 1`);
   const row = result[0] as { id: string; slug: string } | undefined;
   if (!row) return null;

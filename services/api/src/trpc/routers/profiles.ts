@@ -101,31 +101,7 @@ function assertValidProfileTransition(from: ProfileStatus | null, to: ProfileSta
   }
 }
 
-// ── Camp year helper (ported from packages/db/src/queries/camp-years.ts) ──
-
-async function upsertCampYear(
-  db: ReturnType<typeof import("../../lib/db.js").getDb>,
-  userId: string,
-  year: number,
-  orgId: string,
-  fields: Record<string, unknown> = {},
-) {
-  const values = {
-    userId,
-    year,
-    orgId,
-    ...fields,
-    updatedAt: new Date().toISOString(),
-  };
-
-  return db
-    .insert(memberCampYears)
-    .values(values as typeof memberCampYears.$inferInsert)
-    .onConflictDoUpdate({
-      target: [memberCampYears.userId, memberCampYears.year],
-      set: { ...fields, updatedAt: new Date().toISOString() } as Partial<typeof memberCampYears.$inferInsert>,
-    });
-}
+import { upsertCampYear } from "./shared/camp-year.js";
 
 // ── Zod schemas ──
 
