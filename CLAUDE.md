@@ -60,6 +60,27 @@ Workspace packages must be built before consumer typechecks resolve their types 
 | UI kit dist | `pnpm --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build` after editing kit source so tsc sees new types |
 | Workspace deps | After adding `@playaos/*` to root `package.json`: `pnpm install` + add to `transpilePackages` in `next.config.mjs` |
 
+## Linear CLI
+
+**Always use `linear-cli` (binary: `linear-cli`) for all Linear operations** — not `linear-sprint`, not `linear-list`, not any other shorthand. The binary is at `~/.cargo/bin/linear-cli` and is on PATH.
+
+Key subcommands (all accept `--team PLA` and `--output json`):
+
+| Purpose | Command |
+|--------|--------|
+| Current sprint | `linear-cli cycles current --team PLA` |
+| List cycles | `linear-cli cycles list --team PLA` |
+| List issues by state | `linear-cli issues list --team PLA --state "In Progress"` |
+| Get issue | `linear-cli issues get PLA-123` |
+| Update issue | `linear-cli issues update PLA-123 --state done` |
+| Create issue | `linear-cli issues create --team PLA --title "..."` |
+| List projects | `linear-cli projects list --team PLA` |
+| Triage | `linear-cli triage --team PLA` |
+| Search | `linear-cli search "query" --team PLA` |
+| Metrics | `linear-cli metrics --team PLA` |
+
+For agent workflows, pair `--output json` with a Python one-liner to extract the fields you need rather than parsing table output.
+
 ## Code Style
 
 - **Biome:** 2 spaces, 120 cols, double quotes, semicolons, trailing commas. `@/*` path aliases.
