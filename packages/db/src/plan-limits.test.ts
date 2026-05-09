@@ -183,3 +183,22 @@ describe("statusCountsAgainstMemberCap", () => {
     expect(statusCountsAgainstMemberCap(status)).toBe(expected);
   });
 });
+
+describe("statusCountsAgainstAdminCap", () => {
+  // Mirrors statusCountsAgainstMemberCap — both predicates must stay in sync
+  // with countUsage's inArray filter. This is the tripwire.
+  it.each([
+    ["approved", true],
+    ["active", true],
+    ["pending", false],
+    ["registered", false],
+    ["inactive", false],
+    ["rejected", false],
+    ["", false],
+    ["APPROVED", false],
+    ["active ", false],
+  ])("%s → %s", async (status, expected) => {
+    const { statusCountsAgainstAdminCap } = await import("./plan-limits");
+    expect(statusCountsAgainstAdminCap(status)).toBe(expected);
+  });
+});
