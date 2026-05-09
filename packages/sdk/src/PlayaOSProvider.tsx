@@ -40,13 +40,13 @@ export function PlayaOSProvider({ apiKey, organization, baseUrl, appearance, chi
     );
   }
 
-  const resolvedBaseUrl = baseUrl ?? `https://${organization}.playaos.app`;
+  const resolvedBaseUrl = (baseUrl ?? `https://${organization}.playaos.app`).replace(/\/+$/, "");
 
   const client = useMemo(() => createClient({ apiKey, baseUrl: resolvedBaseUrl }), [apiKey, resolvedBaseUrl]);
 
   const value = useMemo(
-    () => ({ client, organization, appearance: appearance ?? EMPTY_APPEARANCE }),
-    [client, organization, appearance],
+    () => ({ client, organization, apiKey, baseUrl: resolvedBaseUrl, appearance: appearance ?? EMPTY_APPEARANCE }),
+    [client, organization, apiKey, resolvedBaseUrl, appearance],
   );
 
   // The Provider only emits a wrapper element when there are CSS variables
