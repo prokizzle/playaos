@@ -49,13 +49,14 @@ function getBrevo(): BrevoClient {
  * Uses the Events API (POST /v3/events) with the standard BREVO_API_KEY.
  * Fire-and-forget — errors are logged but never thrown.
  */
-export function sendBrevoEvent(email: string, eventName: string): void {
+export function sendBrevoEvent(email: string, eventName: string, eventProperties?: Record<string, unknown>): void {
   if (!process.env.BREVO_API_KEY) return;
 
   getBrevo()
     .event.createEvent({
       event_name: eventName,
       identifiers: { email_id: email },
+      ...(eventProperties ? { event_properties: eventProperties } : {}),
     })
     .catch((err: unknown) => {
       logError(err, { action: "analytics.brevo.sendEvent", extra: { email, eventName } });

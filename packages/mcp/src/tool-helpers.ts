@@ -49,6 +49,8 @@ const SAFE_MESSAGE_PREFIXES = [
   "Member is already signed up",
   "Failed to sign up for shift",
   "PLAYAOS_API_URL is not configured",
+  "PLAYAOS_API_KEY is not configured",
+  "Email send failed",
 ];
 
 /**
