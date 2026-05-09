@@ -30,7 +30,7 @@ export async function dismissDuplicate(profileIdA: string, profileIdB: string): 
   }
 
   // Store in canonical order so the unique constraint works regardless of call order
-  const [canonA, canonB] = [profileIdA, profileIdB].sort();
+  const [canonA, canonB] = [profileIdA, profileIdB].sort((a, b) => a.localeCompare(b));
 
   // Use onConflictDoNothing to avoid check-then-insert race condition
   await db
