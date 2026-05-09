@@ -26,31 +26,85 @@ type HookState = Omit<UseDuesStatusResult, "refetch">;
 
 const INITIAL_STATE: HookState = { status: "idle", data: undefined, error: undefined };
 
+interface Inflight {
+  promise: Promise<DuesStatus[]>;
+  controller: AbortController;
+  consumers: number;
+}
+
 // Per-client in-flight dedup keyed on memberId so two components inside the
 // same Provider asking for the same member share one network round-trip.
 // WeakMap on the client object scopes dedup per Provider (different api keys
 // produce different client identities) and auto-cleans when the Provider
 // unmounts and the client is garbage-collected.
-const inflightByClient = new WeakMap<PlayaOSClient, Map<string, Promise<DuesStatus[]>>>();
+const inflightByClient = new WeakMap<PlayaOSClient, Map<string, Inflight>>();
 
-function getInflight(client: PlayaOSClient, key: string, fetcher: () => Promise<DuesStatus[]>): Promise<DuesStatus[]> {
+/**
+ * Subscribe to a deduplicated in-flight request. Returns the shared promise
+ * and an `unsubscribe` function. Each call increments the consumer count.
+ * `unsubscribe` decrements it — only the last unsubscribe aborts the fetch
+ * so a single consumer unmounting does not cancel a request another consumer
+ * is still waiting for.
+ */
+function getInflight(
+  client: PlayaOSClient,
+  key: string,
+  fetcher: (signal: AbortSignal) => Promise<DuesStatus[]>,
+): { promise: Promise<DuesStatus[]>; unsubscribe: () => void } {
   let perClient = inflightByClient.get(client);
   if (!perClient) {
     perClient = new Map();
     inflightByClient.set(client, perClient);
   }
-  const existing = perClient.get(key);
-  if (existing) return existing;
+  const map = perClient;
 
-  const promise = fetcher().finally(() => {
-    perClient.delete(key);
+  const existing = map.get(key);
+  if (existing) {
+    existing.consumers++;
+    const entry = existing;
+    return {
+      promise: entry.promise,
+      unsubscribe: () => {
+        entry.consumers--;
+        if (entry.consumers <= 0) {
+          entry.controller.abort();
+          if (map.get(key) === entry) map.delete(key);
+        }
+      },
+    };
+  }
+
+  const controller = new AbortController();
+  // Use `let` + definite-assignment so the .finally() closure can reference
+  // `entry` before the variable initializer runs — .finally() fires
+  // asynchronously, so `entry` is always assigned by then.
+  let entry!: Inflight;
+  const promise = fetcher(controller.signal).finally(() => {
+    if (map.get(key) === entry) map.delete(key);
   });
-  perClient.set(key, promise);
-  return promise;
+  entry = { promise, controller, consumers: 1 };
+  map.set(key, entry);
+
+  return {
+    promise,
+    unsubscribe: () => {
+      entry.consumers--;
+      if (entry.consumers <= 0) {
+        entry.controller.abort();
+        if (map.get(key) === entry) map.delete(key);
+      }
+    },
+  };
 }
 
 function normalizeError(e: unknown): Error {
   return e instanceof Error ? e : new Error(String(e));
+}
+
+function isAbortError(e: unknown): boolean {
+  // fetch() rejects with DOMException (not Error) in some runtimes on abort.
+  // Check both shapes to be safe.
+  return (e instanceof Error && e.name === "AbortError") || (e instanceof DOMException && e.name === "AbortError");
 }
 
 /**
@@ -82,6 +136,10 @@ function normalizeError(e: unknown): Error {
  * bypasses dedup (user-triggered intent should always be fresh) and keeps
  * the previous data visible during reload so the UI doesn't flash empty.
  *
+ * Unmounting a component cancels its in-flight request via AbortSignal —
+ * but only if it is the last consumer for that request. Two components
+ * sharing a deduplicated fetch will not cancel until both unmount.
+ *
  * Throws if used outside `<PlayaOSProvider>` so the missing-Provider
  * mistake surfaces at the call site.
  */
@@ -91,11 +149,14 @@ export function useDuesStatus(memberId?: string): UseDuesStatusResult {
   const [state, setState] = useState<HookState>(INITIAL_STATE);
 
   // Sequence requests so a stale response can't overwrite a fresher one.
-  // Every fetch (effect-triggered or refetch-triggered) increments the
-  // counter; on resolution we commit state only if our id is still the
-  // latest. Handles every interleaving: refetch-during-mount, rapid
-  // refetch, prop-change-during-refetch.
   const latestRequestId = useRef(0);
+
+  // Cleanup handle for the current dedup subscription (effect-triggered fetch).
+  const unsubscribeRef = useRef<(() => void) | null>(null);
+
+  // Controller for user-triggered refetch — separate from the dedup path so
+  // a refetch can be cancelled independently.
+  const refetchControllerRef = useRef<AbortController | null>(null);
 
   // `enabled` mirrors @tanstack/react-query's pattern (and `useMember`'s
   // `enabled: Boolean(id)`). undefined is whole-list mode (always fetch);
@@ -104,62 +165,77 @@ export function useDuesStatus(memberId?: string): UseDuesStatusResult {
   const enabled = memberId === undefined ? true : memberId.length > 0;
 
   // Namespaced so the whole-list sentinel can't collide with a real memberId.
-  // A real `memberId === "__all__"` produces key `"m:__all__"`, distinct from
-  // the whole-list key `"__all__"`.
   const dedupKey = memberId === undefined ? "__all__" : `m:${memberId}`;
 
   const fetchOnce = useCallback(
-    () => client.dues.list(memberId === undefined ? undefined : { userId: memberId }),
+    (signal: AbortSignal) => client.dues.list(memberId === undefined ? undefined : { userId: memberId }, { signal }),
     [client, memberId],
-  );
-
-  const runFetch = useCallback(
-    async (bypassDedup: boolean, keepStaleDataDuringLoading: boolean) => {
-      const requestId = ++latestRequestId.current;
-      setState((prev) => ({
-        status: "loading",
-        data: keepStaleDataDuringLoading ? prev.data : undefined,
-        error: undefined,
-      }));
-      try {
-        const promise = bypassDedup ? fetchOnce() : getInflight(client, dedupKey, fetchOnce);
-        const result = await promise;
-        if (requestId !== latestRequestId.current) return;
-        setState({ status: "success", data: result, error: undefined });
-      } catch (e) {
-        if (requestId !== latestRequestId.current) return;
-        setState((prev) => ({
-          status: "error",
-          data: keepStaleDataDuringLoading ? prev.data : undefined,
-          error: normalizeError(e),
-        }));
-      }
-    },
-    [client, dedupKey, fetchOnce],
   );
 
   useEffect(() => {
     if (!enabled) {
-      // Identity changed to a disabled query (e.g. memberId went from a
-      // real id back to ""). Clear so consumers don't keep rendering the
-      // previous scope's data while waiting for a real id.
       latestRequestId.current++;
+      unsubscribeRef.current?.();
+      unsubscribeRef.current = null;
       setState(INITIAL_STATE);
       return;
     }
-    // Effect-triggered fetch (mount or scope change) — drop any stale
-    // data so a scope swap can't leak previous results into the new query.
-    void runFetch(false, /* keepStaleDataDuringLoading */ false);
-  }, [enabled, runFetch]);
+
+    // Scope change — cancel any in-progress refetch for the previous scope.
+    refetchControllerRef.current?.abort();
+    refetchControllerRef.current = null;
+
+    const requestId = ++latestRequestId.current;
+    setState({ status: "loading", data: undefined, error: undefined });
+
+    const { promise, unsubscribe } = getInflight(client, dedupKey, fetchOnce);
+    unsubscribeRef.current = unsubscribe;
+
+    promise
+      .then((result) => {
+        if (requestId !== latestRequestId.current) return;
+        setState({ status: "success", data: result, error: undefined });
+      })
+      .catch((e) => {
+        if (requestId !== latestRequestId.current) return;
+        if (isAbortError(e)) return;
+        setState({ status: "error", data: undefined, error: normalizeError(e) });
+      });
+
+    return () => {
+      // Invalidate this hook instance's requestId so any still-pending .then/.catch
+      // handlers (from a shared dedup promise another consumer kept alive) cannot
+      // commit state to this now-unmounted component.
+      latestRequestId.current++;
+      unsubscribeRef.current?.();
+      unsubscribeRef.current = null;
+      refetchControllerRef.current?.abort();
+      refetchControllerRef.current = null;
+    };
+  }, [enabled, client, dedupKey, fetchOnce]);
 
   const refetch = useCallback(async () => {
-    // refetch is a no-op when the query is disabled — there's nothing to
-    // re-run. The component should pass a real id before calling refetch.
     if (!enabled) return;
-    // User-triggered refetch — keep current data visible during reload so
-    // the UI doesn't flash empty.
-    await runFetch(true, /* keepStaleDataDuringLoading */ true);
-  }, [enabled, runFetch]);
+
+    // Cancel any previous refetch before issuing a new one.
+    refetchControllerRef.current?.abort();
+    const controller = new AbortController();
+    refetchControllerRef.current = controller;
+
+    const requestId = ++latestRequestId.current;
+    setState((prev) => ({ status: "loading", data: prev.data, error: undefined }));
+
+    try {
+      const result = await fetchOnce(controller.signal);
+      if (requestId !== latestRequestId.current) return;
+      if (controller.signal.aborted) return;
+      setState({ status: "success", data: result, error: undefined });
+    } catch (e) {
+      if (requestId !== latestRequestId.current) return;
+      if (isAbortError(e)) return;
+      setState((prev) => ({ status: "error", data: prev.data, error: normalizeError(e) }));
+    }
+  }, [enabled, fetchOnce]);
 
   return { ...state, refetch } as UseDuesStatusResult;
 }
