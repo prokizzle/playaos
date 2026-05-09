@@ -135,3 +135,52 @@ describe("tRPC profiles router — plan-limit gate wiring (PLA-415)", () => {
     expect(SOURCE).not.toMatch(/TODO\(PLA-415\)/);
   });
 });
+
+describe("tRPC profiles router — plan-limit gate logging (PLA-420)", () => {
+  it("mapPlanLimitError logs plan_limit_rejected at info for PlanLimitError", () => {
+    // Billing-funnel signal: expected cap rejections must be observable.
+    expect(SOURCE).toContain('"[plan_limit_rejected]"');
+    expect(SOURCE).toMatch(/console\.info\(\s*"\[plan_limit_rejected\]"/);
+  });
+
+  it("mapPlanLimitError logs gate-internal failures at error for unknown errors", () => {
+    // Gate-internal failures (DB unreachable, schema drift) must be loud.
+    expect(SOURCE).toContain('"[plan_limit_gate_error]"');
+    expect(SOURCE).toMatch(/console\.error\(\s*"\[plan_limit_gate_error\]"/);
+  });
+
+  it("mapPlanLimitError skips error log for ApiError and TRPCError", () => {
+    // Domain errors and TRPC errors thrown inside the lock are expected control-flow,
+    // not gate malfunctions — excluding them prevents false billing-gate alarms.
+    expect(SOURCE).toMatch(/!\(err instanceof ApiError\)/);
+    expect(SOURCE).toMatch(/!\(err instanceof TRPCError\)/);
+  });
+
+  it("mapPlanLimitError includes orgId in both log lines", () => {
+    // orgId is the key field for correlating billing events to an org.
+    const start = SOURCE.indexOf("function mapPlanLimitError");
+    const end = SOURCE.indexOf("async function runWithCapGateTRPC", start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const slice = SOURCE.slice(start, end);
+    // Anchor after the opening brace so the function signature (which contains
+    // "orgId" as a parameter name) can't satisfy these assertions vacuously.
+    const bodyStart = slice.indexOf("{");
+    expect(bodyStart).toBeGreaterThanOrEqual(0);
+    const body = slice.slice(bodyStart + 1);
+    // Both the info branch and error branch must reference orgId in the log payload.
+    const infoIdx = body.indexOf('"[plan_limit_gate_error]"');
+    expect(infoIdx).toBeGreaterThanOrEqual(0);
+    const infoBranch = body.slice(0, infoIdx);
+    const errorBranch = body.slice(infoIdx);
+    expect(infoBranch).toMatch(/orgId/);
+    expect(errorBranch).toMatch(/orgId/);
+  });
+
+  it("runWithCapGateTRPC and runWithOrgLockTRPC pass orgId to mapPlanLimitError", () => {
+    // The mapPlanLimitError signature now requires orgId — callers must pass it.
+    // Arrow-function closures are the idiomatic way (no partial application).
+    expect(SOURCE).toMatch(/runWithCapGate\(.*\)\.catch\(\(err\) => mapPlanLimitError\(orgId, err\)\)/);
+    expect(SOURCE).toMatch(/runWithOrgLock\(.*\)\.catch\(\(err\) => mapPlanLimitError\(orgId, err\)\)/);
+  });
+});

@@ -17,7 +17,7 @@ import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq, ilike, inArray, ne, or, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
-import { ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors.js";
+import { ApiError, ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors.js";
 import { adminProcedure, protectedProcedure, router } from "../trpc.js";
 
 /**
@@ -28,10 +28,30 @@ import { adminProcedure, protectedProcedure, router } from "../trpc.js";
  *   - src/app/(app)/(portal)/member/profile/actions.ts
  */
 
-// Maps PlanLimitError → TRPCError FORBIDDEN so callers don't each need their own try/catch.
-function mapPlanLimitError(err: unknown): never {
+// Maps PlanLimitError → TRPCError FORBIDDEN. Logs billing-relevant rejections at
+// info level and gate-internal failures (DB errors, schema drift) at error level.
+function mapPlanLimitError(orgId: string, err: unknown): never {
   if (err instanceof PlanLimitError) {
+    // biome-ignore lint/suspicious/noConsole: intentional structured logging — billing funnel signal
+    console.info("[plan_limit_rejected]", {
+      orgId,
+      limitName: err.limitName,
+      currentCount: err.currentCount,
+      maxAllowed: err.maxAllowed,
+      planName: err.planName,
+    });
     throw new TRPCError({ code: "FORBIDDEN", message: err.message, cause: err });
+  }
+  // Domain errors from the action (ConflictError, NotFoundError, etc.) are expected
+  // and don't indicate a gate malfunction — only truly unexpected errors are loud.
+  if (!(err instanceof ApiError) && !(err instanceof TRPCError)) {
+    // biome-ignore lint/suspicious/noConsole: intentional structured logging — gate-internal failure
+    console.error("[plan_limit_gate_error]", {
+      orgId,
+      errorName: err instanceof Error ? err.name : typeof err,
+      errorMessage: err instanceof Error ? err.message : String(err),
+      errorStack: err instanceof Error ? err.stack : undefined,
+    });
   }
   throw err;
 }
@@ -42,14 +62,14 @@ async function runWithCapGateTRPC<T>(
   limitNames: LimitName | LimitName[],
   action: (tx: Tx) => Promise<T>,
 ): Promise<T> {
-  return runWithCapGate(orgId, limitNames, action).catch(mapPlanLimitError);
+  return runWithCapGate(orgId, limitNames, action).catch((err) => mapPlanLimitError(orgId, err));
 }
 
 // Wraps runWithOrgLock (lock only, no cap check) and translates
 // PlanLimitError → TRPCError FORBIDDEN so conditional checkPlanLimit calls
 // inside the action are translated to the right tRPC error code.
 async function runWithOrgLockTRPC<T>(orgId: string, action: (tx: Tx) => Promise<T>): Promise<T> {
-  return runWithOrgLock(orgId, action).catch(mapPlanLimitError);
+  return runWithOrgLock(orgId, action).catch((err) => mapPlanLimitError(orgId, err));
 }
 
 // ── Profile status state machine (ported from src/lib/contracts/profile-status.ts) ──
