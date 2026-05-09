@@ -1,38 +1,21 @@
-import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import { db } from "@playa-os/db";
+import { sql } from "drizzle-orm";
 
-function getDatabaseUrl(): string {
-  const url = process.env.DATABASE_URL;
-  if (!url) {
-    throw new Error("DATABASE_URL environment variable is required");
-  }
-  return url;
-}
+export type { DbSchema } from "@playa-os/db";
 
-/** Lazily initialized postgres-js client */
-let sql: ReturnType<typeof postgres> | null = null;
-
-function getSql() {
-  if (!sql) {
-    sql = postgres(getDatabaseUrl(), { prepare: false });
-  }
-  return sql;
-}
-
-/** Lazily initialized Drizzle database instance */
-let dbInstance: PostgresJsDatabase | null = null;
-
-export function getDb() {
-  if (!dbInstance) {
-    dbInstance = drizzle(getSql());
-  }
-  return dbInstance;
-}
+/**
+ * Re-export the @playa-os/db singleton. Using the shared instance means:
+ * - A single postgres-js connection pool (not two pointing at the same URL)
+ * - checkPlanLimit / runWithOrgLock / runWithCapGate calls from tRPC handlers
+ *   operate on the same pool as ctx.db — future transaction-wrapped mutations
+ *   won't silently fork onto a separate connection
+ */
+export { db };
 
 /** Check database connectivity (for health checks) */
 export async function checkDbConnection(): Promise<boolean> {
   try {
-    await getSql()`SELECT 1`;
+    await db.execute(sql`SELECT 1`);
     return true;
   } catch {
     return false;

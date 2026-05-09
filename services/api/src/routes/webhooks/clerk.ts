@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { Webhook } from "svix";
 
 import { profiles } from "../../../../../packages/db/src/schema/schema.js";
-import { getDb } from "../../lib/db.js";
+import { db } from "../../lib/db.js";
 
 const clerkWebhook = new Hono();
 
@@ -35,8 +35,6 @@ clerkWebhook.post("/", async (c) => {
   } catch {
     return c.json({ error: "Invalid signature" }, 400);
   }
-
-  const db = getDb();
 
   switch (evt.type) {
     case "user.created": {
