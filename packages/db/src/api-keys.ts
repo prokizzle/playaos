@@ -8,6 +8,7 @@
 import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 
 import { db } from "./client";
+import { type PlanId, toPlanId } from "./plans";
 import { apiKeys } from "./schema/schema";
 import { createHash, randomBytes } from "node:crypto";
 
@@ -46,7 +47,7 @@ export interface ApiKeyContext {
   scopes: ApiKeyScope[];
   keyId: string;
   /** Plan tier of the org owning this key — drives per-tier rate limiting (PLA-389). */
-  plan: string;
+  plan: PlanId;
 }
 
 /** Generate a new raw API key. Format: `pk_live_<48 hex chars>` (24 random bytes). */
@@ -66,7 +67,7 @@ export function hashApiKey(rawKey: string): string {
  * Throws `InvalidApiKeyError` if the key doesn't exist, is revoked, or is expired.
  */
 export async function validateApiKey(rawKey: string): Promise<ApiKeyContext> {
-  if (!rawKey || !rawKey.startsWith("pk_live_")) {
+  if (!rawKey?.startsWith("pk_live_")) {
     throw new InvalidApiKeyError("Malformed API key");
   }
 
@@ -99,7 +100,7 @@ export async function validateApiKey(rawKey: string): Promise<ApiKeyContext> {
     orgId: row.orgId,
     scopes: row.scopes as ApiKeyScope[],
     keyId: row.id,
-    plan: row.organization?.plan ?? "free",
+    plan: toPlanId(row.organization?.plan),
   };
 }
 

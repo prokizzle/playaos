@@ -19,7 +19,7 @@ import type { PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 
 import { type DbSchema, db } from "./client";
 import { getPlanLimitNoun } from "./plan-limit-nouns";
-import { PLANS, type PlanDefinition } from "./plans";
+import { PLANS, type PlanDefinition, toPlanId } from "./plans";
 import { notificationLog, organizations, profiles } from "./schema/schema";
 
 /** Drizzle transaction type — pass as `tx` to run queries inside an open transaction. */
@@ -108,8 +108,8 @@ export async function checkPlanLimit(orgId: string, limitName: LimitName, tx?: T
     columns: { plan: true },
   });
 
-  const planId = org?.plan ?? "free";
-  const plan = PLANS[planId] ?? PLANS.free;
+  const planId = toPlanId(org?.plan);
+  const plan = PLANS[planId];
 
   // Boolean gate for customDomain
   if (limitName === "customDomain") {

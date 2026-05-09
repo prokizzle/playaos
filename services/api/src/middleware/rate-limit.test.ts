@@ -11,7 +11,7 @@ import { rateLimitByPlan } from "./rate-limit.js";
 
 const ORG_ID = "00000000-0000-0000-0000-000000000001";
 
-function buildApp(plan: string) {
+function buildApp(plan: ApiKeyContext["plan"]) {
   const app = new Hono<{ Variables: { apiKey: ApiKeyContext } }>();
   app.onError(errorHandler);
   // Stand in for apiKeyAuth: pre-populate the apiKey context so rateLimitByPlan
@@ -32,7 +32,7 @@ beforeEach(() => {
 
 describe("rateLimitByPlan", () => {
   it("passes through when allowed and adds X-RateLimit-* headers for finite tiers", async () => {
-    mockCheckRateLimit.mockResolvedValueOnce({ allowed: true, limit: 60, count: 12 });
+    mockCheckRateLimit.mockResolvedValueOnce({ allowed: true, limit: 60, remaining: 48 });
     const res = await buildApp("free").request("/ping");
     expect(res.status).toBe(200);
     expect(res.headers.get("X-RateLimit-Limit")).toBe("60");
@@ -40,7 +40,7 @@ describe("rateLimitByPlan", () => {
   });
 
   it("returns 429 with Retry-After + X-RateLimit-* headers preserved through onError", async () => {
-    mockCheckRateLimit.mockResolvedValueOnce({ allowed: false, retryAfter: 23, limit: 60, count: 61 });
+    mockCheckRateLimit.mockResolvedValueOnce({ allowed: false, retryAfter: 23, limit: 60 });
     const res = await buildApp("free").request("/ping");
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("23");
@@ -55,7 +55,7 @@ describe("rateLimitByPlan", () => {
   });
 
   it("network tier passes through without rate-limit headers (unlimited)", async () => {
-    mockCheckRateLimit.mockResolvedValueOnce({ allowed: true, limit: null, count: 0 });
+    mockCheckRateLimit.mockResolvedValueOnce({ allowed: true, limit: null });
     const res = await buildApp("network").request("/ping");
     expect(res.status).toBe(200);
     expect(res.headers.get("X-RateLimit-Limit")).toBeNull();
@@ -63,7 +63,7 @@ describe("rateLimitByPlan", () => {
   });
 
   it("uses orgId and plan from the apiKey context", async () => {
-    mockCheckRateLimit.mockResolvedValueOnce({ allowed: true, limit: 600, count: 1 });
+    mockCheckRateLimit.mockResolvedValueOnce({ allowed: true, limit: 600, remaining: 599 });
     await buildApp("camp").request("/ping");
     expect(mockCheckRateLimit).toHaveBeenCalledWith(ORG_ID, "camp");
   });

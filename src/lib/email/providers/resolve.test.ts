@@ -97,14 +97,12 @@ describe("getEmailProvider", () => {
     await expect(getEmailProvider("org-1")).rejects.toThrow(/plan/i);
   });
 
-  it("falls back to Resend for unknown plan (PLANS[planId] is undefined, uses PLANS.free as config)", async () => {
-    // Exercises `PLANS[planId] ?? PLANS.free` falsy branch (unknown plan → PLANS.free config)
-    // planId !== "free" so the free-plan guard is skipped; falls through to integration lookup
+  it("throws PlanLimitError for unknown plan (coerced to free via toPlanId)", async () => {
+    // toPlanId converts unrecognized DB values to "free", so the free-plan guard fires
+    // and blocks email access — unknown plans should not silently get email access.
     mockOrgFindFirst.mockResolvedValue({ plan: "unknown_enterprise_plan" });
-    mockFindFirst.mockResolvedValue(null);
 
-    const provider = await getEmailProvider("org-1");
-    expect(provider.name).toBe("resend");
+    await expect(getEmailProvider("org-1")).rejects.toThrow("Your Free plan allows 0 email integrations");
   });
 
   it("returns smtp provider for paid org with smtp integration", async () => {

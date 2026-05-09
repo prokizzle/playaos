@@ -6,4 +6,4 @@
 // Imports from `@playa-os/db/plans` (the dedicated subpath export) rather
 // than the package root so client components consuming this shim don't
 // pull drizzle-orm/postgres-js into their browser bundles.
-export { PLANS, type PlanDefinition } from "@playa-os/db/plans";
+export { PLAN_IDS, PLANS, type PlanDefinition, type PlanId, toPlanId } from "@playa-os/db/plans";
