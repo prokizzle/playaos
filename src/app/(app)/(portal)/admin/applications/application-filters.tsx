@@ -87,9 +87,9 @@ export function ApplicationFilters({
             onChange={(e) => setSearch(e.target.value)}
             className="input input-bordered input-sm w-48 bg-base-200 pr-8 pl-8"
           />
-          <Search className="-translate-y-1/2 absolute top-1/2 left-2 h-4 w-4 text-base-content/40" />
+          <Search className="absolute top-1/2 left-2 h-4 w-4 -translate-y-1/2 text-base-content/40" />
           {search && (
-            <button type="button" onClick={clearSearch} className="-translate-y-1/2 absolute top-1/2 right-2">
+            <button type="button" onClick={clearSearch} className="absolute top-1/2 right-2 -translate-y-1/2">
               <X className="h-4 w-4 text-base-content/40 hover:text-base-content" />
             </button>
           )}
