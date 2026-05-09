@@ -64,7 +64,7 @@ export function InviteMemberForm({ shelterId, existingMemberIds, actions }: Invi
   return (
     <div className="space-y-3">
       <div className="relative">
-        <Search className="-translate-y-1/2 absolute top-1/2 left-3 h-4 w-4 text-base-content/40" />
+        <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-base-content/40" />
         <input
           type="text"
           className="input input-bordered w-full pl-9"

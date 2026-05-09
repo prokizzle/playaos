@@ -19,6 +19,7 @@
     "generate:presets": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' src/scripts/generate-theme-presets.ts",
     "generate:placeholders": "AWS_PROFILE=bedrock npx tsx scripts/generate-placeholder-assets.ts",
     "db:pull": "drizzle-kit pull",
+    "db:seed": "tsx src/lib/drizzle/seed.ts",
     "db:studio": "drizzle-kit studio",
     "test": "vitest run",
     "test:watch": "vitest",
