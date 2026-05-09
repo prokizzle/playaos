@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 
 import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache/invalidate";
@@ -27,7 +27,7 @@ export async function promoteToActive(profileIds: string[]): Promise<{ promoted:
 
   // Validate all profile IDs belong to this org before writing anything
   const existingProfiles = await db
-    .select({ id: profiles.id })
+    .select({ id: profiles.id, status: profiles.status })
     .from(profiles)
     .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, uniqueIds)));
 
@@ -35,17 +35,30 @@ export async function promoteToActive(profileIds: string[]): Promise<{ promoted:
     throw new ValidationError("One or more profiles not found in this organization.");
   }
 
+  // Eligibility guard: refuse to re-promote profiles that are already active
+  const alreadyActive = existingProfiles.filter((p) => p.status === "active");
+  if (alreadyActive.length > 0) {
+    throw new ValidationError("One or more profiles are already active and cannot be re-promoted.");
+  }
+
   const activeYear = await getActiveYear(orgId);
 
-  await db.transaction(async (tx) => {
-    await tx
+  const promoted = await db.transaction(async (tx) => {
+    // Atomic guard: ne(status, "active") in the WHERE clause prevents re-promoting a profile
+    // that became active between the pre-check above and this UPDATE (TOCTOU race).
+    const updatedProfiles = await tx
       .update(profiles)
       .set({
         status: "active",
         // Only upgrade role if currently applicant — leave member/admin/super_admin untouched
         role: sql`CASE WHEN ${profiles.role} = 'applicant' THEN 'member' ELSE ${profiles.role} END`,
       })
-      .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, uniqueIds)));
+      .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, uniqueIds), ne(profiles.status, "active")))
+      .returning({ id: profiles.id });
+
+    if (updatedProfiles.length !== uniqueIds.length) {
+      throw new ValidationError("One or more profiles are already active and cannot be re-promoted.");
+    }
 
     // Upsert member_camp_years for the active year if one exists
     if (activeYear) {
@@ -74,10 +87,12 @@ export async function promoteToActive(profileIds: string[]): Promise<{ promoted:
           ),
         );
     }
+
+    return updatedProfiles.length;
   });
 
   invalidate.adminProfiles();
   invalidate.adminAccounts();
 
-  return { promoted: uniqueIds.length };
+  return { promoted };
 }
