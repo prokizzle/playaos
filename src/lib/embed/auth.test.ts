@@ -55,18 +55,21 @@ describe("authenticateEmbedRequest", () => {
     expect(mockResolveCampKey).not.toHaveBeenCalled();
   });
 
-  it("returns 429 when rate limit exceeded", async () => {
-    mockCheckRateLimit.mockReturnValue(false);
-    const req = makeRequest({ "x-camp-key": "pk_live_abc", authorization: "Bearer token123" });
-    const result = await authenticateEmbedRequest(req);
-    expect(errorStatus(result)).toBe(429);
-  });
-
-  it("returns 401 when camp key is invalid", async () => {
+  it("returns 401 when camp key is invalid — rate limit is not checked", async () => {
     mockResolveCampKey.mockResolvedValue(null);
     const req = makeRequest({ "x-camp-key": "pk_live_bad", authorization: "Bearer token123" });
     const result = await authenticateEmbedRequest(req);
     expect(errorStatus(result)).toBe(401);
+    expect(mockCheckRateLimit).not.toHaveBeenCalled();
+    expect(mockVerifyToken).not.toHaveBeenCalled();
+  });
+
+  it("returns 429 when org rate limit exceeded — orgId is passed to rate limiter", async () => {
+    mockCheckRateLimit.mockReturnValue(false);
+    const req = makeRequest({ "x-camp-key": "pk_live_abc", authorization: "Bearer token123" });
+    const result = await authenticateEmbedRequest(req);
+    expect(errorStatus(result)).toBe(429);
+    expect(mockCheckRateLimit).toHaveBeenCalledWith("org-1");
     expect(mockVerifyToken).not.toHaveBeenCalled();
   });
 

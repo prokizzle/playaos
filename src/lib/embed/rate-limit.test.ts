@@ -11,8 +11,8 @@ describe("checkEmbedRateLimit", () => {
     vi.useRealTimers();
   });
 
-  it("allows the first request for a new camp key", () => {
-    expect(checkEmbedRateLimit("camp-key-new")).toBe(true);
+  it("allows the first request for a new org", () => {
+    expect(checkEmbedRateLimit("org-new")).toBe(true);
   });
 
   it("allows up to EMBED_RATE_LIMIT_MAX requests within the window", () => {
@@ -42,7 +42,7 @@ describe("checkEmbedRateLimit", () => {
     expect(checkEmbedRateLimit(key)).toBe(true);
   });
 
-  it("isolates limits per camp key — one key hitting the limit does not affect others", () => {
+  it("isolates limits per org — one org hitting the limit does not affect others", () => {
     const keyA = `key-${Date.now()}-a`;
     const keyB = `key-${Date.now()}-b`;
     for (let i = 0; i < EMBED_RATE_LIMIT_MAX; i++) {
