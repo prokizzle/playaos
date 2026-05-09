@@ -64,7 +64,7 @@ Workspace packages must be built before consumer typechecks resolve their types 
 
 **Always use `linear-cli` (binary: `linear-cli`) for all Linear operations** — not `linear-sprint`, not `linear-list`, not any other shorthand. The binary is at `~/.cargo/bin/linear-cli` and is on PATH.
 
-Key subcommands (all accept `--team PLA` and `--output json`):
+Key subcommands (most accept `--team PLA`; add `--output json` for machine-readable output):
 
 | Purpose | Command |
 |--------|--------|
