@@ -4,7 +4,7 @@ const { mockExecute } = vi.hoisted(() => ({ mockExecute: vi.fn() }));
 
 vi.mock("./client", () => ({ db: { execute: mockExecute } }));
 
-import { checkRateLimit } from "./rate-limits";
+import { checkRateLimit, type RateLimitDecision } from "./rate-limits";
 
 const ORG_ID = "00000000-0000-0000-0000-000000000001";
 
@@ -29,18 +29,10 @@ describe("checkRateLimit", () => {
     expect(mockExecute).not.toHaveBeenCalled();
   });
 
-  it("treats an unrecognized plan as unlimited rather than failing closed", async () => {
-    const decision = await checkRateLimit(ORG_ID, "enterprise-future-tier");
-    expect(decision.allowed).toBe(true);
-    expect(decision.limit).toBeNull();
-    expect(mockExecute).not.toHaveBeenCalled();
-  });
-
   it("free tier allows the first 60 requests in a window", async () => {
     mockCount(60);
     const decision = await checkRateLimit(ORG_ID, "free");
-    expect(decision).toMatchObject({ allowed: true, limit: 60, count: 60 });
-    expect(decision.retryAfter).toBeUndefined();
+    expect(decision).toMatchObject({ allowed: true, limit: 60, remaining: 0 });
   });
 
   it("free tier rejects the 61st request with Retry-After", async () => {
@@ -49,10 +41,11 @@ describe("checkRateLimit", () => {
     mockCount(61);
     const decision = await checkRateLimit(ORG_ID, "free");
     expect(decision.allowed).toBe(false);
-    expect(decision.limit).toBe(60);
-    expect(decision.count).toBe(61);
-    // 19:30:42 → next window opens at 19:31:00, so 18s until reset.
-    expect(decision.retryAfter).toBe(18);
+    if (!decision.allowed) {
+      expect(decision.limit).toBe(60);
+      // 19:30:42 → next window opens at 19:31:00, so 18s until reset.
+      expect(decision.retryAfter).toBe(18);
+    }
   });
 
   it("camp tier allows the first 600 requests and rejects the 601st", async () => {
@@ -63,7 +56,7 @@ describe("checkRateLimit", () => {
     mockCount(601);
     const rejected = await checkRateLimit(ORG_ID, "camp");
     expect(rejected.allowed).toBe(false);
-    expect(rejected.limit).toBe(600);
+    if (!rejected.allowed) expect(rejected.limit).toBe(600);
   });
 
   it("retryAfter is at least 1 second even at the very end of the window", async () => {
@@ -72,7 +65,7 @@ describe("checkRateLimit", () => {
     vi.setSystemTime(new Date("2026-05-01T19:30:59.999Z"));
     mockCount(1000);
     const decision = await checkRateLimit(ORG_ID, "free");
-    expect(decision.retryAfter).toBe(1);
+    if (!decision.allowed) expect(decision.retryAfter).toBe(1);
   });
 
   it("uses the same window for clock times inside the same minute", async () => {
@@ -90,5 +83,41 @@ describe("checkRateLimit", () => {
     // Both invocations should produce the same INSERT (same window_start = 19:30:00).
     expect(JSON.stringify(firstSql)).toContain("2026-05-01T19:30:00.000Z");
     expect(JSON.stringify(secondSql)).toContain("2026-05-01T19:30:00.000Z");
+  });
+
+  it("discriminator narrows correctly — allowed branch exposes remaining, denied branch exposes retryAfter", async () => {
+    // Type narrowing test: after narrowing on `allowed`, TS should know exactly
+    // which fields are available. This test verifies the runtime shape matches.
+    mockCount(10);
+    const allow = await checkRateLimit(ORG_ID, "free");
+    expect(allow.allowed).toBe(true);
+    if (allow.allowed && allow.limit !== null) {
+      // Only accessible after narrowing — `remaining` is not on the `limit: null` branch
+      expect(typeof allow.remaining).toBe("number");
+    }
+
+    mockCount(9999);
+    const deny = await checkRateLimit(ORG_ID, "free");
+    expect(deny.allowed).toBe(false);
+    if (!deny.allowed) {
+      expect(typeof deny.retryAfter).toBe("number");
+      // `remaining` is not on the denied branch — verify the shape
+      expect("remaining" in deny).toBe(false);
+    }
+  });
+});
+
+describe("RateLimitDecision type shape", () => {
+  it("allowed+limited result has no retryAfter", async () => {
+    mockCount(1);
+    const decision: RateLimitDecision = await checkRateLimit(ORG_ID, "free");
+    // Runtime check that `retryAfter` is absent from allowed responses
+    expect("retryAfter" in decision).toBe(false);
+  });
+
+  it("denied result has no remaining", async () => {
+    mockCount(9999);
+    const decision: RateLimitDecision = await checkRateLimit(ORG_ID, "free");
+    expect("remaining" in decision).toBe(false);
   });
 });

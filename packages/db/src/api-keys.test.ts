@@ -87,6 +87,37 @@ describe("validateApiKey", () => {
     });
   });
 
+  it("falls back to 'free' and warns when organization.plan is an unrecognized value", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mockFindFirst.mockResolvedValueOnce({
+      id: "key-1",
+      orgId: "org-1",
+      scopes: [],
+      lastUsedAt: new Date().toISOString(),
+      organization: { plan: "enterprise-future-tier" },
+    });
+
+    const ctx = await validateApiKey("pk_live_abc123");
+
+    expect(ctx.plan).toBe("free");
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("enterprise-future-tier"));
+    warnSpy.mockRestore();
+  });
+
+  it("falls back to 'free' when organization is null (no org row joined)", async () => {
+    mockFindFirst.mockResolvedValueOnce({
+      id: "key-1",
+      orgId: "org-1",
+      scopes: [],
+      lastUsedAt: new Date().toISOString(),
+      organization: null,
+    });
+
+    const ctx = await validateApiKey("pk_live_abc123");
+
+    expect(ctx.plan).toBe("free");
+  });
+
   it("throttles last_used_at writes (skips update if recent)", async () => {
     const now = new Date();
     const oneMinuteAgo = new Date(now.getTime() - 60 * 1000);

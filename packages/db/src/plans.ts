@@ -11,7 +11,7 @@
  */
 
 export interface PlanDefinition {
-  id: string;
+  id: PlanId;
   name: string;
   description: string;
   priceMonthly: number; // USD/month (0 = free)
@@ -25,7 +25,12 @@ export interface PlanDefinition {
   support: string;
 }
 
-export const PLANS: Record<string, PlanDefinition> = {
+/** Closed set of plan tier identifiers that the platform recognizes. */
+export type PlanId = "free" | "camp" | "network";
+
+// Record<PlanId, ...> enforces exhaustiveness: adding a new PlanId without
+// a matching PLANS entry is a compile error.
+export const PLANS: Record<PlanId, PlanDefinition> = {
   free: {
     id: "free",
     name: "Free",
@@ -69,3 +74,22 @@ export const PLANS: Record<string, PlanDefinition> = {
     support: "Priority",
   },
 };
+
+/** All valid plan IDs, derived from the canonical PLANS catalog. */
+export const PLAN_IDS = Object.keys(PLANS) as readonly PlanId[];
+
+const VALID_PLAN_IDS_SET = new Set<string>(PLAN_IDS);
+
+/**
+ * Narrows a raw DB string to PlanId, falling back to "free" for any value not
+ * in the PLANS catalog. Warns for non-null/non-undefined values that aren't
+ * recognized — including "" which indicates data corruption.
+ */
+export function toPlanId(raw: string | null | undefined): PlanId {
+  if (raw != null && VALID_PLAN_IDS_SET.has(raw)) return raw as PlanId;
+  if (raw != null) {
+    // biome-ignore lint/suspicious/noConsole: surface config drift at DB boundary
+    console.warn(`Unknown plan tier ${JSON.stringify(raw)} — treating as free.`);
+  }
+  return "free";
+}

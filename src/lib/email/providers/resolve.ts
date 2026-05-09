@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 
-import { PLANS } from "@/config/plans";
+import { PLANS, toPlanId } from "@/config/plans";
 import { decryptCredentials } from "@/lib/crypto/integration";
 import { db } from "@/lib/drizzle";
 import { organizations, orgIntegrations } from "@/lib/drizzle/schema/schema";
@@ -23,8 +23,8 @@ export async function getEmailProvider(orgId: string | null): Promise<EmailProvi
     columns: { plan: true },
   });
 
-  const planId = org?.plan ?? "free";
-  const plan = PLANS[planId] ?? PLANS.free;
+  const planId = toPlanId(org?.plan);
+  const plan = PLANS[planId];
 
   if (planId === "free") {
     throw new PlanLimitError({
