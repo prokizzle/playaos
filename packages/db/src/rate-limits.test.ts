@@ -16,9 +16,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function mockCount(n: number) {
-  // postgres-js RowList is an array-like, not { rows: [...] }.
-  mockExecute.mockResolvedValueOnce([{ request_count: n }]);
+// Simulate the Postgres upsert returning both count and window_start (PLA-414).
+// postgres-js RowList is an array-like, not { rows: [...] }.
+function mockCount(n: number, windowStart: Date = new Date()) {
+  mockExecute.mockResolvedValueOnce([{ request_count: n, window_start: windowStart }]);
 }
 
 describe("checkRateLimit", () => {
@@ -38,12 +39,12 @@ describe("checkRateLimit", () => {
   it("free tier rejects the 61st request with Retry-After", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-01T19:30:42.000Z"));
-    mockCount(61);
+    mockCount(61, new Date("2026-05-01T19:30:00.000Z"));
     const decision = await checkRateLimit(ORG_ID, "free");
     expect(decision.allowed).toBe(false);
     if (!decision.allowed) {
       expect(decision.limit).toBe(60);
-      // 19:30:42 → next window opens at 19:31:00, so 18s until reset.
+      // window_start=19:30:00 + 60s = 19:31:00; node clock=19:30:42 → 18s until reset.
       expect(decision.retryAfter).toBe(18);
     }
   });
@@ -63,26 +64,35 @@ describe("checkRateLimit", () => {
     vi.useFakeTimers();
     // Set time to 1ms before the next window — naive math would round down to 0.
     vi.setSystemTime(new Date("2026-05-01T19:30:59.999Z"));
-    mockCount(1000);
+    mockCount(1000, new Date("2026-05-01T19:30:00.000Z"));
     const decision = await checkRateLimit(ORG_ID, "free");
     if (!decision.allowed) expect(decision.retryAfter).toBe(1);
   });
 
-  it("uses the same window for clock times inside the same minute", async () => {
+  it("uses Postgres date_trunc for window computation — no JS timestamp passed to DB", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-01T19:30:10.000Z"));
-    mockCount(1);
+    mockCount(1, new Date("2026-05-01T19:30:00.000Z"));
     await checkRateLimit(ORG_ID, "free");
-    const firstSql = mockExecute.mock.calls[0][0];
+    const sqlQuery = mockExecute.mock.calls[0][0];
 
-    vi.setSystemTime(new Date("2026-05-01T19:30:50.000Z"));
-    mockCount(2);
-    await checkRateLimit(ORG_ID, "free");
-    const secondSql = mockExecute.mock.calls[1][0];
+    // window_start is computed by Postgres (date_trunc('minute', now()));
+    // no JS-side timestamp is interpolated into the query.
+    expect(JSON.stringify(sqlQuery)).toContain("date_trunc");
+    expect(JSON.stringify(sqlQuery)).not.toContain("2026-05-01T19:30:00.000Z");
+  });
 
-    // Both invocations should produce the same INSERT (same window_start = 19:30:00).
-    expect(JSON.stringify(firstSql)).toContain("2026-05-01T19:30:00.000Z");
-    expect(JSON.stringify(secondSql)).toContain("2026-05-01T19:30:00.000Z");
+  it("derives retryAfter from Postgres window_start, not Node clock alone", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-05-01T19:30:42.000Z"));
+    // Simulate Postgres returning window_start = start of the current minute.
+    mockCount(61, new Date("2026-05-01T19:30:00.000Z"));
+    const decision = await checkRateLimit(ORG_ID, "free");
+    expect(decision.allowed).toBe(false);
+    if (!decision.allowed) {
+      // window_start + 60s = 19:31:00; now = 19:30:42 → 18s
+      expect(decision.retryAfter).toBe(18);
+    }
   });
 
   it("discriminator narrows correctly — allowed branch exposes remaining, denied branch exposes retryAfter", async () => {
