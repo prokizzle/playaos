@@ -15,36 +15,31 @@
 import { sql } from "drizzle-orm";
 
 import { db } from "./client";
-
-// Track unknown plan names we've already warned about so we log once per
-// process instead of once per request — config drift is a slow problem and
-// log spam from the hot path would obscure other signals.
-const warnedUnknownPlans = new Set<string>();
+import type { PlanId } from "./plans";
 
 const WINDOW_MS = 60_000;
 
 // Per-tier per-minute request limits. `null` = unlimited (no DB hit).
-// `as const` preserves literal keys so `RateLimitedPlanId` derives a closed
-// union from the catalog itself; `satisfies` only checks the values are
-// `number | null` (it does NOT enforce exhaustiveness against any external
-// plan list — there isn't one).
+// `satisfies Record<PlanId, ...>` enforces exhaustiveness: adding a new PlanId
+// without updating this map is a compile error.
 const PER_PLAN_LIMIT = {
   free: 60,
   camp: 600,
   network: null,
-} as const satisfies Record<string, number | null>;
+} as const satisfies Record<PlanId, number | null>;
 
-export type RateLimitedPlanId = keyof typeof PER_PLAN_LIMIT;
-
-export interface RateLimitDecision {
-  allowed: boolean;
-  /** Seconds until the current window resets — only set when `allowed === false`. */
-  retryAfter?: number;
-  /** Effective limit for the plan, or null for unlimited tiers. Surfaced for `X-RateLimit-*` headers. */
-  limit: number | null;
-  /** Count after this request was attributed (matches Postgres counter). 0 for unlimited tiers. */
-  count: number;
-}
+/**
+ * Discriminated union of rate-limit outcomes (PLA-410).
+ *
+ * Narrow on `allowed` to access tier-specific fields:
+ * - `allowed: true, limit: number` → request passes; `remaining` is slots left.
+ * - `allowed: true, limit: null`  → unlimited tier; no headers emitted.
+ * - `allowed: false`              → over limit; `retryAfter` in seconds.
+ */
+export type RateLimitDecision =
+  | { allowed: true; limit: number; remaining: number }
+  | { allowed: true; limit: null }
+  | { allowed: false; limit: number; retryAfter: number };
 
 /** Round a Date down to the start of its containing 1-minute window. */
 function windowStartFor(now: Date): Date {
@@ -53,8 +48,7 @@ function windowStartFor(now: Date): Date {
 
 /**
  * Increment the org's per-window counter and decide whether the request
- * passes. Network tier (and any plan not in PER_PLAN_LIMIT — treated as
- * unlimited) short-circuits before touching the DB.
+ * passes. Network tier short-circuits before touching the DB.
  *
  * **DB-failure behavior**: this function does not catch. A failed
  * `db.execute` propagates to the route handler, which returns 500. That is
@@ -63,23 +57,10 @@ function windowStartFor(now: Date): Date {
  * monitoring and is symmetric with how every other DB-backed endpoint
  * handles infrastructure failure.
  */
-export async function checkRateLimit(orgId: string, plan: string): Promise<RateLimitDecision> {
-  // ApiKeyContext.plan is `string` — faithful to the DB column type. Unknown
-  // plans are treated as unlimited (same as network) so a config drift never
-  // accidentally rate-limits paying customers to zero. We log the first
-  // sighting per process so the drift is visible without spamming the hot path.
-  // Object.hasOwn() (not `in`) avoids prototype-chain hits like "__proto__"
-  // or "toString" being treated as recognized plans. Empty string ("") gets
-  // logged like any other unknown — data corruption deserves a signal.
-  const isKnown = Object.hasOwn(PER_PLAN_LIMIT, plan);
-  if (!isKnown && !warnedUnknownPlans.has(plan)) {
-    warnedUnknownPlans.add(plan);
-    // biome-ignore lint/suspicious/noConsole: surface config drift on hot path
-    console.warn(`[rate-limits] Unknown plan tier ${JSON.stringify(plan)} — treating as unlimited.`);
-  }
-  const limit = isKnown ? PER_PLAN_LIMIT[plan as RateLimitedPlanId] : null;
+export async function checkRateLimit(orgId: string, plan: PlanId): Promise<RateLimitDecision> {
+  const limit = PER_PLAN_LIMIT[plan];
   if (limit === null) {
-    return { allowed: true, limit: null, count: 0 };
+    return { allowed: true, limit: null };
   }
 
   const now = new Date();
@@ -107,8 +88,8 @@ export async function checkRateLimit(orgId: string, plan: string): Promise<RateL
 
   if (count > limit) {
     const retryAfter = Math.max(1, Math.ceil((windowStart.getTime() + WINDOW_MS - now.getTime()) / 1000));
-    return { allowed: false, retryAfter, limit, count };
+    return { allowed: false, limit, retryAfter };
   }
 
-  return { allowed: true, limit, count };
+  return { allowed: true, limit, remaining: Math.max(0, limit - count) };
 }

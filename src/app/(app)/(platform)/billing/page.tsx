@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { eq, inArray, sql } from "drizzle-orm";
 
-import { PLANS } from "@/config/plans";
+import { PLANS, toPlanId } from "@/config/plans";
 import { db } from "@/lib/drizzle";
 import { organizations, profiles } from "@/lib/drizzle/schema/schema";
 
@@ -37,7 +37,7 @@ export default async function BillingPage() {
       : [];
   const totalMembers = countRows.reduce((sum, r) => sum + Number(r.count), 0);
 
-  const plan = PLANS[currentPlan] ?? PLANS.free;
+  const plan = PLANS[toPlanId(currentPlan)];
 
   return (
     <div>
