@@ -26,10 +26,16 @@ export function DuplicatesTab({ groups }: DuplicatesTabProps) {
     <div className="space-y-6">
       <p className="text-base-content/60 text-sm">
         {groups.length} duplicate {groups.length === 1 ? "group" : "groups"} found. Review and dismiss pairs that are
-        known to be different people.
+        known to be different people. Fuzzy matches (similar names) are labeled with their edit distance.
       </p>
       {groups.map((group) => (
-        <DuplicateGroupCard key={group.normalizedName} group={group} />
+        <DuplicateGroupCard
+          key={group.profiles
+            .map((p) => p.id)
+            .sort((a, b) => a.localeCompare(b))
+            .join(":")}
+          group={group}
+        />
       ))}
     </div>
   );
@@ -76,7 +82,14 @@ function DuplicateGroupCard({ group }: { group: DuplicateGroup }) {
   return (
     <div className="rounded-lg border bg-base-100 p-4">
       <div className="mb-4 flex items-center justify-between">
-        <h3 className="font-medium capitalize">{group.normalizedName}</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-medium capitalize">{group.normalizedName}</h3>
+          {group.distance > 0 && (
+            <span className="badge badge-warning badge-sm" title="Fuzzy match — similar but not identical names">
+              ~{group.distance}
+            </span>
+          )}
+        </div>
         <div className="flex gap-2">
           {canDismissAll && <MergeWizard profiles={group.profiles} actions={{ mergeAccounts }} />}
           {canDismissAll && (

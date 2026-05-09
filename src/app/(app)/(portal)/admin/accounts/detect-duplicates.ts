@@ -21,17 +21,25 @@ export interface DuplicateProfile {
 
 export interface DuplicateGroup {
   normalizedName: string;
+  /** Distance 0 = identical names; 1–2 = fuzzy near-duplicates (Levenshtein). */
+  distance: number;
   profiles: DuplicateProfile[];
 }
 
 /**
- * Returns groups of profiles sharing a normalized full name, with application
- * stats per profile. Excludes "New User" orphans and fully-dismissed pairs.
- * Derives orgId internally from the admin session context.
+ * Returns groups of profiles that are likely duplicates within the same org.
+ *
+ * Two detection strategies are combined:
+ * 1. Exact: profiles sharing the same normalized full name (distance 0).
+ * 2. Fuzzy: profiles whose concatenated first+last name differs by ≤2 edits,
+ *    detected via the `find_potential_member_duplicates` SQL function (PLA-345).
+ *
+ * Dismissed pairs (stored in dismissed_duplicates) are excluded from both.
  */
 export async function detectDuplicates(): Promise<DuplicateGroup[]> {
   const { orgId } = await requireAdminContext();
-  const [profileRows, appRows, dismissedRows] = await Promise.all([
+
+  const [profileRows, appRows, dismissedRows, fuzzyPairRows] = await Promise.all([
     db
       .select({
         id: profiles.id,
@@ -64,63 +72,90 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
       .select({ a: dismissedDuplicates.profileIdA, b: dismissedDuplicates.profileIdB })
       .from(dismissedDuplicates)
       .where(eq(dismissedDuplicates.orgId, orgId)),
+    db.execute<{ profile_id_a: string; profile_id_b: string; name_a: string; name_b: string; distance: number }>(
+      sql`SELECT * FROM find_potential_member_duplicates(${orgId}::uuid)`,
+    ),
   ]);
 
-  // Build lookup maps for O(1) access
   const appsByProfile = new Map(appRows.map((r) => [r.userId, r]));
+  const profileById = new Map(profileRows.map((r) => [r.id, r]));
 
-  // Key dismissed pairs by canonical "lower:upper" string to avoid incorrectly hiding
-  // profile A from group A↔C just because pair A↔B was dismissed separately.
   const dismissedPairs = new Set(
     dismissedRows.map((d) => {
-      const [lo, hi] = [d.a, d.b].sort();
+      const [lo, hi] = [d.a, d.b].sort((a, b) => a.localeCompare(b));
       return `${lo}:${hi}`;
     }),
   );
   function isPairDismissed(idX: string, idY: string): boolean {
-    const [lo, hi] = [idX, idY].sort();
+    const [lo, hi] = [idX, idY].sort((a, b) => a.localeCompare(b));
     return dismissedPairs.has(`${lo}:${hi}`);
   }
 
-  // Group profiles by normalized name (O(n) — push into existing array)
-  const groups = new Map<string, typeof profileRows>();
-  for (const row of profileRows) {
-    let existing = groups.get(row.normalizedName);
-    if (!existing) {
-      existing = [];
-      groups.set(row.normalizedName, existing);
-    }
-    existing.push(row);
+  function toProfile(row: (typeof profileRows)[number]): DuplicateProfile {
+    const appStats = appsByProfile.get(row.id);
+    return {
+      id: row.id,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      email: row.email,
+      status: row.status,
+      role: row.role,
+      clerkUserId: row.clerkUserId,
+      createdAt: row.createdAt,
+      applicationCount: appStats?.applicationCount ?? 0,
+      campYears: appStats?.years ?? [],
+    };
   }
 
   const result: DuplicateGroup[] = [];
 
-  for (const [normalizedName, members] of groups) {
-    if (members.length < 2) continue;
+  // --- Exact matches: group by normalized name (distance 0) ---
+  const exactGroups = new Map<string, typeof profileRows>();
+  for (const row of profileRows) {
+    let existing = exactGroups.get(row.normalizedName);
+    if (!existing) {
+      existing = [];
+      exactGroups.set(row.normalizedName, existing);
+    }
+    existing.push(row);
+  }
 
-    // Skip groups where every pair has been dismissed
+  for (const [normalizedName, members] of exactGroups) {
+    if (members.length < 2) continue;
     const hasUndismissedPair = members.some((a, i) => members.slice(i + 1).some((b) => !isPairDismissed(a.id, b.id)));
     if (!hasUndismissedPair) continue;
+    result.push({ normalizedName, distance: 0, profiles: members.map(toProfile) });
+  }
+
+  // --- Fuzzy matches: pairs with distance 1–2 from find_potential_member_duplicates ---
+  // Track pairs already surfaced as exact matches so we don't double-report distance-0 pairs.
+  const exactPairKeys = new Set<string>();
+  for (const [, members] of exactGroups) {
+    if (members.length < 2) continue;
+    for (let i = 0; i < members.length; i++) {
+      for (let j = i + 1; j < members.length; j++) {
+        const [lo, hi] = [members[i].id, members[j].id].sort((a, b) => a.localeCompare(b));
+        exactPairKeys.add(`${lo}:${hi}`);
+      }
+    }
+  }
+
+  for (const pair of fuzzyPairRows) {
+    if (pair.distance === 0) continue; // already handled by exact-match group
+    if (isPairDismissed(pair.profile_id_a, pair.profile_id_b)) continue;
+    const [lo, hi] = [pair.profile_id_a, pair.profile_id_b].sort((a, b) => a.localeCompare(b));
+    if (exactPairKeys.has(`${lo}:${hi}`)) continue;
+
+    const profA = profileById.get(pair.profile_id_a);
+    const profB = profileById.get(pair.profile_id_b);
+    if (!profA || !profB) continue;
 
     result.push({
-      normalizedName,
-      profiles: members.map((m) => {
-        const appStats = appsByProfile.get(m.id);
-        return {
-          id: m.id,
-          firstName: m.firstName,
-          lastName: m.lastName,
-          email: m.email,
-          status: m.status,
-          role: m.role,
-          clerkUserId: m.clerkUserId,
-          createdAt: m.createdAt,
-          applicationCount: appStats?.applicationCount ?? 0,
-          campYears: appStats?.years ?? [],
-        };
-      }),
+      normalizedName: `${pair.name_a} / ${pair.name_b}`,
+      distance: pair.distance,
+      profiles: [toProfile(profA), toProfile(profB)],
     });
   }
 
-  return result.sort((a, b) => a.normalizedName.localeCompare(b.normalizedName));
+  return result.sort((a, b) => a.distance - b.distance || a.normalizedName.localeCompare(b.normalizedName));
 }

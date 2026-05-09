@@ -31,68 +31,74 @@ export async function getAccountCounts(): Promise<
 }
 
 /**
- * Count profiles that share a normalized full name with at least one other profile,
- * excluding "New User" orphans and dismissed pairs.
+ * Count duplicate groups (exact-name + fuzzy) that have at least one undismissed pair.
+ * Matches the group count shown in the duplicates tab list.
  */
 async function getDuplicateCount(orgId: string): Promise<number> {
-  // Get all dismissed pairs scoped to this org.
-  const dismissed = await db
-    .select({ a: dismissedDuplicates.profileIdA, b: dismissedDuplicates.profileIdB })
-    .from(dismissedDuplicates)
-    .where(eq(dismissedDuplicates.orgId, orgId));
+  const [dismissed, profileRows, fuzzyPairRows] = await Promise.all([
+    db
+      .select({ a: dismissedDuplicates.profileIdA, b: dismissedDuplicates.profileIdB })
+      .from(dismissedDuplicates)
+      .where(eq(dismissedDuplicates.orgId, orgId)),
+    db
+      .select({
+        id: profiles.id,
+        normalizedName: sql<string>`lower(trim(${profiles.firstName}) || ' ' || trim(${profiles.lastName}))`,
+      })
+      .from(profiles)
+      .where(
+        and(
+          eq(profiles.orgId, orgId),
+          sql`NOT (lower(${profiles.firstName}) = 'new' AND lower(${profiles.lastName}) = 'user')`,
+        ),
+      ),
+    db.execute<{ profile_id_a: string; profile_id_b: string; distance: number }>(
+      sql`SELECT profile_id_a, profile_id_b, distance FROM find_potential_member_duplicates(${orgId}::uuid)`,
+    ),
+  ]);
 
-  // Key by canonical "lower:upper" pair string — dismissing A↔B doesn't hide A from A↔C groups
   const dismissedPairs = new Set(
     dismissed.map((d) => {
-      const [lo, hi] = [d.a, d.b].sort();
+      const [lo, hi] = [d.a, d.b].sort((a, b) => a.localeCompare(b));
       return `${lo}:${hi}`;
     }),
   );
   function isPairDismissed(idX: string, idY: string): boolean {
-    const [lo, hi] = [idX, idY].sort();
+    const [lo, hi] = [idX, idY].sort((a, b) => a.localeCompare(b));
     return dismissedPairs.has(`${lo}:${hi}`);
   }
 
-  // Find profiles sharing a normalized name (case-insensitive first+last)
-  const rows = await db
-    .select({
-      id: profiles.id,
-      normalizedName: sql<string>`lower(trim(${profiles.firstName}) || ' ' || trim(${profiles.lastName}))`,
-    })
-    .from(profiles)
-    .where(
-      and(
-        eq(profiles.orgId, orgId),
-        sql`NOT (lower(${profiles.firstName}) = 'new' AND lower(${profiles.lastName}) = 'user')`,
-      ),
-    );
-
-  // Group by normalized name; count profiles in groups that have at least one undismissed pair
-  const groups = new Map<string, string[]>();
-  for (const row of rows) {
-    const name = row.normalizedName;
-    if (!groups.has(name)) groups.set(name, []);
-    groups.get(name)?.push(row.id);
+  // Count exact-name groups with at least one undismissed pair.
+  const exactGroups = new Map<string, string[]>();
+  for (const row of profileRows) {
+    if (!exactGroups.has(row.normalizedName)) exactGroups.set(row.normalizedName, []);
+    exactGroups.get(row.normalizedName)?.push(row.id);
   }
-
-  let duplicateProfileCount = 0;
-  for (const ids of groups.values()) {
+  let groupCount = 0;
+  const exactPairKeys = new Set<string>();
+  for (const ids of exactGroups.values()) {
     if (ids.length < 2) continue;
-    // Count only profiles that actually participate in at least one undismissed pair,
-    // so mixed groups (some pairs dismissed, some not) are counted accurately.
-    const unresolvedIds = new Set<string>();
-    ids.forEach((a, i) => {
-      ids.slice(i + 1).forEach((b) => {
-        if (!isPairDismissed(a, b)) {
-          unresolvedIds.add(a);
-          unresolvedIds.add(b);
-        }
-      });
-    });
-    duplicateProfileCount += unresolvedIds.size;
+    const hasUndismissed = ids.some((a, i) => ids.slice(i + 1).some((b) => !isPairDismissed(a, b)));
+    if (!hasUndismissed) continue;
+    groupCount++;
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const [lo, hi] = [ids[i], ids[j]].sort((a, b) => a.localeCompare(b));
+        exactPairKeys.add(`${lo}:${hi}`);
+      }
+    }
   }
 
-  return duplicateProfileCount;
+  // Count fuzzy pairs (distance 1–2) not already in exact-name groups.
+  for (const pair of fuzzyPairRows) {
+    if (pair.distance === 0) continue;
+    if (isPairDismissed(pair.profile_id_a, pair.profile_id_b)) continue;
+    const [lo, hi] = [pair.profile_id_a, pair.profile_id_b].sort((a, b) => a.localeCompare(b));
+    if (exactPairKeys.has(`${lo}:${hi}`)) continue;
+    groupCount++;
+  }
+
+  return groupCount;
 }
 
 /**
