@@ -1,6 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { hashCampKey, resolveCampKey } from "./camp-key";
+import {
+  CAMP_KEY_CACHE_NULL_TTL_MS,
+  CAMP_KEY_CACHE_TTL_MS,
+  clearCampKeyCache,
+  hashCampKey,
+  resolveCampKey,
+} from "./camp-key";
 import { createHash } from "node:crypto";
 
 vi.mock("@/lib/drizzle", () => ({
@@ -35,6 +41,11 @@ describe("hashCampKey", () => {
 describe("resolveCampKey", () => {
   beforeEach(() => {
     mockFindFirst.mockReset();
+    clearCampKeyCache();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("returns orgId for a valid pk_live_ key", async () => {
@@ -76,5 +87,57 @@ describe("resolveCampKey", () => {
   it("returns null for a key with wrong prefix", async () => {
     expect(await resolveCampKey("sk_live_secret")).toBeNull();
     expect(mockFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("returns cached orgId on subsequent calls without hitting the DB again", async () => {
+    mockFindFirst.mockResolvedValue({ orgId: "org-cached" });
+    const key = "pk_live_cached";
+    expect(await resolveCampKey(key)).toBe("org-cached");
+    expect(await resolveCampKey(key)).toBe("org-cached");
+    expect(mockFindFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("caches null resolutions briefly — DB is not called again within the short TTL", async () => {
+    vi.useFakeTimers();
+    mockFindFirst.mockResolvedValue(undefined);
+    const key = "pk_live_notfound";
+    expect(await resolveCampKey(key)).toBeNull();
+    expect(await resolveCampKey(key)).toBeNull();
+    expect(mockFindFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-fetches null resolution after short TTL expires", async () => {
+    vi.useFakeTimers();
+    mockFindFirst.mockResolvedValue(undefined);
+    const key = "pk_live_notfound2";
+    expect(await resolveCampKey(key)).toBeNull();
+    vi.advanceTimersByTime(CAMP_KEY_CACHE_NULL_TTL_MS + 1);
+    mockFindFirst.mockResolvedValue(undefined);
+    expect(await resolveCampKey(key)).toBeNull();
+    expect(mockFindFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it("re-fetches from DB after valid cache TTL expires", async () => {
+    vi.useFakeTimers();
+    mockFindFirst.mockResolvedValue({ orgId: "org-ttl" });
+    const key = "pk_live_ttl";
+    expect(await resolveCampKey(key)).toBe("org-ttl");
+    expect(mockFindFirst).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(CAMP_KEY_CACHE_TTL_MS + 1);
+
+    mockFindFirst.mockResolvedValue({ orgId: "org-ttl" });
+    expect(await resolveCampKey(key)).toBe("org-ttl");
+    expect(mockFindFirst).toHaveBeenCalledTimes(2);
+  });
+
+  it("different keys are cached independently", async () => {
+    mockFindFirst.mockResolvedValueOnce({ orgId: "org-a" }).mockResolvedValueOnce({ orgId: "org-b" });
+    expect(await resolveCampKey("pk_live_keya")).toBe("org-a");
+    expect(await resolveCampKey("pk_live_keyb")).toBe("org-b");
+    // Second round: both served from cache
+    expect(await resolveCampKey("pk_live_keya")).toBe("org-a");
+    expect(await resolveCampKey("pk_live_keyb")).toBe("org-b");
+    expect(mockFindFirst).toHaveBeenCalledTimes(2);
   });
 });

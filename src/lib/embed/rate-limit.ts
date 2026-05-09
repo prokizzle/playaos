@@ -1,7 +1,10 @@
 /**
  * In-process rate limiter for public embed API endpoints.
  *
- * Limit: 60 requests per minute per camp key (PLA-402).
+ * Limit: 60 requests per minute per org (PLA-402, scoped to orgId per PLA-473).
+ * Keying by orgId bounds memory to the number of active orgs rather than the
+ * number of unique camp keys, and prevents a single org from routing around
+ * per-key limits by registering multiple keys.
  *
  * Same trade-off as src/lib/google/rate-limit.ts: each serverless instance
  * has its own store, so the effective limit scales with instance count.
@@ -34,16 +37,16 @@ function cleanup(now: number): void {
 }
 
 /**
- * Check whether a camp key is within rate limits.
+ * Check whether an org is within rate limits.
  * Returns `true` if the request is allowed, `false` if it should be rejected.
  */
-export function checkEmbedRateLimit(campKey: string): boolean {
+export function checkEmbedRateLimit(orgId: string): boolean {
   const now = Date.now();
   cleanup(now);
 
-  const entry = store.get(campKey);
+  const entry = store.get(orgId);
   if (!entry || entry.resetAt <= now) {
-    store.set(campKey, { count: 1, resetAt: now + WINDOW_MS });
+    store.set(orgId, { count: 1, resetAt: now + WINDOW_MS });
     return true;
   }
   if (entry.count >= MAX_REQUESTS) return false;
