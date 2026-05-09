@@ -59,8 +59,19 @@ vi.mock("@/lib/drizzle", () => {
   }
 
   const insertChain: Record<string, unknown> = {};
-  insertChain.values = mockInsertValues;
-  insertChain.returning = vi.fn().mockResolvedValue([]);
+  let lastInsertedRows: Array<{ userId: string }> = [];
+  // wrap mockInsertValues so callers can chain .onConflictDoNothing() after .values()
+  insertChain.values = (...args: unknown[]) => {
+    mockInsertValues(...args);
+    lastInsertedRows = (Array.isArray(args[0]) ? args[0] : [args[0]]) as Array<{ userId: string }>;
+    return insertChain;
+  };
+  insertChain.onConflictDoNothing = vi.fn(() => insertChain);
+  // returning() simulates all-inserted (no conflicts); tests needing partial results override per-case.
+  insertChain.returning = vi.fn(() => Promise.resolve(lastInsertedRows.map((r) => ({ userId: r.userId }))));
+  // biome-ignore lint/suspicious/noThenProperty: mock thenable for Drizzle insert chain
+  insertChain.then = (resolve: (v: unknown[]) => unknown, reject?: (e: unknown) => unknown) =>
+    Promise.resolve([]).then(resolve, reject);
 
   return {
     db: {
@@ -876,9 +887,8 @@ describe("assignShelterToShift", () => {
       { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
       { userId: "u-2", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
     ]);
-    // existing signup checks — none exist
-    mockFindFirst.mockResolvedValueOnce(undefined);
-    mockFindFirst.mockResolvedValueOnce(undefined);
+    // existing signup bulk check — none already assigned
+    mockSelectWhere.mockResolvedValueOnce([]);
 
     const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
 
@@ -937,8 +947,8 @@ describe("assignShelterToShift", () => {
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", profileId: "p-1", profileStatus: "active" }]);
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" }]);
-    // existing signup found
-    mockFindFirst.mockResolvedValueOnce({ id: "existing-signup" });
+    // existing signup bulk check — u-1 already assigned
+    mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1" }]);
 
     const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
 
@@ -954,8 +964,8 @@ describe("assignShelterToShift", () => {
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     // campYear: member arrives after shift — would fail validation
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", arrivalDate: "2025-08-28", departureDate: "2025-09-01" }]);
-    // No existing signup
-    mockFindFirst.mockResolvedValueOnce(undefined);
+    // existing signup bulk check — not yet assigned
+    mockSelectWhere.mockResolvedValueOnce([]);
 
     const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
 
@@ -1990,8 +2000,8 @@ describe("assignShelterToShift – additional branches", () => {
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     // campYears — member available
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" }]);
-    // no existing signup
-    mockFindFirst.mockResolvedValueOnce(undefined);
+    // existing signup bulk check — not yet assigned
+    mockSelectWhere.mockResolvedValueOnce([]);
 
     const result = await assignShelterToShift("shift-1", "shelter-1");
 
@@ -1999,7 +2009,7 @@ describe("assignShelterToShift – additional branches", () => {
     if (result.success) {
       expect(result.data).toEqual({ assignedCount: 1, skippedCount: 0 });
     }
-    expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ forceAssigned: false }));
+    expect(mockInsertValues).toHaveBeenCalledWith([expect.objectContaining({ forceAssigned: false })]);
   });
 
   it("validates and returns conflict for members without camp year data", async () => {
@@ -2009,8 +2019,8 @@ describe("assignShelterToShift – additional branches", () => {
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     // campYears — empty (no travel data)
     mockSelectWhere.mockResolvedValueOnce([]);
-    // no existing signup
-    mockFindFirst.mockResolvedValueOnce(undefined);
+    // existing signup bulk check — not yet assigned
+    mockSelectWhere.mockResolvedValueOnce([]);
 
     // Without travel dates, validateShiftAssignment returns valid
     const result = await assignShelterToShift("shift-1", "shelter-1");
@@ -2034,10 +2044,8 @@ describe("assignShelterToShift – additional branches", () => {
       { userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
       { userId: "u-2", arrivalDate: "2025-08-20", departureDate: "2025-09-01" },
     ]);
-    // u-1 already assigned
-    mockFindFirst.mockResolvedValueOnce({ id: "existing" });
-    // u-2 not assigned
-    mockFindFirst.mockResolvedValueOnce(undefined);
+    // existing signup bulk check — u-1 already assigned, u-2 is new
+    mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1" }]);
 
     const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
 
@@ -2057,8 +2065,8 @@ describe("assignShelterToShift – additional branches", () => {
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
     // campYears
     mockSelectWhere.mockResolvedValueOnce([{ userId: "u-1", arrivalDate: "2025-08-20", departureDate: "2025-09-01" }]);
-    // u-1 not assigned
-    mockFindFirst.mockResolvedValueOnce(undefined);
+    // existing signup bulk check — u-1 not yet assigned
+    mockSelectWhere.mockResolvedValueOnce([]);
 
     const result = await assignShelterToShift("shift-1", "shelter-1", { forceAssign: true });
 

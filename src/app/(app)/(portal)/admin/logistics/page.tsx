@@ -91,7 +91,7 @@ export default async function LogisticsPage() {
           sub="Max daily headcount"
           variant="info"
         />
-        <Link href="/admin/logistics/unsure-dates" className="hover:-translate-y-0.5 block transition-transform">
+        <Link href="/admin/logistics/unsure-dates" className="block transition-transform hover:-translate-y-0.5">
           <StatCard
             icon={CalendarX}
             label="Unsure Dates"

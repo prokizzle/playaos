@@ -12,7 +12,7 @@ import { ConflictError, NotFoundError } from "@/lib/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
 
-import { validateShiftAssignment } from "./utils";
+import { findUnavailableProfileIds, validateShiftAssignment } from "./utils";
 
 // Service roles + camp infrastructure roles
 export type ShiftRole =
@@ -165,55 +165,57 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
 
       // Validate all occupants if not force-assigning
       if (!options?.forceAssign) {
-        const unavailable: string[] = [];
-        for (const a of activeOccupants) {
-          const dates = campYearMap.get(a.userId);
-          const validation = validateShiftAssignment(shift.shiftDate, {
-            arrival_date: dates?.arrival_date ?? null,
-            departure_date: dates?.departure_date ?? null,
-          });
-          if (!validation.valid) {
-            unavailable.push(a.profileId);
-          }
-        }
-        if (unavailable.length > 0) {
+        const unavailableProfileIds = findUnavailableProfileIds(activeOccupants, campYearMap, shift.shiftDate);
+        if (unavailableProfileIds.length > 0) {
           return {
             conflictType: "shelter_availability" as const,
-            unavailableCount: unavailable.length,
+            unavailableCount: unavailableProfileIds.length,
             totalCount: activeOccupants.length,
           };
         }
       }
 
-      // Assign each occupant (skip if already assigned)
+      // Single query to find which occupants are already assigned to this shift
+      const alreadyAssigned = await db
+        .select({ userId: shiftSignups.userId })
+        .from(shiftSignups)
+        .where(
+          and(
+            eq(shiftSignups.shiftId, shiftId),
+            eq(shiftSignups.orgId, orgId),
+            inArray(shiftSignups.userId, occupantUserIds),
+          ),
+        );
+
+      const assignedUserIds = new Set(alreadyAssigned.map((s) => s.userId));
+      const newOccupants = activeOccupants.filter((a) => !assignedUserIds.has(a.userId));
       let assignedCount = 0;
-      let skippedCount = 0;
+      let skippedCount = activeOccupants.length;
 
-      for (const a of activeOccupants) {
-        const userId = a.userId;
+      if (newOccupants.length > 0) {
+        const inserted = await db
+          .insert(shiftSignups)
+          .values(
+            newOccupants.map((a) => ({
+              shiftId,
+              userId: a.userId,
+              signedUpByUserId: profileId,
+              status: "confirmed" as const,
+              forceAssigned: options?.forceAssign ?? false,
+              orgId,
+            })),
+          )
+          .onConflictDoNothing({ target: [shiftSignups.shiftId, shiftSignups.userId] })
+          .returning({ userId: shiftSignups.userId });
 
-        // Check if already assigned to this shift
-        const existing = await db.query.shiftSignups.findFirst({
-          where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, userId), eq(shiftSignups.orgId, orgId)),
-          columns: { id: true },
-        });
+        assignedCount = inserted.length;
+        skippedCount = activeOccupants.length - assignedCount;
 
-        if (existing) {
-          skippedCount++;
-          continue;
+        const insertedUserIds = new Set(inserted.map((r) => r.userId));
+        for (const a of newOccupants) {
+          if (!insertedUserIds.has(a.userId)) continue;
+          void notifyMemberOfShiftAssignment(shiftId, a.userId, orgId).catch(pushNoop);
         }
-
-        await db.insert(shiftSignups).values({
-          shiftId,
-          userId,
-          signedUpByUserId: profileId,
-          status: "confirmed",
-          forceAssigned: options?.forceAssign ?? false,
-          orgId,
-        });
-
-        assignedCount++;
-        void notifyMemberOfShiftAssignment(shiftId, userId, orgId).catch(pushNoop);
       }
 
       invalidate.adminShifts();

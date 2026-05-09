@@ -475,14 +475,9 @@ describe("useDuesStatus", () => {
     expect(capturedSignal?.aborted).toBe(false);
 
     // Drop consumer b — shared request must remain alive.
-    rerender(
-      withProvider(
-        <>
-          <Probe key="a" />
-        </>,
-      ),
-    );
+    rerender(withProvider(<Probe key="a" />));
     expect(capturedSignal?.aborted).toBe(false);
+    expect(mocks.duesList).toHaveBeenCalledTimes(1); // no new request fired; dedup still active
 
     // Drop the last consumer — NOW the request should be aborted.
     unmount();

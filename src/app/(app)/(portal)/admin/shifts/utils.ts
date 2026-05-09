@@ -3,6 +3,10 @@
  * These are exported separately from actions.ts so client components can import them.
  */
 
+import { validateShiftAssignment } from "@playa-os/shared/shifts";
+
+export { validateShiftAssignment };
+
 interface ShiftTime {
   shift_date: string;
   start_time: string;
@@ -28,40 +32,24 @@ const SERVICE_SHIFT_TYPES_FALLBACK = ["Service", "Kitchen Service", "Kitchen"];
 const DINNER_SHIFT_TYPES_FALLBACK = ["Dinner Prep", "Dinner Serving", "Dinner Cleanup", "Dinner", "Cooking", "Serving"];
 
 /**
- * Validates if a member can be assigned to a shift based on their travel dates.
- * This prevents the common error of assigning someone to a shift before they arrive
- * or after they depart.
+ * Returns the profile IDs of occupants who are unavailable for a shift date based
+ * on their travel dates. An empty array means everyone is available.
  */
-export function validateShiftAssignment(
+export function findUnavailableProfileIds(
+  occupants: Array<{ userId: string; profileId: string }>,
+  campYearMap: Map<string, { arrival_date: string | null; departure_date: string | null }>,
   shiftDate: string,
-  memberDates: { arrival_date: string | null; departure_date: string | null },
-): { valid: true } | { valid: false; error: string } {
-  const { arrival_date, departure_date } = memberDates;
-
-  // If no travel dates set, allow assignment (user can update later)
-  if (!arrival_date && !departure_date) {
-    return { valid: true };
+): string[] {
+  const unavailable: string[] = [];
+  for (const a of occupants) {
+    const dates = campYearMap.get(a.userId);
+    const result = validateShiftAssignment(shiftDate, {
+      arrival_date: dates?.arrival_date ?? null,
+      departure_date: dates?.departure_date ?? null,
+    });
+    if (!result.valid) unavailable.push(a.profileId);
   }
-
-  const shift = new Date(shiftDate);
-
-  // Check if member arrives after shift date
-  if (arrival_date) {
-    const arrival = new Date(arrival_date);
-    if (shift < arrival) {
-      return { valid: false, error: "Member arrives after this shift date" };
-    }
-  }
-
-  // Check if member departs before shift date
-  if (departure_date) {
-    const departure = new Date(departure_date);
-    if (shift > departure) {
-      return { valid: false, error: "Member departs before this shift date" };
-    }
-  }
-
-  return { valid: true };
+  return unavailable;
 }
 
 /**
