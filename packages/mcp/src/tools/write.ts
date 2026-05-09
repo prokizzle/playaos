@@ -3,9 +3,8 @@
  *
  * Each tool:
  *   1. Validates the API key + write scope via `withScope`
- *   2. Either calls a mutation helper from @playa-os/db with the resolved
- *      orgId, or (for stubs) throws NotImplementedError so the message is
- *      exposed verbatim to AI clients
+ *   2. Either calls a mutation helper from @playa-os/db or delegates to
+ *      POST /api/v1/* on the portal for operations requiring Next.js context
  *   3. Returns a confirmation with the affected record ID(s)
  */
 
@@ -14,7 +13,7 @@ import { getDuesStatus, getProfileById, signupForShift, updateApplicationStatus 
 import { z } from "zod";
 
 import { withScope } from "../auth.js";
-import { NotImplementedError, safeHandler } from "../tool-helpers.js";
+import { safeHandler } from "../tool-helpers.js";
 
 /** Application statuses settable via the MCP write tool. */
 const APPLICATION_STATUSES = [
@@ -124,25 +123,51 @@ export function registerWriteTools(server: McpServer): void {
       ),
   );
 
-  // ─── playaos_send_email (stub) ────────────────────────────────────
-  // Email sending uses Resend/Brevo with templates rendered from Sanity CMS.
-  // Both pipelines currently require Next.js context. Direct MCP support
-  // is deferred until those are extracted into a portable email service.
+  // ─── playaos_send_email ───────────────────────────────────────────
+  // Delegates to POST /api/v1/email/send on the portal so email rendering
+  // (React Email + Resend/Brevo) stays server-side in Next.js context.
   server.registerTool(
     "playaos_send_email",
     {
-      title: "Send a templated email to a member",
-      description: "Send a templated email to one or more members. (Not yet implemented in v1 — tracked separately.)",
+      title: "Send a templated email to members",
+      description:
+        "Send a Brevo-triggered templated email to one or more members by profile ID. templateKey must match a configured Brevo automation event name.",
       inputSchema: {
-        memberIds: z.array(z.string().uuid()).min(1),
-        templateKey: z.string().min(1),
-        variables: z.record(z.string(), z.unknown()).optional(),
+        memberIds: z.array(z.string().uuid()).min(1).describe("Profile IDs of recipients"),
+        templateKey: z.string().min(1).describe("Brevo event name / template key"),
+        variables: z.record(z.string(), z.unknown()).optional().describe("Optional template variables"),
       },
     },
-    async () =>
+    async (input) =>
       safeHandler(async () =>
         withScope("emails:write", async () => {
-          throw new NotImplementedError("playaos_send_email is not yet implemented in this MCP version");
+          const baseUrl = process.env.PLAYAOS_API_URL?.trim();
+          if (!baseUrl) throw new Error("PLAYAOS_API_URL is not configured");
+
+          const rawKey = process.env.PLAYAOS_API_KEY;
+          if (!rawKey) throw new Error("PLAYAOS_API_KEY is not configured");
+
+          const response = await fetch(new URL("/api/v1/email/send", baseUrl).href, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${rawKey}`,
+            },
+            body: JSON.stringify({
+              memberIds: input.memberIds,
+              templateKey: input.templateKey,
+              variables: input.variables,
+            }),
+          });
+
+          if (!response.ok) {
+            const err = await response.json().catch(() => ({ error: response.statusText }));
+            throw new Error(
+              `Email send failed (${response.status}): ${(err as { error?: string }).error ?? response.statusText}`,
+            );
+          }
+
+          return response.json() as Promise<{ sentCount: number; failedCount: number; recipients: unknown[] }>;
         }),
       ),
   );
