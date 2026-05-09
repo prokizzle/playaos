@@ -1686,7 +1686,16 @@ describe("processGivebutterPayment — refund processing", () => {
   it("uses current timestamp when refunded_at is not provided", async () => {
     setupRefundQueues();
     const payload = makeRefundPayload({
-      transactions: [{ id: "txn-refund-1", amount: 200, line_items: [], refunded: true, refunded_at: null }],
+      transactions: [
+        {
+          id: "txn-refund-1",
+          amount: 200,
+          line_items: [],
+          refunded: true,
+          refunded_at: null,
+          captured_at: "2026-01-15T00:00:00Z",
+        },
+      ],
     });
     await processGivebutterPayment(payload, JSON.stringify(payload));
 
@@ -2357,6 +2366,64 @@ describe("processGivebutterPayment — refund with empty dues types", () => {
       expect.objectContaining({
         changeDetails: expect.arrayContaining([expect.stringContaining("none")]),
       }),
+    );
+  });
+});
+
+// --- Year derivation: must use transaction timestamp, not server clock ---
+// Server time is pinned to 2026 so tests fail if code falls back to new Date() instead of
+// reading the payload's created_at / captured_at timestamp.
+describe("year derivation — timestamp from payload, not server clock", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-01T00:00:00Z"));
+    vi.clearAllMocks();
+    resetDrizzleMock();
+    resetMockCalls();
+    mockTransaction().mockImplementation(txPassthrough);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("processGivebutterTicket writes year 2025 when ticket created_at is in December 2025", async () => {
+    setupTicketQueues();
+    const payload = makeTicketPayload({ created_at: "2025-12-31T23:59:59Z" });
+    await processGivebutterTicket(payload, JSON.stringify(payload));
+
+    expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ year: 2025 }));
+  });
+
+  it("processGivebutterPayment writes year 2025 when transaction created_at is in December 2025", async () => {
+    setupPaymentQueues();
+    const payload = makeTransactionPayload({ created_at: "2025-12-31T23:59:59Z" });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ year: 2025 }));
+  });
+
+  it("processRefund uses captured_at year 2025 for scholarship lookup even when refund_at is in 2026", async () => {
+    setupRefundQueues({ scholarship: [{ id: "scholarship-1", discountCodeId: null }] });
+    const payload = makeRefundPayload({
+      transactions: [
+        {
+          id: "txn-refund-1",
+          amount: 200,
+          line_items: [
+            { type: "ticket", description: "Base Dues 2025", price: 100, discount: 0, total: 100, quantity: 2 },
+          ],
+          refunded: true,
+          refunded_at: "2026-01-05T00:00:00Z",
+          captured_at: "2025-12-15T00:00:00Z",
+        },
+      ],
+    });
+    await processGivebutterPayment(payload, JSON.stringify(payload));
+
+    // scholarshipsUpdate confirms the 2025 scholarship was found; wrong year (2026) would find nothing.
+    expect(mockCalls.scholarshipsUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "assigned", usedAt: null }),
     );
   });
 });
