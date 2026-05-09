@@ -9,6 +9,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./shifts": {
+      "types": "./src/shifts.ts",
+      "default": "./src/shifts.ts"
     }
   },
   "scripts": {

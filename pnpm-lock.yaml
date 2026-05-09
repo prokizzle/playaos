@@ -86,6 +86,9 @@ importers:
       '@playa-os/db':
         specifier: workspace:*
         version: link:packages/db
+      '@playa-os/shared':
+        specifier: workspace:*
+        version: link:packages/shared
       '@playaos/ui':
         specifier: workspace:*
         version: link:packages/ui

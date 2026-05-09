@@ -1,3 +1,4 @@
+import { validateShiftAssignment } from "@playa-os/shared/shifts";
 import { and, eq, inArray, not, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -28,37 +29,6 @@ const shiftRoleSchema = z.enum([
   "burn_barrel",
   "compost_recycling",
 ]);
-
-// ── Pure helpers (ported from src/app/(app)/(portal)/admin/shifts/utils.ts) ──
-
-function validateShiftAssignment(
-  shiftDate: string,
-  memberDates: { arrival_date: string | null; departure_date: string | null },
-): { valid: true } | { valid: false; error: string } {
-  const { arrival_date, departure_date } = memberDates;
-
-  if (!arrival_date && !departure_date) {
-    return { valid: true };
-  }
-
-  const shift = new Date(shiftDate);
-
-  if (arrival_date) {
-    const arrival = new Date(arrival_date);
-    if (shift < arrival) {
-      return { valid: false, error: "Member arrives after this shift date" };
-    }
-  }
-
-  if (departure_date) {
-    const departure = new Date(departure_date);
-    if (shift > departure) {
-      return { valid: false, error: "Member departs before this shift date" };
-    }
-  }
-
-  return { valid: true };
-}
 
 const SERVICE_SHIFT_TYPES_FALLBACK = ["Service", "Kitchen Service", "Kitchen"];
 const DINNER_SHIFT_TYPES_FALLBACK = ["Dinner Prep", "Dinner Serving", "Dinner Cleanup", "Dinner", "Cooking", "Serving"];
