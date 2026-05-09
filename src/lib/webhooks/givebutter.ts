@@ -220,9 +220,9 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
       // Dedup dues_payment by ticket_id using FOR UPDATE SKIP LOCKED
       const category = categorizeLineItem(payload.data.title);
       const rawDuesType = determineDuesType(payload.data.title);
-      // Webhook context: use calendar year since we don't have org-level activeYear here.
-      // The dues_payment.year records when the payment was made, not which camp year it's for.
-      const currentYear = new Date().getFullYear();
+      // Derive year from the ticket creation timestamp, not server clock — a delayed or retried
+      // webhook arriving in a new calendar year must write to the correct dues-year bucket.
+      const currentYear = new Date(payload.data.created_at).getUTCFullYear();
       const { duesType, feeTierId } = await resolveTierDues(tx, rawDuesType, currentYear, orgId);
 
       const existingByTicketResult = await tx.execute<{ id: string }>(sql`
@@ -304,7 +304,6 @@ export async function processGivebutterTicket(payload: GivebutterTicketPayload, 
         await tx.update(profiles).set({ status: "active" }).where(eq(profiles.id, attendee.id));
 
         // Postcondition: verify application ↔ profile status sync after activation
-        const currentYear = new Date().getFullYear();
         const [app] = await tx
           .select({ status: applications.status })
           .from(applications)
@@ -379,7 +378,9 @@ async function enqueueWebhookSideEffects(
 
 export async function processGivebutterPayment(payload: GivebutterPayload, rawPayload: string) {
   const orgId = await getDefaultOrgId();
-  const currentYear = new Date().getFullYear();
+  // Derive year from the transaction timestamp so retried/delayed webhooks write to the correct
+  // dues-year bucket even when they arrive after a calendar year boundary.
+  const currentYear = new Date(payload.data.created_at).getUTCFullYear();
 
   // 1. Log the raw webhook OUTSIDE transaction
   const [log] = await db
@@ -927,13 +928,21 @@ async function processRefund(
         .where(eq(bikeRentals.id, linkedRental.id));
     }
 
-    // 4. Reverse scholarship usage if this payment had a discount
-    const currentYear = new Date().getFullYear();
+    // 4. Reverse scholarship usage if this payment had a discount.
+    // Use capture year (year of original payment) so we reverse the correct camp-year scholarship,
+    // not whichever year the refund arrives in. captured_at is preferred; refunded_at is a fallback
+    // when the transaction object omits captured_at. Throwing when neither is present is intentional —
+    // a refund without any timestamp is a malformed Givebutter payload.
+    const captureTimestamp = transaction.captured_at || transaction.refunded_at;
+    if (!captureTimestamp) {
+      throw new Error(`Refund transaction ${transaction.id} has no captured_at or refunded_at timestamp`);
+    }
+    const paymentYear = new Date(captureTimestamp).getUTCFullYear();
     const [usedScholarship] = await tx
       .select({ id: scholarships.id, discountCodeId: scholarships.discountCodeId })
       .from(scholarships)
       .where(
-        and(eq(scholarships.userId, payer.id), eq(scholarships.year, currentYear), eq(scholarships.status, "used")),
+        and(eq(scholarships.userId, payer.id), eq(scholarships.year, paymentYear), eq(scholarships.status, "used")),
       );
 
     if (usedScholarship) {
@@ -965,7 +974,7 @@ async function processRefund(
           and(
             eq(memberDuesStatus.userId, userId),
             eq(memberDuesStatus.orgId, orgId),
-            eq(memberDuesStatus.year, currentYear),
+            eq(memberDuesStatus.year, paymentYear),
           ),
         );
 
