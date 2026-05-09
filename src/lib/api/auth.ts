@@ -1,10 +1,18 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { verifyToken } from "@clerk/backend";
+import {
+  type ApiKeyContext,
+  type ApiKeyScope,
+  InsufficientScopeError,
+  InvalidApiKeyError,
+  validateApiKey,
+} from "@playa-os/db";
 import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
+import { logError } from "@/lib/errors/logger";
 
 /**
  * Validates Clerk JWT from Authorization header and returns the authenticated profile.
@@ -41,6 +49,43 @@ export async function getAuthenticatedUser(request: NextRequest) {
     return { user: profile, error: null };
   } catch {
     return { user: null, error: "Invalid or expired token" };
+  }
+}
+
+export type ApiKeyAuthResult =
+  | { ctx: ApiKeyContext; error: null; status?: never }
+  | { ctx: null; error: string; status: 401 | 403 | 500 };
+
+/**
+ * Validates a PlayaOS API key from the Authorization: Bearer header.
+ * Used by REST endpoints callable from the MCP server.
+ *
+ * Requires the key to have the specified scope; returns 403 on scope failure.
+ */
+export async function authenticateApiKeyRequest(
+  request: NextRequest,
+  requiredScope: ApiKeyScope,
+): Promise<ApiKeyAuthResult> {
+  const authHeader = request.headers.get("authorization");
+  if (!authHeader?.startsWith("Bearer ")) {
+    return { ctx: null, error: "Missing or invalid authorization header", status: 401 };
+  }
+  const rawKey = authHeader.slice(7);
+  try {
+    const ctx = await validateApiKey(rawKey);
+    if (!ctx.scopes.includes(requiredScope)) {
+      throw new InsufficientScopeError(requiredScope);
+    }
+    return { ctx, error: null };
+  } catch (err) {
+    if (err instanceof InvalidApiKeyError) {
+      return { ctx: null, error: err.message, status: 401 };
+    }
+    if (err instanceof InsufficientScopeError) {
+      return { ctx: null, error: err.message, status: 403 };
+    }
+    logError(err, { action: "authenticateApiKeyRequest" });
+    return { ctx: null, error: "Authentication error", status: 500 };
   }
 }
 

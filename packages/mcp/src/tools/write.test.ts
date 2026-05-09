@@ -254,24 +254,66 @@ describe("registerWriteTools", () => {
     });
   });
 
-  describe("playaos_send_email (stub)", () => {
-    it("returns 'not yet implemented' when scope is present", async () => {
+  describe("playaos_send_email", () => {
+    const SEND_MEMBER_ID = "00000000-0000-4000-8000-000000000005";
+
+    it("delegates to the REST endpoint and returns counts", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
       mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
 
+      const mockResponse = {
+        sentCount: 1,
+        failedCount: 0,
+        recipients: [{ memberId: SEND_MEMBER_ID, email: "a@b.com", status: "sent" }],
+      };
+      vi.spyOn(global, "fetch").mockResolvedValueOnce(new Response(JSON.stringify(mockResponse), { status: 200 }));
+
       const result = (await callTool(server, "playaos_send_email", {
-        memberIds: ["00000000-0000-0000-0000-000000000005"],
+        memberIds: [SEND_MEMBER_ID],
+        templateKey: "welcome",
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBeUndefined();
+      const parsed = JSON.parse(result.content[0]!.text);
+      expect(parsed.sentCount).toBe(1);
+      expect(parsed.failedCount).toBe(0);
+    });
+
+    it("returns error when portal endpoint fails", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "https://wafflecamp.playaos.app");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      vi.spyOn(global, "fetch").mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Failed to look up members" }), { status: 500 }),
+      );
+
+      const result = (await callTool(server, "playaos_send_email", {
+        memberIds: [SEND_MEMBER_ID],
         templateKey: "welcome",
       })) as { content: Array<{ text: string }>; isError?: boolean };
 
       expect(result.isError).toBe(true);
-      expect(result.content[0]!.text).toContain("not yet implemented");
+      expect(result.content[0]!.text).toContain("Email send failed");
+    });
+
+    it("returns error when PLAYAOS_API_URL is not configured", async () => {
+      vi.stubEnv("PLAYAOS_API_URL", "");
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+
+      const result = (await callTool(server, "playaos_send_email", {
+        memberIds: [SEND_MEMBER_ID],
+        templateKey: "welcome",
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain("PLAYAOS_API_URL");
     });
 
     it("returns scope error when emails:write is missing", async () => {
       mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: [], keyId: "k1" });
 
       const result = (await callTool(server, "playaos_send_email", {
-        memberIds: ["00000000-0000-0000-0000-000000000005"],
+        memberIds: [SEND_MEMBER_ID],
         templateKey: "welcome",
       })) as { content: Array<{ text: string }>; isError?: boolean };
 
