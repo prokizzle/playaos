@@ -23,7 +23,7 @@ export async function OPTIONS() {
  */
 export async function GET(request: NextRequest) {
   const auth = await authenticateEmbedRequest(request);
-  if (auth.error) {
+  if (auth.error !== null) {
     return apiError(auth.error, auth.status, embedApiHeaders());
   }
 

@@ -32,7 +32,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const orgId = user.orgId;
     const body = await request.json();
     const validated = updateBikeSchema.safeParse(body);
-    if (!validated.success) return apiError(validated.error.errors[0].message, 400);
+    if (!validated.success) return apiError(validated.error.issues[0].message, 400);
 
     // Verify bike exists
     const existing = await db.query.bikeInventory.findFirst({

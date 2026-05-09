@@ -19,7 +19,7 @@ const pushSchema = z
     category: z.string().min(1),
     userIds: z.array(z.string().uuid()).optional(),
     role: z.enum(["member", "admin", "super_admin"]).optional(),
-    data: z.record(z.string()).optional(),
+    data: z.record(z.string(), z.unknown()).optional(),
     badge: z.number().int().min(0).optional(),
   })
   .refine((d) => d.userIds?.length || d.role, {
@@ -166,7 +166,7 @@ export async function POST(request: NextRequest) {
     // Parse & validate body
     const reqBody = await request.json();
     const validated = pushSchema.safeParse(reqBody);
-    if (!validated.success) return apiError(validated.error.errors[0].message, 400);
+    if (!validated.success) return apiError(validated.error.issues[0].message, 400);
 
     const { title, body, category, userIds, role, data: extraData, badge } = validated.data;
 

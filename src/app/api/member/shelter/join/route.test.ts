@@ -76,7 +76,7 @@ describe("POST /api/member/shelter/join", () => {
 
   it("returns 401 if not authenticated", async () => {
     vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: null, error: "Unauthorized" });
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
   });
 
@@ -90,7 +90,7 @@ describe("POST /api/member/shelter/join", () => {
     mockAuth();
     mockFindFirstShelter.mockResolvedValue(null);
 
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(404);
   });
 
@@ -101,7 +101,7 @@ describe("POST /api/member/shelter/join", () => {
     // 2 existing occupants = at capacity
     mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }, { id: "a2" }]));
 
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(409);
   });
 
@@ -115,7 +115,7 @@ describe("POST /api/member/shelter/join", () => {
     // Already has an assignment
     mockFindFirstAssignment.mockResolvedValue({ id: "existing-assignment" });
 
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(409);
   });
 
@@ -132,7 +132,7 @@ describe("POST /api/member/shelter/join", () => {
     const valuesMock = vi.fn().mockResolvedValue(undefined);
     mockInsertChain.mockReturnValue({ values: valuesMock });
 
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(201);
   });
 
@@ -140,7 +140,7 @@ describe("POST /api/member/shelter/join", () => {
     mockAuth();
     mockFindFirstShelter.mockRejectedValue(new Error("DB connection failed"));
 
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("DB connection failed");
@@ -150,7 +150,7 @@ describe("POST /api/member/shelter/join", () => {
     mockAuth();
     mockFindFirstShelter.mockRejectedValue("unexpected string");
 
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to join shelter");
@@ -163,7 +163,7 @@ describe("POST /api/member/shelter/join", () => {
     // 1 existing occupant = at capacity (maxOccupants defaults to 1)
     mockSelectChain.mockReturnValue(buildSelectChain([{ id: "a1" }]));
 
-    const res = await POST(makeRequest({ shelterId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.error).toBe("Shelter is at capacity");

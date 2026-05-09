@@ -32,7 +32,7 @@ const applicationSchema = z.object({
   strikeHelp: z.string().optional().nullable(),
   // Step 5 - About
   aboutYourself: z.string().min(50, "Please write at least 50 characters about yourself"),
-  agreesToPrinciples: z.literal(true, { errorMap: () => ({ message: "You must agree to the 10 Principles" }) }),
+  agreesToPrinciples: z.literal(true, { error: "You must agree to the 10 Principles" }),
 });
 
 // Draft save schema (partial application)
@@ -167,7 +167,7 @@ export async function POST(request: NextRequest) {
     const validated = applicationSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     const data = validated.data;
@@ -273,7 +273,7 @@ export async function PATCH(request: NextRequest) {
     const validated = draftSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     const data = validated.data;

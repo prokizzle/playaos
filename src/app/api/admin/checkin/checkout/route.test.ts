@@ -71,7 +71,7 @@ describe("POST /api/admin/checkin/checkout", () => {
       user: null,
       error: "Missing or invalid authorization header",
     });
-    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
   });
 
@@ -79,7 +79,7 @@ describe("POST /api/admin/checkin/checkout", () => {
     mockAdminAuth();
     mockQueryCheckinLogFindFirst.mockResolvedValue(null);
 
-    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(404);
   });
 
@@ -87,7 +87,7 @@ describe("POST /api/admin/checkin/checkout", () => {
     mockAdminAuth();
     mockQueryCheckinLogFindFirst.mockResolvedValue({ id: "checkin-1", checkedOutAt: "2026-02-08T18:00:00Z" });
 
-    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(409);
   });
 
@@ -99,7 +99,7 @@ describe("POST /api/admin/checkin/checkout", () => {
     const setMock = vi.fn().mockReturnValue({ where: whereMock });
     mockUpdate.mockReturnValue({ set: setMock });
 
-    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
@@ -120,7 +120,7 @@ describe("POST /api/admin/checkin/checkout", () => {
       error: null,
     });
 
-    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(403);
   });
 
@@ -143,7 +143,7 @@ describe("POST /api/admin/checkin/checkout", () => {
     const setMock = vi.fn().mockReturnValue({ where: whereMock });
     mockUpdate.mockReturnValue({ set: setMock });
 
-    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(200);
   });
 
@@ -158,7 +158,7 @@ describe("POST /api/admin/checkin/checkout", () => {
     mockAdminAuth();
     mockQueryCheckinLogFindFirst.mockRejectedValue(new Error("DB connection failed"));
 
-    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("DB connection failed");
@@ -168,7 +168,7 @@ describe("POST /api/admin/checkin/checkout", () => {
     mockAdminAuth();
     mockQueryCheckinLogFindFirst.mockRejectedValue("some string error");
 
-    const res = await POST(makeRequest({ checkinId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makeRequest({ checkinId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to check out member");

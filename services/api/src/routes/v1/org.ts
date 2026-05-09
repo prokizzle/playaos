@@ -11,8 +11,8 @@ const OrgSchema = z
     slug: z.string(),
     preset: z.string().nullable(),
     customDomain: z.string().nullable(),
-    settings: z.record(z.unknown()).nullable(),
-    features: z.record(z.unknown()).nullable(),
+    settings: z.record(z.string(), z.unknown()).nullable(),
+    features: z.record(z.string(), z.unknown()).nullable(),
     plan: z.string().nullable(),
     logoUrl: z.string().nullable(),
   })

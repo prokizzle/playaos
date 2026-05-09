@@ -26,8 +26,8 @@ import { NotFoundError } from "@/lib/errors";
 
 import { dismissDuplicate } from "./dismiss-duplicate";
 
-const PROFILE_A = "aaaaaaaa-0000-0000-0000-000000000001";
-const PROFILE_B = "bbbbbbbb-0000-0000-0000-000000000002";
+const PROFILE_A = "aaaaaaaa-0000-4000-8000-000000000001";
+const PROFILE_B = "bbbbbbbb-0000-4000-8000-000000000002";
 
 function resetMocks() {
   mockSelectQueue.length = 0;

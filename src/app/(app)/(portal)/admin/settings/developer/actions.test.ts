@@ -36,9 +36,9 @@ import { invalidate } from "@/lib/cache";
 import { createApiKeyAction, loadDeveloperPageData, revokeApiKeyAction } from "./actions";
 
 const SUPER_ADMIN_CTX = {
-  orgId: "00000000-0000-0000-0000-000000000010",
+  orgId: "00000000-0000-4000-8000-000000000010",
   profileId: "p-1",
-  userId: "00000000-0000-0000-0000-000000000020",
+  userId: "00000000-0000-4000-8000-000000000020",
   clerkUserId: "clerk-1",
   clerkOrgId: "clerk-org-1",
   role: "super_admin" as const,
@@ -137,7 +137,7 @@ describe("revokeApiKeyAction", () => {
   });
 
   it("revokes a key when called by super_admin", async () => {
-    const keyId = "00000000-0000-0000-0000-000000000099";
+    const keyId = "00000000-0000-4000-8000-000000000099";
     const result = await revokeApiKeyAction(keyId);
     expect(result.success).toBe(true);
     expect(mockRevokeApiKey).toHaveBeenCalledWith(SUPER_ADMIN_CTX.orgId, keyId);
@@ -146,7 +146,7 @@ describe("revokeApiKeyAction", () => {
 
   it("rejects non-super-admin users", async () => {
     mockRequireOrgContext.mockResolvedValueOnce({ ...SUPER_ADMIN_CTX, role: "admin" });
-    const result = await revokeApiKeyAction("00000000-0000-0000-0000-000000000099");
+    const result = await revokeApiKeyAction("00000000-0000-4000-8000-000000000099");
     expect(result.success).toBe(false);
     expect(mockRevokeApiKey).not.toHaveBeenCalled();
   });

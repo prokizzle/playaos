@@ -83,7 +83,7 @@ export async function PATCH(request: NextRequest) {
     const validated = communicationPrefsSchema.safeParse(body);
 
     if (!validated.success) {
-      return apiError(validated.error.errors[0].message, 400);
+      return apiError(validated.error.issues[0].message, 400);
     }
 
     const { emailMarketingOptIn } = validated.data;
@@ -112,7 +112,7 @@ export async function PATCH(request: NextRequest) {
 
       const adminValidated = adminNotificationPrefsSchema.safeParse(body.adminNotifications);
       if (!adminValidated.success) {
-        return apiError(adminValidated.error.errors[0].message, 400);
+        return apiError(adminValidated.error.issues[0].message, 400);
       }
 
       updateData.adminNotificationPrefs = adminValidated.data;

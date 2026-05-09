@@ -198,13 +198,13 @@ describe("POST /api/admin/checkin", () => {
       user: null,
       error: "Missing or invalid authorization header",
     });
-    const res = await POST(makePostRequest({ userId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ userId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
   });
 
   it("returns 403 if not admin", async () => {
     mockMemberAuth();
-    const res = await POST(makePostRequest({ userId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ userId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(403);
   });
 
@@ -220,7 +220,7 @@ describe("POST /api/admin/checkin", () => {
 
     const res = await POST(
       makePostRequest({
-        userId: "00000000-0000-0000-0000-000000000001",
+        userId: "00000000-0000-4000-8000-000000000001",
         type: "general",
       }),
     );
@@ -237,7 +237,7 @@ describe("POST /api/admin/checkin", () => {
 
     const res = await POST(
       makePostRequest({
-        userId: "00000000-0000-0000-0000-000000000001",
+        userId: "00000000-0000-4000-8000-000000000001",
         type: "placement",
         notes: "Early arrival",
       }),
@@ -252,7 +252,7 @@ describe("POST /api/admin/checkin", () => {
       user: null,
       error: null,
     });
-    const res = await POST(makePostRequest({ userId: "00000000-0000-0000-0000-000000000001" }));
+    const res = await POST(makePostRequest({ userId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(401);
     const body = await res.json();
     expect(body.error).toBe("Unauthorized");
@@ -268,7 +268,7 @@ describe("POST /api/admin/checkin", () => {
 
     const res = await POST(
       makePostRequest({
-        userId: "00000000-0000-0000-0000-000000000001",
+        userId: "00000000-0000-4000-8000-000000000001",
         type: "general",
       }),
     );
@@ -287,7 +287,7 @@ describe("POST /api/admin/checkin", () => {
 
     const res = await POST(
       makePostRequest({
-        userId: "00000000-0000-0000-0000-000000000001",
+        userId: "00000000-0000-4000-8000-000000000001",
         type: "general",
       }),
     );
@@ -306,7 +306,7 @@ describe("POST /api/admin/checkin", () => {
 
     const res = await POST(
       makePostRequest({
-        userId: "00000000-0000-0000-0000-000000000001",
+        userId: "00000000-0000-4000-8000-000000000001",
       }),
     );
     expect(res.status).toBe(201);

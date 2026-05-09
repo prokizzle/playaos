@@ -32,7 +32,7 @@ export async function resolveCampKey(rawKey: string | null | undefined): Promise
     where: and(
       eq(apiKeys.keyHash, hash),
       isNull(apiKeys.revokedAt),
-      or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, new Date())),
+      or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, new Date().toISOString())),
     ),
   });
 

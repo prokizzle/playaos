@@ -46,7 +46,7 @@ describe("POST /api/webhooks/zapier-payment", () => {
         email: "test@camp.com",
         amount: "100",
         status: "succeeded",
-        orgId: "00000000-0000-0000-0000-000000000001",
+        orgId: "00000000-0000-4000-8000-000000000001",
       },
       "bad",
     );
@@ -67,7 +67,7 @@ describe("POST /api/webhooks/zapier-payment", () => {
     mockSelectWhere
       .mockResolvedValueOnce([{ id: "profile-1" }])
       .mockResolvedValueOnce([
-        { id: "pay-1", orgId: "00000000-0000-0000-0000-000000000001", paymentStatus: "pending" },
+        { id: "pay-1", orgId: "00000000-0000-4000-8000-000000000001", paymentStatus: "pending" },
       ]);
 
     const { POST } = await import("../route");
@@ -76,7 +76,7 @@ describe("POST /api/webhooks/zapier-payment", () => {
       email: "member@camp.com",
       amount: "250",
       status: "succeeded",
-      orgId: "00000000-0000-0000-0000-000000000001",
+      orgId: "00000000-0000-4000-8000-000000000001",
     });
     const res = await POST(req);
     expect(res.status).toBe(200);

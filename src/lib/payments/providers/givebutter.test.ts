@@ -21,7 +21,7 @@ describe("buildPaymentUrl", () => {
   });
 });
 
-const VALID_UUID = "11111111-2222-3333-4444-555555555555";
+const VALID_UUID = "11111111-2222-4333-8444-555555555555";
 
 describe("extractProfileId", () => {
   it("returns playaos_member when it is a valid UUID", () => {
