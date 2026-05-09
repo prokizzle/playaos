@@ -99,8 +99,9 @@ vi.mock("@/lib/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn(),
   runWithCapGate: vi.fn(),
   runWithOrgLock: vi.fn(),
-  // Pure predicate — preserve real behavior so callers' branch logic is testable.
+  // Pure predicates — preserve real behavior so callers' branch logic is testable.
   statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
+  statusCountsAgainstAdminCap: (s: string) => s === "approved" || s === "active",
 }));
 
 // Mock requireOrgContext
@@ -198,7 +199,7 @@ function setupOrgContext(overrides: Record<string, unknown> = {}) {
 async function setupRoleUpdateMocks() {
   vi.clearAllMocks();
   setupOrgContext();
-  mockFindFirst.mockResolvedValue({ role: "member", clerkUserId: null });
+  mockFindFirst.mockResolvedValue({ role: "member", status: "active", clerkUserId: null });
   mockUpdate.mockReturnValue({
     set: vi.fn().mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
@@ -334,12 +335,24 @@ describe("updateProfileRole", () => {
   });
 
   it("fires admin-cap gate on member → admin (actual promotion)", async () => {
-    // mockFindFirst already returns role:"member" from beforeEach
+    // mockFindFirst returns { role: "member", status: "active" } from beforeEach
     const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
 
     await updateProfileRole("profile-1", "admin");
 
     expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins", mockTx);
+  });
+
+  it("skips admin-cap gate on pending member → admin (status doesn't count)", async () => {
+    // Promoting a pending member to admin doesn't consume an admin slot —
+    // countUsage("admins") filters by ADMIN_CAP_STATUSES, so pending is excluded.
+    mockFindFirst.mockResolvedValueOnce({ role: "member", status: "pending", clerkUserId: null });
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+
+    const result = await updateProfileRole("profile-1", "admin");
+
+    expect(checkPlanLimit).not.toHaveBeenCalled();
+    expect(result.success).toBe(true);
   });
 });
 
@@ -458,6 +471,36 @@ describe("updateProfileStatus", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Free plan allows 10 members");
+  });
+
+  it("fires admin-cap gate when admin-role profile transitions into a counted status", async () => {
+    // Closes the portal bypass: invite admin with pending status (no cap),
+    // then approve via portal — without this gate the admin cap is never checked.
+    mockFindFirst.mockResolvedValue({ status: "pending", role: "admin" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    });
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+
+    const result = await updateProfileStatus("profile-1", "approved");
+
+    expect(result.success).toBe(true);
+    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "members", expect.anything());
+    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins", expect.anything());
+  });
+
+  it("skips admin-cap gate when admin-role source status already counts", async () => {
+    // active → approved: both counted, admin count is unchanged. Gate must not fire.
+    mockFindFirst.mockResolvedValue({ status: "active", role: "admin" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    });
+    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+
+    const result = await updateProfileStatus("profile-1", "approved");
+
+    expect(result.success).toBe(true);
+    expect(checkPlanLimit).not.toHaveBeenCalledWith("org-1", "admins", expect.anything());
   });
 });
 

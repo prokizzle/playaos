@@ -80,6 +80,20 @@ export function statusCountsAgainstMemberCap(status: string): boolean {
   return (MEMBER_CAP_STATUSES as readonly string[]).includes(status);
 }
 
+/**
+ * Single source of truth for which profile statuses count against an org's
+ * `admins` plan limit — mirrors MEMBER_CAP_STATUSES. Non-approved/non-active
+ * admin-role profiles (e.g. registered, pending, inactive, rejected) don't
+ * consume an admin slot until the profile is approved or active. Callers use this predicate to short-circuit before
+ * calling checkPlanLimit("admins") when the status wouldn't count; countUsage
+ * uses the same set so the two can never drift.
+ */
+export const ADMIN_CAP_STATUSES = ["approved", "active"] as const;
+
+export function statusCountsAgainstAdminCap(status: string): boolean {
+  return (ADMIN_CAP_STATUSES as readonly string[]).includes(status);
+}
+
 /** Check whether an org has exceeded a plan limit. Throws PlanLimitError if exceeded.
  *  Pass `tx` to run the queries inside an existing transaction (required when using runWithCapGate). */
 export async function checkPlanLimit(orgId: string, limitName: LimitName, tx?: Tx): Promise<void> {
@@ -180,15 +194,16 @@ async function countUsage(orgId: string, limitName: LimitName, q: typeof db | Tx
       return row?.count ?? 0;
     }
     case "admins": {
-      // NOTE: status-agnostic on purpose — every admin/super_admin profile
-      // consumes an admin slot regardless of status. Asymmetric with the
-      // members count (which filters by MEMBER_CAP_STATUSES). This mirrors
-      // the original portal-side gate semantics — see PLA-422 for the
-      // open question of whether to align them.
       const [row] = await q
         .select({ count: count() })
         .from(profiles)
-        .where(and(eq(profiles.orgId, orgId), inArray(profiles.role, ["admin", "super_admin"])));
+        .where(
+          and(
+            eq(profiles.orgId, orgId),
+            inArray(profiles.role, ["admin", "super_admin"]),
+            inArray(profiles.status, ADMIN_CAP_STATUSES),
+          ),
+        );
       return row?.count ?? 0;
     }
     case "broadcasts": {

@@ -31,7 +31,7 @@ describe("tRPC profiles router — plan-limit gate wiring (PLA-415)", () => {
     expect(SOURCE).toMatch(/code: "FORBIDDEN"/);
   });
 
-  it("updateRole gates on admins limit only on promotions, skipping admin-tier swaps", () => {
+  it("updateRole gates on admins limit only on promotions of counted-status profiles, skipping swaps", () => {
     // Slice the updateRole procedure body so a stray match elsewhere can't
     // satisfy the assertion. updateRole spans from its name to the next
     // procedure's name.
@@ -57,9 +57,12 @@ describe("tRPC profiles router — plan-limit gate wiring (PLA-415)", () => {
     expect(slice).toMatch(/isPromotion/);
     expect(slice).toMatch(/current\.role !== "admin"/);
     expect(slice).toMatch(/current\.role !== "super_admin"/);
+    // Gate also skips when the profile's status doesn't count against the cap
+    // (pending promotions don't consume an admin slot).
+    expect(slice).toMatch(/statusCountsAgainstAdminCap\(current\.status\b/);
   });
 
-  it("invite gates members on counted statuses AND admins on admin/super_admin role", () => {
+  it("invite gates members on counted statuses AND admins on admin/super_admin role in counted status", () => {
     const start = SOURCE.indexOf("invite: adminProcedure");
     const end = SOURCE.indexOf("updateFull: adminProcedure", start);
     // `>= 0` rather than `> 0` — `indexOf` returns 0 for a match at file
@@ -74,10 +77,12 @@ describe("tRPC profiles router — plan-limit gate wiring (PLA-415)", () => {
     // countUsage's predicate (single source of truth).
     expect(slice).toMatch(/statusCountsAgainstMemberCap\(input\.status\)/);
     expect(slice).toMatch(/limitNames\.push\("members"\)/);
-    // Admin cap must also fire for admin/super_admin invites — both gates
-    // can fire on the same request (e.g., active super_admin invite).
+    // Admin cap fires for admin/super_admin invites only when the status
+    // counts against the cap — mirrors countUsage("admins") predicate so
+    // pending admin invites don't consume a slot.
     expect(slice).toMatch(/input\.role === "admin"/);
     expect(slice).toMatch(/input\.role === "super_admin"/);
+    expect(slice).toMatch(/statusCountsAgainstAdminCap\(input\.status\)/);
     expect(slice).toMatch(/limitNames\.push\("admins"\)/);
     // Both caps accumulate into a single limitNames array passed to a single
     // runWithCapGateTRPC call — one lock, one transaction, both checks —
@@ -118,6 +123,12 @@ describe("tRPC profiles router — plan-limit gate wiring (PLA-415)", () => {
     // Lock-without-automatic-cap-check wrapper; cap check is conditional.
     expect(slice).toMatch(/runWithOrgLockTRPC\(ctx\.orgId,/);
     expect(slice).toMatch(/checkPlanLimit\(ctx\.orgId, "members", tx\)/);
+    // Admin cap also fires when an admin-role profile transitions into a counted
+    // status — closes the "invite as pending admin, then approve" bypass.
+    expect(slice).toMatch(/fresh\.role === "admin"/);
+    expect(slice).toMatch(/fresh\.role === "super_admin"/);
+    expect(slice).toMatch(/statusCountsAgainstAdminCap\(fresh\.status\b/);
+    expect(slice).toMatch(/checkPlanLimit\(ctx\.orgId, "admins", tx\)/);
   });
 
   it("no stale TODO(PLA-415) markers remain", () => {
