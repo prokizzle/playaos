@@ -11,6 +11,7 @@ import { memberCampYears, profiles, shelterAssignments, shiftSignups, shifts } f
 import { ConflictError, NotFoundError } from "@/lib/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
+import { buildCampYearMap, getCampYearsForUsers } from "@/lib/queries/camp-years";
 
 import { findUnavailableProfileIds, validateShiftAssignment } from "./utils";
 
@@ -144,24 +145,7 @@ export async function assignShelterToShift(shiftId: string, shelterId: string, o
 
       const shiftYear = Number(shift.shiftDate.slice(0, 4));
       const occupantUserIds = activeOccupants.map((a) => a.userId);
-      const campYears = await db
-        .select({
-          userId: memberCampYears.userId,
-          arrivalDate: memberCampYears.arrivalDate,
-          departureDate: memberCampYears.departureDate,
-        })
-        .from(memberCampYears)
-        .where(
-          and(
-            eq(memberCampYears.year, shiftYear),
-            eq(memberCampYears.orgId, orgId),
-            inArray(memberCampYears.userId, occupantUserIds),
-          ),
-        );
-
-      const campYearMap = new Map(
-        campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
-      );
+      const campYearMap = buildCampYearMap(await getCampYearsForUsers(occupantUserIds, shiftYear, orgId));
 
       // Validate all occupants if not force-assigning
       if (!options?.forceAssign) {
