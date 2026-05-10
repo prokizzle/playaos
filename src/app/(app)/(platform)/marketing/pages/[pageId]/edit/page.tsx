@@ -17,10 +17,11 @@ interface Props {
 /** Restricted to global rows; the page_blocks check constraint forbids `/` in their pageId. */
 export default async function MarketingPageEditPage({ params }: Props) {
   const [, { pageId }] = await Promise.all([requireAdminContext(), params]);
-  const row = await db.query.pageBlocks.findFirst({
-    where: and(eq(pageBlocks.pageId, pageId), isNull(pageBlocks.orgId)),
-    columns: { pageId: true, blocks: true },
-  });
+  const [row] = await db
+    .select({ blocks: pageBlocks.blocks })
+    .from(pageBlocks)
+    .where(and(eq(pageBlocks.pageId, pageId), isNull(pageBlocks.orgId)))
+    .limit(1);
   if (!row) notFound();
 
   // jsonb column types as `unknown`; saveBlocks validates writes, so trust on read.

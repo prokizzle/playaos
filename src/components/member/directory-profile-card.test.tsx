@@ -192,8 +192,8 @@ describe("DirectoryProfileCard", () => {
       showSocialsInDirectory: true,
       socialMedia: { instagram: "janedoe" },
     });
-    const link = screen.getByText("@janedoe").closest("a");
-    expect(link?.getAttribute("href")).toBe("https://instagram.com/janedoe");
+    const link = screen.getByRole("link", { name: /instagram/i });
+    expect(link.getAttribute("href")).toBe("https://instagram.com/janedoe");
   });
 
   it("renders instagram link keeping existing @ prefix", async () => {
@@ -201,9 +201,8 @@ describe("DirectoryProfileCard", () => {
       showSocialsInDirectory: true,
       socialMedia: { instagram: "@janedoe" },
     });
-    expect(screen.getByText("@janedoe")).toBeDefined();
-    const link = screen.getByText("@janedoe").closest("a");
-    expect(link?.getAttribute("href")).toBe("https://instagram.com/janedoe");
+    const link = screen.getByRole("link", { name: /instagram/i });
+    expect(link.getAttribute("href")).toBe("https://instagram.com/janedoe");
   });
 
   it("renders twitter link with @ prefix", async () => {
@@ -211,8 +210,8 @@ describe("DirectoryProfileCard", () => {
       showSocialsInDirectory: true,
       socialMedia: { twitter: "janedoe" },
     });
-    const link = screen.getByText("@janedoe").closest("a");
-    expect(link?.getAttribute("href")).toBe("https://x.com/janedoe");
+    const link = screen.getByRole("link", { name: /x \/ twitter/i });
+    expect(link.getAttribute("href")).toBe("https://x.com/janedoe");
   });
 
   it("renders twitter link keeping existing @ prefix", async () => {
@@ -220,8 +219,8 @@ describe("DirectoryProfileCard", () => {
       showSocialsInDirectory: true,
       socialMedia: { twitter: "@janedoe" },
     });
-    const link = screen.getByText("@janedoe").closest("a");
-    expect(link?.getAttribute("href")).toBe("https://x.com/janedoe");
+    const link = screen.getByRole("link", { name: /x \/ twitter/i });
+    expect(link.getAttribute("href")).toBe("https://x.com/janedoe");
   });
 
   it("renders tiktok link", async () => {

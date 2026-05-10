@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 
 import { useForm } from "@tanstack/react-form";
 import { useStore } from "@tanstack/react-store";
-import { ChevronDown, Eye, Facebook, Instagram, Twitter, X } from "lucide-react";
+import { ChevronDown, Eye, Link2, X } from "lucide-react";
 
 import { DirectoryProfileCard } from "@/components/member/directory-profile-card";
 import type { Result } from "@/lib/errors/result";
@@ -486,7 +486,7 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
                 {({ state, handleChange, handleBlur }) => (
                   <fieldset className="fieldset">
                     <label className="fieldset-legend" htmlFor="social_instagram">
-                      <Instagram className="mr-1 inline h-4 w-4" />
+                      <Link2 className="mr-1 inline h-4 w-4" />
                       Instagram
                     </label>
                     <input
@@ -504,7 +504,7 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
                 {({ state, handleChange, handleBlur }) => (
                   <fieldset className="fieldset">
                     <label className="fieldset-legend" htmlFor="social_twitter">
-                      <Twitter className="mr-1 inline h-4 w-4" />X / Twitter
+                      <Link2 className="mr-1 inline h-4 w-4" />X / Twitter
                     </label>
                     <input
                       id="social_twitter"
@@ -538,7 +538,7 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
                 {({ state, handleChange, handleBlur }) => (
                   <fieldset className="fieldset">
                     <label className="fieldset-legend" htmlFor="social_facebook">
-                      <Facebook className="mr-1 inline h-4 w-4" />
+                      <Link2 className="mr-1 inline h-4 w-4" />
                       Facebook
                     </label>
                     <input
