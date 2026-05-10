@@ -110,11 +110,12 @@ export async function updateShift(
     async () => {
       const { orgId } = await requireOrgContext();
 
-      const updateValues: Record<string, unknown> = {};
-      if (updates.max_slots !== undefined) updateValues.maxSlots = updates.max_slots;
-      if (updates.notes !== undefined) updateValues.notes = updates.notes;
-      if (updates.start_time !== undefined) updateValues.startTime = updates.start_time;
-      if (updates.end_time !== undefined) updateValues.endTime = updates.end_time;
+      const updateValues = {
+        ...(updates.max_slots !== undefined && { maxSlots: updates.max_slots }),
+        ...(updates.notes !== undefined && { notes: updates.notes }),
+        ...(updates.start_time !== undefined && { startTime: updates.start_time }),
+        ...(updates.end_time !== undefined && { endTime: updates.end_time }),
+      };
 
       if (Object.keys(updateValues).length === 0) {
         throw new ValidationError("No fields to update");
