@@ -46,15 +46,17 @@ export async function updateShiftType(
     async () => {
       const { orgId } = await requireOrgContext();
 
-      const updateValues: Record<string, unknown> = {};
-      if (updates.name !== undefined) updateValues.name = updates.name;
-      if (updates.description !== undefined) updateValues.description = updates.description;
       if (updates.duration_hours !== undefined) {
         if (!Number.isFinite(updates.duration_hours) || updates.duration_hours <= 0) {
           throw new ValidationError("Duration must be a positive number");
         }
-        updateValues.durationHours = String(updates.duration_hours);
       }
+
+      const updateValues = {
+        ...(updates.name !== undefined && { name: updates.name }),
+        ...(updates.description !== undefined && { description: updates.description }),
+        ...(updates.duration_hours !== undefined && { durationHours: String(updates.duration_hours) }),
+      };
 
       if (Object.keys(updateValues).length === 0) {
         throw new ValidationError("No fields to update");
