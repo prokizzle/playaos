@@ -31,19 +31,17 @@ export async function GET(request: NextRequest) {
   const year = new Date().getFullYear();
 
   try {
-    const row = await db.query.memberDuesStatus.findFirst({
-      columns: {
-        hasPaidBaseDues: true,
-        hasPaidRvDues: true,
-        totalPaid: true,
-        year: true,
-      },
-      where: and(
-        eq(memberDuesStatus.userId, profileId),
-        eq(memberDuesStatus.orgId, orgId),
-        eq(memberDuesStatus.year, year),
-      ),
-    });
+    const [row] = await db
+      .select({
+        hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues,
+        hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
+        totalPaid: memberDuesStatus.totalPaid,
+      })
+      .from(memberDuesStatus)
+      .where(
+        and(eq(memberDuesStatus.userId, profileId), eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, year)),
+      )
+      .limit(1);
 
     return apiSuccess(
       {

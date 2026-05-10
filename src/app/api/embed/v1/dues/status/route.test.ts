@@ -1,17 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const { mockLimit, mockWhere, mockFrom, mockSelect } = vi.hoisted(() => {
+  const mockLimit = vi.fn();
+  const mockWhere = vi.fn().mockReturnValue({ limit: mockLimit });
+  const mockFrom = vi.fn().mockReturnValue({ where: mockWhere });
+  const mockSelect = vi.fn().mockReturnValue({ from: mockFrom });
+  return { mockLimit, mockWhere, mockFrom, mockSelect };
+});
+
 vi.mock("@/lib/drizzle", () => ({
-  db: { query: { memberDuesStatus: { findFirst: vi.fn() } } },
+  db: { select: mockSelect },
 }));
 vi.mock("@/lib/embed/auth", () => ({ authenticateEmbedRequest: vi.fn() }));
 
-const { db } = await import("@/lib/drizzle");
 const { authenticateEmbedRequest } = await import("@/lib/embed/auth");
 const { GET } = await import("./route");
 
 import type { NextRequest } from "next/server";
 
-const mockFindFirst = vi.mocked(db.query.memberDuesStatus.findFirst);
 const mockAuth = vi.mocked(authenticateEmbedRequest);
 
 const AUTHED = { orgId: "org-1", profileId: "profile-1", error: null };
@@ -26,12 +32,15 @@ describe("GET /api/embed/v1/dues/status", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mockAuth.mockResolvedValue(AUTHED);
+    // Re-wire the chain after resetAllMocks clears return values.
+    mockSelect.mockReturnValue({ from: mockFrom });
+    mockFrom.mockReturnValue({ where: mockWhere });
+    mockWhere.mockReturnValue({ limit: mockLimit });
   });
 
   it("returns paid status for a member who has paid", async () => {
     const row = { hasPaidBaseDues: true, hasPaidRvDues: false, totalPaid: "100.00", year: 2025 };
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    mockFindFirst.mockResolvedValue(row as any);
+    mockLimit.mockResolvedValue([row]);
     const res = await GET(makeRequest());
     expect(res.status).toBe(200);
     const body = (await res.json()) as { paid: boolean; totalPaid: number; year: number };
@@ -41,7 +50,7 @@ describe("GET /api/embed/v1/dues/status", () => {
   });
 
   it("returns paid: false when no dues record exists", async () => {
-    mockFindFirst.mockResolvedValue(undefined);
+    mockLimit.mockResolvedValue([]);
     const res = await GET(makeRequest());
     expect(res.status).toBe(200);
     const body = (await res.json()) as { paid: boolean; totalPaid: number };
@@ -62,7 +71,7 @@ describe("GET /api/embed/v1/dues/status", () => {
   });
 
   it("includes CORS headers", async () => {
-    mockFindFirst.mockResolvedValue(undefined);
+    mockLimit.mockResolvedValue([]);
     const res = await GET(makeRequest());
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
   });

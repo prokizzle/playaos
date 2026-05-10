@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 
-import { Calendar, Facebook, Instagram, MapPin, Plane, Twitter } from "lucide-react";
+import { Calendar, Link2, MapPin, Plane } from "lucide-react";
 
 export interface DirectoryProfileCardProps {
   name: string | null;
@@ -115,28 +115,37 @@ export function DirectoryProfileCard({
           <div className="mt-6">
             <h3 className="mb-2 font-semibold text-lg">Connect</h3>
             <div className="flex flex-wrap gap-3">
-              {socialMedia?.instagram?.trim() && (
-                <a
-                  href={`https://instagram.com/${socialMedia.instagram.replace(/^@/, "")}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-outline btn-sm gap-2"
-                >
-                  <Instagram className="h-4 w-4" />
-                  {socialMedia.instagram.startsWith("@") ? socialMedia.instagram : `@${socialMedia.instagram}`}
-                </a>
-              )}
-              {socialMedia?.twitter?.trim() && (
-                <a
-                  href={`https://x.com/${socialMedia.twitter.replace(/^@/, "")}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-outline btn-sm gap-2"
-                >
-                  <Twitter className="h-4 w-4" />
-                  {socialMedia.twitter.startsWith("@") ? socialMedia.twitter : `@${socialMedia.twitter}`}
-                </a>
-              )}
+              {socialMedia?.instagram?.trim() &&
+                (() => {
+                  const handle = socialMedia.instagram.trim().replace(/^@/, "");
+                  return (
+                    <a
+                      href={`https://instagram.com/${handle}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Open Instagram profile for @${handle}`}
+                      className="btn btn-outline btn-sm gap-2"
+                    >
+                      <Link2 className="h-4 w-4" />
+                      Instagram · @{handle}
+                    </a>
+                  );
+                })()}
+              {socialMedia?.twitter?.trim() &&
+                (() => {
+                  const handle = socialMedia.twitter.trim().replace(/^@/, "");
+                  return (
+                    <a
+                      href={`https://x.com/${handle}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Open X / Twitter profile for @${handle}`}
+                      className="btn btn-outline btn-sm gap-2"
+                    >
+                      <Link2 className="h-4 w-4" />X / Twitter · @{handle}
+                    </a>
+                  );
+                })()}
               {socialMedia?.tiktok?.trim() && (
                 <a
                   href={`https://tiktok.com/@${socialMedia.tiktok.replace(/^@/, "")}`}
@@ -158,7 +167,7 @@ export function DirectoryProfileCard({
                   rel="noopener noreferrer"
                   className="btn btn-outline btn-sm gap-2"
                 >
-                  <Facebook className="h-4 w-4" />
+                  <Link2 className="h-4 w-4" />
                   Facebook
                 </a>
               )}

@@ -36,6 +36,24 @@ function toBrevoAttributes(traits: Record<string, unknown>): Record<string, stri
   return attrs;
 }
 
+type BrevoEventValue = string | number | boolean | Record<string, unknown> | unknown[];
+
+function toBrevoEventProperties(input: Record<string, unknown>): Record<string, BrevoEventValue> {
+  const out: Record<string, BrevoEventValue> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean" ||
+      Array.isArray(value) ||
+      (typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype)
+    ) {
+      out[key] = value as BrevoEventValue;
+    }
+  }
+  return out;
+}
+
 let _client: BrevoClient | null = null;
 function getBrevo(): BrevoClient {
   const apiKey = process.env.BREVO_API_KEY;
@@ -56,7 +74,7 @@ export function sendBrevoEvent(email: string, eventName: string, eventProperties
     .event.createEvent({
       event_name: eventName,
       identifiers: { email_id: email },
-      ...(eventProperties ? { event_properties: eventProperties } : {}),
+      ...(eventProperties ? { event_properties: toBrevoEventProperties(eventProperties) } : {}),
     })
     .catch((err: unknown) => {
       logError(err, { action: "analytics.brevo.sendEvent", extra: { email, eventName } });
