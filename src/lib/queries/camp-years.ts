@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 import type { AttendanceResponse as ContractAttendanceResponse } from "@/lib/contracts/attendance";
 import { db } from "@/lib/drizzle";
@@ -6,6 +6,43 @@ import { memberCampYears } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 
 export type AttendanceResponse = ContractAttendanceResponse;
+
+/** Arrival/departure window for a single member in a given year. */
+export interface CampYearDates {
+  arrival_date: string | null;
+  departure_date: string | null;
+}
+
+/**
+ * Fetch camp-year attendance rows for a set of users in a specific year.
+ * Returns [] when userIds is empty (avoids an inArray([]) query).
+ */
+export async function getCampYearsForUsers(
+  userIds: string[],
+  year: number,
+  orgId: string,
+): Promise<{ userId: string; arrivalDate: string | null; departureDate: string | null }[]> {
+  if (userIds.length === 0) return [];
+  return db
+    .select({
+      userId: memberCampYears.userId,
+      arrivalDate: memberCampYears.arrivalDate,
+      departureDate: memberCampYears.departureDate,
+    })
+    .from(memberCampYears)
+    .where(
+      and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId), inArray(memberCampYears.userId, userIds)),
+    );
+}
+
+/**
+ * Build a userId → CampYearDates lookup from getCampYearsForUsers results.
+ */
+export function buildCampYearMap(
+  rows: { userId: string; arrivalDate: string | null; departureDate: string | null }[],
+): Map<string, CampYearDates> {
+  return new Map(rows.map((r) => [r.userId, { arrival_date: r.arrivalDate, departure_date: r.departureDate }]));
+}
 
 /**
  * Upsert a member's camp year data.

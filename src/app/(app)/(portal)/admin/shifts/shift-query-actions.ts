@@ -4,17 +4,12 @@ import { and, eq, inArray, not } from "drizzle-orm";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
-import {
-  memberCampYears,
-  profiles,
-  shelterAssignments,
-  shelters,
-  shiftSignups,
-  shifts,
-  shiftTypes,
-} from "@/lib/drizzle/schema/schema";
+import { profiles, shelterAssignments, shelters, shiftSignups, shifts, shiftTypes } from "@/lib/drizzle/schema/schema";
+import { buildCampYearMap, getCampYearsForUsers } from "@/lib/queries/camp-years";
 
 import { getMemberShiftQuotaStatus, validateShiftAssignment } from "./utils";
+
+const MEMBER_ROLES = ["member", "admin", "super_admin"] as const;
 
 /**
  * Returns a list of members available for a specific shift date.
@@ -22,7 +17,7 @@ import { getMemberShiftQuotaStatus, validateShiftAssignment } from "./utils";
  */
 export async function getAvailableMembersForShift(shiftDate: string) {
   const { orgId } = await requireOrgContext();
-  const currentYear = new Date().getFullYear();
+  const shiftYear = Number(shiftDate.slice(0, 4));
 
   const members = await db
     .select({
@@ -33,36 +28,10 @@ export async function getAvailableMembersForShift(shiftDate: string) {
       shiftCapabilities: profiles.shiftCapabilities,
     })
     .from(profiles)
-    .where(
-      and(
-        eq(profiles.orgId, orgId),
-        eq(profiles.status, "active"),
-        inArray(profiles.role, ["member", "admin", "super_admin"]),
-      ),
-    );
+    .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), inArray(profiles.role, MEMBER_ROLES)));
 
   const memberIds = members.map((m) => m.id);
-  const campYears =
-    memberIds.length > 0
-      ? await db
-          .select({
-            userId: memberCampYears.userId,
-            arrivalDate: memberCampYears.arrivalDate,
-            departureDate: memberCampYears.departureDate,
-          })
-          .from(memberCampYears)
-          .where(
-            and(
-              eq(memberCampYears.year, currentYear),
-              eq(memberCampYears.orgId, orgId),
-              inArray(memberCampYears.userId, memberIds),
-            ),
-          )
-      : [];
-
-  const campYearMap = new Map(
-    campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
-  );
+  const campYearMap = buildCampYearMap(await getCampYearsForUsers(memberIds, shiftYear, orgId));
 
   const availableMembers = members
     .map((member) => {
@@ -108,7 +77,7 @@ export interface ShelterForShift {
  */
 export async function getAvailableSheltersForShift(shiftDate: string) {
   const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  const year = Number(shiftDate.slice(0, 4));
 
   const shelterRows = await db
     .select({
@@ -131,28 +100,7 @@ export async function getAvailableSheltersForShift(shiftDate: string) {
 
   // Deduplicate user IDs before querying camp years
   const allUserIds = [...new Set(shelterRows.map((r) => r.assignmentUserId).filter(Boolean))] as string[];
-
-  const campYears =
-    allUserIds.length > 0
-      ? await db
-          .select({
-            userId: memberCampYears.userId,
-            arrivalDate: memberCampYears.arrivalDate,
-            departureDate: memberCampYears.departureDate,
-          })
-          .from(memberCampYears)
-          .where(
-            and(
-              eq(memberCampYears.year, year),
-              eq(memberCampYears.orgId, orgId),
-              inArray(memberCampYears.userId, allUserIds),
-            ),
-          )
-      : [];
-
-  const campYearMap = new Map(
-    campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
-  );
+  const campYearMap = buildCampYearMap(await getCampYearsForUsers(allUserIds, year, orgId));
 
   const shelterMap = new Map<
     string,
@@ -227,36 +175,10 @@ export async function getUnassignedMembers() {
       shiftCapabilities: profiles.shiftCapabilities,
     })
     .from(profiles)
-    .where(
-      and(
-        eq(profiles.orgId, orgId),
-        eq(profiles.status, "active"),
-        inArray(profiles.role, ["member", "admin", "super_admin"]),
-      ),
-    );
+    .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), inArray(profiles.role, MEMBER_ROLES)));
 
   const memberIds = members.map((m) => m.id);
-  const campYears =
-    memberIds.length > 0
-      ? await db
-          .select({
-            userId: memberCampYears.userId,
-            arrivalDate: memberCampYears.arrivalDate,
-            departureDate: memberCampYears.departureDate,
-          })
-          .from(memberCampYears)
-          .where(
-            and(
-              eq(memberCampYears.year, year),
-              eq(memberCampYears.orgId, orgId),
-              inArray(memberCampYears.userId, memberIds),
-            ),
-          )
-      : [];
-
-  const campYearMap = new Map(
-    campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
-  );
+  const campYearMap = buildCampYearMap(await getCampYearsForUsers(memberIds, year, orgId));
 
   const unassignedMembers = members
     .filter((m) => !assignedUserIds.has(m.id))
@@ -392,13 +314,7 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
       name: profiles.name,
     })
     .from(profiles)
-    .where(
-      and(
-        eq(profiles.orgId, orgId),
-        eq(profiles.status, "active"),
-        inArray(profiles.role, ["member", "admin", "super_admin"]),
-      ),
-    );
+    .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), inArray(profiles.role, MEMBER_ROLES)));
 
   const memberIds = members.map((m) => m.id);
   if (memberIds.length === 0) return { roster: [] };
@@ -448,20 +364,7 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
     memberSignupsMap.set(row.userId, existing);
   }
 
-  const campYears = await db
-    .select({
-      userId: memberCampYears.userId,
-      arrivalDate: memberCampYears.arrivalDate,
-      departureDate: memberCampYears.departureDate,
-    })
-    .from(memberCampYears)
-    .where(
-      and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId), inArray(memberCampYears.userId, memberIds)),
-    );
-
-  const campYearMap = new Map(
-    campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
-  );
+  const campYearMap = buildCampYearMap(await getCampYearsForUsers(memberIds, year, orgId));
 
   const shelterGroupMap = new Map<string | null, { shelterName: string | null; members: RosterMember[] }>();
 
