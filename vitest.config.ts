@@ -25,6 +25,8 @@ export default defineConfig({
         "src/lib/drizzle/schema/schema.ts",
         "src/lib/drizzle/schema/relations.ts",
         "src/lib/drizzle/index.ts",
+        // Declarative Drizzle schema (no runtime logic to unit-test); keeps global thresholds meaningful.
+        "packages/db/src/schema/**",
       ],
       thresholds: {
         global: {

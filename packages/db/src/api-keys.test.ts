@@ -1,21 +1,38 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockFindFirst = vi.fn();
-const mockUpdateWhere = vi.fn();
+const { mockFindFirst, mockFindMany, mockUpdateWhere, mockInsertReturning } = vi.hoisted(() => ({
+  mockFindFirst: vi.fn(),
+  mockFindMany: vi.fn(),
+  mockUpdateWhere: vi.fn(),
+  mockInsertReturning: vi.fn(),
+}));
 
 vi.mock("./client", () => ({
   db: {
-    query: { apiKeys: { findFirst: (...args: unknown[]) => mockFindFirst(...args) } },
+    query: {
+      apiKeys: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+        findMany: (...args: unknown[]) => mockFindMany(...args),
+      },
+    },
     update: () => ({ set: () => ({ where: (...args: unknown[]) => mockUpdateWhere(...args) }) }),
+    insert: () => ({
+      values: () => ({
+        returning: (...args: unknown[]) => mockInsertReturning(...args),
+      }),
+    }),
   },
 }));
 
 import {
+  createApiKey,
   generateApiKey,
   hashApiKey,
   InsufficientScopeError,
   InvalidApiKeyError,
+  listApiKeys,
   requireScope,
+  revokeApiKey,
   validateApiKey,
 } from "./api-keys";
 
@@ -48,7 +65,9 @@ describe("hashApiKey", () => {
 describe("validateApiKey", () => {
   beforeEach(() => {
     mockFindFirst.mockReset();
+    mockFindMany.mockReset();
     mockUpdateWhere.mockReset();
+    mockInsertReturning.mockReset();
     mockUpdateWhere.mockResolvedValue([]);
   });
 
@@ -179,5 +198,66 @@ describe("requireScope", () => {
   it("error message includes the missing scope name", () => {
     const ctx = { orgId: "org-1", scopes: [] as const, keyId: "key-1", plan: "free" };
     expect(() => requireScope(ctx, "shifts:write")).toThrow(/shifts:write/);
+  });
+});
+
+describe("createApiKey", () => {
+  beforeEach(() => {
+    mockInsertReturning.mockReset();
+  });
+
+  it("returns a raw key and persisted id", async () => {
+    mockInsertReturning.mockResolvedValue([{ id: "key-new" }]);
+
+    const out = await createApiKey({
+      orgId: "org-1",
+      name: "CI",
+      scopes: ["members:read"],
+      createdByUserId: "user-1",
+      expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+    });
+
+    expect(out.id).toBe("key-new");
+    expect(out.rawKey).toMatch(/^pk_live_[0-9a-f]{48}$/);
+    expect(hashApiKey(out.rawKey)).not.toBe(out.rawKey);
+    expect(mockInsertReturning).toHaveBeenCalledOnce();
+  });
+
+  it("throws when the insert returns no row", async () => {
+    mockInsertReturning.mockResolvedValue([]);
+
+    await expect(createApiKey({ orgId: "org-1", name: "x", scopes: ["org:read"], expiresAt: null })).rejects.toThrow(
+      "Failed to create API key",
+    );
+  });
+});
+
+describe("revokeApiKey", () => {
+  beforeEach(() => {
+    mockUpdateWhere.mockReset();
+    mockUpdateWhere.mockResolvedValue([]);
+  });
+
+  it("calls update with org and key id", async () => {
+    await revokeApiKey("org-1", "key-99");
+
+    expect(mockUpdateWhere).toHaveBeenCalledOnce();
+  });
+});
+
+describe("listApiKeys", () => {
+  beforeEach(() => {
+    mockFindMany.mockReset();
+  });
+
+  it("returns findMany rows for the org", async () => {
+    mockFindMany.mockResolvedValue([
+      { id: "k1", name: "a", scopes: [], lastUsedAt: null, expiresAt: null, createdAt: "t" },
+    ]);
+
+    const rows = await listApiKeys("org-1");
+
+    expect(rows).toHaveLength(1);
+    expect(mockFindMany).toHaveBeenCalledOnce();
   });
 });

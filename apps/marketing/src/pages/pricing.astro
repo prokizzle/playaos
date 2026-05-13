@@ -1,7 +1,7 @@
 ---
 import { type Block } from "@playaos/ui-kit";
 import PageCanvas from "@/components/PageCanvas";
-import { loadPageBlocks } from "@/lib/page-blocks";
+import { loadPageBlocks, resolveBlockAppUrls } from "@/lib/page-blocks";
 import BaseLayout from "@/layouts/BaseLayout.astro";
 
 // Fetched at build time. Falls back to the static seed below if the
@@ -11,7 +11,7 @@ const fetched = await loadPageBlocks("pricing");
 
 // Match the rest of the marketing app's app-URL pattern (Header.astro,
 // Footer.astro, CTA.astro, Hero.astro all use this same env var).
-const appUrl = import.meta.env.APP_URL || "https://app.playaos.app";
+const appUrl = (import.meta.env.APP_URL || "https://app.playaos.app").replace(/\/+$/, ""); // NOSONAR S5852 — single-char quantifier, O(n) worst case
 
 // Default block content. Mirrors the seed migration (PLA-441) so dev
 // builds without a Supabase connection render the same page as
@@ -63,7 +63,7 @@ const fallback: ReadonlyArray<Block> = [
   },
 ];
 
-const blocks = fetched ?? fallback;
+const blocks = resolveBlockAppUrls(fetched ?? fallback, appUrl);
 ---
 
 <BaseLayout
