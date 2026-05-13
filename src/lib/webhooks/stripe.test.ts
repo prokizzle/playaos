@@ -70,6 +70,17 @@ function makeEvent(type: string, object: unknown, id = `evt_${type}_1`) {
   } as unknown as Parameters<typeof processStripeEvent>[0];
 }
 
+async function assertDedupDelivery(eventType: string) {
+  mockDb.query.organizations.findFirst.mockResolvedValue({ id: ORG_ID });
+  mockDb.values.mockRejectedValueOnce(Object.assign(new Error("duplicate"), { code: "23505" }));
+  const event = makeEvent(eventType, {
+    id: SUB_ID,
+    customer: CUSTOMER_ID,
+    items: { data: [{ price: { id: PRICE_CAMP_M } }] },
+  });
+  expect(await processStripeEvent(event)).toEqual({ processed: false, reason: "duplicate" });
+}
+
 describe("processStripeEvent — checkout.session.completed", () => {
   it("updates org plan and stripeSubscriptionId, returns processed", async () => {
     mockSubscriptionsRetrieve.mockResolvedValue({
@@ -219,6 +230,58 @@ describe("processStripeEvent — checkout.session.completed", () => {
       expect.objectContaining({ plan: "camp", stripeSubscriptionId: SUB_ID, stripeCustomerId: CUSTOMER_ID }),
     );
   });
+
+  it("returns no subscription when checkout session lacks a subscription id", async () => {
+    const event = makeEvent("checkout.session.completed", {
+      customer: CUSTOMER_ID,
+      subscription: null,
+      metadata: { orgId: ORG_ID },
+      mode: "subscription",
+    });
+
+    const result = await processStripeEvent(event);
+    expect(result).toEqual({ processed: false, reason: "no subscription" });
+    expect(mockSubscriptionsRetrieve).not.toHaveBeenCalled();
+    expect(mockDb.update).not.toHaveBeenCalled();
+  });
+
+  it("accepts expanded customer object when resolving org from Stripe customer id", async () => {
+    mockDb.query.organizations.findFirst.mockResolvedValue({ id: ORG_ID });
+    mockSubscriptionsRetrieve.mockResolvedValue({
+      id: SUB_ID,
+      customer: CUSTOMER_ID,
+      items: { data: [{ price: { id: PRICE_CAMP_M } }] },
+    });
+
+    const event = makeEvent("checkout.session.completed", {
+      customer: { id: CUSTOMER_ID },
+      subscription: SUB_ID,
+      metadata: {},
+      mode: "subscription",
+    });
+
+    await expect(processStripeEvent(event)).resolves.toEqual({ processed: true });
+    expect(mockDb.query.organizations.findFirst).toHaveBeenCalled();
+  });
+
+  it("omits stripeCustomerId in org update when checkout session has no customer id", async () => {
+    mockSubscriptionsRetrieve.mockResolvedValue({
+      id: SUB_ID,
+      customer: CUSTOMER_ID,
+      items: { data: [{ price: { id: PRICE_CAMP_M } }] },
+    });
+
+    const event = makeEvent("checkout.session.completed", {
+      customer: null,
+      subscription: SUB_ID,
+      metadata: { orgId: ORG_ID },
+      mode: "subscription",
+    });
+
+    await processStripeEvent(event);
+    expect(mockDb.set).toHaveBeenCalledWith(expect.objectContaining({ plan: "camp", stripeSubscriptionId: SUB_ID }));
+    expect(mockDb.set).toHaveBeenCalledWith(expect.not.objectContaining({ stripeCustomerId: expect.anything() }));
+  });
 });
 
 describe("processStripeEvent — customer.subscription.updated", () => {
@@ -233,6 +296,57 @@ describe("processStripeEvent — customer.subscription.updated", () => {
     const result = await processStripeEvent(event);
     expect(result).toEqual({ processed: true });
     expect(mockDb.set).toHaveBeenCalledWith(expect.objectContaining({ plan: "network", stripeSubscriptionId: SUB_ID }));
+  });
+
+  it("returns no orgId when subscription customer is not linked to an org", async () => {
+    mockDb.query.organizations.findFirst.mockResolvedValue(undefined);
+    const event = makeEvent("customer.subscription.updated", {
+      id: SUB_ID,
+      customer: CUSTOMER_ID,
+      items: { data: [{ price: { id: PRICE_CAMP_M } }] },
+    });
+
+    expect(await processStripeEvent(event)).toEqual({ processed: false, reason: "no orgId" });
+    expect(mockDb.insert).not.toHaveBeenCalled();
+  });
+
+  it("throws when subscription price id is unknown", async () => {
+    mockDb.query.organizations.findFirst.mockResolvedValue({ id: ORG_ID });
+    const event = makeEvent("customer.subscription.updated", {
+      id: SUB_ID,
+      customer: CUSTOMER_ID,
+      items: { data: [{ price: { id: "price_nope" } }] },
+    });
+
+    await expect(processStripeEvent(event)).rejects.toThrow(/Unknown Stripe priceId/);
+  });
+
+  it("short-circuits duplicate subscription.updated deliveries", async () => {
+    await assertDedupDelivery("customer.subscription.updated");
+  });
+
+  it("handles expanded subscription customer object", async () => {
+    mockDb.query.organizations.findFirst.mockResolvedValue({ id: ORG_ID });
+    const event = makeEvent("customer.subscription.updated", {
+      id: SUB_ID,
+      customer: { id: CUSTOMER_ID },
+      items: { data: [{ price: { id: PRICE_CAMP_M } }] },
+    });
+
+    expect(await processStripeEvent(event)).toEqual({ processed: true });
+  });
+});
+
+describe("processStripeEvent — customer.subscription.created", () => {
+  it("uses the same handler path as subscription.updated", async () => {
+    mockDb.query.organizations.findFirst.mockResolvedValue({ id: ORG_ID });
+    const event = makeEvent("customer.subscription.created", {
+      id: SUB_ID,
+      customer: CUSTOMER_ID,
+      items: { data: [{ price: { id: PRICE_CAMP_M } }] },
+    });
+
+    expect(await processStripeEvent(event)).toEqual({ processed: true });
   });
 });
 
@@ -253,6 +367,21 @@ describe("processStripeEvent — customer.subscription.deleted", () => {
       planExpiresAt: null,
     });
   });
+
+  it("returns no orgId when deleting a subscription for an unknown customer", async () => {
+    mockDb.query.organizations.findFirst.mockResolvedValue(undefined);
+    const event = makeEvent("customer.subscription.deleted", {
+      id: SUB_ID,
+      customer: CUSTOMER_ID,
+      items: { data: [{ price: { id: PRICE_CAMP_M } }] },
+    });
+
+    expect(await processStripeEvent(event)).toEqual({ processed: false, reason: "no orgId" });
+  });
+
+  it("dedups subscription.deleted webhook deliveries", async () => {
+    await assertDedupDelivery("customer.subscription.deleted");
+  });
 });
 
 describe("processStripeEvent — invoice.payment_failed", () => {
@@ -266,6 +395,15 @@ describe("processStripeEvent — invoice.payment_failed", () => {
     expect(result).toEqual({ processed: true, reason: "logged" });
     expect(mockDb.update).not.toHaveBeenCalled();
     expect(mockDb.insert).not.toHaveBeenCalled();
+  });
+
+  it("passes expanded customer through to structured log context", async () => {
+    const event = makeEvent("invoice.payment_failed", {
+      id: "in_test",
+      customer: { id: CUSTOMER_ID },
+    });
+
+    expect(await processStripeEvent(event)).toEqual({ processed: true, reason: "logged" });
   });
 });
 

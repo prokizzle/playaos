@@ -1,6 +1,18 @@
 import type { Block } from "@playaos/ui-kit";
 
 /**
+ * Replace `{APP_URL}` placeholders in block JSON with the resolved app origin.
+ *
+ * Seeded block content stores app-internal hrefs as `{APP_URL}/path` so rows
+ * are environment-agnostic. Call this after fetching blocks (or on the
+ * in-code fallback if it ever uses the placeholder).
+ */
+export function resolveBlockAppUrls(blocks: ReadonlyArray<Block>, appUrl: string): ReadonlyArray<Block> {
+  const origin = appUrl.replace(/\/+$/, ""); // NOSONAR S5852 — single-char quantifier, O(n) worst case, no exponential backtracking
+  return JSON.parse(JSON.stringify(blocks).replaceAll("{APP_URL}", origin)) as ReadonlyArray<Block>;
+}
+
+/**
  * Fetch the `blocks` jsonb for a global `page_id` row from Supabase
  * at Astro build time. Uses Supabase's PostgREST endpoint with the
  * publishable (anon) key — the `page_blocks_read_global` RLS policy

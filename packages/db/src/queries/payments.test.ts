@@ -1,0 +1,172 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const {
+  mockPaymentsFindFirst,
+  mockPaymentsFindMany,
+  mockFeeAssignmentsFindFirst,
+  mockFeeAssignmentsFindMany,
+  mockDuesPaymentsFindMany,
+  mockSelect,
+} = vi.hoisted(() => ({
+  mockPaymentsFindFirst: vi.fn(),
+  mockPaymentsFindMany: vi.fn(),
+  mockFeeAssignmentsFindFirst: vi.fn(),
+  mockFeeAssignmentsFindMany: vi.fn(),
+  mockDuesPaymentsFindMany: vi.fn(),
+  mockSelect: vi.fn(),
+}));
+
+vi.mock("../client", () => ({
+  db: {
+    query: {
+      payments: {
+        findFirst: mockPaymentsFindFirst,
+        findMany: mockPaymentsFindMany,
+      },
+      feeAssignments: {
+        findFirst: mockFeeAssignmentsFindFirst,
+        findMany: mockFeeAssignmentsFindMany,
+      },
+      duesPayments: {
+        findMany: mockDuesPaymentsFindMany,
+      },
+    },
+    select: mockSelect,
+  },
+}));
+
+import {
+  aggregateDuesByStatus,
+  getDuesStatus,
+  getFeeAssignment,
+  getPaymentById,
+  getUserPaymentStatus,
+  listDuesPayments,
+  listFeeAssignments,
+  listPayments,
+  sumPaymentsForUser,
+} from "./payments";
+
+describe("payments queries", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("getPaymentById delegates to payments.findFirst", async () => {
+    mockPaymentsFindFirst.mockResolvedValue({ id: "pay-1", amount: "10" });
+    const row = await getPaymentById("pay-1", "org-1");
+    expect(row).toEqual({ id: "pay-1", amount: "10" });
+    expect(mockPaymentsFindFirst).toHaveBeenCalledOnce();
+  });
+
+  it("listPayments applies optional filters", async () => {
+    mockPaymentsFindMany.mockResolvedValue([]);
+    await listPayments("org-1", { userId: "u1", paymentMethod: "card" });
+    expect(mockPaymentsFindMany).toHaveBeenCalledOnce();
+  });
+
+  it("listPayments works with no filters", async () => {
+    mockPaymentsFindMany.mockResolvedValue([]);
+    await listPayments("org-1");
+    expect(mockPaymentsFindMany).toHaveBeenCalledOnce();
+  });
+
+  it("sumPaymentsForUser returns amount rows", async () => {
+    mockPaymentsFindMany.mockResolvedValue([{ amount: "5" }]);
+    const rows = await sumPaymentsForUser("u1", "org-1");
+    expect(rows).toEqual([{ amount: "5" }]);
+  });
+
+  it("getFeeAssignment delegates to feeAssignments.findFirst", async () => {
+    mockFeeAssignmentsFindFirst.mockResolvedValue({ userId: "u1", year: 2026 });
+    const row = await getFeeAssignment("u1", 2026, "org-1");
+    expect(row).toEqual({ userId: "u1", year: 2026 });
+  });
+
+  it("listFeeAssignments applies optional filters", async () => {
+    mockFeeAssignmentsFindMany.mockResolvedValue([]);
+    await listFeeAssignments("org-1", { userId: "u1", year: 2026, feeTierId: "tier-1" });
+    expect(mockFeeAssignmentsFindMany).toHaveBeenCalledOnce();
+  });
+
+  it("listFeeAssignments applies single optional filters", async () => {
+    mockFeeAssignmentsFindMany.mockResolvedValue([]);
+    await listFeeAssignments("org-1", { userId: "u1" });
+    await listFeeAssignments("org-1", { year: 2025 });
+    await listFeeAssignments("org-1", { feeTierId: "tier-x" });
+    expect(mockFeeAssignmentsFindMany).toHaveBeenCalledTimes(3);
+  });
+
+  it("getUserPaymentStatus runs select/from/where", async () => {
+    const rows = [{ userId: "u1", orgId: "org-1" }];
+    mockSelect.mockReturnValue({
+      from: () => ({
+        where: () => Promise.resolve(rows),
+      }),
+    });
+    const result = await getUserPaymentStatus("org-1", "u1", 2026);
+    expect(result).toBe(rows);
+    expect(mockSelect).toHaveBeenCalled();
+  });
+
+  it("getUserPaymentStatus narrows by org only or one optional dimension", async () => {
+    const chain = {
+      from: () => ({
+        where: () => Promise.resolve([]),
+      }),
+    };
+    mockSelect.mockReturnValue(chain);
+    await getUserPaymentStatus("org-1");
+    await getUserPaymentStatus("org-1", "u-only");
+    await getUserPaymentStatus("org-1", undefined, 2024);
+    expect(mockSelect).toHaveBeenCalledTimes(3);
+  });
+
+  it("listDuesPayments respects user and year filters", async () => {
+    mockDuesPaymentsFindMany.mockResolvedValue([]);
+    await listDuesPayments("org-1", { userId: "u1", year: 2026 });
+    expect(mockDuesPaymentsFindMany).toHaveBeenCalledOnce();
+  });
+
+  it("listDuesPayments treats explicit undefined filters like omitter (still org only)", async () => {
+    mockDuesPaymentsFindMany.mockResolvedValue([]);
+    await listDuesPayments("org-1", { userId: undefined, year: undefined });
+    expect(mockDuesPaymentsFindMany).toHaveBeenCalledOnce();
+  });
+
+  it("getDuesStatus projects columns and filters", async () => {
+    const projected = [{ userId: "u1", year: 2026, balance: "0" }];
+    mockSelect.mockReturnValue({
+      from: () => ({
+        where: () => Promise.resolve(projected),
+      }),
+    });
+    const result = await getDuesStatus("org-1", { userId: "u1", year: 2026 });
+    expect(result).toEqual(projected);
+  });
+
+  it("getDuesStatus applies org-only or single optional filter branches", async () => {
+    mockSelect.mockReturnValue({
+      from: () => ({
+        where: () => Promise.resolve([]),
+      }),
+    });
+    await getDuesStatus("org-1");
+    await getDuesStatus("org-1", { userId: "u1" });
+    await getDuesStatus("org-1", { year: 2027 });
+    expect(mockSelect).toHaveBeenCalledTimes(3);
+  });
+
+  it("aggregateDuesByStatus groups by payment status", async () => {
+    const agg = [{ paymentStatus: "paid", count: 2, totalBalance: "100" }];
+    mockSelect.mockReturnValue({
+      from: () => ({
+        where: () => ({
+          groupBy: () => Promise.resolve(agg),
+        }),
+      }),
+    });
+    const result = await aggregateDuesByStatus("org-1");
+    expect(result).toEqual(agg);
+  });
+});

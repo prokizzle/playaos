@@ -3,6 +3,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 import {
   inventoryItems,
+  inventoryLocations,
   memberCampYears,
   menuItems,
   profiles,
@@ -275,13 +276,17 @@ export const exportsRouter = router({
         name: inventoryItems.name,
         category: inventoryItems.category,
         quantityOnHand: inventoryItems.quantityOnHand,
-        location: inventoryItems.location,
+        locationName: inventoryLocations.name,
         packingPriority: inventoryItems.packingPriority,
         loadLast: inventoryItems.loadLast,
       })
       .from(inventoryItems)
+      .leftJoin(
+        inventoryLocations,
+        and(eq(inventoryLocations.id, inventoryItems.locationId), eq(inventoryLocations.orgId, ctx.orgId)),
+      )
       .where(eq(inventoryItems.orgId, ctx.orgId))
-      .orderBy(inventoryItems.location, inventoryItems.packingPriority, inventoryItems.name);
+      .orderBy(inventoryLocations.name, inventoryItems.packingPriority, inventoryItems.name);
 
     const taskHeaders = ["Task", "Description", "Phase", "Team", "Due Date", "Min People", "Safety Critical"];
     const taskRows = taskList.map((t) => [
@@ -300,7 +305,7 @@ export const exportsRouter = router({
       i.name,
       i.category,
       i.quantityOnHand,
-      i.location,
+      i.locationName ?? "",
       i.packingPriority,
       i.loadLast ? "YES" : "",
     ]);

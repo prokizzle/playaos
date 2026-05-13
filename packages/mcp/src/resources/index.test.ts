@@ -53,6 +53,19 @@ async function callResource(server: McpServer, uri: string): Promise<ReadResourc
   return resource.readCallback(new URL(uri));
 }
 
+function soleResourceContent(result: ReadResourceResult): ReadResourceContent {
+  expect(result.contents).toHaveLength(1);
+  const first = result.contents[0];
+  if (!first) {
+    throw new Error("expected one resource content item");
+  }
+  return first;
+}
+
+function firstResourceText(result: ReadResourceResult): string {
+  return soleResourceContent(result).text;
+}
+
 describe("registerResources", () => {
   let server: McpServer;
 
@@ -101,8 +114,7 @@ describe("registerResources", () => {
 
       const result = await callResource(server, "playaos://org");
 
-      expect(result.contents).toHaveLength(1);
-      const content = result.contents[0]!;
+      const content = soleResourceContent(result);
       expect(content.uri).toBe("playaos://org");
       expect(content.mimeType).toBe("text/markdown");
       expect(content.text).toContain("# Waffle Camp");
@@ -110,6 +122,30 @@ describe("registerResources", () => {
       expect(content.text).toContain("**Plan:** pro");
       expect(content.text).toContain('"memberTerm": "Waffler"');
       expect(content.text).toContain('"dues": true');
+    });
+
+    it("uses defaults when plan, preset, domain, logo, settings, and features are absent", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockGetOrgConfig.mockResolvedValueOnce({
+        id: "org-1",
+        name: "Minimal Org",
+        slug: "min",
+        plan: null,
+        preset: null,
+        customDomain: null,
+        logoUrl: null,
+        settings: null,
+        features: null,
+      });
+
+      const result = await callResource(server, "playaos://org");
+      const text = firstResourceText(result);
+
+      expect(text).toContain("**Plan:** free");
+      expect(text).toContain("**Preset:** _(none)_");
+      expect(text).toContain("**Custom domain:** _(none)_");
+      expect(text).toContain("**Logo URL:** _(none)_");
+      expect(text).toContain("{}");
     });
 
     it("rejects when org:read scope is missing", async () => {
@@ -166,8 +202,7 @@ describe("registerResources", () => {
         { role: "admin", status: "inactive", count: 1 },
       ]);
 
-      const result = await callResource(server, "playaos://members");
-      const text = result.contents[0]!.text;
+      const text = firstResourceText(await callResource(server, "playaos://members"));
 
       expect(text).toContain("**Total:** 4");
       expect(text).toContain("**member:** 2");
@@ -181,11 +216,25 @@ describe("registerResources", () => {
       mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
       mockCountProfilesByRoleAndStatus.mockResolvedValueOnce([]);
 
-      const result = await callResource(server, "playaos://members");
-      const text = result.contents[0]!.text;
+      const text = firstResourceText(await callResource(server, "playaos://members"));
 
       expect(text).toContain("**Total:** 0");
       expect(text).toContain("_(none)_");
+    });
+
+    it("buckets null role or status as unknown in tallies", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockCountProfilesByRoleAndStatus.mockResolvedValueOnce([
+        { role: null, status: "active", count: 1 },
+        { role: "member", status: null, count: 2 },
+      ]);
+
+      const text = firstResourceText(await callResource(server, "playaos://members"));
+
+      expect(text).toContain("## By role");
+      expect(text).toContain("- **unknown:** 1");
+      expect(text).toContain("## By status");
+      expect(text).toMatch(/\*\*unknown:\*\* 2/);
     });
 
     it("breaks ties by sorting keys alphabetically (deterministic output)", async () => {
@@ -196,8 +245,7 @@ describe("registerResources", () => {
         { role: "applicant", status: "active", count: 5 },
       ]);
 
-      const result = await callResource(server, "playaos://members");
-      const text = result.contents[0]!.text;
+      const text = firstResourceText(await callResource(server, "playaos://members"));
 
       // All counts equal at 5 — keys must sort alphabetically
       const adminIdx = text.indexOf("**admin:** 5");
@@ -224,14 +272,28 @@ describe("registerResources", () => {
         { status: "approved", year: 2025, count: 1 },
       ]);
 
-      const result = await callResource(server, "playaos://applications");
-      const text = result.contents[0]!.text;
+      const text = firstResourceText(await callResource(server, "playaos://applications"));
 
       expect(text).toContain("**Total:** 4");
       expect(text).toContain("**approved:** 3");
       expect(text).toContain("**pending:** 1");
       expect(text).toContain("**2026:** 3");
       expect(text).toContain("**2025:** 1");
+    });
+
+    it("buckets null status or year as unknown for status/year tallies", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockCountApplicationsByStatusAndYear.mockResolvedValueOnce([
+        { status: null, year: 2026, count: 1 },
+        { status: "pending", year: null, count: 2 },
+      ]);
+
+      const text = firstResourceText(await callResource(server, "playaos://applications"));
+
+      expect(text).toContain("## By status");
+      expect(text).toContain("- **unknown:** 1");
+      expect(text).toContain("## By year");
+      expect(text).toMatch(/\*\*unknown:\*\* 2/);
     });
 
     it("rejects when applications:read scope is missing", async () => {
@@ -251,8 +313,7 @@ describe("registerResources", () => {
         { paymentStatus: "overdue", count: 1, totalBalance: "200.50" },
       ]);
 
-      const result = await callResource(server, "playaos://dues");
-      const text = result.contents[0]!.text;
+      const text = firstResourceText(await callResource(server, "playaos://dues"));
 
       expect(text).toContain("**Rows:** 3");
       expect(text).toContain("**Total outstanding balance:** $350.50");
@@ -269,10 +330,23 @@ describe("registerResources", () => {
         { paymentStatus: "overdue", count: 1, totalBalance: "100.00" },
       ]);
 
-      const result = await callResource(server, "playaos://dues");
-      const text = result.contents[0]!.text;
+      const text = firstResourceText(await callResource(server, "playaos://dues"));
 
       expect(text).toContain("**Total outstanding balance:** $100.00");
+    });
+
+    it("formats negative outstanding balance and maps null paymentStatus to unknown", async () => {
+      mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
+      mockAggregateDuesByStatus.mockResolvedValueOnce([
+        { paymentStatus: null, count: 1, totalBalance: "-25.50" },
+        { paymentStatus: "pending", count: 1, totalBalance: "10" },
+      ]);
+
+      const text = firstResourceText(await callResource(server, "playaos://dues"));
+
+      expect(text).toContain("**Total outstanding balance:** -$15.50");
+      expect(text).toContain("**unknown:** 1");
+      expect(text).toContain("**pending:** 1");
     });
 
     it("rejects when dues:read scope is missing", async () => {

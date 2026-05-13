@@ -7,7 +7,7 @@
  *   - No write side-effects occur when a gate rejects (invite path)
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 // ── Hoisted mocks — set up before vi.mock factories run ────────────────────
 
@@ -132,6 +132,7 @@ function checkedLimitNames() {
 // ── Setup ──────────────────────────────────────────────────────────────────
 
 let mockTx: Tx;
+let consoleErrorSpy: MockInstance;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -143,7 +144,7 @@ beforeEach(() => {
 
   // Suppress mapPlanLimitError console output so overflow tests don't pollute CI logs.
   vi.spyOn(console, "info").mockImplementation(() => undefined);
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
   // Default pass-through: invoke the action with a stub tx.
   mockRunWithOrgLock.mockImplementation(async (_orgId: string, action: (tx: Tx) => Promise<unknown>) => action(mockTx));
@@ -349,5 +350,38 @@ describe("profilesRouter.invite — plan-limit gate", () => {
     await expect(makeCaller().invite({ ...BASE_INVITE, role: "member", status: "active" })).rejects.toMatchObject({
       message: expect.stringContaining("already exists"),
     });
+  });
+
+  it("logs gate-internal failures when runWithCapGate rejects a non-domain error", async () => {
+    mockRunWithCapGate.mockRejectedValueOnce(new Error("database unavailable"));
+
+    await expect(makeCaller().invite({ ...BASE_INVITE, role: "member", status: "active" })).rejects.toThrow(
+      "database unavailable",
+    );
+    expect(consoleErrorSpy).toHaveBeenCalled();
+  });
+});
+
+describe("profilesRouter.updateStatus — validation", () => {
+  it("rejects unknown profile status", async () => {
+    await expect(makeCaller().updateStatus({ profileId: PROFILE_ID, status: "not_a_status" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  });
+
+  it("rejects invalid transition on the fast path (non-counted target status)", async () => {
+    mockSelectLimit.mockResolvedValueOnce([{ status: "active" }]);
+
+    await expect(makeCaller().updateStatus({ profileId: PROFILE_ID, status: "pending" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  });
+});
+
+describe("profilesRouter.updatePartial", () => {
+  it("does not hit the database when no fields are provided", async () => {
+    await makeCaller().updatePartial({ profileId: PROFILE_ID, data: {} });
+
+    expect(mockDb.update).not.toHaveBeenCalled();
   });
 });
