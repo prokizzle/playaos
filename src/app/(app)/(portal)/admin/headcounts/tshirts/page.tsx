@@ -1,9 +1,11 @@
 import Link from "next/link";
 
+import { eq } from "drizzle-orm";
 import { ArrowLeft, Shirt } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { tshirtSizeTotals } from "@/lib/drizzle/schema/schema";
 
@@ -13,7 +15,8 @@ export const metadata: Metadata = {
 };
 
 export default async function TshirtHeadcountPage() {
-  const sizes = await db.select().from(tshirtSizeTotals);
+  const { orgId } = await requireOrgContext();
+  const sizes = await db.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId));
 
   const rows = sizes ?? [];
   const total = rows.reduce((sum, r) => sum + (r.count ?? 0), 0);

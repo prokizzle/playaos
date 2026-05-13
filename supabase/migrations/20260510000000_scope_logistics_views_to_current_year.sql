@@ -1,8 +1,11 @@
 -- Scope rv_amperage_totals and shelter_type_distribution views to current year.
 -- Previously these joined all years, inflating counts when multiple camp years
 -- had shelter records in the same org.
+--
+-- DROP + CREATE (not OR REPLACE): column order changed vs remote_schema (org_id first).
 
-CREATE OR REPLACE VIEW "public"."rv_amperage_totals" AS
+DROP VIEW IF EXISTS "public"."rv_amperage_totals";
+CREATE VIEW "public"."rv_amperage_totals" AS
 SELECT
   s.org_id,
   COALESCE(rv_amperage::text, 'Unknown'::text) AS amperage,
@@ -14,7 +17,15 @@ WHERE shelter_type = 'rv'::text
 GROUP BY s.org_id, rv_amperage
 ORDER BY s.org_id, rv_amperage;
 
-CREATE OR REPLACE VIEW "public"."shelter_type_distribution" AS
+ALTER VIEW "public"."rv_amperage_totals" OWNER TO "postgres";
+
+-- Server-only: queried via Drizzle (service_role) with explicit orgId filter.
+-- Do NOT grant to "authenticated" — view has no caller-org predicate, would
+-- expose cross-tenant data via PostgREST.
+GRANT SELECT ON TABLE "public"."rv_amperage_totals" TO "service_role";
+
+DROP VIEW IF EXISTS "public"."shelter_type_distribution";
+CREATE VIEW "public"."shelter_type_distribution" AS
 SELECT
   s.org_id,
   s.shelter_type,
@@ -26,3 +37,10 @@ LEFT JOIN shelter_assignments sa ON s.id = sa.shelter_id AND sa.org_id = s.org_i
 WHERE s.year = EXTRACT(year FROM now())::integer
 GROUP BY s.org_id, s.shelter_type
 ORDER BY s.org_id, (count(*)) DESC;
+
+ALTER VIEW "public"."shelter_type_distribution" OWNER TO "postgres";
+
+-- Server-only: queried via Drizzle (service_role) with explicit orgId filter.
+-- Do NOT grant to "authenticated" — view has no caller-org predicate, would
+-- expose cross-tenant data via PostgREST.
+GRANT SELECT ON TABLE "public"."shelter_type_distribution" TO "service_role";

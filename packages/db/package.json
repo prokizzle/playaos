@@ -12,6 +12,10 @@
       "types": "./src/schema/schema.ts",
       "default": "./src/schema/schema.ts"
     },
+    "./relations": {
+      "types": "./src/schema/relations.ts",
+      "default": "./src/schema/relations.ts"
+    },
     "./client": {
       "types": "./src/client.ts",
       "default": "./src/client.ts"

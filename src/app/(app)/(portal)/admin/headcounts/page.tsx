@@ -16,9 +16,11 @@ export const metadata: Metadata = {
   description: "Meals, build week, event week, and strike headcounts",
 };
 
-// Event phase date bounds (used for filtering; views use their own logic)
-const EVENT_START = "2025-08-25";
-const EVENT_END = "2025-09-01";
+/** Event phase bounds (Aug 25–Sep 1) for the current data year — keep in sync with aggregate view cutoffs. */
+function eventPhaseDateBounds(): { start: string; end: string } {
+  const year = new Date().getFullYear();
+  return { start: `${year}-08-25`, end: `${year}-09-01` };
+}
 
 function formatDate(dateStr: string): string {
   const date = new Date(`${dateStr}T12:00:00`);
@@ -27,11 +29,12 @@ function formatDate(dateStr: string): string {
 
 export default async function HeadcountsPage() {
   const { orgId } = await requireOrgContext();
+  const { start: eventStart, end: eventEnd } = eventPhaseDateBounds();
   const [dailyRows, buildWeekRows, strikeRows, tshirtRows] = await Promise.all([
     db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue),
-    db.select().from(buildWeekHeadcount),
-    db.select().from(strikeCrewHeadcount),
-    db.select().from(tshirtSizeTotals),
+    db.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId)),
+    db.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId)),
+    db.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId)),
   ]);
 
   const dailyHeadcountData = dailyRows;
@@ -41,7 +44,7 @@ export default async function HeadcountsPage() {
   const totalShirts = tshirtSizes.reduce((sum, r) => sum + (r.count ?? 0), 0);
 
   const eventDays =
-    dailyHeadcountData.filter((d) => d.dateValue && d.dateValue >= EVENT_START && d.dateValue <= EVENT_END) ?? [];
+    dailyHeadcountData.filter((d) => d.dateValue && d.dateValue >= eventStart && d.dateValue <= eventEnd) ?? [];
 
   const peakCount = eventDays.length > 0 ? Math.max(...eventDays.map((d) => d.totalPresent ?? 0)) : null;
   const peakDay = peakCount != null ? eventDays.find((d) => (d.totalPresent ?? 0) === peakCount) : null;
@@ -81,7 +84,7 @@ export default async function HeadcountsPage() {
       {/* Event week daily census */}
       <SectionCard title="Event Week">
         <p className="mb-4 text-base-content/60 text-sm">
-          Daily census {formatDate(EVENT_START)} – {formatDate(EVENT_END)}
+          Daily census {formatDate(eventStart)} – {formatDate(eventEnd)}
         </p>
         {peakCount != null && peakDay?.dateValue && (
           <div className="mb-4 rounded-lg border border-primary/20 bg-primary/5 p-4">

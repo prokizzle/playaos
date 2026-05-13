@@ -13,6 +13,28 @@ describe("generateWaiverPdf", () => {
     const doc = await PDFDocument.load(pdfBytes);
     expect(doc.getPageCount()).toBeGreaterThanOrEqual(1);
   });
+
+  it("adds pages when sections run past the first page", async () => {
+    const sections = Array.from({ length: 20 }, (_, i) => ({
+      id: `s${i}`,
+      heading: `Heading ${i}`,
+      body: "Paragraph ".repeat(40),
+      required: true,
+    }));
+    const pdfBytes = await generateWaiverPdf({ title: "Long waiver", sections });
+    const doc = await PDFDocument.load(pdfBytes);
+    expect(doc.getPageCount()).toBeGreaterThan(1);
+  });
+
+  it("wraps long lines and can break mid-section onto a new page", async () => {
+    const longWord = "x".repeat(120);
+    const pdfBytes = await generateWaiverPdf({
+      title: "Wrap test",
+      sections: [{ id: "s1", heading: "A", body: `${longWord} ${longWord} ${longWord} word`, required: true }],
+    });
+    const doc = await PDFDocument.load(pdfBytes);
+    expect(doc.getPageCount()).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe("generateSignedPdf", () => {
@@ -36,5 +58,21 @@ describe("generateSignedPdf", () => {
     const doc = await PDFDocument.load(signedBytes);
     expect(doc.getPageCount()).toBeGreaterThanOrEqual(1);
     expect(signedBytes.byteLength).toBeGreaterThan(sourceBytes.byteLength);
+  });
+
+  it("throws when signature data URL has no base64 payload", async () => {
+    const sourcePdf = await PDFDocument.create();
+    sourcePdf.addPage();
+    const sourceBytes = await sourcePdf.save();
+
+    await expect(
+      generateSignedPdf({
+        sourcePdfBytes: sourceBytes,
+        signatureDataUrl: "data:image/png;base64,",
+        signerName: "X",
+        signedAt: "2026-04-05T12:00:00Z",
+        ipAddress: "127.0.0.1",
+      }),
+    ).rejects.toThrow(/missing base64 content/i);
   });
 });

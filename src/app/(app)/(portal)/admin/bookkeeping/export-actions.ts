@@ -140,7 +140,8 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
     // Inventory
     db.query.inventoryItems.findMany({
       where: and(eq(inventoryItems.year, year), eq(inventoryItems.orgId, orgId)),
-      columns: { name: true, category: true, quantityOnHand: true, quantityNeeded: true, location: true },
+      columns: { name: true, category: true, quantityOnHand: true, quantityNeeded: true },
+      with: { inventoryLocation: { columns: { name: true } } },
       orderBy: [asc(inventoryItems.name)],
     }),
 
@@ -295,7 +296,13 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
   tabs.push({
     name: "Inventory",
     headers: ["Item", "Category", "On Hand", "Needed", "Location"],
-    rows: inventoryRows.map((i) => [i.name, i.category, i.quantityOnHand, i.quantityNeeded, i.location]),
+    rows: inventoryRows.map((i) => [
+      i.name,
+      i.category,
+      i.quantityOnHand,
+      i.quantityNeeded,
+      i.inventoryLocation?.name ?? "",
+    ]),
   });
 
   // Shifts tab — precompute confirmed counts to avoid O(shifts*signups)

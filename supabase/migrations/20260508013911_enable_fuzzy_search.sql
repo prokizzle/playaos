@@ -12,7 +12,7 @@ RETURNS text
 LANGUAGE sql
 IMMUTABLE PARALLEL SAFE STRICT
 AS $$
-  SELECT unaccent($1);
+  SELECT public.unaccent($1::text);
 $$;
 
 -- Functional GIN trigram index on profiles.name for fuzzy member name search.

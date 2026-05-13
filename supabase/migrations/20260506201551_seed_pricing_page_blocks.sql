@@ -27,7 +27,7 @@ VALUES (
       "props": {
         "title": "Pricing that grows with your camp",
         "subtitle": "Start free, upgrade when you need more. No surprises, no per-seat tax.",
-        "primaryCta": { "label": "Get started free", "href": "https://app.playaos.app/sign-up" },
+        "primaryCta": { "label": "Get started free", "href": "{APP_URL}/sign-up" },
         "secondaryCta": { "label": "Talk to us", "href": "mailto:hello@playaos.app" }
       }
     },
@@ -61,7 +61,7 @@ VALUES (
       "props": {
         "headline": "Ready to run your camp the easy way?",
         "body": "Free for up to 25 members. Upgrade any time.",
-        "cta": { "label": "Start free", "href": "https://app.playaos.app/sign-up" }
+        "cta": { "label": "Start free", "href": "{APP_URL}/sign-up" }
       }
     }
   ]'::jsonb
