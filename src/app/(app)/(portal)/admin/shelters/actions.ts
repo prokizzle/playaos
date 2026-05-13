@@ -167,7 +167,7 @@ export async function updateShelter(
         throw new ValidationError(e instanceof Error ? e.message : "Validation failed");
       }
 
-      const updates: Record<string, unknown> = {
+      const updates: Partial<typeof shelters.$inferInsert> = {
         name: data.name || null,
         maxOccupants: data.max_occupants || 1,
       };
