@@ -165,6 +165,33 @@ export async function listDuesPayments(orgId: string, filters: DuesPaymentFilter
   });
 }
 
+/**
+ * List dues_payments rows via the RLS client. The org boundary is
+ * enforced by Postgres RLS, so only the caller's org's rows are
+ * returned. The eager-loaded `payment` relation hits `payments`, which
+ * also has RLS active — same org boundary applies, so the join
+ * resolves for in-org rows.
+ */
+export async function listDuesPaymentsRls(
+  ctx: { clerkUserId: string; orgId: string },
+  filters: DuesPaymentFilters = {},
+) {
+  const conditions: SQL[] = [];
+  if (filters.userId !== undefined) conditions.push(eq(duesPayments.userId, filters.userId));
+  if (filters.year !== undefined) conditions.push(eq(duesPayments.year, filters.year));
+
+  return dbRls.rls(buildRlsToken(ctx), (tx) =>
+    tx.query.duesPayments.findMany({
+      where: conditions.length > 0 ? and(...conditions) : undefined,
+      with: {
+        payment: {
+          columns: { id: true, paymentStatus: true, amount: true, paymentDate: true, paymentMethod: true },
+        },
+      },
+    }),
+  );
+}
+
 type DuesStatusFilters = {
   userId?: string;
   year?: number;
