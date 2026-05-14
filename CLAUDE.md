@@ -129,6 +129,7 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
   - Scope **JOIN conditions** to `orgId`, not just the `WHERE` clause — e.g., `leftJoin(shelterAssignments, and(eq(...shelterId), eq(...orgId)))`.
   - Internal helpers (notifications, lookups) must also scope to `orgId` — don't assume the caller's `orgId` is implicit.
   - Derive `year` from data (e.g., `Number(shiftDate.slice(0, 4))`) not `new Date().getFullYear()` — server clock ≠ data year.
+- **RLS-enforced queries (ADR-013, PLA-326):** Two clients now exist. `dbAdmin` (alias of the legacy `db`) connects as the privileged role and bypasses RLS — use it for webhooks, cron, system jobs, migrations, and the existing `getProfileById(id, orgId)`-style helpers during the rollout. `dbRls` connects as the restricted `rls_client` role; call `dbRls.rls(buildRlsToken({ clerkUserId, orgId }), async (tx) => …)` to run an authenticated query inside a transaction with Clerk JWT claims injected so Postgres RLS policies fire. Pilot tables (`profiles`, `applications`, `payments`, `dues_payments`) now have policies — see `getProfileByIdRls` for the canonical call site and ADR-013 for the rollout plan.
 
 ## Cache
 

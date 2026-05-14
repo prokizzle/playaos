@@ -1,6 +1,7 @@
 import { and, eq, type SQL, sql } from "drizzle-orm";
 
-import { db } from "../client";
+import { db, dbRls } from "../client";
+import { buildRlsToken } from "../rls";
 import { profiles } from "../schema/schema";
 
 type ProfileFilters = {
@@ -15,6 +16,25 @@ export async function getProfileById(id: string, orgId: string) {
   return db.query.profiles.findFirst({
     where: and(eq(profiles.id, id), eq(profiles.orgId, orgId)),
   });
+}
+
+/**
+ * Get a profile by its row id (`profiles.id`, the internal UUID — not the
+ * Clerk user id) — RLS-enforced (PLA-326 pilot).
+ *
+ * The `orgId` filter is intentionally removed from the WHERE clause —
+ * Postgres RLS policies on `profiles` (see migration
+ * `20260513220800_rls_policies_pilot.sql`) enforce it from the injected
+ * Clerk JWT claims. A cross-org lookup returns `undefined` rather than
+ * leaking the row.
+ */
+export async function getProfileByIdRls(id: string, ctx: { clerkUserId: string; orgId: string }) {
+  const token = buildRlsToken(ctx);
+  return dbRls.rls(token, (tx) =>
+    tx.query.profiles.findFirst({
+      where: eq(profiles.id, id),
+    }),
+  );
 }
 
 /**
