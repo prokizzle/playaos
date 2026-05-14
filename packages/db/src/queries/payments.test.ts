@@ -7,6 +7,7 @@ const {
   mockFeeAssignmentsFindMany,
   mockDuesPaymentsFindMany,
   mockSelect,
+  mockRls,
 } = vi.hoisted(() => ({
   mockPaymentsFindFirst: vi.fn(),
   mockPaymentsFindMany: vi.fn(),
@@ -14,10 +15,14 @@ const {
   mockFeeAssignmentsFindMany: vi.fn(),
   mockDuesPaymentsFindMany: vi.fn(),
   mockSelect: vi.fn(),
+  // mockRls.mock.calls[i] gives [token, fn]; default impl runs fn against the
+  // same `db` mock so RLS helpers transparently hit the existing findFirst/
+  // findMany spies and assertions work the same way.
+  mockRls: vi.fn(),
 }));
 
-vi.mock("../client", () => ({
-  db: {
+vi.mock("../client", () => {
+  const dbMock = {
     query: {
       payments: {
         findFirst: mockPaymentsFindFirst,
@@ -32,18 +37,25 @@ vi.mock("../client", () => ({
       },
     },
     select: mockSelect,
-  },
-}));
+  };
+  mockRls.mockImplementation((_token: unknown, fn: (tx: typeof dbMock) => unknown) => fn(dbMock));
+  return {
+    db: dbMock,
+    dbRls: { rls: mockRls },
+  };
+});
 
 import {
   aggregateDuesByStatus,
   getDuesStatus,
   getFeeAssignment,
   getPaymentById,
+  getPaymentByIdRls,
   getUserPaymentStatus,
   listDuesPayments,
   listFeeAssignments,
   listPayments,
+  listPaymentsRls,
   sumPaymentsForUser,
 } from "./payments";
 
@@ -168,5 +180,40 @@ describe("payments queries", () => {
     });
     const result = await aggregateDuesByStatus("org-1");
     expect(result).toEqual(agg);
+  });
+
+  // ---------------------------------------------------------------------------
+  // RLS helpers — verify the wrappers build the right token and delegate to
+  // the same Drizzle query surface as their admin-client equivalents. The
+  // real RLS enforcement is exercised in the integration test (skipped in CI
+  // without DATABASE_URL_RLS) — this just covers the helper code paths.
+  // ---------------------------------------------------------------------------
+
+  it("getPaymentByIdRls builds the token from ctx and delegates to findFirst", async () => {
+    mockPaymentsFindFirst.mockResolvedValue({ id: "pay-1", amount: "10" });
+    const row = await getPaymentByIdRls("pay-1", { clerkUserId: "clerk-1", orgId: "org-1" });
+    expect(row).toEqual({ id: "pay-1", amount: "10" });
+    expect(mockRls).toHaveBeenCalledOnce();
+    const [token] = mockRls.mock.calls[0];
+    expect(token).toEqual({
+      sub: "clerk-1",
+      publicMetadata: { orgId: "org-1" },
+      role: "authenticated",
+    });
+    expect(mockPaymentsFindFirst).toHaveBeenCalledOnce();
+  });
+
+  it("listPaymentsRls passes filters through and delegates to findMany", async () => {
+    mockPaymentsFindMany.mockResolvedValue([]);
+    await listPaymentsRls({ clerkUserId: "clerk-1", orgId: "org-1" }, { userId: "u1" });
+    expect(mockRls).toHaveBeenCalledOnce();
+    expect(mockPaymentsFindMany).toHaveBeenCalledOnce();
+  });
+
+  it("listPaymentsRls works with no filters", async () => {
+    mockPaymentsFindMany.mockResolvedValue([]);
+    await listPaymentsRls({ clerkUserId: "clerk-1", orgId: "org-1" });
+    expect(mockRls).toHaveBeenCalledOnce();
+    expect(mockPaymentsFindMany).toHaveBeenCalledOnce();
   });
 });

@@ -1,6 +1,7 @@
 import { and, eq, type SQL, sql } from "drizzle-orm";
 
-import { db } from "../client";
+import { db, dbRls } from "../client";
+import { buildRlsToken } from "../rls";
 import { duesPayments, feeAssignments, payments, userPaymentStatus } from "../schema/schema";
 
 type PaymentFilters = {
@@ -39,6 +40,35 @@ export async function listPayments(orgId: string, filters: PaymentFilters = {}) 
   return db.query.payments.findMany({
     where: and(...conditions),
   });
+}
+
+/**
+ * Get a payment by ID via the RLS client. The org boundary is enforced
+ * by Postgres RLS, so cross-org lookups return `undefined`.
+ */
+export async function getPaymentByIdRls(id: string, ctx: { clerkUserId: string; orgId: string }) {
+  return dbRls.rls(buildRlsToken(ctx), (tx) =>
+    tx.query.payments.findFirst({
+      where: eq(payments.id, id),
+    }),
+  );
+}
+
+/**
+ * List payments with optional filters via the RLS client. The org
+ * boundary is enforced by Postgres RLS, so only the caller's org's
+ * rows are returned.
+ */
+export async function listPaymentsRls(ctx: { clerkUserId: string; orgId: string }, filters: PaymentFilters = {}) {
+  const conditions: SQL[] = [];
+  if (filters.userId) conditions.push(eq(payments.userId, filters.userId));
+  if (filters.paymentMethod) conditions.push(eq(payments.paymentMethod, filters.paymentMethod));
+
+  return dbRls.rls(buildRlsToken(ctx), (tx) =>
+    tx.query.payments.findMany({
+      where: conditions.length > 0 ? and(...conditions) : undefined,
+    }),
+  );
 }
 
 /**
