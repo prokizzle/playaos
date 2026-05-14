@@ -33,6 +33,7 @@ import {
 import { sendEmail } from "@/lib/email/client";
 import { getEmailSendProps } from "@/lib/email/email-content";
 import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
+import { ValidationError } from "@/lib/errors/errors";
 import { logError } from "@/lib/errors/logger";
 import { runWithCapGate } from "@/lib/gates/plan-limits";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
@@ -190,25 +191,31 @@ export async function sendInterviewInvite(applicationId: string) {
         interviewerId = execResult[0]?.interviewer_id ?? null;
       }
 
+      // PLA-300 AC: "pending → invite_sent requires interviewer". If
+      // auto-assignment failed (no active interviewers in the org), abort
+      // — sending an invite with no interviewer would leave the applicant
+      // with a generic booking URL pointing nowhere useful.
+      if (!interviewerId) {
+        throw new ValidationError("No active interviewers available");
+      }
+
       let bookingUrl: string | null = `${BOOKING_BASE_URL}?applicationId=${applicationId}`;
       let isManualScheduling = false;
       let emailReplyTo: string | null = null;
-      if (interviewerId) {
-        const [interviewer] = await tx
-          .select({
-            schedulingType: interviewers.schedulingType,
-            externalSchedulingUrl: interviewers.externalSchedulingUrl,
-          })
-          .from(interviewers)
-          .where(and(eq(interviewers.id, interviewerId), eq(interviewers.orgId, orgId)));
+      const [interviewer] = await tx
+        .select({
+          schedulingType: interviewers.schedulingType,
+          externalSchedulingUrl: interviewers.externalSchedulingUrl,
+        })
+        .from(interviewers)
+        .where(and(eq(interviewers.id, interviewerId), eq(interviewers.orgId, orgId)));
 
-        if (interviewer?.schedulingType === "external" && interviewer.externalSchedulingUrl) {
-          bookingUrl = interviewer.externalSchedulingUrl;
-        } else if (interviewer?.schedulingType === "manual") {
-          isManualScheduling = true;
-          bookingUrl = null;
-          emailReplyTo = `reply-${applicationId}@${INBOUND_DOMAIN}`;
-        }
+      if (interviewer?.schedulingType === "external" && interviewer.externalSchedulingUrl) {
+        bookingUrl = interviewer.externalSchedulingUrl;
+      } else if (interviewer?.schedulingType === "manual") {
+        isManualScheduling = true;
+        bookingUrl = null;
+        emailReplyTo = `reply-${applicationId}@${INBOUND_DOMAIN}`;
       }
 
       await tx

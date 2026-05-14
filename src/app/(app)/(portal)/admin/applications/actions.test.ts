@@ -164,6 +164,21 @@ const drizzleExecuteQueue: unknown[] = [];
 const drizzleFindFirstQueue: unknown[] = [];
 const drizzleFindManyQueue: unknown[] = [];
 
+// Seed the queues for the sendInterviewInvite happy path:
+// app row → profile status → interviewer (default scheduling) → profile for email.
+// Pass an emailProfile to test name/email variants.
+function seedSuccessfulInvite(
+  emailProfile: { name: string | null; email: string | null } = { name: "Test User", email: "test@example.com" },
+) {
+  drizzleExecuteQueue.push([{ interviewer_id: "auto-i" }]);
+  drizzleSelectQueue.push(
+    [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
+    [{ status: "pending" }],
+    [{ schedulingType: "default", externalSchedulingUrl: null }],
+    [emailProfile],
+  );
+}
+
 vi.mock("@/lib/drizzle", () => {
   // biome-ignore lint/suspicious/noExplicitAny: mock chain builder requires dynamic property access
   function createDrizzleChain(getResult: () => unknown): any {
@@ -202,8 +217,11 @@ vi.mock("@/lib/drizzle", () => {
     update: vi.fn(() => createDrizzleChain(() => [])),
     delete: vi.fn(() => createDrizzleChain(() => [])),
     execute: vi.fn(async () => {
+      // Match runtime shape: drizzle-orm/postgres-js returns a plain row
+      // array, indexed via `result[0]?.col`. The previous default of
+      // `{ rows: [] }` masked shape mismatches in callers.
       const next = drizzleExecuteQueue.shift();
-      return next ?? { rows: [] };
+      return next ?? [];
     }),
     query: {
       applications: {
@@ -335,11 +353,7 @@ describe("sendInterviewInvite", () => {
   });
 
   it("updates application status to invite_sent", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
+    seedSuccessfulInvite();
 
     const result = await sendInterviewInvite("app-1");
 
@@ -373,11 +387,7 @@ describe("sendInterviewInvite", () => {
   });
 
   it("sends invite email when profile has email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
+    seedSuccessfulInvite();
 
     const result = await sendInterviewInvite("app-1");
 
@@ -1023,11 +1033,7 @@ describe("sendInterviewInvite - additional branches", () => {
   });
 
   it("skips email when profile has no email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
-      [{ status: "pending" }], // profile status
-      [{ name: null, email: null }], // profile with no email
-    );
+    seedSuccessfulInvite({ name: null, email: null });
 
     const result = await sendInterviewInvite("app-1");
 
@@ -1037,11 +1043,7 @@ describe("sendInterviewInvite - additional branches", () => {
   });
 
   it("uses 'Applicant' as firstName when profileName is null", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
-      [{ status: "pending" }], // profile status
-      [{ name: null, email: "test@example.com" }], // no name but has email
-    );
+    seedSuccessfulInvite({ name: null, email: "test@example.com" });
 
     const result = await sendInterviewInvite("app-1");
 
@@ -1054,7 +1056,7 @@ describe("sendInterviewInvite - additional branches", () => {
   });
 
   it("auto-assigns interviewer via get_next_interviewer when none assigned", async () => {
-    drizzleExecuteQueue.push({ rows: [{ interviewer_id: "auto-interviewer-1" }] });
+    drizzleExecuteQueue.push([{ interviewer_id: "auto-interviewer-1" }]);
     drizzleSelectQueue.push(
       [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
       [{ status: "pending" }], // profile status
@@ -1068,17 +1070,24 @@ describe("sendInterviewInvite - additional branches", () => {
     expect(result).toEqual({ success: true });
   });
 
-  it("auto-assigns interviewer returns null when get_next_interviewer returns no rows", async () => {
-    drizzleExecuteQueue.push({ rows: [] });
+  it("returns error when get_next_interviewer returns no rows (PLA-300 AC)", async () => {
+    // Auto-assignment returns no interviewer → AC requires aborting the
+    // invite rather than silently sending one with no assigned interviewer.
+    drizzleExecuteQueue.push([]);
     drizzleSelectQueue.push(
       [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
       [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
     );
 
     const result = await sendInterviewInvite("app-1");
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ error: "No active interviewers available" });
+    // Verify the abort is complete — no email/push sent, no audit log,
+    // no cache invalidation. Without these the function could still
+    // partially succeed and a regression would slip through.
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sendPush).not.toHaveBeenCalled();
+    expect(invalidate.adminApplications).not.toHaveBeenCalled();
   });
 
   it("returns 'Unknown error' when non-Error is thrown", async () => {
@@ -1124,11 +1133,7 @@ describe("sendInterviewInvite - additional branches", () => {
   });
 
   it("sends push notification after email when profile has email", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
-      [{ status: "pending" }], // profile status
-      [{ name: "Test User", email: "test@example.com" }], // profile for email
-    );
+    seedSuccessfulInvite();
 
     const result = await sendInterviewInvite("app-1");
 
@@ -1142,11 +1147,7 @@ describe("sendInterviewInvite - additional branches", () => {
   });
 
   it("calls invalidate and track on success", async () => {
-    drizzleSelectQueue.push(
-      [{ userId: "user-1", status: "pending", assignedInterviewerId: null }],
-      [{ status: "pending" }], // profile status
-      [{ name: null, email: null }], // no email
-    );
+    seedSuccessfulInvite({ name: null, email: null });
 
     await sendInterviewInvite("app-1");
 
