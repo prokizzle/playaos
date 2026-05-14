@@ -115,7 +115,7 @@ Anything that legitimately bypasses RLS — webhooks (`/api/webhooks/*`), cron h
 - **This PR (PLA-326)**: vendor `createDrizzle`, expose `dbAdmin` / `dbRls` / `buildRlsToken`, RLS policies on 4 pilot tables, migrate 1 pilot query helper (`getProfileByIdRls`) to prove the wiring end-to-end, cross-org integration test, ADR. Remaining helper migrations for the other 3 pilot tables roll out in PLA-475 alongside the rest of the codebase.
 - **[PLA-475](https://linear.app/feelingmindful/issue/PLA-475)**: migrate remaining authenticated query call sites; add policies on all remaining tenant-scoped tables; flip `db` to issue runtime warnings.
 - **[PLA-476](https://linear.app/feelingmindful/issue/PLA-476)**: remove legacy `db` export; remove non-prod warning shim.
-- **[PLA-477](https://linear.app/feelingmindful/issue/PLA-477)** (separate cleanup): extract an `auth.current_org_id()` SQL helper and reissue all RLS policies through it (closes Sonar `plsql:S1192` across the migrations).
+- **[PLA-477](https://linear.app/feelingmindful/issue/PLA-477)** (separate cleanup): reissue the older RLS policies (`api_keys`, `app_config`, `dismissed_duplicates`, `account_merge_logs`, `page_blocks`) to call the new `public.current_org_id()` helper instead of inlining the literal. (Originally drafted as `auth.current_org_id()`; moved to `public` because Supabase no longer grants `CREATE` on the `auth` schema to the project owner.)
 
 ## Files
 
