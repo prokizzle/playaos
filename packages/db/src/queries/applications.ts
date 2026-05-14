@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 
-import { db } from "../client";
+import { db, dbRls } from "../client";
+import { buildRlsToken } from "../rls";
 import { applications } from "../schema/schema";
 
 /** All application statuses allowed by the DB CHECK constraint. */
@@ -34,6 +35,24 @@ export async function getApplicationById(id: string, orgId: string) {
       },
     },
   });
+}
+
+/**
+ * Get an application by ID via the RLS client. The org boundary is
+ * enforced by Postgres RLS, so cross-org lookups return `undefined`.
+ */
+export async function getApplicationByIdRls(id: string, ctx: { clerkUserId: string; orgId: string }) {
+  const token = buildRlsToken(ctx);
+  return dbRls.rls(token, (tx) =>
+    tx.query.applications.findFirst({
+      where: eq(applications.id, id),
+      with: {
+        profile_userId: {
+          columns: { id: true, name: true, email: true, phone: true },
+        },
+      },
+    }),
+  );
 }
 
 /**

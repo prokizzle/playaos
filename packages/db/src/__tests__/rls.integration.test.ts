@@ -20,6 +20,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "../client";
+import { getApplicationByIdRls } from "../queries/applications";
 import { getProfileByIdRls } from "../queries/profiles";
 import { randomUUID } from "node:crypto";
 
@@ -28,11 +29,13 @@ const hasRls = !!process.env.DATABASE_URL_RLS;
 // Stable-ish identifiers so a failed teardown is easy to clean up.
 const SUFFIX = "pla326_rls_pilot";
 
-describe.skipIf(!hasRls)("RLS — cross-org profile reads (integration)", () => {
+describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
   let orgAId: string;
   let orgBId: string;
   let profileAId: string;
   let profileBId: string;
+  let applicationAId: string;
+  let applicationBId: string;
   const clerkUserA = `clerk_user_a_${SUFFIX}`;
   const clerkUserB = `clerk_user_b_${SUFFIX}`;
 
@@ -101,9 +104,32 @@ describe.skipIf(!hasRls)("RLS — cross-org profile reads (integration)", () => 
       RETURNING id
     `);
     profileBId = profileBRows[0].id;
+
+    // One application per org. `applications` has a unique constraint on
+    // (year, user_id) — `ON CONFLICT (year, user_id)` keeps the existing
+    // row id across reruns where teardown was skipped. RETURNING id is
+    // captured so we use the actual persisted id (matching the pattern
+    // used for `profiles` above).
+    const applicationARows = await db.execute<{ id: string }>(sql`
+      INSERT INTO applications (id, user_id, org_id, year)
+      VALUES (${randomUUID()}, ${profileAId}, ${orgAId}, 2099)
+      ON CONFLICT (year, user_id) DO UPDATE SET org_id = EXCLUDED.org_id
+      RETURNING id
+    `);
+    applicationAId = applicationARows[0].id;
+
+    const applicationBRows = await db.execute<{ id: string }>(sql`
+      INSERT INTO applications (id, user_id, org_id, year)
+      VALUES (${randomUUID()}, ${profileBId}, ${orgBId}, 2099)
+      ON CONFLICT (year, user_id) DO UPDATE SET org_id = EXCLUDED.org_id
+      RETURNING id
+    `);
+    applicationBId = applicationBRows[0].id;
   });
 
   afterAll(async () => {
+    if (applicationAId) await db.execute(sql`DELETE FROM applications WHERE id = ${applicationAId}`);
+    if (applicationBId) await db.execute(sql`DELETE FROM applications WHERE id = ${applicationBId}`);
     if (profileAId) await db.execute(sql`DELETE FROM profiles WHERE id = ${profileAId}`);
     if (profileBId) await db.execute(sql`DELETE FROM profiles WHERE id = ${profileBId}`);
     if (orgAId) await db.execute(sql`DELETE FROM organizations WHERE id = ${orgAId}`);
@@ -120,6 +146,29 @@ describe.skipIf(!hasRls)("RLS — cross-org profile reads (integration)", () => 
 
   it("cross-org read is blocked by RLS (returns undefined)", async () => {
     const result = await getProfileByIdRls(profileBId, {
+      clerkUserId: clerkUserA,
+      orgId: orgAId,
+    });
+    expect(result).toBeUndefined();
+  });
+
+  // ---------------------------------------------------------------------------
+  // applications (PLA-475 sub-PR 1)
+  // ---------------------------------------------------------------------------
+
+  it("same-org application read returns the row + eager-loaded profile", async () => {
+    const result = await getApplicationByIdRls(applicationAId, {
+      clerkUserId: clerkUserA,
+      orgId: orgAId,
+    });
+    expect(result?.id).toBe(applicationAId);
+    // Pin the with: { profile_userId } contract — if someone drops it,
+    // this fails instead of silently returning undefined for the relation.
+    expect(result?.profile_userId?.id).toBe(profileAId);
+  });
+
+  it("cross-org application read is blocked by RLS (returns undefined)", async () => {
+    const result = await getApplicationByIdRls(applicationBId, {
       clerkUserId: clerkUserA,
       orgId: orgAId,
     });
