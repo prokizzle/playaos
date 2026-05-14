@@ -1,10 +1,11 @@
 export * from "./api-keys";
 export type { DbSchema } from "./client";
-export { db } from "./client";
+export { db, dbAdmin, dbRls } from "./client";
 export * from "./plan-limit-nouns";
 export * from "./plan-limits";
 export * from "./plans";
 export * from "./queries";
 export * from "./rate-limits";
+export { buildRlsToken, type RlsToken } from "./rls";
 export * from "./schema/relations";
 export * from "./schema/schema";
