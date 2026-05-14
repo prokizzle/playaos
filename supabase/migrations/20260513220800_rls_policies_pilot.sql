@@ -15,16 +15,22 @@
 -- re-runnable.
 
 -- ============================================================================
--- Helper: auth.current_org_id()
+-- Helper: public.current_org_id()
 -- ----------------------------------------------------------------------------
 -- Wraps the Clerk-JWT `publicMetadata.orgId` claim so every policy below
 -- references it once instead of inlining the cast 20+ times. STABLE because
 -- it depends only on the (txn-scoped) JWT claims set by `dbRls.rls()`.
+--
+-- Lives in `public` (not `auth`) because Supabase no longer grants CREATE on
+-- the `auth` schema to the project owner — `auth` is reserved for Supabase
+-- internals. `public` is on the default search_path so callers can use the
+-- short name `current_org_id()` inside policies.
+--
 -- The older RLS migrations (api_keys, app_config, dismissed_duplicates,
 -- account_merge_logs, page_blocks) still inline the literal; PLA-477 tracks
 -- back-porting them to use this helper.
 -- ============================================================================
-CREATE OR REPLACE FUNCTION auth.current_org_id()
+CREATE OR REPLACE FUNCTION public.current_org_id()
 RETURNS uuid
 LANGUAGE sql
 STABLE
@@ -41,7 +47,7 @@ DROP POLICY IF EXISTS "profiles_select" ON profiles;
 CREATE POLICY "profiles_select" ON profiles
   FOR SELECT TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
   );
 
 -- Write policies on `profiles` are self-only: a user can only insert/update/
@@ -55,7 +61,7 @@ DROP POLICY IF EXISTS "profiles_insert" ON profiles;
 CREATE POLICY "profiles_insert" ON profiles
   FOR INSERT TO authenticated
   WITH CHECK (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND clerk_user_id = (auth.jwt() ->> 'sub'::text)
   );
 
@@ -63,11 +69,11 @@ DROP POLICY IF EXISTS "profiles_update" ON profiles;
 CREATE POLICY "profiles_update" ON profiles
   FOR UPDATE TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND clerk_user_id = (auth.jwt() ->> 'sub'::text)
   )
   WITH CHECK (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND clerk_user_id = (auth.jwt() ->> 'sub'::text)
   );
 
@@ -75,7 +81,7 @@ DROP POLICY IF EXISTS "profiles_delete" ON profiles;
 CREATE POLICY "profiles_delete" ON profiles
   FOR DELETE TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND clerk_user_id = (auth.jwt() ->> 'sub'::text)
   );
 
@@ -88,7 +94,7 @@ DROP POLICY IF EXISTS "applications_select" ON applications;
 CREATE POLICY "applications_select" ON applications
   FOR SELECT TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -100,7 +106,7 @@ DROP POLICY IF EXISTS "applications_insert" ON applications;
 CREATE POLICY "applications_insert" ON applications
   FOR INSERT TO authenticated
   WITH CHECK (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -112,7 +118,7 @@ DROP POLICY IF EXISTS "applications_update" ON applications;
 CREATE POLICY "applications_update" ON applications
   FOR UPDATE TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -120,7 +126,7 @@ CREATE POLICY "applications_update" ON applications
     )
   )
   WITH CHECK (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -132,7 +138,7 @@ DROP POLICY IF EXISTS "applications_delete" ON applications;
 CREATE POLICY "applications_delete" ON applications
   FOR DELETE TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -149,7 +155,7 @@ DROP POLICY IF EXISTS "payments_select" ON payments;
 CREATE POLICY "payments_select" ON payments
   FOR SELECT TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -161,7 +167,7 @@ DROP POLICY IF EXISTS "payments_insert" ON payments;
 CREATE POLICY "payments_insert" ON payments
   FOR INSERT TO authenticated
   WITH CHECK (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -173,7 +179,7 @@ DROP POLICY IF EXISTS "payments_update" ON payments;
 CREATE POLICY "payments_update" ON payments
   FOR UPDATE TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -181,7 +187,7 @@ CREATE POLICY "payments_update" ON payments
     )
   )
   WITH CHECK (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -193,7 +199,7 @@ DROP POLICY IF EXISTS "payments_delete" ON payments;
 CREATE POLICY "payments_delete" ON payments
   FOR DELETE TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -210,7 +216,7 @@ DROP POLICY IF EXISTS "dues_payments_select" ON dues_payments;
 CREATE POLICY "dues_payments_select" ON dues_payments
   FOR SELECT TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -222,7 +228,7 @@ DROP POLICY IF EXISTS "dues_payments_insert" ON dues_payments;
 CREATE POLICY "dues_payments_insert" ON dues_payments
   FOR INSERT TO authenticated
   WITH CHECK (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -234,7 +240,7 @@ DROP POLICY IF EXISTS "dues_payments_update" ON dues_payments;
 CREATE POLICY "dues_payments_update" ON dues_payments
   FOR UPDATE TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -242,7 +248,7 @@ CREATE POLICY "dues_payments_update" ON dues_payments
     )
   )
   WITH CHECK (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
@@ -254,7 +260,7 @@ DROP POLICY IF EXISTS "dues_payments_delete" ON dues_payments;
 CREATE POLICY "dues_payments_delete" ON dues_payments
   FOR DELETE TO authenticated
   USING (
-    org_id = auth.current_org_id()
+    org_id = public.current_org_id()
     AND EXISTS (
       SELECT 1 FROM profiles p
       WHERE p.clerk_user_id = (auth.jwt() ->> 'sub'::text)
