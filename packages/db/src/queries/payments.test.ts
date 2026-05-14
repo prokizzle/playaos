@@ -53,6 +53,7 @@ import {
   getPaymentByIdRls,
   getUserPaymentStatus,
   listDuesPayments,
+  listDuesPaymentsRls,
   listFeeAssignments,
   listPayments,
   listPaymentsRls,
@@ -215,5 +216,27 @@ describe("payments queries", () => {
     await listPaymentsRls({ clerkUserId: "clerk-1", orgId: "org-1" });
     expect(mockRls).toHaveBeenCalledOnce();
     expect(mockPaymentsFindMany).toHaveBeenCalledOnce();
+  });
+
+  it("listDuesPaymentsRls passes filters through and delegates to duesPayments.findMany", async () => {
+    mockDuesPaymentsFindMany.mockResolvedValue([]);
+    await listDuesPaymentsRls({ clerkUserId: "clerk-1", orgId: "org-1" }, { userId: "u1", year: 2099 });
+    expect(mockRls).toHaveBeenCalledOnce();
+    expect(mockDuesPaymentsFindMany).toHaveBeenCalledOnce();
+    // Filters present → a `where` clause must have been built. Without this,
+    // the test would still pass if the helper silently dropped filters.
+    const [query] = mockDuesPaymentsFindMany.mock.calls[0] as [{ where?: unknown }];
+    expect(query.where).toBeDefined();
+  });
+
+  it("listDuesPaymentsRls works with no filters", async () => {
+    mockDuesPaymentsFindMany.mockResolvedValue([]);
+    await listDuesPaymentsRls({ clerkUserId: "clerk-1", orgId: "org-1" });
+    expect(mockRls).toHaveBeenCalledOnce();
+    expect(mockDuesPaymentsFindMany).toHaveBeenCalledOnce();
+    // No filters → `where` must be undefined (Drizzle would AND a wrapping
+    // boolean otherwise; we keep the call shape minimal).
+    const [query] = mockDuesPaymentsFindMany.mock.calls[0] as [{ where?: unknown }];
+    expect(query.where).toBeUndefined();
   });
 });
