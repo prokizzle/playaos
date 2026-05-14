@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "../client";
 import { getApplicationByIdRls } from "../queries/applications";
+import { getPaymentByIdRls, listPaymentsRls } from "../queries/payments";
 import { getProfileByIdRls } from "../queries/profiles";
 import { randomUUID } from "node:crypto";
 
@@ -36,6 +37,8 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
   let profileBId: string;
   let applicationAId: string;
   let applicationBId: string;
+  let paymentAId: string;
+  let paymentBId: string;
   const clerkUserA = `clerk_user_a_${SUFFIX}`;
   const clerkUserB = `clerk_user_b_${SUFFIX}`;
 
@@ -125,9 +128,36 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
       RETURNING id
     `);
     applicationBId = applicationBRows[0].id;
+
+    // One payment per org. `payments` has no convenient natural-key unique
+    // constraint, so we use a synthetic uuid-on-id approach. Pre-clear any
+    // payments left behind by prior runs whose teardown was skipped — new
+    // uuids wouldn't collide with old rows, so without this, `listPayments`
+    // assertions would see stale rows alongside the freshly seeded ones.
+    await db.execute(sql`
+      DELETE FROM payments
+      WHERE (user_id = ${profileAId} AND org_id = ${orgAId})
+         OR (user_id = ${profileBId} AND org_id = ${orgBId})
+    `);
+
+    paymentAId = randomUUID();
+    paymentBId = randomUUID();
+
+    await db.execute(sql`
+      INSERT INTO payments (id, user_id, org_id, amount)
+      VALUES (${paymentAId}, ${profileAId}, ${orgAId}, 100)
+      ON CONFLICT (id) DO NOTHING
+    `);
+    await db.execute(sql`
+      INSERT INTO payments (id, user_id, org_id, amount)
+      VALUES (${paymentBId}, ${profileBId}, ${orgBId}, 200)
+      ON CONFLICT (id) DO NOTHING
+    `);
   });
 
   afterAll(async () => {
+    if (paymentAId) await db.execute(sql`DELETE FROM payments WHERE id = ${paymentAId}`);
+    if (paymentBId) await db.execute(sql`DELETE FROM payments WHERE id = ${paymentBId}`);
     if (applicationAId) await db.execute(sql`DELETE FROM applications WHERE id = ${applicationAId}`);
     if (applicationBId) await db.execute(sql`DELETE FROM applications WHERE id = ${applicationBId}`);
     if (profileAId) await db.execute(sql`DELETE FROM profiles WHERE id = ${profileAId}`);
@@ -173,5 +203,37 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
       orgId: orgAId,
     });
     expect(result).toBeUndefined();
+  });
+
+  // ---------------------------------------------------------------------------
+  // payments (PLA-475 sub-PR 2)
+  // ---------------------------------------------------------------------------
+
+  it("same-org payment read returns the row", async () => {
+    const result = await getPaymentByIdRls(paymentAId, {
+      clerkUserId: clerkUserA,
+      orgId: orgAId,
+    });
+    expect(result?.id).toBe(paymentAId);
+  });
+
+  it("cross-org payment read is blocked by RLS (returns undefined)", async () => {
+    const result = await getPaymentByIdRls(paymentBId, {
+      clerkUserId: clerkUserA,
+      orgId: orgAId,
+    });
+    expect(result).toBeUndefined();
+  });
+
+  it("listPaymentsRls returns only same-org rows", async () => {
+    const result = await listPaymentsRls({ clerkUserId: clerkUserA, orgId: orgAId }, { userId: profileAId });
+    expect(result.map((r) => r.id)).toEqual([paymentAId]);
+  });
+
+  it("listPaymentsRls under one org cannot see another org's payments via filter", async () => {
+    // Even when filtering by the other org's profile id explicitly, RLS
+    // blocks the row at the source.
+    const result = await listPaymentsRls({ clerkUserId: clerkUserA, orgId: orgAId }, { userId: profileBId });
+    expect(result).toEqual([]);
   });
 });
