@@ -1112,7 +1112,7 @@ describe("sendInterviewInvite - additional branches", () => {
     expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         to: "test@example.com",
-        replyTo: undefined,
+        replyTo: null,
       }),
     );
   });
