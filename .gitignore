@@ -106,6 +106,10 @@ member-import.csv
 # Documenso env
 .env.documenso
 
+# Parity tooling (local only — run scripts/changelog-generator/parity_backlog_incremental.py, then create PLA issues; do not commit)
+docs/plans/.parity-last-ref
+docs/plans/parity-backlog-incremental.md
+
 # Test result artifacts
 e2e-results.json
 
