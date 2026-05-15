@@ -24,6 +24,8 @@ import { db } from "@/lib/drizzle";
 import {
   applicationAuditLogs,
   applications,
+  bookingLinks,
+  interviewBookings,
   interviewers,
   interviewerWorkload,
   memberCampYears,
@@ -34,6 +36,7 @@ import { ValidationError } from "@/lib/errors/errors";
 import { logError } from "@/lib/errors/logger";
 import { runWithCapGate } from "@/lib/gates/plan-limits";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
+import { cancelInterviewBooking, createInterviewBooking } from "@/lib/scheduling/booking";
 
 import { sendApplicantStatusEmail } from "./notifications";
 
@@ -796,6 +799,27 @@ export async function getAdminUsers() {
   return admins;
 }
 
+/**
+ * Active interviewers for the current org (PLA-224). Used by the admin
+ * manual-scheduling UI to populate the interviewer select. Returns
+ * `interviewers.id` (NOT `profiles.id`) so the value passed to
+ * `scheduleInterviewManually` resolves the right row.
+ */
+export async function getActiveInterviewers(): Promise<{ id: string; name: string; isActive: boolean }[]> {
+  const { orgId } = await requireOrgContext();
+  const rows = await db
+    .select({
+      id: interviewers.id,
+      name: profiles.name,
+      isActive: interviewers.isActive,
+    })
+    .from(interviewers)
+    .leftJoin(profiles, and(eq(interviewers.userId, profiles.id), eq(profiles.orgId, orgId)))
+    .where(and(eq(interviewers.orgId, orgId), eq(interviewers.isActive, true)))
+    .orderBy(profiles.name);
+  return rows.map((r) => ({ id: r.id, name: r.name ?? "Unknown", isActive: r.isActive }));
+}
+
 export async function getActiveInterviewerCount(): Promise<number> {
   const { orgId } = await requireAdminContext();
   const result = await db
@@ -860,4 +884,152 @@ export async function addInterviewNote(applicationId: string, note: string) {
   invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.INTERVIEW_NOTE_ADDED, { applicationId });
   return { success: true };
+}
+
+/**
+ * Manually schedule an interview for an application (PLA-224).
+ * Admin picks the interviewer + date/time directly, bypassing the
+ * applicant self-book flow. If an interview is already scheduled, the
+ * existing booking and its Google Calendar event are cancelled before
+ * the new booking is created.
+ *
+ * Allowed source statuses: `invite_sent`, `interview_scheduled` (reschedule).
+ * For `pending` apps, admin must send invite first (matches existing flow).
+ */
+export async function scheduleInterviewManually(
+  applicationId: string,
+  input: {
+    interviewerId: string;
+    startsAt: string;
+    endsAt: string;
+    timezone: string;
+  },
+): Promise<{ success: true; bookingId: string } | { error: string }> {
+  const { orgId, userId: actorUserId } = await requireAdminContext();
+
+  if (!applicationId || !input.interviewerId || !input.startsAt || !input.endsAt) {
+    return { error: "Missing required fields" };
+  }
+
+  const startsAt = new Date(input.startsAt);
+  const endsAt = new Date(input.endsAt);
+  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+    return { error: "Invalid date/time" };
+  }
+  if (endsAt.getTime() <= startsAt.getTime()) {
+    return { error: "End time must be after start time" };
+  }
+
+  const application = await db.query.applications.findFirst({
+    columns: { id: true, userId: true, status: true },
+    where: and(eq(applications.id, applicationId), eq(applications.orgId, orgId)),
+  });
+
+  if (!application) {
+    return { error: "Application not found" };
+  }
+
+  const currentStatus = application.status as ApplicationStatus | null;
+  if (currentStatus !== "invite_sent" && currentStatus !== "interview_scheduled") {
+    return {
+      error:
+        currentStatus === "pending"
+          ? "Send the interview invite first, then schedule manually"
+          : `Cannot manually schedule from status '${currentStatus ?? "unknown"}'`,
+    };
+  }
+
+  // Reschedule: cancel any existing confirmed booking + its Google event.
+  if (currentStatus === "interview_scheduled") {
+    const existing = await db.query.interviewBookings.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(interviewBookings.applicationId, applicationId),
+        eq(interviewBookings.orgId, orgId),
+        eq(interviewBookings.status, "confirmed"),
+      ),
+    });
+    if (existing) {
+      const cancelResult = await cancelInterviewBooking({
+        bookingId: existing.id,
+        orgId,
+        cancelledBy: actorUserId,
+        reason: "Rescheduled by admin",
+      });
+      if (!cancelResult.success) {
+        return { error: cancelResult.error };
+      }
+    }
+  }
+
+  // Resolve a booking link for the org. Admin manual scheduling reuses
+  // whatever active link exists (the row's durationMinutes is metadata —
+  // the actual duration comes from startsAt/endsAt).
+  const bookingLink = await db.query.bookingLinks.findFirst({
+    columns: { id: true },
+    where: and(eq(bookingLinks.orgId, orgId), eq(bookingLinks.isActive, true)),
+  });
+  if (!bookingLink) {
+    return { error: "No active booking link configured for this org" };
+  }
+
+  // Look up applicant profile for name/email.
+  const applicantProfile = await db.query.profiles.findFirst({
+    columns: { name: true, email: true },
+    where: and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)),
+  });
+  if (!applicantProfile?.email) {
+    return { error: "Applicant profile not found" };
+  }
+
+  // Verify interviewer is active + org-scoped before handing to the shared core.
+  const interviewer = await db.query.interviewers.findFirst({
+    columns: { id: true, isActive: true },
+    where: and(eq(interviewers.id, input.interviewerId), eq(interviewers.orgId, orgId)),
+  });
+  if (!interviewer) {
+    return { error: "Interviewer not found" };
+  }
+  if (!interviewer.isActive) {
+    return { error: "Interviewer is not active" };
+  }
+
+  const bookingResult = await createInterviewBooking({
+    applicationId,
+    orgId,
+    bookingLinkId: bookingLink.id,
+    interviewerId: interviewer.id,
+    candidateName: applicantProfile.name ?? "Applicant",
+    candidateEmail: applicantProfile.email,
+    candidateTimezone: input.timezone,
+    startsAt,
+    endsAt,
+  });
+
+  if (!bookingResult.success) {
+    return { error: bookingResult.error };
+  }
+
+  await db.insert(applicationAuditLogs).values({
+    applicationId,
+    actorUserId,
+    action: "interview_scheduled_manually",
+    details: {
+      interviewer_id: interviewer.id,
+      starts_at: startsAt.toISOString(),
+      ends_at: endsAt.toISOString(),
+      was_reschedule: currentStatus === "interview_scheduled",
+    },
+    orgId,
+  });
+
+  invalidate.adminApplications();
+  invalidate.adminApplicationDetail(applicationId);
+  track(actorUserId, EVENTS.INTERVIEWER_ASSIGNED, {
+    applicationId,
+    interviewerId: interviewer.id,
+    manual: true,
+  });
+
+  return { success: true, bookingId: bookingResult.data.bookingId };
 }

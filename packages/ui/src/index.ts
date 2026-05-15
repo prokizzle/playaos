@@ -39,6 +39,15 @@ export type { FieldProps } from "./Field";
 export { Field, fieldMessageId } from "./Field";
 export type { InputProps, InputSize } from "./Input";
 export { Input } from "./Input";
+export type {
+  InterviewSchedulerClassNames,
+  InterviewSchedulerExistingBooking,
+  InterviewSchedulerInterviewer,
+  InterviewSchedulerProps,
+  InterviewSchedulerResult,
+  InterviewSchedulerScheduleInput,
+} from "./InterviewScheduler";
+export { InterviewScheduler } from "./InterviewScheduler";
 export type { MemberShellLayoutProps } from "./MemberShellLayout";
 export { MemberShellLayout } from "./MemberShellLayout";
 export type { PageHeaderProps } from "./PageHeader";

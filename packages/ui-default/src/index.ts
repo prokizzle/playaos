@@ -55,6 +55,15 @@ export type { FieldProps } from "./field.js";
 export { Field } from "./field.js";
 export type { InputProps, InputSize } from "./input.js";
 export { Input } from "./input.js";
+export type {
+  InterviewSchedulerClassNames,
+  InterviewSchedulerExistingBooking,
+  InterviewSchedulerInterviewer,
+  InterviewSchedulerProps,
+  InterviewSchedulerResult,
+  InterviewSchedulerScheduleInput,
+} from "./interview-scheduler.js";
+export { InterviewScheduler } from "./interview-scheduler.js";
 export type { PageHeaderProps } from "./page-header.js";
 export { PageHeader } from "./page-header.js";
 export type { PlanLimitAlertProps } from "./plan-limit-alert.js";

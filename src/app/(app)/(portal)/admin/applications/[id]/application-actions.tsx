@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 
-import { AlertTriangle, Check, CheckCircle, Clock, MessageSquare, Send, User, X } from "lucide-react";
+import {
+  InterviewScheduler,
+  type InterviewSchedulerExistingBooking,
+  type InterviewSchedulerInterviewer,
+} from "@playaos/ui-kit";
+import { AlertTriangle, CalendarClock, Check, CheckCircle, Clock, MessageSquare, Send, User, X } from "lucide-react";
 
 import { useToast } from "@/components/ui/toast";
 
@@ -13,6 +18,7 @@ import {
   assignInterviewer,
   markInterviewComplete,
   rejectApplication,
+  scheduleInterviewManually,
   sendInterviewInvite,
   waitlistApplication,
 } from "../actions";
@@ -26,15 +32,26 @@ interface ApplicationActionsProps {
   };
   admins: { id: string; name: string | null }[];
   hasActiveInterviewers: boolean;
+  /** Active interviewer roster, scoped to current org. Required for manual scheduling (PLA-224). */
+  interviewers?: InterviewSchedulerInterviewer[];
+  /** Currently confirmed booking, if any. Surfaces as a reschedule banner (PLA-224). */
+  existingBooking?: InterviewSchedulerExistingBooking | null;
 }
 
-export function ApplicationActions({ application, admins, hasActiveInterviewers }: ApplicationActionsProps) {
+export function ApplicationActions({
+  application,
+  admins,
+  hasActiveInterviewers,
+  interviewers = [],
+  existingBooking = null,
+}: ApplicationActionsProps) {
   const { toast } = useToast();
   const [noteText, setNoteText] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const [redFlagText, setRedFlagText] = useState("");
   const [isRejectOpen, setIsRejectOpen] = useState(false);
   const [isRedFlagOpen, setIsRedFlagOpen] = useState(false);
+  const [isSchedulerOpen, setIsSchedulerOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const canSendInvite = hasActiveInterviewers || Boolean(application.assigned_interviewer_id);
@@ -117,6 +134,39 @@ export function ApplicationActions({ application, admins, hasActiveInterviewers 
                 </option>
               ))}
             </select>
+          </div>
+        )}
+
+        {["invite_sent", "interview_scheduled"].includes(status) && interviewers.length > 0 && (
+          <div className="space-y-2">
+            {!isSchedulerOpen ? (
+              <button
+                type="button"
+                className="btn btn-outline btn-secondary w-full"
+                onClick={() => setIsSchedulerOpen(true)}
+                disabled={isLoading}
+              >
+                <CalendarClock className="mr-2 h-4 w-4" />
+                {existingBooking ? "Reschedule Manually" : "Schedule Manually"}
+              </button>
+            ) : (
+              <InterviewScheduler
+                interviewers={interviewers}
+                defaultInterviewerId={application.assigned_interviewer_id}
+                existingBooking={existingBooking}
+                onSchedule={async (input) => {
+                  const result = await scheduleInterviewManually(application.id, input);
+                  if ("error" in result) {
+                    toast(result.error, "error");
+                    return { success: false, error: result.error };
+                  }
+                  toast("Interview scheduled", "success");
+                  setIsSchedulerOpen(false);
+                  return { success: true };
+                }}
+                onCancel={() => setIsSchedulerOpen(false)}
+              />
+            )}
           </div>
         )}
 
