@@ -30,13 +30,12 @@ import {
   organizations,
   profiles,
 } from "@/lib/drizzle/schema/schema";
-import { sendEmail } from "@/lib/email/client";
-import { getEmailSendProps } from "@/lib/email/email-content";
-import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
 import { ValidationError } from "@/lib/errors/errors";
 import { logError } from "@/lib/errors/logger";
 import { runWithCapGate } from "@/lib/gates/plan-limits";
 import { pushNoop, sendPush } from "@/lib/notifications/push";
+
+import { sendApplicantStatusEmail } from "./notifications";
 
 const BOOKING_BASE_URL = `${getAppUrl()}/book/interview`;
 const GIVEBUTTER_LINK = getCampBranding().givebutterUrl;
@@ -277,24 +276,18 @@ export async function sendInterviewInvite(applicationId: string) {
     const inviteTemplateId = isManualScheduling ? "application_status_invite_manual" : "application_status_invite";
     const inviteVars: Record<string, string> = { firstName };
     if (bookingUrl) inviteVars.interviewLink = bookingUrl;
-    const inviteProps = await getEmailSendProps(inviteTemplateId, inviteVars, {
-      defaultSubject: `Let's Chat! Interview Invite for ${getCampBranding().name}`,
-    });
-    await sendEmail({
+    await sendApplicantStatusEmail({
       to: txResult.profileEmail,
-      subject: inviteProps.subject,
-      react: ApplicationStatusEmail({
-        firstName,
-        status: "invite_sent",
-        interviewLink: bookingUrl,
-        replyToSchedule: isManualScheduling,
-        content: inviteProps.templateContent,
-        baseContent: inviteProps.baseContent,
-      }),
       memberId: txResult.userId,
+      orgId,
+      firstName,
+      status: "invite_sent",
+      templateId: inviteTemplateId,
+      templateVars: inviteVars,
+      defaultSubject: `Let's Chat! Interview Invite for ${getCampBranding().name}`,
       emailType: "interview_invite",
       replyTo: emailReplyTo,
-      orgId,
+      extras: { interviewLink: bookingUrl, replyToSchedule: isManualScheduling },
     });
 
     sendPush({
@@ -417,24 +410,17 @@ export async function approveApplication(applicationId: string) {
   // Side effects after tx commits
   if (txResult.profileEmail) {
     const firstName = txResult.profileName?.split(" ")[0] || "Camper";
-    const approvedProps = await getEmailSendProps(
-      "application_status_approved",
-      { firstName, paymentLink: MEMBER_PAY_DUES_LINK },
-      { defaultSubject: `WELCOME HOME! You're officially invited to ${getCampBranding().name}! 🎉` },
-    );
-    await sendEmail({
+    await sendApplicantStatusEmail({
       to: txResult.profileEmail,
-      subject: approvedProps.subject,
-      react: ApplicationStatusEmail({
-        firstName,
-        status: "approved",
-        paymentLink: MEMBER_PAY_DUES_LINK,
-        content: approvedProps.templateContent,
-        baseContent: approvedProps.baseContent,
-      }),
       memberId: txResult.userId,
-      emailType: "application_approved",
       orgId,
+      firstName,
+      status: "approved",
+      templateId: "application_status_approved",
+      templateVars: { firstName, paymentLink: MEMBER_PAY_DUES_LINK },
+      defaultSubject: `WELCOME HOME! You're officially invited to ${getCampBranding().name}! 🎉`,
+      emailType: "application_approved",
+      extras: { paymentLink: MEMBER_PAY_DUES_LINK },
     });
 
     sendPush({
@@ -529,25 +515,16 @@ export async function rejectApplication(applicationId: string, reason: string) {
 
   if (txResult.profileEmail) {
     const firstName = txResult.profileName?.split(" ")[0] || "Applicant";
-    const rejectedProps = await getEmailSendProps(
-      "application_status_rejected",
-      { firstName },
-      {
-        defaultSubject: `Update regarding your ${getCampBranding().name} application`,
-      },
-    );
-    await sendEmail({
+    await sendApplicantStatusEmail({
       to: txResult.profileEmail,
-      subject: rejectedProps.subject,
-      react: ApplicationStatusEmail({
-        firstName,
-        status: "rejected",
-        content: rejectedProps.templateContent,
-        baseContent: rejectedProps.baseContent,
-      }),
       memberId: txResult.userId,
-      emailType: "application_rejected",
       orgId,
+      firstName,
+      status: "rejected",
+      templateId: "application_status_rejected",
+      templateVars: { firstName },
+      defaultSubject: `Update regarding your ${getCampBranding().name} application`,
+      emailType: "application_rejected",
     });
 
     sendPush({
@@ -627,25 +604,16 @@ export async function waitlistApplication(applicationId: string, reason?: string
 
   if (txResult.profileEmail) {
     const firstName = txResult.profileName?.split(" ")[0] || "Applicant";
-    const waitlistedProps = await getEmailSendProps(
-      "application_status_waitlisted",
-      { firstName },
-      {
-        defaultSubject: `You're on the ${getCampBranding().name} waitlist`,
-      },
-    );
-    await sendEmail({
+    await sendApplicantStatusEmail({
       to: txResult.profileEmail,
-      subject: waitlistedProps.subject,
-      react: ApplicationStatusEmail({
-        firstName,
-        status: "waitlisted",
-        content: waitlistedProps.templateContent,
-        baseContent: waitlistedProps.baseContent,
-      }),
       memberId: txResult.userId,
-      emailType: "application_waitlisted",
       orgId,
+      firstName,
+      status: "waitlisted",
+      templateId: "application_status_waitlisted",
+      templateVars: { firstName },
+      defaultSubject: `You're on the ${getCampBranding().name} waitlist`,
+      emailType: "application_waitlisted",
     });
 
     sendPush({
