@@ -89,6 +89,25 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 - **React:** Default to Server Components; `"use client"` only when needed. Use `className`, not inline styles. Zustand for client state, React Query for server state, React Form for forms.
 - **`"use no memo"`**: Opt-out directive for React Compiler auto-memoization. Used in files where memoization causes issues (e.g., data tables with dynamic columns). Place at top of file before `"use client"`.
 
+## State Management
+
+Use **`useState`** when:
+
+- State is fully contained within one component (loading, error, open/close, controlled form fields)
+- State doesn't need to survive parent re-renders or unmounts
+- Nothing outside the component reads the state
+
+Use **Zustand** when:
+
+- Two or more sibling (or distant) components need the same state
+- State must survive re-renders triggered by other state changes (e.g., row-level edit state when filters change above it)
+- Prop drilling would pass the state through 2+ intermediate components
+- Feature-scoped filter/selection state for a data-driven list page
+
+**Don't move to Zustand:** URL-synced filters (use search params instead), trivially local state (loading/error/submitting flags), modal open/close.
+
+**Canonical example:** `src/app/(app)/(portal)/admin/members/use-members-filters.ts` — feature-scoped store with default-aware reset (`useHasActiveFilters()` helper). Mirror this shape: state + setters + DEFAULTS constant + `resetFilters`.
+
 ## Middleware
 
 - **`src/proxy.ts`** is the Next.js middleware file — the project uses a custom filename instead of the default `middleware.ts`. Clerk 7 requires the middleware to be inside `src/` when a `src/` directory exists. This is where Clerk auth, subdomain routing, and `x-org-host` header forwarding live.
