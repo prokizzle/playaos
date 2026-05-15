@@ -73,7 +73,7 @@ Key subcommands (most accept `--team PLA`; add `--output json` for machine-reada
 | List issues by state | `linear-cli issues list --team PLA --state "In Progress"` |
 | Get issue | `linear-cli issues get PLA-123` |
 | Update issue | `linear-cli issues update PLA-123 --state done` |
-| Create issue | `linear-cli issues create --team PLA --title "..."` |
+| Create issue | `linear-cli issues create --team PLA "Title here" -d "markdown body"` (title is **positional** — there is no `--title` flag) |
 | List projects | `linear-cli projects list --team PLA` |
 | Triage | `linear-cli triage --team PLA` |
 | Search | `linear-cli search "query" --team PLA` |
@@ -129,7 +129,7 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
   - Scope **JOIN conditions** to `orgId`, not just the `WHERE` clause — e.g., `leftJoin(shelterAssignments, and(eq(...shelterId), eq(...orgId)))`.
   - Internal helpers (notifications, lookups) must also scope to `orgId` — don't assume the caller's `orgId` is implicit.
   - Derive `year` from data (e.g., `Number(shiftDate.slice(0, 4))`) not `new Date().getFullYear()` — server clock ≠ data year.
-- **RLS-enforced queries (ADR-013, PLA-326):** Two clients now exist. `dbAdmin` (alias of the legacy `db`) connects as the privileged role and bypasses RLS — use it for webhooks, cron, system jobs, migrations, and the existing `getProfileById(id, orgId)`-style helpers during the rollout. `dbRls` connects as the restricted `rls_client` role; call `dbRls.rls(buildRlsToken({ clerkUserId, orgId }), async (tx) => …)` to run an authenticated query inside a transaction with Clerk JWT claims injected so Postgres RLS policies fire. Pilot tables (`profiles`, `applications`, `payments`, `dues_payments`) now have policies — see `getProfileByIdRls` for the canonical call site and ADR-013 for the rollout plan.
+- **RLS-enforced queries (ADR-013, PLA-326/475):** Two clients now exist. `dbAdmin` (alias of the legacy `db`) connects as the privileged role and bypasses RLS — use it for webhooks, cron, system jobs, migrations, and the existing `getProfileById(id, orgId)`-style helpers during the rollout. `dbRls` connects as the restricted `rls_client` role; call `dbRls.rls(buildRlsToken({ clerkUserId, orgId }), async (tx) => …)` to run an authenticated query inside a transaction with Clerk JWT claims injected so Postgres RLS policies fire. ~80 tenant-scoped tables now have SELECT-only RLS policies (PR #250). The 4 PLA-326 pilot tables (`profiles`, `applications`, `payments`, `dues_payments`) also have INSERT/UPDATE/DELETE policies. Two SQL helpers wrap the JWT claim reads: `public.current_org_id()` (org boundary) and `public.current_clerk_user_id()` (sub claim). Call sites that already use `dbRls`: `getProfileByIdRls`, `getApplicationByIdRls`, `getPaymentByIdRls` + `listPaymentsRls`, `listDuesPaymentsRls`. See ADR-013 for the rollout architecture.
 
 ## Cache
 
@@ -152,6 +152,7 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 - **Fake timers:** Components with auto-dismiss timers (e.g., `ToastProvider`) leak pending timers across tests. Use `vi.useFakeTimers({ shouldAdvanceTime: true })` at file level + `vi.clearAllTimers()` in `afterEach`.
 - **API route auth mock:** `vi.mocked(getAuthenticatedUser).mockResolvedValue({ user: { id: "user-1", role: "admin", orgId: "org-1", email: "test@example.com" } as any, error: null })`
 - **Drizzle mock:** mock `@/lib/drizzle` with a `db` object exposing `query.*`, `select`, `insert`, `update`, `delete`. Use `vi.hoisted()` for variables referenced inside `vi.mock()` factories.
+- **`tx.execute(sql\`...\`)` mock shape:** `drizzle-orm/postgres-js` returns rows as a **plain array** indexed via `result[0]?.col` — not `{ rows: [...] }`. Push to mock queues as `[{ col: "val" }]`, default to `[]` (not `{ rows: [] }`). Three files have historically gotten this wrong, masking auto-assignment + auto-fallback bugs that only surface when production code paths actually use the returned value.
 - **Playwright:** Scoped selectors (`page.locator("nav")`, `getByRole("main")`); `{ exact: true }` when needed.
 - **Playwright project discovery:** files MUST end in `.public.spec.ts` / `.owner.spec.ts` / `.admin.spec.ts` / `.member.spec.ts` to be picked up by the matching project in `playwright.config.ts`. Files without one of these suffixes are silently ignored — no error, just zero discovered tests.
 
@@ -178,8 +179,7 @@ All routes are nested under `src/app/(app)/` (the root layout group):
 
 ## CMS / Content
 
-- **No third-party CMS, and none planned.** Do not add new Storyblok-coupled code, and do not reintroduce Storyblok / Payload / Sanity / Contentful as npm deps. Removal of existing Storyblok-shaped scaffolding is tracked under **PLA-443** (audit + remove via PLA-444; docs cleanup via PLA-445).
-- **Where content actually lives today** (until PLA-444 finishes): apply + pay-dues components consume `Blok`-typed props with defaults from `src/lib/cms/{apply-*, pay-dues, landing, email-content}.ts`; the email path includes `src/lib/email/render-cms-body.tsx` which renders Storyblok-shaped HTML. None of this fetches anything externally (no `storyblok-js-client` dep) — it always falls back to the inline defaults. The `cms-accounts` admin page is a stub. **Forward direction**: marketing → block-canvas (`@playaos/ui-kit` `<Canvas>` + `page_blocks` table — **planned, not built; see PLA-436**); product flows → plain React with inline literals; email → typed React + Resend (the `render-cms-body` shell goes).
+- **No third-party CMS, and none planned.** Do not reintroduce Storyblok / Payload / Sanity / Contentful as npm deps. Storyblok scaffolding was fully removed in PLA-443/444/445. Marketing direction is block-canvas (`@playaos/ui-kit` `<Canvas>` + `page_blocks` table — see [PLA-436](https://linear.app/feelingmindful/issue/PLA-436)); product flows use plain React; email uses typed React + Resend.
 
 ## Email
 
