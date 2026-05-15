@@ -332,6 +332,19 @@ export function AdminNav({ adminRoles, isFullAdmin = false, planningYear, featur
           ))}
         </div>
       )}
+
+      {/* External: Mintlify developer docs (docs.playaos.app) */}
+      <div className="mt-4 border-t pt-4">
+        <a
+          href="https://docs.playaos.app"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-3 rounded-lg px-3 py-2 text-base-content/60 text-sm transition-colors hover:bg-base-200 hover:text-base-content"
+        >
+          <BookOpen className="h-4 w-4" />
+          Developer Docs
+        </a>
+      </div>
     </nav>
   );
 }
