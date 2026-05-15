@@ -14,7 +14,7 @@ import type { InterviewBookingStatus } from "@/lib/contracts/interview-booking";
 import { db } from "@/lib/drizzle";
 import { applications, interviewBookings, interviewers, profiles } from "@/lib/drizzle/schema/schema";
 
-import { getActiveInterviewerCount, getAdminUsers } from "../actions";
+import { getActiveInterviewerCount, getActiveInterviewers, getAdminUsers } from "../actions";
 import { getApplicationActivity, sendApplicationMessage } from "../message-actions";
 import { ActivityFeedWrapper } from "./activity-feed-wrapper";
 import { ApplicationActions } from "./application-actions";
@@ -80,7 +80,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   const referredByProfile = alias(profiles, "referred_by_profile");
   const interviewerProfile = alias(profiles, "interviewer_profile");
 
-  const [result, bookingResult, activity, admins, activeInterviewerCount] = await Promise.all([
+  const [result, bookingResult, activity, admins, activeInterviewerCount, activeInterviewers] = await Promise.all([
     db
       .select({
         application: applications,
@@ -116,6 +116,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
     getApplicationActivity(id),
     getAdminUsers(),
     getActiveInterviewerCount(),
+    getActiveInterviewers(),
   ]);
 
   const row = result[0];
@@ -374,6 +375,15 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
             }}
             admins={admins}
             hasActiveInterviewers={activeInterviewerCount > 0}
+            interviewers={activeInterviewers}
+            existingBooking={
+              bookingResult[0] && bookingResult[0].booking.status === "confirmed"
+                ? {
+                    startsAt: bookingResult[0].booking.startsAt,
+                    interviewerName: bookingResult[0].interviewerName ?? "Unknown",
+                  }
+                : null
+            }
           />
 
           {/* Message Composer */}
