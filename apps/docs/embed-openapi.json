@@ -1,0 +1,217 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "PlayaOS Embed API",
+    "version": "1.0.0",
+    "description": "Public, org-scoped embed API for third-party camp sites integrating PlayaOS — uses a camp key (pk_live_*) in the X-Camp-Key header. Anonymous endpoints (applications, waivers) do not require a Clerk JWT; authenticated endpoints (dues) additionally require an Authorization: Bearer <jwt> header."
+  },
+  "servers": [
+    {
+      "url": "https://{camp}.playaos.app/api/embed/v1",
+      "description": "PlayaOS embed API",
+      "variables": {
+        "camp": {
+          "default": "your-camp",
+          "description": "Your camp's PlayaOS subdomain slug"
+        }
+      }
+    }
+  ],
+  "security": [{ "campKey": [] }],
+  "components": {
+    "securitySchemes": {
+      "campKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Camp-Key",
+        "description": "PlayaOS camp key (pk_live_* in production, pk_test_* in test mode). Issued from the PlayaOS admin portal."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string" }
+        },
+        "required": ["error"]
+      },
+      "ApplicationSubmission": {
+        "type": "object",
+        "description": "Payload for submitting a new application. Mirrors the public apply form.",
+        "required": [
+          "acknowledged_expectations",
+          "first_name",
+          "last_name",
+          "email",
+          "phone",
+          "birthday",
+          "hometown",
+          "how_heard",
+          "burning_man_before",
+          "shelter_type",
+          "ticket_status",
+          "build_available",
+          "strike_available",
+          "about_yourself",
+          "agrees_to_principles"
+        ],
+        "properties": {
+          "acknowledged_expectations": {
+            "type": "boolean",
+            "enum": [true],
+            "description": "Applicant must acknowledge camp expectations before submitting."
+          },
+          "first_name": { "type": "string", "minLength": 1 },
+          "last_name": { "type": "string", "minLength": 1 },
+          "email": { "type": "string", "format": "email" },
+          "phone": { "type": "string", "minLength": 10 },
+          "referral_code": { "type": "string", "description": "Optional referrer code." },
+          "socials": { "type": "string", "description": "Optional social links." },
+          "birthday": { "type": "string", "description": "Applicant date of birth (any parseable date string)." },
+          "hometown": { "type": "string", "minLength": 1 },
+          "how_heard": { "type": "string", "minLength": 1 },
+          "burning_man_before": {
+            "type": "string",
+            "enum": ["yes", "no"]
+          },
+          "burning_man_years": {
+            "type": "string",
+            "description": "Years attended; required when burning_man_before is yes."
+          },
+          "shelter_type": {
+            "type": "string",
+            "enum": ["joining_rv", "bringing_rv", "shiftpod_tent", "car", "truck", "van", "unsure"]
+          },
+          "shelter_mates": { "type": "string" },
+          "ticket_status": {
+            "type": "string",
+            "enum": ["looking", "have_ticket", "unsure"]
+          },
+          "build_available": { "type": "boolean" },
+          "build_skills": { "type": "string", "description": "Required when build_available is true." },
+          "strike_available": { "type": "boolean" },
+          "strike_help": { "type": "string", "description": "Required when strike_available is true." },
+          "about_yourself": {
+            "type": "string",
+            "minLength": 50,
+            "description": "Free-form description; at least 50 characters."
+          },
+          "agrees_to_principles": {
+            "type": "boolean",
+            "enum": [true],
+            "description": "Applicant must agree to the 10 Principles."
+          }
+        }
+      },
+      "ApplicationSubmissionResult": {
+        "type": "object",
+        "required": ["applicationId", "status"],
+        "properties": {
+          "applicationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Newly created (or upserted) application identifier."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending"]
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/applications": {
+      "post": {
+        "tags": ["Applications"],
+        "summary": "Submit an application",
+        "description": "Anonymous endpoint. Submits an application on behalf of an applicant who does not hold PlayaOS credentials. Creates the applicant's Clerk user and DB profile if needed, upserts the application for the current year, and dispatches the confirmation email and push notifications. Rate-limited per camp (60 req/min) and per (camp, IP) (20 req/min).",
+        "operationId": "submitEmbedApplication",
+        "security": [{ "campKey": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ApplicationSubmission" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Application accepted.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApplicationSubmissionResult" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body, invalid JSON, or missing X-Camp-Key header.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "401": {
+            "description": "X-Camp-Key is malformed, revoked, or unknown. (A completely missing header returns 400.)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "409": {
+            "description": "An application for this email already exists in this org for the current year.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded. Limits: 60 requests/minute per camp, 20 requests/minute per (camp, IP).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      },
+      "options": {
+        "tags": ["Applications"],
+        "summary": "CORS preflight",
+        "operationId": "applicationsPreflight",
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "Preflight successful.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "schema": { "type": "string" },
+                "example": "*"
+              },
+              "Access-Control-Allow-Methods": {
+                "schema": { "type": "string" },
+                "example": "GET, POST, OPTIONS"
+              },
+              "Access-Control-Allow-Headers": {
+                "schema": { "type": "string" },
+                "example": "Content-Type, Authorization, X-Camp-Key"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

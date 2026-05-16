@@ -112,7 +112,16 @@ vi.mock("@/lib/drizzle", () => ({
         mockInsertValues(...args);
         return {
           onConflictDoNothing: mockInsertOnConflictDoNothing,
-          onConflictDoUpdate: mockInsertOnConflictDoUpdate,
+          onConflictDoUpdate: (...uargs: unknown[]) => {
+            // Real drizzle returns a thenable that also exposes .returning(). The shared
+            // underlying promise means rejection set via mockRejectedValueOnce still
+            // propagates through either await path (saveDraft awaits directly;
+            // submitApplicationForOrg chains .returning() to read inserted row ids).
+            const result = mockInsertOnConflictDoUpdate(...uargs);
+            return Object.assign(result, {
+              returning: () => result,
+            });
+          },
         };
       },
     }),
@@ -158,7 +167,9 @@ describe("submitApplication", () => {
     mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
     mockInsertValues.mockResolvedValue(undefined);
     mockInsertOnConflictDoNothing.mockResolvedValue(undefined);
-    mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
+    // submitApplicationForOrg uses .returning() to read the inserted row id, so the
+    // upsert mock must yield rows (not undefined) for the happy path to succeed.
+    mockInsertOnConflictDoUpdate.mockResolvedValue([{ id: "test-app-uuid" }]);
     mockUpdateWhere.mockResolvedValue(undefined);
   });
 
@@ -678,7 +689,7 @@ describe("submitApplication – additional branches", () => {
     mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
     mockInsertValues.mockResolvedValue(undefined);
     mockInsertOnConflictDoNothing.mockResolvedValue(undefined);
-    mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
+    mockInsertOnConflictDoUpdate.mockResolvedValue([{ id: "test-app-uuid" }]);
     mockUpdateWhere.mockResolvedValue(undefined);
   });
 

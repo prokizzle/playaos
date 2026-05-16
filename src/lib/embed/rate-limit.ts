@@ -57,3 +57,77 @@ export function checkEmbedRateLimit(orgId: string): boolean {
 /** Expose the window size as a constant for tests and documentation. */
 export const EMBED_RATE_LIMIT_MAX = MAX_REQUESTS;
 export const EMBED_RATE_LIMIT_WINDOW_MS = WINDOW_MS;
+
+/**
+ * Per-IP, per-org rate limit for anonymous embed endpoints (PLA-481).
+ *
+ * Anonymous endpoints (no Clerk JWT) need stricter per-IP protection than the
+ * camp-key-authenticated endpoints — a leaked camp key would otherwise let a
+ * single attacker exhaust an org's per-org bucket from any number of clients.
+ *
+ * The bucket is keyed by `${orgId}:${ip}` so the same IP can submit to
+ * multiple orgs without crossing buckets — legitimate when one user's home
+ * network applies to multiple camps.
+ */
+const ANON_PER_IP_MAX_REQUESTS = 20;
+const ANON_PER_IP_WINDOW_MS = 60_000;
+const anonPerIpStore = new Map<string, Entry>();
+let lastAnonPerIpCleanup = Date.now();
+
+function cleanupAnonPerIp(now: number): void {
+  if (now - lastAnonPerIpCleanup < CLEANUP_INTERVAL_MS) return;
+  for (const [key, entry] of anonPerIpStore) {
+    if (entry.resetAt <= now) anonPerIpStore.delete(key);
+  }
+  lastAnonPerIpCleanup = now;
+}
+
+/**
+ * Check whether an anonymous embed request is within rate limits.
+ *
+ * Applies two buckets; both must have capacity:
+ *   1. Per-org: 60 req/min (shared with authenticated endpoints — bounds total org load)
+ *   2. Per-(org, ip): 20 req/min (anonymous-only — bounds single-actor abuse)
+ *
+ * Returns `true` if the request is allowed, `false` otherwise. Increments both
+ * counters when allowed; increments neither when rejected, so a rejected request
+ * does not consume capacity from the bucket that would have allowed it.
+ */
+export function checkAnonymousEmbedRateLimit(orgId: string, ip: string): boolean {
+  const now = Date.now();
+  cleanup(now);
+  cleanupAnonPerIp(now);
+
+  const orgEntry = store.get(orgId);
+  const orgAtLimit = orgEntry !== undefined && orgEntry.resetAt > now && orgEntry.count >= MAX_REQUESTS;
+  if (orgAtLimit) return false;
+
+  const ipKey = `${orgId}:${ip}`;
+  const ipEntry = anonPerIpStore.get(ipKey);
+  const ipAtLimit = ipEntry !== undefined && ipEntry.resetAt > now && ipEntry.count >= ANON_PER_IP_MAX_REQUESTS;
+  if (ipAtLimit) return false;
+
+  // Both have capacity — commit by incrementing each store.
+  if (!orgEntry || orgEntry.resetAt <= now) {
+    store.set(orgId, { count: 1, resetAt: now + WINDOW_MS });
+  } else {
+    orgEntry.count += 1;
+  }
+
+  if (!ipEntry || ipEntry.resetAt <= now) {
+    anonPerIpStore.set(ipKey, { count: 1, resetAt: now + ANON_PER_IP_WINDOW_MS });
+  } else {
+    ipEntry.count += 1;
+  }
+
+  return true;
+}
+
+/** Test-only: clear both rate-limit stores so each test starts fresh. */
+export function _clearRateLimitStoresForTests(): void {
+  store.clear();
+  anonPerIpStore.clear();
+}
+
+export const ANON_EMBED_RATE_LIMIT_MAX_PER_IP = ANON_PER_IP_MAX_REQUESTS;
+export const ANON_EMBED_RATE_LIMIT_WINDOW_MS_PER_IP = ANON_PER_IP_WINDOW_MS;
