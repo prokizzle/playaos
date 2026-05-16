@@ -2620,11 +2620,176 @@ export const organizations = pgTable(
     crowdedChapterId: text("crowded_chapter_id"),
     financialProvider: text("financial_provider"),
     crowdedStatus: text("crowded_status"),
+    authLogoUrl: text("auth_logo_url"),
+    authPrimaryColor: text("auth_primary_color"),
+    authLegalCopy: text("auth_legal_copy"),
+    authCustomDomain: text("auth_custom_domain"),
+    authShowPoweredBy: boolean("auth_show_powered_by").default(true).notNull(),
   },
   (table) => [
     uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId.asc().nullsLast().op("text_ops")),
     uniqueIndex("organizations_custom_domain_key").using("btree", table.customDomain.asc().nullsLast().op("text_ops")),
     uniqueIndex("organizations_slug_key").using("btree", table.slug.asc().nullsLast().op("text_ops")),
+    uniqueIndex("organizations_auth_custom_domain_key").using(
+      "btree",
+      table.authCustomDomain.asc().nullsLast().op("text_ops"),
+    ),
+  ],
+);
+
+export const oauthClients = pgTable(
+  "oauth_clients",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    clientId: text("client_id").notNull(),
+    clientSecretHash: text("client_secret_hash"),
+    type: text().notNull(),
+    redirectUris: text("redirect_uris").array().notNull(),
+    name: text().notNull(),
+    requiresShortSession: boolean("requires_short_session").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true, mode: "string" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "string" }),
+  },
+  (table) => [
+    index("oauth_clients_client_id_idx")
+      .using("btree", table.clientId.asc().nullsLast().op("text_ops"))
+      .where(sql`(revoked_at IS NULL)`),
+    index("oauth_clients_org_id_idx").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "oauth_clients_org_id_fkey",
+    }).onDelete("cascade"),
+    unique("oauth_clients_client_id_key").on(table.clientId),
+    check(
+      "oauth_clients_check",
+      sql`((type = 'public'::text) AND (client_secret_hash IS NULL)) OR ((type = 'confidential'::text) AND (client_secret_hash IS NOT NULL))`,
+    ),
+    check("oauth_clients_type_check", sql`type = ANY (ARRAY['public'::text, 'confidential'::text])`),
+  ],
+);
+
+export const exchangeCodes = pgTable(
+  "exchange_codes",
+  {
+    code: text().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    profileId: uuid("profile_id").notNull(),
+    clientId: text("client_id").notNull(),
+    codeChallenge: text("code_challenge").notNull(),
+    returnTo: text("return_to").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }).notNull(),
+    redeemedAt: timestamp("redeemed_at", { withTimezone: true, mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("exchange_codes_active_idx")
+      .using(
+        "btree",
+        table.code.asc().nullsLast().op("text_ops"),
+        table.expiresAt.asc().nullsLast().op("timestamptz_ops"),
+      )
+      .where(sql`(redeemed_at IS NULL)`),
+    foreignKey({
+      columns: [table.clientId],
+      foreignColumns: [oauthClients.clientId],
+      name: "exchange_codes_client_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "exchange_codes_org_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.profileId],
+      foreignColumns: [profiles.id],
+      name: "exchange_codes_profile_id_fkey",
+    }).onDelete("cascade"),
+  ],
+);
+
+export const refreshTokens = pgTable(
+  "refresh_tokens",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    tokenHash: text("token_hash").notNull(),
+    orgId: uuid("org_id").notNull(),
+    profileId: uuid("profile_id").notNull(),
+    clientId: text("client_id").notNull(),
+    parentId: uuid("parent_id"),
+    usedAt: timestamp("used_at", { withTimezone: true, mode: "string" }),
+    invalidatedAt: timestamp("invalidated_at", { withTimezone: true, mode: "string" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("refresh_tokens_chain_idx")
+      .using("btree", table.parentId.asc().nullsLast().op("uuid_ops"))
+      .where(sql`(invalidated_at IS NULL)`),
+    index("refresh_tokens_profile_client_idx").using(
+      "btree",
+      table.profileId.asc().nullsLast().op("uuid_ops"),
+      table.clientId.asc().nullsLast().op("text_ops"),
+      table.expiresAt.asc().nullsLast().op("timestamptz_ops"),
+    ),
+    foreignKey({
+      columns: [table.clientId],
+      foreignColumns: [oauthClients.clientId],
+      name: "refresh_tokens_client_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "refresh_tokens_org_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.parentId],
+      foreignColumns: [table.id],
+      name: "refresh_tokens_parent_id_fkey",
+    }),
+    foreignKey({
+      columns: [table.profileId],
+      foreignColumns: [profiles.id],
+      name: "refresh_tokens_profile_id_fkey",
+    }).onDelete("cascade"),
+    unique("refresh_tokens_token_hash_key").on(table.tokenHash),
+  ],
+);
+
+export const securityEvents = pgTable(
+  "security_events",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    profileId: uuid("profile_id"),
+    clientId: text("client_id"),
+    eventType: text("event_type").notNull(),
+    metadata: jsonb(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("security_events_org_id_idx").using(
+      "btree",
+      table.orgId.asc().nullsLast().op("uuid_ops"),
+      table.createdAt.desc().nullsFirst().op("timestamptz_ops"),
+    ),
+    foreignKey({
+      columns: [table.clientId],
+      foreignColumns: [oauthClients.clientId],
+      name: "security_events_client_id_fkey",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "security_events_org_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.profileId],
+      foreignColumns: [profiles.id],
+      name: "security_events_profile_id_fkey",
+    }).onDelete("set null"),
   ],
 );
 

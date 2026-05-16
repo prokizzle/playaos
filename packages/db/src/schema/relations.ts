@@ -33,6 +33,7 @@ import {
   emailBroadcasts,
   emailLogs,
   emailTemplates,
+  exchangeCodes,
   feeAssignments,
   feeTiers,
   givebutterWidgets,
@@ -58,6 +59,7 @@ import {
   menuIngredients,
   menuItems,
   notificationLog,
+  oauthClients,
   orgAbilities,
   organizations,
   orgConfigs,
@@ -76,10 +78,12 @@ import {
   pushQueue,
   pushSettings,
   rateLimits,
+  refreshTokens,
   sapAllocations,
   sapAssignments,
   sapDayAllocations,
   scholarships,
+  securityEvents,
   shelterAssignments,
   shelters,
   shiftSignups,
@@ -234,6 +238,9 @@ export const profilesRelations = relations(profiles, ({ one, many }) => ({
   taskComments: many(taskComments),
   apiKeys: many(apiKeys),
   pageBlocks: many(pageBlocks),
+  exchangeCodes: many(exchangeCodes),
+  refreshTokens: many(refreshTokens),
+  securityEvents: many(securityEvents),
 }));
 
 export const organizationsRelations = relations(organizations, ({ many }) => ({
@@ -327,6 +334,10 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   orgConfigs: many(orgConfigs),
   pageBlocks: many(pageBlocks),
   rateLimits: many(rateLimits),
+  oauthClients: many(oauthClients),
+  exchangeCodes: many(exchangeCodes),
+  refreshTokens: many(refreshTokens),
+  securityEvents: many(securityEvents),
 }));
 
 export const adminGoogleTokensRelations = relations(adminGoogleTokens, ({ one }) => ({
@@ -1421,5 +1432,66 @@ export const rateLimitsRelations = relations(rateLimits, ({ one }) => ({
   organization: one(organizations, {
     fields: [rateLimits.orgId],
     references: [organizations.id],
+  }),
+}));
+
+export const oauthClientsRelations = relations(oauthClients, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [oauthClients.orgId],
+    references: [organizations.id],
+  }),
+  exchangeCodes: many(exchangeCodes),
+  refreshTokens: many(refreshTokens),
+  securityEvents: many(securityEvents),
+}));
+
+export const exchangeCodesRelations = relations(exchangeCodes, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [exchangeCodes.orgId],
+    references: [organizations.id],
+  }),
+  profile: one(profiles, {
+    fields: [exchangeCodes.profileId],
+    references: [profiles.id],
+  }),
+  oauthClient: one(oauthClients, {
+    fields: [exchangeCodes.clientId],
+    references: [oauthClients.clientId],
+  }),
+}));
+
+export const refreshTokensRelations = relations(refreshTokens, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [refreshTokens.orgId],
+    references: [organizations.id],
+  }),
+  profile: one(profiles, {
+    fields: [refreshTokens.profileId],
+    references: [profiles.id],
+  }),
+  oauthClient: one(oauthClients, {
+    fields: [refreshTokens.clientId],
+    references: [oauthClients.clientId],
+  }),
+  parent: one(refreshTokens, {
+    fields: [refreshTokens.parentId],
+    references: [refreshTokens.id],
+    relationName: "refresh_tokens_rotation_chain",
+  }),
+  children: many(refreshTokens, { relationName: "refresh_tokens_rotation_chain" }),
+}));
+
+export const securityEventsRelations = relations(securityEvents, ({ one }) => ({
+  organization: one(organizations, {
+    fields: [securityEvents.orgId],
+    references: [organizations.id],
+  }),
+  profile: one(profiles, {
+    fields: [securityEvents.profileId],
+    references: [profiles.id],
+  }),
+  oauthClient: one(oauthClients, {
+    fields: [securityEvents.clientId],
+    references: [oauthClients.clientId],
   }),
 }));
