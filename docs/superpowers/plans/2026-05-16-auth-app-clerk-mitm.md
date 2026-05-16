@@ -367,18 +367,30 @@ export interface TokenClaims {
   exp: number;
 }
 
-export interface VerifyOptions {
-  // Caller-provided audience. Mismatch → wrong_aud.
-  // The special value `"*"` skips aud validation while still enforcing signature, issuer, and exp.
-  // Used by /userinfo where the IdP-itself is the verifier and the caller doesn't have an
-  // expected org ahead of time (the verified org comes from the token's own claims, but the
-  // signature check ensures the token wasn't forged).
-  expectedAud: string;
-}
+// Discriminated union enforces that every caller is EITHER asserting an expected
+// audience (the safe default) OR explicitly opting into the audience-check bypass
+// (allowed only for /userinfo — the bypass is grep-auditable via the literal
+// `_unsafe_skip_audience_check` token).
+// XOR shape: `never` on the opposite property forces mutual exclusivity. A literal
+// object containing BOTH would be `{ expectedAud: string; _unsafe_skip_audience_check: never }`
+// — assigning `true` to a `never` type is a compile error. TypeScript will then refuse
+// `{ expectedAud: "...", _unsafe_skip_audience_check: true }`.
+export type VerifyOptions =
+  | { expectedAud: string; _unsafe_skip_audience_check?: never }   // Standard mode.
+  | { expectedAud?: never; _unsafe_skip_audience_check: true };    // /userinfo only.
 
 export type VerifyResult =
   | { ok: true; claims: TokenClaims }
-  | { ok: false; reason: "invalid_signature" | "expired" | "wrong_aud" | "wrong_iss" | "malformed" };
+  | { ok: false; reason:
+      | "invalid_signature"
+      | "expired"
+      | "wrong_aud"
+      | "wrong_iss"
+      | "malformed"
+      | "ttl_exceeds_max"                            // Defense-in-depth: rejects tokens issued with
+                                                     // `exp - iat > MAX_TTL_SECONDS` (catches an
+                                                     // accidental large-TTL issuance bug at the verifier).
+    };
 ```
 
 - [ ] **Step 3: Create `packages/auth/src/verify.ts`** (stub — full impl in T10)
@@ -739,7 +751,7 @@ git commit -m "feat(db): drizzle relations for auth-app tables (PLA-490)"
 
 **Dependencies:** Task 3
 
-**Verification:** `pnpm --filter @playa-os/auth test` — all eight test cases pass.
+**Verification:** `pnpm --filter @playa-os/auth test` — all nine test cases pass. The discriminated-union invariant is enforced separately by tsc (typecheck:all).
 
 **Approval Gate:** **Security review** — this is the canonical token verifier. PR description must include the threat-model writeup link.
 
@@ -808,7 +820,8 @@ describe("verifyPlayaOSToken", () => {
   });
 
   it("rejects an expired token", async () => {
-    const token = await signToken({ org: AUD }, { exp: Math.floor(Date.now() / 1000) - 1 });
+    // exp must be past the 30s clockTolerance set in verify.ts; use -60 to be safely outside.
+    const token = await signToken({ org: AUD }, { exp: Math.floor(Date.now() / 1000) - 60 });
     const r = await verifyPlayaOSToken(token, { expectedAud: AUD });
     expect(r).toEqual({ ok: false, reason: "expired" });
   });
@@ -841,9 +854,9 @@ describe("verifyPlayaOSToken", () => {
     expect(r).toEqual({ ok: false, reason: "wrong_iss" });
   });
 
-  it("accepts any aud when expectedAud is '*' (still enforces sig/iss/exp)", async () => {
+  it("accepts any aud when _unsafe_skip_audience_check is true (still enforces sig/iss/exp)", async () => {
     const token = await signToken({ org: "some-other-org" });
-    const r = await verifyPlayaOSToken(token, { expectedAud: "*" });
+    const r = await verifyPlayaOSToken(token, { _unsafe_skip_audience_check: true });
     expect(r.ok).toBe(true);
     if (r.ok) {
       // Caller is responsible for inspecting claims.org and trusting it (the signature check
@@ -852,12 +865,32 @@ describe("verifyPlayaOSToken", () => {
     }
   });
 
-  it("still rejects expired token when expectedAud is '*'", async () => {
-    const token = await signToken({ org: AUD }, { exp: Math.floor(Date.now() / 1000) - 1 });
-    const r = await verifyPlayaOSToken(token, { expectedAud: "*" });
+  it("still rejects expired token when _unsafe_skip_audience_check is true", async () => {
+    // exp must be past the 30s clockTolerance set in verify.ts; use -60 to be safely outside.
+    const token = await signToken({ org: AUD }, { exp: Math.floor(Date.now() / 1000) - 60 });
+    const r = await verifyPlayaOSToken(token, { _unsafe_skip_audience_check: true });
     expect(r).toEqual({ ok: false, reason: "expired" });
   });
+
+  it("rejects tokens whose exp - iat exceeds MAX_TTL_SECONDS (defense-in-depth)", async () => {
+    // Sign a token with TTL = 24h, far over the 900s ceiling.
+    const now = Math.floor(Date.now() / 1000);
+    const token = await new SignJWT({ org: AUD, scope: "embed", role: "member" })
+      .setProtectedHeader({ alg: "ES256", kid: KID })
+      .setIssuer(ISSUER).setAudience(AUD).setSubject("profile-1")
+      .setIssuedAt(now).setExpirationTime(now + 86400)
+      .sign(privateKey);
+    const r = await verifyPlayaOSToken(token, { expectedAud: AUD });
+    expect(r).toEqual({ ok: false, reason: "ttl_exceeds_max" });
+  });
+
 });
+
+// The type-system invariant on `VerifyOptions` (XOR via `never` props) is enforced at
+// compile time — tsc rejects `{}`, `{ expectedAud: "x", _unsafe_skip_audience_check: true }`,
+// and other invalid shapes. We deliberately do NOT add a runtime "type-system test" here
+// because such a test would only assert on the JavaScript shape, not the TypeScript
+// constraint; the `pnpm typecheck:all` step in T9 covers the actual invariant.
 ```
 
 - [ ] **Step 2: Run the failing test**
@@ -866,7 +899,7 @@ describe("verifyPlayaOSToken", () => {
 pnpm --filter @playa-os/auth test
 ```
 
-Expected: 8 FAILS (verify.ts stub always returns `{ ok: false, reason: "malformed" }`).
+Expected: 9 FAILS (verify.ts stub always returns `{ ok: false, reason: "malformed" }`).
 
 - [ ] **Step 3: Implement `verify.ts`**
 
@@ -878,6 +911,11 @@ import type { TokenClaims, VerifyOptions, VerifyResult } from "./types";
 
 const ALLOWED_ALGS = ["ES256"] as const;
 const EXPECTED_ISSUER = process.env.AUTH_JWT_ISSUER ?? "https://auth.playaos.app";
+
+// Defense-in-depth: even though the issuer sets ttlSeconds: 900 (or 300 for
+// short-session), the verifier independently rejects tokens whose `exp - iat`
+// exceeds this ceiling. Catches accidental large-TTL issuance bugs.
+const MAX_TTL_SECONDS = 900;
 
 export async function verifyPlayaOSToken(jwt: string, opts: VerifyOptions): Promise<VerifyResult> {
   try {
@@ -894,12 +932,23 @@ export async function verifyPlayaOSToken(jwt: string, opts: VerifyOptions): Prom
     const verifyOpts: Parameters<typeof jwtVerify>[2] = {
       algorithms: [...ALLOWED_ALGS],
       issuer: EXPECTED_ISSUER,
+      clockTolerance: 30,                  // 30s NTP drift tolerance
     };
-    if (opts.expectedAud !== "*") {
+    // Discriminated union: opts is either { expectedAud } OR { _unsafe_skip_audience_check: true }.
+    if ("expectedAud" in opts) {
       verifyOpts.audience = opts.expectedAud;
     }
+    // else: skip aud check; jose will still enforce sig/iss/exp.
+
     const { payload } = await jwtVerify(jwt, getKey, verifyOpts);
-    // When expectedAud is "*", caller still needs the claim — surface it from payload.
+
+    // Defense-in-depth max TTL check (J7 from PLA-490 threat model).
+    const iat = typeof payload.iat === "number" ? payload.iat : 0;
+    const exp = typeof payload.exp === "number" ? payload.exp : 0;
+    if (exp - iat > MAX_TTL_SECONDS) {
+      return { ok: false, reason: "ttl_exceeds_max" };
+    }
+
 
     return { ok: true, claims: payload as unknown as TokenClaims };
   } catch (err) {
@@ -945,7 +994,7 @@ export function _clearJwksCacheForTests() {
 pnpm --filter @playa-os/auth test
 ```
 
-Expected: 8/8 PASS.
+Expected: 9/9 PASS.
 
 - [ ] **Step 6: Commit**
 
@@ -1973,9 +2022,18 @@ Test + commit.
 
 **Linear Sync:** none
 
-Implementation: parse `Authorization: Bearer <jwt>` from headers. Call `verifyPlayaOSToken(jwt, { expectedAud: "*" })` — the `"*"` sentinel (defined in Task 3's `VerifyOptions` type and honored by Task 10's verifier) skips aud-claim validation while still enforcing signature/iss/exp. This is correct for `/userinfo` because the IdP itself is the verifier and the caller doesn't know which org to expect ahead of time. The signature check is what proves the token wasn't forged; the verified org comes from `claims.org`.
+Implementation: parse `Authorization: Bearer <jwt>` from headers. Call `verifyPlayaOSToken(jwt, { _unsafe_skip_audience_check: true })` — the discriminated-union form (defined in Task 3's `VerifyOptions` type) skips aud-claim validation while still enforcing signature/iss/exp. This is correct for `/userinfo` because the IdP itself is the verifier and the caller doesn't know which org to expect ahead of time. The signature check is what proves the token wasn't forged; the verified org comes from `claims.org`.
 
-**Do NOT use `expectedAud: "*"` for embed-API endpoints** — they always have an expected aud (the configured org). Mixing the modes would defeat audience binding. Add a test that asserts `expectedAud: "*"` is only consumed by `/userinfo`.
+**Do NOT use `_unsafe_skip_audience_check: true` outside of this `/userinfo` route.** Embed-API endpoints always have an expected aud (the configured org). The literal token `_unsafe_skip_audience_check` is grep-auditable; CI should fail if it appears anywhere under `src/app/api/embed/v1/` or `apps/auth/src/app/api/auth/v1/{exchange,refresh}/`. Add a grep guard in `.github/workflows/ci.yml`:
+
+```yaml
+- name: Guard audience-bypass usage
+  run: |
+    if grep -RE '_unsafe_skip_audience_check' src/app/api/embed apps/auth/src/app/api/auth/v1/exchange apps/auth/src/app/api/auth/v1/refresh; then
+      echo "::error::_unsafe_skip_audience_check found outside /userinfo route"
+      exit 1
+    fi
+```
 
 After verification, look up the profile by `claims.sub` scoped to `claims.org` and return `{ id, email, name, role, orgId }`. Use the same db-mock pattern as the rest of Phase 1 in tests.
 
