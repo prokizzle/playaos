@@ -266,7 +266,7 @@ export function DuesPaymentWidget({
     return (
       <div
         className={cn(
-          "animate-pulse p-6 text-center text-sm text-gray-400",
+          "animate-pulse p-6 text-center text-gray-400 text-sm",
           elements["duesPaymentWidget.container"],
           className,
         )}
@@ -280,7 +280,7 @@ export function DuesPaymentWidget({
     return (
       <div
         className={cn(
-          "rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700",
+          "rounded-lg border border-red-200 bg-red-50 p-4 text-red-700 text-sm",
           elements["duesPaymentWidget.container"],
           className,
         )}
@@ -317,13 +317,13 @@ export function DuesPaymentWidget({
           className,
         )}
       >
-        <p className="text-sm font-medium text-gray-700">Paying {formatAmount(state.amount)}</p>
+        <p className="font-medium text-gray-700 text-sm">Paying {formatAmount(state.amount)}</p>
         <div ref={paymentElementRef} className="min-h-[200px]" />
         <button
           type="button"
           onClick={handlePay}
           className={cn(
-            "w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700",
+            "w-full rounded-md bg-blue-600 px-4 py-2 font-semibold text-sm text-white hover:bg-blue-700",
             elements["duesPaymentWidget.payButton"],
           )}
         >
@@ -342,7 +342,7 @@ export function DuesPaymentWidget({
         className,
       )}
     >
-      <h3 className="text-base font-semibold text-gray-900">Select a dues tier for {state.year}</h3>
+      <h3 className="font-semibold text-base text-gray-900">Select a dues tier for {state.year}</h3>
       <div className="space-y-2">
         {state.tiers.map((tier) => (
           <button
@@ -360,7 +360,7 @@ export function DuesPaymentWidget({
           </button>
         ))}
       </div>
-      {!memberToken && <p className="mt-2 text-center text-xs text-gray-500">Sign in to pay dues</p>}
+      {!memberToken && <p className="mt-2 text-center text-gray-500 text-xs">Sign in to pay dues</p>}
     </div>
   );
 }
