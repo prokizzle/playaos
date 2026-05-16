@@ -1,0 +1,38 @@
+{
+  "name": "@playa-os/auth-app",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3002",
+    "build": "next build",
+    "start": "next start --port 3002",
+    "typecheck": "tsc --noEmit",
+    "generate:keys": "tsx scripts/generate-keys.ts"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.2.9",
+    "@playa-os/auth": "workspace:*",
+    "@playa-os/db": "workspace:*",
+    "@playa-os/shared": "workspace:*",
+    "@playaos/ui": "workspace:*",
+    "@playaos/ui-kit": "workspace:*",
+    "drizzle-orm": "^0.45.2",
+    "jose": "^5.9.0",
+    "next": "^16.2.4",
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.2.4",
+    "@types/node": "22.19.17",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "daisyui": "^5.5.19",
+    "postcss": "^8.5.14",
+    "tailwindcss": "^4.2.4",
+    "tsx": "^4.19.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.5"
+  }
+}
