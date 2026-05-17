@@ -20,7 +20,8 @@
   "dependencies": {
     "@clerk/backend": "^3.4.3",
     "@clerk/nextjs": "^7.2.9",
-    "@playa-os/shared": "workspace:*"
+    "@playa-os/shared": "workspace:*",
+    "jose": "^5.10.0"
   },
   "peerDependencies": {
     "next": ">=14.0.0"
