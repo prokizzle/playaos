@@ -46,12 +46,12 @@ jobs:
       - name: Guard _unsafe_skip_audience_check usage
         run: |
           set -euo pipefail
-          # The userinfo route lands in PLA-572; add `':!apps/auth/src/app/api/auth/v1/userinfo/'`
-          # to the allowlist at the same time the route is created.
           MATCHES=$(git grep -nE '_unsafe_skip_audience_check' -- \
               ':!packages/auth/src/types.ts' \
               ':!packages/auth/src/verify.ts' \
               ':!packages/auth/src/verify.test.ts' \
+              ':!apps/auth/src/app/api/auth/v1/userinfo/route.ts' \
+              ':!apps/auth/src/app/api/auth/v1/userinfo/route.test.ts' \
               ':!docs/' \
               ':(exclude,glob)**/*.md' \
               ':!.github/workflows/ci.yml' \
