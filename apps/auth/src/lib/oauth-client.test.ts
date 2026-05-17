@@ -1,0 +1,121 @@
+// @vitest-environment node
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  mockFindFirst: vi.fn(),
+}));
+
+vi.mock("@playa-os/db", () => ({
+  dbAdmin: {
+    query: {
+      oauthClients: {
+        findFirst: mocks.mockFindFirst,
+      },
+    },
+  },
+  oauthClients: { clientId: "clientId" },
+}));
+
+vi.mock("bcryptjs", () => ({
+  default: {
+    compare: vi.fn(),
+  },
+}));
+
+vi.mock("drizzle-orm", () => ({
+  eq: (a: unknown, b: unknown) => ({ _eq: [a, b] }),
+}));
+
+import bcrypt from "bcryptjs";
+
+import { lookupClient } from "./oauth-client";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("lookupClient", () => {
+  it("returns not_found when client row is missing", async () => {
+    mocks.mockFindFirst.mockResolvedValue(undefined);
+    const result = await lookupClient("missing");
+    expect(result).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  it("returns revoked when client is revoked", async () => {
+    mocks.mockFindFirst.mockResolvedValue({
+      type: "confidential",
+      orgId: "org-1",
+      redirectUris: [],
+      requiresShortSession: false,
+      clientSecretHash: "hash",
+      revokedAt: new Date(),
+    });
+    const result = await lookupClient("pk_revoked", "secret");
+    expect(result).toEqual({ ok: false, reason: "revoked" });
+  });
+
+  it("rejects unexpected_secret for public clients", async () => {
+    mocks.mockFindFirst.mockResolvedValue({
+      type: "public",
+      orgId: "org-1",
+      redirectUris: ["https://camp.example.com/cb"],
+      requiresShortSession: false,
+      clientSecretHash: null,
+      revokedAt: null,
+    });
+    const result = await lookupClient("pk_public", "should-not-send-secret");
+    expect(result).toEqual({ ok: false, reason: "unexpected_secret" });
+  });
+
+  it("returns client details for valid public client", async () => {
+    mocks.mockFindFirst.mockResolvedValue({
+      type: "public",
+      orgId: "org-1",
+      redirectUris: ["https://camp.example.com/cb"],
+      requiresShortSession: true,
+      clientSecretHash: null,
+      revokedAt: null,
+    });
+    const result = await lookupClient("pk_public");
+    expect(result).toEqual({
+      ok: true,
+      type: "public",
+      orgId: "org-1",
+      redirectUris: ["https://camp.example.com/cb"],
+      requiresShortSession: true,
+    });
+  });
+
+  it("returns bad_secret when confidential hash does not match", async () => {
+    mocks.mockFindFirst.mockResolvedValue({
+      type: "confidential",
+      orgId: "org-1",
+      redirectUris: [],
+      requiresShortSession: false,
+      clientSecretHash: "hash",
+      revokedAt: null,
+    });
+    vi.mocked(bcrypt.compare).mockResolvedValue(false as never);
+    const result = await lookupClient("pk_conf", "wrong");
+    expect(result).toEqual({ ok: false, reason: "bad_secret" });
+  });
+
+  it("returns client details for valid confidential client", async () => {
+    mocks.mockFindFirst.mockResolvedValue({
+      type: "confidential",
+      orgId: "org-1",
+      redirectUris: [],
+      requiresShortSession: false,
+      clientSecretHash: "hash",
+      revokedAt: null,
+    });
+    vi.mocked(bcrypt.compare).mockResolvedValue(true as never);
+    const result = await lookupClient("pk_conf", "good-secret");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.type).toBe("confidential");
+      expect(result.orgId).toBe("org-1");
+    }
+  });
+});

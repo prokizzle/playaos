@@ -23,6 +23,13 @@ function comparableRedirect(uri: string): string | null {
   }
 }
 
+/** True when both URIs canonicalize to the same redirect target. */
+export function redirectUrisEqual(a: string, b: string): boolean {
+  const left = comparableRedirect(a);
+  const right = comparableRedirect(b);
+  return left !== null && right !== null && left === right;
+}
+
 export function isRegisteredRedirectUri(requestedRedirect: string, registeredUris: readonly string[]): boolean {
   const requested = comparableRedirect(requestedRedirect);
   if (!requested) return false;
