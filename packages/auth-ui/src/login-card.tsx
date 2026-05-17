@@ -7,21 +7,51 @@ import { useRouter } from "next/navigation";
 
 import { useAuth, useSignIn } from "@clerk/nextjs";
 
-import { GoogleIcon } from "@/components/icons/google-icon";
-import { useEmailPasswordSignIn } from "@/hooks/use-email-password-sign-in";
-import { useForgotPassword } from "@/hooks/use-forgot-password";
-import { cn } from "@/lib/utils";
+import { cn } from "./cn";
+import { useEmailPasswordSignIn } from "./hooks/use-email-password-sign-in";
+import { useEmailPasswordSignUp } from "./hooks/use-email-password-sign-up";
+import { useForgotPassword } from "./hooks/use-forgot-password";
+import { GoogleIcon } from "./icons/google-icon";
 
 interface LoginCardProps {
   title: string;
   googleEnabled: boolean;
   appleEnabled: boolean;
   passkeysEnabled: boolean;
-  signUpHref: string;
-  signUpLabel: string;
+  /**
+   * When provided, the "Don't have an account?" footer and the matching
+   * "Already have an account?" link on sign-up navigate via `<Link>` instead of
+   * in-card toggles. Omit for internal toggle-only UX.
+   */
+  signUpHref?: string;
+  /**
+   * Destination for external "Sign in" from the sign-up view when `signUpHref`
+   * is set (paired external footers).
+   */
+  signInHref?: string;
+  signUpLabel?: string;
+  /**
+   * Initial view to render. Defaults to "sign-in".
+   */
+  defaultView?: "sign-in" | "sign-up";
+  /**
+   * Header for the sign-up view. Defaults to "Create your account".
+   */
+  signUpTitle?: string;
+  /**
+   * Post-sign-up redirect destination. Falls back to redirectUrl.
+   */
+  signUpRedirectUrl?: string;
+  // Override the post-sign-in redirect target. Defaults to "/dashboard"
+  // (portal default). The auth-app passes the camp-scoped completion URL
+  // so the mode/return_to handoff page can finish the flow.
+  redirectUrl?: string;
+  // Override the SSO callback path Clerk navigates to after OAuth.
+  // Defaults to "/login/sso-callback" (portal default).
+  ssoCallbackUrl?: string;
 }
 
-type ViewState = "sign_in" | "forgot_password";
+type View = "sign-in" | "sign-up" | "forgot-password";
 
 export function LoginCard({
   title,
@@ -30,7 +60,16 @@ export function LoginCard({
   passkeysEnabled,
   signUpHref,
   signUpLabel,
+  signInHref = "/login",
+  defaultView,
+  signUpTitle,
+  signUpRedirectUrl,
+  redirectUrl,
+  ssoCallbackUrl,
 }: LoginCardProps) {
+  const accountFooterSignUpHref = signUpHref?.trim() ?? "";
+  const accountFooterUsesExternalLinks = accountFooterSignUpHref.length > 0;
+
   const { isSignedIn, isLoaded: authLoaded } = useAuth();
   const { signIn } = useSignIn();
   const router = useRouter();
@@ -41,24 +80,40 @@ export function LoginCard({
   const [resetEmail, setResetEmail] = useState("");
   const [resetCode, setResetCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [viewState, setViewState] = useState<ViewState>("sign_in");
+  const [view, setView] = useState<View>(defaultView ?? "sign-in");
   const [passkeyError, setPasskeyError] = useState<string | null>(null);
   const [isPasskeyLoading, setIsPasskeyLoading] = useState(false);
 
+  // Sign-up local state (separate from sign-in email/password so toggling views
+  // doesn't bleed values between forms).
+  const [signUpEmail, setSignUpEmail] = useState("");
+  const [signUpPassword, setSignUpPassword] = useState("");
+  const [signUpCode, setSignUpCode] = useState("");
+
   const signInFlow = useEmailPasswordSignIn({
-    redirectUrl: "/dashboard",
-    ssoCallbackUrl: "/login/sso-callback",
+    redirectUrl: redirectUrl ?? "/dashboard",
+    ssoCallbackUrl: ssoCallbackUrl ?? "/login/sso-callback",
   });
 
-  const forgotFlow = useForgotPassword({ redirectUrl: "/dashboard" });
+  const signUpFlow = useEmailPasswordSignUp({
+    redirectUrl: signUpRedirectUrl ?? redirectUrl ?? "/dashboard",
+    ssoCallbackUrl: ssoCallbackUrl ?? "/login/sso-callback",
+  });
+
+  const forgotFlow = useForgotPassword({ redirectUrl: redirectUrl ?? "/dashboard" });
 
   useEffect(() => {
     if (isSignedIn) {
-      router.push("/dashboard");
+      router.push(redirectUrl ?? "/dashboard");
     }
-  }, [isSignedIn, router]);
+  }, [isSignedIn, router, redirectUrl]);
 
-  const isLoading = !authLoaded || signInFlow.isBusy || forgotFlow.isBusy || isPasskeyLoading || isSignedIn === true;
+  // `status` stays "verifying" across verifyEmail()/resendCode() so the
+  // verification card doesn't flash. Read busy-ness off the hook's own
+  // isBusy field instead — it tracks fetchStatus + localStatus.
+  const isSignUpBusy = signUpFlow.isBusy;
+  const isLoading =
+    !authLoaded || signInFlow.isBusy || forgotFlow.isBusy || isPasskeyLoading || isSignUpBusy || isSignedIn === true;
   const hasSignInFieldError = signInFlow.hasFieldError;
 
   const handleSubmit = async (e: FormEvent) => {
@@ -91,6 +146,16 @@ export function LoginCard({
     await forgotFlow.submitNewPassword(newPassword);
   };
 
+  const handleSignUpSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    await signUpFlow.signUpWithEmail(signUpEmail, signUpPassword);
+  };
+
+  const handleVerifySignUp = async (e: FormEvent) => {
+    e.preventDefault();
+    await signUpFlow.verifyEmail(signUpCode);
+  };
+
   const handlePasskeySignIn = async () => {
     if (!signIn) return;
     setPasskeyError(null);
@@ -109,7 +174,7 @@ export function LoginCard({
               }
               return;
             }
-            const url = decorateUrl("/dashboard");
+            const url = decorateUrl(redirectUrl ?? "/dashboard");
             if (url.startsWith("http")) {
               window.location.href = url;
             } else {
@@ -126,15 +191,25 @@ export function LoginCard({
   };
 
   const switchToForgotPassword = () => {
-    setViewState("forgot_password");
+    setView("forgot-password");
     setResetEmail(email);
     setPasskeyError(null);
+    signUpFlow.resetFlow();
     forgotFlow.resetFlow();
   };
 
   const switchToSignIn = () => {
-    setViewState("sign_in");
+    setView("sign-in");
     setPasskeyError(null);
+    signUpFlow.resetFlow();
+    signInFlow.resetFlow();
+    forgotFlow.resetFlow();
+  };
+
+  const switchToSignUp = () => {
+    setView("sign-up");
+    setPasskeyError(null);
+    signUpFlow.resetFlow();
     signInFlow.resetFlow();
     forgotFlow.resetFlow();
   };
@@ -262,7 +337,7 @@ export function LoginCard({
   }
 
   // --- Forgot password flow ---
-  if (viewState === "forgot_password") {
+  if (view === "forgot-password") {
     return (
       <ForgotPasswordCard
         {...{
@@ -280,6 +355,178 @@ export function LoginCard({
           switchToSignIn,
         }}
       />
+    );
+  }
+
+  // --- Sign-up flow ---
+  if (view === "sign-up") {
+    // Waitlist confirmation step
+    if (signUpFlow.status === "waitlisted") {
+      return (
+        <div className="card w-full max-w-md bg-base-100 shadow-xl">
+          <div className="card-body items-center text-center">
+            <h1 className="mb-2 font-bold text-2xl">You&apos;re on the list!</h1>
+            <p className="text-base-content/60 text-sm">
+              Thanks for signing up. We&apos;ll email <strong>{signUpEmail}</strong> when your account is ready.
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    // Verification code step
+    if (signUpFlow.status === "verifying") {
+      return (
+        <>
+          <div className="card w-full max-w-md bg-base-100 shadow-xl">
+            <div className="card-body">
+              <h1 className="mb-2 text-center font-bold text-2xl">Verify your email</h1>
+              <p className="mb-4 text-center text-base-content/60 text-sm">
+                We sent a verification code to <strong>{signUpEmail}</strong>
+              </p>
+
+              {signUpFlow.error && (
+                <div className="alert alert-error mb-4">
+                  <span>{signUpFlow.error}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleVerifySignUp}>
+                <fieldset className="fieldset mb-4">
+                  <label className="fieldset-legend" htmlFor="sign-up-code">
+                    Verification code
+                  </label>
+                  <input
+                    id="sign-up-code"
+                    type="text"
+                    className="input input-bordered w-full"
+                    placeholder="Enter 6-digit code"
+                    value={signUpCode}
+                    onChange={(e) => setSignUpCode(e.target.value)}
+                    required
+                    disabled={isLoading}
+                    autoComplete="one-time-code"
+                  />
+                </fieldset>
+
+                <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>
+                  {isLoading ? <span className="loading loading-spinner" /> : "Verify"}
+                </button>
+              </form>
+
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm mt-2"
+                onClick={signUpFlow.resendCode}
+                disabled={isLoading}
+              >
+                Resend code
+              </button>
+            </div>
+          </div>
+          <div id="clerk-captcha" />
+        </>
+      );
+    }
+
+    // Default sign-up form
+    return (
+      <>
+        <div className="card w-full max-w-md bg-base-100 shadow-xl">
+          <div className="card-body">
+            <h1 className="mb-4 text-center font-bold text-2xl">{signUpTitle ?? "Create your account"}</h1>
+
+            {signUpFlow.error && (
+              <div className="alert alert-error mb-4">
+                <span>{signUpFlow.error}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSignUpSubmit}>
+              <fieldset className="fieldset mb-3">
+                <label className="fieldset-legend" htmlFor="sign-up-email">
+                  Email
+                </label>
+                <input
+                  id="sign-up-email"
+                  type="email"
+                  className="input input-bordered w-full"
+                  placeholder="you@example.com"
+                  value={signUpEmail}
+                  onChange={(e) => setSignUpEmail(e.target.value)}
+                  required
+                  disabled={isLoading}
+                  autoComplete="email"
+                />
+              </fieldset>
+
+              <fieldset className="fieldset mb-4">
+                <label className="fieldset-legend" htmlFor="sign-up-password">
+                  Password
+                </label>
+                <input
+                  id="sign-up-password"
+                  type="password"
+                  className="input input-bordered w-full"
+                  placeholder="Create a password"
+                  value={signUpPassword}
+                  onChange={(e) => setSignUpPassword(e.target.value)}
+                  required
+                  disabled={isLoading}
+                  autoComplete="new-password"
+                />
+              </fieldset>
+
+              <button type="submit" className="btn btn-primary btn-block" disabled={isLoading}>
+                {isLoading ? <span className="loading loading-spinner" /> : "Create account"}
+              </button>
+            </form>
+
+            {(googleEnabled || appleEnabled) && (
+              <>
+                <div className="divider">or</div>
+
+                {googleEnabled && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-block mb-2 gap-2"
+                    onClick={() => signUpFlow.signUpWithOAuth("oauth_google")}
+                    disabled={isLoading}
+                  >
+                    <GoogleIcon />
+                    Continue with Google
+                  </button>
+                )}
+
+                {appleEnabled && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-block"
+                    onClick={() => signUpFlow.signUpWithOAuth("oauth_apple")}
+                    disabled={isLoading}
+                  >
+                    Continue with Apple
+                  </button>
+                )}
+              </>
+            )}
+
+            <p className="mt-4 text-center text-base-content/60 text-sm">
+              Already have an account?{" "}
+              {accountFooterUsesExternalLinks ? (
+                <Link href={signInHref} className="link link-primary">
+                  Sign in
+                </Link>
+              ) : (
+                <button type="button" className="link link-primary" onClick={switchToSignIn}>
+                  Sign in
+                </button>
+              )}
+            </p>
+          </div>
+        </div>
+        <div id="clerk-captcha" />
+      </>
     );
   }
 
@@ -398,9 +645,15 @@ export function LoginCard({
 
         <p className="mt-4 text-center text-base-content/60 text-sm">
           Don&apos;t have an account?{" "}
-          <Link href={signUpHref} className="link link-primary">
-            {signUpLabel}
-          </Link>
+          {accountFooterUsesExternalLinks ? (
+            <Link href={accountFooterSignUpHref} className="link link-primary">
+              {signUpLabel ?? "Sign up"}
+            </Link>
+          ) : (
+            <button type="button" className="link link-primary" onClick={switchToSignUp}>
+              {signUpLabel ?? "Sign up"}
+            </button>
+          )}
         </p>
       </div>
     </div>
