@@ -40,6 +40,29 @@ jobs:
       - name: Run Biome
         run: npx biome check
 
+      # J4 mitigation (PLA-490 threat model): the `_unsafe_skip_audience_check`
+      # opt-in must only appear in the verifier definition + the /userinfo route.
+      # Anywhere else is a bug that defeats the per-org audience binding.
+      - name: Guard _unsafe_skip_audience_check usage
+        run: |
+          set -euo pipefail
+          # The userinfo route lands in PLA-572; add `':!apps/auth/src/app/api/auth/v1/userinfo/'`
+          # to the allowlist at the same time the route is created.
+          MATCHES=$(git grep -nE '_unsafe_skip_audience_check' -- \
+              ':!packages/auth/src/types.ts' \
+              ':!packages/auth/src/verify.ts' \
+              ':!packages/auth/src/verify.test.ts' \
+              ':!docs/' \
+              ':(exclude,glob)**/*.md' \
+              ':!.github/workflows/ci.yml' \
+              || true)
+          if [ -n "$MATCHES" ]; then
+            echo "::error::_unsafe_skip_audience_check appears outside the verifier / /userinfo allowlist:"
+            echo "$MATCHES"
+            exit 1
+          fi
+          echo "OK — _unsafe_skip_audience_check confined to its allowlist."
+
   typecheck:
     name: Type Check
     runs-on: self-hosted
