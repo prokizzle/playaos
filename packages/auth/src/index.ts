@@ -1,6 +1,11 @@
-// @playa-os/auth — Clerk auth utilities
+// @playa-os/auth — Clerk auth utilities + PlayaOS JWT verifier (PLA-490).
+// Server-only; no client-side imports.
 
 export { AuthError, OrgContextError, ProfileNotFoundError } from "./errors";
 export type { AuthMiddlewareOptions } from "./middleware";
 export { authMiddleware, createRouteMatcher } from "./middleware";
 export { auth, currentUser } from "./server";
+export type { ScopeName, TokenClaims, VerifyOptions, VerifyResult } from "./types";
+export { MAX_TTL_SECONDS } from "./types";
+// PlayaOS IdP JWT verifier (added in PLA-490). Full implementation lands in T10.
+export { verifyPlayaOSToken } from "./verify";
