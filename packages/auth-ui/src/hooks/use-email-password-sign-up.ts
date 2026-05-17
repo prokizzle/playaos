@@ -6,8 +6,6 @@ import { useRouter } from "next/navigation";
 
 import { useSignUp } from "@clerk/nextjs";
 
-import { logError } from "@/lib/errors/logger";
-
 type SignUpStatus = "idle" | "loading" | "verifying" | "waitlisted" | "success" | "error";
 
 interface UseEmailPasswordSignUpOptions {
@@ -20,7 +18,13 @@ interface UseEmailPasswordSignUpReturn {
   signUpWithOAuth: (provider: "oauth_google" | "oauth_apple") => Promise<void>;
   verifyEmail: (code: string) => Promise<void>;
   resendCode: () => Promise<void>;
+  resetFlow: () => void;
   status: SignUpStatus;
+  // True while a Clerk API call is in flight OR localStatus is "loading".
+  // `status` stays "verifying" during verifyEmail()/resendCode() so the
+  // verification card doesn't flash, so callers can't read busy-ness from
+  // `status` alone — use this to disable buttons + show spinners.
+  isBusy: boolean;
   error: string | null;
 }
 
@@ -54,11 +58,17 @@ export function useEmailPasswordSignUp({
   const router = useRouter();
   const [localError, setLocalError] = useState<string | null>(null);
   const [localStatus, setLocalStatus] = useState<SignUpStatus>("idle");
+  const [suppressClerkError, setSuppressClerkError] = useState(false);
 
-  const clerkError = extractClerkError(errors);
+  const rawClerkError = extractClerkError(errors);
+  const clerkError = suppressClerkError ? null : rawClerkError;
   const error = clerkError ?? localError;
 
   function deriveStatus(): SignUpStatus {
+    // Preserve the verifying state across API calls — verifyEmail() momentarily
+    // triggers fetchStatus "fetching" but the user must stay on the verification
+    // card or the form will flash back to the email-entry step mid-call.
+    if (localStatus === "verifying") return "verifying";
     if (fetchStatus === "fetching") return "loading";
     if (localStatus !== "idle") return localStatus;
     if (clerkError) return "error";
@@ -81,7 +91,7 @@ export function useEmailPasswordSignUp({
       });
 
       if (finalizeError) {
-        logError(new Error(finalizeError.longMessage ?? finalizeError.message), { action });
+        console.error("[auth-ui]", new Error(finalizeError.longMessage ?? finalizeError.message), { action });
         setLocalStatus("error");
         setLocalError(finalizeError.longMessage ?? finalizeError.message);
         return;
@@ -96,6 +106,7 @@ export function useEmailPasswordSignUp({
     async (email: string, password: string) => {
       if (!signUp) return;
 
+      setSuppressClerkError(false);
       setLocalStatus("loading");
       setLocalError(null);
 
@@ -106,7 +117,7 @@ export function useEmailPasswordSignUp({
         });
 
         if (createError) {
-          logError(new Error(createError.longMessage ?? createError.message), {
+          console.error("[auth-ui]", new Error(createError.longMessage ?? createError.message), {
             action: "signUpWithEmail",
           });
           setLocalStatus("error");
@@ -122,7 +133,7 @@ export function useEmailPasswordSignUp({
         if (signUp.status === "missing_requirements") {
           const { error: sendError } = await signUp.verifications.sendEmailCode();
           if (sendError) {
-            logError(new Error(sendError.longMessage ?? sendError.message), {
+            console.error("[auth-ui]", new Error(sendError.longMessage ?? sendError.message), {
               action: "signUpWithEmail/sendEmailCode",
             });
             setLocalStatus("error");
@@ -133,14 +144,14 @@ export function useEmailPasswordSignUp({
         } else if ((signUp.status as string) === "waitlisted") {
           setLocalStatus("waitlisted");
         } else {
-          logError(new Error(`Unexpected sign-up status after password creation: ${signUp.status}`), {
+          console.error("[auth-ui]", new Error(`Unexpected sign-up status after password creation: ${signUp.status}`), {
             action: "signUpWithEmail",
           });
           setLocalStatus("error");
           setLocalError("We couldn't complete your sign-up. Please try again.");
         }
       } catch (err) {
-        logError(err instanceof Error ? err : new Error(String(err)), {
+        console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "signUpWithEmail",
         });
         setLocalStatus("error");
@@ -154,14 +165,17 @@ export function useEmailPasswordSignUp({
     async (code: string) => {
       if (!signUp) return;
 
-      setLocalStatus("loading");
+      // Keep "verifying" status to avoid flashing back to the email-entry form.
+      // fetchStatus === "fetching" from Clerk drives the busy indicator; deriveStatus
+      // preserves "verifying" so the verification card stays mounted.
+      setSuppressClerkError(false);
       setLocalError(null);
 
       try {
         const { error: verifyError } = await signUp.verifications.verifyEmailCode({ code });
 
         if (verifyError) {
-          logError(new Error(verifyError.longMessage ?? verifyError.message), {
+          console.error("[auth-ui]", new Error(verifyError.longMessage ?? verifyError.message), {
             action: "verifyEmail",
           });
           setLocalStatus("verifying");
@@ -174,14 +188,14 @@ export function useEmailPasswordSignUp({
           return;
         }
 
-        logError(new Error(`Unexpected sign-up status after email verification: ${signUp.status}`), {
+        console.error("[auth-ui]", new Error(`Unexpected sign-up status after email verification: ${signUp.status}`), {
           action: "verifyEmail",
           extra: { status: signUp.status },
         });
         setLocalStatus("verifying");
         setLocalError("Your email was verified, but we couldn't complete sign-up. Please try again.");
       } catch (err) {
-        logError(err instanceof Error ? err : new Error(String(err)), {
+        console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "verifyEmail",
         });
         setLocalStatus("verifying");
@@ -193,17 +207,18 @@ export function useEmailPasswordSignUp({
 
   const resendCode = useCallback(async () => {
     if (!signUp) return;
+    setSuppressClerkError(false);
     setLocalError(null);
     try {
       const { error: sendError } = await signUp.verifications.sendEmailCode();
       if (sendError) {
-        logError(new Error(sendError.longMessage ?? sendError.message), {
+        console.error("[auth-ui]", new Error(sendError.longMessage ?? sendError.message), {
           action: "resendVerificationCode",
         });
         setLocalError(sendError.longMessage ?? sendError.message);
       }
     } catch (err) {
-      logError(err instanceof Error ? err : new Error(String(err)), {
+      console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
         action: "resendVerificationCode",
       });
       setLocalError("Failed to resend code. Please try again.");
@@ -214,6 +229,7 @@ export function useEmailPasswordSignUp({
     async (provider: "oauth_google" | "oauth_apple") => {
       if (!signUp) return;
 
+      setSuppressClerkError(false);
       setLocalStatus("loading");
       setLocalError(null);
 
@@ -225,7 +241,7 @@ export function useEmailPasswordSignUp({
         });
 
         if (oauthError) {
-          logError(new Error(oauthError.longMessage ?? oauthError.message), {
+          console.error("[auth-ui]", new Error(oauthError.longMessage ?? oauthError.message), {
             action: "signUpWithOAuth",
             extra: { provider },
           });
@@ -233,7 +249,7 @@ export function useEmailPasswordSignUp({
           setLocalError(oauthError.longMessage ?? oauthError.message);
         }
       } catch (err) {
-        logError(err instanceof Error ? err : new Error(String(err)), {
+        console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "signUpWithOAuth",
           extra: { provider },
         });
@@ -244,5 +260,13 @@ export function useEmailPasswordSignUp({
     [signUp, ssoCallbackUrl, redirectUrl],
   );
 
-  return { signUpWithEmail, signUpWithOAuth, verifyEmail, resendCode, status, error };
+  const resetFlow = useCallback(() => {
+    setLocalStatus("idle");
+    setLocalError(null);
+    setSuppressClerkError(true);
+  }, []);
+
+  const isBusy = fetchStatus === "fetching" || localStatus === "loading";
+
+  return { signUpWithEmail, signUpWithOAuth, verifyEmail, resendCode, resetFlow, status, isBusy, error };
 }

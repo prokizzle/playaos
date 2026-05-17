@@ -6,8 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { useSignIn } from "@clerk/nextjs";
 
-import { extractFieldMessage } from "@/lib/auth/clerk-errors";
-import { logError } from "@/lib/errors/logger";
+import { extractFieldMessage } from "../clerk-errors";
 
 type ForgotPasswordStatus = "idle" | "loading" | "code_sent" | "needs_new_password" | "success" | "error";
 
@@ -99,7 +98,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
       try {
         const { error: createError } = await signIn.create({ identifier: email });
         if (createError) {
-          logError(new Error(createError.longMessage ?? createError.message), {
+          console.error("[auth-ui]", new Error(createError.longMessage ?? createError.message), {
             action: "forgotPassword/create",
           });
           setLocalStatus("error");
@@ -109,7 +108,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
 
         const { error: sendError } = await signIn.resetPasswordEmailCode.sendCode();
         if (sendError) {
-          logError(new Error(sendError.longMessage ?? sendError.message), {
+          console.error("[auth-ui]", new Error(sendError.longMessage ?? sendError.message), {
             action: "forgotPassword/sendCode",
           });
           setLocalStatus("error");
@@ -119,7 +118,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
 
         setLocalStatus("code_sent");
       } catch (err) {
-        logError(err instanceof Error ? err : new Error(String(err)), {
+        console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "forgotPassword/sendResetCode",
         });
         setLocalStatus("error");
@@ -140,7 +139,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
       try {
         const { error: verifyError } = await signIn.resetPasswordEmailCode.verifyCode({ code });
         if (verifyError) {
-          logError(new Error(verifyError.longMessage ?? verifyError.message), {
+          console.error("[auth-ui]", new Error(verifyError.longMessage ?? verifyError.message), {
             action: "forgotPassword/verifyCode",
           });
           setLocalStatus("code_sent");
@@ -153,13 +152,13 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
           return;
         }
 
-        logError(new Error(`Unexpected status after reset code verify: ${signIn.status}`), {
+        console.error("[auth-ui]", new Error(`Unexpected status after reset code verify: ${signIn.status}`), {
           action: "forgotPassword/verifyCode",
         });
         setLocalStatus("code_sent");
         setLocalError("Verification failed. Please try again.");
       } catch (err) {
-        logError(err instanceof Error ? err : new Error(String(err)), {
+        console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "forgotPassword/verifyResetCode",
         });
         setLocalStatus("code_sent");
@@ -180,7 +179,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
       try {
         const { error: submitError } = await signIn.resetPasswordEmailCode.submitPassword({ password });
         if (submitError) {
-          logError(new Error(submitError.longMessage ?? submitError.message), {
+          console.error("[auth-ui]", new Error(submitError.longMessage ?? submitError.message), {
             action: "forgotPassword/submitPassword",
           });
           setLocalStatus("needs_new_password");
@@ -200,7 +199,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
           });
 
           if (finalizeError) {
-            logError(new Error(finalizeError.longMessage ?? finalizeError.message), {
+            console.error("[auth-ui]", new Error(finalizeError.longMessage ?? finalizeError.message), {
               action: "forgotPassword/finalize",
             });
             setLocalStatus("error");
@@ -218,13 +217,13 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
           return;
         }
 
-        logError(new Error(`Unexpected status after password submit: ${signIn.status}`), {
+        console.error("[auth-ui]", new Error(`Unexpected status after password submit: ${signIn.status}`), {
           action: "forgotPassword/submitPassword",
         });
         setLocalStatus("error");
         setLocalError("An unexpected error occurred. Please try again.");
       } catch (err) {
-        logError(err instanceof Error ? err : new Error(String(err)), {
+        console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "forgotPassword/submitNewPassword",
         });
         setLocalStatus("needs_new_password");
