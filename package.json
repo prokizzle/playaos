@@ -68,6 +68,7 @@
     "@pipedream/sdk": "~2.4.9",
     "@playa-os/db": "workspace:*",
     "@playa-os/shared": "workspace:*",
+    "@playaos/auth-ui": "workspace:*",
     "@playaos/ui": "workspace:*",
     "@playaos/ui-default": "workspace:*",
     "@playaos/ui-kit": "workspace:*",

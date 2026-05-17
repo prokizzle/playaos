@@ -1,6 +1,6 @@
 "use client";
 
-import { LoginCard } from "@/components/auth/login-card";
+import { LoginCard } from "@playaos/auth-ui";
 
 interface PortalLoginFormProps {
   orgName: string;

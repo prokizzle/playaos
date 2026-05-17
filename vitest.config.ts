@@ -10,7 +10,7 @@ export default defineConfig({
     globals: true,
     testTimeout: 10000,
     setupFiles: ["./src/test/setup.ts"],
-    exclude: ["**/node_modules/**", "**/dist/**", ".next/**", "e2e/**", ".worktrees/**"],
+    exclude: ["**/node_modules/**", "**/dist/**", ".next/**", "**/e2e/**", ".worktrees/**"],
     coverage: {
       provider: "v8",
       // lcov is for SonarCloud (sonar-project.properties points at coverage/lcov.info);

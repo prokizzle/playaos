@@ -4,42 +4,44 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({ isSignedIn: false, isLoaded: true }),
   useSignIn: () => ({ signIn: null, errors: {}, fetchStatus: "idle" }),
+  useSignUp: () => ({ signUp: null, errors: undefined, fetchStatus: "idle" }),
 }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-vi.mock("@/hooks/use-email-password-sign-in", () => ({
-  useEmailPasswordSignIn: () => ({
-    signInWithEmail: vi.fn(),
-    signInWithOAuth: vi.fn(),
-    verifyClientTrust: vi.fn(),
-    resendClientTrustCode: vi.fn(),
-    verifySecondFactor: vi.fn(),
-    resetFlow: vi.fn(),
-    status: "idle",
-    isBusy: false,
-    error: null,
-    fieldErrors: { identifier: null, password: null, code: null },
-    hasFieldError: false,
-    secondFactorStrategy: null,
-  }),
-}));
-
-vi.mock("@/hooks/use-forgot-password", () => ({
-  useForgotPassword: () => ({
-    sendResetCode: vi.fn(),
-    verifyResetCode: vi.fn(),
-    submitNewPassword: vi.fn(),
-    resetFlow: vi.fn(),
-    status: "idle",
-    isBusy: false,
-    error: null,
-    fieldErrors: { identifier: null, code: null, password: null },
-    hasFieldError: false,
-  }),
-}));
+vi.mock("@playaos/auth-ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@playaos/auth-ui")>();
+  return {
+    ...actual,
+    useEmailPasswordSignIn: () => ({
+      signInWithEmail: vi.fn(),
+      signInWithOAuth: vi.fn(),
+      verifyClientTrust: vi.fn(),
+      resendClientTrustCode: vi.fn(),
+      verifySecondFactor: vi.fn(),
+      resetFlow: vi.fn(),
+      status: "idle",
+      isBusy: false,
+      error: null,
+      fieldErrors: { identifier: null, password: null, code: null },
+      hasFieldError: false,
+      secondFactorStrategy: null,
+    }),
+    useForgotPassword: () => ({
+      sendResetCode: vi.fn(),
+      verifyResetCode: vi.fn(),
+      submitNewPassword: vi.fn(),
+      resetFlow: vi.fn(),
+      status: "idle",
+      isBusy: false,
+      error: null,
+      fieldErrors: { identifier: null, code: null, password: null },
+      hasFieldError: false,
+    }),
+  };
+});
 
 import { PortalLoginForm } from "./portal-login-form";
 
