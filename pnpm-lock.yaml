@@ -82,6 +82,9 @@ importers:
       '@pipedream/sdk':
         specifier: ~2.4.9
         version: 2.4.9
+      '@playa-os/auth':
+        specifier: workspace:*
+        version: link:packages/auth
       '@playa-os/db':
         specifier: workspace:*
         version: link:packages/db
@@ -160,6 +163,9 @@ importers:
       axios:
         specifier: '>=1.15.1 <2.0.0'
         version: 1.15.2
+      bcryptjs:
+        specifier: ^3.0.3
+        version: 3.0.3
       clsx:
         specifier: ^2.1.1
         version: 2.1.1

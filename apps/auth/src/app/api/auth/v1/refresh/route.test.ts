@@ -31,7 +31,7 @@ interface RequestBody {
 }
 
 function makeRequest(body: RequestBody | string): Request {
-  return makeAuthApiPostRequest(REFRESH_URL, body);
+  return makeAuthApiPostRequest(REFRESH_URL, typeof body === "string" ? body : (body as Record<string, unknown>));
 }
 
 beforeEach(() => {

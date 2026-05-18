@@ -91,6 +91,7 @@ export function useEmailPasswordSignUp({
       });
 
       if (finalizeError) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", new Error(finalizeError.longMessage ?? finalizeError.message), { action });
         setLocalStatus("error");
         setLocalError(finalizeError.longMessage ?? finalizeError.message);
@@ -117,6 +118,7 @@ export function useEmailPasswordSignUp({
         });
 
         if (createError) {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(createError.longMessage ?? createError.message), {
             action: "signUpWithEmail",
           });
@@ -133,6 +135,7 @@ export function useEmailPasswordSignUp({
         if (signUp.status === "missing_requirements") {
           const { error: sendError } = await signUp.verifications.sendEmailCode();
           if (sendError) {
+            // biome-ignore lint/suspicious/noConsole: client-side error surfacing
             console.error("[auth-ui]", new Error(sendError.longMessage ?? sendError.message), {
               action: "signUpWithEmail/sendEmailCode",
             });
@@ -144,6 +147,7 @@ export function useEmailPasswordSignUp({
         } else if ((signUp.status as string) === "waitlisted") {
           setLocalStatus("waitlisted");
         } else {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(`Unexpected sign-up status after password creation: ${signUp.status}`), {
             action: "signUpWithEmail",
           });
@@ -151,6 +155,7 @@ export function useEmailPasswordSignUp({
           setLocalError("We couldn't complete your sign-up. Please try again.");
         }
       } catch (err) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "signUpWithEmail",
         });
@@ -175,6 +180,7 @@ export function useEmailPasswordSignUp({
         const { error: verifyError } = await signUp.verifications.verifyEmailCode({ code });
 
         if (verifyError) {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(verifyError.longMessage ?? verifyError.message), {
             action: "verifyEmail",
           });
@@ -188,6 +194,7 @@ export function useEmailPasswordSignUp({
           return;
         }
 
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", new Error(`Unexpected sign-up status after email verification: ${signUp.status}`), {
           action: "verifyEmail",
           extra: { status: signUp.status },
@@ -195,6 +202,7 @@ export function useEmailPasswordSignUp({
         setLocalStatus("verifying");
         setLocalError("Your email was verified, but we couldn't complete sign-up. Please try again.");
       } catch (err) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "verifyEmail",
         });
@@ -212,12 +220,14 @@ export function useEmailPasswordSignUp({
     try {
       const { error: sendError } = await signUp.verifications.sendEmailCode();
       if (sendError) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", new Error(sendError.longMessage ?? sendError.message), {
           action: "resendVerificationCode",
         });
         setLocalError(sendError.longMessage ?? sendError.message);
       }
     } catch (err) {
+      // biome-ignore lint/suspicious/noConsole: client-side error surfacing
       console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
         action: "resendVerificationCode",
       });
@@ -241,6 +251,7 @@ export function useEmailPasswordSignUp({
         });
 
         if (oauthError) {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(oauthError.longMessage ?? oauthError.message), {
             action: "signUpWithOAuth",
             extra: { provider },
@@ -249,6 +260,7 @@ export function useEmailPasswordSignUp({
           setLocalError(oauthError.longMessage ?? oauthError.message);
         }
       } catch (err) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "signUpWithOAuth",
           extra: { provider },

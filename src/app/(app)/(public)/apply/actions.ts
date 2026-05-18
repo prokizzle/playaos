@@ -14,7 +14,9 @@ import type { ApplicationFormData } from "./schemas";
 
 export async function submitApplication(data: ApplicationFormData) {
   const orgId = await getDefaultOrgId();
-  const result = await submitApplicationForOrg({ orgId, data });
+  // Pass year explicitly so submit logic doesn't depend on server clock at
+  // call time — caller computes from request context.
+  const result = await submitApplicationForOrg({ orgId, data, year: new Date().getFullYear() });
   return result.ok ? { success: true } : { error: result.error };
 }
 

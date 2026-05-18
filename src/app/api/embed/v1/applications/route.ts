@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { applicationSchema } from "@/app/(app)/(public)/apply/schemas";
 import { apiError, apiSuccess } from "@/lib/api/auth";
 import { submitApplicationForOrg } from "@/lib/applications/submit";
-import { authenticateAnonymousEmbedRequest } from "@/lib/embed/auth";
+import { authenticateEmbedSubmissionRequest } from "@/lib/embed/auth";
 import { embedApiHeaders } from "@/lib/embed/security";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export async function OPTIONS() {
  * no Clerk user IDs or profile internals are leaked to the caller.
  */
 export async function POST(request: NextRequest) {
-  const auth = await authenticateAnonymousEmbedRequest(request);
+  const auth = await authenticateEmbedSubmissionRequest(request);
   if (auth.error !== null) {
     return apiError(auth.error, auth.status, embedApiHeaders());
   }
@@ -40,11 +40,25 @@ export async function POST(request: NextRequest) {
 
   // submitApplicationForOrg has its own outer try/catch and never throws — the
   // route does not need to wrap it. All known failure modes come back via the
-  // discriminated { code } error union below.
-  const result = await submitApplicationForOrg({ orgId: auth.orgId, data: parsed.data });
+  // discriminated { code } error union below. When auth.profileId is non-null
+  // (PLA-573 T25 Bearer-authenticated path) submit.ts skips the email-based
+  // profile lookup + Clerk-user creation and trusts the verified sub claim.
+  const result = await submitApplicationForOrg({
+    orgId: auth.orgId,
+    data: parsed.data,
+    authenticatedProfileId: auth.profileId ?? undefined,
+    year: new Date().getFullYear(),
+  });
 
   if (!result.ok) {
-    const status = result.code === "validation" ? 400 : result.code === "duplicate" ? 409 : 500;
+    const status =
+      result.code === "validation"
+        ? 400
+        : result.code === "duplicate"
+          ? 409
+          : result.code === "unauthenticated"
+            ? 401
+            : 500;
     return apiError(result.error, status, embedApiHeaders());
   }
 

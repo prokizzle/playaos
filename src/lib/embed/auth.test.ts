@@ -4,6 +4,7 @@ vi.mock("@/lib/drizzle", () => ({
   db: { query: { profiles: { findFirst: vi.fn() } } },
 }));
 vi.mock("@clerk/backend", () => ({ verifyToken: vi.fn() }));
+vi.mock("@playa-os/auth", () => ({ verifyPlayaOSToken: vi.fn() }));
 vi.mock("./camp-key", () => ({ resolveCampKey: vi.fn() }));
 vi.mock("./rate-limit", () => ({
   checkEmbedRateLimit: vi.fn(),
@@ -12,16 +13,23 @@ vi.mock("./rate-limit", () => ({
 
 const { db } = await import("@/lib/drizzle");
 const { verifyToken } = await import("@clerk/backend");
+const { verifyPlayaOSToken } = await import("@playa-os/auth");
 const { resolveCampKey } = await import("./camp-key");
 const { checkAnonymousEmbedRateLimit, checkEmbedRateLimit } = await import("./rate-limit");
-const { authenticateAnonymousEmbedRequest, authenticateEmbedRequest, extractClientIp } = await import("./auth");
+const {
+  authenticateAnonymousEmbedRequest,
+  authenticateEmbedRequest,
+  authenticateEmbedSubmissionRequest,
+  extractClientIp,
+} = await import("./auth");
 
 import type { NextRequest } from "next/server";
 
-import type { AnonymousEmbedAuthResult, EmbedAuthResult } from "./auth";
+import type { AnonymousEmbedAuthResult, EmbedAuthResult, EmbedSubmissionAuthResult } from "./auth";
 
 const mockFindFirst = vi.mocked(db.query.profiles.findFirst);
 const mockVerifyToken = vi.mocked(verifyToken);
+const mockVerifyPlayaOSToken = vi.mocked(verifyPlayaOSToken);
 const mockResolveCampKey = vi.mocked(resolveCampKey);
 const mockCheckRateLimit = vi.mocked(checkEmbedRateLimit);
 const mockCheckAnonRateLimit = vi.mocked(checkAnonymousEmbedRateLimit);
@@ -171,6 +179,123 @@ describe("authenticateAnonymousEmbedRequest", () => {
     const req = makeRequest({ "x-camp-key": "pk_live_abc" });
     const result = await authenticateAnonymousEmbedRequest(req);
     expect(result).toEqual({ orgId: "org-1", ip: "unknown", error: null });
+  });
+});
+
+function submissionErrorStatus(result: EmbedSubmissionAuthResult): number | undefined {
+  return result.error ? (result as Extract<EmbedSubmissionAuthResult, { status: number }>).status : undefined;
+}
+
+describe("authenticateEmbedSubmissionRequest (PLA-573 T25)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockResolveCampKey.mockResolvedValue("org-1");
+    mockCheckAnonRateLimit.mockReturnValue(true);
+  });
+
+  it("no Bearer header → falls through to anonymous; returns profileId=null with org/ip", async () => {
+    const req = makeRequest({ "x-camp-key": "pk_live_abc", "x-forwarded-for": "1.2.3.4" });
+    const result = await authenticateEmbedSubmissionRequest(req);
+    expect(result).toEqual({ orgId: "org-1", profileId: null, ip: "1.2.3.4", error: null });
+    expect(mockVerifyPlayaOSToken).not.toHaveBeenCalled();
+  });
+
+  it("Bearer + valid JWT + matching aud → returns profileId from claims.sub", async () => {
+    mockVerifyPlayaOSToken.mockResolvedValue({
+      ok: true,
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      claims: { sub: "profile-7", aud: "org-1" } as any,
+    });
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    mockFindFirst.mockResolvedValue({ id: "profile-7" } as any);
+    const req = makeRequest({
+      "x-camp-key": "pk_live_abc",
+      authorization: "Bearer good-jwt",
+      "x-forwarded-for": "1.2.3.4",
+    });
+    const result = await authenticateEmbedSubmissionRequest(req);
+    expect(result).toEqual({ orgId: "org-1", profileId: "profile-7", ip: "1.2.3.4", error: null });
+    expect(mockVerifyPlayaOSToken).toHaveBeenCalledWith("good-jwt", { expectedAud: "org-1" });
+  });
+
+  it("Bearer + valid JWT but profile not in org → 401 'Profile not in org'", async () => {
+    mockVerifyPlayaOSToken.mockResolvedValue({
+      ok: true,
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      claims: { sub: "profile-deleted", aud: "org-1" } as any,
+    });
+    mockFindFirst.mockResolvedValue(undefined);
+    const req = makeRequest({
+      "x-camp-key": "pk_live_abc",
+      authorization: "Bearer good-jwt",
+      "x-forwarded-for": "1.2.3.4",
+    });
+    const result = await authenticateEmbedSubmissionRequest(req);
+    expect(submissionErrorStatus(result)).toBe(401);
+    expect(result.error).toBe("Profile not in org");
+  });
+
+  it("Bearer present but JWT invalid → 401 (does NOT fall back to anonymous)", async () => {
+    mockVerifyPlayaOSToken.mockResolvedValue({ ok: false, reason: "invalid_signature" });
+    const req = makeRequest({
+      "x-camp-key": "pk_live_abc",
+      authorization: "Bearer tampered",
+      "x-forwarded-for": "1.2.3.4",
+    });
+    const result = await authenticateEmbedSubmissionRequest(req);
+    expect(submissionErrorStatus(result)).toBe(401);
+  });
+
+  it("Bearer present but no X-Camp-Key → 400", async () => {
+    const req = makeRequest({ authorization: "Bearer something" });
+    const result = await authenticateEmbedSubmissionRequest(req);
+    expect(submissionErrorStatus(result)).toBe(400);
+    expect(mockVerifyPlayaOSToken).not.toHaveBeenCalled();
+  });
+
+  it("Bearer + JWT aud mismatches camp-key orgId → 401 (verifier returns wrong_aud)", async () => {
+    mockVerifyPlayaOSToken.mockResolvedValue({ ok: false, reason: "wrong_aud" });
+    const req = makeRequest({
+      "x-camp-key": "pk_live_abc",
+      authorization: "Bearer cross-org-jwt",
+      "x-forwarded-for": "1.2.3.4",
+    });
+    const result = await authenticateEmbedSubmissionRequest(req);
+    expect(submissionErrorStatus(result)).toBe(401);
+  });
+
+  it("Bearer path with valid JWT but rate-limit exceeded → 429 (verifier IS called first)", async () => {
+    // Rate-limit is enforced AFTER JWT verification so a forged/expired token
+    // can't consume bucket capacity. A valid token whose owner is over the
+    // bucket still gets 429.
+    mockVerifyPlayaOSToken.mockResolvedValue({
+      ok: true,
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      claims: { sub: "profile-7", aud: "org-1" } as any,
+    });
+    mockCheckAnonRateLimit.mockReturnValue(false);
+    const req = makeRequest({
+      "x-camp-key": "pk_live_abc",
+      authorization: "Bearer doesnt-matter",
+      "x-forwarded-for": "1.2.3.4",
+    });
+    const result = await authenticateEmbedSubmissionRequest(req);
+    expect(submissionErrorStatus(result)).toBe(429);
+    expect(mockVerifyPlayaOSToken).toHaveBeenCalledWith("doesnt-matter", { expectedAud: "org-1" });
+  });
+
+  it("Bearer path with invalid JWT does NOT consume rate-limit capacity", async () => {
+    // Defense: a flood of forged tokens shouldn't be able to lock out a legitimate
+    // authenticated client by burning their per-(org, IP) bucket.
+    mockVerifyPlayaOSToken.mockResolvedValue({ ok: false, reason: "invalid_signature" });
+    const req = makeRequest({
+      "x-camp-key": "pk_live_abc",
+      authorization: "Bearer tampered",
+      "x-forwarded-for": "1.2.3.4",
+    });
+    const result = await authenticateEmbedSubmissionRequest(req);
+    expect(submissionErrorStatus(result)).toBe(401);
+    expect(mockCheckAnonRateLimit).not.toHaveBeenCalled();
   });
 });
 
