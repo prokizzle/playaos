@@ -98,6 +98,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
       try {
         const { error: createError } = await signIn.create({ identifier: email });
         if (createError) {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(createError.longMessage ?? createError.message), {
             action: "forgotPassword/create",
           });
@@ -108,6 +109,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
 
         const { error: sendError } = await signIn.resetPasswordEmailCode.sendCode();
         if (sendError) {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(sendError.longMessage ?? sendError.message), {
             action: "forgotPassword/sendCode",
           });
@@ -118,6 +120,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
 
         setLocalStatus("code_sent");
       } catch (err) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "forgotPassword/sendResetCode",
         });
@@ -139,6 +142,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
       try {
         const { error: verifyError } = await signIn.resetPasswordEmailCode.verifyCode({ code });
         if (verifyError) {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(verifyError.longMessage ?? verifyError.message), {
             action: "forgotPassword/verifyCode",
           });
@@ -152,12 +156,14 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
           return;
         }
 
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", new Error(`Unexpected status after reset code verify: ${signIn.status}`), {
           action: "forgotPassword/verifyCode",
         });
         setLocalStatus("code_sent");
         setLocalError("Verification failed. Please try again.");
       } catch (err) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "forgotPassword/verifyResetCode",
         });
@@ -179,6 +185,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
       try {
         const { error: submitError } = await signIn.resetPasswordEmailCode.submitPassword({ password });
         if (submitError) {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(submitError.longMessage ?? submitError.message), {
             action: "forgotPassword/submitPassword",
           });
@@ -199,6 +206,7 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
           });
 
           if (finalizeError) {
+            // biome-ignore lint/suspicious/noConsole: client-side error surfacing
             console.error("[auth-ui]", new Error(finalizeError.longMessage ?? finalizeError.message), {
               action: "forgotPassword/finalize",
             });
@@ -217,12 +225,14 @@ export function useForgotPassword({ redirectUrl }: UseForgotPasswordOptions): Us
           return;
         }
 
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", new Error(`Unexpected status after password submit: ${signIn.status}`), {
           action: "forgotPassword/submitPassword",
         });
         setLocalStatus("error");
         setLocalError("An unexpected error occurred. Please try again.");
       } catch (err) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "forgotPassword/submitNewPassword",
         });

@@ -114,6 +114,7 @@ jobs:
         run: |
           pnpm --filter @playa-os/platform exec tsc --noEmit
           pnpm --filter @playa-os/portal exec tsc --noEmit
+          pnpm --filter @playa-os/auth-app exec tsc --noEmit
           # Marketing is Astro — `tsc --noEmit` doesn't validate .astro
           # files. `astro check` is the equivalent typecheck (re-uses the
           # tsconfig under the hood plus walks .astro frontmatter).
@@ -184,6 +185,9 @@ jobs:
         run: pnpm --filter @playa-os/portal run build
         env:
           NEXT_PUBLIC_APP_URL: https://playaos.app
+
+      - name: Build Auth-app (Next.js)
+        run: pnpm --filter @playa-os/auth-app run build
 
       - name: Build Marketing (Astro)
         run: pnpm --filter @playa-os/marketing run build

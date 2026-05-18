@@ -18,7 +18,10 @@ import {
   saveCampCalendar,
 } from "./camp-calendar-actions";
 import { CampCalendarPanel } from "./camp-calendar-panel";
+import { CreateClientForm } from "./create-client-form";
 import { GoogleServicesPanel } from "./google-services-panel";
+import { createOAuthClient, listOAuthClients, revokeOAuthClient } from "./oauth-clients-actions";
+import { OAuthClientsTable } from "./oauth-clients-table";
 import { ResendContactSyncPanel } from "./resend-contact-sync-panel";
 
 export const metadata: Metadata = {
@@ -46,6 +49,11 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
   const grantedScopes = googleToken?.grantedScopes ?? [];
   const calendarConnected = GOOGLE_CALENDAR_SCOPES.every((s) => grantedScopes.includes(s));
   const campCalendarConfig = calendarConnected ? await getCampCalendarConfig() : null;
+
+  // OAuth clients (PLA-573 T22) — confidential clients have a hashed secret;
+  // the secret itself is only ever shown once at creation time via the modal in
+  // CreateClientForm. Revoke is a soft-delete (stamps revokedAt).
+  const oauthClientsResult = await listOAuthClients();
 
   return (
     <div className="space-y-8">
@@ -93,6 +101,26 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
           />
         </SectionCard>
       )}
+
+      <SectionCard title="OAuth Clients (third-party camp sites)">
+        <p className="mb-4 text-base-content/70 text-sm">
+          Register client IDs for external sites (e.g. your camp's marketing site) that use the PlayaOS Login SDK to
+          sign members in. Confidential clients also receive a server-side secret — shown once.
+        </p>
+        {oauthClientsResult.success ? (
+          <div className="space-y-6">
+            <OAuthClientsTable clients={oauthClientsResult.data} revokeAction={revokeOAuthClient} />
+            <div className="border-base-300 border-t pt-4">
+              <h3 className="mb-2 font-semibold text-base">Register a new client</h3>
+              <CreateClientForm createAction={createOAuthClient} />
+            </div>
+          </div>
+        ) : (
+          <div className="alert alert-error" role="alert">
+            <p>Failed to load OAuth clients: {oauthClientsResult.error}</p>
+          </div>
+        )}
+      </SectionCard>
 
       <SectionCard title="Resend (email broadcasts)">
         <p className="mb-4 text-base-content/70 text-sm">
