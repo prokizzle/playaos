@@ -1,18 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/embed/auth", () => ({ authenticateAnonymousEmbedRequest: vi.fn() }));
+vi.mock("@/lib/embed/auth", () => ({ authenticateEmbedSubmissionRequest: vi.fn() }));
 vi.mock("@/lib/applications/submit", () => ({ submitApplicationForOrg: vi.fn() }));
 
-const { authenticateAnonymousEmbedRequest } = await import("@/lib/embed/auth");
+const { authenticateEmbedSubmissionRequest } = await import("@/lib/embed/auth");
 const { submitApplicationForOrg } = await import("@/lib/applications/submit");
 const { OPTIONS, POST } = await import("./route");
 
 import type { NextRequest } from "next/server";
 
-const mockAuth = vi.mocked(authenticateAnonymousEmbedRequest);
+const mockAuth = vi.mocked(authenticateEmbedSubmissionRequest);
 const mockSubmit = vi.mocked(submitApplicationForOrg);
 
-const AUTHED = { orgId: "org-1", ip: "1.2.3.4", error: null } as const;
+const AUTHED = { orgId: "org-1", profileId: null, ip: "1.2.3.4", error: null } as const;
+const AUTHED_BEARER = { orgId: "org-1", profileId: "profile-7", ip: "1.2.3.4", error: null } as const;
 
 const VALID_BODY = {
   acknowledged_expectations: true,
@@ -71,9 +72,40 @@ describe("POST /api/embed/v1/applications", () => {
     expect(body).toEqual({ applicationId: "app-uuid-1", status: "pending" });
   });
 
-  it("passes the resolved orgId to submitApplicationForOrg", async () => {
+  it("passes the resolved orgId to submitApplicationForOrg (anonymous → authenticatedProfileId undefined)", async () => {
     await POST(makeRequest());
-    expect(mockSubmit).toHaveBeenCalledWith({ orgId: "org-1", data: expect.any(Object) });
+    expect(mockSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        data: expect.any(Object),
+        authenticatedProfileId: undefined,
+      }),
+    );
+  });
+
+  it("Bearer-authenticated submission → passes authenticatedProfileId from auth.profileId", async () => {
+    mockAuth.mockResolvedValue(AUTHED_BEARER);
+    const res = await POST(makeRequest(VALID_BODY, { authorization: "Bearer good-jwt" }));
+    expect(res.status).toBe(201);
+    expect(mockSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        data: expect.any(Object),
+        authenticatedProfileId: "profile-7",
+      }),
+    );
+  });
+
+  it("anonymous submission (no Bearer) → still works; authenticatedProfileId undefined", async () => {
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(201);
+    expect(mockSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orgId: "org-1",
+        data: expect.any(Object),
+        authenticatedProfileId: undefined,
+      }),
+    );
   });
 
   it("does NOT leak profileId in the response body", async () => {
@@ -85,6 +117,7 @@ describe("POST /api/embed/v1/applications", () => {
   it("returns 400 when X-Camp-Key is missing (auth rejects)", async () => {
     mockAuth.mockResolvedValue({
       orgId: null,
+      profileId: null,
       ip: null,
       error: "X-Camp-Key header is required",
       status: 400,
@@ -95,13 +128,13 @@ describe("POST /api/embed/v1/applications", () => {
   });
 
   it("returns 401 when camp key is invalid (auth rejects)", async () => {
-    mockAuth.mockResolvedValue({ orgId: null, ip: null, error: "Invalid camp key", status: 401 });
+    mockAuth.mockResolvedValue({ orgId: null, profileId: null, ip: null, error: "Invalid camp key", status: 401 });
     const res = await POST(makeRequest());
     expect(res.status).toBe(401);
   });
 
   it("returns 429 when rate limit exceeded (auth rejects)", async () => {
-    mockAuth.mockResolvedValue({ orgId: null, ip: null, error: "Too many requests", status: 429 });
+    mockAuth.mockResolvedValue({ orgId: null, profileId: null, ip: null, error: "Too many requests", status: 429 });
     const res = await POST(makeRequest());
     expect(res.status).toBe(429);
   });
@@ -152,7 +185,7 @@ describe("POST /api/embed/v1/applications", () => {
   });
 
   it("includes CORS headers on error", async () => {
-    mockAuth.mockResolvedValue({ orgId: null, ip: null, error: "Invalid camp key", status: 401 });
+    mockAuth.mockResolvedValue({ orgId: null, profileId: null, ip: null, error: "Invalid camp key", status: 401 });
     const res = await POST(makeRequest());
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
   });

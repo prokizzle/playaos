@@ -24,6 +24,7 @@ export type SubmitApplicationErrorCode =
   | "duplicate"
   | "user_create_failed"
   | "persist_failed"
+  | "unauthenticated"
   | "internal";
 
 export type SubmitApplicationResult =
@@ -128,8 +129,21 @@ export async function getOrCreateUserForEmail(
 export async function submitApplicationForOrg(input: {
   orgId: string;
   data: ApplicationFormData;
+  /**
+   * If the caller has already authenticated the applicant (e.g. PLA-573 T25
+   * Bearer-authenticated embed submission), pass the profile id here. Skips
+   * the email-based profile lookup + Clerk-user creation; the duplicate-app
+   * check still runs against this user id.
+   */
+  authenticatedProfileId?: string;
+  /**
+   * Application year. Callers should derive from domain data (org/camp config
+   * or, for now, the request time at the caller's timezone). Defaults to the
+   * server-clock year when omitted, preserving back-compat for legacy callers.
+   */
+  year?: number;
 }): Promise<SubmitApplicationResult> {
-  const { orgId, data } = input;
+  const { orgId, data, authenticatedProfileId } = input;
 
   try {
     const validated = applicationSchema.safeParse(data);
@@ -137,53 +151,107 @@ export async function submitApplicationForOrg(input: {
       return { ok: false, code: "validation", error: validated.error.issues[0].message };
     }
 
-    const currentYear = new Date().getFullYear();
+    const currentYear = input.year ?? new Date().getFullYear();
 
-    const existingProfile = await db.query.profiles.findFirst({
-      columns: { id: true, status: true },
-      where: and(eq(profiles.email, validated.data.email), eq(profiles.orgId, orgId)),
-    });
-
-    if (existingProfile) {
-      const existingApp = await db.query.applications.findFirst({
-        columns: { status: true },
-        where: and(
-          eq(applications.userId, existingProfile.id),
-          eq(applications.year, currentYear),
-          eq(applications.orgId, orgId),
-        ),
+    let userId: string;
+    // Stored profile data used for outbound notifications in the authenticated path.
+    // We never trust the submitted form's email/name to send emails or notify when the
+    // caller proved identity via Bearer token — otherwise an authenticated user could
+    // submit a form with a different email and trigger emails to that address.
+    let notifyEmail: string;
+    let notifyFirstName: string;
+    let notifyLastName: string;
+    if (authenticatedProfileId) {
+      userId = authenticatedProfileId;
+      const storedProfile = await db.query.profiles.findFirst({
+        columns: { email: true, firstName: true, lastName: true },
+        where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+      });
+      if (!storedProfile) {
+        return { ok: false, code: "unauthenticated", error: "Authenticated profile not found in org" };
+      }
+      notifyEmail = storedProfile.email;
+      // Don't fall back to form-submitted names — an authenticated caller could
+      // otherwise influence outbound email/admin-push content. Default to
+      // "Member" so notifications still render when the stored profile has
+      // null first/last name (e.g., legacy profile created pre-name-prompt).
+      notifyFirstName = storedProfile.firstName ?? "Member";
+      notifyLastName = storedProfile.lastName ?? "";
+    } else {
+      notifyEmail = validated.data.email;
+      notifyFirstName = validated.data.first_name;
+      notifyLastName = validated.data.last_name;
+      const existingProfile = await db.query.profiles.findFirst({
+        columns: { id: true, status: true },
+        where: and(eq(profiles.email, validated.data.email), eq(profiles.orgId, orgId)),
       });
 
+      if (existingProfile) {
+        const existingApp = await db.query.applications.findFirst({
+          columns: { status: true },
+          where: and(
+            eq(applications.userId, existingProfile.id),
+            eq(applications.year, currentYear),
+            eq(applications.orgId, orgId),
+          ),
+        });
+
+        if (existingApp && existingApp.status !== "draft") {
+          return { ok: false, code: "duplicate", error: "An application already exists for this email" };
+        }
+      }
+
+      const userResult = await getOrCreateUserForEmail(
+        validated.data.email,
+        validated.data.first_name,
+        validated.data.last_name,
+        validated.data.phone,
+        orgId,
+      );
+
+      if ("error" in userResult) {
+        return { ok: false, code: "user_create_failed", error: userResult.error };
+      }
+
+      userId = userResult.userId;
+    }
+
+    // Duplicate-app check also runs for the authenticated path — guards against
+    // a re-submission for the same year by the same user.
+    if (authenticatedProfileId) {
+      const existingApp = await db.query.applications.findFirst({
+        columns: { status: true },
+        where: and(eq(applications.userId, userId), eq(applications.year, currentYear), eq(applications.orgId, orgId)),
+      });
       if (existingApp && existingApp.status !== "draft") {
-        return { ok: false, code: "duplicate", error: "An application already exists for this email" };
+        return { ok: false, code: "duplicate", error: "An application already exists for this account" };
       }
     }
 
-    const userResult = await getOrCreateUserForEmail(
-      validated.data.email,
-      validated.data.first_name,
-      validated.data.last_name,
-      validated.data.phone,
-      orgId,
-    );
-
-    if ("error" in userResult) {
-      return { ok: false, code: "user_create_failed", error: userResult.error };
+    // Only update the profile from form data in the anonymous path. In the authenticated
+    // path the profile is already established and shouldn't be silently overwritten by
+    // form fields a caller could vary independently of their session.
+    if (authenticatedProfileId) {
+      // Authenticated path: only sync the status (the invariant assertion below
+      // requires profile.status === "pending"). Do NOT overwrite firstName/lastName/etc
+      // from form data — the stored profile is authoritative for an authenticated user.
+      await db
+        .update(profiles)
+        .set({ status: "pending" })
+        .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
+    } else {
+      await db
+        .update(profiles)
+        .set({
+          firstName: validated.data.first_name,
+          lastName: validated.data.last_name,
+          phone: validated.data.phone,
+          status: "pending",
+          birthday: validated.data.birthday || null,
+          homeCity: validated.data.hometown || null,
+        })
+        .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
     }
-
-    const userId = userResult.userId;
-
-    await db
-      .update(profiles)
-      .set({
-        firstName: validated.data.first_name,
-        lastName: validated.data.last_name,
-        phone: validated.data.phone,
-        status: "pending",
-        birthday: validated.data.birthday || null,
-        homeCity: validated.data.hometown || null,
-      })
-      .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
 
     const submittedAt = new Date().toISOString();
     const insertValues = {
@@ -241,14 +309,14 @@ export async function submitApplicationForOrg(input: {
 
     assertApplicationProfileSync("pending", "pending");
 
-    const firstName = validated.data.first_name;
+    const firstName = notifyFirstName;
     const emailProps = await getEmailSendProps(
       "application_received",
       { firstName },
       { defaultSubject: `${getCampBranding().name}: We received your application!` },
     );
     await sendEmail({
-      to: validated.data.email,
+      to: notifyEmail,
       subject: emailProps.subject,
       react: ApplicationReceivedEmail({
         firstName,
@@ -271,7 +339,7 @@ export async function submitApplicationForOrg(input: {
     sendPush({
       role: "admin",
       title: "New Application",
-      body: `New application from ${`${validated.data.first_name} ${validated.data.last_name}`}`,
+      body: `New application from ${`${notifyFirstName} ${notifyLastName}`}`,
       category: "new_applicant_notification",
     }).catch(pushNoop);
 

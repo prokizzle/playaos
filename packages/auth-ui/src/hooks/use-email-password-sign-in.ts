@@ -132,6 +132,7 @@ export function useEmailPasswordSignIn({
       });
 
       if (finalizeError) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", new Error(finalizeError.longMessage ?? finalizeError.message), { action });
         setLocalStatus("error");
         setLocalError(finalizeError.longMessage ?? finalizeError.message);
@@ -158,6 +159,7 @@ export function useEmailPasswordSignIn({
         });
 
         if (passwordError) {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(passwordError.longMessage ?? passwordError.message), {
             action: "signInWithEmail",
           });
@@ -169,6 +171,7 @@ export function useEmailPasswordSignIn({
         if (signIn.status === "needs_client_trust") {
           const { error: sendError } = await signIn.emailCode.sendCode();
           if (sendError) {
+            // biome-ignore lint/suspicious/noConsole: client-side error surfacing
             console.error("[auth-ui]", new Error(sendError.longMessage ?? sendError.message), {
               action: "signInWithEmail/sendClientTrustCode",
             });
@@ -188,6 +191,7 @@ export function useEmailPasswordSignIn({
         if (signIn.status === "needs_second_factor") {
           const chosen = pickSecondFactorStrategy(signIn.supportedSecondFactors);
           if (!chosen) {
+            // biome-ignore lint/suspicious/noConsole: client-side error surfacing
             console.error("[auth-ui]", new Error("No supported second-factor strategy available"), {
               action: "signInWithEmail/needs_second_factor",
             });
@@ -202,6 +206,7 @@ export function useEmailPasswordSignIn({
           if (chosen === "phone_code") {
             const { error: sendError } = await signIn.mfa.sendPhoneCode();
             if (sendError) {
+              // biome-ignore lint/suspicious/noConsole: client-side error surfacing
               console.error("[auth-ui]", new Error(sendError.longMessage ?? sendError.message), {
                 action: "signInWithEmail/sendPhoneCode",
               });
@@ -212,6 +217,7 @@ export function useEmailPasswordSignIn({
           } else if (chosen === "email_code") {
             const { error: sendError } = await signIn.mfa.sendEmailCode();
             if (sendError) {
+              // biome-ignore lint/suspicious/noConsole: client-side error surfacing
               console.error("[auth-ui]", new Error(sendError.longMessage ?? sendError.message), {
                 action: "signInWithEmail/sendEmailCode",
               });
@@ -225,12 +231,14 @@ export function useEmailPasswordSignIn({
           return;
         }
 
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", new Error(`Unexpected sign-in status after password: ${signIn.status}`), {
           action: "signInWithEmail",
         });
         setLocalStatus("error");
         setLocalError("An unexpected error occurred. Please try again.");
       } catch (err) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "signInWithEmail",
         });
@@ -254,6 +262,7 @@ export function useEmailPasswordSignIn({
         const { error: verifyError } = await signIn.emailCode.verifyCode({ code });
 
         if (verifyError) {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(verifyError.longMessage ?? verifyError.message), {
             action: "verifyClientTrust",
           });
@@ -267,12 +276,14 @@ export function useEmailPasswordSignIn({
           return;
         }
 
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", new Error(`Unexpected sign-in status after client trust verify: ${signIn.status}`), {
           action: "verifyClientTrust",
         });
         setLocalStatus("verifying_trust");
         setLocalError("Verification failed. Please try again.");
       } catch (err) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "verifyClientTrust",
         });
@@ -290,12 +301,14 @@ export function useEmailPasswordSignIn({
     try {
       const { error: sendError } = await signIn.emailCode.sendCode();
       if (sendError) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", new Error(sendError.longMessage ?? sendError.message), {
           action: "resendClientTrustCode",
         });
         setLocalError(sendError.longMessage ?? sendError.message);
       }
     } catch (err) {
+      // biome-ignore lint/suspicious/noConsole: client-side error surfacing
       console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
         action: "resendClientTrustCode",
       });
@@ -319,6 +332,7 @@ export function useEmailPasswordSignIn({
         });
 
         if (oauthError) {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(oauthError.longMessage ?? oauthError.message), {
             action: "signInWithOAuth",
             extra: { provider },
@@ -328,6 +342,7 @@ export function useEmailPasswordSignIn({
         }
         // SSO handles redirect itself — no navigation needed on success
       } catch (err) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "signInWithOAuth",
           extra: { provider },
@@ -361,6 +376,7 @@ export function useEmailPasswordSignIn({
                 : await signIn.mfa.verifyTOTP({ code });
 
         if (result.error) {
+          // biome-ignore lint/suspicious/noConsole: client-side error surfacing
           console.error("[auth-ui]", new Error(result.error.longMessage ?? result.error.message), {
             action: "verifySecondFactor",
             extra: { strategy },
@@ -375,6 +391,7 @@ export function useEmailPasswordSignIn({
           return;
         }
 
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", new Error(`Unexpected sign-in status after MFA verify: ${signIn.status}`), {
           action: "verifySecondFactor",
           extra: { strategy },
@@ -382,6 +399,7 @@ export function useEmailPasswordSignIn({
         setLocalStatus("needs_second_factor");
         setLocalError("Verification failed. Please try again.");
       } catch (err) {
+        // biome-ignore lint/suspicious/noConsole: client-side error surfacing
         console.error("[auth-ui]", err instanceof Error ? err : new Error(String(err)), {
           action: "verifySecondFactor",
         });
