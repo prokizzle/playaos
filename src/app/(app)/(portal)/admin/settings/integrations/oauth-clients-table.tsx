@@ -92,7 +92,7 @@ export function OAuthClientsTable({ clients, revokeAction }: OAuthClientsTablePr
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="table table-sm">
+        <table className="table-sm table">
           <thead>
             <tr>
               <th>Name</th>
