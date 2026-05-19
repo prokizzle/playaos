@@ -1,3 +1,4 @@
+export { useApplicationSubmit } from "./hooks/use-application-submit.js";
 export { useApplications } from "./hooks/use-applications.js";
 export { useDues } from "./hooks/use-dues.js";
 export { useMember, useMembers } from "./hooks/use-members.js";

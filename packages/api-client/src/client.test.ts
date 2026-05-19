@@ -113,4 +113,89 @@ describe("PlayaOSClient", () => {
     const c = createClient({ baseUrl: "https://x", apiKey: "pk" });
     await expect(c.payments.page("m1")).rejects.toBeInstanceOf(ApiClientError);
   });
+
+  describe("applications.create (embed)", () => {
+    const samplePayload = {
+      acknowledged_expectations: true as const,
+      first_name: "Alice",
+      last_name: "Smith",
+      email: "alice@example.com",
+      phone: "5551234567",
+      birthday: "1990-01-01",
+      hometown: "Reno",
+      how_heard: "friend",
+      burning_man_before: "no" as const,
+      shelter_type: "shiftpod_tent" as const,
+      ticket_status: "have_ticket" as const,
+      build_available: false,
+      strike_available: false,
+      about_yourself: "I am writing more than fifty characters about myself for this test.",
+      agrees_to_principles: true as const,
+    };
+
+    it("POSTs to /api/embed/v1/applications with X-Camp-Key and returns parsed body", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(JSON.stringify({ applicationId: "app-1", status: "pending" }), { status: 201 }),
+      );
+      const c = createClient({ baseUrl: "https://x/", apiKey: "pk_live_test" });
+      const out = await c.applications.create(samplePayload);
+      expect(out).toEqual({ applicationId: "app-1", status: "pending" });
+      const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+      expect(url).toBe("https://x/api/embed/v1/applications");
+      expect(init.method).toBe("POST");
+      expect(init.headers).toEqual({
+        "X-Camp-Key": "pk_live_test",
+        "Content-Type": "application/json",
+      });
+      expect(init.body).toBe(JSON.stringify(samplePayload));
+    });
+
+    it("adds Authorization: Bearer when accessToken is provided", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(JSON.stringify({ applicationId: "app-2", status: "pending" }), { status: 201 }),
+      );
+      const c = createClient({ baseUrl: "https://x", apiKey: "pk_live_test" });
+      await c.applications.create(samplePayload, { accessToken: "jwt.value.here" });
+      const init = (vi.mocked(fetch).mock.calls[0] as [string, RequestInit])[1];
+      expect(init.headers).toEqual({
+        "X-Camp-Key": "pk_live_test",
+        "Content-Type": "application/json",
+        Authorization: "Bearer jwt.value.here",
+      });
+    });
+
+    it("propagates AbortSignal", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(JSON.stringify({ applicationId: "a", status: "pending" }), { status: 201 }),
+      );
+      const c = createClient({ baseUrl: "https://x", apiKey: "pk_live_test" });
+      const ctrl = new AbortController();
+      await c.applications.create(samplePayload, { signal: ctrl.signal });
+      const init = (vi.mocked(fetch).mock.calls[0] as [string, RequestInit])[1];
+      expect(init.signal).toBe(ctrl.signal);
+    });
+
+    it("throws ApiClientError with parsed error body on 4xx", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "First name is required" }), { status: 400, statusText: "Bad Request" }),
+      );
+      const c = createClient({ baseUrl: "https://x", apiKey: "pk_live_test" });
+      await expect(c.applications.create(samplePayload)).rejects.toMatchObject({
+        name: "ApiClientError",
+        status: 400,
+        message: "First name is required",
+      });
+    });
+
+    it("throws ApiClientError on 429 rate limit", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Too many requests" }), { status: 429, statusText: "Too Many Requests" }),
+      );
+      const c = createClient({ baseUrl: "https://x", apiKey: "pk_live_test" });
+      await expect(c.applications.create(samplePayload)).rejects.toMatchObject({
+        name: "ApiClientError",
+        status: 429,
+      });
+    });
+  });
 });
