@@ -86,3 +86,34 @@ export interface PaymentPageResponse {
   url: string;
   modalSupported: boolean;
 }
+
+// Mirror of applicationSchema in src/app/(app)/(public)/apply/schemas.ts.
+// Kept in sync manually because the portal schemas live outside the package.
+export interface ApplicationCreatePayload {
+  acknowledged_expectations: true;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string;
+  referral_code?: string;
+  socials?: string;
+  birthday: string;
+  hometown: string;
+  how_heard: string;
+  burning_man_before: "yes" | "no";
+  burning_man_years?: string;
+  shelter_type: "joining_rv" | "bringing_rv" | "shiftpod_tent" | "car" | "truck" | "van" | "unsure";
+  shelter_mates?: string;
+  ticket_status: "looking" | "have_ticket" | "unsure";
+  build_available: boolean;
+  build_skills?: string;
+  strike_available: boolean;
+  strike_help?: string;
+  about_yourself: string;
+  agrees_to_principles: true;
+}
+
+export interface ApplicationCreateResponse {
+  applicationId: string;
+  status: string;
+}
