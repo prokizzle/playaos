@@ -94,9 +94,16 @@ export default function CompleteLoginPage() {
         // No valid returnTo must not fall back to /c/{slug}/login: LoginCard redirects
         // signed-in users here, which would restore sessionStorage and loop forever.
         const next = sanitizeSessionRelativePath(params.returnTo) ?? "/";
+        // Cross-host bounce: session-mode users originated on `{slug}.{BASE_DOMAIN}`
+        // (their portal) and need to return there. Constructing the URL from
+        // `params.slug` + `NEXT_PUBLIC_BASE_DOMAIN` keeps the trust boundary tight
+        // — no user-supplied host is used. Port is stripped so `localhost:3200`
+        // doesn't produce a broken `https://camp.localhost:3200`.
+        const baseDomainNoPort = (process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app").split(":")[0];
+        const target = `https://${params.slug}.${baseDomainNoPort}${next}`;
         if (!sig.aborted) {
           clearStoredLoginParams();
-          window.location.href = next;
+          window.location.href = target;
         }
         return;
       }
