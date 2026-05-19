@@ -3,11 +3,10 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 
+import { authAppUrl, isAuthAppEnabled } from "@/lib/auth/flags";
 import { getRequestOrg } from "@/lib/org-context.server";
-import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
 
-import { PlatformLoginForm } from "../platform-login-form";
-import { PortalLoginForm } from "../portal-login-form";
+import { LegacyLogin } from "./legacy-login";
 
 export async function generateMetadata(): Promise<Metadata> {
   const org = await getRequestOrg();
@@ -15,32 +14,18 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function LoginPage() {
-  // If already signed in, leave /login immediately — no form flash.
-  // Portal: /dashboard (middleware routes to admin/member by role).
-  // Platform: /orgs (org picker so the user can pick or register a camp).
-  const [{ userId }, org, authSettings] = await Promise.all([auth(), getRequestOrg(), getAuthSignInSettings()]);
+  // Signed-in fast path runs regardless of flag state — avoids a wasted
+  // round-trip through auth.playaos.app for users who already have a session.
+  const [{ userId }, org] = await Promise.all([auth(), getRequestOrg()]);
   if (userId) redirect(org ? "/dashboard" : "/orgs");
 
-  if (!org) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-primary/10 to-secondary/10">
-        <PlatformLoginForm
-          googleEnabled={authSettings.googleEnabled}
-          appleEnabled={authSettings.appleEnabled}
-          passkeysEnabled={authSettings.passkeysEnabled}
-        />
-      </div>
-    );
-  }
+  // Platform host has no org slug and apps/auth has no functional neutral
+  // /login surface yet — keep platform on the legacy form until those routes ship.
+  if (!isAuthAppEnabled || !org) return <LegacyLogin />;
 
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-primary/10 to-secondary/10">
-      <PortalLoginForm
-        orgName={org.name}
-        googleEnabled={authSettings.googleEnabled}
-        appleEnabled={authSettings.appleEnabled}
-        passkeysEnabled={authSettings.passkeysEnabled}
-      />
-    </div>
-  );
+  // Session-mode handoff: path-only return_to (sanitizeSessionRelativePath in
+  // apps/auth rejects absolute URLs). Cross-host return uses the shared Clerk
+  // session cookie on `.playaos.app`.
+  const returnTo = "/";
+  redirect(`${authAppUrl}/c/${org.slug}/login?return_to=${encodeURIComponent(returnTo)}`);
 }
