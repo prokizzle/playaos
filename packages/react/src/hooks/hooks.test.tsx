@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
 
-import type { Application, DuesStatus, Member, OrgConfig, Shift } from "@playaos/api-client";
+import type { Application, ApplicationCreatePayload, DuesStatus, Member, OrgConfig, Shift } from "@playaos/api-client";
 import { type ApiClientError, createClient } from "@playaos/api-client";
 import { QueryClient } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { PlayaOSProvider } from "../provider.js";
+import { keys } from "../query-keys.js";
+import { useApplicationSubmit } from "./use-application-submit.js";
 import { useApplications } from "./use-applications.js";
 import { useDues } from "./use-dues.js";
 import { useMember, useMembers } from "./use-members.js";
@@ -219,5 +221,82 @@ describe("useOrg", () => {
     const { result } = renderHook(() => useOrg(), { wrapper: makeWrapper(client, qc) });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
+  });
+});
+
+describe("useApplicationSubmit", () => {
+  const PAYLOAD: ApplicationCreatePayload = {
+    acknowledged_expectations: true,
+    first_name: "Alice",
+    last_name: "Smith",
+    email: "alice@example.com",
+    phone: "5551234567",
+    birthday: "1990-01-01",
+    hometown: "Reno",
+    how_heard: "friend",
+    burning_man_before: "no",
+    shelter_type: "shiftpod_tent",
+    ticket_status: "have_ticket",
+    build_available: false,
+    strike_available: false,
+    about_yourself: "I am writing more than fifty characters about myself for this test.",
+    agrees_to_principles: true,
+  };
+
+  it("returns applicationId + status on success", async () => {
+    const client = makeClient();
+    const createSpy = vi
+      .spyOn(client.applications, "create")
+      .mockResolvedValue({ applicationId: "app-1", status: "pending" });
+    const qc = makeQC();
+
+    const { result } = renderHook(() => useApplicationSubmit(), { wrapper: makeWrapper(client, qc) });
+
+    await result.current.mutateAsync(PAYLOAD);
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual({ applicationId: "app-1", status: "pending" });
+    expect(createSpy).toHaveBeenCalledWith(PAYLOAD, { accessToken: undefined });
+  });
+
+  it("forwards accessToken option to client.applications.create", async () => {
+    const client = makeClient();
+    const createSpy = vi
+      .spyOn(client.applications, "create")
+      .mockResolvedValue({ applicationId: "app-2", status: "pending" });
+    const qc = makeQC();
+
+    const { result } = renderHook(() => useApplicationSubmit({ accessToken: "jwt.value" }), {
+      wrapper: makeWrapper(client, qc),
+    });
+    await result.current.mutateAsync(PAYLOAD);
+
+    expect(createSpy).toHaveBeenCalledWith(PAYLOAD, { accessToken: "jwt.value" });
+  });
+
+  it("surfaces ApiClientError on failure", async () => {
+    const client = makeClient();
+    const err = new Error("First name is required") as ApiClientError;
+    vi.spyOn(client.applications, "create").mockRejectedValue(err);
+    const qc = makeQC();
+
+    const { result } = renderHook(() => useApplicationSubmit(), { wrapper: makeWrapper(client, qc) });
+
+    await expect(result.current.mutateAsync(PAYLOAD)).rejects.toBe(err);
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBe(err);
+  });
+
+  it("invalidates cached applications listings on success", async () => {
+    const client = makeClient();
+    vi.spyOn(client.applications, "create").mockResolvedValue({ applicationId: "app-3", status: "pending" });
+    const qc = makeQC();
+    qc.setQueryData(keys.applications.list(), [{ id: "old" }]);
+    const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+    const { result } = renderHook(() => useApplicationSubmit(), { wrapper: makeWrapper(client, qc) });
+    await result.current.mutateAsync(PAYLOAD);
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: keys.applications.all() });
   });
 });

@@ -1,6 +1,8 @@
 import { type ApiClientError, parseError } from "./error.js";
 import type {
   Application,
+  ApplicationCreatePayload,
+  ApplicationCreateResponse,
   ApplicationStatus,
   DuesStatus,
   Member,
@@ -32,6 +34,10 @@ function buildUrl(base: string, path: string, params?: Record<string, string | n
   return url.toString();
 }
 
+function buildEmbedUrl(base: string, path: string): string {
+  return `${base}/api/embed/v1${path}`;
+}
+
 async function request<T>(url: string, apiKey: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${apiKey}` },
@@ -47,6 +53,27 @@ async function post<T>(url: string, apiKey: string, body: unknown, signal?: Abor
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
+  });
+  if (!res.ok) throw await parseError(res);
+  return res.json() as Promise<T>;
+}
+
+async function postEmbed<T>(
+  url: string,
+  campKey: string,
+  body: unknown,
+  opts?: { accessToken?: string; signal?: AbortSignal },
+): Promise<T> {
+  const headers: Record<string, string> = {
+    "X-Camp-Key": campKey,
+    "Content-Type": "application/json",
+  };
+  if (opts?.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    signal: opts?.signal,
   });
   if (!res.ok) throw await parseError(res);
   return res.json() as Promise<T>;
@@ -74,6 +101,17 @@ export class PlayaOSClient {
       params?: { status?: ApplicationStatus; year?: number },
       opts?: { signal?: AbortSignal },
     ): Promise<Application[]> => request(buildUrl(this.baseUrl, "/applications", params), this.apiKey, opts?.signal),
+
+    // Anonymous external-camp submission against POST /api/embed/v1/applications
+    // (PLA-481). Uses the X-Camp-Key header rather than Bearer auth. Pass
+    // `accessToken` to additionally send a PlayaOS IdP JWT (PLA-573 path) so
+    // the server trusts the verified profile claim and skips the email-based
+    // bootstrap.
+    create: (
+      payload: ApplicationCreatePayload,
+      opts?: { accessToken?: string; signal?: AbortSignal },
+    ): Promise<ApplicationCreateResponse> =>
+      postEmbed(buildEmbedUrl(this.baseUrl, "/applications"), this.apiKey, payload, opts),
   };
 
   readonly dues = {
