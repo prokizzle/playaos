@@ -1,30 +1,35 @@
+import { redirect } from "next/navigation";
+
+import { auth } from "@clerk/nextjs/server";
 import type { Metadata } from "next";
 
-import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
+import { authAppUrl, isAuthAppEnabled } from "@/lib/auth/flags";
+import { getRequestOrg } from "@/lib/org-context.server";
 
-import { WaitlistForm } from "../waitlist/waitlist-form";
-import { SignUpForm } from "./sign-up-form";
+import { LegacySignUp } from "./legacy-sign-up";
 
 const waitlistEnabled = process.env.NEXT_PUBLIC_WAITLIST_ENABLED === "true";
 
-export const metadata: Metadata = {
-  title: waitlistEnabled ? "Join Waitlist | PlayaOS" : "Create Account | PlayaOS",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  if (waitlistEnabled) return { title: "Join Waitlist | PlayaOS" };
+  const org = await getRequestOrg();
+  return { title: org ? `Sign up | ${org.name}` : "Sign up | PlayaOS" };
+}
 
 export default async function SignUpPage() {
-  if (waitlistEnabled) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-base-200">
-        <WaitlistForm />
-      </div>
-    );
-  }
+  // Waitlist mode short-circuits the flag-gated redirect — LegacySignUp owns
+  // the waitlist render path.
+  if (waitlistEnabled) return <LegacySignUp />;
 
-  const authSettings = await getAuthSignInSettings();
+  // Signed-in fast path runs regardless of flag — avoids a wasted roundtrip
+  // through auth.playaos.app for users with an existing session.
+  const [{ userId }, org] = await Promise.all([auth(), getRequestOrg()]);
+  if (userId) redirect(org ? "/dashboard" : "/orgs");
 
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-base-200">
-      <SignUpForm googleEnabled={authSettings.googleEnabled} appleEnabled={authSettings.appleEnabled} />
-    </div>
-  );
+  // Platform host has no org slug and apps/auth has no neutral /sign-up
+  // surface yet — keep platform on the legacy form until that route ships.
+  if (!isAuthAppEnabled || !org) return <LegacySignUp />;
+
+  const returnTo = "/";
+  redirect(`${authAppUrl}/c/${org.slug}/sign-up?return_to=${encodeURIComponent(returnTo)}`);
 }
