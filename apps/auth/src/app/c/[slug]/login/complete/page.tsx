@@ -4,30 +4,17 @@ import { useEffect, useState } from "react";
 
 import { useParams } from "next/navigation";
 
+import { campHostUrl } from "@/lib/host-url";
 import { sanitizeSessionRelativePath } from "@/lib/session-relative-path";
-import { parseStoredLoginParams, STORED_LOGIN_PARAMS_STORAGE_KEY } from "@/lib/stored-login-params";
+import {
+  clearStoredLoginParams,
+  readStoredLoginParams,
+  STORED_LOGIN_PARAMS_STORAGE_KEY,
+} from "@/lib/stored-login-params";
 
 import { type CompleteLoginResult, completeLogin } from "../actions";
 
-const STORAGE_KEY = STORED_LOGIN_PARAMS_STORAGE_KEY;
-const STORAGE_LOCK_NAME = `${STORAGE_KEY}:consume`;
-
-function clearStoredLoginParams(): void {
-  try {
-    window.sessionStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // sessionStorage unavailable (privacy mode / policy)
-  }
-}
-
-function readStoredParams() {
-  if (typeof window === "undefined") return null;
-  try {
-    return parseStoredLoginParams(window.sessionStorage.getItem(STORAGE_KEY));
-  } catch {
-    return null;
-  }
-}
+const STORAGE_LOCK_NAME = `${STORED_LOGIN_PARAMS_STORAGE_KEY}:consume`;
 
 function slugFromPathname(): string | undefined {
   if (typeof window === "undefined") return undefined;
@@ -66,7 +53,7 @@ export default function CompleteLoginPage() {
     const { signal } = ac;
 
     async function consumeStoredLogin(sig: AbortSignal): Promise<void> {
-      const params = readStoredParams();
+      const params = readStoredLoginParams();
       const effectiveSlug = slugFromRoute ?? slugFromPathname();
 
       if (!params) {
@@ -75,6 +62,17 @@ export default function CompleteLoginPage() {
           // immediately bounce a signed-in user back here, looping forever.
           // Send to the auth-app root instead — a stable landing surface.
           window.location.href = "/";
+        }
+        return;
+      }
+
+      // Stored params from the neutral platform flow have `slug: null` and
+      // should be consumed by the neutral `/login/complete` page, not this one.
+      // NOTE: do NOT clear storage before the cross-redirect — the destination
+      // page is the consumer; clearing here destroys the params it needs.
+      if (params.slug === null) {
+        if (!sig.aborted) {
+          window.location.href = "/login/complete";
         }
         return;
       }
@@ -93,14 +91,27 @@ export default function CompleteLoginPage() {
       if (params.mode === "session" || !params.returnTo) {
         // No valid returnTo must not fall back to /c/{slug}/login: LoginCard redirects
         // signed-in users here, which would restore sessionStorage and loop forever.
-        const next = sanitizeSessionRelativePath(params.returnTo) ?? "/";
+        const sanitized = sanitizeSessionRelativePath(params.returnTo);
+        if (params.returnTo && !sanitized) {
+          // biome-ignore lint/suspicious/noConsole: client-side observability
+          console.warn("[auth-app]", "rejected unsafe returnTo:", params.returnTo);
+        }
+        const next = sanitized ?? "/";
         // Cross-host bounce: session-mode users originated on `{slug}.{BASE_DOMAIN}`
         // (their portal) and need to return there. Constructing the URL from
         // `params.slug` + `NEXT_PUBLIC_BASE_DOMAIN` keeps the trust boundary tight
         // — no user-supplied host is used. Port is stripped so `localhost:3200`
         // doesn't produce a broken `https://camp.localhost:3200`.
-        const baseDomainNoPort = (process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app").split(":")[0];
-        const target = `https://${params.slug}.${baseDomainNoPort}${next}`;
+        const target = campHostUrl(params.slug, next);
+        if (target === null) {
+          if (!sig.aborted) {
+            clearStoredLoginParams();
+            // biome-ignore lint/suspicious/noConsole: client-side observability
+            console.error("[auth-app]", "Invalid NEXT_PUBLIC_BASE_DOMAIN; refusing cross-host redirect");
+            setError("Sign-in could not be completed because of a configuration issue. Please contact support.");
+          }
+          return;
+        }
         if (!sig.aborted) {
           clearStoredLoginParams();
           window.location.href = target;
@@ -140,8 +151,22 @@ export default function CompleteLoginPage() {
       if (typeof navigator !== "undefined" && navigator.locks) {
         try {
           await navigator.locks.request(STORAGE_LOCK_NAME, { signal }, async () => consumeStoredLogin(signal));
-        } catch {
-          // lock aborted (Strict Mode teardown) or unavailable
+        } catch (err) {
+          if (signal.aborted) return;
+          // Lock acquisition failed for a non-abort reason (browser bugs,
+          // lock-API quirks). Fall back to running consumeStoredLogin without
+          // the lock so the user isn't stuck on a spinner.
+          // biome-ignore lint/suspicious/noConsole: client-side observability
+          console.warn("[auth-app]", "navigator.locks failed; running consume without lock", err);
+          try {
+            await consumeStoredLogin(signal);
+          } catch (consumeErr) {
+            if (!signal.aborted) {
+              setError(mapCompleteLoginError("sign_in_failed"));
+            }
+            // biome-ignore lint/suspicious/noConsole: client-side observability
+            console.error("[auth-app]", "consumeStoredLogin failed after lock fallback", consumeErr);
+          }
         }
       } else {
         await consumeStoredLogin(signal);

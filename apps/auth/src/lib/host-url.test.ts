@@ -1,0 +1,110 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { campHostUrl, platformAppUrl } from "./host-url";
+
+interface Case {
+  name: string;
+  env: string | "UNSET";
+  platformExpected: string | null;
+  campExpected: string | null;
+}
+
+const CASES: Case[] = [
+  {
+    name: "default playaos.app produces app/{slug} subdomains",
+    env: "playaos.app",
+    platformExpected: "https://app.playaos.app/",
+    campExpected: "https://camp1.playaos.app/",
+  },
+  {
+    name: "strips :port for localhost dev",
+    env: "localhost:3200",
+    platformExpected: "https://app.localhost/",
+    campExpected: "https://camp1.localhost/",
+  },
+  {
+    name: "strips :port from production-shaped values",
+    env: "playaos.app:3200",
+    platformExpected: "https://app.playaos.app/",
+    campExpected: "https://camp1.playaos.app/",
+  },
+  {
+    name: "rejects empty env (misconfiguration, not a default)",
+    env: "",
+    platformExpected: null,
+    campExpected: null,
+  },
+  {
+    name: "rejects undefined env (no production-host default)",
+    env: "UNSET",
+    platformExpected: null,
+    campExpected: null,
+  },
+  {
+    name: "rejects path-containing env",
+    env: "/path",
+    platformExpected: null,
+    campExpected: null,
+  },
+  {
+    name: "rejects whitespace env",
+    env: "foo bar",
+    platformExpected: null,
+    campExpected: null,
+  },
+  {
+    name: "rejects @-containing env",
+    env: "foo@bar",
+    platformExpected: null,
+    campExpected: null,
+  },
+  {
+    name: "rejects scheme-prefixed env",
+    env: "https://playaos.app",
+    platformExpected: null,
+    campExpected: null,
+  },
+];
+
+describe("host-url", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "playaos.app");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  describe.each(CASES)("$name", ({ env, platformExpected, campExpected }) => {
+    beforeEach(() => {
+      if (env === "UNSET") {
+        // `vi.unstubAllEnvs()` only undoes prior stubs — if the CI / dev
+        // environment has its own NEXT_PUBLIC_BASE_DOMAIN set, the "unset"
+        // assertion would silently consume that value. Stub with `undefined`
+        // for hermetic test behavior across environments.
+        vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", undefined as unknown as string);
+      } else {
+        vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", env);
+      }
+    });
+
+    it("platformAppUrl", () => {
+      expect(platformAppUrl()).toBe(platformExpected);
+    });
+
+    it("campHostUrl", () => {
+      expect(campHostUrl("camp1")).toBe(campExpected);
+    });
+  });
+
+  // Path-append cases (only need one helper since path handling is shared logic).
+  describe("path appending", () => {
+    it("platformAppUrl appends the supplied path", () => {
+      expect(platformAppUrl("/dashboard")).toBe("https://app.playaos.app/dashboard");
+    });
+
+    it("campHostUrl appends the supplied path", () => {
+      expect(campHostUrl("camp1", "/dashboard")).toBe("https://camp1.playaos.app/dashboard");
+    });
+  });
+});

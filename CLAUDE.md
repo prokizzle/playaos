@@ -121,7 +121,6 @@ Use **Zustand** when:
 - **Never** use `auth()` from `@clerk/nextjs/server` directly in server actions — use `requireOrgContext()`.
 - **Admin-only server actions** use `requireAdminContext()` from `@/lib/auth/clerk` — throws `ForbiddenError` for non-admins. Use for exported server action functions that should only be callable by admins (e.g., admin portal data queries).
 - **Canonical login surface** is `apps/auth/` (`auth.playaos.app`). The in-repo `/login`, `/sign-up`, and `/login/sso-callback` routes are thin server-side redirects that 302 to `auth.playaos.app/c/{slug}/...` (portal hosts) or `auth.playaos.app/...` (platform host) with a path-only `return_to`; the auth app's `complete` page bounces signed-in users back to `https://{slug}.{BASE_DOMAIN}{return_to}`. Login UI work belongs in `apps/auth/` + `packages/auth-ui/`, not in `src/app/(app)/(auth)/`.
-  - **Known gap:** only the neutral `/login` exists on `auth.playaos.app` today (as a static info card). Platform redirects for `/sign-up` and `/login/sso-callback` currently land on 404s — `apps/auth` needs to ship the neutral surfaces in a follow-up PR.
 
 ## Org Context (Multi-Tenancy)
 
