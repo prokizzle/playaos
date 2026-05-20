@@ -81,6 +81,11 @@ Key subcommands (most accept `--team PLA`; add `--output json` for machine-reada
 
 For agent workflows, pair `--output json` with a Python one-liner to extract the fields you need rather than parsing table output.
 
+## Git
+
+- **No Co-Authored-By lines** in commit messages. Do not add Claude attribution to commits.
+- **Before pushing**, use `sequential-thinking` MCP to verify ALL of these pass: `npx biome check src/` (0 errors), `pnpm run build` (TypeScript + Next.js), `pnpm test -- --run --pool=forks` (all tests). Fix any failures before pushing. No whack-a-mole — fix all issues across the entire codebase at once, not one file at a time.
+
 ## Code Style
 
 - **Biome:** 2 spaces, 120 cols, double quotes, semicolons, trailing commas. `@/*` path aliases.
