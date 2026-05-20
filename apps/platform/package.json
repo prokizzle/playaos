@@ -6,27 +6,44 @@
     "dev": "next dev --port 3100",
     "build": "next build",
     "start": "next start",
-    "lint": "npx biome check src/"
+    "lint": "npx biome check src/",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
+    "@casl/ability": "^6.8.1",
     "@clerk/nextjs": "^7.2.9",
     "@playa-os/auth": "workspace:*",
+    "@playa-os/casl": "workspace:*",
+    "@playa-os/db": "workspace:*",
     "@playaos/api-client": "workspace:*",
     "@playaos/ui": "workspace:*",
     "@sentry/nextjs": "^10.52.0",
+    "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.2",
+    "drizzle-zod": "^0.8.3",
+    "lucide-react": "^1.14.0",
     "next": "^16.2.4",
-    "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
+    "tailwind-merge": "^3.5.0",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.2.4",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
     "@types/node": "^22.15.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.5.0",
     "daisyui": "^5.5.19",
+    "jsdom": "^29.0.2",
     "postcss": "^8.5.14",
     "tailwindcss": "^4.2.4",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.5"
   }
 }

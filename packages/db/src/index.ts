@@ -9,3 +9,4 @@ export * from "./rate-limits";
 export { buildRlsToken, type RlsToken } from "./rls";
 export * from "./schema/relations";
 export * from "./schema/schema";
+export * from "./schemas";

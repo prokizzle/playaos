@@ -67,6 +67,7 @@
     "@heroicons/react": "^2.2.0",
     "@pipedream/sdk": "~2.4.9",
     "@playa-os/auth": "workspace:*",
+    "@playa-os/casl": "workspace:*",
     "@playa-os/db": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@playaos/auth-ui": "workspace:*",

@@ -1,6 +1,2 @@
-import { createInsertSchema, createSelectSchema } from "drizzle-zod";
-
-import { profiles } from "@/lib/drizzle/schema/schema";
-
-export const insertProfileSchema = createInsertSchema(profiles);
-export const selectProfileSchema = createSelectSchema(profiles);
+// Re-export shim — source-of-truth is @playa-os/db/schemas.
+export { insertProfileSchema, selectProfileSchema } from "@playa-os/db";
