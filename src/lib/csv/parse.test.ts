@@ -41,6 +41,13 @@ describe("parseCSV", () => {
     const result = parseCSV(csv);
     expect(result.rows).toHaveLength(2);
   });
+
+  it("strips a leading UTF-8 BOM from the first header", () => {
+    const csv = "\uFEFFname,email\nAlice,alice@example.com";
+    const result = parseCSV(csv);
+    expect(result.headers).toEqual(["name", "email"]);
+    expect(result.rows[0]).toEqual(["Alice", "alice@example.com"]);
+  });
 });
 
 describe("mapColumns", () => {

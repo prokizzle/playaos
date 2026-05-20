@@ -63,9 +63,11 @@ const COLUMN_ALIASES: Record<string, KnownField> = {
 /**
  * Parse a CSV string into headers and rows.
  * Handles quoted fields (with commas inside quotes).
+ * Strips a leading UTF-8 BOM if present so exported CSV headers map correctly.
  */
 export function parseCSV(text: string): { headers: string[]; rows: string[][] } {
-  const lines = text.split("\n").filter((line) => line.trim() !== "");
+  const normalizedText = text.startsWith("\uFEFF") ? text.slice(1) : text;
+  const lines = normalizedText.split("\n").filter((line) => line.trim() !== "");
   if (lines.length === 0) return { headers: [], rows: [] };
 
   const parseLine = (line: string): string[] => {
@@ -117,7 +119,7 @@ export function mapColumns(headers: string[]): ColumnMapping {
   return mapping;
 }
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Validate parsed rows against the column mapping.

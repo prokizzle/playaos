@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { Mail, Users } from "lucide-react";
+import { Mail, Users, X } from "lucide-react";
 
 export interface InviteBannerActions {
   getUninvitedMembers: () => Promise<{ id: string; name: string; email: string }[]>;
@@ -15,18 +15,63 @@ export interface InviteBannerActions {
 interface InviteBannerProps {
   count: number;
   actions: InviteBannerActions;
+  storageScope: string;
 }
 
-export function InviteBanner({ count, actions }: InviteBannerProps) {
+const DISMISS_LS_KEY_PREFIX = "invite-banner-dismissed-count";
+
+function dismissedCountKey(storageScope: string): string {
+  return `${DISMISS_LS_KEY_PREFIX}:${storageScope}`;
+}
+
+function readDismissedCount(storageScope: string): number {
+  if (typeof window === "undefined") return 0;
+
+  try {
+    const parsed = Number(localStorage.getItem(dismissedCountKey(storageScope)));
+    return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeDismissedCount(storageScope: string, count: number): void {
+  if (typeof window === "undefined") return;
+
+  try {
+    const key = dismissedCountKey(storageScope);
+    if (count <= 0) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, String(count));
+    }
+  } catch {
+    // Storage can fail in private browsing; dismissal is optional UI state.
+  }
+}
+
+export function InviteBanner({ count, actions, storageScope }: InviteBannerProps) {
   const router = useRouter();
   const previewModalRef = useRef<HTMLDialogElement>(null);
   const confirmModalRef = useRef<HTMLDialogElement>(null);
 
+  const [dismissedCount, setDismissedCount] = useState(() => readDismissedCount(storageScope));
   const [members, setMembers] = useState<{ id: string; name: string; email: string }[]>([]);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [result, setResult] = useState<{ sent?: number; failed?: number; error?: string } | null>(null);
+
+  useEffect(() => {
+    setDismissedCount(() => {
+      const scopedDismissedCount = readDismissedCount(storageScope);
+      if (count < scopedDismissedCount) {
+        writeDismissedCount(storageScope, count);
+        return count;
+      }
+      return scopedDismissedCount;
+    });
+  }, [count, storageScope]);
 
   const bannerClassName = result?.error
     ? "alert alert-error"
@@ -36,7 +81,25 @@ export function InviteBanner({ count, actions }: InviteBannerProps) {
         ? "alert alert-success"
         : "alert alert-info";
 
-  if (count === 0 && !result) return null;
+  const isDismissed = count > 0 && count <= dismissedCount;
+
+  if ((count === 0 && !result) || isDismissed) return null;
+
+  function lowerDismissedCount(newCount: number) {
+    setDismissedCount((prev) => {
+      if (prev > 0 && newCount < prev) {
+        writeDismissedCount(storageScope, newCount);
+        return newCount;
+      }
+      return prev;
+    });
+  }
+
+  function handleDismiss() {
+    setResult(null);
+    setDismissedCount(count);
+    writeDismissedCount(storageScope, count);
+  }
 
   async function handlePreview() {
     setLoadingPreview(true);
@@ -58,6 +121,9 @@ export function InviteBanner({ count, actions }: InviteBannerProps) {
     const res = await actions.sendInviteBroadcast();
     setResult(res);
     setSending(false);
+    if (!res.error) {
+      lowerDismissedCount(Math.max(0, count - (res.sent ?? 0)));
+    }
     router.refresh();
   }
 
@@ -67,6 +133,7 @@ export function InviteBanner({ count, actions }: InviteBannerProps) {
     setSendingId(null);
     if (res.success) {
       setMembers((prev) => prev.filter((m) => m.id !== userId));
+      lowerDismissedCount(Math.max(0, count - 1));
       router.refresh();
     }
   }
@@ -126,6 +193,15 @@ export function InviteBanner({ count, actions }: InviteBannerProps) {
               </button>
             </>
           )}
+          <button
+            type="button"
+            className="btn btn-square btn-ghost btn-sm"
+            onClick={handleDismiss}
+            aria-label="Dismiss invite banner"
+            title="Dismiss invite banner"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       </div>
 

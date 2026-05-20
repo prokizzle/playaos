@@ -5,7 +5,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
-import type { ImportRow } from "@/lib/csv/parse";
+import { EMAIL_REGEX, type ImportRow } from "@/lib/csv/parse";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 import { PlanLimitError } from "@/lib/errors/errors";
@@ -14,7 +14,6 @@ import { checkPlanLimit, statusCountsAgainstMemberCap } from "@/lib/gates/plan-l
 
 export async function validateImportEmails(emails: string[]): Promise<{ duplicates: string[] } | { error: string }> {
   const { orgId } = await requireAdminContext();
-
   try {
     const existing = await db.query.profiles.findMany({
       where: and(eq(profiles.orgId, orgId), inArray(profiles.email, emails)),
@@ -173,18 +172,56 @@ export async function sendWelcomeBroadcast(
 
 const INVITABLE_STATUSES = ["active", "approved", "registered"];
 
+function isInviteListEmail(email: string | null | undefined): email is string {
+  if (!email) return false;
+  return EMAIL_REGEX.test(email);
+}
+
+function sanitizeInviteListName(row: {
+  name?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+}): string {
+  const parts = [row.firstName, row.lastName].filter((value): value is string => Boolean(value?.trim()));
+  const assembled = parts.join(" ").trim();
+  let base = assembled || row.name?.trim() || "Unknown";
+
+  base = Array.from(base.normalize("NFKC"))
+    .filter((ch) => {
+      const codePoint = ch.codePointAt(0) ?? 0;
+      return (
+        codePoint >= 0x20 && codePoint !== 0x7f && codePoint !== 0xfffd && (codePoint < 0xd800 || codePoint > 0xdfff)
+      );
+    })
+    .join("")
+    .replace(/[<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!base) return "Unknown";
+  return base.length > 200 ? `${base.slice(0, 197)}...` : base;
+}
+
 export async function getUninvitedCount(): Promise<number> {
   const { orgId } = await requireAdminContext();
+  return countUninvitedMembers(orgId);
+}
 
+export async function getInviteBannerData(): Promise<{ count: number; storageScope: string }> {
+  const { orgId, profileId } = await requireAdminContext();
+  return { count: await countUninvitedMembers(orgId), storageScope: `${orgId}:${profileId}` };
+}
+
+async function countUninvitedMembers(orgId: string): Promise<number> {
   try {
     const result = await db.query.profiles.findMany({
       where: and(eq(profiles.orgId, orgId), isNull(profiles.invitedAt), inArray(profiles.status, INVITABLE_STATUSES)),
-      columns: { id: true },
+      columns: { id: true, email: true },
     });
 
-    return result.length;
+    return result.filter((row) => isInviteListEmail(row.email)).length;
   } catch (error) {
-    logError(error, { action: "getUninvitedCount" });
+    logError(error, { action: "countUninvitedMembers" });
     return 0;
   }
 }
@@ -195,15 +232,17 @@ export async function getUninvitedMembers(): Promise<{ id: string; name: string;
   try {
     const data = await db.query.profiles.findMany({
       where: and(eq(profiles.orgId, orgId), isNull(profiles.invitedAt), inArray(profiles.status, INVITABLE_STATUSES)),
-      columns: { id: true, name: true, email: true },
+      columns: { id: true, name: true, firstName: true, lastName: true, email: true },
       orderBy: [profiles.name],
     });
 
-    return data.map((row) => ({
-      id: row.id,
-      name: (row.name as string) ?? "Unknown",
-      email: row.email,
-    }));
+    return data
+      .filter((row) => isInviteListEmail(row.email))
+      .map((row) => ({
+        id: row.id,
+        name: sanitizeInviteListName(row),
+        email: row.email,
+      }));
   } catch (error) {
     logError(error, { action: "getUninvitedMembers" });
     return [];
@@ -221,8 +260,14 @@ export async function sendInviteBroadcast(): Promise<{ sent: number; failed: num
 
     if (members.length === 0) return { sent: 0, failed: 0, error: "No uninvited members found" };
 
+    const validMembers = members.filter((member) => isInviteListEmail(member.email));
+
+    if (validMembers.length === 0) {
+      return { sent: 0, failed: 0, error: "No uninvited members with valid email addresses found" };
+    }
+
     // Bulk email is handled by a third-party service; we only mark as invited.
-    const ids = members.map((m) => m.id);
+    const ids = validMembers.map((m) => m.id);
     try {
       await db
         .update(profiles)
@@ -234,7 +279,7 @@ export async function sendInviteBroadcast(): Promise<{ sent: number; failed: num
 
     invalidate.adminProfiles();
 
-    return { sent: members.length, failed: 0 };
+    return { sent: validMembers.length, failed: 0 };
   } catch (error) {
     return { sent: 0, failed: 0, error: (error as Error).message };
   }
@@ -250,6 +295,7 @@ export async function sendInviteToMember(userId: string): Promise<{ success: boo
 
   if (!profile) return { success: false, error: "Profile not found" };
   if (profile.invitedAt) return { success: false, error: "Member has already been invited" };
+  if (!isInviteListEmail(profile.email)) return { success: false, error: "Member does not have a valid email address" };
 
   // Invite/welcome email is handled by a third-party service; we only mark as invited.
   try {
