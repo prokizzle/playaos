@@ -2,7 +2,9 @@
 
 import { type ComponentProps, useEffect } from "react";
 
-import { ClerkLoaded, ClerkLoading, SignIn, SignUp } from "@clerk/nextjs";
+import { useRouter } from "next/navigation";
+
+import { ClerkLoaded, ClerkLoading, SignIn, SignUp, useAuth } from "@clerk/nextjs";
 import { LoginCard } from "@playaos/auth-ui";
 
 import { STORED_LOGIN_PARAMS_STORAGE_KEY } from "@/lib/stored-login-params";
@@ -23,6 +25,9 @@ interface NeutralAuthFormProps {
 const USE_CUSTOM_LOGIN_UI = process.env.NEXT_PUBLIC_USE_CUSTOM_LOGIN_UI === "true";
 
 export function NeutralAuthForm({ defaultView, returnTo }: NeutralAuthFormProps) {
+  const router = useRouter();
+  const { isSignedIn, isLoaded: authLoaded } = useAuth();
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -45,6 +50,15 @@ export function NeutralAuthForm({ defaultView, returnTo }: NeutralAuthFormProps)
       console.error("[auth-app]", "session storage write failed", err);
     }
   }, [returnTo]);
+
+  // Bounce already-signed-in repeat visitors to /login/complete so the
+  // sessionStorage params (return_to, exchange state) get consumed —
+  // mirrors LoginCard's internal effect on the custom branch.
+  useEffect(() => {
+    if (authLoaded && isSignedIn) {
+      router.push("/login/complete");
+    }
+  }, [authLoaded, isSignedIn, router]);
 
   // Preserve `return_to` when switching between sign-in and sign-up so the
   // destination is not silently dropped on view toggle. Recomputed on every

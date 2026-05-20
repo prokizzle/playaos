@@ -32,11 +32,8 @@ export const featureGridBlockDefaults: FeatureGridBlockProps = {
 };
 
 // Monotonic counter for the rare environment that strips
-// `crypto.randomUUID`. Module-scoped so collisions are bounded across
-// the lifetime of the loaded module — feature ids are non-secret React
-// reconciliation keys, not security tokens, so a deterministic counter
-// is the correct primitive (avoids the pseudorandom security hotspot
-// SonarCloud flags on Math.random).
+// `crypto.randomUUID`. Feature ids are non-secret React reconciliation
+// keys, so a deterministic counter is the correct primitive.
 let fallbackCounter = 0;
 
 function newFeatureId(): string {

@@ -80,3 +80,26 @@ export function readStoredLoginParams(): StoredLoginParams | null {
     return null;
   }
 }
+
+/**
+ * Serialize auth-flow params into a `?…` query string for the sign-in ↔
+ * sign-up toggle links. `mode=session` is omitted because the receiver treats
+ * absence as the default; only `mode=exchange` round-trips. Returns `""` when
+ * no params are set.
+ */
+export function buildAuthFlowQueryString(params: {
+  returnTo?: string | null;
+  state?: string | null;
+  codeChallenge?: string | null;
+  mode?: "session" | "exchange";
+  clientId?: string | null;
+}): string {
+  const qs = new URLSearchParams();
+  if (params.returnTo) qs.set("return_to", params.returnTo);
+  if (params.state) qs.set("state", params.state);
+  if (params.codeChallenge) qs.set("code_challenge", params.codeChallenge);
+  if (params.mode === "exchange") qs.set("mode", "exchange");
+  if (params.clientId) qs.set("client_id", params.clientId);
+  const s = qs.toString();
+  return s ? `?${s}` : "";
+}

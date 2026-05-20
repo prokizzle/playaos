@@ -42,8 +42,7 @@ export async function authenticateEmbedRequest(request: NextRequest): Promise<Em
   }
 
   const authHeader = request.headers.get("authorization");
-  // Case-insensitive scheme match (RFC 9110 §11.1) without regex to avoid
-  // tripping Sonar's ReDoS heuristic on the `+` quantifier.
+  // Case-insensitive scheme match (RFC 9110 §11.1) without regex.
   const headerLower = authHeader?.toLowerCase() ?? "";
   const hasBearer = headerLower.startsWith("bearer ");
 
@@ -141,8 +140,7 @@ export type EmbedSubmissionAuthResult =
  */
 export async function authenticateEmbedSubmissionRequest(request: NextRequest): Promise<EmbedSubmissionAuthResult> {
   const authHeader = request.headers.get("authorization");
-  // Case-insensitive scheme match (RFC 9110 §11.1) without regex to avoid
-  // tripping Sonar's ReDoS heuristic on the `+` quantifier.
+  // Case-insensitive scheme match (RFC 9110 §11.1) without regex.
   const headerLower = authHeader?.toLowerCase() ?? "";
   const hasBearer = headerLower.startsWith("bearer ");
 
