@@ -28,11 +28,11 @@ vi.mock("@/lib/errors/logger", () => ({
   logInfo: vi.fn(),
 }));
 
-// Test-only HMAC fixture — not a production secret. NOSONAR typescript:S6437
-const WEBHOOK_TEST_SIGNING_MATERIAL = "plv0-crowded-webhook-route-tests-only-fixture"; // NOSONAR typescript:S6437
+// Test-only HMAC fixture — not a production secret.
+const WEBHOOK_TEST_SIGNING_MATERIAL = "plv0-crowded-webhook-route-tests-only-fixture";
 
 function makeRequest(body: string, overrideSignature?: string) {
-  const sig = overrideSignature ?? createHmac("sha256", WEBHOOK_TEST_SIGNING_MATERIAL).update(body).digest("hex"); // NOSONAR typescript:S6437
+  const sig = overrideSignature ?? createHmac("sha256", WEBHOOK_TEST_SIGNING_MATERIAL).update(body).digest("hex");
   return new NextRequest("http://localhost/api/webhooks/crowded", {
     method: "POST",
     body,
