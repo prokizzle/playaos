@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { requireAdminContext } from "@/lib/auth/clerk";
 import { WAIVER_TEMPLATES } from "@/lib/waivers/templates";
 
+import { publishWaiver } from "./actions";
 import { WaiverChat } from "./waiver-chat";
 
 export const metadata: Metadata = {
@@ -28,6 +29,7 @@ export default async function WaiverBuilderPage() {
           category: t.category,
           content: t.content,
         }))}
+        actions={{ publishWaiver }}
       />
     </div>
   );

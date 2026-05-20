@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { and, eq, ilike } from "drizzle-orm";
+import { and, eq, ilike, or } from "drizzle-orm";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
 import { checkAllGates, type GateCheckInput } from "@/lib/gates";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 /**
  * GET /api/member/gates
@@ -30,8 +31,9 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const year = new Date().getFullYear();
     const orgId = user.orgId;
+    const activeYear = await getActiveYear(orgId);
+    const year = activeYear?.year ?? new Date().getFullYear();
     const userId = user.id;
 
     // Fetch all gate data in parallel
@@ -67,7 +69,7 @@ export async function GET(request: NextRequest) {
         )
         .limit(1),
 
-      // Check for signed required waiver document
+      // Check for signed legacy required waiver or generated waiver document
       db
         .select({ id: documents.id })
         .from(documents)
@@ -79,8 +81,10 @@ export async function GET(request: NextRequest) {
           and(
             eq(documents.year, year),
             eq(documents.isActive, true),
-            eq(documents.documentType, "required"),
-            ilike(documents.name, "%waiver%"),
+            or(
+              eq(documents.documentType, "waiver"),
+              and(eq(documents.documentType, "required"), ilike(documents.name, "%waiver%")),
+            ),
             eq(documents.orgId, orgId),
           ),
         )

@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { CheckCircle, ChevronDown, Eye, FileText, Video } from "lucide-react";
 
+import type { WaiverContent } from "@/lib/waivers/types";
+
 import { DocumentViewerDialog } from "./document-viewer-dialog";
 import { SignDocumentDialog, type SignDocumentDialogActions } from "./sign-document-dialog";
 
@@ -19,6 +21,7 @@ interface Document {
   document_type: string;
   deadline: string | null;
   file_path: string | null;
+  content?: WaiverContent | null;
   is_signed: boolean;
   signed_at: string | null;
   requires_esignature?: boolean;

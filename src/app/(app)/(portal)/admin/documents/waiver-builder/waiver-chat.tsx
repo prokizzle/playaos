@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, useTransition } from "react";
+
+import { useRouter } from "next/navigation";
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { FileText, Send, Sparkles } from "lucide-react";
 
 import { WaiverRenderer } from "@/components/documents/waiver-renderer";
+import type { Result } from "@/lib/errors";
 import { logError } from "@/lib/errors/logger";
 import type { WaiverContent, WaiverSection } from "@/lib/waivers/types";
 
@@ -18,13 +21,21 @@ interface TemplateSummary {
   content: WaiverContent;
 }
 
-interface WaiverChatProps {
-  templates: TemplateSummary[];
+interface WaiverChatActions {
+  publishWaiver: (input: { content: WaiverContent }) => Promise<Result<{ id: string; version: number }>>;
 }
 
-export function WaiverChat({ templates }: WaiverChatProps) {
+interface WaiverChatProps {
+  templates: TemplateSummary[];
+  actions: WaiverChatActions;
+}
+
+export function WaiverChat({ templates, actions }: WaiverChatProps) {
+  const router = useRouter();
   const [draft, setDraft] = useState<WaiverContent | null>(null);
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [isPublishing, startPublish] = useTransition();
 
   const applyToolCall = useCallback((toolName: string, args: Record<string, unknown>) => {
     setDraft((prev) => {
@@ -98,13 +109,34 @@ export function WaiverChat({ templates }: WaiverChatProps) {
   });
 
   const isLoading = status === "streaming" || status === "submitted";
+  const canPublish = Boolean(draft?.title.trim() && draft.sections.length > 0);
 
   function handleSelectTemplate(slug: string) {
     const template = templates.find((t) => t.slug === slug);
     if (!template) return;
     setDraft(template.content);
     setSelectedTemplate(slug);
+    setPublishError(null);
   }
+
+  const handlePublish = useCallback(() => {
+    if (!draft || !canPublish) return;
+    setPublishError(null);
+    startPublish(async () => {
+      try {
+        const result = await actions.publishWaiver({ content: draft });
+        if (!result.success) {
+          setPublishError(result.error);
+          logError(new Error(result.error), { action: "waiver-chat/publish", extra: { code: result.code } });
+          return;
+        }
+        router.push(`/admin/documents/${result.data.id}`);
+      } catch (error) {
+        setPublishError("Failed to publish waiver. Please try again.");
+        logError(error, { action: "waiver-chat/publish", extra: { thrown: true } });
+      }
+    });
+  }, [actions, canPublish, draft, router]);
 
   // Template selection screen
   if (!draft) {
@@ -224,10 +256,25 @@ export function WaiverChat({ templates }: WaiverChatProps) {
 
       {/* Preview pane */}
       <div className="card bg-base-100 shadow">
-        <div className="border-base-300 border-b p-4">
-          <h2 className="font-semibold">Preview</h2>
-          <p className="text-base-content/60 text-xs">How members will see this waiver</p>
+        <div className="flex flex-col gap-3 border-base-300 border-b p-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h2 className="font-semibold">Preview</h2>
+            <p className="text-base-content/60 text-xs">How members will see this waiver</p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary sm:btn-sm"
+            onClick={handlePublish}
+            disabled={!canPublish || isPublishing}
+          >
+            {isPublishing ? "Publishing..." : "Publish waiver"}
+          </button>
         </div>
+        {publishError && (
+          <div role="alert" className="alert alert-error mx-4 mt-4 text-sm">
+            <span>{publishError}</span>
+          </div>
+        )}
         <div className="max-h-[70vh] overflow-y-auto p-6">
           <WaiverRenderer content={draft} />
         </div>

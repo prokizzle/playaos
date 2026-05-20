@@ -1,8 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { AlertTriangle, DollarSign, FileText } from "lucide-react";
 
 import { AlertTile } from "@/components/ui/alert-tile";
 import { requireOrgContext } from "@/lib/auth/clerk";
+import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { db } from "@/lib/drizzle";
 import { documentSignatures, documents, meetingRsvps, meetings, memberDuesStatus } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
@@ -31,7 +32,7 @@ export async function NeedsAttentionSection() {
         .then((rows) => rows[0] ?? null),
       db.query.documents.findMany({
         where: and(
-          eq(documents.documentType, "required"),
+          inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
           eq(documents.isActive, true),
           eq(documents.orgId, orgId),
           eq(documents.year, year),

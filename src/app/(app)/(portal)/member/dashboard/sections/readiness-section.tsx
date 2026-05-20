@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { UtensilsCrossed } from "lucide-react";
 
 import { CampReadinessChecklist } from "@/components/dashboard/camp-readiness-checklist";
@@ -14,6 +14,7 @@ import { CardSection } from "@/components/ui/card-section";
 import { CopyButton } from "@/components/ui/copy-button";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { requireOrgContext } from "@/lib/auth/clerk";
+import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { db } from "@/lib/drizzle";
 import {
   campSettings,
@@ -80,7 +81,7 @@ export async function ReadinessSection() {
 
     const allRequiredDocs = await db.query.documents.findMany({
       where: and(
-        eq(documents.documentType, "required"),
+        inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
         eq(documents.isActive, true),
         eq(documents.orgId, orgId),
         eq(documents.year, year),
