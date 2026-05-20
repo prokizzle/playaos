@@ -47,6 +47,6 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const url = await getSignedDownloadUrl("documents", signature.signedPdfPath, 3600);
+  const url = await getSignedDownloadUrl("signed-pdfs", signature.signedPdfPath, 3600);
   return Response.redirect(url);
 }

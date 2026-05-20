@@ -21,6 +21,14 @@ vi.mock("@/lib/cache", () => ({
   },
 }));
 
+vi.mock("@/lib/documents/signed-pdf", () => ({
+  buildSignedPdf: vi.fn(),
+}));
+
+vi.mock("@/lib/errors/logger", () => ({
+  logError: vi.fn(),
+}));
+
 // Mock next/headers
 const mockHeadersGet = vi.fn();
 vi.mock("next/headers", () => ({
@@ -62,14 +70,20 @@ vi.mock("@/lib/supabase/server", () => ({
 
 // Drizzle mock helpers
 const mockSignaturesFindFirst = vi.fn();
+const mockDocumentsFindFirst = vi.fn();
 const mockInsertValues = vi.fn();
 const mockInsertReturning = vi.fn();
+const mockUpdateSet = vi.fn();
+const mockUpdateWhere = vi.fn();
 
 vi.mock("@/lib/drizzle", () => ({
   db: {
     query: {
       documentSignatures: {
         findFirst: (...args: unknown[]) => mockSignaturesFindFirst(...args),
+      },
+      documents: {
+        findFirst: (...args: unknown[]) => mockDocumentsFindFirst(...args),
       },
     },
     insert: () => ({
@@ -80,10 +94,20 @@ vi.mock("@/lib/drizzle", () => ({
         };
       },
     }),
+    update: () => ({
+      set: (...args: unknown[]) => {
+        mockUpdateSet(...args);
+        return {
+          where: (...whereArgs: unknown[]) => mockUpdateWhere(...whereArgs),
+        };
+      },
+    }),
   },
 }));
 
 import { invalidate } from "@/lib/cache";
+import { buildSignedPdf } from "@/lib/documents/signed-pdf";
+import { logError } from "@/lib/errors/logger";
 
 import { getDocumentDownloadUrl, signDocument } from "./actions";
 
@@ -94,7 +118,15 @@ describe("signDocument", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Default: insert returns a row with an ID
-    mockInsertReturning.mockResolvedValue([{ id: "sig-abc" }]);
+    mockInsertReturning.mockResolvedValue([{ id: "sig-abc", signedAt: "2026-05-20T00:00:00.000Z" }]);
+    mockDocumentsFindFirst.mockResolvedValue({
+      id: "doc-1",
+      orgId: "org-1",
+      source: "generated",
+      filePath: null,
+      content: { title: "Waiver", sections: [{ id: "s1", heading: "Rules", body: "Be cool", required: true }] },
+    });
+    vi.mocked(buildSignedPdf).mockResolvedValue({ pdfPath: "org-1/doc-1/sig-abc.pdf" });
   });
 
   it("signs document successfully (no signature data)", async () => {
@@ -116,9 +148,22 @@ describe("signDocument", () => {
         ipAddress: "192.168.1.1",
       }),
     );
-    // No signature data — no upload and no queue enqueue
+    // No signature data — no image upload or queue enqueue, but checkbox PDF is still generated.
     expect(mockUploadFile).not.toHaveBeenCalled();
     expect(mockRpc).not.toHaveBeenCalled();
+    expect(buildSignedPdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        document: expect.objectContaining({ id: "doc-1", orgId: "org-1", source: "generated" }),
+        signature: expect.objectContaining({
+          id: "sig-abc",
+          signerName: "user@test.com",
+          signedAt: "2026-05-20T00:00:00.000Z",
+          ipAddress: "192.168.1.1",
+          signatureType: "checkbox",
+        }),
+      }),
+    );
+    expect(mockUpdateSet).toHaveBeenCalledWith({ signedPdfPath: "org-1/doc-1/sig-abc.pdf" });
   });
 
   it("returns error when already signed", async () => {
@@ -177,7 +222,7 @@ describe("signDocument", () => {
     );
   });
 
-  it("uploads signature PNG and enqueues PDF generation when signatureData is provided", async () => {
+  it("uploads signature PNG and stores signed_pdf_path when signatureData is provided", async () => {
     mockSignaturesFindFirst.mockResolvedValueOnce(null);
     mockUploadFile.mockResolvedValueOnce(undefined);
     mockHeadersGet.mockReturnValue(null);
@@ -190,45 +235,69 @@ describe("signDocument", () => {
 
     expect(result.success).toBe(true);
 
-    // Signature PNG uploaded to storage
+    // Signature PNG uploaded to the bucket buildSignedPdf reads from.
     expect(mockUploadFile).toHaveBeenCalledWith(
-      "documents",
+      "signature-images",
       "org-1/signatures/user-123/doc-1.png",
       expect.any(Buffer),
       "image/png",
     );
 
-    // Row inserted without signedPdfPath
+    // Row inserted with the image path so downstream readers can trace the original signature.
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         documentId: "doc-1",
         userId: "user-123",
         orgId: "org-1",
+        signatureImagePath: "org-1/signatures/user-123/doc-1.png",
       }),
     );
-    expect(mockInsertValues).toHaveBeenCalledWith(expect.not.objectContaining({ signedPdfPath: expect.anything() }));
-
-    // Queue message enqueued with correct payload
-    expect(mockRpc).toHaveBeenCalledWith("pgmq_send", {
-      queue_name: "playaos_document_signing_queue",
-      message: expect.objectContaining({
-        signatureId: "sig-abc",
-        documentId: "doc-1",
-        profileId: "user-123",
-        orgId: "org-1",
-        signatureImagePath: "org-1/signatures/user-123/doc-1.png",
-        signerName: "Test User",
-      }),
-    });
-  });
-
-  it("does not enqueue when no signatureData provided", async () => {
-    mockSignaturesFindFirst.mockResolvedValueOnce(null);
-    mockHeadersGet.mockReturnValue(null);
-
-    await signDocument("doc-1");
 
     expect(mockRpc).not.toHaveBeenCalled();
+    expect(buildSignedPdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        signature: expect.objectContaining({
+          id: "sig-abc",
+          signerName: "Test User",
+          signatureType: "drawn",
+          signatureImagePath: "org-1/signatures/user-123/doc-1.png",
+        }),
+      }),
+    );
+    expect(mockUpdateSet).toHaveBeenCalledWith({ signedPdfPath: "org-1/doc-1/sig-abc.pdf" });
+  });
+
+  it("keeps the signature when buildSignedPdf fails", async () => {
+    mockSignaturesFindFirst.mockResolvedValueOnce(null);
+    vi.mocked(buildSignedPdf).mockRejectedValueOnce(new Error("PDF failed"));
+    mockHeadersGet.mockReturnValue(null);
+
+    const result = await signDocument("doc-1");
+
+    expect(result.success).toBe(true);
+    expect(mockInsertValues).toHaveBeenCalled();
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "signDocument/buildSignedPdf", signatureId: "sig-abc" }),
+    );
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it("logs when the document cannot be loaded for PDF generation", async () => {
+    mockSignaturesFindFirst.mockResolvedValueOnce(null);
+    mockDocumentsFindFirst.mockResolvedValueOnce(null);
+    mockHeadersGet.mockReturnValue(null);
+
+    const result = await signDocument("doc-1");
+
+    expect(result.success).toBe(true);
+    expect(buildSignedPdf).not.toHaveBeenCalled();
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ action: "signDocument/loadDocumentForSignedPdf", signatureId: "sig-abc" }),
+    );
   });
 });
 
