@@ -30,10 +30,16 @@
 -- account-merge flows) writes through `dbAdmin` (service_role bypasses
 -- RLS), so write paths are unchanged.
 
+-- IF NOT EXISTS makes this idempotent. The migration's narrative is
+-- correct for the prod environment where the columns were dropped
+-- out-of-band — but the base remote_schema.sql snapshot still declares
+-- both columns, so on any fresh DB (local supabase reset, Supabase
+-- preview branches, CI fixtures) the column already exists and the
+-- unconditional ADD COLUMN fails with SQLSTATE 42701.
 ALTER TABLE public.dismissed_duplicates
-  ADD COLUMN org_id uuid NOT NULL
+  ADD COLUMN IF NOT EXISTS org_id uuid NOT NULL
   REFERENCES public.organizations(id);
 
 ALTER TABLE public.account_merge_logs
-  ADD COLUMN org_id uuid NOT NULL
+  ADD COLUMN IF NOT EXISTS org_id uuid NOT NULL
   REFERENCES public.organizations(id);

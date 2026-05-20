@@ -1,10 +1,19 @@
 import Link from "next/link";
 
-// TODO: Fetch organizations list from API
-// TODO: Add search/filter, pagination
+import { auth } from "@clerk/nextjs/server";
+import { db, organizations } from "@playa-os/db";
+import { eq } from "drizzle-orm";
+
+const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 export default async function OrgsPage() {
-  // TODO: const orgs = await api.orgs.list();
+  const { userId } = await auth();
+
+  const orgs = userId
+    ? await db.query.organizations.findMany({
+        where: eq(organizations.ownerClerkUserId, userId),
+      })
+    : [];
 
   return (
     <div>
@@ -14,15 +23,30 @@ export default async function OrgsPage() {
           Register a camp
         </Link>
       </div>
-
-      {/* TODO: Replace with org list from API */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <div className="col-span-full py-16 text-center text-base-content/60">
-          No organizations yet.{" "}
-          <Link className="link" href="/orgs/new">
-            Register your camp.
-          </Link>
-        </div>
+        {orgs.map((org) => (
+          <div key={org.id} className="card bg-base-100 shadow-sm">
+            <div className="card-body">
+              <h2 className="card-title">{org.name}</h2>
+              <p className="text-base-content/60 text-sm">
+                {org.slug}.{BASE_DOMAIN}
+              </p>
+              <div className="card-actions justify-end">
+                <a className="btn btn-sm btn-ghost" href={`https://${org.slug}.${BASE_DOMAIN}/admin`}>
+                  Open portal →
+                </a>
+              </div>
+            </div>
+          </div>
+        ))}
+        {orgs.length === 0 && (
+          <div className="col-span-full py-16 text-center text-base-content/60">
+            No organizations yet.{" "}
+            <Link className="link" href="/orgs/new">
+              Register your camp.
+            </Link>
+          </div>
+        )}
       </div>
     </div>
   );

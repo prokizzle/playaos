@@ -41,6 +41,8 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
       "@playaos/api-client": path.resolve(__dirname, "./packages/api-client/src/index.ts"),
       "@playaos/sdk": path.resolve(__dirname, "./packages/sdk/src/index.ts"),
+      // Route @playa-os/casl through its source so vi.mock() intercepts work.
+      "@playa-os/casl": path.resolve(__dirname, "./packages/casl/src/index.ts"),
     },
   },
 });

@@ -18,3 +18,8 @@ export class ProfileNotFoundError extends AuthError {
     this.name = "ProfileNotFoundError";
   }
 }
+
+// Re-export from @playa-os/shared so callers of @playa-os/auth still see the
+// same symbol. Source-of-truth lives in shared (client-safe) to avoid pulling
+// Clerk's server-only modules into client bundles via the auth index.
+export { ForbiddenError } from "@playa-os/shared";
