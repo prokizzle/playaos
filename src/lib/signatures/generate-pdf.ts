@@ -62,24 +62,17 @@ export async function generateWaiverPdf(content: Pick<WaiverContent, "title" | "
 
 interface SignedPdfOptions {
   sourcePdfBytes: Uint8Array | ArrayBuffer;
-  signatureDataUrl: string;
+  /** Optional PNG data URL ("data:image/png;base64,..."). Omit for typed/checkbox signatures. */
+  signatureDataUrl?: string;
   signerName: string;
   signedAt: string;
   ipAddress: string;
 }
 
 export async function generateSignedPdf(options: SignedPdfOptions): Promise<Uint8Array> {
-  const base64Data = options.signatureDataUrl.split(",")[1];
-  if (!base64Data) {
-    throw new Error("Invalid signature data URL: missing base64 content");
-  }
-
   const doc = await PDFDocument.load(options.sourcePdfBytes);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
-
-  const signatureBytes = Uint8Array.from(atob(base64Data), (c) => c.charCodeAt(0));
-  const signatureImage = await doc.embedPng(signatureBytes);
 
   const pages = doc.getPages();
   if (pages.length === 0) {
@@ -88,15 +81,26 @@ export async function generateSignedPdf(options: SignedPdfOptions): Promise<Uint
   const page = pages[pages.length - 1];
 
   const sigBlockY = 80;
-  const sigWidth = 200;
-  const sigHeight = (signatureImage.height / signatureImage.width) * sigWidth;
 
-  page.drawImage(signatureImage, {
-    x: 60,
-    y: sigBlockY + 20,
-    width: sigWidth,
-    height: Math.min(sigHeight, 60),
-  });
+  if (options.signatureDataUrl !== undefined) {
+    const base64Data = options.signatureDataUrl.split(",")[1];
+    if (!base64Data) {
+      throw new Error("Invalid signature data URL: missing base64 content");
+    }
+
+    const signatureBytes = Uint8Array.from(atob(base64Data), (c) => c.charCodeAt(0));
+    const signatureImage = await doc.embedPng(signatureBytes);
+
+    const sigWidth = 200;
+    const sigHeight = (signatureImage.height / signatureImage.width) * sigWidth;
+
+    page.drawImage(signatureImage, {
+      x: 60,
+      y: sigBlockY + 20,
+      width: sigWidth,
+      height: Math.min(sigHeight, 60),
+    });
+  }
 
   page.drawLine({
     start: { x: 60, y: sigBlockY + 16 },

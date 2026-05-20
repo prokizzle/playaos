@@ -75,4 +75,21 @@ describe("generateSignedPdf", () => {
       }),
     ).rejects.toThrow(/missing base64 content/i);
   });
+
+  it("renders the signer/date/IP panel without a signature image when signatureDataUrl is omitted", async () => {
+    const sourcePdf = await PDFDocument.create();
+    sourcePdf.addPage();
+    const sourceBytes = await sourcePdf.save();
+
+    const signedBytes = await generateSignedPdf({
+      sourcePdfBytes: sourceBytes,
+      signerName: "Typed Signer",
+      signedAt: "2026-05-19T12:00:00Z",
+      ipAddress: "127.0.0.1",
+    });
+
+    const reloaded = await PDFDocument.load(signedBytes);
+    expect(reloaded.getPageCount()).toBe(1);
+    expect(signedBytes.byteLength).toBeGreaterThan(sourceBytes.byteLength);
+  });
 });
