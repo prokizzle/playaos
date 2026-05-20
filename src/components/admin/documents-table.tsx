@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Eye, Pencil } from "lucide-react";
 
 import { DocumentViewerDialog } from "@/components/documents/document-viewer-dialog";
+import { isSignableDocumentType } from "@/lib/documents/document-types";
 
 export interface DocumentsTableActions {
   delete: (id: string) => Promise<{ error?: string; success?: boolean }>;
@@ -78,15 +79,17 @@ export function DocumentsTable({ documents, actions }: DocumentsTableProps) {
                 </td>
                 <td>
                   <div className="flex flex-col gap-1">
-                    <span className={`badge ${doc.document_type === "required" ? "badge-primary" : "badge-outline"}`}>
-                      {doc.document_type === "required" ? "Signature Required" : "Resource"}
+                    <span
+                      className={`badge ${isSignableDocumentType(doc.document_type) ? "badge-primary" : "badge-outline"}`}
+                    >
+                      {isSignableDocumentType(doc.document_type) ? "Signature Required" : "Resource"}
                     </span>
                     {doc.requires_esignature && <span className="badge badge-secondary badge-sm">E-Signature</span>}
                   </div>
                 </td>
                 <td>{doc.deadline ? new Date(doc.deadline).toLocaleDateString() : "-"}</td>
                 <td>
-                  {doc.document_type === "required" ? (
+                  {isSignableDocumentType(doc.document_type) ? (
                     <div className="w-32 space-y-1">
                       <progress className="progress progress-primary h-2 w-full" value={signedPercent} max="100" />
                       <p className="text-base-content/60 text-xs">

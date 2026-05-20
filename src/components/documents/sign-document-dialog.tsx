@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { logError } from "@/lib/errors/logger";
-import type { SignatureType } from "@/lib/waivers/types";
+import type { SignatureType, WaiverContent } from "@/lib/waivers/types";
 
 import { SignaturePad } from "./signature-pad";
+import { WaiverRenderer } from "./waiver-renderer";
 
 export interface SignDocumentDialogActions {
   sign: (
@@ -19,6 +20,7 @@ interface SignDocumentDialogProps {
     id: string;
     name: string;
     description: string | null;
+    content?: WaiverContent | null;
     requires_esignature?: boolean;
   };
   signerName: string;
@@ -93,6 +95,16 @@ export function SignDocumentDialog({ document, signerName, open, onOpenChange, a
 
         <div className="mt-4 space-y-4">
           {document.description && <p className="text-base-content/60 text-sm">{document.description}</p>}
+          {document.content && (
+            <section
+              className="max-h-80 overflow-y-auto rounded-lg border border-base-300 bg-base-100 p-4"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need focus to scroll the trapped modal content.
+              tabIndex={0}
+              aria-label="Waiver content"
+            >
+              <WaiverRenderer content={document.content} />
+            </section>
+          )}
 
           {error && <div className="rounded bg-error/10 p-3 text-error text-sm">{error}</div>}
 

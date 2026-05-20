@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, ilike, inArray, or } from "drizzle-orm";
 
 import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
 import { db } from "@/lib/drizzle";
@@ -12,6 +12,7 @@ import {
   profiles,
   shelters,
 } from "@/lib/drizzle/schema/schema";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 import { checkActiveGate, checkAllGates, checkShelterGate, checkShiftGate, type GateCheckInput } from "./index";
 
@@ -19,7 +20,8 @@ import { checkActiveGate, checkAllGates, checkShelterGate, checkShiftGate, type 
  * Fetch gate check input data from database
  */
 export async function fetchGateCheckInput(profileId: string, orgId: string): Promise<GateCheckInput> {
-  const year = new Date().getFullYear();
+  const activeYear = await getActiveYear(orgId);
+  const year = activeYear?.year ?? new Date().getFullYear();
 
   // Fetch profile for status and admin fields
   const profile = await db
@@ -60,7 +62,7 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
     .limit(1)
     .then((rows) => rows[0] ?? null);
 
-  // Check for signed waiver (document_type = 'required' with name containing 'waiver')
+  // Check for signed waiver (legacy required docs or generated waiver docs)
   const signedWaiver = await db
     .select({ id: documents.id })
     .from(documents)
@@ -72,8 +74,10 @@ export async function fetchGateCheckInput(profileId: string, orgId: string): Pro
       and(
         eq(documents.year, year),
         eq(documents.isActive, true),
-        eq(documents.documentType, "required"),
-        sql`lower(${documents.name}) like '%waiver%'`,
+        or(
+          eq(documents.documentType, "waiver"),
+          and(eq(documents.documentType, "required"), ilike(documents.name, "%waiver%")),
+        ),
         eq(documents.orgId, orgId),
       ),
     )

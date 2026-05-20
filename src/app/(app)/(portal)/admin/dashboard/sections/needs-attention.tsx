@@ -1,9 +1,10 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, DollarSign, FileText } from "lucide-react";
 
 import { AlertTile } from "@/components/ui/alert-tile";
 import { requireOrgContext } from "@/lib/auth/clerk";
+import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { db } from "@/lib/drizzle";
 import { documentSignatures, documents, memberDuesStatus, profiles, shifts } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
@@ -45,7 +46,7 @@ export async function NeedsAttention() {
           and(
             eq(documents.orgId, orgId),
             eq(documents.year, year),
-            eq(documents.documentType, "required"),
+            inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
             eq(documents.isActive, true),
           ),
         )
@@ -58,6 +59,20 @@ export async function NeedsAttention() {
       db
         .select({ count: sql<number>`count(*)` })
         .from(documentSignatures)
+        .innerJoin(
+          documents,
+          and(
+            eq(documentSignatures.documentId, documents.id),
+            eq(documents.orgId, orgId),
+            eq(documents.year, year),
+            inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
+            eq(documents.isActive, true),
+          ),
+        )
+        .innerJoin(
+          profiles,
+          and(eq(documentSignatures.userId, profiles.id), eq(profiles.orgId, orgId), eq(profiles.status, "active")),
+        )
         .where(eq(documentSignatures.orgId, orgId))
         .then((r) => r[0]),
     ]);

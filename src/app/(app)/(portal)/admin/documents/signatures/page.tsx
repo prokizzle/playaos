@@ -1,18 +1,18 @@
 import Link from "next/link";
 
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
 import { SignaturesTable } from "@/components/admin/signatures-table";
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { documentSignatures, documents, profiles } from "@/lib/drizzle/schema/schema";
 
 import { deleteSignature } from "../actions";
 
 export default async function AdminSignaturesPage() {
-  await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   // Fetch signatures with document name and member profile info
   const signaturesData = await db
@@ -28,8 +28,9 @@ export default async function AdminSignaturesPage() {
       profilePlayaName: profiles.playaName,
     })
     .from(documentSignatures)
-    .leftJoin(documents, eq(documentSignatures.documentId, documents.id))
-    .leftJoin(profiles, eq(documentSignatures.userId, profiles.id))
+    .leftJoin(documents, and(eq(documentSignatures.documentId, documents.id), eq(documents.orgId, orgId)))
+    .leftJoin(profiles, and(eq(documentSignatures.userId, profiles.id), eq(profiles.orgId, orgId)))
+    .where(eq(documentSignatures.orgId, orgId))
     .orderBy(desc(documentSignatures.signedAt));
 
   const transformedSignatures = signaturesData.map((sig) => ({
