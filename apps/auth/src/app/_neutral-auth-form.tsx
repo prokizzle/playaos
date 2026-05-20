@@ -2,6 +2,7 @@
 
 import { type ComponentProps, useEffect } from "react";
 
+import { ClerkLoaded, ClerkLoading, SignIn, SignUp } from "@clerk/nextjs";
 import { LoginCard } from "@playaos/auth-ui";
 
 import { STORED_LOGIN_PARAMS_STORAGE_KEY } from "@/lib/stored-login-params";
@@ -13,6 +14,13 @@ interface NeutralAuthFormProps {
    *  the form just persists it verbatim. */
   returnTo: string | null;
 }
+
+// Feature flag: opt INTO the custom @playaos/auth-ui LoginCard. Default is
+// native Clerk <SignIn />/<SignUp /> because the custom UI has a known set
+// of Clerk-v7 API mismatches (e.g., useSignIn().errors shape changed) that
+// produce silent failures. Set NEXT_PUBLIC_USE_CUSTOM_LOGIN_UI=true once
+// the custom UI is verified end-to-end.
+const USE_CUSTOM_LOGIN_UI = process.env.NEXT_PUBLIC_USE_CUSTOM_LOGIN_UI === "true";
 
 export function NeutralAuthForm({ defaultView, returnTo }: NeutralAuthFormProps) {
   useEffect(() => {
@@ -43,19 +51,42 @@ export function NeutralAuthForm({ defaultView, returnTo }: NeutralAuthFormProps)
   // render — cheap, and tracks `returnTo` prop changes automatically.
   const queryString = returnTo ? `?return_to=${encodeURIComponent(returnTo)}` : "";
 
+  if (USE_CUSTOM_LOGIN_UI) {
+    return (
+      <LoginCard
+        title="Sign in to PlayaOS"
+        signUpTitle="Sign up for PlayaOS"
+        defaultView={defaultView}
+        googleEnabled
+        appleEnabled={false}
+        passkeysEnabled
+        signUpHref={`/sign-up${queryString}`}
+        signInHref={`/login${queryString}`}
+        redirectUrl="/login/complete"
+        signUpRedirectUrl="/login/complete"
+        ssoCallbackUrl="/login/sso-callback"
+      />
+    );
+  }
+
+  // Default: native Clerk components. routing="hash" keeps internal sign-in
+  // state in the URL fragment (e.g., /login#/factor-one) so we don't need a
+  // catch-all page. "virtual" would be cleaner but isn't accepted by the
+  // SignIn/SignUp component types in this @clerk/nextjs version.
+  // OAuth callbacks still flow through /login/sso-callback per the existing
+  // <AuthenticateWithRedirectCallback /> page + Clerk dashboard config.
   return (
-    <LoginCard
-      title="Sign in to PlayaOS"
-      signUpTitle="Sign up for PlayaOS"
-      defaultView={defaultView}
-      googleEnabled
-      appleEnabled={false}
-      passkeysEnabled
-      signUpHref={`/sign-up${queryString}`}
-      signInHref={`/login${queryString}`}
-      redirectUrl="/login/complete"
-      signUpRedirectUrl="/login/complete"
-      ssoCallbackUrl="/login/sso-callback"
-    />
+    <>
+      <ClerkLoading>
+        <div className="text-base-content/70 text-sm">Loading sign-in…</div>
+      </ClerkLoading>
+      <ClerkLoaded>
+        {defaultView === "sign-up" ? (
+          <SignUp routing="hash" signInUrl={`/login${queryString}`} forceRedirectUrl="/login/complete" />
+        ) : (
+          <SignIn routing="hash" signUpUrl={`/sign-up${queryString}`} forceRedirectUrl="/login/complete" />
+        )}
+      </ClerkLoaded>
+    </>
   );
 }
