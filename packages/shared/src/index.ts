@@ -1,6 +1,7 @@
 // @playa-os/shared — error classes, Result<T> type, Zod validators, constants
 // Code will be extracted from src/lib/ in a later phase.
 
+export * from "./errors";
 export * from "./feature-flags";
 export * from "./shifts";
 // storage is not exported from the barrel — import directly from "@playa-os/shared/storage"

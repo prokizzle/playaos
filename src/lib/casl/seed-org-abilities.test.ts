@@ -6,11 +6,11 @@ const { mockValues, mockInsert } = vi.hoisted(() => {
   return { mockValues, mockInsert };
 });
 
-vi.mock("@/lib/drizzle", () => ({
+// seedOrgAbilities resolves through the @playa-os/casl shim, which
+// imports db + orgAbilities from @playa-os/db directly — mocking the old
+// @/lib/drizzle paths was dead weight after the shim landed.
+vi.mock("@playa-os/db", () => ({
   db: { insert: mockInsert },
-}));
-
-vi.mock("@/lib/drizzle/schema/schema", () => ({
   orgAbilities: Symbol("orgAbilities"),
 }));
 
