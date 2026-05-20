@@ -1,49 +1,26 @@
-import { LoginForm } from "./login-form";
+import { redirect } from "next/navigation";
 
-export default function LoginPage() {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-base-200">
-      <div className="card w-full max-w-md bg-base-100 shadow-lg">
-        <div className="card-body">
-          <h1 className="card-title justify-center text-2xl">Sign in to Playa OS</h1>
-          <p className="text-center text-base-content/60 text-sm">Organization management console</p>
+import { AUTH_APP_URL } from "@/lib/auth-app-url";
 
-          {/* TODO: Email/password form using Cognito */}
-          <form className="mt-6 space-y-4">
-            <fieldset className="fieldset">
-              <label className="fieldset-legend" htmlFor="email">
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                placeholder="you@example.com"
-                className="input input-bordered w-full"
-                required
-              />
-            </fieldset>
+// The platform host (app.playaos.app) consolidates auth into apps/auth
+// (auth.playaos.app). This page is a thin server-side redirect (Next.js
+// `redirect()` issues a 307) to keep parity with the portal app's /login
+// redirect (PLA-577). The earlier scaffold here was a half-built
+// Cognito/Clerk prototype that shipped a non-functional form — see PR
+// description for the diagnosis.
+//
+// Preserves `return_to` from the caller so deep links survive the bounce
+// to the auth app (e.g., /orgs/new → /login?return_to=/orgs/new → auth →
+// back to /orgs/new on the platform host).
+interface LoginPageProps {
+  // Next.js delivers duplicate query keys as string[]; type accordingly
+  // so a stray `?return_to=a&return_to=b` doesn't coerce to "a,b" via
+  // encodeURIComponent and send users to a bogus path.
+  searchParams: Promise<{ return_to?: string | string[] }>;
+}
 
-            <fieldset className="fieldset">
-              <label className="fieldset-legend" htmlFor="password">
-                Password
-              </label>
-              <input
-                id="password"
-                type="password"
-                placeholder="********"
-                className="input input-bordered w-full"
-                required
-              />
-            </fieldset>
-
-            <button type="submit" className="btn btn-primary w-full">
-              Sign In
-            </button>
-          </form>
-
-          <LoginForm />
-        </div>
-      </div>
-    </div>
-  );
+export default async function LoginPage({ searchParams }: LoginPageProps) {
+  const { return_to } = await searchParams;
+  const returnTo = (Array.isArray(return_to) ? return_to[0] : return_to) ?? "/";
+  redirect(`${AUTH_APP_URL}/login?return_to=${encodeURIComponent(returnTo)}`);
 }
