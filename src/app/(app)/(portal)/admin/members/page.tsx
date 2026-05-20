@@ -2,7 +2,7 @@ import { SectionCard } from "@/components/ui/section-card";
 
 import { InviteUserForm } from "./add-member-form";
 import { ExportMembersButton } from "./export-members-button";
-import { getUninvitedCount, getUninvitedMembers, sendInviteBroadcast, sendInviteToMember } from "./import-actions";
+import { getInviteBannerData, getUninvitedMembers, sendInviteBroadcast, sendInviteToMember } from "./import-actions";
 import { ImportMembersModal } from "./import-modal";
 import { InviteBanner } from "./invite-banner";
 import { MembersTable } from "./members-table";
@@ -13,7 +13,7 @@ const ROLES = ["super_admin", "admin", "member"] as const;
 const MEMBER_STATUSES = ["active", "inactive"] as const;
 
 export default async function AdminMembersPage() {
-  const uninvitedCount = await getUninvitedCount();
+  const inviteBanner = await getInviteBannerData();
 
   return (
     <div className="space-y-6">
@@ -29,7 +29,11 @@ export default async function AdminMembersPage() {
       </div>
 
       {/* Invite Banner for imported members */}
-      <InviteBanner count={uninvitedCount} actions={{ getUninvitedMembers, sendInviteBroadcast, sendInviteToMember }} />
+      <InviteBanner
+        count={inviteBanner.count}
+        actions={{ getUninvitedMembers, sendInviteBroadcast, sendInviteToMember }}
+        storageScope={inviteBanner.storageScope}
+      />
 
       {/* Invite User Form */}
       <SectionCard title="Add Member">

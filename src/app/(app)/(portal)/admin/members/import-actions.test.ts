@@ -444,12 +444,28 @@ describe("getUninvitedCount", () => {
   });
 
   it("returns the count of uninvited members", async () => {
-    mockFindMany.mockResolvedValue([{ id: "1" }, { id: "2" }, { id: "3" }]);
+    mockFindMany.mockResolvedValue([
+      { id: "1", email: "one@example.com" },
+      { id: "2", email: "two@example.com" },
+      { id: "3", email: "three@example.com" },
+    ]);
 
     const count = await getUninvitedCount();
 
     expect(count).toBe(3);
     expect(mockFindMany).toHaveBeenCalled();
+  });
+
+  it("does not count malformed invite emails", async () => {
+    mockFindMany.mockResolvedValue([
+      { id: "1", email: "one@example.com" },
+      { id: "2", email: "bad@@example.com" },
+      { id: "3", email: "" },
+    ]);
+
+    const count = await getUninvitedCount();
+
+    expect(count).toBe(1);
   });
 
   it("returns 0 when no uninvited members exist", async () => {
@@ -466,7 +482,7 @@ describe("getUninvitedCount", () => {
     const count = await getUninvitedCount();
 
     expect(count).toBe(0);
-    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "getUninvitedCount" });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "countUninvitedMembers" });
   });
 });
 
@@ -495,6 +511,56 @@ describe("getUninvitedMembers", () => {
     const members = await getUninvitedMembers();
 
     expect(members).toEqual([{ id: "u1", name: "Unknown", email: "noname@example.com" }]);
+  });
+
+  it("prefers firstName and lastName when building invite preview names", async () => {
+    mockFindMany.mockResolvedValue([
+      { id: "u1", name: "Ignored Name", firstName: "Alice", lastName: "Smith", email: "alice@example.com" },
+    ]);
+
+    const members = await getUninvitedMembers();
+
+    expect(members).toEqual([{ id: "u1", name: "Alice Smith", email: "alice@example.com" }]);
+  });
+
+  it("normalizes and strips unsafe characters from invite preview names", async () => {
+    mockFindMany.mockResolvedValue([
+      { id: "u1", name: "\uFF21li\x01\uFFFd<script>ce</script>", email: "alice@example.com" },
+    ]);
+
+    const members = await getUninvitedMembers();
+
+    expect(members).toEqual([{ id: "u1", name: "Aliscriptce/script", email: "alice@example.com" }]);
+  });
+
+  it("preserves valid surrogate pairs and removes unpaired surrogates from invite preview names", async () => {
+    mockFindMany.mockResolvedValue([{ id: "u1", name: "Alice 😀\uD800 Smith", email: "alice@example.com" }]);
+
+    const members = await getUninvitedMembers();
+
+    expect(members).toEqual([{ id: "u1", name: "Alice 😀 Smith", email: "alice@example.com" }]);
+  });
+
+  it("collapses whitespace and truncates very long invite preview names", async () => {
+    mockFindMany.mockResolvedValue([{ id: "u1", name: `Alice   ${"A".repeat(210)}`, email: "alice@example.com" }]);
+
+    const members = await getUninvitedMembers();
+
+    expect(members[0].name).toHaveLength(200);
+    expect(members[0].name).toMatch(/^Alice A+/);
+    expect(members[0].name.endsWith("...")).toBe(true);
+  });
+
+  it("excludes invalid invite emails from the returned preview list", async () => {
+    mockFindMany.mockResolvedValue([
+      { id: "u1", name: "Alice", email: "alice@example.com" },
+      { id: "u2", name: "Bad", email: "bad@@example.com" },
+      { id: "u3", name: "Blank", email: "" },
+    ]);
+
+    const members = await getUninvitedMembers();
+
+    expect(members).toEqual([{ id: "u1", name: "Alice", email: "alice@example.com" }]);
   });
 
   it("returns empty array when no uninvited members exist", async () => {
@@ -534,12 +600,34 @@ describe("sendInviteBroadcast", () => {
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
+  it("does not mark malformed invite emails as sent", async () => {
+    mockFindMany.mockResolvedValue([
+      { id: "u1", name: "Alice", email: "alice@example.com" },
+      { id: "u2", name: "Bad", email: "bad@@example.com" },
+    ]);
+    mockUpdateWhere.mockResolvedValue(undefined);
+
+    const result = await sendInviteBroadcast();
+
+    expect(result).toEqual({ sent: 1, failed: 0 });
+    expect(mockUpdateWhere).toHaveBeenCalled();
+  });
+
   it("returns error when no uninvited members found", async () => {
     mockFindMany.mockResolvedValue([]);
 
     const result = await sendInviteBroadcast();
 
     expect(result).toEqual({ sent: 0, failed: 0, error: "No uninvited members found" });
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("returns specific error when uninvited members have no valid email addresses", async () => {
+    mockFindMany.mockResolvedValue([{ id: "u1", name: "Bad", email: "bad@@example.com" }]);
+
+    const result = await sendInviteBroadcast();
+
+    expect(result).toEqual({ sent: 0, failed: 0, error: "No uninvited members with valid email addresses found" });
     expect(mockUpdateSet).not.toHaveBeenCalled();
   });
 
@@ -607,6 +695,21 @@ describe("sendInviteToMember", () => {
 
     expect(result).toEqual({ success: false, error: "Member has already been invited" });
     expect(mockUpdateSet).not.toHaveBeenCalled();
+  });
+
+  it("returns error when member email is malformed", async () => {
+    mockFindFirst.mockResolvedValue({
+      id: "u1",
+      name: "Alice",
+      email: "bad@@example.com",
+      invitedAt: null,
+    });
+
+    const result = await sendInviteToMember("u1");
+
+    expect(result).toEqual({ success: false, error: "Member does not have a valid email address" });
+    expect(mockUpdateSet).not.toHaveBeenCalled();
+    expect(invalidate.adminProfiles).not.toHaveBeenCalled();
   });
 
   it("logs error but still returns success when DB update fails", async () => {
