@@ -14,6 +14,10 @@ const mockCurrentUser = vi.hoisted(() =>
 );
 const mockCreateOrganization = vi.hoisted(() => vi.fn().mockResolvedValue({ id: "clerk-org-1" }));
 const mockCreateOrgInvitation = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+const mockDeleteOrganization = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockDeleteWhere = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockSeedOrgAbilities = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockProfileOnConflict = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
 vi.mock("@clerk/nextjs/server", () => ({
   auth: mockAuth,
@@ -22,6 +26,7 @@ vi.mock("@clerk/nextjs/server", () => ({
     organizations: {
       createOrganization: mockCreateOrganization,
       createOrganizationInvitation: mockCreateOrgInvitation,
+      deleteOrganization: mockDeleteOrganization,
     },
   }),
 }));
@@ -33,13 +38,16 @@ vi.mock("@playa-os/db", () => ({
     insert: vi.fn(() => ({
       values: vi.fn(() => ({
         returning: mockInsertReturning,
-        onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
+        onConflictDoNothing: mockProfileOnConflict,
       })),
     })),
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         where: mockCountWhere,
       })),
+    })),
+    delete: vi.fn(() => ({
+      where: mockDeleteWhere,
     })),
   },
   // Mock insertOrgSchema such that .pick().extend(ext) routes through the
@@ -56,7 +64,7 @@ vi.mock("@playa-os/db", () => ({
 
 vi.mock("@playa-os/casl", () => ({
   buildPresetFeatures: vi.fn().mockReturnValue({ rules: [] }),
-  seedOrgAbilities: vi.fn().mockResolvedValue(undefined),
+  seedOrgAbilities: mockSeedOrgAbilities,
 }));
 
 import { createOrg } from "./actions";
@@ -235,5 +243,98 @@ describe("createOrg", () => {
       const result = await createOrg(validFormData({ slug: reserved }));
       expect(result.success).toBe(false);
     }
+  });
+
+  describe("atomic provisioning + rollback", () => {
+    it("deletes the Clerk org when the DB insert throws", async () => {
+      mockInsertReturning.mockRejectedValueOnce(new Error("DB constraint violation"));
+
+      const result = await createOrg(validFormData());
+
+      expect(result).toEqual({
+        success: false,
+        error: expect.stringContaining("Failed to provision organization"),
+      });
+      expect(mockDeleteOrganization).toHaveBeenCalledTimes(1);
+      expect(mockDeleteOrganization).toHaveBeenCalledWith("clerk-org-1");
+    });
+
+    it("does NOT call deleteOrganization when Clerk createOrganization itself fails", async () => {
+      // No Clerk org was created, so there's nothing to roll back.
+      mockCreateOrganization.mockRejectedValueOnce(new Error("Clerk API timeout"));
+
+      const result = await createOrg(validFormData());
+
+      expect(result).toEqual({
+        success: false,
+        error: expect.stringContaining("Failed to provision organization"),
+      });
+      expect(mockDeleteOrganization).not.toHaveBeenCalled();
+    });
+
+    it("does NOT roll back when only an invite fails (best-effort, after success)", async () => {
+      // Invites are sent OUTSIDE the rollback try/catch — a failing invite
+      // should never delete a successfully-provisioned org.
+      mockCreateOrgInvitation.mockRejectedValueOnce(new Error("Clerk invite failed"));
+
+      const fd = validFormData();
+      fd.set("invites", JSON.stringify([{ email: "fail@example.com", role: "admin" }]));
+
+      const result = await createOrg(fd);
+      expect(result).toEqual({ success: true, slug: "waffles" });
+      expect(mockDeleteOrganization).not.toHaveBeenCalled();
+    });
+
+    it("still returns the user-facing error when rollback itself fails", async () => {
+      // Compensation failing must not mask the original provisioning error.
+      mockInsertReturning.mockRejectedValueOnce(new Error("DB down"));
+      mockDeleteOrganization.mockRejectedValueOnce(new Error("Clerk down too"));
+
+      const result = await createOrg(validFormData());
+      expect(result).toEqual({
+        success: false,
+        error: expect.stringContaining("Failed to provision organization"),
+      });
+      expect(mockDeleteOrganization).toHaveBeenCalledTimes(1);
+    });
+
+    it("deletes both the DB org row AND the Clerk org when seedOrgAbilities throws", async () => {
+      // org insert already committed at this point — without DB rollback the
+      // org row would orphan with no Clerk counterpart and no abilities.
+      mockSeedOrgAbilities.mockRejectedValueOnce(new Error("abilities seed failed"));
+
+      const result = await createOrg(validFormData());
+
+      expect(result).toEqual({
+        success: false,
+        error: expect.stringContaining("Failed to provision organization"),
+      });
+      expect(mockDeleteWhere).toHaveBeenCalledTimes(1);
+      expect(mockDeleteOrganization).toHaveBeenCalledWith("clerk-org-1");
+    });
+
+    it("deletes both the DB org row AND the Clerk org when profile insert throws", async () => {
+      // Profile insert uses onConflictDoNothing — a real DB error (constraint
+      // violation, connection blip) still throws and must trigger full rollback.
+      mockProfileOnConflict.mockRejectedValueOnce(new Error("profile insert failed"));
+
+      const result = await createOrg(validFormData());
+
+      expect(result).toEqual({
+        success: false,
+        error: expect.stringContaining("Failed to provision organization"),
+      });
+      expect(mockDeleteWhere).toHaveBeenCalledTimes(1);
+      expect(mockDeleteOrganization).toHaveBeenCalledWith("clerk-org-1");
+    });
+
+    it("does NOT call db.delete when only Clerk createOrganization fails (no DB row yet)", async () => {
+      mockCreateOrganization.mockRejectedValueOnce(new Error("Clerk down"));
+
+      await createOrg(validFormData());
+
+      expect(mockDeleteWhere).not.toHaveBeenCalled();
+      expect(mockDeleteOrganization).not.toHaveBeenCalled();
+    });
   });
 });
