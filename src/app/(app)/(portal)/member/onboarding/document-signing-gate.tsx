@@ -8,11 +8,13 @@ import { useRouter } from "next/navigation";
 import { CheckCircle } from "lucide-react";
 
 import { SignDocumentDialog, type SignDocumentDialogActions } from "@/components/documents/sign-document-dialog";
+import type { WaiverContent } from "@/lib/waivers/types";
 
 interface UnsignedDocument {
   id: string;
   name: string;
   description: string | null;
+  content?: WaiverContent | null;
   requires_esignature?: boolean;
 }
 

@@ -3,9 +3,11 @@ import type { NextRequest } from "next/server";
 import { and, asc, eq } from "drizzle-orm";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { isSignableDocumentType } from "@/lib/documents/document-types";
 import { db } from "@/lib/drizzle";
 import { documentSignatures, documents } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 /**
  * GET /api/member/documents
@@ -19,12 +21,13 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const currentYear = new Date().getFullYear();
     const orgId = user.orgId;
+    const activeYear = await getActiveYear(orgId);
+    const year = activeYear?.year ?? new Date().getFullYear();
 
     // Get active documents for the current year
     const docsList = await db.query.documents.findMany({
-      where: and(eq(documents.isActive, true), eq(documents.year, currentYear), eq(documents.orgId, orgId)),
+      where: and(eq(documents.isActive, true), eq(documents.year, year), eq(documents.orgId, orgId)),
       orderBy: [asc(documents.documentType), asc(documents.name)],
     });
 
@@ -45,7 +48,7 @@ export async function GET(request: NextRequest) {
 
     const mapped = docsList.map((doc) => {
       const userSignature = signatureMap.get(doc.id);
-      const isRequired = doc.documentType === "required";
+      const isRequired = isSignableDocumentType(doc.documentType);
       if (isRequired && !userSignature) {
         unsignedCount++;
       }
@@ -54,7 +57,7 @@ export async function GET(request: NextRequest) {
         id: doc.id,
         title: doc.name,
         description: doc.description,
-        type: doc.documentType === "required" ? "agreement" : "reference",
+        type: isRequired ? "agreement" : "reference",
         status: userSignature ? "signed" : "pending",
         url: doc.filePath,
         signedAt: userSignature?.signedAt || null,

@@ -4,15 +4,19 @@ import { ExternalLink } from "lucide-react";
 import { DocumentList, type DocumentListActions } from "@/components/documents/document-list";
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
+import { isSignableDocumentType } from "@/lib/documents/document-types";
 import { db } from "@/lib/drizzle";
 import { documentSignatures, documents, profiles } from "@/lib/drizzle/schema/schema";
+import { getActiveYear } from "@/lib/queries/active-year";
+import type { WaiverContent } from "@/lib/waivers/types";
 
 import { getDocumentDownloadUrl, signDocument } from "./actions";
 
 export default async function MemberDocumentsPage() {
   const { profileId, orgId } = await requireOrgContext();
 
-  const year = new Date().getFullYear();
+  const activeYear = await getActiveYear(orgId);
+  const year = activeYear?.year ?? new Date().getFullYear();
 
   // Fetch profile name for signature
   const profileData = await db.query.profiles.findFirst({
@@ -43,13 +47,14 @@ export default async function MemberDocumentsPage() {
       document_type: d.documentType,
       deadline: d.deadline,
       file_path: d.filePath,
+      content: (d.content ?? null) as WaiverContent | null,
       is_signed: !!signature,
       signed_at: signature?.signedAt || null,
       requires_esignature: d.requiresEsignature ?? false,
     };
   });
 
-  const requiredDocuments = transformedDocuments.filter((d) => d.document_type === "required");
+  const requiredDocuments = transformedDocuments.filter((d) => isSignableDocumentType(d.document_type));
   const resourceDocuments = transformedDocuments.filter((d) => d.document_type === "resource");
 
   // Get past year resource documents (read-only, no signatures needed)

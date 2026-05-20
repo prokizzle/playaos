@@ -1,10 +1,12 @@
 import type { NextRequest } from "next/server";
 
-import { and, asc, eq, gte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, notExists } from "drizzle-orm";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { db } from "@/lib/drizzle";
 import {
+  documentSignatures,
   documents,
   importantDates,
   profiles,
@@ -16,6 +18,7 @@ import {
   userPaymentStatus,
 } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 /**
  * GET /api/member/dashboard
@@ -29,8 +32,9 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const year = new Date().getFullYear();
     const orgId = user.orgId;
+    const activeYear = await getActiveYear(orgId);
+    const year = activeYear?.year ?? new Date().getFullYear();
     const today = new Date().toISOString().split("T")[0];
 
     // Fetch all dashboard data in parallel using Drizzle
@@ -85,7 +89,24 @@ export async function GET(request: NextRequest) {
         // Unsigned required documents count
         db.query.documents.findMany({
           columns: { id: true },
-          where: and(eq(documents.documentType, "required"), eq(documents.isActive, true), eq(documents.orgId, orgId)),
+          where: and(
+            inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
+            eq(documents.isActive, true),
+            eq(documents.year, year),
+            eq(documents.orgId, orgId),
+            notExists(
+              db
+                .select({ id: documentSignatures.id })
+                .from(documentSignatures)
+                .where(
+                  and(
+                    eq(documentSignatures.documentId, documents.id),
+                    eq(documentSignatures.userId, user.id),
+                    eq(documentSignatures.orgId, orgId),
+                  ),
+                ),
+            ),
+          ),
         }),
 
         // Important dates

@@ -1,10 +1,11 @@
 import Link from "next/link";
 
-import { and, asc, eq, gte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import { Calendar, CalendarCheck, DollarSign, FileText } from "lucide-react";
 
 import { StatCard } from "@/components/ui/stat-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
+import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { db } from "@/lib/drizzle";
 import {
   documentSignatures,
@@ -69,7 +70,7 @@ export async function StatusCardsSection() {
         .then((rows) => rows[0] ?? null),
       db.query.documents.findMany({
         where: and(
-          eq(documents.documentType, "required"),
+          inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
           eq(documents.isActive, true),
           eq(documents.orgId, orgId),
           eq(documents.year, year),

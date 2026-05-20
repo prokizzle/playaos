@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { currentUser } from "@clerk/nextjs/server";
 import { MemberShellLayout } from "@playaos/ui-kit";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { MemberNav } from "@/components/member-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
@@ -12,6 +12,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { UserMenu } from "@/components/user-menu";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { getLogoProps } from "@/lib/branding/site-images";
+import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { db } from "@/lib/drizzle";
 import {
   documentSignatures,
@@ -22,7 +23,9 @@ import {
   shelters,
 } from "@/lib/drizzle/schema/schema";
 import { getGravatarUrl } from "@/lib/gravatar";
+import { getActiveYear } from "@/lib/queries/active-year";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
+import type { WaiverContent } from "@/lib/waivers/types";
 
 import { signDocument } from "./documents/actions";
 import {
@@ -51,9 +54,11 @@ export default async function MemberLayout({ children }: { children: React.React
   const logo = getLogoProps();
   const [{ profileId, orgId }, clerkUser] = await Promise.all([requireOrgContext(), currentUser()]);
 
+  const activeYear = await getActiveYear(orgId);
+  const year = activeYear?.year ?? new Date().getFullYear();
+
   // Profile id = auth user id (1:1 relationship)
   // Note: is_developer grants admin portal access without changing role
-  const currentYear = new Date().getFullYear();
   const [profileData, campYearData] = await Promise.all([
     db.query.profiles.findFirst({
       where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
@@ -76,7 +81,7 @@ export default async function MemberLayout({ children }: { children: React.React
     db.query.memberCampYears.findFirst({
       where: and(
         eq(memberCampYears.userId, profileId),
-        eq(memberCampYears.year, currentYear),
+        eq(memberCampYears.year, year),
         eq(memberCampYears.orgId, orgId),
       ),
       columns: { transportMode: true, attendanceResponse: true, shelterWizardDone: true },
@@ -123,19 +128,24 @@ export default async function MemberLayout({ children }: { children: React.React
 
   // Document signing gate: check for unsigned e-signable required documents (only after attendance confirmed)
   // Only documents with requires_esignature = true block portal access (uses embedded Documenso signing)
-  let unsignedDocs: { id: string; name: string; description: string | null; requires_esignature?: boolean }[] = [];
+  let unsignedDocs: {
+    id: string;
+    name: string;
+    description: string | null;
+    content?: WaiverContent | null;
+    requires_esignature?: boolean;
+  }[] = [];
   if (!needsPasswordSetup && !needsAttendanceConfirmation && profile?.role !== "applicant") {
-    const year = new Date().getFullYear();
     const [requiredDocs, signatures] = await Promise.all([
       db.query.documents.findMany({
         where: and(
           eq(documents.year, year),
           eq(documents.isActive, true),
-          eq(documents.documentType, "required"),
+          inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
           eq(documents.requiresEsignature, true),
           eq(documents.orgId, orgId),
         ),
-        columns: { id: true, name: true, description: true, requiresEsignature: true },
+        columns: { id: true, name: true, description: true, content: true, requiresEsignature: true },
       }),
       db.query.documentSignatures.findMany({
         where: and(eq(documentSignatures.userId, profileId), eq(documentSignatures.orgId, orgId)),
@@ -150,6 +160,7 @@ export default async function MemberLayout({ children }: { children: React.React
         id: d.id,
         name: d.name,
         description: d.description,
+        content: (d.content ?? null) as WaiverContent | null,
         requires_esignature: true,
       }));
   }
@@ -200,7 +211,7 @@ export default async function MemberLayout({ children }: { children: React.React
           eq(shelterAssignments.userId, profileId),
           eq(shelterAssignments.orgId, orgId),
           eq(shelterAssignments.status, "confirmed"),
-          eq(shelters.year, currentYear),
+          eq(shelters.year, year),
         ),
       )
       .limit(1);

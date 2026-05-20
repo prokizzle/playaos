@@ -25,6 +25,13 @@ export const invalidate = {
   adminShelters: () => revalidatePath("/admin/shelters"),
   adminShifts: () => revalidatePath("/admin/shifts"),
   adminDocuments: () => revalidatePath("/admin/documents"),
+  documents: (_orgId: string) => {
+    revalidatePath("/admin/dashboard");
+    revalidatePath("/admin/documents");
+    revalidatePath("/admin/documents/signatures");
+    revalidatePath("/member/dashboard");
+    revalidatePath("/member/documents");
+  },
   adminPayments: () => revalidatePath("/admin/payments"),
   adminEmail: () => {
     revalidatePath("/admin/email");

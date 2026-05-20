@@ -115,6 +115,16 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
 
+    it("documents invalidates admin and member document surfaces", () => {
+      invalidate.documents("org-1");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/dashboard");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/documents");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/documents/signatures");
+      expect(revalidatePath).toHaveBeenCalledWith("/member/dashboard");
+      expect(revalidatePath).toHaveBeenCalledWith("/member/documents");
+      expect(revalidatePath).toHaveBeenCalledTimes(5);
+    });
+
     it("adminPayments invalidates /admin/payments", () => {
       invalidate.adminPayments();
       expect(revalidatePath).toHaveBeenCalledWith("/admin/payments");

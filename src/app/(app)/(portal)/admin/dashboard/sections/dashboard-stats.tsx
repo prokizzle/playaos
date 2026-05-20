@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 
 import { AdminStats } from "@/components/dashboard/admin-stats";
 import { requireOrgContext } from "@/lib/auth/clerk";
+import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { db } from "@/lib/drizzle";
 import {
   applications,
@@ -79,7 +80,7 @@ export async function DashboardStats() {
         .where(
           and(
             eq(documents.orgId, orgId),
-            eq(documents.documentType, "required"),
+            inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
             eq(documents.isActive, true),
             eq(documents.year, year),
           ),

@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 
+import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 import { checkAllGates, type GateCheckInput } from "./index";
 
@@ -25,7 +27,9 @@ export interface MemberReadiness {
  * Single JOIN query replaces 8 sequential Supabase calls.
  */
 export async function fetchAllMemberReadiness(): Promise<MemberReadiness[]> {
-  const year = new Date().getFullYear();
+  const { orgId } = await requireOrgContext();
+  const activeYear = await getActiveYear(orgId);
+  const year = activeYear?.year ?? new Date().getFullYear();
 
   type Row = {
     id: string;
@@ -81,10 +85,14 @@ export async function fetchAllMemberReadiness(): Promise<MemberReadiness[]> {
         SELECT 1 FROM document_signatures dsig
         JOIN documents doc ON doc.id = dsig.document_id
         WHERE dsig.user_id = p.id
+          AND dsig.org_id = ${orgId}
+          AND doc.org_id = ${orgId}
           AND doc.year = ${year}
           AND doc.is_active = true
-          AND doc.document_type = 'required'
-          AND doc.name ILIKE '%waiver%'
+          AND (
+            doc.document_type = 'waiver'
+            OR (doc.document_type = 'required' AND doc.name ILIKE '%waiver%')
+          )
       ) AS has_signed_waiver,
       rv.rv_length_ft,
       rv.rv_amperage,
@@ -93,20 +101,22 @@ export async function fetchAllMemberReadiness(): Promise<MemberReadiness[]> {
       i.external_scheduling_url,
       (gt.user_id IS NOT NULL) AS has_google_token
     FROM profiles p
-    LEFT JOIN member_camp_years mcy ON mcy.user_id = p.id AND mcy.year = ${year}
-    LEFT JOIN member_dues_status ds ON ds.user_id = p.id
+    LEFT JOIN member_camp_years mcy ON mcy.user_id = p.id AND mcy.year = ${year} AND mcy.org_id = ${orgId}
+    LEFT JOIN member_dues_status ds ON ds.user_id = p.id AND ds.year = ${year} AND ds.org_id = ${orgId}
     LEFT JOIN LATERAL (
       SELECT s.owner_user_id, s.rv_length_ft, s.rv_amperage
       FROM shelters s
       WHERE (s.owner_user_id = p.id OR s.rv_dues_payer_user_id = p.id)
         AND s.shelter_type IN ('rv', 'trailer')
         AND s.year = ${year}
+        AND s.org_id = ${orgId}
       LIMIT 1
     ) rv ON true
-    LEFT JOIN interviewers i ON i.user_id = p.id AND i.is_active = true
-    LEFT JOIN admin_google_tokens gt ON gt.user_id = p.id
+    LEFT JOIN interviewers i ON i.user_id = p.id AND i.is_active = true AND i.org_id = ${orgId}
+    LEFT JOIN admin_google_tokens gt ON gt.user_id = p.id AND gt.org_id = ${orgId}
     WHERE p.status IN ('active', 'approved')
       AND p.role IN ('member', 'admin', 'super_admin')
+      AND p.org_id = ${orgId}
     ORDER BY p.name
   `);
 
