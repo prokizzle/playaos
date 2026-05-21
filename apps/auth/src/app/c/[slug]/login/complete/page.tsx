@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 
 import { useParams } from "next/navigation";
 
+import { useClerk } from "@clerk/nextjs";
+
 import { campHostUrl } from "@/lib/host-url";
+import { bumpLoopCounter, clearLoopCounter, LOOP_MAX, LOOP_WINDOW_MS } from "@/lib/loop-counter";
 import { sanitizeSessionRelativePath } from "@/lib/session-relative-path";
 import {
   clearStoredLoginParams,
@@ -40,7 +43,9 @@ function mapCompleteLoginError(code: string): string {
 
 export default function CompleteLoginPage() {
   const [error, setError] = useState<string | null>(null);
+  const [loopDetected, setLoopDetected] = useState(false);
   const routeParams = useParams<{ slug?: string | string[] }>();
+  const clerk = useClerk();
   const slugFromRoute =
     typeof routeParams?.slug === "string"
       ? routeParams.slug
@@ -112,6 +117,26 @@ export default function CompleteLoginPage() {
           }
           return;
         }
+
+        // Bump the per-slug bounce counter. If we've redirected to the same
+        // portal more than LOOP_MAX times within LOOP_WINDOW_MS, the portal
+        // isn't seeing the Clerk session — short-circuit to an error UI so
+        // the user can sign out instead of looping indefinitely.
+        const bounceCount = bumpLoopCounter(params.slug);
+        if (bounceCount > LOOP_MAX) {
+          if (!sig.aborted) {
+            clearStoredLoginParams();
+            // biome-ignore lint/suspicious/noConsole: ops signal — Vercel runtime logs surface this
+            console.error(
+              "[auth-app]",
+              "[loop-detected]",
+              `Stopped after ${bounceCount} consecutive bounces to ${target} within ${LOOP_WINDOW_MS}ms — portal is not recognizing the Clerk session (check NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY parity + Clerk custom-domain cookie scope).`,
+            );
+            setLoopDetected(true);
+          }
+          return;
+        }
+
         if (!sig.aborted) {
           clearStoredLoginParams();
           window.location.href = target;
@@ -175,6 +200,42 @@ export default function CompleteLoginPage() {
 
     return () => ac.abort();
   }, [slugFromRoute]);
+
+  if (loopDetected) {
+    return (
+      <main className="mx-auto mt-12 max-w-md px-4 text-center">
+        <h1 className="font-bold text-error text-xl">Sign-in loop detected</h1>
+        <p className="mt-3 text-base-content/80 text-sm">
+          You're signed in here, but your camp portal isn't recognizing the session — so it keeps sending you back to
+          sign in. This is almost always a Clerk configuration issue (publishable-key mismatch between the auth app and
+          the camp portal, or a Clerk custom-domain cookie scope that doesn't include the portal subdomain).
+        </p>
+        <p className="mt-3 text-base-content/70 text-sm">Sign out and try again, or contact support.</p>
+        <div className="mt-6">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              clearLoopCounter();
+              // biome-ignore lint/suspicious/noConsole: explicit user action; useful in ops logs
+              console.info("[auth-app]", "[loop-detected]", "user signed out via loop-breaker UI");
+              // Fire-and-forget — Clerk's signOut handles the navigation to
+              // redirectUrl internally once the session is destroyed. We don't
+              // await because there's nothing we'd do with the result; React
+              // will unmount this page when the redirect lands. The .catch
+              // registers a handler so a transient network/API failure
+              // doesn't surface as an unhandledRejection event.
+              void clerk.signOut({ redirectUrl: "/" }).catch(() => {
+                // intentional noop — see comment above
+              });
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   if (error) {
     return (
