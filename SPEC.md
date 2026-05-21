@@ -48,8 +48,8 @@ T6|x|extract admin/headcounts → apps/portal (PR #289)|V1,V2,V3,V7,V10,V11,V12,
 T7|x|extract admin/reports → apps/portal (PR #290)|V1,V2,V3,I.web
 T8|x|extract admin/audit → apps/portal (PR #291)|V1,V2,I.web
 T9|x|extract admin/packing-list → apps/portal (PR #292)|V1,V2,V4,I.web
-T10|~|extract admin/notifications → apps/portal|V1,V2,V4,V7,I.web
-T11|.|extract admin/content → apps/portal|V1,V2,I.web
+T10|x|extract admin/notifications → apps/portal (PR #293)|V1,V2,V4,V7,I.web
+T11|~|extract admin/content → apps/portal|V1,V2,I.web
 T12|.|extract admin/budget → apps/portal|V1,V2,I.web
 T13|.|extract admin/contacts → apps/portal|V1,V2,I.web
 T14|.|extract admin/contacts-sync → apps/portal|V1,V2,I.web
