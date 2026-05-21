@@ -18,10 +18,15 @@ export default function EmailTemplatesPage() {
 
   const handleSave = async () => {
     setSaving(true);
-    await saveEmailTemplate(selectedKey, subject, bodyRich);
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    try {
+      const result = await saveEmailTemplate(selectedKey, subject, bodyRich);
+      if (result.success) {
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2000);
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (

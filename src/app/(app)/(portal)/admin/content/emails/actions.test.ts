@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockOnConflictDoUpdate, mockValues, mockInsert } = vi.hoisted(() => {
   const mockOnConflictDoUpdate = vi.fn().mockResolvedValue(undefined);
@@ -11,9 +11,13 @@ vi.mock("@/lib/drizzle", () => ({
   db: { insert: mockInsert },
 }));
 
-vi.mock("@/lib/auth/clerk", () => ({
-  requireOrgContext: vi.fn().mockResolvedValue({ orgId: "org-1", profileId: "user-1" }),
-}));
+vi.mock("@/lib/auth/clerk", () => {
+  const ctx = { orgId: "org-1", profileId: "user-1", role: "admin" };
+  return {
+    requireAdminContext: vi.fn().mockResolvedValue(ctx),
+    requireOrgContext: vi.fn().mockResolvedValue(ctx),
+  };
+});
 
 vi.mock("@/lib/drizzle/schema/schema", () => ({
   emailTemplates: Symbol("emailTemplates"),
@@ -22,14 +26,36 @@ vi.mock("@/lib/drizzle/schema/schema", () => ({
 import { getTemplateVariables, saveEmailTemplate } from "./actions";
 
 describe("saveEmailTemplate", () => {
+  beforeEach(() => {
+    mockInsert.mockClear();
+    mockValues.mockClear();
+    mockOnConflictDoUpdate.mockClear();
+  });
+
   it("upserts email template by key", async () => {
     const body = { type: "doc", content: [] };
-    await saveEmailTemplate("member_approved", "Welcome!", body);
+    const result = await saveEmailTemplate("member_approved", "Welcome!", body);
+    expect(result.success).toBe(true);
     expect(mockInsert).toHaveBeenCalled();
     expect(mockValues).toHaveBeenCalledWith(
       expect.objectContaining({ templateKey: "member_approved", subject: "Welcome!", orgId: "org-1" }),
     );
     expect(mockOnConflictDoUpdate).toHaveBeenCalled();
+  });
+
+  it("rejects unknown template keys with a validation error (no DB write)", async () => {
+    const result = await saveEmailTemplate("totally_made_up", "Hi", { type: "doc", content: [] });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.code).toBe("VALIDATION");
+    }
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("coerces null bodyRich to an empty Tiptap doc (DB column is jsonb NOT NULL)", async () => {
+    const result = await saveEmailTemplate("member_approved", "Welcome!", null);
+    expect(result.success).toBe(true);
+    expect(mockValues).toHaveBeenCalledWith(expect.objectContaining({ bodyRich: { type: "doc", content: [] } }));
   });
 });
 

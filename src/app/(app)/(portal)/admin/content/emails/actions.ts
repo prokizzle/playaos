@@ -1,8 +1,9 @@
 "use server";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { emailTemplates } from "@/lib/drizzle/schema/schema";
+import { ValidationError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 
 export const TEMPLATE_VARIABLES: Record<string, string[]> = {
@@ -12,10 +13,21 @@ export const TEMPLATE_VARIABLES: Record<string, string[]> = {
   document_ready: ["member_name", "document_name", "sign_url"],
 };
 
+/** Minimal empty Tiptap doc — safe fallback when client sends null/undefined. */
+const EMPTY_TIPTAP_DOC = { type: "doc", content: [] } as const;
+
 export async function saveEmailTemplate(templateKey: string, subject: string, bodyRich: unknown) {
   return withErrorHandling(
     async () => {
-      const { orgId, profileId } = await requireOrgContext();
+      const { orgId, profileId } = await requireAdminContext();
+
+      if (!TEMPLATE_VARIABLES[templateKey]) {
+        throw new ValidationError(`Unknown email template: ${templateKey}`);
+      }
+
+      // emailTemplates.bodyRich is jsonb NOT NULL; coerce null/undefined to
+      // an empty doc rather than letting the DB reject the insert.
+      const bodyJson = bodyRich ?? EMPTY_TIPTAP_DOC;
 
       await db
         .insert(emailTemplates)
@@ -24,7 +36,7 @@ export async function saveEmailTemplate(templateKey: string, subject: string, bo
           templateKey,
           subject,
           // biome-ignore lint/suspicious/noExplicitAny: Tiptap JSON is untyped
-          bodyRich: bodyRich as any,
+          bodyRich: bodyJson as any,
           updatedBy: profileId,
         })
         .onConflictDoUpdate({
@@ -32,7 +44,7 @@ export async function saveEmailTemplate(templateKey: string, subject: string, bo
           set: {
             subject,
             // biome-ignore lint/suspicious/noExplicitAny: Tiptap JSON is untyped
-            bodyRich: bodyRich as any,
+            bodyRich: bodyJson as any,
             updatedBy: profileId,
           },
         });
