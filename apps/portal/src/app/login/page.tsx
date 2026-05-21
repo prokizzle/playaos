@@ -1,43 +1,34 @@
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+
+import { buildAuthRedirectUrl } from "@/lib/login-redirect";
+
 /**
- * Login page — camp-branded authentication.
+ * Portal login route — thin server-side redirect to auth.playaos.app.
+ * Per CLAUDE.md "Auth" section, the canonical login surface is apps/auth;
+ * the portal just bounces to the per-camp branded login.
  *
- * TODO: Add camp branding (logo, name, theme) from org context
- * TODO: Add "Forgot password" flow
- * TODO: Redirect to /member or /admin based on role after auth
+ * Forwards the `redirect` or `return_to` query param as the auth app's
+ * `return_to` so users land back at the page they were trying to reach
+ * after sign-in. The portal middleware sets `?redirect=<originalPath>`
+ * for unauthenticated requests (see apps/portal/src/middleware.ts).
  */
-import { LoginForm } from "./login-form";
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const h = await headers();
+  const params = await searchParams;
+  const host = h.get("host") ?? "";
+  const baseDomain = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
-export default function LoginPage() {
-  return (
-    <div className="flex min-h-screen items-center justify-center">
-      <div className="card w-full max-w-md bg-base-100 shadow-xl">
-        <div className="card-body">
-          {/* TODO: Camp logo from org branding */}
-          <h1 className="card-title justify-center text-2xl">Sign In</h1>
-          <p className="text-center text-base-content/60">Sign in to your camp portal</p>
+  // Accept either `redirect` (middleware-on-unauth path) or `return_to`.
+  // Only forward values that look like internal paths — guards against
+  // open-redirect attacks via `?redirect=https://evil.example`.
+  const candidate = params.redirect ?? params.return_to;
+  const first = Array.isArray(candidate) ? candidate[0] : candidate;
+  const returnTo = typeof first === "string" && first.startsWith("/") && !first.startsWith("//") ? first : "/";
 
-          {/* TODO: Email/password form */}
-          <div className="mt-6 space-y-4">
-            <fieldset className="fieldset">
-              {/* biome-ignore lint/a11y/noLabelWithoutControl: input is in the same fieldset, associated implicitly */}
-              <label className="fieldset-legend">Email</label>
-              <input type="email" placeholder="you@example.com" className="input input-bordered w-full" />
-            </fieldset>
-
-            <fieldset className="fieldset">
-              {/* biome-ignore lint/a11y/noLabelWithoutControl: input is in the same fieldset, associated implicitly */}
-              <label className="fieldset-legend">Password</label>
-              <input type="password" placeholder="********" className="input input-bordered w-full" />
-            </fieldset>
-
-            <button type="button" className="btn btn-primary w-full">
-              Sign In
-            </button>
-          </div>
-
-          <LoginForm />
-        </div>
-      </div>
-    </div>
-  );
+  redirect(buildAuthRedirectUrl(host, baseDomain, "/login", new URLSearchParams({ return_to: returnTo })));
 }
