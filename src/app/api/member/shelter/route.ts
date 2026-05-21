@@ -257,6 +257,7 @@ export async function POST(request: NextRequest) {
       memberId: user.id,
       changeType: "Shelter",
       changeDetails: [`Registered a new ${shelterType} shelter: "${name || "Unnamed"}"`],
+      orgId,
     });
 
     return apiSuccess({ shelterId: shelter.id }, 201);
@@ -350,6 +351,7 @@ export async function PATCH(request: NextRequest) {
       memberId: user.id,
       changeType: "Shelter",
       changeDetails: [`Updated their ${shelterType} shelter`],
+      orgId,
     });
 
     return apiSuccess({ success: true });
@@ -413,6 +415,7 @@ export async function DELETE(request: NextRequest) {
       memberId: user.id,
       changeType: "Shelter",
       changeDetails: [`Deleted their ${shelter.shelterType} shelter "${shelter.name || "Unnamed"}"`],
+      orgId,
     });
 
     return apiSuccess({ success: true });

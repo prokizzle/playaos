@@ -43,6 +43,12 @@ export default defineConfig({
       "@playaos/sdk": path.resolve(__dirname, "./packages/sdk/src/index.ts"),
       // Route @playa-os/casl through its source so vi.mock() intercepts work.
       "@playa-os/casl": path.resolve(__dirname, "./packages/casl/src/index.ts"),
+      // New extracted packages — route sub-path imports to their src/ directories.
+      "@playa-os/portal-infra": path.resolve(__dirname, "./packages/portal-infra/src"),
+      "@playa-os/portal-data": path.resolve(__dirname, "./packages/portal-data/src"),
+      "@playa-os/portal-ui": path.resolve(__dirname, "./packages/portal-ui/src"),
+      // server-only throws on any non-RSC import, including vitest. Stub it.
+      "server-only": path.resolve(__dirname, "./packages/portal-infra/src/__test-shims__/server-only.ts"),
     },
   },
 });

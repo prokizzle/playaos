@@ -1,0 +1,24 @@
+// Re-export functions from @playa-os/db that aren't exported locally.
+// Functions that have local implementations (profiles, shelters, camp-years)
+// are exported from those files below — do NOT duplicate them here.
+
+export {
+  countApplicationsByStatus,
+  // applications
+  getApplicationById,
+  getApplicationByUserId,
+  getFeeAssignment,
+  // payments
+  getPaymentById,
+  getUserPaymentStatus,
+  listApplications,
+  listFeeAssignments,
+  listPayments,
+  sumPaymentsForUser,
+} from "@playa-os/db";
+
+export * from "./active-year";
+export * from "./camp-years";
+export * from "./profiles";
+export * from "./shelters";
+export * from "./year-financial-summary";

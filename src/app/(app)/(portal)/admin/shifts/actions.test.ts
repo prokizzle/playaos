@@ -98,6 +98,34 @@ vi.mock("@/lib/drizzle", () => {
   };
 });
 
+// Portal-data package imports db from @playa-os/db/client — share the same select chain mock.
+vi.mock("@playa-os/db/client", () => {
+  function makeSelectChain() {
+    let pendingResult: Promise<unknown> = Promise.resolve([]);
+    const chain: Record<string, unknown> = {};
+    chain.from = vi.fn(() => chain);
+    chain.innerJoin = vi.fn(() => chain);
+    chain.leftJoin = vi.fn(() => chain);
+    chain.orderBy = vi.fn(() => chain);
+    chain.where = (...args: unknown[]) => {
+      pendingResult = mockSelectWhere(...args);
+      return chain;
+    };
+    // biome-ignore lint/suspicious/noThenProperty: mock thenable for Drizzle query chain
+    chain.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+      pendingResult.then(resolve, reject);
+    return chain;
+  }
+  return {
+    db: {
+      select: vi.fn(() => makeSelectChain()),
+      query: {
+        memberCampYears: { findFirst: (...args: unknown[]) => mockFindFirst(...args) },
+      },
+    },
+  };
+});
+
 vi.mock("@/lib/auth/clerk", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",

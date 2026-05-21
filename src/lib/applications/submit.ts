@@ -330,6 +330,7 @@ export async function submitApplicationForOrg(input: {
 
     sendPush({
       userIds: [userId],
+      orgId,
       title: "Application Received",
       body: `We received your ${getCampBranding().name} application!`,
       category: "application_received",
@@ -338,6 +339,7 @@ export async function submitApplicationForOrg(input: {
 
     sendPush({
       role: "admin",
+      orgId,
       title: "New Application",
       body: `New application from ${`${notifyFirstName} ${notifyLastName}`}`,
       category: "new_applicant_notification",
