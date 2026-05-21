@@ -3,7 +3,15 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  transpilePackages: ["@playaos/ui", "@playa-os/auth", "@playaos/api-client", "@playa-os/shared"],
+  transpilePackages: [
+    "@playaos/ui",
+    "@playa-os/auth",
+    "@playaos/api-client",
+    "@playa-os/shared",
+    "@playa-os/portal-data",
+    "@playa-os/portal-ui",
+    "@playa-os/portal-infra",
+  ],
 };
 
 const hasSentryAuthToken = Boolean(process.env.SENTRY_AUTH_TOKEN);

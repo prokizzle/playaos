@@ -63,6 +63,40 @@ jobs:
           fi
           echo "OK — _unsafe_skip_audience_check confined to its allowlist."
 
+      # Packages must not import from the root-app @/ alias. Production files
+      # in packages/portal-{infra,data,ui}/src/ are self-contained — any @/
+      # import would silently resolve at build time but fail in other consumers.
+      # Test files are excluded: cache tests intentionally import @/lib/cache to
+      # verify the shim chain.
+      - name: Guard root-app @/ imports in extracted packages
+        run: |
+          set -euo pipefail
+          # Match `from "@/...`, `from '@/...`, `import "@/...`, `import '@/...`,
+          # and dynamic `import("@/..." / '@/...')` across both .ts and .tsx.
+          # NOTE: git pathspec needs `**/*.ts` (with the `/` separator) to recurse —
+          # `**.ts` only matches files directly under the prefix, not subdirectories.
+          MATCHES=$(git grep -nE '(from|import)[[:space:]]*\(?[[:space:]]*["'\'']@/' -- \
+              'packages/portal-infra/src/**/*.ts' \
+              'packages/portal-infra/src/**/*.tsx' \
+              'packages/portal-data/src/**/*.ts' \
+              'packages/portal-data/src/**/*.tsx' \
+              'packages/portal-ui/src/**/*.ts' \
+              'packages/portal-ui/src/**/*.tsx' \
+              ':!packages/portal-infra/src/**/*.test.ts' \
+              ':!packages/portal-infra/src/**/*.test.tsx' \
+              ':!packages/portal-data/src/**/*.test.ts' \
+              ':!packages/portal-data/src/**/*.test.tsx' \
+              ':!packages/portal-ui/src/**/*.test.ts' \
+              ':!packages/portal-ui/src/**/*.test.tsx' \
+              || true)
+          if [ -n "$MATCHES" ]; then
+            echo "::error::Root-app @/ imports found in extracted package source files."
+            echo "Use @playa-os/portal-infra, @playa-os/portal-data, or relative imports instead."
+            echo "$MATCHES"
+            exit 1
+          fi
+          echo "OK — extracted packages contain no root-app @/ imports."
+
   typecheck:
     name: Type Check
     runs-on: self-hosted

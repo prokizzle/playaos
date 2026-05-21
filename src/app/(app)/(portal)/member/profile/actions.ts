@@ -234,6 +234,7 @@ export async function updateProfile(data: ProfileFormData) {
             memberId: userId,
             changeType: "Travel Details",
             changeDetails: changes,
+            orgId,
           });
         }
       }

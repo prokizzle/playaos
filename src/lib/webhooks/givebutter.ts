@@ -1007,6 +1007,7 @@ async function processRefund(
     notifyAdminsOfMemberChange({
       memberName: payerName,
       memberId: payer.id,
+      orgId,
       changeType: "Payment Refund",
       changeDetails: [
         `Transaction ${transaction.id} was refunded`,

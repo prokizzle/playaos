@@ -116,6 +116,7 @@ export async function createShelter(formData: FormData) {
         memberId: userId,
         changeType: "Shelter",
         changeDetails: [`Registered a new ${shelterType} shelter: "${name}"`],
+        orgId,
       });
 
       invalidate.memberShelter();
@@ -389,6 +390,7 @@ export async function updateShelter(
         memberId: userId,
         changeType: "Shelter",
         changeDetails: [`Updated their ${shelter.shelterType} shelter`],
+        orgId,
       });
 
       invalidate.memberShelter();
@@ -440,6 +442,7 @@ export async function deleteShelter(shelterId: string) {
         memberId: userId,
         changeType: "Shelter",
         changeDetails: [`Deleted their ${shelter.shelterType} shelter "${shelter.name || "Unnamed"}"`],
+        orgId,
       });
 
       invalidate.memberShelter();
