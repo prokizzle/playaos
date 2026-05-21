@@ -19,7 +19,7 @@ vi.mock("@/lib/errors/logger", () => ({
 
 // Mock cache
 vi.mock("@/lib/cache", () => ({
-  invalidate: { adminEmail: vi.fn() },
+  invalidate: { adminEmail: vi.fn(), adminNotifications: vi.fn() },
 }));
 
 // Mock auth
@@ -129,18 +129,21 @@ describe("sendPushNotification", () => {
   });
 
   it("rejects non-admin role", async () => {
-    mockFindFirst.mockResolvedValue({ role: "member" });
+    // Action now reads role from requireAdminContext's returned ctx (no DB call).
+    const { requireAdminContext } = await import("@/lib/auth/clerk");
+    vi.mocked(requireAdminContext).mockResolvedValueOnce({
+      orgId: "org-1",
+      profileId: "member-1",
+      userId: "member-1",
+      clerkUserId: "clerk-1",
+      clerkOrgId: "clerk-org-1",
+      role: "member",
+      email: "member@test.com",
+    } as never);
 
     const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Admin access required");
-  });
-
-  it("rejects when profile not found", async () => {
-    mockFindFirst.mockResolvedValue(null);
-
-    const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
-    expect(result.success).toBe(false);
   });
 
   it("rejects title over 100 characters", async () => {
@@ -229,17 +232,21 @@ describe("getNotificationHistory", () => {
 
     const result = await getNotificationHistory();
 
-    expect(result).toHaveLength(1);
-    expect(result[0].id).toBe("n-1");
-    expect(result[0].sent_at).toBe("2026-03-10T00:00:00Z");
-    expect(result[0].created_at).toBe("2026-03-10T00:00:00Z");
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data).toHaveLength(1);
+    expect(result.data[0].id).toBe("n-1");
+    expect(result.data[0].sent_at).toBe("2026-03-10T00:00:00Z");
+    expect(result.data[0].created_at).toBe("2026-03-10T00:00:00Z");
   });
 
   it("returns empty array when no logs", async () => {
     mockSelectLimit.mockReturnValueOnce([]);
 
     const result = await getNotificationHistory();
-    expect(result).toEqual([]);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data).toEqual([]);
   });
 
   it("handles null data field", async () => {
@@ -258,6 +265,8 @@ describe("getNotificationHistory", () => {
     ]);
 
     const result = await getNotificationHistory();
-    expect(result[0].data).toEqual({});
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data[0].data).toEqual({});
   });
 });

@@ -42,6 +42,7 @@ export const invalidate = {
     revalidatePath("/admin/email");
     revalidatePath("/admin/email/history");
   },
+  adminNotifications: () => revalidatePath("/admin/notifications"),
   adminScholarships: () => {
     revalidatePath("/admin/scholarships");
   },
