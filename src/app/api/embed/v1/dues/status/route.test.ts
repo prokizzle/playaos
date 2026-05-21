@@ -58,6 +58,14 @@ describe("GET /api/embed/v1/dues/status", () => {
     expect(body.totalPaid).toBe(0);
   });
 
+  it("returns 500 when the dues status query fails", async () => {
+    mockLimit.mockRejectedValue(new Error("dues status query failed"));
+    const res = await GET(makeRequest());
+    expect(res.status).toBe(500);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe("Internal server error");
+  });
+
   it("returns 401 when auth fails", async () => {
     mockAuth.mockResolvedValue({ orgId: null, profileId: null, error: "Invalid camp key", status: 401 });
     const res = await GET(makeRequest());
