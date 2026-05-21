@@ -16,7 +16,7 @@ vi.mock("@sentry/nextjs", () => {
 interface SentryEvent {
   message?: string;
   exception?: {
-    values?: Array<{ value?: string; stacktrace?: { frames?: Array<{ filename?: string }> } }>;
+    values?: Array<{ type?: string; value?: string; stacktrace?: { frames?: Array<{ filename?: string }> } }>;
   };
 }
 
@@ -173,5 +173,129 @@ describe("src/instrumentation-client beforeSend filters", () => {
       },
     };
     expect(beforeSend(event, undefined)).toBe(event);
+  });
+
+  it("drops Remote Config fetch-timeout before sending to Sentry", async () => {
+    const beforeSend = await getBeforeSend();
+    const noHyphenEvent: SentryEvent = { exception: { values: [{ value: "remoteconfig/fetch-timeout" }] } };
+    expect(beforeSend(noHyphenEvent, undefined)).toBeNull();
+
+    const hyphenatedEvent: SentryEvent = { exception: { values: [{ value: "remote-config/fetch-timeout" }] } };
+    expect(beforeSend(hyphenatedEvent, undefined)).toBeNull();
+  });
+
+  it("filters extension DOM and generic network noise only when stack lacks app code", async () => {
+    const beforeSend = await getBeforeSend();
+
+    const parentNodeNoise: SentryEvent = {
+      exception: {
+        values: [{ type: "TypeError", value: "Cannot read properties of null (reading 'parentNode')" }],
+      },
+    };
+    expect(beforeSend(parentNodeNoise, undefined)).toBeNull();
+
+    const parentNodeWithAppStack: SentryEvent = {
+      exception: {
+        values: [
+          {
+            type: "TypeError",
+            value: "Cannot read properties of null (reading 'parentNode')",
+            stacktrace: { frames: [{ filename: "https://demo.playaos.app/_next/static/chunks/app/layout.js" }] },
+          },
+        ],
+      },
+    };
+    expect(beforeSend(parentNodeWithAppStack, undefined)).toBe(parentNodeWithAppStack);
+
+    const loadFailedNoise: SentryEvent = {
+      exception: { values: [{ type: "TypeError", value: "Load failed" }] },
+    };
+    expect(beforeSend(loadFailedNoise, undefined)).toBeNull();
+
+    const loadFailedWithAppStack: SentryEvent = {
+      exception: {
+        values: [
+          {
+            type: "TypeError",
+            value: "Load failed",
+            stacktrace: { frames: [{ filename: "https://demo.playaos.app/_next/static/chunks/app/layout.js" }] },
+          },
+        ],
+      },
+    };
+    expect(beforeSend(loadFailedWithAppStack, undefined)).toBe(loadFailedWithAppStack);
+
+    const networkErrorNoise: SentryEvent = {
+      exception: { values: [{ type: "TypeError", value: "network error" }] },
+    };
+    expect(beforeSend(networkErrorNoise, undefined)).toBeNull();
+
+    const networkErrorWithAppStack: SentryEvent = {
+      exception: {
+        values: [
+          {
+            type: "TypeError",
+            value: "network error",
+            stacktrace: { frames: [{ filename: "https://demo.playaos.app/_next/static/chunks/app/layout.js" }] },
+          },
+        ],
+      },
+    };
+    expect(beforeSend(networkErrorWithAppStack, undefined)).toBe(networkErrorWithAppStack);
+  });
+
+  it("drops IndexedDB user-cleared and aborted transaction noise", async () => {
+    const beforeSend = await getBeforeSend();
+
+    const deletedDb: SentryEvent = {
+      exception: { values: [{ value: "Database deleted by request of the user" }] },
+    };
+    expect(beforeSend(deletedDb, undefined)).toBeNull();
+
+    const deletedDbWithAppStack: SentryEvent = {
+      exception: {
+        values: [
+          {
+            value: "Database deleted by request of the user",
+            stacktrace: { frames: [{ filename: "https://demo.playaos.app/_next/static/chunks/app/layout.js" }] },
+          },
+        ],
+      },
+    };
+    expect(beforeSend(deletedDbWithAppStack, undefined)).toBe(deletedDbWithAppStack);
+
+    const deletedDbUnknownOrigin: SentryEvent = {
+      exception: {
+        values: [
+          {
+            value: "Database deleted by request of the user",
+            stacktrace: { frames: [{ filename: "https://cdn.example.com/vendor/idb.js" }] },
+          },
+        ],
+      },
+    };
+    expect(beforeSend(deletedDbUnknownOrigin, undefined)).toBe(deletedDbUnknownOrigin);
+
+    const deletedDbExtension: SentryEvent = {
+      exception: {
+        values: [
+          {
+            value: "Database deleted by request of the user",
+            stacktrace: { frames: [{ filename: "chrome-extension://abcd/background.js" }] },
+          },
+        ],
+      },
+    };
+    expect(beforeSend(deletedDbExtension, undefined)).toBeNull();
+
+    const abortedTx: SentryEvent = {
+      exception: { values: [{ value: "AbortError: The transaction was aborted" }] },
+    };
+    expect(beforeSend(abortedTx, undefined)).toBeNull();
+
+    const otherAbort: SentryEvent = {
+      exception: { values: [{ value: "AbortError: unrelated" }] },
+    };
+    expect(beforeSend(otherAbort, undefined)).toBe(otherAbort);
   });
 });
