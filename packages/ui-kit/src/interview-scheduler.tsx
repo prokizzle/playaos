@@ -20,7 +20,7 @@ export type {
 export function InterviewScheduler({ classNames, ...rest }: InterviewSchedulerProps) {
   const brandError = cn("text-[var(--playaos-color-destructive)]", classNames?.error);
   const brandSubmit = cn(
-    "bg-[var(--playaos-color-primary)] text-[var(--playaos-color-on-primary)]",
+    "bg-[var(--playaos-color-primary)] text-[var(--playaos-color-primary-foreground)]",
     classNames?.submitButton,
   );
   return (
