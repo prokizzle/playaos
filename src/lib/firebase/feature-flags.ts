@@ -5,8 +5,8 @@ import { createContext, useContext } from "react";
 import { fetchAndActivate, getBoolean, type RemoteConfig } from "firebase/remote-config";
 
 import { logWarning } from "@/lib/errors/logger";
-
-import { getFirebaseRemoteConfig } from "./config";
+import { getFirebaseRemoteConfig } from "@/lib/firebase/config";
+import { isTransientRemoteConfigFailure } from "@/lib/firebase/remote-config-errors";
 
 // Default values for feature flags (used when Firebase is unavailable or in tests)
 export const DEFAULT_FEATURE_FLAGS = {
@@ -23,6 +23,7 @@ let initPromise: Promise<boolean> | null = null;
 /**
  * Initialize Remote Config and fetch latest values.
  * Returns true if fetch was successful, false otherwise.
+ * Transient fetch failures silently use defaults; unexpected failures warn.
  * Uses a singleton promise to prevent concurrent fetches (e.g., React StrictMode double-mount).
  */
 export function initializeFeatureFlags(): Promise<boolean> {
@@ -43,10 +44,12 @@ export function initializeFeatureFlags(): Promise<boolean> {
       await fetchAndActivate(remoteConfig);
       return true;
     } catch (error) {
-      logWarning("Failed to fetch feature flags", {
-        action: "initializeFeatureFlags",
-        extra: { error: error instanceof Error ? error.message : String(error) },
-      });
+      if (!isTransientRemoteConfigFailure(error)) {
+        logWarning("Failed to fetch feature flags", {
+          action: "initializeFeatureFlags",
+          extra: { error: error instanceof Error ? error.message : String(error) },
+        });
+      }
       initPromise = null;
       return false;
     }
