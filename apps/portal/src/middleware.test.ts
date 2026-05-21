@@ -65,20 +65,24 @@ describe("portal middleware", () => {
     expect(opts?.unauthenticatedUrl).toContain("redirect=%2Fadmin%2Fdashboard");
   });
 
-  it("sets x-org-host to subdomain slug without base domain", async () => {
+  it("sets x-org-host to the full org hostname", async () => {
     const auth = makeAuth("user_123");
     const req = makeRequest("/admin/dashboard", "my-camp.playaos.app");
     const res = await handler(auth, req);
     expect(res).toBeDefined();
     // NextResponse forwards request headers with x-middleware-request- prefix
-    expect(res.headers.get("x-middleware-request-x-org-host")).toBe("my-camp");
+    expect(res.headers.get("x-middleware-request-x-org-host")).toBe(req.headers.get("host"));
   });
 
-  it("sets x-org-host to 'dev' slug in localhost dev", async () => {
+  it("normalizes localhost dev to a full org hostname", async () => {
     const auth = makeAuth("user_123");
     const req = makeRequest("/admin/dashboard", "localhost");
     const res = await handler(auth, req);
     expect(res).toBeDefined();
-    expect(res.headers.get("x-middleware-request-x-org-host")).toBe("dev");
+    expect(res.headers.get("x-middleware-request-x-org-host")).toBe(
+      // Default fallback mirrors the middleware: `playaos.app` when
+      // NEXT_PUBLIC_BASE_DOMAIN is unset.
+      `${process.env.DEV_ORG_SLUG ?? "dev"}.${process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app"}`,
+    );
   });
 });

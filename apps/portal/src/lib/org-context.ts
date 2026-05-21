@@ -1,31 +1,84 @@
-import { headers } from "next/headers";
+import { db } from "@playa-os/db/client";
+import { organizations } from "@playa-os/db/schema";
+import { eq, type SQL } from "drizzle-orm";
+
+const RESERVED_SUBDOMAINS = new Set(["app", "www", "api", "studio", "status", "docs", "help", "admin"]);
+const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 /**
- * Resolve the current organization context from the subdomain.
- *
- * The middleware sets x-org-host from the request hostname subdomain.
- * This function reads that header and can be used in server components
- * to scope data fetches to the correct org.
+ * Extract subdomain from host, or null if it's the base domain, www, or a reserved subdomain.
  */
-export async function getOrgContext(): Promise<{ orgSlug: string }> {
-  const headerStore = await headers();
-  const orgSlug = headerStore.get("x-org-host") || "";
+export function extractSubdomain(host: string): string | null {
+  const hostname = host.split(":")[0];
 
-  if (!orgSlug) {
-    throw new Error("No org context found. Ensure middleware is setting x-org-host header.");
+  if (hostname.endsWith(`.${BASE_DOMAIN}`)) {
+    const subdomain = hostname.slice(0, -`.${BASE_DOMAIN}`.length);
+    if (!subdomain || RESERVED_SUBDOMAINS.has(subdomain)) return null;
+    return subdomain;
   }
 
-  return { orgSlug };
+  return null;
+}
+
+export type ResolvedOrg = {
+  id: string;
+  slug: string;
+  name: string;
+  customDomain: string | null;
+  features: Record<string, unknown>;
+  preset: string | null;
+  plan: string;
+  logoUrl: string | null;
+  heroUrl: string | null;
+  tagline: string | null;
+  description: string | null;
+};
+
+/** Column projection shared between the slug + customDomain lookups. */
+const ORG_COLUMNS = {
+  id: true,
+  slug: true,
+  name: true,
+  customDomain: true,
+  features: true,
+  preset: true,
+  plan: true,
+  logoUrl: true,
+  heroUrl: true,
+  tagline: true,
+  description: true,
+} as const;
+
+/**
+ * Load a single org row using the shared projection and normalize the nullable
+ * jsonb `features` + nullable `plan` fields so callers can rely on a stable shape.
+ */
+async function loadOrg(where: SQL): Promise<ResolvedOrg | null> {
+  const row = await db.query.organizations.findFirst({ where, columns: ORG_COLUMNS });
+  if (!row) return null;
+  return {
+    ...row,
+    features: (row.features as Record<string, unknown> | null) ?? {},
+    // Mirror root org-context: default plan to "free" so downstream callers
+    // don't need null handling.
+    plan: row.plan ?? "free",
+  };
 }
 
 /**
- * Require org context — throws if not available.
- * Use in server components and server actions that need org scoping.
+ * Resolve an org from a host header. Checks subdomain first, then custom_domain match.
+ * Returns null for reserved subdomains, www, and base domain.
  */
-export async function requireOrgContext(): Promise<{ orgSlug: string }> {
-  const ctx = await getOrgContext();
-  if (!ctx.orgSlug) {
-    throw new Error("Org context is required but not available.");
+export async function resolveOrgFromHost(host: string): Promise<ResolvedOrg | null> {
+  const hostname = host.split(":")[0];
+
+  if (hostname === BASE_DOMAIN || hostname === `www.${BASE_DOMAIN}` || hostname === `app.${BASE_DOMAIN}`) {
+    return null;
   }
-  return ctx;
+
+  const subdomain = extractSubdomain(hostname);
+  if (!subdomain) {
+    return loadOrg(eq(organizations.customDomain, hostname));
+  }
+  return loadOrg(eq(organizations.slug, subdomain));
 }
