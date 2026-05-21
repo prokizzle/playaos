@@ -8,6 +8,7 @@ import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberDuesStatus, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { getGravatarUrl } from "@/lib/gravatar";
 import { getActiveYear } from "@/lib/queries/active-year";
 import { getYearsAttended } from "@/lib/queries/camp-years";
 
@@ -82,6 +83,7 @@ export async function ProfileSection() {
               bio={profile.bio}
               yearsAttended={yearsAttended}
               photoUrl={profile.profilePhotoPath}
+              gravatarUrl={getGravatarUrl(profile.email, 96, "404")}
             />
           </div>
         </div>
