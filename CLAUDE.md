@@ -45,6 +45,17 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 | `apps/marketing/**` | `pnpm --filter @playa-os/marketing run check` (Astro — `tsc` doesn't see `.astro` files) |
 | `services/api/**` | `pnpm --filter @playa-os/api exec tsc` |
 
+**Vercel project ↔ app mapping** (for `npx vercel logs <project>` / `vercel inspect`):
+
+| App | Vercel project |
+|---|---|
+| root `src/` | `playa-os` |
+| `apps/portal/` | `playa-os-portal` |
+| `apps/platform/` | `playa-os-platform` |
+| `apps/auth/` | `playa-os-auth` |
+| `apps/marketing/` | `playa-os-marketing` |
+| `services/api/` | `playa-os-api` |
+
 Workspace packages must be built before consumer typechecks resolve their types — run `pnpm build:packages` once per fresh checkout, then iterate.
 
 ## Commands
@@ -59,6 +70,10 @@ Workspace packages must be built before consumer typechecks resolve their types 
 | DB schema | `pnpm db:pull` after migrations; apply post-pull fixes (see below) |
 | UI kit dist | `pnpm --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build` after editing kit source so tsc sees new types |
 | Workspace deps | After adding `@playaos/*` to root `package.json`: `pnpm install` + add to `transpilePackages` in `next.config.mjs` |
+
+## Worktrees
+
+Parallel branch work goes in `.worktrees/<short-slug>/`. `git worktree list` shows the active ones. Each worktree gets its own checkout of CLAUDE.md (tracked in git, so they stay in sync via merges). Switching branches in the main checkout is rare — prefer a worktree per active PR so simultaneous CI debugging doesn't clobber the working tree.
 
 ## Linear CLI
 
@@ -126,6 +141,8 @@ Use **Zustand** when:
 - **Never** use `auth()` from `@clerk/nextjs/server` directly in server actions — use `requireOrgContext()`.
 - **Admin-only server actions** use `requireAdminContext()` from `@/lib/auth/clerk` — throws `ForbiddenError` for non-admins. Use for exported server action functions that should only be callable by admins (e.g., admin portal data queries).
 - **Canonical login surface** is `apps/auth/` (`auth.playaos.app`). The in-repo `/login`, `/sign-up`, and `/login/sso-callback` routes are thin server-side redirects that 302 to `auth.playaos.app/c/{slug}/...` (portal hosts) or `auth.playaos.app/...` (platform host) with a path-only `return_to`; the auth app's `complete` page bounces signed-in users back to `https://{slug}.{BASE_DOMAIN}{return_to}`. Login UI work belongs in `apps/auth/` + `packages/auth-ui/`, not in `src/app/(app)/(auth)/`.
+- **Cross-subdomain session requirements** (cause of multiple prod redirect loops): every Vercel project that uses Clerk (`playa-os-auth`, `playa-os-portal`, `playa-os-platform`, `playa-os-api`) MUST share the same `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` + `CLERK_SECRET_KEY`. Clerk Dashboard must have a production custom domain so the session cookie is scoped to `.playaos.app` (not `accounts.dev`); otherwise `<slug>.playaos.app` can't read sessions set by `auth.playaos.app` and the loop-breaker in `apps/auth/src/lib/loop-counter.ts` will catch the resulting ping-pong after 2 bounces.
+- **Reserved subdomain list** lives in three places (until centralized): `src/lib/org-context.ts`, `apps/platform/src/app/orgs/new/actions.ts`, `apps/portal/src/lib/login-redirect.ts`. If you add or remove an entry, update all three.
 
 ## Org Context (Multi-Tenancy)
 
@@ -142,6 +159,7 @@ Use **Zustand** when:
   - **Fire-and-forget calls:** `async` functions called without `await` need `.catch(pushNoop)` to prevent unhandled promise rejections: `void notifyMember(...).catch(pushNoop);`
 - **API routes:** Validate all JSON bodies with Zod; no manual `if (!field)`. Use `schema.safeParse` → `apiError()` on failure. `z.discriminatedUnion("action", [...])` for multi-action routes. Webhooks use signature validation, not Zod.
 - **Client:** `logError()` from `@/lib/errors/logger` (not Sentry directly).
+- **apps/auth specifically:** no Sentry; emits tagged `console.error` (e.g., `[auth-app][loop-detected]`) which Vercel runtime logs surface — search by tag in the `playa-os-auth` project log viewer.
 
 ## Database
 
@@ -153,6 +171,7 @@ Use **Zustand** when:
   - Scope **JOIN conditions** to `orgId`, not just the `WHERE` clause — e.g., `leftJoin(shelterAssignments, and(eq(...shelterId), eq(...orgId)))`.
   - Internal helpers (notifications, lookups) must also scope to `orgId` — don't assume the caller's `orgId` is implicit.
   - Derive `year` from data (e.g., `Number(shiftDate.slice(0, 4))`) not `new Date().getFullYear()` — server clock ≠ data year.
+- **`profiles.org_id` FK quirk:** the FK is `.onDelete("set null")` while the column is `.notNull()` — deleting an org that has profile rows raises a NOT NULL constraint violation and aborts the delete. Use `db.transaction(async (tx) => …)` for any provisioning flow that writes both rows (canonical example: `apps/platform/src/app/orgs/new/actions.ts`). Pass `tx` into helpers like `seedOrgAbilities(orgId, tx)` — the `Tx` type is exported from `@playa-os/db`.
 - **RLS-enforced queries (ADR-013, PLA-326/475):** Two clients now exist. `dbAdmin` (alias of the legacy `db`) connects as the privileged role and bypasses RLS — use it for webhooks, cron, system jobs, migrations, and the existing `getProfileById(id, orgId)`-style helpers during the rollout. `dbRls` connects as the restricted `rls_client` role; call `dbRls.rls(buildRlsToken({ clerkUserId, orgId }), async (tx) => …)` to run an authenticated query inside a transaction with Clerk JWT claims injected so Postgres RLS policies fire. ~80 tenant-scoped tables now have SELECT-only RLS policies (PR #250). The 4 PLA-326 pilot tables (`profiles`, `applications`, `payments`, `dues_payments`) also have INSERT/UPDATE/DELETE policies. Two SQL helpers wrap the JWT claim reads: `public.current_org_id()` (org boundary) and `public.current_clerk_user_id()` (sub claim). Call sites that already use `dbRls`: `getProfileByIdRls`, `getApplicationByIdRls`, `getPaymentByIdRls` + `listPaymentsRls`, `listDuesPaymentsRls`. See ADR-013 for the rollout architecture.
 
 ## Cache
@@ -166,6 +185,7 @@ Use **Zustand** when:
 ## Testing
 
 - **Vitest:** `vi.mock`, `vi.fn`, `vi.spyOn`; tests next to source (`Component.test.tsx`); `@testing-library/react`.
+- **Vitest environments per package:** root `src/` + most workspace packages run jsdom by default. `apps/auth/vitest.config.ts` sets `environment: "node"` — any test touching `window` / `sessionStorage` / `document` in apps/auth needs `// @vitest-environment jsdom` at the file top (see `apps/auth/src/lib/loop-counter.test.ts`).
 - **Auth mock pattern:** Mock both `requireOrgContext` and `requireAdminContext` — admin action tests need both or Vitest calls through to the real function:
   ```ts
   vi.mock("@/lib/auth/clerk", () => {
@@ -237,6 +257,7 @@ Local hookify rules in `.claude/*.local.md` warn on common mistakes:
 - **`console.log`** in `.ts/.tsx` files → use `logError()` or remove
 - **Missing `orgId`** in portal action DB queries → always scope to org
 - **`/simplify`** runs automatically before completing tasks
+- **GateGuard fact-forcing** — every Edit / Write / Bash on a "risky" file blocks with a 4-question prompt (importers, public functions affected, data files, user instruction verbatim). Answer with concrete facts; the same tool call then succeeds. Set `ECC_GATEGUARD=off` or add `pre:edit-write:gateguard-fact-force` to `ECC_DISABLED_HOOKS` for one-off bypass during setup/repair work only.
 
 ## Code review — which agents to trust
 
