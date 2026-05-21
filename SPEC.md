@@ -46,8 +46,8 @@ T4|x|add CI guard ` ! @/* imports in extracted pkg src`|V5
 T5|x|merge PR #288 (scaffolding + admin extraction prep)|-
 T6|x|extract admin/headcounts → apps/portal (PR #289)|V1,V2,V3,V7,V10,V11,V12,V13
 T7|x|extract admin/reports → apps/portal (PR #290)|V1,V2,V3,I.web
-T8|~|extract admin/audit → apps/portal (PR #291)|V1,V2,I.web
-T9|.|extract admin/packing-list → apps/portal|V1,V2,I.web
+T8|x|extract admin/audit → apps/portal (PR #291)|V1,V2,I.web
+T9|~|extract admin/packing-list → apps/portal|V1,V2,V4,I.web
 T10|.|extract admin/notifications → apps/portal|V1,V2,V7,I.web
 T11|.|extract admin/content → apps/portal|V1,V2,I.web
 T12|.|extract admin/budget → apps/portal|V1,V2,I.web
