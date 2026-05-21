@@ -1,10 +1,10 @@
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { History, Mail, Webhook } from "lucide-react";
 import type { Metadata } from "next";
 
 import { AuditTimeline } from "@/components/admin/audit-timeline";
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { emailLogs, webhookLogs } from "@/lib/drizzle/schema/schema";
 
@@ -14,10 +14,13 @@ export const metadata: Metadata = {
 };
 
 export default async function AuditPage() {
-  await requireOrgContext();
+  // §V.V2 — admin-only route. §V.V1 — both log tables are tenant-scoped, the
+  // previous query lacked an orgId WHERE clause and returned cross-tenant rows.
+  const { orgId } = await requireAdminContext();
 
   // Fetch recent email logs
   const emailLogsData = await db.query.emailLogs.findMany({
+    where: eq(emailLogs.orgId, orgId),
     orderBy: [desc(emailLogs.sentAt)],
     limit: 100,
     with: {
@@ -38,6 +41,7 @@ export default async function AuditPage() {
       createdAt: webhookLogs.createdAt,
     })
     .from(webhookLogs)
+    .where(eq(webhookLogs.orgId, orgId))
     .orderBy(desc(webhookLogs.createdAt))
     .limit(100);
 

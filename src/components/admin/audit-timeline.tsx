@@ -86,7 +86,7 @@ export function AuditTimeline({ emailLogs, webhookLogs, limit = 50 }: AuditTimel
   return (
     <ul className="timeline timeline-vertical">
       {events.map((event, index) => (
-        <li key={`${event.type}-${event.type === "email" ? event.data.id : event.data.id}`}>
+        <li key={`${event.type}-${event.data.id}`}>
           {index > 0 && <hr />}
 
           <div className="timeline-start text-base-content/60 text-sm">
