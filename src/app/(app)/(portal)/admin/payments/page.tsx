@@ -185,22 +185,24 @@ export default async function AdminTransactionsPage() {
   const refundablePayments = buildRefundablePaymentOptions(refundLedgerRows);
   const refundableMemberIds = new Set(refundablePayments.map((payment) => payment.memberId));
 
-  // Get all profiles (any status) for refunds to avoid filtering out members with refundable payments
-  const allProfileRowsForRefunds = await db
-    .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
-    .from(profiles)
-    .where(eq(profiles.orgId, orgId))
-    .orderBy(asc(profiles.name));
+  let refundEligibleMembers: Array<{ id: string; name: string; email: string; status: string }> = [];
+  if (refundablePayments.length > 0) {
+    // Get all profiles (any status) for refunds to avoid filtering out members with refundable payments.
+    const allProfileRowsForRefunds = await db
+      .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
+      .from(profiles)
+      .where(eq(profiles.orgId, orgId))
+      .orderBy(asc(profiles.name));
 
-  const allMembersForRefunds = allProfileRowsForRefunds.map((p) => ({
-    id: p.id,
-    name: p.name || "",
-    email: p.email,
-    status: p.status ?? "approved",
-    balance: 0,
-  }));
-
-  const refundEligibleMembers = allMembersForRefunds.filter((member) => refundableMemberIds.has(member.id));
+    refundEligibleMembers = allProfileRowsForRefunds
+      .filter((p) => refundableMemberIds.has(p.id))
+      .map((p) => ({
+        id: p.id,
+        name: p.name || "",
+        email: p.email,
+        status: p.status ?? "approved",
+      }));
+  }
 
   // Actions passed to RecordPaymentDialog
   const paymentActions: RecordPaymentDialogActions = {
@@ -228,11 +230,13 @@ export default async function AdminTransactionsPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <MonarchExportButton actions={{ exportForMonarch }} />
-          <RecordRefundDialog
-            members={refundEligibleMembers}
-            refundablePayments={refundablePayments}
-            actions={refundActions}
-          />
+          {refundablePayments.length > 0 && (
+            <RecordRefundDialog
+              members={refundEligibleMembers}
+              refundablePayments={refundablePayments}
+              actions={refundActions}
+            />
+          )}
           <RecordPaymentDialog members={membersForPayment} actions={paymentActions} />
         </div>
       </div>
