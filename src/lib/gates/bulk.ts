@@ -96,7 +96,10 @@ export async function fetchAllMemberReadiness(): Promise<MemberReadiness[]> {
       ) AS has_signed_waiver,
       rv.rv_length_ft,
       rv.rv_amperage,
-      (rv.owner_user_id IS NOT NULL) AS owns_rv_shelter,
+      -- Lateral join matches owner OR dues payer. Comparing to p.id isolates
+      -- the actual owner so non-owner dues payers don't trigger RV-owner gate
+      -- requirements (dimensions / fees).
+      COALESCE(rv.owner_user_id = p.id, false) AS owns_rv_shelter,
       i.scheduling_type,
       i.external_scheduling_url,
       (gt.user_id IS NOT NULL) AS has_google_token

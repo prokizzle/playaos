@@ -213,7 +213,10 @@ export function checkProfileGate(input: GateCheckInput): GateResult {
     actionLabel: "Add contact",
   });
 
-  const hasDietary = !!input.dietaryRestrictions && input.dietaryRestrictions.length > 0;
+  // Label is "Dietary Restrictions (or None)" — an explicit empty array means
+  // the member acknowledged the question and selected zero restrictions, which
+  // should count as complete. Only null/undefined (never answered) is incomplete.
+  const hasDietary = input.dietaryRestrictions !== null && input.dietaryRestrictions !== undefined;
   requirements.push({
     id: "dietary",
     label: "Dietary Restrictions (or None)",
