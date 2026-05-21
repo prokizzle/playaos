@@ -90,17 +90,28 @@ export async function createOrg(
 
   const clerk = await clerkClient();
 
-  // Provisioning needs to be atomic: if any step after a side effect lands
-  // (Clerk org create, DB org insert, abilities seed, profile insert) throws,
-  // compensate everything that did land so we don't leave Clerk-DB orphans
-  // or DB-only rows referencing an unreachable Clerk record. Compensation
-  // is best-effort — its own failures are logged but never mask the original
-  // provisioning error.
+  // Provisioning is split into a Clerk-side write (createOrganization) and a
+  // DB-side atomic write (org + abilities + profile in one transaction). If
+  // anything after the Clerk org create throws, we compensate the Clerk org;
+  // the DB transaction rolls itself back, so we never have a stranded org row.
   let clerkOrgId: string | undefined;
-  let orgId: string | undefined;
   try {
+    // Start currentUser() in parallel with createOrganization, but await the
+    // Clerk org create first — that way clerkOrgId is captured before any
+    // later await can reject. If currentUser() rejects after createOrganization
+    // succeeded, the catch still has clerkOrgId to compensate.
+    const clerkUserPromise = currentUser();
+    // Register a noop handler so a rejection between this line and the
+    // await below doesn't surface as an unhandledRejection event if
+    // createOrganization throws first. The original promise is still
+    // awaited (and re-throws) on line below — Node only emits
+    // unhandledRejection for promises that have NO handler attached.
+    clerkUserPromise.catch(() => {
+      // intentional noop — see comment above
+    });
     const clerkOrg = await clerk.organizations.createOrganization({ name, createdBy: userId });
     clerkOrgId = clerkOrg.id;
+    const clerkUser = await clerkUserPromise;
 
     // Build features JSONB from preset
     const featureAbility = buildPresetFeatures(preset as OrgPreset);
@@ -112,58 +123,84 @@ export async function createOrg(
       {} as Record<string, boolean>,
     );
 
-    // Insert org row
-    const [org] = await db
-      .insert(organizations)
-      .values({
-        clerkOrgId: clerkOrg.id,
-        name,
-        slug,
-        preset,
-        features,
-        plan: "free",
-        ownerClerkUserId: userId,
-      })
-      .returning();
-    orgId = org.id;
-
-    // Seed default CASL role abilities
-    await seedOrgAbilities(org.id);
-
-    // Create owner's admin profile in the new org
-    const clerkUser = await currentUser();
     const ownerEmail = clerkUser?.emailAddresses?.[0]?.emailAddress ?? "";
-    await db
-      .insert(profiles)
-      .values({
-        id: crypto.randomUUID(),
-        clerkUserId: userId,
-        email: ownerEmail,
-        firstName: clerkUser?.firstName ?? "",
-        lastName: clerkUser?.lastName ?? "",
-        referralCode: crypto.randomUUID().slice(0, 8),
-        orgId: org.id,
-        role: "super_admin",
-        status: "active",
-      })
-      .onConflictDoNothing();
 
-    // Send org invitations (best-effort). Inside the outer try so clerkOrg.id
-    // stays in scope, but each invite has its own try/catch — a failing invite
-    // can't propagate and trigger the rollback.
-    for (const invite of invites) {
-      try {
-        await clerk.organizations.createOrganizationInvitation({
+    // One atomic write block: org insert + abilities seed + owner profile.
+    // If any of the three throws, postgres rolls back the entire txn — we
+    // never have to write a manual compensation path that deletes the org
+    // row after a partial-success state. (That manual path would fail at
+    // the DB level anyway: the profiles_org_id_organizations_id_fk in
+    // packages/db/src/schema/schema.ts has no on-delete action while
+    // profiles.org_id is `notNull()`, so deleting an org with an existing
+    // profile row is blocked by the FK constraint.)
+    await db.transaction(async (tx) => {
+      const [org] = await tx
+        .insert(organizations)
+        .values({
+          clerkOrgId: clerkOrg.id,
+          name,
+          slug,
+          preset,
+          features,
+          plan: "free",
+          ownerClerkUserId: userId,
+        })
+        .returning();
+
+      // Keep writes sequential inside the transaction. They share the same
+      // transaction connection, so Promise.all provides no useful parallelism
+      // and can depend on driver-specific statement pipelining behavior.
+      await seedOrgAbilities(org.id, tx);
+      await tx
+        .insert(profiles)
+        .values({
+          id: crypto.randomUUID(),
+          clerkUserId: userId,
+          email: ownerEmail,
+          firstName: clerkUser?.firstName ?? "",
+          lastName: clerkUser?.lastName ?? "",
+          referralCode: crypto.randomUUID().slice(0, 8),
+          orgId: org.id,
+          role: "super_admin",
+          status: "active",
+        })
+        .onConflictDoNothing();
+    });
+
+    // Send org invitations (best-effort, in parallel). allSettled keeps the
+    // existing semantic that one failing invite doesn't abort the others —
+    // and because allSettled never rejects, a per-invite failure can't
+    // propagate to trigger rollback of an otherwise successful provisioning.
+    const inviteResults = await Promise.allSettled(
+      invites.map((invite) =>
+        clerk.organizations.createOrganizationInvitation({
           organizationId: clerkOrg.id,
           emailAddress: invite.email,
           // Both inviteSchema roles ("admin", "super_admin") are admin tiers
           // and need Clerk's "org:admin" role to manage members; mapping
           // "admin" to "org:member" silently demoted them.
           role: "org:admin",
-        });
-      } catch {
-        // Non-fatal
-      }
+        }),
+      ),
+    );
+    // Surface rejected invites to ops — allSettled swallows them otherwise,
+    // and "I sent invites but one of them silently failed" is hard to debug
+    // from a user report. Per-invite log line includes the email so support
+    // can tell the owner which invite to retry; Sentry picks up the console
+    // signal via the existing capture.
+    const failedInvites = inviteResults
+      .map((result, index) => ({ result, email: invites[index]?.email }))
+      .filter(
+        (entry): entry is { result: PromiseRejectedResult; email: string } =>
+          entry.result.status === "rejected" && typeof entry.email === "string",
+      );
+    if (failedInvites.length > 0) {
+      // biome-ignore lint/suspicious/noConsole: server-side ops signal (Sentry picks this up)
+      console.error(
+        "[createOrg]",
+        `${failedInvites.length}/${invites.length} invite(s) failed for org ${clerkOrg.id}:`,
+        failedInvites.map(({ email, result }) => ({ email, reason: result.reason })),
+      );
     }
   } catch (err) {
     // Surface the original failure to ops before attempting compensation —
@@ -171,18 +208,8 @@ export async function createOrg(
     // biome-ignore lint/suspicious/noConsole: server-side ops signal (Sentry picks this up)
     console.error("[createOrg]", "provisioning failed", err);
 
-    // Compensate the DB row first. orgAbilities + profiles cascade on org
-    // delete (FK ON DELETE CASCADE per packages/db/src/schema/schema.ts).
-    if (orgId) {
-      try {
-        await db.delete(organizations).where(eq(organizations.id, orgId));
-      } catch (deleteErr) {
-        // biome-ignore lint/suspicious/noConsole: server-side ops signal
-        console.error("[createOrg]", "DB rollback failed for org", orgId, deleteErr);
-      }
-    }
-    // Compensate the Clerk org. Order doesn't matter for correctness; both
-    // sides are independent records and the DB has FK self-cleanup.
+    // Only the Clerk org needs explicit compensation — the DB transaction
+    // rolls itself back on throw, so there's no half-written org row.
     if (clerkOrgId) {
       try {
         await clerk.organizations.deleteOrganization(clerkOrgId);
