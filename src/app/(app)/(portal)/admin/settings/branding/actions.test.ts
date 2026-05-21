@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 

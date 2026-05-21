@@ -1,0 +1,138 @@
+import { db } from "@playa-os/db/client";
+import { memberCampYears } from "@playa-os/db/schema";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { and, asc, eq, inArray } from "drizzle-orm";
+
+import type { AttendanceResponse as ContractAttendanceResponse } from "../contracts/attendance";
+
+export type AttendanceResponse = ContractAttendanceResponse;
+
+/** Arrival/departure window for a single member in a given year. */
+export interface CampYearDates {
+  arrival_date: string | null;
+  departure_date: string | null;
+}
+
+/**
+ * Fetch camp-year attendance rows for a set of users in a specific year.
+ * Returns [] when userIds is empty (avoids an inArray([]) query).
+ */
+export async function getCampYearsForUsers(
+  userIds: string[],
+  year: number,
+  orgId: string,
+): Promise<{ userId: string; arrivalDate: string | null; departureDate: string | null }[]> {
+  if (userIds.length === 0) return [];
+  return db
+    .select({
+      userId: memberCampYears.userId,
+      arrivalDate: memberCampYears.arrivalDate,
+      departureDate: memberCampYears.departureDate,
+    })
+    .from(memberCampYears)
+    .where(
+      and(eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId), inArray(memberCampYears.userId, userIds)),
+    );
+}
+
+/**
+ * Build a userId → CampYearDates lookup from getCampYearsForUsers results.
+ */
+export function buildCampYearMap(
+  rows: { userId: string; arrivalDate: string | null; departureDate: string | null }[],
+): Map<string, CampYearDates> {
+  return new Map(rows.map((r) => [r.userId, { arrival_date: r.arrivalDate, departure_date: r.departureDate }]));
+}
+
+/**
+ * Upsert a member's camp year data.
+ * Creates the row if it doesn't exist, merges fields if it does.
+ *
+ * NOTE: DB unique index is `member_camp_years_user_id_year_key (user_id, year)`
+ * (per migration 20260420072325) — it doesn't include `org_id`. Until that
+ * migration lands, an upsert for `{userId, year, orgId: B}` could overwrite an
+ * existing row for `{userId, year, orgId: A}`. We guard against that by doing
+ * a tenant-scoped existence check first and refusing to upsert if a row exists
+ * under a different orgId — fail-fast instead of silent cross-tenant corruption.
+ */
+export async function upsertCampYear(
+  userId: string,
+  year: number,
+  orgId: string,
+  fields: Record<string, unknown> = {},
+) {
+  // Fail-fast guard: if a (userId, year) row exists under a different orgId,
+  // refuse the upsert. Remove this block once the schema gains a 3-column
+  // unique index and we can use `target: [userId, year, orgId]` directly.
+  const existing = await db.query.memberCampYears.findFirst({
+    columns: { orgId: true },
+    where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year)),
+  });
+  if (existing && existing.orgId !== orgId) {
+    throw new Error(
+      `upsertCampYear refusing cross-tenant overwrite: (userId=${userId}, year=${year}) row exists in another org`,
+    );
+  }
+
+  const values = {
+    userId,
+    year,
+    orgId,
+    ...fields,
+    updatedAt: new Date().toISOString(),
+  };
+
+  return db
+    .insert(memberCampYears)
+    .values(values as typeof memberCampYears.$inferInsert)
+    .onConflictDoUpdate({
+      target: [memberCampYears.userId, memberCampYears.year],
+      set: { ...fields, updatedAt: new Date().toISOString() } as Partial<typeof memberCampYears.$inferInsert>,
+    });
+}
+
+/**
+ * Get a member's camp year data for a specific year.
+ */
+export async function getCampYear(userId: string, year: number, orgId: string) {
+  return db.query.memberCampYears.findFirst({
+    where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
+  });
+}
+
+/**
+ * Get all years a member has attended (replaces years_attended array).
+ *
+ * Non-throwing: returns [] on failure so it won't reject Promise.all callers.
+ *
+ * NOTE: This intentionally treats any camp year row as an attended year,
+ * regardless of attendance_response, to preserve historical semantics
+ * where years_attended was a simple list of years the member camped.
+ */
+export async function getYearsAttended(userId: string, orgId: string): Promise<number[]> {
+  try {
+    const rows = await db.query.memberCampYears.findMany({
+      columns: { year: true },
+      where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.orgId, orgId)),
+      orderBy: [asc(memberCampYears.year)],
+    });
+
+    return rows.map((r) => r.year);
+  } catch (error) {
+    logError(error, { action: "getYearsAttended", extra: { userId, orgId } });
+    return [];
+  }
+}
+
+/**
+ * Check if a member is attending a given year (replaces is_attending_this_year).
+ *
+ * A member is considered "attending" only when attendance_response === "attending".
+ */
+export async function isAttending(userId: string, year: number, orgId: string) {
+  const row = await db.query.memberCampYears.findFirst({
+    where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
+  });
+
+  return row?.attendanceResponse === "attending";
+}

@@ -1,1 +1,1 @@
-export { invalidate } from "./invalidate";
+export * from "@playa-os/portal-infra/cache";

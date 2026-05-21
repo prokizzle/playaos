@@ -620,6 +620,21 @@ importers:
       '@playa-os/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@playa-os/casl':
+        specifier: workspace:*
+        version: link:../../packages/casl
+      '@playa-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@playa-os/portal-data':
+        specifier: workspace:*
+        version: link:../../packages/portal-data
+      '@playa-os/portal-infra':
+        specifier: workspace:*
+        version: link:../../packages/portal-infra
+      '@playa-os/portal-ui':
+        specifier: workspace:*
+        version: link:../../packages/portal-ui
       '@playa-os/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -851,6 +866,123 @@ importers:
       zod:
         specifier: ^4.4.3
         version: 4.4.3
+
+  packages/portal-data:
+    dependencies:
+      '@playa-os/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@playa-os/casl':
+        specifier: workspace:*
+        version: link:../casl
+      '@playa-os/db':
+        specifier: workspace:*
+        version: link:../db
+      '@playa-os/portal-infra':
+        specifier: workspace:*
+        version: link:../portal-infra
+      drizzle-orm:
+        specifier: ^0.45.2
+        version: 0.45.2(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)
+      next:
+        specifier: '>=14.0.0'
+        version: 16.2.4(@babel/core@7.29.0)(@opentelemetry/api@1.9.1)(@playwright/test@1.59.1)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(sass@1.77.4)
+      pdf-lib:
+        specifier: ^1.17.1
+        version: 1.17.1
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: 22.19.17
+        version: 22.19.17
+      fast-check:
+        specifier: ^4.7.0
+        version: 4.7.0
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.5(@opentelemetry/api@1.9.1)(@types/node@22.19.17)(@vitest/coverage-v8@4.1.5)(jsdom@29.0.2(@noble/hashes@2.0.1)(canvas@3.2.3))(vite@8.0.8(@types/node@22.19.17)(esbuild@0.28.0)(jiti@2.7.0)(sass@1.77.4)(terser@5.47.1)(tsx@4.21.0)(yaml@2.8.4))
+
+  packages/portal-infra:
+    dependencies:
+      '@clerk/backend':
+        specifier: ^3.4.3
+        version: 3.4.4(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      '@clerk/nextjs':
+        specifier: ^7.2.9
+        version: 7.3.0(next@16.2.4(@babel/core@7.29.0)(@opentelemetry/api@1.9.1)(@playwright/test@1.59.1)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(sass@1.77.4))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      '@playa-os/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@playa-os/db':
+        specifier: workspace:*
+        version: link:../db
+      '@sentry/nextjs':
+        specifier: ^10.52.0
+        version: 10.52.0(@opentelemetry/core@2.7.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.7.1(@opentelemetry/api@1.9.1))(next@16.2.4(@babel/core@7.29.0)(@opentelemetry/api@1.9.1)(@playwright/test@1.59.1)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(sass@1.77.4))(react@19.2.5)(webpack@5.104.1(esbuild@0.28.0))
+      '@supabase/supabase-js':
+        specifier: ^2.105.3
+        version: 2.105.3
+      drizzle-orm:
+        specifier: ^0.45.2
+        version: 0.45.2(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)
+      next:
+        specifier: '>=14.0.0'
+        version: 16.2.4(@babel/core@7.29.0)(@opentelemetry/api@1.9.1)(@playwright/test@1.59.1)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(sass@1.77.4)
+      next-axiom:
+        specifier: ^1.10.0
+        version: 1.10.0(@aws-sdk/credential-provider-web-identity@3.972.38)(next@16.2.4(@babel/core@7.29.0)(@opentelemetry/api@1.9.1)(@playwright/test@1.59.1)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(sass@1.77.4))(react@19.2.5)
+      server-only:
+        specifier: ^0.0.1
+        version: 0.0.1
+    devDependencies:
+      '@types/node':
+        specifier: 22.19.17
+        version: 22.19.17
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.5(@opentelemetry/api@1.9.1)(@types/node@22.19.17)(@vitest/coverage-v8@4.1.5)(jsdom@29.0.2(@noble/hashes@2.0.1)(canvas@3.2.3))(vite@8.0.8(@types/node@22.19.17)(esbuild@0.28.0)(jiti@2.7.0)(sass@1.77.4)(terser@5.47.1)(tsx@4.21.0)(yaml@2.8.4))
+
+  packages/portal-ui:
+    dependencies:
+      '@playa-os/portal-data':
+        specifier: workspace:*
+        version: link:../portal-data
+      '@playa-os/portal-infra':
+        specifier: workspace:*
+        version: link:../portal-infra
+      '@playaos/ui-kit':
+        specifier: workspace:*
+        version: link:../ui-kit
+      react:
+        specifier: 19.2.5
+        version: 19.2.5
+      react-dom:
+        specifier: 19.2.5
+        version: 19.2.5(react@19.2.5)
+    devDependencies:
+      '@testing-library/react':
+        specifier: ^16.3.0
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      '@types/react':
+        specifier: ^19.1.2
+        version: 19.2.14
+      '@types/react-dom':
+        specifier: ^19.2.3
+        version: 19.2.3(@types/react@19.2.14)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.5
+        version: 4.1.5(@opentelemetry/api@1.9.1)(@types/node@22.19.17)(@vitest/coverage-v8@4.1.5)(jsdom@29.0.2(@noble/hashes@2.0.1)(canvas@3.2.3))(vite@8.0.8(@types/node@22.19.17)(esbuild@0.28.0)(jiti@2.7.0)(sass@1.77.4)(terser@5.47.1)(tsx@4.21.0)(yaml@2.8.4))
 
   packages/react:
     devDependencies:

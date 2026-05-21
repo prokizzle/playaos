@@ -25,7 +25,16 @@ const EMBED_SECURITY_HEADERS = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  transpilePackages: ["@playaos/auth-ui", "@playaos/ui", "@playaos/ui-default", "@playaos/ui-kit", "@playaos/sdk"],
+  transpilePackages: [
+    "@playaos/auth-ui",
+    "@playaos/ui",
+    "@playaos/ui-default",
+    "@playaos/ui-kit",
+    "@playaos/sdk",
+    "@playa-os/portal-data",
+    "@playa-os/portal-ui",
+    "@playa-os/portal-infra",
+  ],
   reactCompiler: true,
   experimental: {
     authInterrupts: true,
