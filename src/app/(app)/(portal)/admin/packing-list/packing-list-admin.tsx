@@ -41,16 +41,32 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
   const [showItemForm, setShowItemForm] = useState<string | null>(null); // category id
   const [editingItem, setEditingItem] = useState<Item | null>(null);
 
+  // Server actions return `Result<T>` via withErrorHandling. Surface failures
+  // to the user and only close the form on success — otherwise validation /
+  // conflict errors are silently swallowed and forms close prematurely.
+  function reportError(action: string, error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error ?? "Unknown error");
+    alert(`${action} failed: ${msg}`);
+  }
+
   async function handleCreateCategory(formData: FormData) {
     startTransition(async () => {
-      await createCategory(formData);
+      const result = await createCategory(formData);
+      if (!result.success) {
+        reportError("Create category", result.error);
+        return;
+      }
       setShowCategoryForm(false);
     });
   }
 
   async function handleUpdateCategory(formData: FormData) {
     startTransition(async () => {
-      await updateCategory(formData);
+      const result = await updateCategory(formData);
+      if (!result.success) {
+        reportError("Update category", result.error);
+        return;
+      }
       setEditingCategory(null);
     });
   }
@@ -63,20 +79,29 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
     }
     if (!confirm("Delete this category?")) return;
     startTransition(async () => {
-      await deleteCategory(categoryId);
+      const result = await deleteCategory(categoryId);
+      if (!result.success) reportError("Delete category", result.error);
     });
   }
 
   async function handleCreateItem(formData: FormData) {
     startTransition(async () => {
-      await createItem(formData);
+      const result = await createItem(formData);
+      if (!result.success) {
+        reportError("Create item", result.error);
+        return;
+      }
       setShowItemForm(null);
     });
   }
 
   async function handleUpdateItem(formData: FormData) {
     startTransition(async () => {
-      await updateItem(formData);
+      const result = await updateItem(formData);
+      if (!result.success) {
+        reportError("Update item", result.error);
+        return;
+      }
       setEditingItem(null);
     });
   }
@@ -88,7 +113,8 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
       if (!confirm("Delete this item?")) return;
     }
     startTransition(async () => {
-      await deleteItem(itemId);
+      const result = await deleteItem(itemId);
+      if (!result.success) reportError("Delete item", result.error);
     });
   }
 
@@ -210,11 +236,19 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                     <Plus className="h-4 w-4" />
                     Add Item
                   </button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingCategory(category)}>
+                  <button
+                    type="button"
+                    aria-label={`Edit ${category.name}`}
+                    title="Edit category"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setEditingCategory(category)}
+                  >
                     <Pencil className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
+                    aria-label={`Delete ${category.name}`}
+                    title="Delete category"
                     className="btn btn-ghost btn-sm text-error"
                     onClick={() => handleDeleteCategory(category.id)}
                   >
@@ -343,17 +377,19 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                         <tr key={item.id}>
                           <td className="font-medium">{item.name}</td>
                           <td>
-                            <span
-                              className={`badge badge-sm ${
-                                item.priority === "must"
+                            {(() => {
+                              // Normalize null priority to "nice" for badge rendering so
+                              // we never render an empty badge.
+                              const priority = item.priority ?? "nice";
+                              const badgeClass =
+                                priority === "must"
                                   ? "badge-error"
-                                  : item.priority === "nice"
+                                  : priority === "nice"
                                     ? "badge-warning"
-                                    : "badge-ghost"
-                              }`}
-                            >
-                              {PRIORITY_OPTIONS.find((o) => o.value === item.priority)?.label || item.priority}
-                            </span>
+                                    : "badge-ghost";
+                              const label = PRIORITY_OPTIONS.find((o) => o.value === priority)?.label ?? priority;
+                              return <span className={`badge badge-sm ${badgeClass}`}>{label}</span>;
+                            })()}
                           </td>
                           <td className="max-w-[200px] truncate text-base-content/70 text-xs">{item.notes || "-"}</td>
                           <td>
@@ -363,6 +399,8 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                             <div className="flex gap-1">
                               <button
                                 type="button"
+                                aria-label={`Edit ${item.name}`}
+                                title="Edit item"
                                 className="btn btn-ghost btn-xs"
                                 onClick={() => setEditingItem(item)}
                               >
@@ -370,6 +408,8 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                               </button>
                               <button
                                 type="button"
+                                aria-label={`Delete ${item.name}`}
+                                title="Delete item"
                                 className="btn btn-ghost btn-xs text-error"
                                 onClick={() => handleDeleteItem(item.id, item.usage_count)}
                               >
