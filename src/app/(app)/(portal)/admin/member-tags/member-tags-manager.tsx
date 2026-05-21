@@ -4,7 +4,9 @@ import { useState } from "react";
 
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 
-type TagColor = "neutral" | "primary" | "secondary" | "accent" | "info" | "success" | "warning" | "error";
+import type { Result } from "@/lib/errors/result";
+
+import type { TagColor } from "./tag-colors";
 
 interface Tag {
   id: string;
@@ -33,11 +35,11 @@ interface MemberTagsManagerProps {
   members: Member[];
   tagColors: readonly TagColor[];
   actions: {
-    createTag: (formData: FormData) => Promise<{ error?: string }>;
-    updateTag: (tagId: string, formData: FormData) => Promise<{ error?: string }>;
-    deleteTag: (tagId: string) => Promise<{ error?: string }>;
-    assignTag: (userId: string, tagId: string) => Promise<{ error?: string }>;
-    removeTag: (userId: string, tagId: string) => Promise<{ error?: string }>;
+    createTag: (formData: FormData) => Promise<Result<void>>;
+    updateTag: (tagId: string, formData: FormData) => Promise<Result<void>>;
+    deleteTag: (tagId: string) => Promise<Result<void>>;
+    assignTag: (userId: string, tagId: string) => Promise<Result<void>>;
+    removeTag: (userId: string, tagId: string) => Promise<Result<void>>;
   };
 }
 
@@ -58,8 +60,8 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
     setLoading("create");
     setError(null);
     const result = await actions.createTag(formData);
-    if (result.error) setError(result.error);
-    else setShowCreateForm(false);
+    if (result.success) setShowCreateForm(false);
+    else setError(result.error);
     setLoading(null);
   }
 
@@ -67,8 +69,8 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
     setLoading(tagId);
     setError(null);
     const result = await actions.updateTag(tagId, formData);
-    if (result.error) setError(result.error);
-    else setEditingTagId(null);
+    if (result.success) setEditingTagId(null);
+    else setError(result.error);
     setLoading(null);
   }
 
@@ -77,7 +79,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
     setLoading(tagId);
     setError(null);
     const result = await actions.deleteTag(tagId);
-    if (result.error) setError(result.error);
+    if (!result.success) setError(result.error);
     setLoading(null);
   }
 
@@ -85,7 +87,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
     setLoading(`assign-${userId}-${tagId}`);
     setError(null);
     const result = await actions.assignTag(userId, tagId);
-    if (result.error) setError(result.error);
+    if (!result.success) setError(result.error);
     setLoading(null);
   }
 
@@ -93,7 +95,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
     setLoading(`remove-${userId}-${tagId}`);
     setError(null);
     const result = await actions.removeTag(userId, tagId);
-    if (result.error) setError(result.error);
+    if (!result.success) setError(result.error);
     setLoading(null);
   }
 

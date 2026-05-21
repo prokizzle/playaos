@@ -1,114 +1,16 @@
-import { and, count, eq } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
-import { invalidate } from "@/lib/cache";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
-import { isUniqueViolation } from "@/lib/drizzle/errors";
 import { memberTagAssignments, memberTags, profiles } from "@/lib/drizzle/schema/schema";
 
+import { assignTag, createTag, deleteTag, removeTag, updateTag } from "./actions";
 import { MemberTagsManager } from "./member-tags-manager";
-
-const TAG_COLORS = ["neutral", "primary", "secondary", "accent", "info", "success", "warning", "error"] as const;
-type TagColor = (typeof TAG_COLORS)[number];
-
-async function createTag(formData: FormData): Promise<{ error?: string }> {
-  "use server";
-  const { orgId } = await requireOrgContext();
-
-  const name = formData.get("name") as string;
-  const description = (formData.get("description") as string) || null;
-  const color = (formData.get("color") as TagColor) || "neutral";
-
-  try {
-    await db.insert(memberTags).values({ name, description, color, orgId });
-  } catch (error: unknown) {
-    if (isUniqueViolation(error)) return { error: "A tag with this name already exists" };
-    return { error: error instanceof Error ? error.message : "Unknown error" };
-  }
-
-  invalidate.adminMemberTags();
-  return {};
-}
-
-async function updateTag(tagId: string, formData: FormData): Promise<{ error?: string }> {
-  "use server";
-  const { orgId } = await requireOrgContext();
-
-  const name = formData.get("name") as string;
-  const description = (formData.get("description") as string) || null;
-  const color = (formData.get("color") as TagColor) || "neutral";
-
-  try {
-    await db
-      .update(memberTags)
-      .set({ name, description, color })
-      .where(and(eq(memberTags.id, tagId), eq(memberTags.orgId, orgId)));
-  } catch (error: unknown) {
-    return { error: (error as Error).message };
-  }
-
-  invalidate.adminMemberTags();
-  return {};
-}
-
-async function deleteTag(tagId: string): Promise<{ error?: string }> {
-  "use server";
-
-  try {
-    await db.delete(memberTags).where(eq(memberTags.id, tagId));
-  } catch (error: unknown) {
-    return { error: (error as Error).message };
-  }
-
-  invalidate.adminMemberTags();
-  return {};
-}
-
-async function assignTag(userId: string, tagId: string): Promise<{ error?: string }> {
-  "use server";
-  const { orgId, profileId } = await requireOrgContext();
-
-  try {
-    await db.insert(memberTagAssignments).values({
-      userId,
-      tagId,
-      assignedBy: profileId,
-      orgId,
-    });
-  } catch (error: unknown) {
-    if (isUniqueViolation(error)) return { error: "Member already has this tag" };
-    return { error: error instanceof Error ? error.message : "Unknown error" };
-  }
-
-  invalidate.adminMemberTags();
-  return {};
-}
-
-async function removeTag(userId: string, tagId: string): Promise<{ error?: string }> {
-  "use server";
-  const { orgId } = await requireOrgContext();
-
-  try {
-    await db
-      .delete(memberTagAssignments)
-      .where(
-        and(
-          eq(memberTagAssignments.userId, userId),
-          eq(memberTagAssignments.tagId, tagId),
-          eq(memberTagAssignments.orgId, orgId),
-        ),
-      );
-  } catch (error: unknown) {
-    return { error: error instanceof Error ? error.message : "Unknown error" };
-  }
-
-  invalidate.adminMemberTags();
-  return {};
-}
+import { TAG_COLORS, type TagColor } from "./tag-colors";
 
 export default async function AdminMemberTagsPage() {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   // Get all tags with assignment counts via select + subquery
   const allTagsWithCounts = await db
