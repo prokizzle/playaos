@@ -15,9 +15,9 @@ const mockCurrentUser = vi.hoisted(() =>
 const mockCreateOrganization = vi.hoisted(() => vi.fn().mockResolvedValue({ id: "clerk-org-1" }));
 const mockCreateOrgInvitation = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 const mockDeleteOrganization = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const mockDeleteWhere = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockSeedOrgAbilities = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockProfileOnConflict = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockTransaction = vi.hoisted(() => vi.fn());
 
 vi.mock("@clerk/nextjs/server", () => ({
   auth: mockAuth,
@@ -31,9 +31,9 @@ vi.mock("@clerk/nextjs/server", () => ({
   }),
 }));
 
-vi.mock("@playa-os/db", () => ({
-  PLANS: { free: { maxCamps: 1 } },
-  db: {
+vi.mock("@playa-os/db", () => {
+  // biome-ignore lint/suspicious/noExplicitAny: test mock shape mimics Drizzle's chained API
+  const dbMock: any = {
     query: { organizations: { findFirst: mockFindFirst } },
     insert: vi.fn(() => ({
       values: vi.fn(() => ({
@@ -46,21 +46,27 @@ vi.mock("@playa-os/db", () => ({
         where: mockCountWhere,
       })),
     })),
-    delete: vi.fn(() => ({
-      where: mockDeleteWhere,
-    })),
-  },
-  // Mock insertOrgSchema such that .pick().extend(ext) routes through the
-  // real zod constraints the action passes in. Without this the test bypasses
-  // validation (preset enum, slug regex) entirely.
-  insertOrgSchema: {
-    pick: () => ({
-      extend: (ext: Record<string, z.ZodTypeAny>) => z.object(ext),
-    }),
-  },
-  organizations: {},
-  profiles: {},
-}));
+  };
+  // db.transaction(cb) invokes cb with a tx that exposes the same chained
+  // shape, so the action's `tx.insert(...)` calls land on the same mocked
+  // returning/onConflictDoNothing chain as direct `db.insert(...)` would.
+  mockTransaction.mockImplementation((cb: (tx: typeof dbMock) => Promise<unknown>) => cb(dbMock));
+  dbMock.transaction = mockTransaction;
+  return {
+    PLANS: { free: { maxCamps: 1 } },
+    db: dbMock,
+    // Mock insertOrgSchema such that .pick().extend(ext) routes through the
+    // real zod constraints the action passes in. Without this the test bypasses
+    // validation (preset enum, slug regex) entirely.
+    insertOrgSchema: {
+      pick: () => ({
+        extend: (ext: Record<string, z.ZodTypeAny>) => z.object(ext),
+      }),
+    },
+    organizations: {},
+    profiles: {},
+  };
+});
 
 vi.mock("@playa-os/casl", () => ({
   buildPresetFeatures: vi.fn().mockReturnValue({ rules: [] }),
@@ -203,6 +209,57 @@ describe("createOrg", () => {
     expect(result).toEqual({ success: true, slug: "waffles" });
   });
 
+  it("logs rejected invites with the offending email so ops can triage", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {
+      // silence ops log during test
+    });
+
+    mockCreateOrgInvitation
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("Clerk invite quota exceeded"))
+      .mockResolvedValueOnce({});
+
+    const fd = validFormData();
+    fd.set(
+      "invites",
+      JSON.stringify([
+        { email: "ok-1@example.com", role: "admin" },
+        { email: "fails@example.com", role: "admin" },
+        { email: "ok-2@example.com", role: "admin" },
+      ]),
+    );
+
+    const result = await createOrg(fd);
+    expect(result).toEqual({ success: true, slug: "waffles" });
+
+    // Exactly one [createOrg] failure log mentioning the failed invite email
+    // and including the underlying reason — not the successful ones.
+    const failureLog = consoleError.mock.calls.find((args) => args[0] === "[createOrg]");
+    expect(failureLog).toBeDefined();
+    expect(failureLog?.[1]).toMatch(/1\/3 invite\(s\) failed/);
+    expect(failureLog?.[2]).toEqual([
+      expect.objectContaining({ email: "fails@example.com", reason: expect.any(Error) }),
+    ]);
+
+    consoleError.mockRestore();
+  });
+
+  it("does not log invite failures when all succeed", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {
+      // silence ops log during test
+    });
+
+    const fd = validFormData();
+    fd.set("invites", JSON.stringify([{ email: "ok@example.com", role: "admin" }]));
+
+    const result = await createOrg(fd);
+    expect(result).toEqual({ success: true, slug: "waffles" });
+
+    expect(consoleError.mock.calls.find((args) => args[0] === "[createOrg]")).toBeUndefined();
+
+    consoleError.mockRestore();
+  });
+
   it("handles currentUser with no emailAddresses", async () => {
     mockCurrentUser.mockResolvedValueOnce({
       emailAddresses: [],
@@ -298,9 +355,10 @@ describe("createOrg", () => {
       expect(mockDeleteOrganization).toHaveBeenCalledTimes(1);
     });
 
-    it("deletes both the DB org row AND the Clerk org when seedOrgAbilities throws", async () => {
-      // org insert already committed at this point — without DB rollback the
-      // org row would orphan with no Clerk counterpart and no abilities.
+    it("rolls back the DB transaction and deletes the Clerk org when seedOrgAbilities throws", async () => {
+      // The org + abilities + profile all run inside one db.transaction; a
+      // throw inside the callback rolls back the org insert automatically, so
+      // only Clerk needs explicit compensation here.
       mockSeedOrgAbilities.mockRejectedValueOnce(new Error("abilities seed failed"));
 
       const result = await createOrg(validFormData());
@@ -309,13 +367,13 @@ describe("createOrg", () => {
         success: false,
         error: expect.stringContaining("Failed to provision organization"),
       });
-      expect(mockDeleteWhere).toHaveBeenCalledTimes(1);
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(mockDeleteOrganization).toHaveBeenCalledWith("clerk-org-1");
     });
 
-    it("deletes both the DB org row AND the Clerk org when profile insert throws", async () => {
+    it("rolls back the DB transaction and deletes the Clerk org when profile insert throws", async () => {
       // Profile insert uses onConflictDoNothing — a real DB error (constraint
-      // violation, connection blip) still throws and must trigger full rollback.
+      // violation, connection blip) still throws and must trigger Clerk rollback.
       mockProfileOnConflict.mockRejectedValueOnce(new Error("profile insert failed"));
 
       const result = await createOrg(validFormData());
@@ -324,17 +382,34 @@ describe("createOrg", () => {
         success: false,
         error: expect.stringContaining("Failed to provision organization"),
       });
-      expect(mockDeleteWhere).toHaveBeenCalledTimes(1);
+      expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(mockDeleteOrganization).toHaveBeenCalledWith("clerk-org-1");
     });
 
-    it("does NOT call db.delete when only Clerk createOrganization fails (no DB row yet)", async () => {
+    it("does NOT enter the DB transaction when Clerk createOrganization fails (no clerkOrgId yet)", async () => {
       mockCreateOrganization.mockRejectedValueOnce(new Error("Clerk down"));
 
       await createOrg(validFormData());
 
-      expect(mockDeleteWhere).not.toHaveBeenCalled();
+      expect(mockTransaction).not.toHaveBeenCalled();
       expect(mockDeleteOrganization).not.toHaveBeenCalled();
+    });
+
+    it("compensates the Clerk org when currentUser() rejects after createOrganization succeeded", async () => {
+      // Regression test for the Promise.all destructuring bug: with the old
+      // pattern, a currentUser() rejection would skip the destructuring of
+      // clerkOrg and leave the Clerk org stranded with no rollback. With the
+      // refactored sequential-await pattern, clerkOrgId is captured before
+      // the second await can reject, so the catch block can clean it up.
+      mockCurrentUser.mockRejectedValueOnce(new Error("Clerk currentUser timeout"));
+
+      const result = await createOrg(validFormData());
+
+      expect(result).toEqual({
+        success: false,
+        error: expect.stringContaining("Failed to provision organization"),
+      });
+      expect(mockDeleteOrganization).toHaveBeenCalledWith("clerk-org-1");
     });
   });
 });
