@@ -54,23 +54,30 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
     setSending(true);
     setResult(null);
 
-    const res = await actions.sendPushNotification({
-      segments: [segment],
-      title: title.trim(),
-      body: body.trim(),
-    });
-
-    setSending(false);
-
-    if (res.success) {
-      setResult({
-        type: "success",
-        message: `Notification sent to ${res.data.recipients} recipient${res.data.recipients !== 1 ? "s" : ""}`,
+    try {
+      const res = await actions.sendPushNotification({
+        segments: [segment],
+        title: title.trim(),
+        body: body.trim(),
       });
-      setTitle("");
-      setBody("");
-    } else {
-      setResult({ type: "error", message: res.error });
+
+      if (res.success) {
+        setResult({
+          type: "success",
+          message: `Notification sent to ${res.data.recipients} recipient${res.data.recipients !== 1 ? "s" : ""}`,
+        });
+        setTitle("");
+        setBody("");
+      } else {
+        setResult({ type: "error", message: res.error });
+      }
+    } catch (err) {
+      // Action threw instead of returning Result — keep the loading state
+      // resettable so the button isn't stuck disabled.
+      const msg = err instanceof Error ? err.message : "Failed to send notification";
+      setResult({ type: "error", message: msg });
+    } finally {
+      setSending(false);
     }
   }
 
