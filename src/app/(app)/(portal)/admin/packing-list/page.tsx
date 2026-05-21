@@ -1,6 +1,6 @@
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, count, eq, ne } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberPackingItems, packingListCategories, packingListItems } from "@/lib/drizzle/schema/schema";
 
@@ -22,7 +22,7 @@ interface Item {
 }
 
 export default async function AdminPackingListPage() {
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   // Get all categories
   const categoriesData = await db
@@ -59,16 +59,19 @@ export default async function AdminPackingListPage() {
     sort_order: i.sort_order ?? 0,
   }));
 
-  // Count usage per item
+  // Count usage per item. Aggregated in SQL (GROUP BY) instead of fetching
+  // one row per member packing item and counting in JS — keeps the page
+  // O(distinct items) even for large orgs.
   const usageCountsData = await db
-    .select({ item_id: memberPackingItems.itemId })
+    .select({ item_id: memberPackingItems.itemId, n: count() })
     .from(memberPackingItems)
-    .where(and(eq(memberPackingItems.orgId, orgId), ne(memberPackingItems.status, "review")));
+    .where(and(eq(memberPackingItems.orgId, orgId), ne(memberPackingItems.status, "review")))
+    .groupBy(memberPackingItems.itemId);
 
   const usageMap = new Map<string, number>();
-  usageCountsData.forEach((u) => {
-    usageMap.set(u.item_id, (usageMap.get(u.item_id) || 0) + 1);
-  });
+  for (const row of usageCountsData) {
+    usageMap.set(row.item_id, Number(row.n));
+  }
 
   const itemsWithUsage = items.map((item) => ({
     ...item,
