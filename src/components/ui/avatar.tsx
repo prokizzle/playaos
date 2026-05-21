@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+
 import Image from "next/image";
 
 import { getInitials } from "@/lib/utils";
@@ -25,17 +29,31 @@ const textSizeClasses = {
 };
 
 export function Avatar({ name, photoUrl, gravatarUrl, size = "md", className = "" }: AvatarProps) {
+  const [failedImageUrls, setFailedImageUrls] = useState<readonly string[]>([]);
   const displayName = name ?? "";
   const initials = getInitials(displayName);
-  const imageUrl = photoUrl || gravatarUrl;
+  const imageUrl =
+    [photoUrl, gravatarUrl]
+      .map((url) => url?.trim())
+      .find((url): url is string => Boolean(url) && !failedImageUrls.includes(url)) ?? "";
 
   return (
     <div className={`avatar ${className}`}>
       <div className={`${sizeClasses[size]} relative rounded-full`}>
         {imageUrl ? (
-          <Image src={imageUrl} alt={displayName} fill className="rounded-full object-cover" />
+          <Image
+            src={imageUrl}
+            alt={displayName}
+            fill
+            className="rounded-full object-cover"
+            onError={() =>
+              setFailedImageUrls((current) => (current.includes(imageUrl) ? current : [...current, imageUrl]))
+            }
+          />
         ) : (
-          <div className={`flex h-full w-full items-center justify-center bg-base-200 ${textSizeClasses[size]}`}>
+          <div
+            className={`flex h-full w-full items-center justify-center rounded-full bg-base-200 ${textSizeClasses[size]}`}
+          >
             {initials}
           </div>
         )}

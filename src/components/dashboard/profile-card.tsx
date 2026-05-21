@@ -1,7 +1,8 @@
-import Image from "next/image";
 import Link from "next/link";
 
 import { Flame, MapPin, Pencil } from "lucide-react";
+
+import { Avatar } from "@/components/ui/avatar";
 
 interface ProfileCardProps {
   name: string | null;
@@ -11,11 +12,21 @@ interface ProfileCardProps {
   bio?: string | null;
   yearsAttended?: number[] | null;
   photoUrl?: string | null;
+  gravatarUrl?: string | null;
 }
 
-export function ProfileCard({ name, firstName, playaName, homeCity, bio, yearsAttended, photoUrl }: ProfileCardProps) {
+export function ProfileCard({
+  name,
+  firstName,
+  playaName,
+  homeCity,
+  bio,
+  yearsAttended,
+  photoUrl,
+  gravatarUrl,
+}: ProfileCardProps) {
   const displayName = playaName || firstName;
-  const sortedYears = yearsAttended?.sort((a, b) => b - a) || [];
+  const sortedYears = [...(yearsAttended ?? [])].sort((a, b) => b - a);
   const burnCount = sortedYears.length;
 
   return (
@@ -23,17 +34,7 @@ export function ProfileCard({ name, firstName, playaName, homeCity, bio, yearsAt
       <div className="card-body">
         <div className="flex items-start gap-3">
           {/* Avatar */}
-          <div className="avatar">
-            <div className="w-12 rounded-full bg-base-200">
-              {photoUrl ? (
-                <Image src={photoUrl} alt={displayName} width={48} height={48} className="rounded-full object-cover" />
-              ) : (
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-primary to-secondary font-bold text-primary-content text-xl">
-                  {displayName.charAt(0).toUpperCase()}
-                </div>
-              )}
-            </div>
-          </div>
+          <Avatar name={displayName} photoUrl={photoUrl} gravatarUrl={gravatarUrl} size="md" />
 
           {/* Info */}
           <div className="min-w-0 flex-1">
