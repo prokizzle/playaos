@@ -5,8 +5,11 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 /**
  * Portal middleware — resolves org from subdomain and enforces Clerk auth.
  *
- * Extracts the subdomain slug from the host header and forwards it as
- * x-org-host so server components can resolve org context via getOrgContext().
+ * Normalizes the org hostname and forwards it as `x-org-host` so server
+ * components / server actions can resolve org context via
+ * `resolveOrgFromHost()` from `@/lib/org-context` (used inside
+ * `requirePortalAuth()` from `@/lib/auth/portal`).
+ *
  * Must use NextResponse.next({ request: { headers } }) to forward headers to
  * server components — setting headers on the response sends them to the browser only.
  */
@@ -19,19 +22,23 @@ export default clerkMiddleware(async (auth, request) => {
   const host = request.headers.get("host") ?? "";
   const hostname = host.split(":")[0]; // strip port for local dev
 
-  // Extract subdomain slug: "camp-name.playaos.app" -> "camp-name"
-  let subdomain: string;
+  // Normalize the org hostname for downstream resolveOrgFromHost. For a
+  // *.${BASE_DOMAIN} request we forward the full hostname (no port — the
+  // port would break the subdomain extraction). For localhost dev we
+  // synthesize a slug.${BASE_DOMAIN} hostname so the same code path can
+  // resolve org via subdomain. Custom domains forward as-is (also no port).
+  let orgHost: string;
   if (hostname.endsWith(`.${BASE_DOMAIN}`)) {
-    subdomain = hostname.slice(0, hostname.length - BASE_DOMAIN.length - 1);
+    orgHost = hostname;
   } else if (hostname === "localhost" || hostname === "127.0.0.1") {
-    subdomain = process.env.DEV_ORG_SLUG ?? "dev";
+    orgHost = `${process.env.DEV_ORG_SLUG ?? "dev"}.${BASE_DOMAIN}`;
   } else {
-    subdomain = hostname;
+    orgHost = hostname;
   }
 
   // Forward x-org-host as a request header so server components can read it via headers()
   const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-org-host", subdomain);
+  requestHeaders.set("x-org-host", orgHost);
 
   if (!isPublicRoute(request)) {
     const loginUrl = new URL("/login", request.url);
