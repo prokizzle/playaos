@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 
 import { requirePortalAuth } from "./portal";
 
+const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);
+
 /**
  * Get authenticated user's internal DB IDs.
  * Delegates to requirePortalAuth() which resolves org from hostname.
@@ -28,10 +30,13 @@ export async function requireAdminContext() {
     columns: { adminRoles: true, isDeveloper: true },
   });
 
-  // Filter empty strings — legacy rows may have stored `'{""}'::text[]` as
-  // the default, which would otherwise grant admin access to non-admins via
-  // the `adminRoles.length > 0` branch below. Matches root admin layout.
-  const adminRoles = ((profile?.adminRoles as string[] | null) ?? []).filter((r) => r.length > 0);
+  // Allowlist guard — only recognized admin sub-roles count toward admin
+  // access. The legacy `['']` default + arbitrary write paths (admin UI
+  // misconfig, direct DB) could otherwise insert junk strings that would
+  // satisfy `length > 0` and grant admin context.
+  const adminRoles = ((profile?.adminRoles as string[] | null) ?? [])
+    .map((r) => r.trim())
+    .filter((r) => KNOWN_ADMIN_ROLES.has(r));
   if (profile?.isDeveloper === true || adminRoles.length > 0) return ctx;
 
   throw new ForbiddenError();
