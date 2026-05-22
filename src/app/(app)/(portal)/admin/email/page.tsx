@@ -1,8 +1,11 @@
 import Link from "next/link";
 
 import { SectionCard } from "@/components/ui/section-card";
+import { requireAdminContext } from "@/lib/auth/clerk";
 
-export default function AdminEmailPage() {
+export default async function AdminEmailPage() {
+  // V2: admin entry-gate (was unauthenticated).
+  await requireAdminContext();
   return (
     <div className="container space-y-6 py-6">
       <div className="flex items-center justify-between">
