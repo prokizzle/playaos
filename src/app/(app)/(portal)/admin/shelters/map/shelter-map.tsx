@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useRouter } from "next/navigation";
+
 import { Move, Printer, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 
 import { clearShelterPlacement, updateShelterPlacement } from "../actions";
@@ -23,17 +25,85 @@ const HORIZONTAL_GRID_LINES = Array.from({ length: CAMP_HEIGHT_FT / GRID_SIZE_FT
 const SCALE_MARKERS_X = Array.from({ length: CAMP_WIDTH_FT / 50 + 1 }, (_, i) => i * 50);
 const SCALE_MARKERS_Y = Array.from({ length: CAMP_HEIGHT_FT / 50 + 1 }, (_, i) => i * 50);
 
-// Shelter type dimensions (approximate footprint in feet)
-const SHELTER_SIZES: Record<string, { width: number; height: number; color: string; textColor: string }> = {
-  rv: { width: 30, height: 10, color: "bg-primary", textColor: "text-primary-content" },
-  shiftpod: { width: 12, height: 12, color: "bg-success", textColor: "text-success-content" },
-  tent: { width: 10, height: 10, color: "bg-warning", textColor: "text-warning-content" },
-  hexayurt: { width: 12, height: 12, color: "bg-secondary", textColor: "text-secondary-content" },
-  car: { width: 15, height: 6, color: "bg-accent", textColor: "text-accent-content" },
-  truck: { width: 20, height: 7, color: "bg-error", textColor: "text-error-content" },
-  van: { width: 18, height: 7, color: "bg-warning", textColor: "text-warning-content" },
-  trailer: { width: 30, height: 10, color: "bg-info", textColor: "text-info-content" },
-  other: { width: 10, height: 10, color: "bg-neutral", textColor: "text-neutral-content" },
+// Shelter type dimensions (approximate footprint in feet).
+// `colorFaint` + `borderFaint` use Tailwind v4 slash opacity literals
+// (v4 removed `bg-opacity-*` / `border-opacity-*` utilities).
+const SHELTER_SIZES: Record<
+  string,
+  { width: number; height: number; color: string; colorFaint: string; borderFaint: string; textColor: string }
+> = {
+  rv: {
+    width: 30,
+    height: 10,
+    color: "bg-primary",
+    colorFaint: "bg-primary/20",
+    borderFaint: "border-primary/50",
+    textColor: "text-primary-content",
+  },
+  shiftpod: {
+    width: 12,
+    height: 12,
+    color: "bg-success",
+    colorFaint: "bg-success/20",
+    borderFaint: "border-success/50",
+    textColor: "text-success-content",
+  },
+  tent: {
+    width: 10,
+    height: 10,
+    color: "bg-warning",
+    colorFaint: "bg-warning/20",
+    borderFaint: "border-warning/50",
+    textColor: "text-warning-content",
+  },
+  hexayurt: {
+    width: 12,
+    height: 12,
+    color: "bg-secondary",
+    colorFaint: "bg-secondary/20",
+    borderFaint: "border-secondary/50",
+    textColor: "text-secondary-content",
+  },
+  car: {
+    width: 15,
+    height: 6,
+    color: "bg-accent",
+    colorFaint: "bg-accent/20",
+    borderFaint: "border-accent/50",
+    textColor: "text-accent-content",
+  },
+  truck: {
+    width: 20,
+    height: 7,
+    color: "bg-error",
+    colorFaint: "bg-error/20",
+    borderFaint: "border-error/50",
+    textColor: "text-error-content",
+  },
+  van: {
+    width: 18,
+    height: 7,
+    color: "bg-warning",
+    colorFaint: "bg-warning/20",
+    borderFaint: "border-warning/50",
+    textColor: "text-warning-content",
+  },
+  trailer: {
+    width: 30,
+    height: 10,
+    color: "bg-info",
+    colorFaint: "bg-info/20",
+    borderFaint: "border-info/50",
+    textColor: "text-info-content",
+  },
+  other: {
+    width: 10,
+    height: 10,
+    color: "bg-neutral",
+    colorFaint: "bg-neutral/20",
+    borderFaint: "border-neutral/50",
+    textColor: "text-neutral-content",
+  },
 };
 
 interface Shelter {
@@ -70,10 +140,12 @@ interface ShelterMapProps {
 }
 
 export function ShelterMap({ shelters }: ShelterMapProps) {
+  const router = useRouter();
   const { zoom, transformStyle, isPanning, handleWheel, zoomTo, startPan, updatePan, endPan } = useMapInteraction();
 
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const mapRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
@@ -99,6 +171,8 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
         width: widthFt * zoom,
         height: heightFt * zoom,
         color: base.color,
+        colorFaint: base.colorFaint,
+        borderFaint: base.borderFaint,
         textColor: base.textColor,
       };
     },
@@ -172,7 +246,12 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
   function handleSidebarPointerDown(e: React.PointerEvent, shelter: Shelter) {
     if (e.button !== 0) return;
     e.preventDefault();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    // Capture on the VIEWPORT (the element that owns onPointerMove/onPointerUp),
+    // not on this sidebar element. This guarantees pointerup fires even when
+    // the user releases outside the viewport (otherwise dragState would get
+    // stuck). Capturing on the sidebar element instead would redirect events
+    // away from the viewport — see commit history for the round-3 fix.
+    viewportRef.current?.setPointerCapture(e.pointerId);
     const { widthFt, heightFt } = getShelterSizeFt(shelter);
     setDragState({
       shelter,
@@ -188,7 +267,9 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation(); // Prevent pan
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    // Capture on viewport (same reason as sidebar) so pointerup outside the
+    // viewport still hits the viewport's handler and clears drag state.
+    viewportRef.current?.setPointerCapture(e.pointerId);
 
     if (!mapRef.current) return;
     const gridRect = mapRef.current.getBoundingClientRect();
@@ -238,9 +319,20 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
 
     if (!currentPosFt || hasCollision) return;
 
+    setActionError(null);
     setIsPending(true);
-    await updateShelterPlacement(shelter.id, currentPosFt.x, currentPosFt.y);
-    setIsPending(false);
+    try {
+      const result = await updateShelterPlacement(shelter.id, currentPosFt.x, currentPosFt.y);
+      if (result.success) {
+        router.refresh();
+      } else {
+        setActionError(result.error ?? "Failed to update placement");
+      }
+    } catch {
+      setActionError("Failed to update placement");
+    } finally {
+      setIsPending(false);
+    }
   }
 
   /** Grid background pointer down — start pan */
@@ -265,9 +357,20 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
   }, [dragState]);
 
   async function handleClearPlacement(shelterId: string) {
+    setActionError(null);
     setIsPending(true);
-    await clearShelterPlacement(shelterId);
-    setIsPending(false);
+    try {
+      const result = await clearShelterPlacement(shelterId);
+      if (result.success) {
+        router.refresh();
+      } else {
+        setActionError(result.error ?? "Failed to clear placement");
+      }
+    } catch {
+      setActionError("Failed to clear placement");
+    } finally {
+      setIsPending(false);
+    }
   }
 
   function handlePrint() {
@@ -278,235 +381,253 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
   const viewportHeight = viewportRef.current?.clientHeight ?? 600;
 
   return (
-    <div className="flex gap-6">
-      {/* Sidebar: Unplaced Shelters */}
-      <div className="w-64 shrink-0 print:hidden">
-        <div className="card border bg-base-100">
-          <div className="card-body p-4">
-            <h3 className="font-semibold">Unplaced Shelters</h3>
-            <p className="mb-2 text-base-content/60 text-xs">Drag shelters onto the map</p>
-            <div className="max-h-96 space-y-2 overflow-y-auto">
-              {unplacedShelters.map((shelter) => {
-                const size = getShelterSize(shelter);
-                return (
-                  <div
-                    key={shelter.id}
-                    onPointerDown={(e) => handleSidebarPointerDown(e, shelter)}
-                    className={`cursor-move select-none rounded border p-2 hover:border-primary ${size.color} touch-none border-opacity-50 bg-opacity-20`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <Move className="h-4 w-4 text-base-content/60" />
-                      <div className="text-sm">
-                        <div className="truncate font-medium">{shelter.name || shelter.owner_name}</div>
-                        <div className="text-base-content/60 text-xs">
-                          {shelter.shelter_type.toUpperCase()}
-                          {shelter.rv_length_ft && ` (${shelter.rv_length_ft}')`}
+    <div className="flex flex-col gap-3">
+      {actionError && (
+        <div role="alert" className="alert alert-error">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+      <div className="flex gap-6">
+        {/* Sidebar: Unplaced Shelters */}
+        <div className="w-64 shrink-0 print:hidden">
+          <div className="card border bg-base-100">
+            <div className="card-body p-4">
+              <h3 className="font-semibold">Unplaced Shelters</h3>
+              <p className="mb-2 text-base-content/60 text-xs">Drag shelters onto the map</p>
+              <div className="max-h-96 space-y-2 overflow-y-auto">
+                {unplacedShelters.map((shelter) => {
+                  const size = getShelterSize(shelter);
+                  return (
+                    <div
+                      key={shelter.id}
+                      onPointerDown={(e) => handleSidebarPointerDown(e, shelter)}
+                      className={`cursor-move select-none rounded border p-2 hover:border-primary ${size.colorFaint} ${size.borderFaint} touch-none`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Move className="h-4 w-4 text-base-content/60" />
+                        <div className="text-sm">
+                          <div className="truncate font-medium">{shelter.name || shelter.owner_name}</div>
+                          <div className="text-base-content/60 text-xs">
+                            {shelter.shelter_type.toUpperCase()}
+                            {shelter.rv_length_ft && ` (${shelter.rv_length_ft}')`}
+                          </div>
                         </div>
                       </div>
                     </div>
+                  );
+                })}
+                {unplacedShelters.length === 0 && (
+                  <p className="py-4 text-center text-base-content/60 text-sm">All shelters placed!</p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Legend */}
+          <div className="card mt-4 border bg-base-100">
+            <div className="card-body p-4">
+              <h3 className="font-semibold">Legend</h3>
+              <div className="space-y-1">
+                {Object.entries(SHELTER_SIZES).map(([type, { color }]) => (
+                  <div key={type} className="flex items-center gap-2 text-sm">
+                    <div className={`h-4 w-4 rounded ${color}`} />
+                    <span className="capitalize">{type}</span>
                   </div>
-                );
-              })}
-              {unplacedShelters.length === 0 && (
-                <p className="py-4 text-center text-base-content/60 text-sm">All shelters placed!</p>
-              )}
+                ))}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Legend */}
-        <div className="card mt-4 border bg-base-100">
-          <div className="card-body p-4">
-            <h3 className="font-semibold">Legend</h3>
-            <div className="space-y-1">
-              {Object.entries(SHELTER_SIZES).map(([type, { color }]) => (
-                <div key={type} className="flex items-center gap-2 text-sm">
-                  <div className={`h-4 w-4 rounded ${color}`} />
-                  <span className="capitalize">{type}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Map Area */}
-      <div className="flex-1">
-        {/* Controls */}
-        <div className="mb-4 flex items-center gap-4 print:hidden">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              onClick={() => zoomTo(zoom - 0.5, viewportWidth, viewportHeight)}
-            >
-              <ZoomOut className="h-4 w-4" />
-            </button>
-            <span className="w-16 text-center text-sm">{zoom}x</span>
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              onClick={() => zoomTo(zoom + 0.5, viewportWidth, viewportHeight)}
-            >
-              <ZoomIn className="h-4 w-4" />
-            </button>
-          </div>
-          <button type="button" className="btn btn-sm btn-outline" onClick={handlePrint}>
-            <Printer className="mr-2 h-4 w-4" />
-            Print Map
-          </button>
-          <div className="text-base-content/60 text-sm">
-            {CAMP_WIDTH_FT}' x {CAMP_HEIGHT_FT}' | Grid: {GRID_SIZE_FT}' squares
-          </div>
-        </div>
-
-        {/* Viewport → Pan layer → Grid */}
-        <div
-          ref={viewportRef}
-          className="relative overflow-hidden rounded-lg border bg-base-100"
-          style={{ cursor: isPanning ? "grabbing" : dragState ? "crosshair" : "grab" }}
-          onWheel={handleWheel}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={() => {
-            setDragState(null);
-            endPan();
-          }}
-        >
-          {/* Coordinate tooltip */}
-          <div
-            ref={tooltipRef}
-            className="pointer-events-none absolute z-50 hidden rounded bg-neutral px-2 py-0.5 font-mono text-neutral-content text-xs shadow"
-            style={{ display: "none" }}
-          />
-
-          {/* Pan layer */}
-          <div className="print:!transform-none" style={{ transform: transformStyle }}>
-            {/* Grid */}
-            <div
-              ref={mapRef}
-              className="relative touch-none print:overflow-visible"
-              style={{ width: gridWidth, height: gridHeight }}
-              onPointerDown={handleGridPointerDown}
-              role="application"
-              aria-label="Camp layout grid for shelter placement"
-            >
-              {/* Grid lines */}
-              <svg
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0"
-                width={gridWidth}
-                height={gridHeight}
+        {/* Map Area */}
+        <div className="flex-1">
+          {/* Controls */}
+          <div className="mb-4 flex items-center gap-4 print:hidden">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => zoomTo(zoom - 0.5, viewportWidth, viewportHeight)}
+                aria-label="Zoom out"
               >
-                {VERTICAL_GRID_LINES.map((i) => (
-                  <line
-                    key={`v-${i}`}
-                    x1={i * GRID_SIZE_FT * zoom}
-                    y1={0}
-                    x2={i * GRID_SIZE_FT * zoom}
-                    y2={gridHeight}
-                    stroke="oklch(var(--b3))"
-                    strokeWidth={i % 5 === 0 ? 2 : 1}
-                  />
-                ))}
-                {HORIZONTAL_GRID_LINES.map((i) => (
-                  <line
-                    key={`h-${i}`}
-                    x1={0}
-                    y1={i * GRID_SIZE_FT * zoom}
-                    x2={gridWidth}
-                    y2={i * GRID_SIZE_FT * zoom}
-                    stroke="oklch(var(--b3))"
-                    strokeWidth={i % 5 === 0 ? 2 : 1}
-                  />
-                ))}
-                {SCALE_MARKERS_X.map((feet) => (
-                  <text
-                    key={`scale-x-${feet}`}
-                    x={(feet / 50) * 50 * zoom}
-                    y={12}
-                    fontSize={10}
-                    fill="oklch(var(--bc) / 0.5)"
-                  >
-                    {feet}'
-                  </text>
-                ))}
-                {SCALE_MARKERS_Y.map((feet) => (
-                  <text
-                    key={`scale-y-${feet}`}
-                    x={4}
-                    y={(feet / 50) * 50 * zoom + 12}
-                    fontSize={10}
-                    fill="oklch(var(--bc) / 0.5)"
-                  >
-                    {feet}'
-                  </text>
-                ))}
-              </svg>
-
-              {/* Placed shelters */}
-              {placedShelters.map((shelter) => {
-                const size = getShelterSize(shelter);
-                const isBeingDragged = dragState?.shelter.id === shelter.id;
-                return (
-                  <div
-                    key={shelter.id}
-                    onPointerDown={(e) => handlePlacedPointerDown(e, shelter)}
-                    className={`absolute cursor-move select-none ${size.color} ${size.textColor} group flex touch-none items-center justify-center rounded border-2 border-base-100 font-medium text-xs shadow-md ${isBeingDragged ? "opacity-30" : ""}`}
-                    style={{
-                      left: (shelter.map_x ?? 0) * zoom,
-                      top: (shelter.map_y ?? 0) * zoom,
-                      width: size.width,
-                      height: size.height,
-                      opacity: isPending ? 0.5 : isBeingDragged ? 0.3 : 1,
-                    }}
-                    title={`${shelter.name || shelter.owner_name} (${shelter.shelter_type})`}
-                  >
-                    <span className="truncate px-1 print:text-[8px]">
-                      {shelter.name || shelter.owner_name?.split(" ")[0]}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleClearPlacement(shelter.id);
-                      }}
-                      className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-error text-error-content opacity-0 transition-opacity group-hover:opacity-100 print:hidden"
-                      title="Remove from map"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                    </button>
-                  </div>
-                );
-              })}
-
-              {/* Snap preview while dragging */}
-              {dragState?.currentPosFt && (
-                <div
-                  aria-hidden
-                  className={`pointer-events-none absolute rounded border-2 border-dashed ${
-                    dragState.hasCollision ? "border-error bg-error/20" : "border-primary bg-primary/10"
-                  }`}
-                  style={{
-                    left: dragState.currentPosFt.x * zoom,
-                    top: dragState.currentPosFt.y * zoom,
-                    width: getShelterSize(dragState.shelter).width,
-                    height: getShelterSize(dragState.shelter).height,
-                  }}
-                />
-              )}
-
-              {/* Drop zone overlay while dragging */}
-              {dragState && <div className="pointer-events-none absolute inset-0 bg-primary/5" />}
+                <ZoomOut className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <span className="w-16 text-center text-sm">{zoom}x</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => zoomTo(zoom + 0.5, viewportWidth, viewportHeight)}
+                aria-label="Zoom in"
+              >
+                <ZoomIn className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <button type="button" className="btn btn-sm btn-outline" onClick={handlePrint} aria-label="Print map">
+              <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
+              Print Map
+            </button>
+            <div className="text-base-content/60 text-sm">
+              {CAMP_WIDTH_FT}' x {CAMP_HEIGHT_FT}' | Grid: {GRID_SIZE_FT}' squares
             </div>
           </div>
-        </div>
 
-        {/* Stats */}
-        <div className="mt-4 flex gap-4 text-base-content/60 text-sm print:hidden">
-          <span>Placed: {placedShelters.length}</span>
-          <span>Unplaced: {unplacedShelters.length}</span>
-          <span>Total: {shelters.length}</span>
+          {/* Viewport → Pan layer → Grid */}
+          <div
+            ref={viewportRef}
+            className="relative overflow-hidden rounded-lg border bg-base-100"
+            style={{ cursor: isPanning ? "grabbing" : dragState ? "crosshair" : "grab" }}
+            onWheel={handleWheel}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={() => {
+              setDragState(null);
+              endPan();
+            }}
+          >
+            {/* Coordinate tooltip */}
+            <div
+              ref={tooltipRef}
+              className="pointer-events-none absolute z-50 hidden rounded bg-neutral px-2 py-0.5 font-mono text-neutral-content text-xs shadow"
+              style={{ display: "none" }}
+            />
+
+            {/* Pan layer */}
+            <div className="print:!transform-none" style={{ transform: transformStyle }}>
+              {/* Grid */}
+              <div
+                ref={mapRef}
+                className="relative touch-none print:overflow-visible"
+                style={{ width: gridWidth, height: gridHeight }}
+                onPointerDown={handleGridPointerDown}
+                role="application"
+                aria-label="Camp layout grid for shelter placement"
+              >
+                {/* Grid lines */}
+                <svg
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  width={gridWidth}
+                  height={gridHeight}
+                >
+                  {VERTICAL_GRID_LINES.map((i) => (
+                    <line
+                      key={`v-${i}`}
+                      x1={i * GRID_SIZE_FT * zoom}
+                      y1={0}
+                      x2={i * GRID_SIZE_FT * zoom}
+                      y2={gridHeight}
+                      stroke="oklch(var(--b3))"
+                      strokeWidth={i % 5 === 0 ? 2 : 1}
+                    />
+                  ))}
+                  {HORIZONTAL_GRID_LINES.map((i) => (
+                    <line
+                      key={`h-${i}`}
+                      x1={0}
+                      y1={i * GRID_SIZE_FT * zoom}
+                      x2={gridWidth}
+                      y2={i * GRID_SIZE_FT * zoom}
+                      stroke="oklch(var(--b3))"
+                      strokeWidth={i % 5 === 0 ? 2 : 1}
+                    />
+                  ))}
+                  {SCALE_MARKERS_X.map((feet) => (
+                    <text
+                      key={`scale-x-${feet}`}
+                      x={(feet / 50) * 50 * zoom}
+                      y={12}
+                      fontSize={10}
+                      fill="oklch(var(--bc) / 0.5)"
+                    >
+                      {feet}'
+                    </text>
+                  ))}
+                  {SCALE_MARKERS_Y.map((feet) => (
+                    <text
+                      key={`scale-y-${feet}`}
+                      x={4}
+                      y={(feet / 50) * 50 * zoom + 12}
+                      fontSize={10}
+                      fill="oklch(var(--bc) / 0.5)"
+                    >
+                      {feet}'
+                    </text>
+                  ))}
+                </svg>
+
+                {/* Placed shelters */}
+                {placedShelters.map((shelter) => {
+                  const size = getShelterSize(shelter);
+                  const isBeingDragged = dragState?.shelter.id === shelter.id;
+                  return (
+                    <div
+                      key={shelter.id}
+                      onPointerDown={(e) => handlePlacedPointerDown(e, shelter)}
+                      className={`absolute cursor-move select-none ${size.color} ${size.textColor} group flex touch-none items-center justify-center rounded border-2 border-base-100 font-medium text-xs shadow-md ${isBeingDragged ? "opacity-30" : ""}`}
+                      style={{
+                        left: (shelter.map_x ?? 0) * zoom,
+                        top: (shelter.map_y ?? 0) * zoom,
+                        width: size.width,
+                        height: size.height,
+                        opacity: isPending ? 0.5 : isBeingDragged ? 0.3 : 1,
+                      }}
+                      title={`${shelter.name || shelter.owner_name} (${shelter.shelter_type})`}
+                    >
+                      <span className="truncate px-1 print:text-[8px]">
+                        {shelter.name || shelter.owner_name?.split(" ")[0]}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleClearPlacement(shelter.id);
+                        }}
+                        className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-error text-error-content opacity-0 transition-opacity group-hover:opacity-100 print:hidden"
+                        title="Remove from map"
+                        aria-label={`Remove ${shelter.name || shelter.owner_name || "shelter"} from map`}
+                      >
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+
+                {/* Snap preview while dragging */}
+                {dragState?.currentPosFt && (
+                  <div
+                    aria-hidden
+                    className={`pointer-events-none absolute rounded border-2 border-dashed ${
+                      dragState.hasCollision ? "border-error bg-error/20" : "border-primary bg-primary/10"
+                    }`}
+                    style={{
+                      left: dragState.currentPosFt.x * zoom,
+                      top: dragState.currentPosFt.y * zoom,
+                      width: getShelterSize(dragState.shelter).width,
+                      height: getShelterSize(dragState.shelter).height,
+                    }}
+                  />
+                )}
+
+                {/* Drop zone overlay while dragging */}
+                {dragState && <div className="pointer-events-none absolute inset-0 bg-primary/5" />}
+              </div>
+            </div>
+          </div>
+
+          {/* Stats */}
+          <div className="mt-4 flex gap-4 text-base-content/60 text-sm print:hidden">
+            <span>Placed: {placedShelters.length}</span>
+            <span>Unplaced: {unplacedShelters.length}</span>
+            <span>Total: {shelters.length}</span>
+          </div>
         </div>
       </div>
     </div>

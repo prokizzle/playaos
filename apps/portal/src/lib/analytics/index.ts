@@ -19,3 +19,8 @@ export const trackNoop = track;
 export async function identify(_userId: string, _traits?: Record<string, unknown>): Promise<void> {
   // intentionally empty until @playa-os/portal-infra/analytics lands
 }
+
+/** No-op identify-from-DB stub (apps/portal). Sync void to match root signature. */
+export function identifyFromDb(_userId: string): void {
+  // intentionally empty until @playa-os/portal-infra/analytics lands
+}

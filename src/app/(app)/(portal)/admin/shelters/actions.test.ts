@@ -12,8 +12,8 @@ const mockUpdateSet = vi.fn();
 const mockUpdateWhere = vi.fn();
 const mockFindFirst = vi.fn();
 
-vi.mock("@/lib/drizzle", () => ({
-  db: {
+vi.mock("@/lib/drizzle", () => {
+  const dbMock = {
     insert: () => ({ values: mockInsertValues }),
     delete: () => ({ where: mockDeleteWhere }),
     update: () => ({
@@ -30,8 +30,10 @@ vi.mock("@/lib/drizzle", () => ({
         findFirst: (...args: unknown[]) => mockFindFirst(...args),
       },
     },
-  },
-}));
+    transaction: async (fn: (tx: typeof dbMock) => Promise<unknown>) => fn(dbMock),
+  };
+  return { db: dbMock };
+});
 
 vi.mock("@/lib/auth/clerk", () => ({
   requireAdminContext: vi.fn().mockResolvedValue({
@@ -51,6 +53,7 @@ vi.mock("@/lib/cache", () => ({
 
 vi.mock("@/lib/contracts/shelters", () => ({
   assertValidAssignmentTransition: vi.fn(),
+  assertValidMapCoordinates: vi.fn(),
   assertValidShelterUpdate: vi.fn(),
   isRvType: vi.fn((type: string) => ["rv", "trailer", "fifth_wheel"].includes(type)),
   isDimensionedType: vi.fn((type: string) => ["shiftpod", "tent", "hexayurt", "car", "truck", "van"].includes(type)),
