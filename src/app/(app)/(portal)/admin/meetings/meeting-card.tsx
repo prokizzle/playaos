@@ -71,6 +71,9 @@ export function MeetingCard({ meeting }: { meeting: Meeting }) {
               onClick={handleDelete}
               className={`btn btn-ghost btn-sm ${confirming ? "btn-error" : ""}`}
               onBlur={() => setConfirming(false)}
+              aria-label={
+                confirming ? `Confirm delete meeting "${meeting.title}"` : `Delete meeting "${meeting.title}"`
+              }
             >
               <Trash2 className="h-4 w-4" />
               {confirming && "Confirm"}
