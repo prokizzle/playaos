@@ -41,7 +41,8 @@ export function SyncStatus({ preview, totalCount }: SyncStatusProps) {
           <div>
             <p className="font-semibold">Sync complete!</p>
             <p className="text-sm">
-              Created {result.created}, skipped {result.skipped} (already existed) — added to "{result.groupName}"
+              Created {result.created}, skipped {result.skipped} (already existed) — added to{" "}
+              <code>"{result.groupName}"</code>
             </p>
           </div>
         </div>
