@@ -1,20 +1,13 @@
+import { type AdminRole, ALL_ADMIN_ROLES, normalizeAdminRoles } from "@playa-os/auth";
 import { and, eq } from "drizzle-orm";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 
-export type AdminRole = "finance" | "operations" | "membership" | "scholarship";
-
-const KNOWN_ADMIN_ROLES = new Set<AdminRole>(["finance", "operations", "membership", "scholarship"]);
-
-function normalizeAdminRoles(raw: unknown): AdminRole[] {
-  if (!Array.isArray(raw)) return [];
-  return (raw as unknown[])
-    .filter((r): r is string => typeof r === "string")
-    .map((r) => r.trim())
-    .filter((r): r is AdminRole => KNOWN_ADMIN_ROLES.has(r as AdminRole));
-}
+// Re-export the type so existing imports `import type { AdminRole } from "@/lib/auth/roles"`
+// keep working. Future PR can flip call sites to import direct from @playa-os/auth.
+export type { AdminRole };
 
 /**
  * Check if the current user has a specific admin role
@@ -59,13 +52,13 @@ export async function getAdminRoles(): Promise<AdminRole[]> {
   if (!profile) return [];
 
   if (profile.role === "super_admin" || profile.isDeveloper === true) {
-    return ["finance", "operations", "membership", "scholarship"];
+    return [...ALL_ADMIN_ROLES];
   }
 
   const adminRoles = normalizeAdminRoles(profile.adminRoles);
 
   if (adminRoles.length === 0 && (profile.role === "admin" || profile.role === "super_admin")) {
-    return ["finance", "operations", "membership", "scholarship"];
+    return [...ALL_ADMIN_ROLES];
   }
 
   return adminRoles;
