@@ -12,9 +12,10 @@ import {
   shelterAssignments,
   shiftSignups,
 } from "@/lib/drizzle/schema/schema";
+import { NotFoundError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { requireAuth } from "@/lib/errors/helpers";
 import type { Result } from "@/lib/errors/result";
+import { getActiveYear } from "@/lib/queries/active-year";
 import { sheetdb } from "@/lib/sheetdb/client";
 
 /**
@@ -24,7 +25,6 @@ import { sheetdb } from "@/lib/sheetdb/client";
 export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: number }>> {
   return withErrorHandling(
     async () => {
-      await requireAuth();
       const { orgId } = await requireAdminContext();
 
       const apiId = process.env.SHEETDB_CAMPER_INFO_API_ID;
@@ -32,7 +32,9 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
         throw new Error("SHEETDB_CAMPER_INFO_API_ID environment variable is not set");
       }
 
-      const year = new Date().getFullYear();
+      const activeYear = await getActiveYear(orgId);
+      if (!activeYear) throw new NotFoundError("active camp year");
+      const year = activeYear.year;
 
       // Fetch all data in parallel
       const [campYears, allProfiles, allAssignments, allShiftSignups, allDues] = await Promise.all([
@@ -174,7 +176,7 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
         };
       });
 
-      await sheetdb(apiId).sync(rows, "2025 Camp Roster");
+      await sheetdb(apiId).sync(rows, `${year} Camp Roster`);
 
       return { rowCount: rows.length };
     },
@@ -189,13 +191,17 @@ export async function syncCamperInfoToSheets(): Promise<Result<{ rowCount: numbe
 export async function syncPurchaseListToSheets(): Promise<Result<{ rowCount: number }>> {
   return withErrorHandling(
     async () => {
-      await requireAuth();
       const { orgId } = await requireAdminContext();
 
       const apiId = process.env.SHEETDB_PURCHASE_LIST_API_ID;
       if (!apiId) {
         throw new Error("SHEETDB_PURCHASE_LIST_API_ID environment variable is not set");
       }
+
+      // V3: derive year for the target tab name from the camp's active year.
+      const activeYear = await getActiveYear(orgId);
+      if (!activeYear) throw new NotFoundError("active camp year");
+      const year = activeYear.year;
 
       const items = await db
         .select({
@@ -227,7 +233,7 @@ export async function syncPurchaseListToSheets(): Promise<Result<{ rowCount: num
         Notes: item.notes ?? "",
       }));
 
-      await sheetdb(apiId).sync(rows, "2025 - Need to Purchase?");
+      await sheetdb(apiId).sync(rows, `${year} - Need to Purchase?`);
 
       return { rowCount: rows.length };
     },

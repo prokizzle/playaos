@@ -3,9 +3,10 @@ import { ChefHat, Download, FileDown, Hammer, Package, Sheet, ShoppingCart, Zap 
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { inventoryItems, memberCampYears, menuItems, shelters, tasks, vendors } from "@/lib/drizzle/schema/schema";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 import { ExportButtons, SyncCamperInfoButton, SyncPurchaseListButton } from "./export-buttons";
 
@@ -15,8 +16,25 @@ export const metadata: Metadata = {
 };
 
 export default async function ExportPage() {
-  const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  // V2: admin entry-gate (was requireOrgContext).
+  const { orgId } = await requireAdminContext();
+
+  // V3: derive year from camp's active year, not server clock.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-8">
+        <h1 className="flex items-center gap-2 font-bold text-2xl">
+          <FileDown className="h-6 w-6" />
+          Ops Binder Export
+        </h1>
+        <SectionCard>
+          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable exports.</p>
+        </SectionCard>
+      </div>
+    );
+  }
+  const year = activeYear.year;
 
   // Get counts for preview
   const [memberCountRow] = await db
@@ -71,7 +89,7 @@ export default async function ExportPage() {
       <SectionCard title="Export All for Ops Binder">
         <div className="flex items-center gap-2 font-semibold text-primary">
           <Download className="h-5 w-5" />
-          <span>Download all packets as a ZIP file ready for printing</span>
+          <span>Download all packets as separate CSV files ready for printing</span>
         </div>
         <div className="mt-4">
           <ExportButtons type="all" />
@@ -84,7 +102,7 @@ export default async function ExportPage() {
           <div className="flex items-center gap-2 text-secondary">
             <Sheet className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">
-              Push roster to the &ldquo;2025 Camp Roster&rdquo; tab — clears and rewrites all rows
+              Push roster to the &ldquo;{year} Camp Roster&rdquo; tab — clears and rewrites all rows
             </p>
           </div>
           <div className="mt-2 text-base-content/60 text-sm">
@@ -103,7 +121,7 @@ export default async function ExportPage() {
           <div className="flex items-center gap-2 text-secondary">
             <ShoppingCart className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">
-              Push inventory needs to the &ldquo;2025 - Need to Purchase?&rdquo; tab
+              Push inventory needs to the &ldquo;{year} - Need to Purchase?&rdquo; tab
             </p>
           </div>
           <div className="mt-2 text-base-content/60 text-sm">

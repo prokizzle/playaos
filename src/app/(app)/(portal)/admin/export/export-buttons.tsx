@@ -119,8 +119,12 @@ export function SyncToSheetsButton({ syncAction, label, itemLabel = "rows" }: Sy
       } else {
         setStatus({ type: "error", message: result.error });
       }
-    } catch {
-      setStatus({ type: "error", message: "Failed to sync — check console for details" });
+    } catch (err) {
+      console.error("[sheets-sync] failed", err);
+      setStatus({
+        type: "error",
+        message: `Failed to sync${err instanceof Error ? ` — ${err.message}` : ""}`,
+      });
     } finally {
       setIsLoading(false);
     }
