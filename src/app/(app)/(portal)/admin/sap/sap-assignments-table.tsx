@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 
 import { Pencil, Trash2, X } from "lucide-react";
 
+import type { Result } from "@/lib/errors/result";
+
 export interface SapTableAssignment {
   id: string;
   userId: string;
@@ -19,13 +21,16 @@ export interface SapTableAssignment {
 
 interface SapAssignmentsTableProps {
   assignments: SapTableAssignment[];
-  updateAction: (formData: FormData) => Promise<void>;
-  deleteAction: (formData: FormData) => Promise<void>;
+  year: number;
+  updateAction: (formData: FormData) => Promise<Result<void>>;
+  deleteAction: (formData: FormData) => Promise<Result<void>>;
 }
 
-export function SapAssignmentsTable({ assignments, updateAction, deleteAction }: SapAssignmentsTableProps) {
+export function SapAssignmentsTable({ assignments, year, updateAction, deleteAction }: SapAssignmentsTableProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const editingAssignment = assignments.find((a) => a.id === editingId);
@@ -42,18 +47,35 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
 
   async function handleUpdate(formData: FormData) {
     setIsPending(true);
+    setError(null);
     try {
-      await updateAction(formData);
+      const result = await updateAction(formData);
+      if (!result.success) {
+        setError(result.error ?? "Failed to update assignment");
+        return;
+      }
       closeEdit();
+    } catch {
+      setError("Failed to update assignment");
     } finally {
       setIsPending(false);
     }
   }
 
   async function handleDelete(assignmentId: string) {
-    const fd = new FormData();
-    fd.set("assignmentId", assignmentId);
-    await deleteAction(fd);
+    if (pendingDeleteId) return;
+    setError(null);
+    setPendingDeleteId(assignmentId);
+    try {
+      const fd = new FormData();
+      fd.set("assignmentId", assignmentId);
+      const result = await deleteAction(fd);
+      if (!result.success) setError(result.error ?? "Failed to delete assignment");
+    } catch {
+      setError("Failed to delete assignment");
+    } finally {
+      setPendingDeleteId(null);
+    }
   }
 
   return (
@@ -62,6 +84,11 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
         <div className="border-base-300 border-b p-6">
           <h2 className="font-semibold text-lg">Current Assignments</h2>
         </div>
+        {error && (
+          <div role="alert" className="alert alert-error mx-6 mt-4">
+            <span>{error}</span>
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -109,16 +136,19 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
                           className="btn btn-ghost btn-sm"
                           onClick={() => openEdit(assignment.id)}
                           title="Edit"
+                          aria-label={`Edit SAP assignment for ${assignment.memberName}`}
                         >
-                          <Pencil className="h-3.5 w-3.5" />
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm text-error"
                           onClick={() => handleDelete(assignment.id)}
                           title="Remove"
+                          aria-label={`Remove SAP assignment for ${assignment.memberName}`}
+                          disabled={pendingDeleteId === assignment.id}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     </td>
@@ -135,8 +165,13 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
         <div className="modal-box">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-lg">Edit SAP Assignment</h3>
-            <button type="button" onClick={closeEdit} className="btn btn-ghost btn-sm btn-square">
-              <X className="h-4 w-4" />
+            <button
+              type="button"
+              onClick={closeEdit}
+              className="btn btn-ghost btn-sm btn-square"
+              aria-label="Close edit dialog"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
@@ -158,7 +193,7 @@ export function SapAssignmentsTable({ assignments, updateAction, deleteAction }:
                   type="text"
                   name="sapNumber"
                   defaultValue={editingAssignment.sapNumber ?? ""}
-                  placeholder={`e.g., SAP-${new Date().getFullYear()}-001`}
+                  placeholder={`e.g., SAP-${year}-001`}
                   className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>

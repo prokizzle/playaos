@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { format, parseISO } from "date-fns";
 
+import type { Result } from "@/lib/errors/result";
+
 interface Member {
   id: string;
   name: string;
@@ -18,19 +20,27 @@ interface AvailableDay {
 interface SapAssignmentFormProps {
   members: Member[];
   year: number;
-  createAction: (formData: FormData) => Promise<void>;
+  createAction: (formData: FormData) => Promise<Result<void>>;
   availableDays?: AvailableDay[];
 }
 
 export function SapAssignmentForm({ members, year, createAction, availableDays }: SapAssignmentFormProps) {
   const [isPending, setIsPending] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(formData: FormData) {
     setIsPending(true);
+    setError(null);
     try {
-      await createAction(formData);
+      const result = await createAction(formData);
+      if (!result.success) {
+        setError(result.error ?? "Failed to assign SAP");
+        return;
+      }
       setIsExpanded(false);
+    } catch {
+      setError("Failed to assign SAP");
     } finally {
       setIsPending(false);
     }
@@ -50,6 +60,11 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
         <h2 className="font-semibold text-lg">Assign New SAP</h2>
       </div>
       <div className="p-6">
+        {error && (
+          <div role="alert" className="alert alert-error mb-4">
+            <span>{error}</span>
+          </div>
+        )}
         <form action={handleSubmit} className="space-y-4">
           <input type="hidden" name="year" value={year} />
 
@@ -76,7 +91,7 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
                 id="sap-number"
                 type="text"
                 name="sapNumber"
-                placeholder={`e.g., SAP-${new Date().getFullYear()}-001`}
+                placeholder={`e.g., SAP-${year}-001`}
                 className="input input-bordered w-full bg-base-200"
               />
             </fieldset>

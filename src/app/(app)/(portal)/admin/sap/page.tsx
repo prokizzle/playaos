@@ -2,8 +2,7 @@ import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
-import { invalidate } from "@/lib/cache";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
   memberCampYears,
@@ -12,173 +11,44 @@ import {
   sapAssignments,
   sapDayAllocations,
 } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
+import { getActiveYear } from "@/lib/queries/active-year";
 
+import {
+  addDayAllocation,
+  createAssignment,
+  deleteAssignment,
+  deleteDayAllocation,
+  updateAllocation,
+  updateAssignment,
+  updateDayAllocation,
+} from "./actions";
 import { SapArrivalGrid, type SapGridMember } from "./sap-arrival-grid";
 import { SapAssignmentForm } from "./sap-assignment-form";
 import { SapAssignmentsTable } from "./sap-assignments-table";
 import { SapDayAllocations } from "./sap-day-allocations";
 
-// --- Day Allocation Actions ---
-
-async function addDayAllocation(formData: FormData) {
-  "use server";
-  const { orgId } = await requireOrgContext();
-  const year = parseInt(formData.get("year") as string, 10);
-  const accessDate = formData.get("accessDate") as string;
-  const slotsAvailable = parseInt(formData.get("slotsAvailable") as string, 10);
-  const notes = formData.get("notes") as string;
-
-  try {
-    await db.insert(sapDayAllocations).values({
-      year,
-      accessDate,
-      slotsAvailable,
-      notes: notes || null,
-      orgId,
-    });
-  } catch (err) {
-    logError(err, { action: "addDayAllocation" });
-  }
-
-  invalidate.adminSap();
-}
-
-async function updateDayAllocation(formData: FormData) {
-  "use server";
-  const allocationId = formData.get("allocationId") as string;
-  const slotsAvailable = parseInt(formData.get("slotsAvailable") as string, 10);
-  const notes = formData.get("notes") as string;
-
-  try {
-    await db
-      .update(sapDayAllocations)
-      .set({ slotsAvailable, notes: notes || null })
-      .where(eq(sapDayAllocations.id, allocationId));
-  } catch (err) {
-    logError(err, { action: "updateDayAllocation" });
-  }
-
-  invalidate.adminSap();
-}
-
-async function deleteDayAllocation(formData: FormData) {
-  "use server";
-  const allocationId = formData.get("allocationId") as string;
-
-  try {
-    await db.delete(sapDayAllocations).where(eq(sapDayAllocations.id, allocationId));
-  } catch (err) {
-    logError(err, { action: "deleteDayAllocation" });
-  }
-
-  invalidate.adminSap();
-}
-
-// --- Overall Allocation Action ---
-
-async function updateAllocation(formData: FormData) {
-  "use server";
-  const { orgId } = await requireOrgContext();
-  const year = parseInt(formData.get("year") as string, 10);
-  const totalAllocated = parseInt(formData.get("totalAllocated") as string, 10);
-  const notes = formData.get("notes") as string;
-
-  try {
-    await db
-      .insert(sapAllocations)
-      .values({ year, totalAllocated, notes: notes || null, orgId })
-      .onConflictDoUpdate({ target: sapAllocations.year, set: { totalAllocated, notes: notes || null } });
-  } catch (err) {
-    logError(err, { action: "updateAllocation" });
-  }
-
-  invalidate.adminSap();
-}
-
-// --- Assignment Actions ---
-
-async function createAssignment(formData: FormData) {
-  "use server";
-  const { orgId } = await requireOrgContext();
-  const userId = formData.get("userId") as string;
-  const year = parseInt(formData.get("year") as string, 10);
-  const sapNumber = formData.get("sapNumber") as string;
-  const vehicleDescription = formData.get("vehicleDescription") as string;
-  const licensePlate = formData.get("licensePlate") as string;
-  const arrivalDate = formData.get("arrivalDate") as string;
-  const notes = formData.get("notes") as string;
-
-  try {
-    await db.insert(sapAssignments).values({
-      userId,
-      year,
-      sapNumber: sapNumber || null,
-      vehicleDescription: vehicleDescription || null,
-      licensePlate: licensePlate || null,
-      arrivalDate: arrivalDate || null,
-      notes: notes || null,
-      orgId,
-    });
-  } catch (err) {
-    logError(err, { action: "createAssignment" });
-  }
-
-  invalidate.adminSap();
-}
-
-async function updateAssignment(formData: FormData) {
-  "use server";
-  const assignmentId = formData.get("assignmentId") as string;
-  const sapNumber = formData.get("sapNumber") as string;
-  const vehicleDescription = formData.get("vehicleDescription") as string;
-  const licensePlate = formData.get("licensePlate") as string;
-  const arrivalDate = formData.get("arrivalDate") as string;
-  const notes = formData.get("notes") as string;
-
-  try {
-    await db
-      .update(sapAssignments)
-      .set({
-        sapNumber: sapNumber || null,
-        vehicleDescription: vehicleDescription || null,
-        licensePlate: licensePlate || null,
-        arrivalDate: arrivalDate || null,
-        notes: notes || null,
-      })
-      .where(eq(sapAssignments.id, assignmentId));
-  } catch (err) {
-    logError(err, { action: "updateAssignment" });
-  }
-
-  invalidate.adminSap();
-}
-
-async function deleteAssignment(formData: FormData) {
-  "use server";
-  const assignmentId = formData.get("assignmentId") as string;
-
-  try {
-    await db.delete(sapAssignments).where(eq(sapAssignments.id, assignmentId));
-  } catch (err) {
-    logError(err, { action: "deleteAssignment" });
-  }
-
-  invalidate.adminSap();
-}
-
-// --- Page ---
-
 export default async function AdminSapPage() {
-  const { orgId } = await requireOrgContext();
-  const currentYear = new Date().getFullYear();
+  // V2: admin entry-gate (was requireOrgContext).
+  const { orgId } = await requireAdminContext();
 
-  // Get SAP allocation for current year (overall total) via Drizzle
+  // V3: derive year from camp's active year, not server clock.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-3xl">Early Arrival Passes</h1>
+        <SectionCard>
+          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable SAPs.</p>
+        </SectionCard>
+      </div>
+    );
+  }
+  const currentYear = activeYear.year;
+
   const allocation = await db.query.sapAllocations.findFirst({
     where: and(eq(sapAllocations.year, currentYear), eq(sapAllocations.orgId, orgId)),
   });
 
-  // Get day-level allocations via Drizzle
   const rawDayAllocations = await db
     .select({
       id: sapDayAllocations.id,
@@ -191,7 +61,6 @@ export default async function AdminSapPage() {
     .where(and(eq(sapDayAllocations.year, currentYear), eq(sapDayAllocations.orgId, orgId)))
     .orderBy(asc(sapDayAllocations.accessDate));
 
-  // Normalize to snake_case shape expected by downstream code
   const dayAllocations = rawDayAllocations.map((da) => ({
     id: da.id,
     year: da.year,
@@ -200,7 +69,8 @@ export default async function AdminSapPage() {
     notes: da.notes,
   }));
 
-  // Get SAP assignments with member info via db.select to avoid TypeScript recursion
+  // V1: scope sap_profiles JOIN to orgId so a cross-tenant userId on
+  // sapAssignments cannot leak member name/email.
   const sapProfileAlias = alias(profiles, "sap_profiles");
   const rawAssignments = await db
     .select({
@@ -217,7 +87,7 @@ export default async function AdminSapPage() {
       profileEmail: sapProfileAlias.email,
     })
     .from(sapAssignments)
-    .leftJoin(sapProfileAlias, eq(sapAssignments.userId, sapProfileAlias.id))
+    .leftJoin(sapProfileAlias, and(eq(sapAssignments.userId, sapProfileAlias.id), eq(sapProfileAlias.orgId, orgId)))
     .where(and(eq(sapAssignments.year, currentYear), eq(sapAssignments.orgId, orgId)))
     .orderBy(asc(sapAssignments.createdAt));
 
@@ -233,7 +103,6 @@ export default async function AdminSapPage() {
     profile: a.profileId ? { id: a.profileId, name: a.profileName, email: a.profileEmail ?? "" } : null,
   }));
 
-  // Get build_arrival_date from member_camp_years for assignment members
   const assignmentUserIds = rawAssignmentsCast.map((a) => a.profile?.id ?? a.user_id);
   let assignmentCampYears: { userId: string; buildArrivalDate: string | null }[] = [];
   if (assignmentUserIds.length > 0) {
@@ -255,7 +124,6 @@ export default async function AdminSapPage() {
     profile: a.profile ? { ...a.profile, build_arrival_date: buildArrivalMap.get(a.profile.id) ?? null } : null,
   }));
 
-  // Compute per-day assigned counts
   const assignedPerDay = new Map<string, number>();
   for (const a of assignments) {
     if (a.arrival_date) {
@@ -263,7 +131,6 @@ export default async function AdminSapPage() {
     }
   }
 
-  // Build day allocation data for the UI
   const dayAllocationData = dayAllocations.map((da) => ({
     id: da.id,
     accessDate: da.access_date,
@@ -273,19 +140,16 @@ export default async function AdminSapPage() {
     notes: da.notes,
   }));
 
-  // Compute totals from day allocations (if any exist, use them; otherwise fall back to sap_allocations)
   const hasDayAllocations = dayAllocations.length > 0;
   const totalFromDays = dayAllocations.reduce((sum, da) => sum + da.slots_available, 0);
   const totalAllocated = hasDayAllocations ? totalFromDays : (allocation?.totalAllocated ?? 0);
   const assignedCount = assignments.length;
   const remaining = totalAllocated - assignedCount;
 
-  // Build available days for assignment form (days with remaining slots)
   const availableDays = dayAllocationData
     .filter((da) => da.remaining > 0)
     .map((da) => ({ date: da.accessDate, remaining: da.remaining }));
 
-  // Get members who could be assigned
   const assignedUserIds = assignments.map((a) => a.user_id);
   const availableMembers = await db
     .select({ id: profiles.id, name: profiles.name, email: profiles.email })
@@ -302,7 +166,6 @@ export default async function AdminSapPage() {
     .filter((m) => !assignedUserIds.includes(m.id))
     .map((m) => ({ ...m, name: m.name ?? "Unknown" }));
 
-  // Get members arriving during build week from member_camp_years
   const buildCampYears = await db
     .select({ userId: memberCampYears.userId, buildArrivalDate: memberCampYears.buildArrivalDate })
     .from(memberCampYears)
@@ -338,7 +201,6 @@ export default async function AdminSapPage() {
         (a.name ?? "").localeCompare(b.name ?? ""),
     );
 
-  // Build SAP grid data
   const sapAssignmentMap = new Map(assignments.map((a) => [a.profile?.id ?? a.user_id, a]));
 
   const gridMembersMap = new Map<string, SapGridMember>();
@@ -389,7 +251,6 @@ export default async function AdminSapPage() {
     }
   }
 
-  // Prepare serializable assignment data
   const tableAssignments = assignments.map((a) => ({
     id: a.id,
     userId: a.user_id,
@@ -412,7 +273,6 @@ export default async function AdminSapPage() {
         <p className="text-base-content/60">Manage Staff Access Passes (SAPs) for build week {currentYear}</p>
       </div>
 
-      {/* Allocation Stats */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="card border border-base-300 bg-base-100 shadow-sm">
           <div className="card-body p-4">
@@ -436,7 +296,6 @@ export default async function AdminSapPage() {
         </div>
       </div>
 
-      {/* Day-level Distribution */}
       <SapDayAllocations
         dayAllocations={dayAllocationData}
         year={currentYear}
@@ -445,13 +304,18 @@ export default async function AdminSapPage() {
         deleteAction={deleteDayAllocation}
       />
 
-      {/* Overall Allocation Fallback (shown when no day allocations exist) */}
       {!hasDayAllocations && (
         <SectionCard title="Overall Allocation">
           <p className="mb-4 text-base-content/60 text-sm">
             Set a total SAP count, or use the day-level distribution above for per-day control.
           </p>
-          <form action={updateAllocation} className="flex flex-wrap items-end gap-4">
+          <form
+            action={async (fd: FormData) => {
+              "use server";
+              await updateAllocation(fd);
+            }}
+            className="flex flex-wrap items-end gap-4"
+          >
             <input type="hidden" name="year" value={currentYear} />
             <fieldset className="fieldset">
               <label className="fieldset-legend" htmlFor="sap-total-allocated">
@@ -486,7 +350,6 @@ export default async function AdminSapPage() {
         </SectionCard>
       )}
 
-      {/* Arrival Grid */}
       {gridMembers.length > 0 && (
         <SectionCard title="Build Week Arrival Grid">
           <p className="mb-4 text-base-content/60 text-sm">Who arrives when during build week, and their SAP status</p>
@@ -494,7 +357,6 @@ export default async function AdminSapPage() {
         </SectionCard>
       )}
 
-      {/* New Assignment Form */}
       {canAssign && (
         <SapAssignmentForm
           members={unassignedMembers}
@@ -524,9 +386,9 @@ export default async function AdminSapPage() {
         </div>
       )}
 
-      {/* Current Assignments */}
       <SapAssignmentsTable
         assignments={tableAssignments}
+        year={currentYear}
         updateAction={updateAssignment}
         deleteAction={deleteAssignment}
       />
