@@ -7,8 +7,8 @@ import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { isUniqueViolation } from "@/lib/drizzle/errors";
-import { memberTagAssignments, memberTags } from "@/lib/drizzle/schema/schema";
-import { ConflictError, ValidationError } from "@/lib/errors";
+import { memberTagAssignments, memberTags, profiles } from "@/lib/drizzle/schema/schema";
+import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 import type { Result } from "@/lib/errors/result";
 
@@ -113,6 +113,24 @@ export async function assignTag(userId: string, tagId: string): Promise<Result<v
       const { orgId, profileId } = await requireAdminContext();
       const parsedUserId = parseRequiredId(userId, memberIdSchema);
       const parsedTagId = parseRequiredId(tagId, tagIdSchema);
+
+      // Verify both sides of the FK belong to the caller's org BEFORE the
+      // insert. memberTagAssignments.tagId only FKs memberTags.id (not a
+      // composite (id, orgId) key), so otherwise a crafted caller could
+      // create a cross-org row.
+      const [tag] = await db
+        .select({ id: memberTags.id })
+        .from(memberTags)
+        .where(and(eq(memberTags.id, parsedTagId), eq(memberTags.orgId, orgId)))
+        .limit(1);
+      if (!tag) throw new NotFoundError("Tag");
+
+      const [member] = await db
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(and(eq(profiles.id, parsedUserId), eq(profiles.orgId, orgId)))
+        .limit(1);
+      if (!member) throw new NotFoundError("Member");
 
       try {
         await db.insert(memberTagAssignments).values({

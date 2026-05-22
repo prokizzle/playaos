@@ -5,23 +5,30 @@ const {
   mockInsert,
   mockUpdate,
   mockDelete,
+  mockSelect,
   mockValues,
   mockSet,
   mockWhere,
+  mockSelectLimit,
   mockInvalidateAdminMemberTags,
 } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockInsert: vi.fn(),
   mockUpdate: vi.fn(),
   mockDelete: vi.fn(),
+  mockSelect: vi.fn(),
   mockValues: vi.fn(),
   mockSet: vi.fn(),
   mockWhere: vi.fn(),
+  mockSelectLimit: vi.fn(),
   mockInvalidateAdminMemberTags: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/clerk", () => ({
   requireAdminContext: mockRequireAdminContext,
+  // Match the repo auth-test pattern — mock both to prevent fall-through
+  // to the real helper if a future code path adds requireOrgContext.
+  requireOrgContext: mockRequireAdminContext,
 }));
 
 vi.mock("@/lib/cache", () => ({
@@ -33,6 +40,7 @@ vi.mock("@/lib/drizzle", () => ({
     insert: mockInsert,
     update: mockUpdate,
     delete: mockDelete,
+    select: mockSelect,
   },
 }));
 
@@ -70,6 +78,12 @@ describe("member tag actions", () => {
     mockInsert.mockReturnValue({ values: mockValues });
     mockUpdate.mockReturnValue({ set: mockSet });
     mockDelete.mockReturnValue({ where: mockWhere });
+    mockSelectLimit.mockResolvedValue([{ id: "ok" }]);
+    mockSelect.mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({ limit: mockSelectLimit }),
+      }),
+    });
   });
 
   it("requires admin context before creating a tag", async () => {
@@ -145,6 +159,21 @@ describe("member tag actions", () => {
     const result = await assignTag("22222222-2222-4222-8222-222222222222", "11111111-1111-4111-8111-111111111111");
 
     expect(result).toEqual({ success: false, error: "Member already has this tag", code: "CONFLICT" });
+  });
+
+  it("returns NOT_FOUND when the tag belongs to a different org", async () => {
+    mockSelectLimit.mockResolvedValueOnce([]);
+    const result = await assignTag("22222222-2222-4222-8222-222222222222", "11111111-1111-4111-8111-111111111111");
+    expect(result).toMatchObject({ success: false, code: "NOT_FOUND", error: "Tag not found" });
+    // NotFoundError formats as "<resource> not found"; the action passes just "Tag".
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("returns NOT_FOUND when the member belongs to a different org", async () => {
+    mockSelectLimit.mockResolvedValueOnce([{ id: "tag-1" }]).mockResolvedValueOnce([]);
+    const result = await assignTag("22222222-2222-4222-8222-222222222222", "11111111-1111-4111-8111-111111111111");
+    expect(result).toMatchObject({ success: false, code: "NOT_FOUND", error: "Member not found" });
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 
   it("removes a tag assignment through the admin-gated action", async () => {

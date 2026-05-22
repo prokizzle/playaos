@@ -1,4 +1,4 @@
-import { count, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 
 import { SectionCard } from "@/components/ui/section-card";
 import { requireAdminContext } from "@/lib/auth/clerk";
@@ -8,6 +8,15 @@ import { memberTagAssignments, memberTags, profiles } from "@/lib/drizzle/schema
 import { assignTag, createTag, deleteTag, removeTag, updateTag } from "./actions";
 import { MemberTagsManager } from "./member-tags-manager";
 import { TAG_COLORS, type TagColor } from "./tag-colors";
+
+/** Coerce a raw DB color string into a known TagColor. `memberTags.color`
+ *  is nullable + free-form text in the schema; legacy rows or manual writes
+ *  could carry values that aren't in the DaisyUI palette and would emit
+ *  invalid `badge-<color>` class names. */
+function asTagColor(raw: string | null | undefined): TagColor {
+  if (raw && (TAG_COLORS as readonly string[]).includes(raw)) return raw as TagColor;
+  return "neutral";
+}
 
 export default async function AdminMemberTagsPage() {
   const { orgId } = await requireAdminContext();
@@ -22,7 +31,12 @@ export default async function AdminMemberTagsPage() {
       memberCount: count(memberTagAssignments.id),
     })
     .from(memberTags)
-    .leftJoin(memberTagAssignments, eq(memberTags.id, memberTagAssignments.tagId))
+    // V1: scope the assignments join by orgId so cross-org assignment rows
+    // (in the unlikely case of a tagId collision) can't inflate counts.
+    .leftJoin(
+      memberTagAssignments,
+      and(eq(memberTags.id, memberTagAssignments.tagId), eq(memberTagAssignments.orgId, orgId)),
+    )
     .where(eq(memberTags.orgId, orgId))
     .groupBy(memberTags.id, memberTags.name, memberTags.description, memberTags.color)
     .orderBy(memberTags.name);
@@ -49,7 +63,9 @@ export default async function AdminMemberTagsPage() {
       tagColor: memberTags.color,
     })
     .from(memberTagAssignments)
-    .leftJoin(memberTags, eq(memberTagAssignments.tagId, memberTags.id))
+    // V1: scope tag join by orgId so we can't pull a tag row that belongs
+    // to a different org if tag IDs ever overlap.
+    .leftJoin(memberTags, and(eq(memberTagAssignments.tagId, memberTags.id), eq(memberTags.orgId, orgId)))
     .where(eq(memberTagAssignments.orgId, orgId));
 
   // Group assignments by userId
@@ -71,7 +87,7 @@ export default async function AdminMemberTagsPage() {
     id: t.id,
     name: t.name,
     description: t.description,
-    color: t.color as TagColor,
+    color: asTagColor(t.color),
     memberCount: t.memberCount ?? 0,
   }));
 
@@ -84,7 +100,7 @@ export default async function AdminMemberTagsPage() {
       assignmentsByUser.get(m.id)?.map((a) => ({
         id: a.tag?.id ?? a.tagId,
         name: a.tag?.name ?? "Unknown",
-        color: (a.tag?.color ?? "neutral") as TagColor,
+        color: asTagColor(a.tag?.color),
       })) || [],
   }));
 
