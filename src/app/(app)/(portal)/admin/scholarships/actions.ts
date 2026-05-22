@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { invalidate } from "@/lib/cache";
 import { assertValidScholarshipTransition, type ScholarshipStatus } from "@/lib/contracts";
@@ -12,8 +12,8 @@ import { isUniqueViolation } from "@/lib/drizzle/errors";
 import { discountCodes, scholarships } from "@/lib/drizzle/schema/schema";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
+import { getActiveYear } from "@/lib/queries/active-year";
 import { deactivateDiscountCode, reactivateDiscountCode, syncDiscountCodeUsage } from "@/lib/services/scholarship-sync";
 
 interface CreateScholarshipInput {
@@ -24,9 +24,14 @@ interface CreateScholarshipInput {
   year?: number;
 }
 
-async function requireScholarshipRole() {
-  const allowed = await hasAdminRole("finance");
-  if (!allowed) throw new ForbiddenError("Finance admin access required");
+/** Combined finance + admin gate. Direct action invocation must enforce
+ *  the same role internally so the UI redirect can't be bypassed. */
+async function requireFinanceAdminContext() {
+  const ctx = await requireAdminContext();
+  if (!(await hasAdminRole("finance"))) {
+    throw new ForbiddenError("Finance admin access required");
+  }
+  return ctx;
 }
 
 function invalidateScholarshipCaches() {
@@ -34,14 +39,19 @@ function invalidateScholarshipCaches() {
   invalidate.settingsDiscounts();
 }
 
+/** V3: derive year from active camp year, not server clock. */
+async function activeYearOrNull(orgId: string): Promise<number | null> {
+  const activeYear = await getActiveYear(orgId);
+  return activeYear?.year ?? null;
+}
+
 export async function createScholarship(input: CreateScholarshipInput) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      await requireScholarshipRole();
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireFinanceAdminContext();
 
-      const year = input.year || new Date().getFullYear();
+      const year = input.year ?? (await activeYearOrNull(orgId));
+      if (!year) throw new NotFoundError("active camp year");
       const code = input.promoCode.toUpperCase();
 
       // 1. Create the discount_code entry first
@@ -88,7 +98,12 @@ export async function createScholarship(input: CreateScholarshipInput) {
       if (!scholarship) throw new NotFoundError("scholarship");
 
       invalidateScholarshipCaches();
-      track(input.userId, EVENTS.SCHOLARSHIP_CREATED, { promoCode: code, discountAmount: input.discountAmount });
+      // Analytics is fire-and-forget; swallow rejection so it can't escape
+      // as an unhandled promise rejection in the action's return path.
+      track(input.userId, EVENTS.SCHOLARSHIP_CREATED, {
+        promoCode: code,
+        discountAmount: input.discountAmount,
+      }).catch(() => undefined);
       return scholarship;
     },
     { action: "createScholarship" },
@@ -100,16 +115,33 @@ export async function createScholarship(input: CreateScholarshipInput) {
  * Delegates to createScholarship to avoid duplicating discount_code logic.
  */
 export async function createScholarshipFromForm(formData: FormData): Promise<void> {
-  const userId = formData.get("user_id") as string;
-  const promoCode = formData.get("promo_code") as string;
-  const discountAmount = parseFloat(formData.get("discount_amount") as string);
-  const reason = formData.get("reason") as string;
+  // Validate FormData fields — blind casts let an empty userId, empty
+  // promo code, or non-numeric amount slip through to the underlying
+  // action and produce a noisy DB-shaped error.
+  const userId = formData.get("user_id");
+  const promoCode = formData.get("promo_code");
+  const rawAmount = formData.get("discount_amount");
+  const reason = formData.get("reason");
+
+  if (typeof userId !== "string" || userId.length === 0) {
+    logError(new Error("Missing user_id"), { action: "createScholarshipFromForm" });
+    return;
+  }
+  if (typeof promoCode !== "string" || promoCode.trim().length === 0) {
+    logError(new Error("Missing promo_code"), { action: "createScholarshipFromForm" });
+    return;
+  }
+  const discountAmount = typeof rawAmount === "string" ? Number.parseFloat(rawAmount) : Number.NaN;
+  if (!Number.isFinite(discountAmount) || discountAmount <= 0) {
+    logError(new Error("Invalid discount_amount"), { action: "createScholarshipFromForm" });
+    return;
+  }
 
   const result = await createScholarship({
     userId,
     promoCode,
     discountAmount,
-    reason: reason || undefined,
+    reason: typeof reason === "string" && reason.length > 0 ? reason : undefined,
   });
 
   if (!result.success) {
@@ -120,13 +152,11 @@ export async function createScholarshipFromForm(formData: FormData): Promise<voi
 export async function updateScholarshipStatus(scholarshipId: string, status: "assigned" | "used" | "expired") {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      await requireScholarshipRole();
-      const { orgId } = await requireOrgContext();
+      const { orgId } = await requireFinanceAdminContext();
 
-      // Fetch scholarship to get discount_code_id
+      // V1: scope SELECT by orgId.
       const existing = await db.query.scholarships.findFirst({
-        where: and(eq(scholarships.id, scholarshipId)),
+        where: and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)),
         columns: {
           id: true,
           userId: true,
@@ -137,7 +167,6 @@ export async function updateScholarshipStatus(scholarshipId: string, status: "as
       });
       if (!existing) throw new NotFoundError("scholarship", scholarshipId);
 
-      // Contract: Validate scholarship status transition
       assertValidScholarshipTransition(existing.status as ScholarshipStatus, status);
 
       const usedAt = status === "used" ? new Date().toISOString() : null;
@@ -145,24 +174,24 @@ export async function updateScholarshipStatus(scholarshipId: string, status: "as
       const [scholarship] = await db
         .update(scholarships)
         .set({ status, usedAt })
-        .where(eq(scholarships.id, scholarshipId))
+        // V1: scope UPDATE too.
+        .where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)))
         .returning();
 
       if (!scholarship) throw new NotFoundError("scholarship", scholarshipId);
 
-      // Sync linked discount_code lifecycle
       if (existing.discountCodeId) {
         if (status === "used") {
           await syncDiscountCodeUsage(existing.discountCodeId, existing.userId, existing.year, orgId);
         } else if (status === "expired") {
-          await deactivateDiscountCode(existing.discountCodeId);
+          await deactivateDiscountCode(existing.discountCodeId, orgId);
         } else if (status === "assigned") {
-          await reactivateDiscountCode(existing.discountCodeId);
+          await reactivateDiscountCode(existing.discountCodeId, orgId);
         }
       }
 
       invalidateScholarshipCaches();
-      track(existing.userId, EVENTS.SCHOLARSHIP_STATUS_UPDATED, { scholarshipId, status });
+      track(existing.userId, EVENTS.SCHOLARSHIP_STATUS_UPDATED, { scholarshipId, status }).catch(() => undefined);
       return scholarship;
     },
     { action: "updateScholarshipStatus" },
@@ -173,96 +202,27 @@ export async function updateScholarshipStatus(scholarshipId: string, status: "as
  * Form action for marking a scholarship as expired.
  */
 export async function markScholarshipExpired(scholarshipId: string): Promise<void> {
-  const allowed = await hasAdminRole("finance");
-  if (!allowed) return;
-
-  // Fetch scholarship to get discount_code_id and current status
-  const existing = await db.query.scholarships.findFirst({
-    where: eq(scholarships.id, scholarshipId),
-    columns: { id: true, discountCodeId: true, status: true },
-  });
-
-  if (!existing) {
-    logError(new Error("Scholarship not found"), { action: "markScholarshipExpired" });
-    return;
+  // Reuse the gated path so a direct call can't bypass the role check.
+  const result = await updateScholarshipStatus(scholarshipId, "expired");
+  if (!result.success) {
+    logError(result.error, { action: "markScholarshipExpired" });
   }
-
-  // Contract: Validate scholarship status transition
-  assertValidScholarshipTransition(existing.status as ScholarshipStatus, "expired");
-
-  try {
-    await db.update(scholarships).set({ status: "expired" }).where(eq(scholarships.id, scholarshipId));
-  } catch (err) {
-    logError(err instanceof Error ? err : new Error(String(err)), { action: "markScholarshipExpired" });
-    return;
-  }
-
-  if (existing.discountCodeId) {
-    await deactivateDiscountCode(existing.discountCodeId);
-  }
-
-  invalidateScholarshipCaches();
 }
 
 /**
  * Form action for marking a scholarship as used manually.
  */
 export async function markScholarshipUsed(scholarshipId: string): Promise<void> {
-  const allowed = await hasAdminRole("finance");
-  if (!allowed) return;
-
-  // Fetch scholarship to get discount_code_id, user info, and current status
-  const existing = await db.query.scholarships.findFirst({
-    where: eq(scholarships.id, scholarshipId),
-    columns: {
-      id: true,
-      userId: true,
-      year: true,
-      discountCodeId: true,
-      status: true,
-    },
-  });
-
-  if (!existing) {
-    logError(new Error("Scholarship not found"), { action: "markScholarshipUsed" });
-    return;
+  const result = await updateScholarshipStatus(scholarshipId, "used");
+  if (!result.success) {
+    logError(result.error, { action: "markScholarshipUsed" });
   }
-
-  // Contract: Validate scholarship status transition
-  assertValidScholarshipTransition(existing.status as ScholarshipStatus, "used");
-
-  try {
-    await db
-      .update(scholarships)
-      .set({ status: "used", usedAt: new Date().toISOString() })
-      .where(eq(scholarships.id, scholarshipId));
-  } catch (err) {
-    logError(err instanceof Error ? err : new Error(String(err)), { action: "markScholarshipUsed" });
-    return;
-  }
-
-  // Sync linked discount code usage
-  if (existing.discountCodeId) {
-    // For form actions without full org context, get orgId from the scholarship
-    const scholarshipRow = await db.query.scholarships.findFirst({
-      where: eq(scholarships.id, scholarshipId),
-      columns: { orgId: true },
-    });
-    if (scholarshipRow) {
-      await syncDiscountCodeUsage(existing.discountCodeId, existing.userId, existing.year, scholarshipRow.orgId);
-    }
-  }
-
-  invalidateScholarshipCaches();
 }
 
 /**
  * Form action for deleting a scholarship from the admin page.
  */
 export async function deleteScholarshipFromForm(scholarshipId: string): Promise<void> {
-  const allowed = await hasAdminRole("finance");
-  if (!allowed) return;
-
   const result = await deleteScholarship(scholarshipId);
   if (!result.success) {
     logError(result.error, { action: "deleteScholarshipFromForm" });
@@ -272,21 +232,19 @@ export async function deleteScholarshipFromForm(scholarshipId: string): Promise<
 export async function deleteScholarship(scholarshipId: string) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      await requireScholarshipRole();
+      const { orgId } = await requireFinanceAdminContext();
 
-      // Fetch scholarship first to get discount_code_id
+      // V1: scope SELECT + DELETE by orgId.
       const existing = await db.query.scholarships.findFirst({
-        where: eq(scholarships.id, scholarshipId),
+        where: and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)),
         columns: { id: true, discountCodeId: true },
       });
       if (!existing) throw new NotFoundError("scholarship", scholarshipId);
 
-      await db.delete(scholarships).where(eq(scholarships.id, scholarshipId));
+      await db.delete(scholarships).where(and(eq(scholarships.id, scholarshipId), eq(scholarships.orgId, orgId)));
 
-      // Deactivate linked discount code (don't delete -- preserve audit trail)
       if (existing.discountCodeId) {
-        await deactivateDiscountCode(existing.discountCodeId);
+        await deactivateDiscountCode(existing.discountCodeId, orgId);
       }
 
       invalidateScholarshipCaches();
@@ -298,13 +256,14 @@ export async function deleteScholarship(scholarshipId: string) {
 export async function getScholarshipStats(year?: number) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
-      await requireScholarshipRole();
+      const { orgId } = await requireFinanceAdminContext();
 
-      const targetYear = year || new Date().getFullYear();
+      const targetYear = year ?? (await activeYearOrNull(orgId));
+      if (!targetYear) return { totalAssigned: 0, totalUsed: 0, totalExpired: 0, totalAmount: 0, usedAmount: 0 };
 
       const scholarshipRows = await db.query.scholarships.findMany({
-        where: eq(scholarships.year, targetYear),
+        // V1: scope by orgId.
+        where: and(eq(scholarships.year, targetYear), eq(scholarships.orgId, orgId)),
         columns: {
           id: true,
           status: true,
