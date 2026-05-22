@@ -123,8 +123,9 @@ export function UnpaidMembers({ members, actions }: UnpaidMembersProps) {
                       <Link
                         href={`/admin/members?search=${encodeURIComponent(member.email)}`}
                         className="btn btn-xs btn-ghost"
+                        aria-label={`Open ${member.name || member.email} in admin members`}
                       >
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       </Link>
                     </div>
                   </td>

@@ -7,7 +7,7 @@ import { NoActiveYearBanner } from "@/app/(app)/(portal)/admin/bookkeeping/compo
 import { UnpaidMembers } from "@/components/admin/unpaid-members";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatCard } from "@/components/ui/stat-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
 import { duesSummary, memberDuesStatus } from "@/lib/drizzle/schema/schema";
@@ -48,7 +48,7 @@ export default async function AdminDuesPage() {
     redirect("/admin");
   }
 
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) {
