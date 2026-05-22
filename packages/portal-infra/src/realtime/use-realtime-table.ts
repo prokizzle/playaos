@@ -18,6 +18,12 @@ interface UseRealtimeTableOptions<T extends Record<string, unknown>> {
   filter?: { column: string; value: string };
   /** Whether the subscription is active */
   enabled?: boolean;
+  /**
+   * Cap the internal buffer at this many most-recent rows. Useful for
+   * signal-only consumers (e.g. "did anything change?" notifiers) that
+   * would otherwise hold every INSERT for the lifetime of the page.
+   */
+  maxBuffer?: number;
 }
 
 /**
@@ -42,6 +48,7 @@ export function useRealtimeTable<T extends Record<string, unknown>>({
   initialData,
   filter,
   enabled = true,
+  maxBuffer,
 }: UseRealtimeTableOptions<T>): T[] {
   const [data, setData] = useState<T[]>(initialData);
   const supabaseRef = useRef(createBrowserSupabaseClient());
@@ -89,7 +96,12 @@ export function useRealtimeTable<T extends Record<string, unknown>>({
                 if (prev.some((row) => row[primaryKey] === newRow[primaryKey])) {
                   return prev;
                 }
-                return [...prev, newRow];
+                const next = [...prev, newRow];
+                // Cap the buffer for signal-only consumers — drop oldest rows.
+                if (maxBuffer != null && next.length > maxBuffer) {
+                  return next.slice(next.length - maxBuffer);
+                }
+                return next;
               }
               case "UPDATE": {
                 const updated = payload.new as T;
@@ -111,7 +123,7 @@ export function useRealtimeTable<T extends Record<string, unknown>>({
       controller.abort();
       supabase.removeChannel(channel);
     };
-  }, [table, schema, primaryKey, filterColumn, filterValue, enabled]);
+  }, [table, schema, primaryKey, filterColumn, filterValue, enabled, maxBuffer]);
 
   return data;
 }

@@ -51,14 +51,16 @@ export function CheckinForm({ members, presentUserIds, onCheckedIn }: CheckinFor
     startTransition(async () => {
       const result = await checkIn(member.id, checkinType, checkinNotes);
       if (result.success) {
-        // Optimistic update — add to presence list immediately
+        // Use the real checkinId + checkedInAt returned by the server so
+        // optimistic state matches the DB row — checkOut() must be able to
+        // resolve this id later.
         onCheckedIn({
-          checkinId: crypto.randomUUID(),
+          checkinId: result.data.checkinId,
           userId: member.id,
           name: member.name,
           email: member.email,
           type: checkinType,
-          checkedInAt: new Date().toISOString(),
+          checkedInAt: result.data.checkedInAt ?? new Date().toISOString(),
           notes: checkinNotes || null,
         });
         setSelectedMember(null);
@@ -81,7 +83,11 @@ export function CheckinForm({ members, presentUserIds, onCheckedIn }: CheckinFor
       {/* Member search/select */}
       {!selectedMember ? (
         <div className="space-y-2">
+          <label htmlFor="checkin-member-search" className="sr-only">
+            Search member by name or email
+          </label>
           <input
+            id="checkin-member-search"
             type="text"
             placeholder="Search member by name or email..."
             value={search}
@@ -144,7 +150,11 @@ export function CheckinForm({ members, presentUserIds, onCheckedIn }: CheckinFor
             ))}
           </div>
 
+          <label htmlFor="checkin-notes" className="sr-only">
+            Check-in notes
+          </label>
           <input
+            id="checkin-notes"
             type="text"
             placeholder="Notes (optional)"
             value={notes}

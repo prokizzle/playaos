@@ -67,8 +67,8 @@ T25|x|extract admin/calendar → apps/portal|V1,V2,V3,I.web
 T26|x|extract admin/headcounts ! (done in T6) — skip|-
 T27|x|extract admin/shelters → apps/portal|V1,V2,V3,I.web
 T28|x|extract admin/email (page+history) → apps/portal; templates+preview+actions deferred|V1,V2,V3,I.web
-T29|.|extract admin/payments → apps/portal|V1,V2,I.web
-T30|.|extract admin/checkin → apps/portal|V1,V2,I.web
+T29|.|extract admin/payments → apps/portal — DEFERRED: ~1700 LOC bundle (actions+dialogs+roles.ts); revisit after billing-surface contracts land in @playa-os/portal-data|V1,V2,I.web
+T30|x|extract admin/checkin → apps/portal|V1,V2,I.web
 T31|.|extract admin/dashboard → apps/portal|V1,V2,V3,I.web
 T32|.|extract admin/tasks → apps/portal|V1,V2,I.web
 T33|.|extract admin/documents → apps/portal|V1,V2,I.web
