@@ -1,65 +1,96 @@
 import Link from "next/link";
 
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, BarChart3, Eye, MousePointer, Send } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { emailBroadcastStats, emailBroadcasts, profiles } from "@/lib/drizzle/schema/schema";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 export default async function EmailHistoryPage() {
-  const year = new Date().getFullYear();
+  // V2: admin entry-gate (was no auth at all — emailBroadcastStats + sender
+  // names are admin-only data; previously any signed-in user could view).
+  const { orgId } = await requireAdminContext();
 
-  // Use the stats view for aggregated data
-  const broadcasts = await db.select().from(emailBroadcastStats);
+  // V3: derive year from camp's active year, not server clock.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center gap-4">
+          <Link href="/admin/email" className="btn btn-ghost btn-sm" aria-label="Back to email">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <h1 className="font-bold text-2xl">Email Broadcast History</h1>
+        </div>
+        <SectionCard>
+          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to see broadcast history.</p>
+        </SectionCard>
+      </div>
+    );
+  }
+  const year = activeYear.year;
 
-  // Get sender names separately
+  // V1: scope broadcasts query + JOIN to orgId. Get this org's broadcast
+  // ids first so the stats view query is bounded SQL-side (instead of
+  // loading every org's stats and post-filtering).
   const broadcastDetails = await db
     .select({ id: emailBroadcasts.id, senderName: profiles.name })
     .from(emailBroadcasts)
-    .leftJoin(profiles, eq(emailBroadcasts.sentBy, profiles.id))
-    .where(eq(emailBroadcasts.year, year));
+    .leftJoin(profiles, and(eq(emailBroadcasts.sentBy, profiles.id), eq(profiles.orgId, orgId)))
+    .where(and(eq(emailBroadcasts.year, year), eq(emailBroadcasts.orgId, orgId)));
 
   const senderMap = new Map(broadcastDetails.map((b) => [b.id, b.senderName]));
+  const broadcastIds = broadcastDetails.map((b) => b.id);
+
+  // emailBroadcastStats view doesn't yet expose org_id (follow-up
+  // migration). Bound by the id set we just computed so we never load
+  // other orgs' stats rows over the wire.
+  const visibleBroadcasts =
+    broadcastIds.length > 0
+      ? await db.select().from(emailBroadcastStats).where(inArray(emailBroadcastStats.id, broadcastIds))
+      : [];
 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/admin/email" className="btn btn-ghost btn-sm">
-          <ArrowLeft className="h-4 w-4" />
+        <Link href="/admin/email" className="btn btn-ghost btn-sm" aria-label="Back to email">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </Link>
         <h1 className="font-bold text-2xl">Email Broadcast History</h1>
       </div>
 
-      {/* Stats Summary */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">{broadcasts.length}</div>
+            <div className="font-bold text-2xl">{visibleBroadcasts.length}</div>
             <div className="text-base-content/60 text-sm">Total Campaigns</div>
           </div>
         </div>
         <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.recipientCount || 0), 0)}</div>
+            <div className="font-bold text-2xl">
+              {visibleBroadcasts.reduce((sum, b) => sum + (b.recipientCount || 0), 0)}
+            </div>
             <div className="text-base-content/60 text-sm">Total Sent</div>
           </div>
         </div>
         <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.opened || 0), 0)}</div>
+            <div className="font-bold text-2xl">{visibleBroadcasts.reduce((sum, b) => sum + (b.opened || 0), 0)}</div>
             <div className="text-base-content/60 text-sm">Total Opens</div>
           </div>
         </div>
         <div className="card bg-base-100 shadow">
           <div className="card-body p-4">
-            <div className="font-bold text-2xl">{broadcasts.reduce((sum, b) => sum + (b.clicked || 0), 0)}</div>
+            <div className="font-bold text-2xl">{visibleBroadcasts.reduce((sum, b) => sum + (b.clicked || 0), 0)}</div>
             <div className="text-base-content/60 text-sm">Total Clicks</div>
           </div>
         </div>
       </div>
 
-      {/* Broadcasts Table */}
       <SectionCard noPadding>
         <div className="overflow-x-auto">
           <table className="table">
@@ -69,30 +100,30 @@ export default async function EmailHistoryPage() {
                 <th>Sent By</th>
                 <th>
                   <span className="flex items-center gap-1">
-                    <Send className="h-3 w-3" /> Sent
+                    <Send className="h-3 w-3" aria-hidden="true" /> Sent
                   </span>
                 </th>
                 <th>
                   <span className="flex items-center gap-1">
-                    <Eye className="h-3 w-3" /> Opens
+                    <Eye className="h-3 w-3" aria-hidden="true" /> Opens
                   </span>
                 </th>
                 <th>
                   <span className="flex items-center gap-1">
-                    <MousePointer className="h-3 w-3" /> Clicks
+                    <MousePointer className="h-3 w-3" aria-hidden="true" /> Clicks
                   </span>
                 </th>
                 <th>
                   <span className="flex items-center gap-1">
-                    <BarChart3 className="h-3 w-3" /> Rates
+                    <BarChart3 className="h-3 w-3" aria-hidden="true" /> Rates
                   </span>
                 </th>
                 <th>Date</th>
               </tr>
             </thead>
             <tbody>
-              {broadcasts.map((b) => (
-                <tr key={b.id ?? crypto.randomUUID()}>
+              {visibleBroadcasts.map((b) => (
+                <tr key={b.id ?? ""}>
                   <td className="max-w-xs truncate font-medium">{b.subject}</td>
                   <td className="text-sm">{(b.id && senderMap.get(b.id)) || "Unknown"}</td>
                   <td>
@@ -115,7 +146,7 @@ export default async function EmailHistoryPage() {
                   </td>
                 </tr>
               ))}
-              {broadcasts.length === 0 && (
+              {visibleBroadcasts.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-base-content/60">
                     No broadcasts sent yet
