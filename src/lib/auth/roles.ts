@@ -6,6 +6,16 @@ import { profiles } from "@/lib/drizzle/schema/schema";
 
 export type AdminRole = "finance" | "operations" | "membership" | "scholarship";
 
+const KNOWN_ADMIN_ROLES = new Set<AdminRole>(["finance", "operations", "membership", "scholarship"]);
+
+function normalizeAdminRoles(raw: unknown): AdminRole[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as unknown[])
+    .filter((r): r is string => typeof r === "string")
+    .map((r) => r.trim())
+    .filter((r): r is AdminRole => KNOWN_ADMIN_ROLES.has(r as AdminRole));
+}
+
 /**
  * Check if the current user has a specific admin role
  */
@@ -23,12 +33,15 @@ export async function hasAdminRole(role: AdminRole): Promise<boolean> {
   // Super admins and developers have all roles
   if (profile.role === "super_admin" || profile.isDeveloper === true) return true;
 
-  // Check specific role in admin_roles array
-  if (!profile.adminRoles) {
+  // Normalize: trim + allowlist filter. Treats legacy `['']` and arbitrary
+  // junk values as "no tags", which falls back to the admin role bit below.
+  const adminRoles = normalizeAdminRoles(profile.adminRoles);
+
+  if (adminRoles.length === 0) {
     return profile.role === "admin" || profile.role === "super_admin";
   }
 
-  return (profile.adminRoles as string[]).includes(role);
+  return adminRoles.includes(role);
 }
 
 /**
@@ -49,11 +62,13 @@ export async function getAdminRoles(): Promise<AdminRole[]> {
     return ["finance", "operations", "membership", "scholarship"];
   }
 
-  if (!profile.adminRoles && (profile.role === "admin" || profile.role === "super_admin")) {
+  const adminRoles = normalizeAdminRoles(profile.adminRoles);
+
+  if (adminRoles.length === 0 && (profile.role === "admin" || profile.role === "super_admin")) {
     return ["finance", "operations", "membership", "scholarship"];
   }
 
-  return (profile.adminRoles as AdminRole[]) ?? [];
+  return adminRoles;
 }
 
 /**
