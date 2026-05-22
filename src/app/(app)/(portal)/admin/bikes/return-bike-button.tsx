@@ -2,10 +2,9 @@
 
 import { type JSX, useState, useTransition } from "react";
 
-type ReturnBikeAction = (
-  rentalId: string,
-  depositStatus: "refunded" | "forfeited",
-) => Promise<{ success: boolean; message?: string }>;
+import type { Result } from "@/lib/errors/result";
+
+type ReturnBikeAction = (rentalId: string, depositStatus: "refunded" | "forfeited") => Promise<Result<void>>;
 
 interface ReturnBikeButtonActions {
   returnBike: ReturnBikeAction;
@@ -23,9 +22,13 @@ export function ReturnBikeButton({ rentalId, actions }: ReturnBikeButtonProps): 
   function handleReturn(depositStatus: "refunded" | "forfeited") {
     startTransition(async () => {
       setError(null);
-      const result = await actions.returnBike(rentalId, depositStatus);
-      if (!result.success) {
-        setError(result.message ?? "Failed to return bike");
+      try {
+        const result = await actions.returnBike(rentalId, depositStatus);
+        if (!result.success) {
+          setError(result.error ?? "Failed to return bike");
+        }
+      } catch {
+        setError("Failed to return bike");
       }
     });
   }
