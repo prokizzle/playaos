@@ -31,9 +31,9 @@ export function FileCard({ file }: FileCardProps) {
             // biome-ignore lint/performance/noImgElement: external Google Drive icon URL; fixed size, not LCP-critical
             <img src={file.iconLink} alt="" className="mt-0.5 h-6 w-6" />
           ) : folder ? (
-            <Folder className="mt-0.5 h-6 w-6 text-warning" />
+            <Folder className="mt-0.5 h-6 w-6 text-warning" aria-hidden="true" />
           ) : (
-            <File className="mt-0.5 h-6 w-6 text-base-content/40" />
+            <File className="mt-0.5 h-6 w-6 text-base-content/40" aria-hidden="true" />
           )}
 
           <div className="min-w-0 flex-1">
@@ -41,7 +41,7 @@ export function FileCard({ file }: FileCardProps) {
               <Link href={`/admin/drive?folder=${file.id}`} className="font-semibold hover:text-primary">
                 {file.name}
               </Link>
-            ) : (
+            ) : file.webViewLink ? (
               <a
                 href={file.webViewLink}
                 target="_blank"
@@ -50,6 +50,10 @@ export function FileCard({ file }: FileCardProps) {
               >
                 {file.name}
               </a>
+            ) : (
+              // No webViewLink — render plain text so we don't emit a broken
+              // anchor that 404s the user back to the Drive root.
+              <span className="font-semibold">{file.name}</span>
             )}
 
             <div className="mt-1 flex flex-wrap items-center gap-3 text-base-content/50 text-xs">
@@ -64,9 +68,9 @@ export function FileCard({ file }: FileCardProps) {
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn-ghost btn-xs"
-              title="Open in Google Drive"
+              aria-label={`Open ${file.name} in Google Drive`}
             >
-              <ExternalLink className="h-3 w-3" />
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>
           )}
         </div>

@@ -4,7 +4,7 @@ import { ChevronRight, ExternalLink, Eye, FileText, Home } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { GOOGLE_DRIVE_SCOPES } from "@/lib/google/constants";
 import { getFilePath, listFiles } from "@/lib/google/drive";
 import { hasAllScopes } from "@/lib/google/scopes";
@@ -23,7 +23,7 @@ interface PageProps {
 
 export default async function AdminDrivePage({ searchParams }: PageProps) {
   const params = await searchParams;
-  const { userId } = await requireOrgContext();
+  const { userId } = await requireAdminContext();
 
   const connected = await hasAllScopes(userId, GOOGLE_DRIVE_SCOPES);
 
