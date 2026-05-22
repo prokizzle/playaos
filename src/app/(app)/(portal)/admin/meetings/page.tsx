@@ -3,9 +3,10 @@ import { Calendar, CalendarCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { meetingDateOptions, meetingRsvps, meetings, profiles } from "@/lib/drizzle/schema/schema";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 import { MeetingCard } from "./meeting-card";
 import { MeetingForm } from "./meeting-form";
@@ -16,8 +17,25 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminMeetingsPage() {
-  const { orgId } = await requireOrgContext();
-  const currentYear = new Date().getFullYear();
+  // V2: admin entry-gate (was requireOrgContext).
+  const { orgId } = await requireAdminContext();
+
+  // V3: derive year from camp's active year, not server clock.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-8">
+        <h1 className="flex items-center gap-2 font-bold text-2xl">
+          <Calendar className="h-6 w-6 text-primary" />
+          Meetings
+        </h1>
+        <SectionCard>
+          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable meetings.</p>
+        </SectionCard>
+      </div>
+    );
+  }
+  const currentYear = activeYear.year;
 
   // Fetch meetings using db.select to avoid TypeScript recursion with deep with clauses
   const meetingsRows = await db
@@ -47,7 +65,7 @@ export default async function AdminMeetingsPage() {
             location: meetingDateOptions.location,
           })
           .from(meetingDateOptions)
-          .where(inArray(meetingDateOptions.meetingId, meetingIds))
+          .where(and(eq(meetingDateOptions.orgId, orgId), inArray(meetingDateOptions.meetingId, meetingIds)))
       : [];
 
   const dateOptionIds = dateOptionsRows.map((o) => o.id);
@@ -64,8 +82,8 @@ export default async function AdminMeetingsPage() {
             userName: profiles.name,
           })
           .from(meetingRsvps)
-          .leftJoin(profiles, eq(meetingRsvps.userId, profiles.id))
-          .where(inArray(meetingRsvps.dateOptionId, dateOptionIds))
+          .leftJoin(profiles, and(eq(meetingRsvps.userId, profiles.id), eq(profiles.orgId, orgId)))
+          .where(and(eq(meetingRsvps.orgId, orgId), inArray(meetingRsvps.dateOptionId, dateOptionIds)))
       : [];
 
   // Group rsvps by dateOptionId

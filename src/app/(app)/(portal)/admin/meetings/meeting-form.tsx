@@ -122,31 +122,37 @@ export function MeetingForm() {
                 )}
               </div>
               <div className="grid gap-2 md:grid-cols-3">
-                <Input
-                  type="datetime-local"
-                  inputSize="sm"
-                  required
-                  value={opt.starts_at}
-                  onChange={(e) => updateDateOption(index, "starts_at", e.target.value)}
-                  placeholder="Start time"
-                  aria-label={`Option ${index + 1} start time`}
-                />
-                <Input
-                  type="datetime-local"
-                  inputSize="sm"
-                  value={opt.ends_at}
-                  onChange={(e) => updateDateOption(index, "ends_at", e.target.value)}
-                  placeholder="End time (optional)"
-                  aria-label={`Option ${index + 1} end time`}
-                />
-                <Input
-                  type="text"
-                  inputSize="sm"
-                  value={opt.location}
-                  onChange={(e) => updateDateOption(index, "location", e.target.value)}
-                  placeholder="Location (optional)"
-                  aria-label={`Option ${index + 1} location`}
-                />
+                <Field htmlFor={`meeting-opt-${opt.id}-start`} label={`Option ${index + 1} start time`}>
+                  <Input
+                    id={`meeting-opt-${opt.id}-start`}
+                    type="datetime-local"
+                    inputSize="sm"
+                    required
+                    value={opt.starts_at}
+                    onChange={(e) => updateDateOption(index, "starts_at", e.target.value)}
+                    placeholder="Start time"
+                  />
+                </Field>
+                <Field htmlFor={`meeting-opt-${opt.id}-end`} label={`Option ${index + 1} end time`}>
+                  <Input
+                    id={`meeting-opt-${opt.id}-end`}
+                    type="datetime-local"
+                    inputSize="sm"
+                    value={opt.ends_at}
+                    onChange={(e) => updateDateOption(index, "ends_at", e.target.value)}
+                    placeholder="End time (optional)"
+                  />
+                </Field>
+                <Field htmlFor={`meeting-opt-${opt.id}-location`} label={`Option ${index + 1} location`}>
+                  <Input
+                    id={`meeting-opt-${opt.id}-location`}
+                    type="text"
+                    inputSize="sm"
+                    value={opt.location}
+                    onChange={(e) => updateDateOption(index, "location", e.target.value)}
+                    placeholder="Location (optional)"
+                  />
+                </Field>
               </div>
             </div>
           ))}
