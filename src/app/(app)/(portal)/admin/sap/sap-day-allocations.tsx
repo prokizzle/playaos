@@ -5,6 +5,8 @@ import { useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 
+import type { Result } from "@/lib/errors/result";
+
 export interface DayAllocation {
   id: string;
   accessDate: string;
@@ -17,9 +19,9 @@ export interface DayAllocation {
 interface SapDayAllocationsProps {
   dayAllocations: DayAllocation[];
   year: number;
-  addAction: (formData: FormData) => Promise<void>;
-  updateAction: (formData: FormData) => Promise<void>;
-  deleteAction: (formData: FormData) => Promise<void>;
+  addAction: (formData: FormData) => Promise<Result<void>>;
+  updateAction: (formData: FormData) => Promise<Result<void>>;
+  deleteAction: (formData: FormData) => Promise<Result<void>>;
 }
 
 export function SapDayAllocations({
@@ -32,6 +34,8 @@ export function SapDayAllocations({
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const editDialogRef = useRef<HTMLDialogElement>(null);
 
   const editingAllocation = dayAllocations.find((da) => da.id === editingId);
@@ -40,11 +44,29 @@ export function SapDayAllocations({
   const totalAssigned = dayAllocations.reduce((sum, da) => sum + da.assignedCount, 0);
   const totalRemaining = totalSlots - totalAssigned;
 
+  async function runAction(action: () => Promise<Result<void>>, onSuccess?: () => void) {
+    setError(null);
+    try {
+      const result = await action();
+      if (!result.success) {
+        setError(result.error ?? "Action failed");
+        return false;
+      }
+      onSuccess?.();
+      return true;
+    } catch {
+      setError("Action failed");
+      return false;
+    }
+  }
+
   async function handleAdd(formData: FormData) {
     setIsPending(true);
     try {
-      await addAction(formData);
-      setShowAddForm(false);
+      await runAction(
+        () => addAction(formData),
+        () => setShowAddForm(false),
+      );
     } finally {
       setIsPending(false);
     }
@@ -53,18 +75,28 @@ export function SapDayAllocations({
   async function handleUpdate(formData: FormData) {
     setIsPending(true);
     try {
-      await updateAction(formData);
-      editDialogRef.current?.close();
-      setEditingId(null);
+      await runAction(
+        () => updateAction(formData),
+        () => {
+          editDialogRef.current?.close();
+          setEditingId(null);
+        },
+      );
     } finally {
       setIsPending(false);
     }
   }
 
   async function handleDelete(allocationId: string) {
-    const fd = new FormData();
-    fd.set("allocationId", allocationId);
-    await deleteAction(fd);
+    if (pendingDeleteId) return;
+    setPendingDeleteId(allocationId);
+    try {
+      const fd = new FormData();
+      fd.set("allocationId", allocationId);
+      await runAction(() => deleteAction(fd));
+    } finally {
+      setPendingDeleteId(null);
+    }
   }
 
   function openEdit(id: string) {
@@ -86,12 +118,17 @@ export function SapDayAllocations({
             <p className="mt-1 text-base-content/60 text-sm">Define how many SAPs are available for each access date</p>
           </div>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowAddForm(!showAddForm)}>
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             Add Day
           </button>
         </div>
 
         <div className="p-6">
+          {error && (
+            <div role="alert" className="alert alert-error mb-4">
+              <span>{error}</span>
+            </div>
+          )}
           {/* Add form */}
           {showAddForm && (
             <form action={handleAdd} className="mb-4 rounded-lg border border-base-300 bg-base-200/50 p-4">
@@ -187,17 +224,19 @@ export function SapDayAllocations({
                               className="btn btn-ghost btn-xs"
                               onClick={() => openEdit(da.id)}
                               title="Edit"
+                              aria-label={`Edit day allocation for ${format(parseISO(da.accessDate), "EEE, MMM d")}`}
                             >
-                              <Pencil className="h-3 w-3" />
+                              <Pencil className="h-3 w-3" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
                               className="btn btn-ghost btn-xs text-error"
                               onClick={() => handleDelete(da.id)}
                               title="Remove"
-                              disabled={da.assignedCount > 0}
+                              aria-label={`Remove day allocation for ${format(parseISO(da.accessDate), "EEE, MMM d")}`}
+                              disabled={da.assignedCount > 0 || pendingDeleteId === da.id}
                             >
-                              <Trash2 className="h-3 w-3" />
+                              <Trash2 className="h-3 w-3" aria-hidden="true" />
                             </button>
                           </div>
                         </td>
@@ -229,8 +268,13 @@ export function SapDayAllocations({
         <div className="modal-box max-w-sm">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-lg">Edit Day Allocation</h3>
-            <button type="button" onClick={closeEdit} className="btn btn-ghost btn-sm btn-square">
-              <X className="h-4 w-4" />
+            <button
+              type="button"
+              onClick={closeEdit}
+              className="btn btn-ghost btn-sm btn-square"
+              aria-label="Close edit dialog"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
