@@ -16,6 +16,8 @@ import {
   tasks,
   vendors,
 } from "@/lib/drizzle/schema/schema";
+import { NotFoundError } from "@/lib/errors/errors";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 interface ExportResult {
   filename: string;
@@ -43,7 +45,9 @@ function toCSV(headers: string[], rows: (string | number | boolean | null | unde
  */
 export async function exportMasterPacket(): Promise<ExportResult> {
   const { orgId } = await requireAdminContext();
-  const year = new Date().getFullYear();
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) throw new NotFoundError("active camp year");
+  const year = activeYear.year;
 
   // Get attending user_ids from member_camp_years with travel dates
   const campYears = await db
@@ -136,15 +140,21 @@ export async function exportMasterPacket(): Promise<ExportResult> {
  */
 export async function exportKitchenPacket(): Promise<ExportResult> {
   const { orgId } = await requireAdminContext();
-  const year = new Date().getFullYear();
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) throw new NotFoundError("active camp year");
+  const year = activeYear.year;
 
-  // Fetch daily headcount from view
+  // Fetch daily headcount from view. NOTE: `daily_headcount` is defined
+  // against `EXTRACT(year FROM CURRENT_DATE)` so it only returns rows for
+  // the server's calendar year. When active year != server year (off-season
+  // setup), the headcount section intentionally returns empty rather than
+  // mixing year contexts.
   const { dailyHeadcount } = await import("@/lib/drizzle/schema/schema");
-  const headcounts = await db
-    .select()
-    .from(dailyHeadcount)
-    .where(eq(dailyHeadcount.orgId, orgId))
-    .orderBy(dailyHeadcount.dateValue);
+  const serverYear = new Date().getFullYear();
+  const headcounts =
+    year === serverYear
+      ? await db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue)
+      : [];
 
   // Get attending user_ids
   const attendingCampYears = await db
@@ -230,7 +240,9 @@ export async function exportKitchenPacket(): Promise<ExportResult> {
  */
 export async function exportInfrastructurePacket(): Promise<ExportResult> {
   const { orgId } = await requireAdminContext();
-  const year = new Date().getFullYear();
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) throw new NotFoundError("active camp year");
+  const year = activeYear.year;
 
   // Fetch shelters
   const shelterList = await db
@@ -312,7 +324,9 @@ export async function exportInfrastructurePacket(): Promise<ExportResult> {
  */
 export async function exportBuildStrikePacket(): Promise<ExportResult> {
   const { orgId } = await requireAdminContext();
-  const year = new Date().getFullYear();
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) throw new NotFoundError("active camp year");
+  const year = activeYear.year;
 
   // Fetch build/strike tasks
   const taskList = await db
@@ -344,7 +358,7 @@ export async function exportBuildStrikePacket(): Promise<ExportResult> {
       inventoryLocations,
       and(eq(inventoryItems.locationId, inventoryLocations.id), eq(inventoryLocations.orgId, orgId)),
     )
-    .where(and(eq(inventoryItems.orgId, orgId)))
+    .where(and(eq(inventoryItems.orgId, orgId), eq(inventoryItems.year, year)))
     .orderBy(asc(inventoryLocations.sortOrder), asc(inventoryItems.packingPriority), asc(inventoryItems.name));
 
   // Build tasks CSV
