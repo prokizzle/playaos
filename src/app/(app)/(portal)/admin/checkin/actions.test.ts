@@ -73,6 +73,9 @@ function makeSelectChain(result: unknown[]): any {
   return chain;
 }
 
+const mockFindFirst = vi.fn();
+const mockFindFirstProfile = vi.fn();
+
 vi.mock("@/lib/drizzle", () => ({
   db: {
     select: vi.fn(() => {
@@ -80,11 +83,26 @@ vi.mock("@/lib/drizzle", () => ({
       return makeSelectChain(result);
     }),
     insert: () => ({
-      values: (...args: unknown[]) => mockInsertValues(...args),
+      values: (...args: unknown[]) => ({
+        // Direct await form: tests can do `mockInsertValues.mockResolvedValue(...)`
+        // for void-returning inserts; `.returning()` form is exercised by checkIn.
+        // biome-ignore lint/suspicious/noThenProperty: drizzle's builder is thenable
+        then: (resolve: (val: unknown) => void, reject?: (err: unknown) => void) =>
+          Promise.resolve(mockInsertValues(...args)).then(resolve, reject),
+        returning: () => mockInsertValues(...args),
+      }),
     }),
     update: () => ({
       set: () => ({ where: mockUpdateWhere }),
     }),
+    query: {
+      checkinLog: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+      profiles: {
+        findFirst: (...args: unknown[]) => mockFindFirstProfile(...args),
+      },
+    },
   },
 }));
 
@@ -288,13 +306,19 @@ describe("getCheckinHistory", () => {
 describe("checkIn", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInsertValues.mockResolvedValue(undefined);
+    // checkIn now does a profile lookup to verify org membership.
+    mockFindFirstProfile.mockResolvedValue({ id: "user-1" });
+    // checkIn uses `.returning(...)` — return a fake inserted row.
+    mockInsertValues.mockResolvedValue([{ id: "checkin-new-1", checkedInAt: "2026-05-22T10:00:00Z" }]);
   });
 
   it("inserts checkin with type and notes, then invalidates cache", async () => {
     const result = await checkIn("user-1", "placement", "Placing shelter");
 
-    expect(result).toEqual({ success: true, data: undefined });
+    expect(result).toEqual({
+      success: true,
+      data: { checkinId: "checkin-new-1", checkedInAt: "2026-05-22T10:00:00Z" },
+    });
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: "user-1",
@@ -325,12 +349,34 @@ describe("checkIn", () => {
     expect(result).toEqual({ success: false, error: "Insert failed" });
     expect(invalidate.adminCheckin).not.toHaveBeenCalled();
   });
+
+  it("returns ValidationError when type is not in CHECKIN_TYPES", async () => {
+    const result = await checkIn("user-1", "not-a-real-type", "");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Invalid check-in type");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(invalidate.adminCheckin).not.toHaveBeenCalled();
+  });
+
+  it("returns NotFoundError when userId does not belong to current org", async () => {
+    mockFindFirstProfile.mockResolvedValueOnce(null);
+
+    const result = await checkIn("cross-org-user", "general", "");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Member");
+    expect(mockInsertValues).not.toHaveBeenCalled();
+    expect(invalidate.adminCheckin).not.toHaveBeenCalled();
+  });
 });
 
 describe("checkOut", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUpdateWhere.mockResolvedValue(undefined);
+    // checkOut now does a findFirst lookup first to resolve the userId.
+    mockFindFirst.mockResolvedValue({ userId: "user-1" });
   });
 
   it("updates checkedOutAt and invalidates cache", async () => {
@@ -347,6 +393,17 @@ describe("checkOut", () => {
     const result = await checkOut("checkin-1");
 
     expect(result).toEqual({ success: false, error: "Update failed" });
+    expect(invalidate.adminCheckin).not.toHaveBeenCalled();
+  });
+
+  it("returns NotFoundError when findFirst returns null (stale or cross-org id)", async () => {
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    const result = await checkOut("nonexistent-id");
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("Check-in");
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
     expect(invalidate.adminCheckin).not.toHaveBeenCalled();
   });
 });

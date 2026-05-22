@@ -22,23 +22,28 @@ interface CheckinWrapperProps {
   initialPresence: PresenceMember[];
   members: Member[];
   history: CheckinHistoryEntry[];
+  orgId: string;
 }
 
-export function CheckinWrapper({ initialPresence, members, history }: CheckinWrapperProps) {
+export function CheckinWrapper({ initialPresence, members, history, orgId }: CheckinWrapperProps) {
   const [presence, setPresence] = useState<PresenceMember[]>(initialPresence);
   const [hasNewCheckins, setHasNewCheckins] = useState(false);
 
-  // Subscribe to checkin changes. Raw Realtime rows don't include enriched PresenceMember
-  // fields (name, email, etc.), so we use the signal to notify rather than as a data source.
-  const realtimeSignal = useRealtimeCheckin({ initialData: [] });
-  const prevRealtimeLengthRef = useRef(0);
+  // Subscribe to checkin changes scoped to this org. Raw Realtime rows
+  // don't include enriched PresenceMember fields (name, email, etc.), so
+  // we use this as a signal — `maxBuffer: 1` caps the internal buffer so
+  // long-lived admin sessions don't accumulate every INSERT row.
+  // The hook returns a new array reference on any INSERT/UPDATE/DELETE
+  // event (immutable setState), so a ref-change effect catches all three
+  // event types — not just INSERTs that change the last id.
+  const realtimeSignal = useRealtimeCheckin({ initialData: [], orgId, maxBuffer: 1 });
+  const initialRealtimeRef = useRef(realtimeSignal);
 
   useEffect(() => {
-    if (realtimeSignal.length > prevRealtimeLengthRef.current) {
-      prevRealtimeLengthRef.current = realtimeSignal.length;
+    if (realtimeSignal !== initialRealtimeRef.current) {
       setHasNewCheckins(true);
     }
-  }, [realtimeSignal.length]);
+  }, [realtimeSignal]);
 
   const addCheckin = useCallback((entry: PresenceMember) => {
     setPresence((prev) => {

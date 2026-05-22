@@ -7,9 +7,14 @@ import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { checkinLog, profiles } from "@/lib/drizzle/schema/schema";
+import { NotFoundError, ValidationError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 
-import type { CheckinHistoryEntry, CheckinType, PresenceMember } from "./types";
+import { CHECKIN_TYPES, type CheckinHistoryEntry, type CheckinType, type PresenceMember } from "./types";
+
+function isValidCheckinType(value: string): value is CheckinType {
+  return (CHECKIN_TYPES as readonly string[]).includes(value);
+}
 
 export async function getPresenceList(): Promise<PresenceMember[]> {
   const { orgId } = await requireAdminContext();
@@ -25,7 +30,7 @@ export async function getPresenceList(): Promise<PresenceMember[]> {
       profileEmail: profiles.email,
     })
     .from(checkinLog)
-    .leftJoin(profiles, eq(checkinLog.userId, profiles.id))
+    .leftJoin(profiles, and(eq(checkinLog.userId, profiles.id), eq(profiles.orgId, orgId)))
     .where(and(isNull(checkinLog.checkedOutAt), eq(checkinLog.orgId, orgId)))
     .orderBy(desc(checkinLog.checkedInAt));
 
@@ -67,7 +72,7 @@ export async function getCheckinHistory(limit = 50): Promise<CheckinHistoryEntry
       profileEmail: profiles.email,
     })
     .from(checkinLog)
-    .leftJoin(profiles, eq(checkinLog.userId, profiles.id))
+    .leftJoin(profiles, and(eq(checkinLog.userId, profiles.id), eq(profiles.orgId, orgId)))
     .where(eq(checkinLog.orgId, orgId))
     .orderBy(desc(checkinLog.checkedInAt))
     .limit(limit);
@@ -89,15 +94,35 @@ export async function checkIn(userId: string, type: string, notes: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      await db.insert(checkinLog).values({
-        userId,
-        type: type || "general",
-        notes: notes || null,
-        orgId,
+      // Verify userId belongs to current org before inserting. The FK on
+      // checkin_log.user_id targets profiles.id only (no composite with
+      // org_id), so without this check an admin in org A could insert a
+      // check-in row referencing a profile from org B.
+      const member = await db.query.profiles.findFirst({
+        where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+        columns: { id: true },
       });
+      if (!member) throw new NotFoundError("Member");
+
+      const resolvedType: CheckinType = type && isValidCheckinType(type) ? type : "general";
+      if (type && !isValidCheckinType(type)) {
+        throw new ValidationError(`Invalid check-in type: ${type}`);
+      }
+
+      const [inserted] = await db
+        .insert(checkinLog)
+        .values({
+          userId,
+          type: resolvedType,
+          notes: notes || null,
+          orgId,
+        })
+        .returning({ id: checkinLog.id, checkedInAt: checkinLog.checkedInAt });
 
       invalidate.adminCheckin();
-      track(userId, EVENTS.MEMBER_CHECKED_IN, { type });
+      track(userId, EVENTS.MEMBER_CHECKED_IN, { type: resolvedType });
+
+      return { checkinId: inserted.id, checkedInAt: inserted.checkedInAt };
     },
     { action: "checkIn" },
   );
@@ -108,13 +133,21 @@ export async function checkOut(checkinId: string) {
     async () => {
       const { orgId } = await requireAdminContext();
 
+      // Drizzle UPDATE on zero rows doesn't error, so we'd silently report
+      // success on stale/cross-org ids without this lookup.
+      const existing = await db.query.checkinLog.findFirst({
+        where: and(eq(checkinLog.id, checkinId), eq(checkinLog.orgId, orgId)),
+        columns: { userId: true },
+      });
+      if (!existing) throw new NotFoundError("Check-in");
+
       await db
         .update(checkinLog)
         .set({ checkedOutAt: new Date().toISOString() })
         .where(and(eq(checkinLog.id, checkinId), eq(checkinLog.orgId, orgId)));
 
       invalidate.adminCheckin();
-      track(checkinId, EVENTS.MEMBER_CHECKED_OUT);
+      track(existing.userId, EVENTS.MEMBER_CHECKED_OUT, { checkinId });
     },
     { action: "checkOut" },
   );
