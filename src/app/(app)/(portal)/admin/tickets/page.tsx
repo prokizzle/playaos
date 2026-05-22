@@ -1,11 +1,12 @@
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { logError } from "@/lib/errors/logger";
+import { getActiveYear } from "@/lib/queries/active-year";
 import { upsertCampYear } from "@/lib/queries/camp-years";
 
 import { TicketStatusSelect } from "./ticket-status-select";
@@ -38,18 +39,34 @@ function ticketLabel(status: string | null): string {
 
 async function updateTicketStatus(formData: FormData) {
   "use server";
-  const userId = formData.get("userId") as string;
-  const status = formData.get("status") as TicketStatus;
-  const confirmationNumber = formData.get("confirmationNumber") as string;
-  const currentYear = new Date().getFullYear();
+  // V2: admin gate before any DB write.
+  const { orgId } = await requireAdminContext();
 
-  const { requireOrgContext } = await import("@/lib/auth/clerk");
-  const { orgId } = await requireOrgContext();
+  // V3: year derived from the camp's active year, not the server clock.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) return;
+
+  // Validate FormData fields — blind casts let arbitrary status strings
+  // (and empty userIds) reach the upsert.
+  const userId = formData.get("userId");
+  const rawStatus = formData.get("status");
+  const confirmationNumber = formData.get("confirmationNumber");
+
+  if (typeof userId !== "string" || userId.length === 0) return;
+
+  let status: TicketStatus | null = null;
+  if (typeof rawStatus === "string" && rawStatus.length > 0) {
+    if (!(TICKET_STATUSES as readonly string[]).includes(rawStatus)) return;
+    status = rawStatus as TicketStatus;
+  }
+
+  const confirmation =
+    typeof confirmationNumber === "string" && confirmationNumber.length > 0 ? confirmationNumber : null;
 
   try {
-    await upsertCampYear(userId, currentYear, orgId, {
+    await upsertCampYear(userId, activeYear.year, orgId, {
       ticketStatus: status,
-      ticketConfirmationNumber: confirmationNumber || null,
+      ticketConfirmationNumber: confirmation,
     });
   } catch (error) {
     logError(error, { action: "updateTicketStatus" });
@@ -60,8 +77,27 @@ async function updateTicketStatus(formData: FormData) {
 
 export default async function AdminTicketsPage(props: { searchParams: Promise<{ status?: string; search?: string }> }) {
   const searchParams = await props.searchParams;
-  const { orgId } = await requireOrgContext();
-  const currentYear = new Date().getFullYear();
+  // V2: admin gate.
+  const { orgId } = await requireAdminContext();
+
+  // V3: derive year from camp active-year, not server clock.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="font-bold text-3xl">Ticket Tracking</h1>
+          <p className="text-base-content/60">Track member ticket status for Burning Man entry</p>
+        </div>
+        <SectionCard>
+          <p className="text-base-content/60">
+            No active camp year — set one in Bookkeeping to enable ticket tracking.
+          </p>
+        </SectionCard>
+      </div>
+    );
+  }
+  const currentYear = activeYear.year;
 
   // Get all attending members with ticket info
   const whereConditions = [eq(memberCampYears.year, currentYear), eq(memberCampYears.orgId, orgId)];
@@ -85,7 +121,8 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
       profileRole: profiles.role,
     })
     .from(memberCampYears)
-    .innerJoin(profiles, eq(memberCampYears.userId, profiles.id))
+    // V1: scope the JOIN by orgId so profile must belong to the current org.
+    .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
     .where(and(...whereConditions));
 
   let rows = rowsRaw.filter((r) => r.profileId !== null);
@@ -112,6 +149,9 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
   const gapCountResult = await db
     .select({ count: sql<number>`count(*)` })
     .from(memberCampYears)
+    // V1: join profiles so the count matches the table below (orphan
+    // memberCampYears rows would otherwise inflate the gap warning).
+    .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
     .where(
       and(
         eq(memberCampYears.year, currentYear),
@@ -285,6 +325,7 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
                       currentConfirmation={member.ticket_confirmation_number}
                       statuses={TICKET_STATUSES}
                       statusLabels={ticketStatusLabels}
+                      year={currentYear}
                       updateAction={updateTicketStatus}
                     />
                   </td>
