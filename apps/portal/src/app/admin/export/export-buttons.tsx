@@ -119,7 +119,7 @@ export function SyncToSheetsButton({ syncAction, label, itemLabel = "rows" }: Sy
         setStatus({ type: "error", message: result.error });
       }
     } catch (err) {
-      console.error("[sheets-sync] failed", err);
+      // Error surfaced via setStatus below — drop console.error (Biome no-console).
       setStatus({
         type: "error",
         message: `Failed to sync${err instanceof Error ? ` — ${err.message}` : ""}`,

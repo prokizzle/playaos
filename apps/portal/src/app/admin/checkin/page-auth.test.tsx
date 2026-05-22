@@ -1,0 +1,44 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockRequireAdminContext, mockGetPresenceList, mockGetActiveMembers, mockGetCheckinHistory } = vi.hoisted(
+  () => ({
+    mockRequireAdminContext: vi.fn(),
+    mockGetPresenceList: vi.fn(),
+    mockGetActiveMembers: vi.fn(),
+    mockGetCheckinHistory: vi.fn(),
+  }),
+);
+
+vi.mock("@/lib/auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
+
+vi.mock("./actions", () => ({
+  getPresenceList: mockGetPresenceList,
+  getActiveMembers: mockGetActiveMembers,
+  getCheckinHistory: mockGetCheckinHistory,
+}));
+
+vi.mock("./checkin-wrapper", () => ({ CheckinWrapper: () => null }));
+
+const { default: CheckinPage } = await import("./page");
+
+describe("admin checkin page", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
+    mockGetPresenceList.mockResolvedValue([]);
+    mockGetActiveMembers.mockResolvedValue([]);
+    mockGetCheckinHistory.mockResolvedValue([]);
+  });
+
+  it("gates entry with requireAdminContext (§V.V2)", async () => {
+    await CheckinPage();
+    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches presence, members, and history on render", async () => {
+    await CheckinPage();
+    expect(mockGetPresenceList).toHaveBeenCalledTimes(1);
+    expect(mockGetActiveMembers).toHaveBeenCalledTimes(1);
+    expect(mockGetCheckinHistory).toHaveBeenCalledTimes(1);
+  });
+});
