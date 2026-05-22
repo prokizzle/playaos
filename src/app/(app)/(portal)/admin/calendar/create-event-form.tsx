@@ -32,13 +32,20 @@ export function CreateEventForm({ calendarId, onCreated }: CreateEventFormProps)
       return;
     }
 
+    // datetime-local values come back as timezone-less local strings
+    // (e.g. "2026-08-30T09:00"). Convert to absolute ISO in the browser
+    // so the server (which may be in UTC) doesn't reinterpret them as
+    // server-local time.
+    const startIso = new Date(startDate).toISOString();
+    const endIso = new Date(endDate).toISOString();
+
     startTransition(async () => {
       const result = await createEvent(calendarId, {
         summary,
         description: description || undefined,
         location: location || undefined,
-        startDate,
-        endDate,
+        startDate: startIso,
+        endDate: endIso,
         allDay,
       });
 

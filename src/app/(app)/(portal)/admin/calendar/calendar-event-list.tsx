@@ -2,10 +2,9 @@
 
 import { useState, useTransition } from "react";
 
+import type { GoogleCalendarEvent } from "@playa-os/portal-data/google/calendar";
 import { format, parseISO } from "date-fns";
 import { Calendar, ExternalLink, MapPin, Trash2 } from "lucide-react";
-
-import type { GoogleCalendarEvent } from "@/lib/google/calendar";
 
 import { deleteEvent, getCalendarEvents } from "./actions";
 import { getCalendarEventKind } from "./event-kinds";
@@ -89,8 +88,9 @@ export function CalendarEventList({ calendarId, initialEvents }: CalendarEventLi
                       rel="noopener noreferrer"
                       className="btn btn-ghost btn-xs"
                       title="Open in Google Calendar"
+                      aria-label={`Open ${event.summary} in Google Calendar`}
                     >
-                      <ExternalLink className="h-3 w-3" />
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </a>
                   )}
                   <button

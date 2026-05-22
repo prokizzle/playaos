@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 
 import { getCampCalendarConfig } from "@/app/(app)/(portal)/admin/settings/integrations/camp-calendar-actions";
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { listEvents } from "@/lib/google/calendar";
 import { GOOGLE_CALENDAR_SCOPES } from "@/lib/google/constants";
 import { hasAllScopes } from "@/lib/google/scopes";
@@ -23,7 +23,8 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminCalendarPage() {
-  const { userId } = await requireOrgContext();
+  // V2: admin entry-gate (was requireOrgContext).
+  const { userId } = await requireAdminContext();
 
   const connected = await hasAllScopes(userId, GOOGLE_CALENDAR_SCOPES);
 
