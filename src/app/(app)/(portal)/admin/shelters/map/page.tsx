@@ -4,16 +4,37 @@ import { and, asc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { profiles, shelters } from "@/lib/drizzle/schema/schema";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 import { ShelterMap } from "./shelter-map";
 
 export default async function ShelterMapPage() {
-  const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  // V2: admin entry-gate.
+  const { orgId } = await requireAdminContext();
 
+  // V3: derive year from camp's active year.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center gap-4">
+          <Link href="/admin/shelters" className="btn btn-ghost btn-sm" aria-label="Back to shelters">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <h1 className="font-bold text-3xl">Shelter Placement Map</h1>
+        </div>
+        <SectionCard>
+          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable the map.</p>
+        </SectionCard>
+      </div>
+    );
+  }
+  const year = activeYear.year;
+
+  // V1: scope JOIN to orgId.
   const shelterRows = await db
     .select({
       id: shelters.id,
@@ -25,7 +46,7 @@ export default async function ShelterMapPage() {
       owner_name: profiles.name,
     })
     .from(shelters)
-    .leftJoin(profiles, eq(shelters.ownerUserId, profiles.id))
+    .leftJoin(profiles, and(eq(shelters.ownerUserId, profiles.id), eq(profiles.orgId, orgId)))
     .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
     .orderBy(asc(shelters.shelterType), asc(shelters.name));
 

@@ -64,8 +64,8 @@ T22|x|extract admin/bikes → apps/portal|V1,V2,V3,I.web
 T23|x|extract admin/meetings → apps/portal|V1,V2,V3,I.web
 T24|x|extract admin/sap → apps/portal|V1,V2,V3,I.web
 T25|x|extract admin/calendar → apps/portal|V1,V2,V3,I.web
-T26|.|extract admin/headcounts ! (done in T6) — skip|-
-T27|.|extract admin/shelters → apps/portal|V1,V2,I.web
+T26|x|extract admin/headcounts ! (done in T6) — skip|-
+T27|x|extract admin/shelters → apps/portal|V1,V2,V3,I.web
 T28|.|extract admin/email → apps/portal|V1,V2,I.web
 T29|.|extract admin/payments → apps/portal|V1,V2,I.web
 T30|.|extract admin/checkin → apps/portal|V1,V2,I.web

@@ -6,15 +6,30 @@ import { Map as MapIcon } from "lucide-react";
 
 import { SheltersTable } from "@/components/admin/shelters-table";
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberDuesStatus, profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 export default async function AdminSheltersPage() {
-  const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  // V2: admin entry-gate (was requireOrgContext).
+  const { orgId } = await requireAdminContext();
 
-  // Fetch shelters with owner name using explicit join to avoid TypeScript recursion
+  // V3: derive year from camp's active year, not server clock.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-2xl">Shelters</h1>
+        <SectionCard>
+          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable shelters.</p>
+        </SectionCard>
+      </div>
+    );
+  }
+  const year = activeYear.year;
+
+  // V1: scope owner_profiles JOIN to orgId.
   const ownerProfiles = alias(profiles, "owner_profiles");
 
   const shelterRows = await db
@@ -35,13 +50,13 @@ export default async function AdminSheltersPage() {
       ownerName: ownerProfiles.name,
     })
     .from(shelters)
-    .leftJoin(ownerProfiles, eq(shelters.ownerUserId, ownerProfiles.id))
+    .leftJoin(ownerProfiles, and(eq(shelters.ownerUserId, ownerProfiles.id), eq(ownerProfiles.orgId, orgId)))
     .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
     .orderBy(desc(shelters.createdAt));
 
   const shelterIds = shelterRows.map((s) => s.id);
 
-  // Fetch shelter assignments with occupant profile info
+  // V1: scope assignment query + JOIN to orgId.
   const assignmentRows =
     shelterIds.length > 0
       ? await db
@@ -55,8 +70,8 @@ export default async function AdminSheltersPage() {
             profileName: profiles.name,
           })
           .from(shelterAssignments)
-          .leftJoin(profiles, eq(shelterAssignments.userId, profiles.id))
-          .where(inArray(shelterAssignments.shelterId, shelterIds))
+          .leftJoin(profiles, and(eq(shelterAssignments.userId, profiles.id), eq(profiles.orgId, orgId)))
+          .where(and(eq(shelterAssignments.orgId, orgId), inArray(shelterAssignments.shelterId, shelterIds)))
       : [];
 
   // Group assignments by shelterId
@@ -106,7 +121,9 @@ export default async function AdminSheltersPage() {
     shelter_description: s.shelterDescription ?? null,
     max_occupants: s.maxOccupants ?? 1,
     rv_dues_paid:
-      s.shelterType === "rv" || s.shelterType === "trailer" ? (rvDuesMap.get(s.ownerUserId) ?? false) : null,
+      (s.shelterType === "rv" || s.shelterType === "trailer") && s.ownerUserId
+        ? (rvDuesMap.get(s.ownerUserId) ?? false)
+        : null,
     owner_name: s.ownerName || "Unknown",
     members: assignmentsByShelter.get(s.id) ?? [],
   }));

@@ -1,0 +1,80 @@
+import Link from "next/link";
+
+import { db } from "@playa-os/db/client";
+import { profiles, shelters } from "@playa-os/db/schema";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { and, asc, eq } from "drizzle-orm";
+import { ArrowLeft } from "lucide-react";
+
+import { SectionCard } from "@/components/ui/section-card";
+import { requireAdminContext } from "@/lib/auth/clerk";
+
+import { ShelterMap } from "./shelter-map";
+
+export default async function ShelterMapPage() {
+  // V2: admin entry-gate (was requireOrgContext).
+  const { orgId } = await requireAdminContext();
+
+  // V3: derive year from camp's active year, not server clock.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center gap-4">
+          <Link href="/admin/shelters" className="btn btn-ghost btn-sm" aria-label="Back to shelters">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <h1 className="font-bold text-3xl">Shelter Placement Map</h1>
+        </div>
+        <SectionCard>
+          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable the map.</p>
+        </SectionCard>
+      </div>
+    );
+  }
+  const year = activeYear.year;
+
+  // V1: scope JOIN to orgId so a cross-tenant ownerUserId cannot leak owner_name.
+  const shelterRows = await db
+    .select({
+      id: shelters.id,
+      name: shelters.name,
+      shelter_type: shelters.shelterType,
+      rv_length_ft: shelters.rvLengthFt,
+      map_x: shelters.mapX,
+      map_y: shelters.mapY,
+      owner_name: profiles.name,
+    })
+    .from(shelters)
+    .leftJoin(profiles, and(eq(shelters.ownerUserId, profiles.id), eq(profiles.orgId, orgId)))
+    .where(and(eq(shelters.year, year), eq(shelters.orgId, orgId)))
+    .orderBy(asc(shelters.shelterType), asc(shelters.name));
+
+  const transformedShelters = shelterRows.map((s) => ({
+    id: s.id,
+    name: s.name,
+    shelter_type: s.shelter_type,
+    rv_length_ft: s.rv_length_ft,
+    map_x: s.map_x,
+    map_y: s.map_y,
+    owner_name: s.owner_name || "Unknown",
+  }));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-4">
+        <Link href="/admin/shelters" className="btn btn-ghost btn-sm print:hidden" aria-label="Back to shelters">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        </Link>
+        <div>
+          <h1 className="font-bold text-3xl">Shelter Placement Map</h1>
+          <p className="text-base-content/60">Drag shelters onto the grid to plan camp layout for {year}</p>
+        </div>
+      </div>
+
+      <SectionCard noPadding>
+        <ShelterMap shelters={transformedShelters} />
+      </SectionCard>
+    </div>
+  );
+}
