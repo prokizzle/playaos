@@ -4,13 +4,16 @@ import { and, eq } from "drizzle-orm";
 
 import { NoActiveYearBanner } from "@/app/(app)/(portal)/admin/bookkeeping/components/no-active-year-banner";
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { invalidate } from "@/lib/cache";
 import { db } from "@/lib/drizzle";
-import { budgetItems, budgetSummary, budgetTotals, vendors } from "@/lib/drizzle/schema/schema";
+import { budgetItems, budgetSummary, budgetTotals, profiles, vendors } from "@/lib/drizzle/schema/schema";
+import { ForbiddenError } from "@/lib/errors/errors";
 import { logError } from "@/lib/errors/logger";
 import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
+
+const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);
 
 import { BudgetItemForm } from "./budget-item-form";
 
@@ -42,14 +45,50 @@ const categoryLabels: Record<BudgetCategory, string> = {
   other: "Other",
 };
 
+async function requireFinanceAdminContext() {
+  // Resolve auth + role in a single profile lookup. The earlier version
+  // called `hasAdminRole("finance")` which re-ran `requireOrgContext()` +
+  // a second profile query on every action invocation — wasteful and a
+  // measurable hit on the budget mutation paths.
+  const ctx = await requireAdminContext();
+  const profile = await db.query.profiles.findFirst({
+    where: eq(profiles.id, ctx.profileId),
+    columns: { role: true, adminRoles: true, isDeveloper: true },
+  });
+  if (profile?.role === "super_admin" || profile?.isDeveloper === true) return ctx;
+
+  const adminRoles = ((profile?.adminRoles as string[] | null) ?? [])
+    .map((r) => r.trim())
+    .filter((r) => KNOWN_ADMIN_ROLES.has(r));
+  const hasFinance = adminRoles.length === 0 ? profile?.role === "admin" : adminRoles.includes("finance");
+
+  if (!hasFinance) throw new ForbiddenError("Finance role required");
+  return ctx;
+}
+
+/** Returns vendorId only when it belongs to the caller's org + year; else null. */
+async function resolveVendorId(rawId: string, orgId: string, year: number): Promise<string | null> {
+  if (!rawId) return null;
+  const v = await db.query.vendors.findFirst({
+    where: and(eq(vendors.id, rawId), eq(vendors.orgId, orgId), eq(vendors.year, year)),
+    columns: { id: true },
+  });
+  return v?.id ?? null;
+}
+
 async function createBudgetItem(formData: FormData) {
   "use server";
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireFinanceAdminContext();
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) return; // Page gates access; this is a safety check
   const year = activeYear.year;
 
   try {
+    // Validate vendorId belongs to this org + year. `budget_items.vendor_id`
+    // only FKs `vendors.id`, so without scope-checking a crafted request
+    // could create cross-org references.
+    const vendorId = await resolveVendorId((formData.get("vendorId") as string) ?? "", orgId, year);
+
     await db.insert(budgetItems).values({
       category: formData.get("category") as BudgetCategory,
       description: formData.get("description") as string,
@@ -57,7 +96,7 @@ async function createBudgetItem(formData: FormData) {
       actualAmount: formData.get("actualAmount")
         ? Number.parseFloat(formData.get("actualAmount") as string).toString()
         : null,
-      vendorId: (formData.get("vendorId") as string) || null,
+      vendorId,
       notes: (formData.get("notes") as string) || null,
       year,
       orgId,
@@ -71,7 +110,7 @@ async function createBudgetItem(formData: FormData) {
 
 async function updateBudgetItem(formData: FormData) {
   "use server";
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireFinanceAdminContext();
   const itemId = formData.get("itemId") as string;
 
   try {
@@ -92,7 +131,7 @@ async function updateBudgetItem(formData: FormData) {
 
 async function deleteBudgetItem(formData: FormData) {
   "use server";
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireFinanceAdminContext();
   const itemId = formData.get("itemId") as string;
 
   try {
@@ -110,7 +149,7 @@ export default async function AdminBudgetPage() {
     redirect("/admin");
   }
 
-  const { orgId } = await requireOrgContext();
+  const { orgId } = await requireAdminContext();
 
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) {
@@ -154,7 +193,7 @@ export default async function AdminBudgetPage() {
       vendorName: vendors.name,
     })
     .from(budgetItems)
-    .leftJoin(vendors, eq(budgetItems.vendorId, vendors.id))
+    .leftJoin(vendors, and(eq(budgetItems.vendorId, vendors.id), eq(vendors.orgId, orgId)))
     .where(and(eq(budgetItems.year, currentYear), eq(budgetItems.orgId, orgId)))
     .orderBy(budgetItems.category, budgetItems.description);
 

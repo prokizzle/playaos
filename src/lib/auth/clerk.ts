@@ -7,6 +7,8 @@ import { AuthError, ForbiddenError } from "@/lib/errors/errors";
 
 import { requirePortalAuth } from "./portal";
 
+const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);
+
 /**
  * Get authenticated user's Clerk IDs or throw.
  * Lightweight — no DB queries.
@@ -41,7 +43,13 @@ export async function requireAdminContext() {
     columns: { adminRoles: true, isDeveloper: true },
   });
 
-  const adminRoles = (profile?.adminRoles as string[] | null) ?? [];
+  // Allowlist guard — only recognized admin sub-roles count toward admin
+  // access. The legacy `['']` default + arbitrary write paths (admin UI
+  // misconfig, direct DB) could otherwise insert junk strings that would
+  // satisfy `length > 0` and grant admin context.
+  const adminRoles = ((profile?.adminRoles as string[] | null) ?? [])
+    .map((r) => r.trim())
+    .filter((r) => KNOWN_ADMIN_ROLES.has(r));
   if (profile?.isDeveloper === true || adminRoles.length > 0) return ctx;
 
   throw new ForbiddenError();
