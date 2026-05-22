@@ -188,17 +188,20 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                       name="name"
                       defaultValue={tag.name}
                       required
+                      aria-label={`Edit tag name (currently ${tag.name})`}
                       className="input input-bordered input-sm w-full bg-base-200"
                     />
                     <input
                       name="description"
                       defaultValue={tag.description ?? ""}
+                      aria-label="Edit tag description"
                       className="input input-bordered input-sm w-full bg-base-200"
                       placeholder="Description"
                     />
                     <select
                       name="color"
                       defaultValue={tag.color}
+                      aria-label="Edit tag color"
                       className="select select-bordered select-sm w-full bg-base-200"
                     >
                       {tagColors.map((color) => (
@@ -211,8 +214,13 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                       <button type="submit" className="btn btn-primary btn-xs" disabled={loading === tag.id}>
                         Save
                       </button>
-                      <button type="button" className="btn btn-ghost btn-xs" onClick={() => setEditingTagId(null)}>
-                        <X className="h-3 w-3" />
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        onClick={() => setEditingTagId(null)}
+                        aria-label="Cancel editing"
+                      >
+                        <X className="h-3 w-3" aria-hidden="true" />
                       </button>
                     </div>
                   </form>
@@ -224,16 +232,22 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                       {tag.description && <p className="mt-1 text-base-content/60 text-xs">{tag.description}</p>}
                     </div>
                     <div className="flex gap-1">
-                      <button type="button" className="btn btn-ghost btn-xs" onClick={() => setEditingTagId(tag.id)}>
-                        <Pencil className="h-3 w-3" />
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        onClick={() => setEditingTagId(tag.id)}
+                        aria-label={`Edit tag ${tag.name}`}
+                      >
+                        <Pencil className="h-3 w-3" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-xs text-error"
                         onClick={() => handleDeleteTag(tag.id)}
                         disabled={loading === tag.id}
+                        aria-label={`Delete tag ${tag.name}`}
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -254,6 +268,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
               <input
                 type="text"
                 placeholder="Search members..."
+                aria-label="Search members"
                 className="input input-bordered input-sm w-64 bg-base-200"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -292,8 +307,9 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                                   className="hover:text-error"
                                   onClick={() => handleRemoveTag(member.id, tag.id)}
                                   disabled={loading === `remove-${member.id}-${tag.id}`}
+                                  aria-label={`Remove ${tag.name} tag from ${member.name ?? member.email}`}
                                 >
-                                  <X className="h-3 w-3" />
+                                  <X className="h-3 w-3" aria-hidden="true" />
                                 </button>
                               </span>
                             ))}
@@ -303,6 +319,7 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                         <td>
                           {availableTags.length > 0 ? (
                             <select
+                              aria-label={`Add tag to ${member.name ?? member.email}`}
                               className="select select-bordered select-xs w-32 bg-base-200"
                               onChange={(e) => {
                                 if (e.target.value) {
