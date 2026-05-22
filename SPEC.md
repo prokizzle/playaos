@@ -51,7 +51,7 @@ T9|x|extract admin/packing-list → apps/portal (PR #292)|V1,V2,V4,I.web
 T10|x|extract admin/notifications → apps/portal (PR #293)|V1,V2,V4,V7,I.web
 T11|x|extract admin/content → apps/portal|V1,V2,I.web
 T12|x|extract admin/budget → apps/portal|V1,V2,V4,I.web
-T13|.|extract admin/contacts → apps/portal|V1,V2,I.web
+T13|x|extract admin/contacts → apps/portal (bundles google subset extraction)|V1,V2,V3,V5,V9,I.web
 T14|.|extract admin/contacts-sync → apps/portal|V1,V2,I.web
 T15|.|extract admin/dues → apps/portal|V1,V2,I.web
 T16|.|extract admin/tickets → apps/portal|V1,V2,I.web
@@ -85,7 +85,7 @@ T43|.|extract member routes → apps/portal (mirror of admin set)|V1,V2,V3,V7,I.
 T44|.|extract `@/lib/auth/clerk` → workspace pkg (drop apps/portal local stub)|V5,V6,V10
 T45|.|extract `@/lib/email/*` → portal-data/email or pkg|V5,V6
 T46|.|extract `@/lib/gates/*` → pkg|V5,V6
-T47|.|extract `@/lib/google/*` → pkg|V5,V6
+T47|~|extract `@/lib/google/*` → pkg (constants/errors/config/tokens/scopes/contacts done in T13; calendar/drive/rate-limit/actions remain)|V5,V6,V9
 T48|.|extract `@/lib/scheduling/*` → pkg|V5,V6
 T49|.|extract `@/lib/services/*` → pkg|V5,V6
 T50|.|extract `@/lib/analytics/*` → pkg|V5,V6
