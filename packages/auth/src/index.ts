@@ -1,6 +1,8 @@
 // @playa-os/auth — Clerk auth utilities + PlayaOS JWT verifier (PLA-490).
 // Server-only; no client-side imports.
 
+export type { AdminRole } from "./admin-roles";
+export { ALL_ADMIN_ROLES, KNOWN_ADMIN_ROLES, normalizeAdminRoles } from "./admin-roles";
 export { AuthError, ForbiddenError, OrgContextError, ProfileNotFoundError } from "./errors";
 export type { AuthMiddlewareOptions } from "./middleware";
 export { authMiddleware, createRouteMatcher } from "./middleware";
