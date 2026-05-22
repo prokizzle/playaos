@@ -61,7 +61,7 @@ T19|x|extract admin/drive → apps/portal (bundles google/drive → pkg)|V2,V5,I
 T20|x|extract admin/export → apps/portal (bundles sheetdb → pkg)|V1,V2,V3,V5,I.web
 T21|x|extract admin/logistics → apps/portal|V1,V2,V3,V7,I.web
 T22|x|extract admin/bikes → apps/portal|V1,V2,V3,I.web
-T23|.|extract admin/meetings → apps/portal|V1,V2,I.web
+T23|x|extract admin/meetings → apps/portal|V1,V2,V3,I.web
 T24|.|extract admin/sap → apps/portal|V1,V2,I.web
 T25|.|extract admin/calendar → apps/portal|V1,V2,I.web
 T26|.|extract admin/headcounts ! (done in T6) — skip|-

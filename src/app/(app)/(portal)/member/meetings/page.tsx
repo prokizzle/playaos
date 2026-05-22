@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { applications, meetingDateOptions, meetingRsvps, meetings, profiles } from "@/lib/drizzle/schema/schema";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 import { MeetingRsvpCard } from "./meeting-rsvp-card";
 
@@ -15,7 +16,22 @@ export const metadata: Metadata = {
 
 export default async function MemberMeetingsPage() {
   const { profileId, orgId } = await requireOrgContext();
-  const currentYear = new Date().getFullYear();
+
+  // V3: align with admin (which now uses active-year via getActiveYear).
+  // Without this, admin-created meetings for active-year ≠ server-year are invisible to members.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-6">
+        <h1 className="flex items-center gap-2 font-bold text-2xl">
+          <Calendar className="h-6 w-6 text-primary" />
+          Meetings
+        </h1>
+        <p className="text-base-content/60">No active camp year — meetings will appear here once one is set.</p>
+      </div>
+    );
+  }
+  const currentYear = activeYear.year;
 
   // Fetch all active meetings using db.select to avoid TypeScript recursion with deep with clauses
   const meetingsRows = await db
