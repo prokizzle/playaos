@@ -7,6 +7,7 @@ import { requireAdminContext } from "@/lib/auth/clerk";
 import { invalidate } from "@/lib/cache";
 import {
   assertValidAssignmentTransition,
+  assertValidMapCoordinates,
   assertValidShelterUpdate,
   isDimensionedType,
   isRvType,
@@ -58,7 +59,11 @@ export async function removeShelterAssignment(assignmentId: string) {
         .where(and(eq(shelterAssignments.id, assignmentId), eq(shelterAssignments.orgId, orgId)));
 
       if (assignment?.userId) {
-        identifyFromDb(assignment.userId);
+        try {
+          identifyFromDb(assignment.userId);
+        } catch {
+          // fire-and-forget
+        }
         track(assignment.userId, EVENTS.SHELTER_ASSIGNMENT_REMOVED, { assignmentId });
       }
 
@@ -94,7 +99,11 @@ export async function adminAssignToShelter(shelterId: string, userId: string) {
       });
 
       invalidate.adminShelters();
-      identifyFromDb(userId);
+      try {
+        identifyFromDb(userId);
+      } catch {
+        // fire-and-forget
+      }
       track(userId, EVENTS.MEMBER_ASSIGNED_TO_SHELTER, { shelterId });
     },
     { action: "adminAssignToShelter" },
@@ -105,6 +114,12 @@ export async function updateShelterPlacement(shelterId: string, mapX: number, ma
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
+
+      try {
+        assertValidMapCoordinates(mapX, mapY);
+      } catch (e) {
+        throw new ValidationError(e instanceof Error ? e.message : "Invalid map coordinates");
+      }
 
       await db
         .update(shelters)
@@ -203,7 +218,11 @@ export async function updateShelter(
         columns: { ownerUserId: true },
       });
       if (ownerShelter?.ownerUserId) {
-        identifyFromDb(ownerShelter.ownerUserId);
+        try {
+          identifyFromDb(ownerShelter.ownerUserId);
+        } catch {
+          // fire-and-forget
+        }
       }
 
       invalidate.adminShelters();
@@ -225,22 +244,28 @@ export async function adminDeleteShelter(shelterId: string) {
 
       if (!shelter) throw new NotFoundError("Shelter");
 
-      // Clean up RV/trailer addon fee assignment for the owner
-      if (isRvType(shelter.shelterType as ShelterType) && shelter.ownerUserId) {
-        await db
-          .delete(feeAssignments)
-          .where(
-            and(
-              eq(feeAssignments.userId, shelter.ownerUserId),
-              eq(feeAssignments.feeType, "addon"),
-              eq(feeAssignments.year, new Date().getFullYear()),
-              eq(feeAssignments.orgId, orgId),
-            ),
-          );
-      }
+      // Wrap fee cleanup + shelter delete in a tx so a failure on shelter
+      // delete rolls back the fee row delete — billing state never ends up
+      // partially cleaned. Year for the fee delete MUST match how
+      // `assignFeeTier` inserts (`new Date().getFullYear()`); fixing both
+      // call sites to use active year is a separate billing-surface migration.
+      await db.transaction(async (tx) => {
+        if (isRvType(shelter.shelterType as ShelterType) && shelter.ownerUserId) {
+          await tx
+            .delete(feeAssignments)
+            .where(
+              and(
+                eq(feeAssignments.userId, shelter.ownerUserId),
+                eq(feeAssignments.feeType, "addon"),
+                eq(feeAssignments.year, new Date().getFullYear()),
+                eq(feeAssignments.orgId, orgId),
+              ),
+            );
+        }
 
-      // Delete shelter (assignments cascade)
-      await db.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+        // Delete shelter (assignments cascade)
+        await tx.delete(shelters).where(and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)));
+      });
 
       invalidate.adminShelters();
     },
