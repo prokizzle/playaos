@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { checkoutBike } from "./actions";
 
@@ -28,19 +28,31 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
   const [selectedBikes, setSelectedBikes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<string | null>(null);
 
-  // Get available bikes for each rental's type
-  const getAvailableBikes = (bikeTypeName: string | undefined) => {
-    if (!bikeTypeName) return [];
-    return inventory.filter((bike) => bike.status === "available" && bike.bikeType?.name === bikeTypeName);
-  };
+  // Pre-group available bikes by type-name once. Avoids the O(rentals×inventory)
+  // filter that re-ran for every row on every render.
+  const availableByType = useMemo(() => {
+    const map = new Map<string, InventoryItem[]>();
+    for (const bike of inventory) {
+      if (bike.status !== "available") continue;
+      const name = bike.bikeType?.name;
+      if (!name) continue;
+      const arr = map.get(name) ?? [];
+      arr.push(bike);
+      map.set(name, arr);
+    }
+    return map;
+  }, [inventory]);
 
   async function handleCheckout(rentalId: string) {
     const bikeId = selectedBikes[rentalId];
     if (!bikeId) return;
 
     setLoading(rentalId);
-    await checkoutBike(rentalId, bikeId);
-    setLoading(null);
+    try {
+      await checkoutBike(rentalId, bikeId);
+    } finally {
+      setLoading(null);
+    }
   }
 
   return (
@@ -58,7 +70,8 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
         </thead>
         <tbody>
           {rentals.map((rental) => {
-            const availableBikes = getAvailableBikes(rental.bikeType?.name);
+            const availableBikes = rental.bikeType?.name ? (availableByType.get(rental.bikeType.name) ?? []) : [];
+            const selectId = `assign-bike-${rental.id}`;
             return (
               <tr key={rental.id}>
                 <td>
@@ -82,7 +95,11 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
                   </span>
                 </td>
                 <td>
+                  <label htmlFor={selectId} className="sr-only">
+                    Assign bike for {rental.member?.name ?? "member"}
+                  </label>
                   <select
+                    id={selectId}
                     className="select select-bordered select-sm w-full max-w-[120px] bg-base-200"
                     value={selectedBikes[rental.id] || ""}
                     onChange={(e) =>

@@ -3,9 +3,10 @@ import { alias } from "drizzle-orm/pg-core";
 import { Bike, CheckCircle, Package, Users } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "@/lib/drizzle/schema/schema";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 import { returnBike } from "./actions";
 import { BikeInventoryTable } from "./bike-inventory-table";
@@ -13,8 +14,22 @@ import { RentalQueue } from "./rental-queue";
 import { ReturnBikeButton } from "./return-bike-button";
 
 export default async function AdminBikesPage() {
-  const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  // V2: admin entry-gate (was requireOrgContext).
+  const { orgId } = await requireAdminContext();
+
+  // V3: derive year from camp's active year, not server clock.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-3xl">Bike Fleet Management</h1>
+        <SectionCard>
+          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable bike rentals.</p>
+        </SectionCard>
+      </div>
+    );
+  }
+  const year = activeYear.year;
 
   // Fetch all bike inventory
   const inventory = await db.query.bikeInventory.findMany({
@@ -37,7 +52,8 @@ export default async function AdminBikesPage() {
   });
   const bikeTypeMap = new Map(allBikeTypes.map((t) => [t.id, t.name]));
 
-  // Fetch all active rentals for this year (use select+join to avoid Drizzle relational type issues)
+  // Fetch all active rentals for this year (use select+join to avoid Drizzle relational type issues).
+  // V1: scope JOIN to orgId so a cross-tenant memberId would not leak member name/email.
   const memberProfiles = alias(profiles, "member_profile");
   const rentals = await db
     .select({
@@ -53,7 +69,7 @@ export default async function AdminBikesPage() {
       memberEmail: memberProfiles.email,
     })
     .from(bikeRentals)
-    .leftJoin(memberProfiles, eq(bikeRentals.memberId, memberProfiles.id))
+    .leftJoin(memberProfiles, and(eq(bikeRentals.memberId, memberProfiles.id), eq(memberProfiles.orgId, orgId)))
     .where(
       and(
         eq(bikeRentals.orgId, orgId),
@@ -69,12 +85,9 @@ export default async function AdminBikesPage() {
   const rentedBikes = inventory.filter((b) => b.status === "rented").length;
   const pendingCheckouts = rentals.filter((r) => r.status === "reserved").length;
 
-  const _statusColors: Record<string, string> = {
-    available: "badge-success",
-    rented: "badge-warning",
-    maintenance: "badge-error",
-    retired: "badge-neutral",
-  };
+  // Pre-build id → bikeId map so the "Currently Rented" table is O(rentals)
+  // instead of O(rentals × inventory) via inventory.find on every row.
+  const inventoryIdToBikeId = new Map(inventory.map((b) => [b.id, b.bikeId]));
 
   return (
     <div className="space-y-6">
@@ -184,7 +197,7 @@ export default async function AdminBikesPage() {
                   .map((rental) => (
                     <tr key={rental.id}>
                       <td className="font-bold font-mono">
-                        {inventory.find((b) => b.id === rental.bikeId)?.bikeId ?? "—"}
+                        {rental.bikeId ? (inventoryIdToBikeId.get(rental.bikeId) ?? "—") : "—"}
                       </td>
                       <td>{rental.typeId ? bikeTypeMap.get(rental.typeId) : "—"}</td>
                       <td>{rental.memberName}</td>
