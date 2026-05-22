@@ -5,38 +5,75 @@ import { CalendarX, Home, Truck, Users, Wrench } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
 import { StatCard } from "@/components/ui/stat-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
   buildWeekHeadcount,
   dailyHeadcount,
   memberCampYears,
+  profiles,
   rvAmperageTotals,
   shelterTypeDistribution,
   strikeCrewHeadcount,
   tshirtSizeTotals,
 } from "@/lib/drizzle/schema/schema";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 export default async function LogisticsPage() {
-  const { orgId } = await requireOrgContext();
-  const currentYear = new Date().getFullYear();
+  // V2: admin entry-gate (was requireOrgContext).
+  const { orgId } = await requireAdminContext();
 
-  // Fetch all logistics data in parallel
+  // V3: derive year from camp's active year, not server clock.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-3xl">Logistics Dashboard</h1>
+        <SectionCard>
+          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable logistics.</p>
+        </SectionCard>
+      </div>
+    );
+  }
+  const currentYear = activeYear.year;
+
+  // Several of these views (dailyHeadcount / buildWeekHeadcount /
+  // strikeCrewHeadcount / tshirtSizeTotals) are defined against
+  // EXTRACT(year FROM CURRENT_DATE), so they only return rows for the
+  // server's calendar year. Guard against mixing year contexts when
+  // active year != server year.
+  const serverYear = new Date().getFullYear();
+  const viewsMatchActiveYear = currentYear === serverYear;
+
   const [dailyRows, rvAmpRows, shelterTypeRows, buildWeekRows, strikeRows, tshirtRows, unsureDateResult] =
     await Promise.all([
-      db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue),
+      viewsMatchActiveYear
+        ? db.select().from(dailyHeadcount).where(eq(dailyHeadcount.orgId, orgId)).orderBy(dailyHeadcount.dateValue)
+        : Promise.resolve([]),
       db.select().from(rvAmperageTotals).where(eq(rvAmperageTotals.orgId, orgId)),
       db.select().from(shelterTypeDistribution).where(eq(shelterTypeDistribution.orgId, orgId)),
-      db.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId)),
-      db.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId)),
-      db.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId)),
+      viewsMatchActiveYear
+        ? db.select().from(buildWeekHeadcount).where(eq(buildWeekHeadcount.orgId, orgId))
+        : Promise.resolve([]),
+      viewsMatchActiveYear
+        ? db.select().from(strikeCrewHeadcount).where(eq(strikeCrewHeadcount.orgId, orgId))
+        : Promise.resolve([]),
+      viewsMatchActiveYear
+        ? db.select().from(tshirtSizeTotals).where(eq(tshirtSizeTotals.orgId, orgId))
+        : Promise.resolve([]),
+      // Badge count joins profiles + filters by `status === 'active'` so it
+      // matches the unsure-dates page contract (getUnsureDateMembers filters
+      // the same way). Without the join the badge over-counts non-active
+      // members with incomplete dates.
       db
         .select({ count: sql<number>`count(*)::int` })
         .from(memberCampYears)
+        .innerJoin(profiles, and(eq(memberCampYears.userId, profiles.id), eq(profiles.orgId, orgId)))
         .where(
           and(
             eq(memberCampYears.orgId, orgId),
             eq(memberCampYears.year, currentYear),
+            eq(profiles.status, "active"),
             or(isNull(memberCampYears.arrivalDate), isNull(memberCampYears.departureDate)),
           ),
         ),

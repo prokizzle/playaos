@@ -1,12 +1,13 @@
 "use server";
 
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 
 import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
+import { NotFoundError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
-import { requireAuth } from "@/lib/errors/helpers";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 interface UnsureMember {
   id: string;
@@ -17,46 +18,58 @@ interface UnsureMember {
   departure_date: string | null;
 }
 
+/** Result shape lets the page distinguish "no active year" from "all confirmed". */
+export type UnsureDateMembersResult = { kind: "no-active-year" } | { kind: "ok"; members: UnsureMember[] };
+
 export async function getUnsureDateMembers() {
-  const { orgId } = await requireAdminContext();
-  const currentYear = new Date().getFullYear();
+  return withErrorHandling<UnsureDateMembersResult>(
+    async () => {
+      const { orgId } = await requireAdminContext();
 
-  // Get all attending members' camp year data that are missing arrival or departure date
-  const campYears = await db.query.memberCampYears.findMany({
-    columns: { userId: true, arrivalDate: true, departureDate: true },
-    where: and(
-      eq(memberCampYears.year, currentYear),
-      eq(memberCampYears.orgId, orgId),
-      or(isNull(memberCampYears.arrivalDate), isNull(memberCampYears.departureDate)),
-    ),
-  });
+      // V3: derive year from camp's active year, not server clock.
+      const activeYear = await getActiveYear(orgId);
+      if (!activeYear) return { kind: "no-active-year" };
+      const currentYear = activeYear.year;
 
-  if (campYears.length === 0) return { members: [] as UnsureMember[] };
+      const campYears = await db.query.memberCampYears.findMany({
+        columns: { userId: true, arrivalDate: true, departureDate: true },
+        where: and(
+          eq(memberCampYears.year, currentYear),
+          eq(memberCampYears.orgId, orgId),
+          or(isNull(memberCampYears.arrivalDate), isNull(memberCampYears.departureDate)),
+        ),
+      });
 
-  const missingUserIds = campYears.map((cy) => cy.userId);
-  const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
+      if (campYears.length === 0) return { kind: "ok", members: [] };
 
-  const profileRows = await db.query.profiles.findMany({
-    columns: { id: true, email: true, firstName: true, name: true },
-    where: and(eq(profiles.orgId, orgId), eq(profiles.status, "active")),
-    orderBy: [profiles.name],
-  });
+      const missingUserIds = campYears.map((cy) => cy.userId);
+      const campYearMap = new Map(campYears.map((cy) => [cy.userId, cy]));
 
-  const filteredProfiles = profileRows.filter((p) => missingUserIds.includes(p.id));
+      // Push the user-id filter to SQL via `inArray` instead of loading all
+      // active profiles and filtering in memory — O(N) DB call instead of
+      // O(N*M) JS filter, plus less data over the wire on large orgs.
+      const profileRows = await db.query.profiles.findMany({
+        columns: { id: true, email: true, firstName: true, name: true },
+        where: and(eq(profiles.orgId, orgId), eq(profiles.status, "active"), inArray(profiles.id, missingUserIds)),
+        orderBy: [profiles.name],
+      });
 
-  const members: UnsureMember[] = filteredProfiles.map((p) => {
-    const cy = campYearMap.get(p.id);
-    return {
-      id: p.id,
-      email: p.email,
-      first_name: p.firstName ?? null,
-      name: p.name ?? null,
-      arrival_date: cy?.arrivalDate ?? null,
-      departure_date: cy?.departureDate ?? null,
-    };
-  });
+      const members: UnsureMember[] = profileRows.map((p) => {
+        const cy = campYearMap.get(p.id);
+        return {
+          id: p.id,
+          email: p.email,
+          first_name: p.firstName ?? null,
+          name: p.name ?? null,
+          arrival_date: cy?.arrivalDate ?? null,
+          departure_date: cy?.departureDate ?? null,
+        };
+      });
 
-  return { members };
+      return { kind: "ok", members };
+    },
+    { action: "getUnsureDateMembers" },
+  );
 }
 
 /** Travel date nudges are handled by a third-party service. No-op. */
@@ -68,7 +81,7 @@ export async function sendDateNudge(userId: string) {
         columns: { id: true },
         where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
       });
-      if (!member) throw new Error("Member not found");
+      if (!member) throw new NotFoundError("Member");
       // Email sending handled by third-party service.
     },
     { action: "sendDateNudge" },
@@ -79,7 +92,8 @@ export async function sendDateNudge(userId: string) {
 export async function sendBulkDateNudges(userIds: string[]) {
   return withErrorHandling(
     async () => {
-      await requireAuth();
+      // V2: admin gate FIRST so non-admins can't probe the action with `[]`.
+      await requireAdminContext();
       if (userIds.length === 0) return { sent: 0, failed: 0 };
       // Email sending handled by third-party service.
       return { sent: 0, failed: 0 };
