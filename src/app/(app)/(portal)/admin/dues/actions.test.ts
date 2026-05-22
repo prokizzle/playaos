@@ -3,10 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Mock next/cache
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-// Mock errors/helpers (dues/actions uses requireAuth)
-vi.mock("@/lib/errors/helpers", () => ({
-  requireAuth: vi.fn(() => Promise.resolve({ id: "admin-123", email: "admin@example.com", role: "admin" })),
-}));
+// Mock auth helpers — actions now require admin context (V2) before any DB read.
+vi.mock("@/lib/auth/clerk", () => {
+  const ctx = { orgId: "org-1", profileId: "user-1", role: "admin" };
+  return {
+    requireAdminContext: vi.fn().mockResolvedValue(ctx),
+    requireOrgContext: vi.fn().mockResolvedValue(ctx),
+  };
+});
 
 vi.mock("@/lib/errors/handler", () => ({
   withErrorHandling: vi.fn(async (fn: () => Promise<unknown>, _opts?: unknown) => {
@@ -23,7 +27,9 @@ vi.mock("@/lib/errors/handler", () => ({
 }));
 
 // Drizzle mock helpers
-const mockSelectLimit = vi.fn();
+const { mockSelectLimit } = vi.hoisted(() => ({
+  mockSelectLimit: vi.fn(),
+}));
 
 vi.mock("@/lib/drizzle", () => ({
   db: {

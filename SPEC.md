@@ -53,7 +53,7 @@ T11|x|extract admin/content → apps/portal|V1,V2,I.web
 T12|x|extract admin/budget → apps/portal|V1,V2,V4,I.web
 T13|x|extract admin/contacts → apps/portal (bundles google subset extraction)|V1,V2,V3,V5,V9,I.web
 T14|x|extract admin/contacts-sync → apps/portal|V1,V2,V3,I.web
-T15|.|extract admin/dues → apps/portal|V1,V2,I.web
+T15|x|extract admin/dues → apps/portal|V1,V2,I.web
 T16|.|extract admin/tickets → apps/portal|V1,V2,I.web
 T17|.|extract admin/member-tags → apps/portal|V1,V2,I.web
 T18|.|extract admin/scholarships → apps/portal|V1,V2,I.web
