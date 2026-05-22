@@ -8,6 +8,8 @@ interface TicketStatusSelectProps {
   currentConfirmation: string | null;
   statuses: readonly string[];
   statusLabels: Record<string, string>;
+  /** Year passed in so placeholder matches camp's operating year (V3). */
+  year: number;
   updateAction: (formData: FormData) => Promise<void>;
 }
 
@@ -17,6 +19,7 @@ export function TicketStatusSelect({
   currentConfirmation,
   statuses,
   statusLabels,
+  year,
   updateAction,
 }: TicketStatusSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -54,6 +57,11 @@ export function TicketStatusSelect({
                 defaultValue={currentStatus}
                 className="select select-bordered select-sm w-full bg-base-200"
               >
+                {/* Empty value represents "not set" so an unset row stays
+                    unset on Save — without this option the select fell
+                    through to the first concrete status and silently
+                    promoted the member to "have_ticket". */}
+                <option value="">Not Set</option>
                 {statuses.map((status) => (
                   <option key={status} value={status}>
                     {statusLabels[status]}
@@ -71,7 +79,7 @@ export function TicketStatusSelect({
                 type="text"
                 name="confirmationNumber"
                 defaultValue={currentConfirmation || ""}
-                placeholder={`e.g., BM${new Date().getFullYear()}-12345`}
+                placeholder={`e.g., BM${year}-12345`}
                 className="input input-bordered input-sm w-full bg-base-200"
               />
             </fieldset>
