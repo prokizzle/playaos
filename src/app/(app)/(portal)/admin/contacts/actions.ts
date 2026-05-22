@@ -15,6 +15,7 @@ import {
   searchContactByEmail,
 } from "@/lib/google/contacts";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 const CONTACT_GROUP_NAME = "Camp Members";
 
@@ -37,7 +38,14 @@ export async function getSyncPreview() {
     async () => {
       const { orgId } = await requireAdminContext();
 
-      const currentYear = new Date().getFullYear();
+      // Derive year from the camp's active year (V3) — the server clock and
+      // the camp's operating year can differ (off-season planning, late-year
+      // configuration). `getActiveYear` returns null when nothing is active.
+      const activeYear = await getActiveYear(orgId);
+      if (!activeYear) {
+        return [] as SyncPreviewMember[];
+      }
+      const currentYear = activeYear.year;
 
       // Get attending members for this year
       const attendingYears = await db.query.memberCampYears.findMany({
@@ -73,7 +81,12 @@ export async function syncMembersToContacts() {
       const { orgId } = await requireAdminContext();
       const accessToken = await getValidGoogleAccessToken(user.id);
 
-      const currentYear = new Date().getFullYear();
+      // Derive year from the camp's active year (V3).
+      const activeYear = await getActiveYear(orgId);
+      if (!activeYear) {
+        return { created: 0, skipped: 0, errors: 0, total: 0 } satisfies SyncResult;
+      }
+      const currentYear = activeYear.year;
 
       // Get attending members for this year
       const attendingYears = await db.query.memberCampYears.findMany({
@@ -149,6 +162,11 @@ export async function syncMembersToContacts() {
 export async function deleteContactGroup() {
   return withErrorHandling(
     async () => {
+      // Admin gate — this action destroys a whole Google contact group (with
+      // `deleteContacts: true`) and must match the admin-only protection on
+      // the read/sync actions in the same file. requireAdminContext throws
+      // ForbiddenError on a non-admin caller.
+      await requireAdminContext();
       const user = await requireAuth();
       const accessToken = await getValidGoogleAccessToken(user.id);
 

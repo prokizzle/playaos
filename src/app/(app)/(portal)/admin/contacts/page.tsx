@@ -4,7 +4,7 @@ import { ExternalLink, Users } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { GOOGLE_CONTACTS_SCOPES } from "@/lib/google/constants";
 import { hasAllScopes } from "@/lib/google/scopes";
 
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminContactsPage() {
-  const { userId } = await requireOrgContext();
+  const { userId } = await requireAdminContext();
 
   const connected = await hasAllScopes(userId, GOOGLE_CONTACTS_SCOPES);
 

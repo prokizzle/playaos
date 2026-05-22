@@ -53,6 +53,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(new URL(`${state.returnUrl}?error=unauthorized`, request.url));
     }
 
+    // profiles.org_id FK is set-null on delete — the profile must still have
+    // an org to receive Google tokens (V9: upsertGoogleTokens no longer falls
+    // back to getDefaultOrgId; caller passes the user's actual orgId).
+    if (!profile.orgId) {
+      return NextResponse.redirect(new URL(`${state.returnUrl}?error=unauthorized`, request.url));
+    }
+
     // Exchange code for tokens (use request origin to match what button sent)
     const redirectUri = `${request.nextUrl.origin}${GOOGLE_AUTH_CALLBACK_PATH}`;
     const tokens = await exchangeCodeForTokens(code, redirectUri);
@@ -65,13 +72,19 @@ export async function GET(request: NextRequest) {
     const existing = await getGoogleTokens(state.userId);
     const mergedScopes = [...new Set([...(existing?.granted_scopes ?? []), ...grantedScopes])];
 
-    // Store tokens in dedicated admin_google_tokens table
-    await upsertGoogleTokens(state.userId, {
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token ?? existing?.refresh_token ?? "",
-      token_expires_at: expiresAt,
-      granted_scopes: mergedScopes,
-    });
+    // Store tokens in dedicated admin_google_tokens table.
+    // orgId comes from the already-fetched profile — no getDefaultOrgId
+    // fallback (V9).
+    await upsertGoogleTokens(
+      state.userId,
+      {
+        access_token: tokens.access_token,
+        refresh_token: tokens.refresh_token ?? existing?.refresh_token ?? "",
+        token_expires_at: expiresAt,
+        granted_scopes: mergedScopes,
+      },
+      profile.orgId,
+    );
 
     // If calendar scopes were requested, ensure interviewer record exists
     const hasCalendarScopes = grantedScopes.some((s) =>
