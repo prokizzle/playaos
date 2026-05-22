@@ -14,6 +14,7 @@ import {
   searchContactByEmail,
 } from "@/lib/google/contacts";
 import { getValidGoogleAccessToken } from "@/lib/google/tokens";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 export interface SyncResult {
   created: number;
@@ -28,8 +29,12 @@ export async function syncMembersToGoogleContacts() {
       const { orgId, profileId } = await requireAdminContext();
       const accessToken = await getValidGoogleAccessToken(profileId);
 
-      // Query attending members (row in member_camp_years = attending)
-      const year = new Date().getFullYear();
+      // V3: derive year from the camp's active year, not the server clock.
+      const activeYear = await getActiveYear(orgId);
+      if (!activeYear) {
+        return { created: 0, skipped: 0, total: 0, groupName: "" } satisfies SyncResult;
+      }
+      const year = activeYear.year;
       const campYearRows = await db
         .select({ userId: memberCampYears.userId })
         .from(memberCampYears)
@@ -99,7 +104,14 @@ export async function getContactsSyncPreview() {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-      const currentYear = new Date().getFullYear();
+
+      // V3: match the sync's active-year derivation so the preview count
+      // is the count that will actually sync.
+      const activeYear = await getActiveYear(orgId);
+      if (!activeYear) {
+        return { preview: [], totalCount: 0 };
+      }
+      const currentYear = activeYear.year;
 
       const campYearRows = await db
         .select({ userId: memberCampYears.userId })
