@@ -4,10 +4,11 @@ import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
 import { duesPayments, profiles, scholarships } from "@/lib/drizzle/schema/schema";
+import { getActiveYear } from "@/lib/queries/active-year";
 
 import {
   createScholarshipFromForm,
@@ -23,8 +24,26 @@ export default async function AdminScholarshipsPage() {
     redirect("/admin");
   }
 
-  const { orgId } = await requireOrgContext();
-  const year = new Date().getFullYear();
+  // V2: admin context. `hasAdminRole("finance")` above already touches the
+  // profiles table via requireOrgContext; this call gives us a typed orgId
+  // for the queries below. TODO: thread the resolved context through
+  // hasAdminRole(ctx, role) in a future refactor to fully eliminate the
+  // duplicate auth lookup.
+  const { orgId } = await requireAdminContext();
+
+  // V3: year from camp active year, not server clock.
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Scholarships</h1>
+        <SectionCard>
+          <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable scholarships.</p>
+        </SectionCard>
+      </div>
+    );
+  }
+  const year = activeYear.year;
 
   // Get all scholarships for the current year with member info using db.select to avoid TypeScript recursion
   const scholarshipProfiles = alias(profiles, "scholarship_profiles");
@@ -42,7 +61,12 @@ export default async function AdminScholarshipsPage() {
       profileEmail: scholarshipProfiles.email,
     })
     .from(scholarships)
-    .leftJoin(scholarshipProfiles, eq(scholarships.userId, scholarshipProfiles.id))
+    // V1: scope JOIN by orgId so cross-tenant userId collisions can't
+    // surface another org's profile.
+    .leftJoin(
+      scholarshipProfiles,
+      and(eq(scholarships.userId, scholarshipProfiles.id), eq(scholarshipProfiles.orgId, orgId)),
+    )
     .where(and(eq(scholarships.year, year), eq(scholarships.orgId, orgId)))
     .orderBy(desc(scholarships.createdAt));
 
@@ -69,7 +93,8 @@ export default async function AdminScholarshipsPage() {
       profileEmail: discountProfiles.email,
     })
     .from(duesPayments)
-    .leftJoin(discountProfiles, eq(duesPayments.userId, discountProfiles.id))
+    // V1: same JOIN-side orgId scoping as the scholarships query above.
+    .leftJoin(discountProfiles, and(eq(duesPayments.userId, discountProfiles.id), eq(discountProfiles.orgId, orgId)))
     .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId), gt(duesPayments.discount, "0")))
     .orderBy(desc(duesPayments.createdAt));
 
@@ -145,7 +170,7 @@ export default async function AdminScholarshipsPage() {
             <input
               id="promo_code"
               name="promo_code"
-              placeholder={`SCHOLAR${new Date().getFullYear()}`}
+              placeholder={`SCHOLAR${year}`}
               required
               className="input input-bordered w-full bg-base-200 font-mono uppercase"
             />
