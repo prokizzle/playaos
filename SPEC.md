@@ -59,7 +59,7 @@ T17|x|extract admin/member-tags → apps/portal (incl. isUniqueViolation→pkg)|
 T18|x|extract admin/scholarships → apps/portal (bundles scholarship-sync → pkg)|V1,V2,V3,V4,I.web
 T19|x|extract admin/drive → apps/portal (bundles google/drive → pkg)|V2,V5,I.web
 T20|x|extract admin/export → apps/portal (bundles sheetdb → pkg)|V1,V2,V3,V5,I.web
-T21|.|extract admin/logistics → apps/portal|V1,V2,V7,I.web
+T21|x|extract admin/logistics → apps/portal|V1,V2,V3,V7,I.web
 T22|.|extract admin/bikes → apps/portal|V1,V2,I.web
 T23|.|extract admin/meetings → apps/portal|V1,V2,I.web
 T24|.|extract admin/sap → apps/portal|V1,V2,I.web
