@@ -8,10 +8,9 @@ import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/ac
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { UnpaidMembers } from "@playa-os/portal-ui/admin/unpaid-members";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { StatCard } from "@playa-os/portal-ui/ui/stat-card";
 import { and, asc, eq } from "drizzle-orm";
 import { Caravan, DollarSign, HeartHandshake, Receipt } from "lucide-react";
-
-import { StatCard } from "@/components/ui/stat-card";
 
 import { sendBulkPaymentNudge, sendPaymentNudge } from "./actions";
 

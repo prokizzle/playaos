@@ -1,6 +1,5 @@
+import { StatCard } from "@playa-os/portal-ui/ui/stat-card";
 import { Calendar, DollarSign, FileCheck, Home, Mail, Users } from "lucide-react";
-
-import { StatCard } from "@/components/ui/stat-card";
 
 interface AdminStatsProps {
   stats: {

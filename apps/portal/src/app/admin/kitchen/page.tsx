@@ -10,11 +10,10 @@ import {
 } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { StatCard } from "@playa-os/portal-ui/ui/stat-card";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { AlertTriangle, Calendar, ChefHat, Sparkles, Utensils } from "lucide-react";
 import type { Metadata } from "next";
-
-import { StatCard } from "@/components/ui/stat-card";
 
 import { DailyAlerts } from "./daily-alerts";
 import { IngredientSummary } from "./ingredient-summary";

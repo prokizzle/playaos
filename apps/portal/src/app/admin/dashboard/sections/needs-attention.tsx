@@ -4,11 +4,10 @@ import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { AlertTile } from "@playa-os/portal-ui/ui/alert-tile";
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, DollarSign, FileText } from "lucide-react";
-
-import { AlertTile } from "@/components/ui/alert-tile";
 
 export async function NeedsAttention() {
   try {

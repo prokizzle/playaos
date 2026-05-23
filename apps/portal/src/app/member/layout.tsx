@@ -13,12 +13,12 @@ import {
   shelters,
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
 import { MemberShellLayout } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { MemberNav } from "@/components/member-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
-import { ToastProvider } from "@/components/ui/toast";
 import { UserMenu } from "@/components/user-menu";
 import { getLogoProps } from "@/lib/branding/site-images";
 import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
