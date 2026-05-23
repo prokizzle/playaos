@@ -2,11 +2,14 @@
 
 import { useState } from "react";
 
+import { getSignedGoogleAuthUrl } from "@playa-os/portal-data/google/actions";
+import {
+  GOOGLE_CALENDAR_SCOPES,
+  GOOGLE_CONTACTS_SCOPES,
+  GOOGLE_DRIVE_SCOPES,
+} from "@playa-os/portal-data/google/constants";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { CheckCircle, Loader2, XCircle } from "lucide-react";
-
-import { getSignedGoogleAuthUrl } from "@/lib/google/actions";
-import { GOOGLE_CALENDAR_SCOPES, GOOGLE_CONTACTS_SCOPES, GOOGLE_DRIVE_SCOPES } from "@/lib/google/constants";
 
 interface ServiceConfig {
   id: string;

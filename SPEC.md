@@ -85,7 +85,7 @@ T43|x|extract member routes → apps/portal (mirror of admin set)|V1,V2,V3,V7,I.
 T44|x|extract `@/lib/auth/clerk` → workspace pkg (drop apps/portal local stub)|V5,V6,V10
 T45|x|extract `@/lib/email/*` → portal-data/email or pkg|V5,V6
 T46|x|extract `@/lib/gates/*` → pkg|V5,V6
-T47|~|extract `@/lib/google/*` → pkg (constants/errors/config/tokens/scopes/contacts done in T13; calendar/drive/rate-limit/actions remain)|V5,V6,V9
+T47|x|extract `@/lib/google/*` → pkg (constants/errors/config/tokens/scopes/contacts done in T13; calendar/drive/rate-limit/actions remain)|V5,V6,V9
 T48|x|extract `@/lib/scheduling/*` → pkg|V5,V6
 T49|x|extract `@/lib/services/*` → pkg|V5,V6
 T50|.|extract `@/lib/analytics/*` → pkg|V5,V6
