@@ -1,0 +1,75 @@
+import type { NextRequest } from "next/server";
+
+import { db } from "@playa-os/db/client";
+import { shelterAssignments, shelters } from "@playa-os/db/schema";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+
+import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+
+const joinShelterSchema = z.object({
+  shelterId: z.string().uuid(),
+});
+
+/**
+ * POST /api/member/shelter/join
+ * Joins an existing shelter. Checks capacity before adding a pending assignment.
+ */
+export async function POST(request: NextRequest) {
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
+
+  try {
+    const body = await request.json();
+    const validated = joinShelterSchema.safeParse(body);
+    if (!validated.success) return apiError(validated.error.issues[0].message, 400);
+
+    const { shelterId } = validated.data;
+    const orgId = user.orgId;
+
+    // Check shelter exists and get occupants
+    const shelter = await db.query.shelters.findFirst({
+      columns: { id: true, maxOccupants: true },
+      where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+    });
+
+    if (!shelter) return apiError("Shelter not found", 404);
+
+    const occupantRows = await db
+      .select({ id: shelterAssignments.id })
+      .from(shelterAssignments)
+      .where(and(eq(shelterAssignments.shelterId, shelterId), eq(shelterAssignments.orgId, orgId)));
+    const currentOccupants = occupantRows.length;
+    const maxOccupants = shelter.maxOccupants ?? 1;
+    if (currentOccupants >= maxOccupants) {
+      return apiError("Shelter is at capacity", 409);
+    }
+
+    // Check if already assigned
+    const existing = await db.query.shelterAssignments.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(shelterAssignments.shelterId, shelterId),
+        eq(shelterAssignments.userId, user.id),
+        eq(shelterAssignments.orgId, orgId),
+      ),
+    });
+
+    if (existing) return apiError("Already assigned to this shelter", 409);
+
+    await db.insert(shelterAssignments).values({
+      shelterId,
+      userId: user.id,
+      isOwner: false,
+      status: "pending",
+      orgId,
+    });
+
+    return apiSuccess({ success: true }, 201);
+  } catch (err) {
+    logError(err, { action: "member/shelter/join" });
+    const message = err instanceof Error ? err.message : "Failed to join shelter";
+    return apiError(message, 500);
+  }
+}

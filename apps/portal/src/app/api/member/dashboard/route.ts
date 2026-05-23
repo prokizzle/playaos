@@ -1,0 +1,183 @@
+import type { NextRequest } from "next/server";
+
+import { db } from "@playa-os/db/client";
+import {
+  documentSignatures,
+  documents,
+  importantDates,
+  profiles,
+  shelterAssignments,
+  shelters,
+  shiftSignups,
+  shifts,
+  shiftTypes,
+  userPaymentStatus,
+} from "@playa-os/db/schema";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { and, asc, eq, gte, inArray, notExists } from "drizzle-orm";
+
+import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
+import { getActiveYear } from "@/lib/queries/active-year";
+
+/**
+ * GET /api/member/dashboard
+ * Returns aggregated dashboard data for the authenticated member.
+ */
+export async function GET(request: NextRequest) {
+  const { user, error } = await getAuthenticatedUser(request);
+
+  if (error || !user) {
+    return apiError(error || "Unauthorized", 401);
+  }
+
+  try {
+    const orgId = user.orgId;
+    const activeYear = await getActiveYear(orgId);
+    const year = activeYear?.year ?? new Date().getFullYear();
+    const today = new Date().toISOString().split("T")[0];
+
+    // Fetch all dashboard data in parallel using Drizzle
+    const [profile, paymentRow, shelterRow, upcomingShiftsRows, unsignedDocsRows, importantDatesRows] =
+      await Promise.all([
+        // Profile
+        db.query.profiles.findFirst({
+          columns: { id: true, name: true, email: true, role: true, status: true, referralCode: true },
+          where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+        }),
+
+        // Payment status from view
+        db
+          .select({
+            amountOwed: userPaymentStatus.amountOwed,
+            amountPaid: userPaymentStatus.amountPaid,
+            paymentStatus: userPaymentStatus.paymentStatus,
+          })
+          .from(userPaymentStatus)
+          .where(and(eq(userPaymentStatus.userId, user.id), eq(userPaymentStatus.orgId, orgId)))
+          .limit(1),
+
+        // Shelter assignment with shelter info
+        db
+          .select({
+            shelterId: shelterAssignments.shelterId,
+            shelterName: shelters.name,
+            shelterType: shelters.shelterType,
+          })
+          .from(shelterAssignments)
+          .leftJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+          .where(and(eq(shelterAssignments.userId, user.id), eq(shelterAssignments.orgId, orgId)))
+          .limit(1),
+
+        // Upcoming shifts (next 5)
+        db
+          .select({
+            signupId: shiftSignups.id,
+            shiftId: shifts.id,
+            shiftDate: shifts.shiftDate,
+            startTime: shifts.startTime,
+            endTime: shifts.endTime,
+            shiftTypeName: shiftTypes.name,
+          })
+          .from(shiftSignups)
+          .leftJoin(shifts, eq(shiftSignups.shiftId, shifts.id))
+          .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
+          .where(and(eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId), gte(shifts.shiftDate, today)))
+          .orderBy(asc(shifts.shiftDate))
+          .limit(5),
+
+        // Unsigned required documents count
+        db.query.documents.findMany({
+          columns: { id: true },
+          where: and(
+            inArray(documents.documentType, SIGNABLE_DOCUMENT_TYPES),
+            eq(documents.isActive, true),
+            eq(documents.year, year),
+            eq(documents.orgId, orgId),
+            notExists(
+              db
+                .select({ id: documentSignatures.id })
+                .from(documentSignatures)
+                .where(
+                  and(
+                    eq(documentSignatures.documentId, documents.id),
+                    eq(documentSignatures.userId, user.id),
+                    eq(documentSignatures.orgId, orgId),
+                  ),
+                ),
+            ),
+          ),
+        }),
+
+        // Important dates
+        db.query.importantDates.findMany({
+          columns: { id: true, title: true, date: true, description: true, category: true },
+          where: and(
+            eq(importantDates.year, year),
+            eq(importantDates.isVisible, true),
+            eq(importantDates.orgId, orgId),
+            gte(importantDates.date, today),
+          ),
+          orderBy: [asc(importantDates.date)],
+          limit: 5,
+        }),
+      ]);
+
+    if (!profile) {
+      return apiError("Profile not found", 404);
+    }
+
+    const referralLink = `${process.env.NEXT_PUBLIC_APP_URL || ""}/apply?ref=${profile.referralCode}`;
+    const paymentData = paymentRow[0] ?? null;
+    const shelterData = shelterRow[0] ?? null;
+
+    return apiSuccess({
+      profile: {
+        id: profile.id,
+        name: profile.name,
+        email: profile.email,
+        role: profile.role,
+        status: profile.status,
+      },
+      payment: paymentData
+        ? {
+            status: paymentData.paymentStatus,
+            amountOwed: paymentData.amountOwed,
+            amountPaid: paymentData.amountPaid,
+            remaining:
+              paymentData.paymentStatus !== "paid"
+                ? (Number(paymentData.amountOwed) || 0) - (Number(paymentData.amountPaid) || 0)
+                : 0,
+          }
+        : null,
+      shelter: shelterData?.shelterId
+        ? {
+            id: shelterData.shelterId,
+            name: shelterData.shelterName,
+            type: shelterData.shelterType,
+          }
+        : null,
+      upcomingShifts: upcomingShiftsRows
+        .filter((s) => s.shiftId)
+        .map((s) => ({
+          id: s.signupId,
+          date: s.shiftDate,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          type: s.shiftTypeName,
+        })),
+      unsignedDocumentsCount: unsignedDocsRows.length,
+      importantDates: importantDatesRows.map((d) => ({
+        id: d.id,
+        title: d.title,
+        date: d.date,
+        description: d.description,
+        category: d.category,
+      })),
+      referralLink,
+    });
+  } catch (error) {
+    logError(error, { action: "member/dashboard" });
+    return apiError("Failed to fetch dashboard data", 500);
+  }
+}
