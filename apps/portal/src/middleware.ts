@@ -7,8 +7,8 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
  *
  * Normalizes the org hostname and forwards it as `x-org-host` so server
  * components / server actions can resolve org context via
- * `resolveOrgFromHost()` from `@/lib/org-context` (used inside
- * `requirePortalAuth()` from `@/lib/auth/portal`).
+ * `resolveOrgFromHost()` from `@playa-os/portal-auth/org-context` (used inside
+ * `requirePortalAuth()` from `@playa-os/portal-auth/portal`).
  *
  * Must use NextResponse.next({ request: { headers } }) to forward headers to
  * server components — setting headers on the response sends them to the browser only.

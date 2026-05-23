@@ -1,10 +1,10 @@
 import { db } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { Calendar } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 interface ImportantDate {
   id: string;

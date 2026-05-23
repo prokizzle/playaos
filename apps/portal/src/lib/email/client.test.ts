@@ -59,7 +59,7 @@ vi.mock(
     ),
 );
 
-vi.mock("../auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   getDefaultOrgId: vi.fn().mockResolvedValue("default-org-id"),
 }));
 

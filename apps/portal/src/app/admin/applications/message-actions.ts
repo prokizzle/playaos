@@ -2,10 +2,9 @@
 
 import { db } from "@playa-os/db/client";
 import { applicationAuditLogs, applicationMessages, applications, profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, desc, eq, inArray } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export async function sendApplicationMessage(applicationId: string, _subject: string, _body: string) {
   const { orgId } = await requireAdminContext();

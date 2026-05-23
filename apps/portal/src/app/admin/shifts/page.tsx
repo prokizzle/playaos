@@ -8,6 +8,7 @@ import {
   shifts,
   shiftTypes,
 } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getShiftRoles } from "@playa-os/portal-data/shifts/roles";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -21,7 +22,6 @@ import { PublishShiftsButton } from "@/components/admin/publish-shifts-button";
 import { ShiftDayPlannerView } from "@/components/admin/shift-day-planner-view";
 import { ShiftSpreadsheetView } from "@/components/admin/shift-spreadsheet-view";
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 import { getCampServices } from "@/lib/camp-services";
 
 import {

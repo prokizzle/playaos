@@ -1,11 +1,10 @@
 "use server";
 
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getFile, getFilePath, listFiles } from "@playa-os/portal-data/google/drive";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 /** Reject empty / whitespace-only ids before they reach the Google API. */
 function parseId(value: string | undefined, name: string): string {

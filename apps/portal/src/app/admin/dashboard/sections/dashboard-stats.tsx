@@ -9,13 +9,13 @@ import {
   shelters,
   shifts,
 } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 
 import { AdminStats } from "@/components/dashboard/admin-stats";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 export async function DashboardStats() {
   try {

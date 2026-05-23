@@ -1,9 +1,9 @@
 import { db } from "@playa-os/db/client";
 import { memberTagAssignments, memberTags, profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { and, count, eq } from "drizzle-orm";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { assignTag, createTag, deleteTag, removeTag, updateTag } from "./actions";
 import { MemberTagsManager } from "./member-tags-manager";

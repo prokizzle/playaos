@@ -2,12 +2,12 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { applications } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { TableSection } from "@/components/ui/table-section";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 const statusBadgeClass: Record<string, string> = {
   pending: "badge-warning",

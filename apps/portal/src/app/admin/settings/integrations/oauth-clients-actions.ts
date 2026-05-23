@@ -1,12 +1,11 @@
 "use server";
 
 import { dbAdmin, oauthClients } from "@playa-os/db";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import bcrypt from "bcryptjs";
 import { and, eq, isNull } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { randomBytes } from "node:crypto";
 

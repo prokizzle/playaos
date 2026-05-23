@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
     "@playa-os/portal-data",
     "@playa-os/portal-ui",
     "@playa-os/portal-infra",
+    "@playa-os/portal-auth",
   ],
 };
 

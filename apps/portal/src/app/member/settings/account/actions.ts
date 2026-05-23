@@ -1,11 +1,10 @@
 "use server";
 
 import { clerkClient } from "@clerk/nextjs/server";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { AuthError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 export async function changePassword(currentPassword: string, newPassword: string) {
   return withErrorHandling(

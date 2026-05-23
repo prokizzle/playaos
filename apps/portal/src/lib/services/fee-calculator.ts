@@ -1,8 +1,8 @@
 import { db } from "@playa-os/db/client";
 import { discountCodes, discountsApplied, feeAssignments, feeTiers, pricingWindows } from "@playa-os/db/schema";
+import { getDefaultOrgId } from "@playa-os/portal-auth/clerk";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 
-import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { isRvType, type ShelterType } from "@/lib/contracts/shelters";
 
 export async function calculateMemberFees(
@@ -11,6 +11,7 @@ export async function calculateMemberFees(
   rvAmperage: number | null,
   discountCode: string | null,
   paymentDate: Date = new Date(),
+  options?: { orgId?: string },
 ): Promise<{
   feeTierId: string;
   tierName: string;
@@ -20,7 +21,7 @@ export async function calculateMemberFees(
   pricingWindow: string;
   discountCodeId: string | null;
 }> {
-  const orgId = await getDefaultOrgId();
+  const orgId = options?.orgId ?? (await getDefaultOrgId());
   const year = paymentDate.getFullYear();
 
   // 1. Determine fee tier based on shelter type
@@ -125,9 +126,10 @@ export async function updateUserFees(
   _amountOwed: number, // Amount is now calculated from fee_assignments + discounts_applied
   discountCodeId: string | null,
   feeType: "base" | "addon" = "base",
+  options?: { orgId?: string },
 ) {
   const year = new Date().getFullYear();
-  const orgId = await getDefaultOrgId();
+  const orgId = options?.orgId ?? (await getDefaultOrgId());
 
   await db.transaction(async (tx) => {
     // Upsert fee assignment — UNIQUE(user_id, fee_type, year) handles dedup

@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { AlertTriangle, Calendar, Clock, Code2, Database, Key, Palette, Shield, Users } from "lucide-react";
-
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 /**
  * Advanced Settings Page - Super Admin Only

@@ -4,7 +4,7 @@ const { mockRequireAdminContext } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
+vi.mock("@playa-os/portal-auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
 
 vi.mock("@playa-os/db/client", () => ({
   db: new Proxy(

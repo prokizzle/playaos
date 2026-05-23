@@ -5,10 +5,10 @@ import {
   packingListCategories,
   packingListItems,
 } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, asc, eq } from "drizzle-orm";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 import { PackingList } from "./packing-list";
 

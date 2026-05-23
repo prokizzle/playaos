@@ -10,12 +10,12 @@ import {
   shifts,
   shiftTypes,
 } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import { Calendar, CalendarCheck, DollarSign, FileText } from "lucide-react";
 
 import { StatCard } from "@/components/ui/stat-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
 import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { getActiveYear } from "@/lib/queries/active-year";
 

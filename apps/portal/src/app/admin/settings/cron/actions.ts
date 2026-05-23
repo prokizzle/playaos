@@ -1,9 +1,9 @@
 "use server";
 
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
 import { setCronRemindersEnabled } from "@/lib/settings/cron-reminders";
 
 export async function updateCronRemindersEnabled(enabled: boolean): Promise<{ success: boolean; error?: string }> {

@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { inventoryItems, inventoryLocations } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { requireUUID } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -10,7 +11,6 @@ import { Package } from "lucide-react";
 import { z } from "zod";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { InventoryItemForm } from "../../inventory/inventory-item-form";
 import { InventoryTableRow } from "../../inventory/inventory-table-row";

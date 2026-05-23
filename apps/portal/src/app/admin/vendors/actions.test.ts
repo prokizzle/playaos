@@ -6,7 +6,7 @@ vi.mock("next/cache", () => ({
 }));
 
 // Mock Clerk auth
-vi.mock("@/lib/auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-user",

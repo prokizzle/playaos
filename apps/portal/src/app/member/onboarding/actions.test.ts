@@ -6,7 +6,7 @@ vi.mock("next/cache", () => ({
 }));
 
 // Mock Clerk auth
-vi.mock("@/lib/auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "user-123",
@@ -535,7 +535,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
     expect(mockInsertReturning).toHaveBeenCalled();
     expect(mockInsertValues).toHaveBeenCalledTimes(2); // shelter + owner assignment
     // Fee calculation for owner (self-paying)
-    expect(mockCalculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 30, null);
+    expect(mockCalculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 30, null, undefined, { orgId: "org-1" });
     expect(mockUpdateMemberFees).toHaveBeenCalled();
     expect(mockUpsertCampYear).toHaveBeenCalledWith(
       "user-123",
@@ -560,7 +560,7 @@ describe("createRvShelterAndMarkWizardDone", () => {
     // shelter + owner assignment + dues payer assignment
     expect(mockInsertValues).toHaveBeenCalledTimes(3);
     // Fee calculated for the dues payer, not the owner
-    expect(mockCalculateMemberFees).toHaveBeenCalledWith("payer-456", "rv", 50, null);
+    expect(mockCalculateMemberFees).toHaveBeenCalledWith("payer-456", "rv", 50, null, undefined, { orgId: "org-1" });
   });
 
   it("deduplicates when dues payer is also in mates list", async () => {

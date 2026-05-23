@@ -2,10 +2,10 @@ import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { givebutterWidgets } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { and, asc, eq } from "drizzle-orm";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
-import { hasAdminRole } from "@/lib/auth/roles";
 import {
   DEFAULT_WIDGET_ID,
   DONATION_TIER_KEYS,

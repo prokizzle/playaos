@@ -1,8 +1,7 @@
 import { db } from "@playa-os/db/client";
 import { memberPackingItems, packingListCategories, packingListItems } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { and, asc, count, eq, ne } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { PackingListAdmin } from "./packing-list-admin";
 

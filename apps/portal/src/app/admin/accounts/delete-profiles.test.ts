@@ -5,7 +5,7 @@ const { mockDeleteReturning } = vi.hoisted(() => {
   return { mockDeleteReturning };
 });
 
-vi.mock("@/lib/auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireAdminContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-1",

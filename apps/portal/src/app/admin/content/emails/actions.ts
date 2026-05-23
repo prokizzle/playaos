@@ -2,10 +2,9 @@
 
 import { db } from "@playa-os/db/client";
 import { emailTemplates } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export const TEMPLATE_VARIABLES: Record<string, string[]> = {
   member_approved: ["member_name", "camp_name", "portal_url"],

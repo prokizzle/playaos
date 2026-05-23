@@ -17,10 +17,6 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-// Schema module intentionally NOT mocked — its drizzle pgTable refs are
-// import-safe (no DB calls). Mocking partial schema breaks the transitive
-// load chain through relations.ts.
-
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 
 import { requireAdminContext, requireOrgContext } from "./clerk";

@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     const currentYear = new Date().getFullYear();
     const orgId = user.orgId;
 
-    const tiers = await getDuesTiers(currentYear);
+    const tiers = await getDuesTiers(currentYear, orgId);
     if (!tiers.some((t) => t.id === tier)) {
       return apiError("Invalid tier", 400);
     }

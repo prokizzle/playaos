@@ -243,8 +243,8 @@ export async function POST(request: NextRequest) {
 
     // Recalculate fees if RV/trailer
     if (isRvType(shelterType) && rvAmperage) {
-      const fees = await calculateMemberFees(user.id, shelterType, rvAmperage, null);
-      await updateMemberFees(user.id, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon");
+      const fees = await calculateMemberFees(user.id, shelterType, rvAmperage, null, undefined, { orgId });
+      await updateMemberFees(user.id, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon", { orgId });
     }
 
     // Fire-and-forget admin notification
@@ -316,8 +316,8 @@ export async function PATCH(request: NextRequest) {
       if (updateFields.rvLengthFt !== undefined) updates.rvLengthFt = updateFields.rvLengthFt;
       if (updateFields.rvAmperage !== undefined) updates.rvAmperage = updateFields.rvAmperage;
       if (updateFields.rvAmperage) {
-        const fees = await calculateMemberFees(user.id, "rv", updateFields.rvAmperage, null);
-        await updateMemberFees(user.id, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon");
+        const fees = await calculateMemberFees(user.id, "rv", updateFields.rvAmperage, null, undefined, { orgId });
+        await updateMemberFees(user.id, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon", { orgId });
       }
     }
     if (isDimensionedType(shelterType as ShelterType)) {

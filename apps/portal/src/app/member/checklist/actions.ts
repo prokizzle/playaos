@@ -2,12 +2,12 @@
 
 import { db } from "@playa-os/db/client";
 import { memberChecklistProgress, memberCustomChecklistItems } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 export async function toggleChecklistItem(itemId: string, completed: boolean) {
   return withErrorHandling(

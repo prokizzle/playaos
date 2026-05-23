@@ -2,11 +2,10 @@
 
 import { db } from "@playa-os/db/client";
 import { adminTeamMembers, adminTeams } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { eq } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export async function createTeam(formData: FormData) {
   return withErrorHandling(

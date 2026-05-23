@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { memberTagAssignments, memberTags, profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -9,8 +10,6 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod/v4";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { tagColorSchema } from "./tag-colors";
 

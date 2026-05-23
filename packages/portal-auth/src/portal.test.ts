@@ -44,7 +44,7 @@ vi.mock("@clerk/nextjs/server", () => ({
 
 vi.mock("next/headers", () => ({ headers: () => mockHeaders() }));
 
-vi.mock("@/lib/org-context", () => ({
+vi.mock("./org-context", () => ({
   resolveOrgFromHost: (...args: unknown[]) => mockResolveOrgFromHost(...args),
 }));
 
@@ -58,11 +58,6 @@ vi.mock("@playa-os/db/client", () => ({
     insert: mockInsert,
   },
 }));
-
-// Schema module is intentionally NOT mocked — its constants are just
-// drizzle pgTable refs that don't trigger DB calls at import time. Mocking
-// only the keys we use here would break the transitive load through
-// relations.ts (which references every table).
 
 vi.mock("@playa-os/casl", () => ({
   buildOrgAbility: (...args: unknown[]) => mockBuildOrgAbility(...args),
@@ -135,7 +130,6 @@ describe("requirePortalAuth", () => {
     expect(result.clerkUserId).toBe("clerk-1");
     expect(result.role).toBe("member");
     expect(result.email).toBe("test@example.com");
-    // No invite-path side effects on the happy path
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockInsert).not.toHaveBeenCalled();
   });
@@ -145,8 +139,6 @@ describe("requirePortalAuth", () => {
     mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
     mockResolveOrgFromHost.mockResolvedValue(ORG);
 
-    // First findFirst (clerkUserId lookup) → null
-    // Second findFirst (email lookup inside the invite loop) → match w/ null clerkUserId
     mockProfilesFindFirst
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({ id: "profile-2", email: "invitee@example.com", role: "applicant", clerkUserId: null });
@@ -160,7 +152,6 @@ describe("requirePortalAuth", () => {
 
     expect(result.profileId).toBe("profile-2");
     expect(result.clerkUserId).toBe("clerk-2");
-    // backfill ran
     expect(mockUpdateSet).toHaveBeenCalledWith({ clerkUserId: "clerk-2" });
   });
 
@@ -169,7 +160,6 @@ describe("requirePortalAuth", () => {
     mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
     mockResolveOrgFromHost.mockResolvedValue(ORG);
 
-    // clerkUserId lookup → null. Email lookup → null. After insert, re-read finds the new row.
     mockProfilesFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined).mockResolvedValueOnce({
       id: "new-profile-id",
       email: "newuser@example.com",

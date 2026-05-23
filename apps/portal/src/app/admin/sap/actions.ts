@@ -2,14 +2,13 @@
 
 import { db } from "@playa-os/db/client";
 import { profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date");
 const slotsSchema = z.coerce.number().int().min(0);

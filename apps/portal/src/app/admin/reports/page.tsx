@@ -2,10 +2,9 @@ import type { JSX } from "react";
 
 import Link from "next/link";
 
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { BarChart3, ChefHat, ClipboardCheck } from "lucide-react";
 import type { Metadata } from "next";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export const metadata: Metadata = {
   title: "Reports | Admin",

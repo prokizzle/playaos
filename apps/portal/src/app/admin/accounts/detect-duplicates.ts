@@ -2,9 +2,8 @@
 
 import { db } from "@playa-os/db/client";
 import { applications, dismissedDuplicates, profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { and, eq, sql } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export interface DuplicateProfile {
   id: string;

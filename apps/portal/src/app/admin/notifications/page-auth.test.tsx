@@ -8,7 +8,7 @@ const { mockRequireAdminContext, mockRequireOrgContext, mockGetHistory } = vi.ho
   mockGetHistory: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireAdminContext: mockRequireAdminContext,
   requireOrgContext: mockRequireOrgContext,
 }));

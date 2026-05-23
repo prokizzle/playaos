@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { campYears, profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { assertValidCampYearTransition, type CampYearStatus } from "@playa-os/portal-data/contracts/camp-year-status";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -9,8 +10,6 @@ import { ConflictError, ForbiddenError, NotFoundError } from "@playa-os/portal-i
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { and, eq, sql } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);
 
@@ -30,7 +29,6 @@ async function requireFinanceAdminContext() {
   if (!hasFinance) throw new ForbiddenError("Finance role required");
   return ctx;
 }
-
 /**
  * Activate a planning year — transitions planning → active.
  * Blocks if a *different* year is currently active. No-ops if the requested year is already active.

@@ -77,7 +77,7 @@ vi.mock("@/lib/errors", () => ({
 }));
 
 // Mock Clerk auth
-vi.mock("@/lib/auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "user-123",
@@ -237,7 +237,7 @@ describe("createShelter", () => {
       success: true,
       data: { shelterId: "shelter-1" },
     });
-    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 30, null);
+    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 30, null, undefined, { orgId: "org-1" });
     expect(updateMemberFees).toHaveBeenCalled();
   });
 });
@@ -575,7 +575,7 @@ describe("updateShelter", () => {
       rv_length_ft: 35,
     });
 
-    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 50, null);
+    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 50, null, undefined, { orgId: "org-1" });
     expect(updateMemberFees).toHaveBeenCalled();
   });
 });
@@ -743,7 +743,7 @@ describe("createShelter — additional branches", () => {
     );
 
     expect(result).toEqual({ success: true, data: { shelterId: "shelter-1" } });
-    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "trailer", 50, null);
+    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "trailer", 50, null, undefined, { orgId: "org-1" });
     expect(updateMemberFees).toHaveBeenCalled();
   });
 
@@ -1069,7 +1069,7 @@ describe("updateShelter — additional branches", () => {
     });
 
     expect(result).toEqual({ success: true, data: undefined });
-    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 50, null);
+    expect(calculateMemberFees).toHaveBeenCalledWith("user-123", "rv", 50, null, undefined, { orgId: "org-1" });
   });
 
   it("defaults name to null when falsy", async () => {

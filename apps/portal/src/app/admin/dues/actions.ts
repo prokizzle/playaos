@@ -2,11 +2,10 @@
 
 import { db } from "@playa-os/db/client";
 import { userPaymentStatus } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { and, eq } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 /** Payment reminders are handled by a third-party service. No-op. */
 export async function sendPaymentNudge(userId: string): Promise<Result<void>> {

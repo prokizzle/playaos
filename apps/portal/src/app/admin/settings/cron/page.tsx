@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 
 /**
  * Cron & Reminders settings — Super Admin only.

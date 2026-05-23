@@ -9,8 +9,10 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logWarning: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/clerk", () => ({
-  getDefaultOrgId: vi.fn().mockResolvedValue("org-1"),
+vi.mock("@playa-os/portal-auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+  }),
 }));
 
 const { mockFindMany } = vi.hoisted(() => {

@@ -9,7 +9,7 @@ const { mockRequireAdminContext, mockGetPresenceList, mockGetActiveMembers, mock
   }),
 );
 
-vi.mock("@/lib/auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
+vi.mock("@playa-os/portal-auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
 
 vi.mock("./actions", () => ({
   getPresenceList: mockGetPresenceList,

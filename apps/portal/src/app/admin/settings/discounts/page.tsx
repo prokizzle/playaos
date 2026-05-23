@@ -2,11 +2,11 @@ import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { discountCodes } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { and, desc, eq } from "drizzle-orm";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
-import { hasAdminRole } from "@/lib/auth/roles";
 
 import { createDiscountCode, toggleDiscountCode } from "./actions";
 
