@@ -1,10 +1,9 @@
 "use server";
 
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { generateShoppingList } from "@playa-os/portal-data/ai";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
-
-import { generateShoppingList } from "@/lib/ai";
 
 interface ShoppingListInput {
   itemsToBuy: {
