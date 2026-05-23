@@ -12,11 +12,11 @@ vi.mock("firebase/remote-config", () => ({
   getBoolean: getBooleanMock,
 }));
 
-vi.mock("@/lib/firebase/config", () => ({
+vi.mock("./config", () => ({
   getFirebaseRemoteConfig: getFirebaseRemoteConfigMock,
 }));
 
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logWarning: logWarningMock,
 }));
 
@@ -31,7 +31,7 @@ describe("initializeFeatureFlags", () => {
     getFirebaseRemoteConfigMock.mockReturnValue(remoteConfig);
     fetchAndActivateMock.mockRejectedValue(new Error("Failed to fetch"));
 
-    const { initializeFeatureFlags } = await import("@/lib/firebase/feature-flags");
+    const { initializeFeatureFlags } = await import("./feature-flags");
     await expect(initializeFeatureFlags()).resolves.toBe(false);
 
     expect(fetchAndActivateMock).toHaveBeenCalledWith(remoteConfig);
@@ -42,7 +42,7 @@ describe("initializeFeatureFlags", () => {
     getFirebaseRemoteConfigMock.mockReturnValue({});
     fetchAndActivateMock.mockRejectedValue({ code: "remote-config/internal", message: "Internal error" });
 
-    const { initializeFeatureFlags } = await import("@/lib/firebase/feature-flags");
+    const { initializeFeatureFlags } = await import("./feature-flags");
     await expect(initializeFeatureFlags()).resolves.toBe(false);
 
     expect(logWarningMock).toHaveBeenCalledWith("Failed to fetch feature flags", {

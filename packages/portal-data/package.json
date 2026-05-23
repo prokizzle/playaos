@@ -48,6 +48,10 @@
       "types": "./src/email/*/*.tsx",
       "default": "./src/email/*/*.tsx"
     },
+    "./firebase/*": {
+      "types": "./src/firebase/*.ts",
+      "default": "./src/firebase/*.ts"
+    },
     "./gates": {
       "types": "./src/gates/index.ts",
       "default": "./src/gates/index.ts"
@@ -140,6 +144,7 @@
     "date-fns": "^4.3.0",
     "date-fns-tz": "^3.2.0",
     "drizzle-orm": "^0.45.2",
+    "firebase": "^12.13.0",
     "jose": "^6.2.2",
     "nodemailer": "^8.0.7",
     "p-queue": "^9.2.0",
