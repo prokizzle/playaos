@@ -25,10 +25,15 @@ function makeRequest(pathname: string, host = "camp-name.playaos.app") {
   return new NextRequest(`https://${host}${pathname}`, { headers: { host } });
 }
 
-function makeAuth(userId: string | null = "user_123") {
+function makeAuth(userId: string | null = "user_123", profileStatus?: string) {
   return {
     protect: vi.fn(async (_opts?: { unauthenticatedUrl?: string }) => {
       if (!userId) throw Object.assign(new Error("Unauthenticated"), { status: 401 });
+      return {
+        sessionClaims: {
+          publicMetadata: profileStatus ? { status: profileStatus } : {},
+        },
+      };
     }),
     userId,
   };
@@ -84,5 +89,22 @@ describe("portal middleware", () => {
       // NEXT_PUBLIC_BASE_DOMAIN is unset.
       `${process.env.DEV_ORG_SLUG ?? "dev"}.${process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app"}`,
     );
+  });
+
+  it("redirects platform routes to the admin dashboard", async () => {
+    const auth = makeAuth("user_123");
+    const req = makeRequest("/dashboard", "my-camp.playaos.app");
+    const res = await handler(auth, req);
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/admin/dashboard");
+    expect(auth.protect).not.toHaveBeenCalled();
+  });
+
+  it("redirects deactivated users to login with account_deactivated", async () => {
+    const auth = makeAuth("user_123", "inactive");
+    const req = makeRequest("/member/dashboard", "my-camp.playaos.app");
+    const res = await handler(auth, req);
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/login?error=account_deactivated");
   });
 });

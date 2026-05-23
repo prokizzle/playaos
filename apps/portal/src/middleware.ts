@@ -18,6 +18,15 @@ const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 const isPublicRoute = createRouteMatcher(["/login(.*)", "/login/sso-callback(.*)", "/apply(.*)"]);
 
+// Platform-console paths that must not be served on an org portal host.
+const isPlatformRoute = createRouteMatcher([
+  "/dashboard(.*)",
+  "/billing(.*)",
+  "/orgs(.*)",
+  "/settings(.*)",
+  "/team(.*)",
+]);
+
 export default clerkMiddleware(async (auth, request) => {
   const host = request.headers.get("host") ?? "";
   const hostname = host.split(":")[0]; // strip port for local dev
@@ -40,10 +49,21 @@ export default clerkMiddleware(async (auth, request) => {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-org-host", orgHost);
 
+  if (isPlatformRoute(request)) {
+    return NextResponse.redirect(new URL("/admin/dashboard", request.url));
+  }
+
   if (!isPublicRoute(request)) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirect", request.nextUrl.pathname);
-    await auth.protect({ unauthenticatedUrl: loginUrl.toString() });
+    const session = await auth.protect({ unauthenticatedUrl: loginUrl.toString() });
+
+    // Block deactivated users via Clerk publicMetadata — no DB round-trip.
+    const metadata = session.sessionClaims?.publicMetadata as { status?: string } | undefined;
+    const status = metadata?.status;
+    if (status === "inactive" || status === "rejected") {
+      return NextResponse.redirect(new URL("/login?error=account_deactivated", request.url));
+    }
   }
 
   return NextResponse.next({

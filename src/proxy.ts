@@ -76,33 +76,21 @@ export default clerkMiddleware(async (auth, request) => {
     return NextResponse.next();
   }
 
-  // --- Org portal (subdomain or custom domain) ---
-  // Platform routes don't belong on the portal domain
+  // --- Org portal hosts (subdomain / custom domain) ---
+  // Portal traffic is served by playa-os-portal (apps/portal). Root keeps only
+  // platform + marketing middleware until T66 removes src/app/(app)/(portal).
   if (isPlatformRoute(request)) {
-    return NextResponse.redirect(new URL("/admin/dashboard", request.url));
+    const platformUrl = new URL(request.url);
+    platformUrl.hostname = `app.${BASE_DOMAIN}`;
+    return NextResponse.redirect(platformUrl);
   }
-
-  // Forward x-org-host as a REQUEST header so server components can read it via headers().
-  // Must use NextResponse.next({ request: { headers } }) — setting on response headers
-  // sends them to the browser only, not to server components.
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-org-host", host);
-
+  if (isPortalRoute(request)) {
+    return new NextResponse("Not Found", { status: 404 });
+  }
   if (!isPublicRoute(request)) {
-    const session = await auth.protect();
-
-    // Check profile status from Clerk publicMetadata — blocks deactivated users
-    // without a DB call. Status is synced when admins change it.
-    const metadata = session.sessionClaims?.publicMetadata as { status?: string } | undefined;
-    const status = metadata?.status;
-    if (status === "inactive" || status === "rejected") {
-      return NextResponse.redirect(new URL("/login?error=account_deactivated", request.url));
-    }
+    await auth.protect();
   }
-
-  return NextResponse.next({
-    request: { headers: requestHeaders },
-  });
+  return NextResponse.next();
 });
 
 export const config = {
