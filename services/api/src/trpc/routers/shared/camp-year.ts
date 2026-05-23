@@ -17,7 +17,7 @@ export async function upsertCampYear(
     .insert(memberCampYears)
     .values(values)
     .onConflictDoUpdate({
-      target: [memberCampYears.userId, memberCampYears.year],
+      target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId],
       set: { ...fields, updatedAt: new Date().toISOString() },
     });
 }

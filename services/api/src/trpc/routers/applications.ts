@@ -334,7 +334,7 @@ export const applicationsRouter = router({
       await tx
         .insert(memberCampYears)
         .values({ userId: application.userId, year: currentYear, orgId })
-        .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year] });
+        .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId] });
 
       await tx.insert(applicationAuditLogs).values({
         applicationId,

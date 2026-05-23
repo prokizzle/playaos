@@ -380,7 +380,7 @@ export async function approveApplication(applicationId: string) {
       await tx
         .insert(memberCampYears)
         .values({ userId: application.userId, year: currentYear, orgId })
-        .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year] });
+        .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId] });
 
       // Postcondition: application and profile statuses are in sync
       assertApplicationProfileSync("approved", "approved");

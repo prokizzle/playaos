@@ -29,7 +29,7 @@ move portal admin routes from root `src/app/(app)/(portal)/admin/*` → `apps/po
 - V5: extracted pkg src ⊥ imports `@/*` (root-app alias). relative or workspace pkg only.
 - V6: extracted pkg ⊥ self-references own pkg name. relative imports inside same pkg.
 - V7: `notifyAdminsOfMemberChange` & role-targeted `sendPush` ! orgId arg
-- V8: `upsertCampYear` & cross-tenant upsert → fail-fast guard until DB unique index (user_id, year, org_id) lands
+- V8: ~~`upsertCampYear` cross-tenant guard~~ → resolved T64 (`member_camp_years_user_id_year_org_id_key`)
 - V9: `getDefaultOrgId()` ⊥ used in tenant-scoped paths. logError on fallback.
 - V10: `packages/portal-auth/src/clerk.ts` `requireAdminContext` ! filter empty-string `adminRoles` before `length > 0`
 - V11: middleware forward `x-org-host` = hostname (no port). `*.${BASE_DOMAIN}` → full hostname. localhost → `${DEV_ORG_SLUG}.${BASE_DOMAIN}`.
@@ -102,7 +102,7 @@ T60|x|extract `@/components/ui/*` → portal-ui (consolidate w/ apps/portal loca
 T61|x|extract `@/hooks/use-data-table-instance` → portal-ui/hooks|V5,V6
 T62|x|migrate root middleware to apps/portal exclusively. delete root portal routing.|V11,I.web
 T63|x|migrate `apps/auth` Clerk shared-key audit (loop-counter coverage)|I.env
-T64|.|DB migration: widen `member_camp_years_user_id_year_key` to include `org_id`|V8
+T64|x|DB migration: widen `member_camp_years_user_id_year_key` to include `org_id`|V8
 T65|x|drop apps/portal local stubs after `@playa-os/portal-auth` pkg lands|V10,T44
 T66|.|delete root `src/app/(app)/(portal)/admin/*` after all slices verified prod|I.web
 T67|.|delete root `src/app/(app)/(portal)/member/*` after T43 verified prod|I.web
