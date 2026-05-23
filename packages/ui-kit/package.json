@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@playaos/ui": "workspace:*",
-    "@types/react": "^19.1.2",
+    "@types/react": "^19.2.15",
     "autoprefixer": "^10.5.0",
     "postcss": "^8.5.14",
     "postcss-cli": "^11.0.1",
@@ -39,7 +39,7 @@
   "dependencies": {
     "@playaos/ui-default": "workspace:*",
     "clsx": "^2.1.1",
-    "tailwind-merge": "^3.3.0",
+    "tailwind-merge": "^3.6.0",
     "zod": "^4.4.3"
   }
 }
