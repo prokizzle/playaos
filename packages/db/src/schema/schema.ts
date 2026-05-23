@@ -1943,7 +1943,12 @@ export const givebutterWidgets = pgTable(
       foreignColumns: [organizations.id],
       name: "givebutter_widgets_org_id_organizations_id_fk",
     }),
-    unique("givebutter_widgets_category_tier_year_unique").on(table.category, table.tierKey, table.year),
+    unique("givebutter_widgets_org_category_tier_year_unique").on(
+      table.orgId,
+      table.category,
+      table.tierKey,
+      table.year,
+    ),
     pgPolicy("givebutter_widgets_select_org", {
       as: "permissive",
       for: "select",
