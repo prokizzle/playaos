@@ -1,6 +1,7 @@
 export * from "./api-keys";
 export type { DbSchema } from "./client";
 export { db, dbAdmin, dbRls } from "./client";
+export * from "./plan-limit-error";
 export * from "./plan-limit-nouns";
 export * from "./plan-limits";
 export * from "./plans";

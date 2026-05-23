@@ -6,12 +6,12 @@
  */
 
 export class ContractError extends Error {
-  constructor(
-    message: string,
-    public readonly type: "precondition" | "postcondition" | "invariant",
-  ) {
+  readonly type: "precondition" | "postcondition" | "invariant";
+
+  constructor(message: string, type: "precondition" | "postcondition" | "invariant") {
     super(`Contract violation (${type}): ${message}`);
     this.name = "ContractError";
+    this.type = type;
   }
 }
 

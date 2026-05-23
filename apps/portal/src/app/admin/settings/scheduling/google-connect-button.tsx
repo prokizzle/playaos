@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 
+import { getSignedGoogleAuthUrl } from "@playa-os/portal-data/google/actions";
+import { GOOGLE_CALENDAR_SCOPES } from "@playa-os/portal-data/google/constants";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Loader2 } from "lucide-react";
-
-import { getSignedGoogleAuthUrl } from "@/lib/google/actions";
-import { GOOGLE_CALENDAR_SCOPES } from "@/lib/google/constants";
 
 interface GoogleConnectButtonProps {
   isConnected: boolean;

@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import type { GoogleCalendar } from "@playa-os/portal-data/google/calendar";
 import { Calendar, Check, Loader2, Plus } from "lucide-react";
-
-import type { GoogleCalendar } from "@/lib/google/calendar";
 
 export interface CampCalendarPanelActions {
   getCampCalendarConfig: () => Promise<{ id: string; name: string } | null>;

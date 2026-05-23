@@ -20,6 +20,10 @@
       "types": "./src/config/*.ts",
       "default": "./src/config/*.ts"
     },
+    "./google/*": {
+      "types": "./src/google/*.ts",
+      "default": "./src/google/*.ts"
+    },
     "./services/*": {
       "types": "./src/services/*.ts",
       "default": "./src/services/*.ts"
