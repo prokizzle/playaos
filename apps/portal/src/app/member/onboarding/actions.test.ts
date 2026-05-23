@@ -47,19 +47,23 @@ vi.mock("@playa-os/portal-data/contracts", async (importOriginal) => {
 });
 
 // Mock withErrorHandling
-vi.mock("@playa-os/portal-infra/errors/handler", () => ({
-  withErrorHandling: vi.fn(async (fn: () => Promise<unknown>, _opts?: unknown) => {
-    try {
-      const data = await fn();
-      return { success: true, data };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown error",
-      };
-    }
-  }),
-}));
+vi.mock("@/lib/errors", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/errors")>();
+  return {
+    ...actual,
+    withErrorHandling: vi.fn(async (fn: () => Promise<unknown>, _opts?: unknown) => {
+      try {
+        const data = await fn();
+        return { success: true, data };
+      } catch (error) {
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : "Unknown error",
+        };
+      }
+    }),
+  };
+});
 
 // Mock logger
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
@@ -91,7 +95,7 @@ const mockCalculateMemberFees = vi.fn().mockResolvedValue({
   discountCodeId: null,
 });
 const mockUpdateMemberFees = vi.fn().mockResolvedValue(undefined);
-vi.mock("@/lib/services/fee-calculator", () => ({
+vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
   calculateMemberFees: (...args: unknown[]) => mockCalculateMemberFees(...args),
   updateMemberFees: (...args: unknown[]) => mockUpdateMemberFees(...args),
 }));

@@ -16,6 +16,7 @@ import {
 } from "@playa-os/portal-data/contracts/shelters";
 import { sendEmail } from "@playa-os/portal-data/email/client";
 import { ShelterJoinRequestEmail } from "@playa-os/portal-data/email/templates/shelter-join-request";
+import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
@@ -26,7 +27,6 @@ import { getAppUrl } from "@/lib/app-url";
 import { ConflictError, NotFoundError, withErrorHandling } from "@/lib/errors";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
 import { upsertCampYear } from "@/lib/queries/camp-years";
-import { calculateMemberFees, updateMemberFees } from "@/lib/services/fee-calculator";
 import { signShelterInviteToken } from "@/lib/tokens/shelter-invite";
 
 export interface RequiredProfileFields {
