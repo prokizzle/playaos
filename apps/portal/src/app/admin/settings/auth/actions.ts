@@ -1,10 +1,9 @@
 "use server";
 
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { type AuthSignInSettings, setAuthSignInSettings } from "@playa-os/portal-data/settings/auth-sign-in";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-
-import { type AuthSignInSettings, setAuthSignInSettings } from "@/lib/settings/auth-sign-in";
 
 export async function updateAuthSignInSettings(
   settings: AuthSignInSettings,

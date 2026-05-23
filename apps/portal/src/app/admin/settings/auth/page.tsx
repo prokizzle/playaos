@@ -2,9 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { getAuthSignInSettings } from "@playa-os/portal-data/settings/auth-sign-in";
 import { LogIn } from "lucide-react";
-
-import { getAuthSignInSettings } from "@/lib/settings/auth-sign-in";
 
 import { AuthSignInToggles } from "./auth-sign-in-toggles";
 

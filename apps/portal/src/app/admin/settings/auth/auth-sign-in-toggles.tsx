@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 
 import { useRouter } from "next/navigation";
 
-import type { AuthSignInSettings } from "@/lib/settings/auth-sign-in";
+import type { AuthSignInSettings } from "@playa-os/portal-data/settings/auth-sign-in";
 
 import { updateAuthSignInSettings } from "./actions";
 
