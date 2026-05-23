@@ -1,12 +1,12 @@
 import { db } from "@playa-os/db/client";
 import { emailLogs, webhookLogs } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { desc, eq } from "drizzle-orm";
 import { History, Mail, Webhook } from "lucide-react";
 import type { Metadata } from "next";
 
 import { AuditTimeline } from "@/components/admin/audit-timeline";
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export const metadata: Metadata = {
   title: "Audit Log | Admin",

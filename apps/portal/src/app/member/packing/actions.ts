@@ -2,13 +2,13 @@
 
 import { db } from "@playa-os/db/client";
 import { memberCustomPackingItems, memberPackingItems } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 export type PackingStatus = "review" | "camp_has" | "have" | "need" | "packed";
 export type Priority = "must" | "nice" | "optional" | "na";

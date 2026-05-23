@@ -6,7 +6,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 
 const mockRequireOrgContext = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireOrgContext: mockRequireOrgContext,
 }));
 

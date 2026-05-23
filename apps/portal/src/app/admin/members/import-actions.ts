@@ -3,13 +3,13 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { EMAIL_REGEX, type ImportRow } from "@playa-os/portal-infra/csv/parse";
 import { PlanLimitError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
-import { requireAdminContext } from "@/lib/auth/clerk";
 import { checkPlanLimit, statusCountsAgainstMemberCap } from "@/lib/gates/plan-limits";
 
 export async function validateImportEmails(emails: string[]): Promise<{ duplicates: string[] } | { error: string }> {

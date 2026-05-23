@@ -12,6 +12,7 @@ import {
   organizations,
   profiles,
 } from "@playa-os/db/schema";
+import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import {
   type ApplicationStatus,
@@ -33,7 +34,6 @@ import { alias } from "drizzle-orm/pg-core";
 import { EVENTS, track } from "@/lib/analytics";
 import { sendBrevoEvent } from "@/lib/analytics/destinations/brevo";
 import { getAppUrl } from "@/lib/app-url";
-import { requireAdminContext, requireOrgContext } from "@/lib/auth/clerk";
 import { syncMembersToContacts } from "@/lib/crowded/sync";
 import { runWithCapGate } from "@/lib/gates/plan-limits";
 import { cancelInterviewBooking, createInterviewBooking } from "@/lib/scheduling/booking";

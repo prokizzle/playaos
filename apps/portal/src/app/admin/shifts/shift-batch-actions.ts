@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -9,8 +10,6 @@ import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { format, parseISO } from "date-fns";
 import { and, eq, inArray } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 /**
  * Clear all shifts for a specific date.

@@ -1,9 +1,8 @@
 import { db } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { Button, Card, Field, Input, PageHeader, Select } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
-
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 import { createImportantDate, deleteImportantDate, updateImportantDate } from "./actions";
 import { DateRow } from "./date-row";

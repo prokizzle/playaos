@@ -3,11 +3,10 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { accountMergeLogs, profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export interface MergeResult {
   clerkTransferred: boolean;

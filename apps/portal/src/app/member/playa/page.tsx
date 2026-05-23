@@ -2,11 +2,11 @@ import { Suspense } from "react";
 
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, eq } from "drizzle-orm";
 import { Calendar, ExternalLink, Flame, Palette } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 import { getPlayaArt, getPlayaEvents, getPlayaResources, type PlayaResource } from "./actions";
 import { ArtGrid } from "./art-grid";

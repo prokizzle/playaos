@@ -2,11 +2,11 @@
 
 import { db } from "@playa-os/db/client";
 import { feeAssignments, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { and, eq, sql } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { requireOrgContext } from "@/lib/auth/clerk";
 import {
   assertValidShelterData,
   assertValidShelterUpdate,
@@ -102,8 +102,8 @@ export async function createShelter(formData: FormData) {
 
       // Recalculate fees if RV/trailer - RV fees are add-ons (not base dues)
       if (isRvType(shelterType as ShelterType) && rvAmperage) {
-        const fees = await calculateMemberFees(userId, shelterType, rvAmperage, null);
-        await updateMemberFees(userId, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon");
+        const fees = await calculateMemberFees(userId, shelterType, rvAmperage, null, undefined, { orgId });
+        await updateMemberFees(userId, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon", { orgId });
       }
 
       // Notify admins opted into logistics notifications
@@ -352,8 +352,8 @@ export async function updateShelter(
 
         // Recalculate fees if amperage changed - RV fees are add-ons
         if (data.rv_amperage) {
-          const fees = await calculateMemberFees(userId, "rv", data.rv_amperage, null);
-          await updateMemberFees(userId, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon");
+          const fees = await calculateMemberFees(userId, "rv", data.rv_amperage, null, undefined, { orgId });
+          await updateMemberFees(userId, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon", { orgId });
         }
       }
 

@@ -45,8 +45,10 @@ vi.mock("@playa-os/db", () => {
 });
 
 const mockRequireAdminContext = vi.fn();
-vi.mock("@/lib/auth/clerk", () => ({
+const mockRequireOrgContext = vi.fn();
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireAdminContext: (...args: unknown[]) => mockRequireAdminContext(...args),
+  requireOrgContext: (...args: unknown[]) => mockRequireOrgContext(...args),
 }));
 
 // Match the harness convention in members/actions.test.ts.
@@ -76,7 +78,7 @@ vi.mock("bcryptjs", () => ({
 import { createOAuthClient, listOAuthClients, revokeOAuthClient } from "./oauth-clients-actions";
 
 function setupAdmin(overrides: Record<string, unknown> = {}) {
-  mockRequireAdminContext.mockResolvedValue({
+  const ctx = {
     orgId: "org-1",
     userId: "admin-1",
     profileId: "admin-1",
@@ -85,7 +87,9 @@ function setupAdmin(overrides: Record<string, unknown> = {}) {
     role: "admin",
     email: "admin@test.com",
     ...overrides,
-  });
+  };
+  mockRequireAdminContext.mockResolvedValue(ctx);
+  mockRequireOrgContext.mockResolvedValue(ctx);
 }
 
 describe("listOAuthClients", () => {

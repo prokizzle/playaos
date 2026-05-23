@@ -1,11 +1,10 @@
 import { db } from "@playa-os/db/client";
 import { dailyHeadcount } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { ChefHat, Moon, Sun, Sunrise } from "lucide-react";
 import type { Metadata } from "next";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export const metadata: Metadata = {
   title: "Daily Meals Headcount | Reports",

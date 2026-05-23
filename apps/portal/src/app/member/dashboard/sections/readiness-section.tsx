@@ -10,6 +10,7 @@ import {
   shelterAssignments,
   shelters,
 } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray } from "drizzle-orm";
 import { UtensilsCrossed } from "lucide-react";
@@ -24,7 +25,6 @@ import {
 import { CardSection } from "@/components/ui/card-section";
 import { CopyButton } from "@/components/ui/copy-button";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
-import { requireOrgContext } from "@/lib/auth/clerk";
 import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { getGateStatuses } from "@/lib/gates/server";
 import { getActiveYear } from "@/lib/queries/active-year";

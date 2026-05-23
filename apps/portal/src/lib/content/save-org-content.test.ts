@@ -16,7 +16,7 @@ vi.mock("next/cache", () => ({
   unstable_cache: <T extends (...args: unknown[]) => unknown>(fn: T) => fn,
 }));
 
-vi.mock("@/lib/auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({ orgId: "org-1", profileId: "user-1" }),
 }));
 

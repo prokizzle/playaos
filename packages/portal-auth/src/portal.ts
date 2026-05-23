@@ -8,16 +8,13 @@ import { AuthError } from "@playa-os/portal-infra/errors/errors";
 import { logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
-import { resolveOrgFromHost } from "@/lib/org-context";
+import { resolveOrgFromHost } from "./org-context";
 
 /**
  * Portal auth: resolves org from hostname, finds profile by clerkUserId + orgId.
  * Does NOT require Clerk org membership — only requires a Clerk user session.
  * Falls back to email matching for the invite path (profile with null clerkUserId).
  * Auto-creates an applicant profile for brand-new SSO users with no pre-existing record.
- *
- * Ported from root `src/lib/auth/portal.ts` so apps/portal can authenticate
- * without depending on the root app source tree.
  */
 export async function requirePortalAuth() {
   const { userId } = await auth();

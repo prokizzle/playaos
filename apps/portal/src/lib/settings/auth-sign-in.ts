@@ -5,10 +5,9 @@
 
 import { db } from "@playa-os/db/client";
 import { campSettings } from "@playa-os/db/schema";
+import { getDefaultOrgId } from "@playa-os/portal-auth/clerk";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { inArray } from "drizzle-orm";
-
-import { getDefaultOrgId } from "@/lib/auth/clerk";
 
 const KEY_GOOGLE = "auth_google_sign_in_enabled";
 const KEY_APPLE = "auth_apple_sign_in_enabled";

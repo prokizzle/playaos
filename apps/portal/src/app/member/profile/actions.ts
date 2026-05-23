@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -9,7 +10,6 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
-import { requireOrgContext } from "@/lib/auth/clerk";
 import { ForbiddenError, ValidationError } from "@/lib/errors";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { type AttendanceResponse, getCampYear, getYearsAttended, upsertCampYear } from "@/lib/queries/camp-years";

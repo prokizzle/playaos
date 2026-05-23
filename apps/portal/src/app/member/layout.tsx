@@ -12,6 +12,7 @@ import {
   shelterAssignments,
   shelters,
 } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { MemberShellLayout } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -19,7 +20,6 @@ import { MemberNav } from "@/components/member-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
 import { ToastProvider } from "@/components/ui/toast";
 import { UserMenu } from "@/components/user-menu";
-import { requireOrgContext } from "@/lib/auth/clerk";
 import { getLogoProps } from "@/lib/branding/site-images";
 import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { getGravatarUrl } from "@/lib/gravatar";

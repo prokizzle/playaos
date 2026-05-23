@@ -11,7 +11,6 @@ import { getDuesTierKey, resolveWidgetId, type WidgetConfig } from "@/lib/contra
 import { saveDuesTier } from "./actions";
 
 interface PayDuesClientProps {
-  userId: string;
   initialTier: DuesTier | null;
   widgets: WidgetConfig[];
   minTier?: DuesTier | null;
@@ -23,7 +22,6 @@ interface PayDuesClientProps {
 }
 
 export function PayDuesClient({
-  userId,
   initialTier,
   widgets,
   minTier,
@@ -44,7 +42,7 @@ export function PayDuesClient({
   const handleSelect = (tier: DuesTier) => {
     setSelectedTier(tier);
     startTransition(async () => {
-      await saveDuesTier(userId, tier);
+      await saveDuesTier(tier);
     });
   };
 

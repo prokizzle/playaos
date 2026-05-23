@@ -2,12 +2,12 @@ import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, eq, inArray } from "drizzle-orm";
 import { Users } from "lucide-react";
 
 import { GateLockScreen } from "@/components/gates/gate-lock-screen";
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
 import { checkShiftGate } from "@/lib/gates";
 
 export default async function MemberShiftsPage() {

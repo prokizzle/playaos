@@ -2,17 +2,17 @@
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { getDefaultOrgId } from "@/lib/auth/clerk";
 import type { DuesTier } from "@/lib/content";
 import { isTierAllowedForTransport } from "@/lib/content";
 
-export async function saveDuesTier(userId: string, tier: DuesTier) {
-  const orgId = await getDefaultOrgId();
+export async function saveDuesTier(tier: DuesTier) {
+  const { orgId, userId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
   // Fetch transport mode from member_camp_years to enforce tier restrictions

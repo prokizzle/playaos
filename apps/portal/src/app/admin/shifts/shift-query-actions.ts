@@ -2,11 +2,10 @@
 
 import { db } from "@playa-os/db/client";
 import { profiles, shelterAssignments, shelters, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { buildCampYearMap, getCampYearsForUsers } from "@playa-os/portal-data/queries/camp-years";
 import { and, eq, inArray, not } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { getMemberShiftQuotaStatus, validateShiftAssignment } from "./utils";
 

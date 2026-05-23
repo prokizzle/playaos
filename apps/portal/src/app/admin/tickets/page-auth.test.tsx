@@ -7,7 +7,7 @@ const { mockRequireAdminContext, mockGetActiveYear } = vi.hoisted(() => ({
   mockGetActiveYear: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireAdminContext: mockRequireAdminContext,
 }));
 

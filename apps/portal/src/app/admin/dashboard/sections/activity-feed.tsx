@@ -1,5 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { applications, payments } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, desc, eq } from "drizzle-orm";
@@ -7,7 +8,6 @@ import { CreditCard, UserPlus } from "lucide-react";
 
 import { ActivityItem } from "@/components/ui/activity-item";
 import { CardSection } from "@/components/ui/card-section";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 function timeAgo(date: Date): string {
   const seconds = Math.floor((Date.now() - date.getTime()) / 1000);

@@ -4,10 +4,9 @@ import { unstable_cache } from "next/cache";
 
 import { db } from "@playa-os/db/client";
 import { playaResources } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq } from "drizzle-orm";
-
-import { getDefaultOrgId } from "@/lib/auth/clerk";
 
 export interface PlayaResource {
   id: string;
@@ -20,7 +19,7 @@ export interface PlayaResource {
 }
 
 export async function getPlayaResources(isFirstTimer: boolean): Promise<PlayaResource[]> {
-  const orgId = await getDefaultOrgId();
+  const { orgId } = await requireOrgContext();
 
   try {
     const rows = await db.query.playaResources.findMany({

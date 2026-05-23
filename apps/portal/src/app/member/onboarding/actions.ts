@@ -3,6 +3,7 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
@@ -10,7 +11,6 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { getAppUrl } from "@/lib/app-url";
-import { requireOrgContext } from "@/lib/auth/clerk";
 import { assertValidAttendanceResponse } from "@/lib/contracts";
 import {
   assertRvFieldsIfRequired,
@@ -279,8 +279,8 @@ export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
 
       // Calculate and assign RV placement fees to the payer
       const feePayerId = data.rvDuesPayerUserId ?? userId;
-      const fees = await calculateMemberFees(feePayerId, data.shelterType, data.rvAmperage, null);
-      await updateMemberFees(feePayerId, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon");
+      const fees = await calculateMemberFees(feePayerId, data.shelterType, data.rvAmperage, null, undefined, { orgId });
+      await updateMemberFees(feePayerId, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon", { orgId });
 
       await upsertCampYear(userId, currentYear, orgId, { shelterWizardDone: true });
 

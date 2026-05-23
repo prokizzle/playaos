@@ -1,5 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { documentSignatures, documents, memberDuesStatus, profiles, shifts } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -8,7 +9,6 @@ import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, DollarSign, FileText } from "lucide-react";
 
 import { AlertTile } from "@/components/ui/alert-tile";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 export async function NeedsAttention() {
   try {

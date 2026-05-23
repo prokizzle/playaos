@@ -1,10 +1,10 @@
 import { db } from "@playa-os/db/client";
 import { meetingDateOptions, meetingRsvps, meetings, profiles } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { UpcomingMeetingsWidget } from "@/components/dashboard/upcoming-meetings-widget";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 export async function MeetingsSection() {
   try {

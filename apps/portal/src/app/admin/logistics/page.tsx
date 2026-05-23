@@ -11,13 +11,13 @@ import {
   strikeCrewHeadcount,
   tshirtSizeTotals,
 } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { CalendarX, Home, Truck, Users, Wrench } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
 import { StatCard } from "@/components/ui/stat-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export default async function LogisticsPage() {
   // V2: admin entry-gate (was requireOrgContext).

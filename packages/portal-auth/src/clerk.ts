@@ -30,10 +30,6 @@ export async function requireAdminContext() {
     columns: { adminRoles: true, isDeveloper: true },
   });
 
-  // Allowlist guard — only recognized admin sub-roles count toward admin
-  // access. The legacy `['']` default + arbitrary write paths (admin UI
-  // misconfig, direct DB) could otherwise insert junk strings that would
-  // satisfy `length > 0` and grant admin context.
   const adminRoles = ((profile?.adminRoles as string[] | null) ?? [])
     .map((r) => r.trim())
     .filter((r) => KNOWN_ADMIN_ROLES.has(r));

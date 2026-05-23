@@ -11,8 +11,8 @@ const { mockRequireAdminContext, mockHasAdminRole, mockGetActiveYear, mockRedire
   }),
 }));
 
-vi.mock("@/lib/auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
-vi.mock("@/lib/auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
+vi.mock("@playa-os/portal-auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
+vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
 
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: mockGetActiveYear,

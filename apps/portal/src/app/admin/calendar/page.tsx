@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { appConfig } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { listEvents } from "@playa-os/portal-data/google/calendar";
 import { GOOGLE_CALENDAR_SCOPES } from "@playa-os/portal-data/google/constants";
 import { hasAllScopes } from "@playa-os/portal-data/google/scopes";
@@ -12,7 +13,6 @@ import { Calendar, ExternalLink, Settings } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { CalendarEventList } from "./calendar-event-list";
 import { CreateEventForm } from "./create-event-form";

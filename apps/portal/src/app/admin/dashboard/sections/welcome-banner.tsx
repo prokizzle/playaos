@@ -2,13 +2,12 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { campYears, profiles } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { Download, Mail } from "lucide-react";
-
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 export async function WelcomeBanner() {
   try {

@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { cancelCalendarEvent, createCampEvent, listCalendars, listEvents } from "@playa-os/portal-data/google/calendar";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
@@ -10,8 +11,6 @@ import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { addDays } from "date-fns";
 import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export async function getCalendars() {
   return withErrorHandling(

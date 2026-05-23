@@ -3,11 +3,11 @@ import { notFound, redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
 import { DirectoryProfileCard } from "@/components/member/directory-profile-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
 import { getGravatarUrl } from "@/lib/gravatar";
 import { getCampYear, getYearsAttended } from "@/lib/queries/camp-years";
 

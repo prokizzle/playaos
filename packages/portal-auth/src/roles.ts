@@ -30,9 +30,6 @@ export async function hasAdminRole(role: AdminRole): Promise<boolean> {
 
   if (profile.role === "super_admin" || profile.isDeveloper === true) return true;
 
-  // Normalize: trim + allowlist filter. Legacy `['']` defaults and arbitrary
-  // junk values both fall through to the no-tags branch, which then falls
-  // back to admin/super_admin bit so full admins keep access.
   const adminRoles = normalizeAdminRoles(profile.adminRoles);
 
   if (adminRoles.length === 0) {

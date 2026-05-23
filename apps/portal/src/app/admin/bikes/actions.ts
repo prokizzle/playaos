@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -9,7 +10,6 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 const BIKE_STATUS_VALUES = ["available", "rented", "maintenance", "retired"] as const;
 const bikeStatusSchema = z.enum(BIKE_STATUS_VALUES);

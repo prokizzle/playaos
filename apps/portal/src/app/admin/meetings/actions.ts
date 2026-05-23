@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { meetingDateOptions, meetings } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -10,7 +11,6 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 const TARGET_GROUP_VALUES = ["all_members", "admins", "virgin_burners"] as const;
 

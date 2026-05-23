@@ -1,12 +1,12 @@
 import { db } from "@playa-os/db/client";
 import { inventoryItems, memberCampYears, menuItems, shelters, tasks, vendors } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { and, eq, sql } from "drizzle-orm";
 import { ChefHat, Download, FileDown, Hammer, Package, Sheet, ShoppingCart, Zap } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { ExportButtons, SyncCamperInfoButton, SyncPurchaseListButton } from "./export-buttons";
 

@@ -8,10 +8,10 @@ import {
   memberCustomChecklistItems,
   profiles,
 } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, asc, eq } from "drizzle-orm";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireOrgContext } from "@/lib/auth/clerk";
 import { getLogoProps } from "@/lib/branding/site-images";
 
 import { Checklist } from "./checklist";

@@ -59,8 +59,6 @@ async function loadOrg(where: SQL): Promise<ResolvedOrg | null> {
   return {
     ...row,
     features: (row.features as Record<string, unknown> | null) ?? {},
-    // Mirror root org-context: default plan to "free" so downstream callers
-    // don't need null handling.
     plan: row.plan ?? "free",
   };
 }

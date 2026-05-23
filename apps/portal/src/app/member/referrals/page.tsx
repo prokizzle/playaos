@@ -1,12 +1,12 @@
 import { db } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Users } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
 import { getCampBranding } from "@/config/camp";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 import { CopyLinkButton } from "./copy-link-button";
 
