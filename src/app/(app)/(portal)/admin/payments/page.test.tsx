@@ -3,14 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockHasAdminRole,
-  mockRequireOrgContext,
+  mockRequireAdminContext,
   mockGetActiveYear,
   mockGetPlanningYear,
   mockSelect,
   mockRecordRefundDialog,
 } = vi.hoisted(() => ({
   mockHasAdminRole: vi.fn(),
-  mockRequireOrgContext: vi.fn(),
+  mockRequireAdminContext: vi.fn(),
   mockGetActiveYear: vi.fn(),
   mockGetPlanningYear: vi.fn(),
   mockSelect: vi.fn(),
@@ -19,7 +19,7 @@ const {
 
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/auth/roles", () => ({ hasAdminRole: mockHasAdminRole }));
-vi.mock("@/lib/auth/clerk", () => ({ requireOrgContext: mockRequireOrgContext }));
+vi.mock("@/lib/auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
 vi.mock("@/lib/queries/active-year", () => ({
   getActiveYear: mockGetActiveYear,
   getPlanningYear: mockGetPlanningYear,
@@ -66,7 +66,7 @@ describe("AdminTransactionsPage", () => {
     vi.clearAllMocks();
     mockSelect.mockReset();
     mockHasAdminRole.mockResolvedValue(true);
-    mockRequireOrgContext.mockResolvedValue({ orgId: "org-1" });
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1" });
     mockGetActiveYear.mockResolvedValue({ year: 2026 });
     mockGetPlanningYear.mockResolvedValue(null);
   });
@@ -108,11 +108,11 @@ describe("AdminTransactionsPage", () => {
           "where",
         ),
       )
+      // Profile query is now bounded SQL-side via inArray(profiles.id,
+      // refundableMemberIds); mock only returns rows the SQL would actually
+      // pull — member-2 (only memberId in refundablePayments).
       .mockReturnValueOnce(
-        makeQuery([
-          { id: "member-1", name: "Active Member", email: "a@example.com", status: "active" },
-          { id: "member-2", name: "Inactive Member", email: "i@example.com", status: "inactive" },
-        ]),
+        makeQuery([{ id: "member-2", name: "Inactive Member", email: "i@example.com", status: "inactive" }]),
       );
 
     render(await AdminTransactionsPage());

@@ -1,7 +1,8 @@
 "use server";
 
-import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { z } from "zod";
 
 import { EVENTS, track } from "@/lib/analytics";
 import { requireOrgContext } from "@/lib/auth/clerk";
@@ -42,11 +43,36 @@ export async function recordManualPayment(formData: FormData) {
       const activeCampYear = await getActiveYear(orgId);
       const ledgerYear = activeCampYear?.year ?? new Date().getFullYear();
 
-      const payerId = formData.get("user_id") as string;
-      const paidForUserId = formData.get("paid_for_user_id") as string | null;
-      const amount = parseFloat(formData.get("amount") as string);
-      const method = formData.get("method") as string;
-      const notes = formData.get("notes") as string;
+      // Validate inputs before parsing — bare parseFloat on a missing input
+      // becomes NaN, and NaN.toString() inserts the literal "NaN" into a
+      // numeric column. Same risk for method / payer.
+      const payerIdRaw = formData.get("user_id");
+      const methodRaw = formData.get("method");
+      const amountRaw = formData.get("amount");
+
+      const recordPaymentSchema = z.object({
+        user_id: z.string().min(1, "Payer id is required"),
+        paid_for_user_id: z.string().nullish(),
+        amount: z.coerce.number().positive("Amount must be greater than zero"),
+        method: z.string().min(1, "Payment method is required"),
+        notes: z.string().nullish(),
+      });
+      const parsed = recordPaymentSchema.safeParse({
+        user_id: payerIdRaw,
+        paid_for_user_id: formData.get("paid_for_user_id"),
+        amount: amountRaw,
+        method: methodRaw,
+        notes: formData.get("notes"),
+      });
+      if (!parsed.success) {
+        throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
+      }
+
+      const payerId = parsed.data.user_id;
+      const paidForUserId = parsed.data.paid_for_user_id || null;
+      const amount = parsed.data.amount;
+      const method = parsed.data.method;
+      const notes = parsed.data.notes ?? "";
 
       // The recipient is either the explicit paid_for user or the payer themselves
       const recipientId = paidForUserId || payerId;
@@ -125,17 +151,33 @@ export async function recordRefund(formData: FormData) {
       await requireFinanceRole("Finance role required to record refunds");
 
       const { orgId } = await requireOrgContext();
-      const memberId = formData.get("member_id") as string;
-      const originalPaymentId = formData.get("original_payment_id") as string;
-      const amount = parseFloat(formData.get("amount") as string);
-      const reason = (formData.get("reason") as string | null)?.trim() ?? "";
-      const notes = (formData.get("notes") as string | null)?.trim() ?? "";
+
+      // parseFloat used to accept "10abc" as 10 — mirror the zod-coerce shape
+      // recordManualPayment uses so the ledger never gets a malformed amount.
+      const refundSchema = z.object({
+        member_id: z.string().min(1, "Member is required"),
+        original_payment_id: z.string().min(1, "Original payment is required"),
+        amount: z.coerce.number().positive("Amount must be greater than zero"),
+        reason: z.string().trim().min(1, "Reason is required"),
+        notes: z.string().nullish(),
+      });
+      const parsedRefund = refundSchema.safeParse({
+        member_id: formData.get("member_id"),
+        original_payment_id: formData.get("original_payment_id"),
+        amount: formData.get("amount"),
+        reason: formData.get("reason"),
+        notes: formData.get("notes"),
+      });
+      if (!parsedRefund.success) {
+        throw new ValidationError(parsedRefund.error.issues.map((i) => i.message).join("; "));
+      }
+      const memberId = parsedRefund.data.member_id;
+      const originalPaymentId = parsedRefund.data.original_payment_id;
+      const amount = parsedRefund.data.amount;
+      const reason = parsedRefund.data.reason;
+      const notes = parsedRefund.data.notes?.trim() ?? "";
       const revertStatusRaw = formData.get("revert_status");
       const revertStatus = revertStatusRaw === null ? true : String(revertStatusRaw) === "true";
-
-      if (!memberId || !originalPaymentId || Number.isNaN(amount) || amount <= 0 || !reason) {
-        throw new ValidationError("Member, original payment, valid positive amount, and reason are required");
-      }
 
       const activeCampYear = await getActiveYear(orgId);
       const ledgerYear = activeCampYear?.year ?? new Date().getFullYear();
@@ -385,8 +427,22 @@ export async function exportForMonarch(options: ExportOptions = {}) {
       const year = new Date().getFullYear();
 
       // Default to current year if no dates provided
-      const startDate = options.startDate || `${year}-01-01`;
-      const endDate = options.endDate || new Date().toISOString().split("T")[0];
+      const rawStart = options.startDate || `${year}-01-01`;
+      const rawEnd = options.endDate || new Date().toISOString().split("T")[0];
+
+      // Client-side checks can be bypassed — never feed raw input to the
+      // payment_date::date cast. Reject anything that isn't YYYY-MM-DD and
+      // refuse an inverted range here so postgres doesn't raise mid-query.
+      const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD");
+      const rangeSchema = z
+        .object({ startDate: dateSchema, endDate: dateSchema })
+        .refine((v) => v.startDate <= v.endDate, { message: "startDate must be on or before endDate" });
+      const parsedRange = rangeSchema.safeParse({ startDate: rawStart, endDate: rawEnd });
+      if (!parsedRange.success) {
+        throw new ValidationError(parsedRange.error.issues.map((i) => i.message).join("; "));
+      }
+      const startDate = parsedRange.data.startDate;
+      const endDate = parsedRange.data.endDate;
 
       // Get all payments with user details
       const paymentRows = await db
@@ -406,7 +462,10 @@ export async function exportForMonarch(options: ExportOptions = {}) {
             eq(payments.orgId, orgId),
             eq(payments.paymentStatus, "succeeded"),
             gte(payments.paymentDate, startDate),
-            lte(payments.paymentDate, endDate),
+            // endDate is YYYY-MM-DD; postgres casts that to midnight at the
+            // *start* of the day. Use exclusive lt against the next day so
+            // payments timestamped later on endDate are included.
+            sql`${payments.paymentDate} < (${endDate}::date + interval '1 day')`,
           ),
         )
         .orderBy(asc(payments.paymentDate));
@@ -432,12 +491,17 @@ export async function exportForMonarch(options: ExportOptions = {}) {
         const category = (payment.userId && feeMap.get(payment.userId)) || "Camp Dues";
         const amount = (Number(payment.amount) || 0).toFixed(2);
 
-        // Escape fields with commas or quotes
+        // Escape fields with commas/quotes/newlines AND mitigate spreadsheet
+        // formula injection: cells starting with =, +, -, @, tab, or CR are
+        // treated as formulas by Excel/Sheets/Numbers. Prefix with a single
+        // quote so the cell renders as literal text.
         const escapeCsv = (value: string) => {
-          if (value.includes(",") || value.includes('"') || value.includes("\n")) {
-            return `"${value.replace(/"/g, '""')}"`;
+          const needsFormulaGuard = /^[=+\-@\t\r]/.test(value);
+          const guarded = needsFormulaGuard ? `'${value}` : value;
+          if (guarded.includes(",") || guarded.includes('"') || guarded.includes("\n")) {
+            return `"${guarded.replace(/"/g, '""')}"`;
           }
-          return value;
+          return guarded;
         };
 
         rows.push(`${date},${escapeCsv(merchant)},${escapeCsv(category)},${amount}`);

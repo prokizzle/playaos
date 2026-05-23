@@ -1,22 +1,259 @@
-/**
- * Payments management — dues, fees, and payment tracking.
- *
- * TODO: Implement via API:
- * - Payment ledger with filters
- * - Outstanding balance tracking
- * - Payment recording and reconciliation
- * - Givebutter integration status
- */
-export default function PaymentsPage() {
-  return (
-    <div>
-      <h1 className="mb-6 font-bold text-2xl">Payments</h1>
+import { redirect } from "next/navigation";
 
-      <div className="card bg-base-100 shadow">
-        <div className="card-body">
-          <p className="text-base-content/60">Payment records will be loaded from the API.</p>
+import { db } from "@playa-os/db/client";
+import { duesPayments, duesSummary, payments, profiles } from "@playa-os/db/schema";
+import { buildRefundablePaymentOptions } from "@playa-os/portal-data/billing/refund-ledger";
+import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
+import { RecordPaymentDialog, type RecordPaymentDialogActions } from "@playa-os/portal-ui/admin/record-payment-dialog";
+import { RecordRefundDialog, type RecordRefundDialogActions } from "@playa-os/portal-ui/admin/record-refund-dialog";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+
+import { NoActiveYearBanner } from "@/components/admin/no-active-year-banner";
+import { requireAdminContext } from "@/lib/auth/clerk";
+import { hasAdminRole } from "@/lib/auth/roles";
+
+import { exportForMonarch, recordManualPayment, recordRefund } from "./actions";
+import { MonarchExportButton } from "./monarch-export-button";
+import { PaymentsDashboardWrapper } from "./payments-dashboard-wrapper";
+
+// Types for transaction data to avoid TypeScript recursion issues
+interface TransactionRow {
+  id: string;
+  description: string | null;
+  dues_type: string | null;
+  total: number | null;
+  created_at: string | null;
+  year: number | null;
+  user_id: string | null;
+  paid_by_user_id: string | null;
+  profile: { name: string | null; email: string } | null;
+  paid_by: { name: string | null } | null;
+  payment: { payment_date: string | null; payment_method: string | null; payment_status: string | null } | null;
+}
+
+interface DuesSummaryRow {
+  dues_type: string | null;
+  payment_count: number | null;
+  total_collected: number | null;
+}
+
+export default async function AdminTransactionsPage() {
+  // V2: admin entry-gate first (gives us orgId without a separate
+  // requireOrgContext call). Finance role check is sub-role gate on top.
+  const { orgId } = await requireAdminContext();
+  const hasFinance = await hasAdminRole("finance");
+  if (!hasFinance) {
+    redirect("/admin");
+  }
+
+  const activeYear = await getActiveYear(orgId);
+  if (!activeYear) {
+    const planningYear = await getPlanningYear(orgId);
+    return (
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Payments</h1>
+        <NoActiveYearBanner hasPlanningYear={!!planningYear} />
+      </div>
+    );
+  }
+
+  const year = activeYear.year;
+
+  // Get transaction records from dues_payments with explicit joins to avoid TypeScript recursion
+  const memberProfiles = alias(profiles, "member_profiles");
+  const paidByProfiles = alias(profiles, "paid_by_profiles");
+
+  const transactionsRaw = await db
+    .select({
+      id: duesPayments.id,
+      description: duesPayments.description,
+      duesType: duesPayments.duesType,
+      total: duesPayments.total,
+      createdAt: duesPayments.createdAt,
+      year: duesPayments.year,
+      userId: duesPayments.userId,
+      paidByUserId: duesPayments.paidByUserId,
+      profileName: memberProfiles.name,
+      profileEmail: memberProfiles.email,
+      paidByName: paidByProfiles.name,
+      paymentDate: payments.paymentDate,
+      paymentMethod: payments.paymentMethod,
+      paymentStatus: payments.paymentStatus,
+    })
+    .from(duesPayments)
+    .leftJoin(memberProfiles, and(eq(duesPayments.userId, memberProfiles.id), eq(memberProfiles.orgId, orgId)))
+    .leftJoin(paidByProfiles, and(eq(duesPayments.paidByUserId, paidByProfiles.id), eq(paidByProfiles.orgId, orgId)))
+    .leftJoin(payments, and(eq(duesPayments.paymentId, payments.id), eq(payments.orgId, orgId)))
+    .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId)))
+    .orderBy(desc(duesPayments.createdAt));
+
+  const transactions: TransactionRow[] = transactionsRaw.map((t) => ({
+    id: t.id,
+    description: t.description,
+    dues_type: t.duesType ?? null,
+    total: t.total ? Number(t.total) : null,
+    created_at: t.createdAt ?? null,
+    year: t.year ?? null,
+    user_id: t.userId ?? null,
+    paid_by_user_id: t.paidByUserId ?? null,
+    // leftJoin missing rows return `null` (not `undefined`) for projected
+    // columns. Use a single non-null sentinel per join (id-like field) so
+    // we don't materialize an object when the join didn't match.
+    profile: t.profileEmail != null ? { name: t.profileName ?? null, email: t.profileEmail } : null,
+    paid_by: t.paidByName != null ? { name: t.paidByName } : null,
+    payment:
+      t.paymentDate != null || t.paymentMethod != null || t.paymentStatus != null
+        ? {
+            payment_date: t.paymentDate ?? null,
+            payment_method: t.paymentMethod ?? null,
+            payment_status: t.paymentStatus ?? null,
+          }
+        : null,
+  }));
+
+  // Get summary by dues type using the dues_summary view
+  const summaryRaw = await db
+    .select({
+      dues_type: duesSummary.duesType,
+      payment_count: duesSummary.paymentCount,
+      total_collected: duesSummary.totalCollected,
+    })
+    .from(duesSummary)
+    .where(and(eq(duesSummary.year, year), eq(duesSummary.orgId, orgId)));
+
+  const summary: DuesSummaryRow[] = summaryRaw.map((s) => ({
+    dues_type: s.dues_type,
+    // Truthiness check turned legitimate 0s into null — payment_count and
+    // total_collected are bigint/numeric columns where 0 is a valid value.
+    payment_count: s.payment_count != null ? Number(s.payment_count) : null,
+    total_collected: s.total_collected != null ? Number(s.total_collected) : null,
+  }));
+
+  // Calculate totals
+  const totalCollected = summary.reduce((sum, s) => sum + (s.total_collected || 0), 0);
+  const transactionCount = transactions.length;
+
+  // Get unique member IDs for realtime tracking
+  const memberIds = [...new Set(transactions.map((t) => t.user_id).filter((id): id is string => id !== null))];
+  const uniqueMembers = memberIds.length;
+
+  // Transform transactions for table
+  const transformedTransactions = transactions.map((t) => ({
+    id: t.id,
+    date: t.payment?.payment_date || t.created_at,
+    memberName: t.profile?.name || "Unknown",
+    memberEmail: t.profile?.email || "",
+    description: t.description,
+    duesType: t.dues_type,
+    amount: t.total || 0,
+    paymentMethod: t.payment?.payment_method || "unknown",
+    status: t.payment?.payment_status || "pending",
+    paidByName: t.paid_by?.name || null,
+  }));
+
+  // Get members for manual payment dialog
+  const profileRows = await db
+    .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
+    .from(profiles)
+    .where(and(inArray(profiles.status, ["approved", "active"]), eq(profiles.orgId, orgId)))
+    .orderBy(asc(profiles.name));
+
+  const membersForPayment = profileRows.map((p) => ({
+    id: p.id,
+    name: p.name || "",
+    email: p.email,
+    status: p.status ?? "approved",
+    balance: 0, // No longer tracking balance
+  }));
+
+  const refundPayerProfiles = alias(profiles, "refund_payer_profiles");
+  const refundLedgerRows = await db
+    .select({
+      paymentId: payments.id,
+      memberId: duesPayments.userId,
+      description: duesPayments.description,
+      total: duesPayments.total,
+      paymentDate: payments.paymentDate,
+      paymentMethod: payments.paymentMethod,
+      paymentStatus: payments.paymentStatus,
+      rawWebhookData: payments.rawWebhookData,
+      payerName: refundPayerProfiles.name,
+    })
+    .from(duesPayments)
+    .innerJoin(payments, and(eq(duesPayments.paymentId, payments.id), eq(payments.orgId, orgId)))
+    .leftJoin(
+      refundPayerProfiles,
+      and(eq(payments.userId, refundPayerProfiles.id), eq(refundPayerProfiles.orgId, orgId)),
+    )
+    .where(and(eq(duesPayments.year, year), eq(duesPayments.orgId, orgId)));
+
+  const refundablePayments = buildRefundablePaymentOptions(refundLedgerRows);
+  const refundableMemberIds = new Set(refundablePayments.map((payment) => payment.memberId));
+
+  let refundEligibleMembers: Array<{ id: string; name: string; email: string; status: string }> = [];
+  if (refundablePayments.length > 0) {
+    // Bound the profile query to the refundable id set in SQL — was loading
+    // every profile in the org and filtering in JS, which scales poorly.
+    const refundableIds = [...refundableMemberIds];
+    const refundProfileRows = await db
+      .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
+      .from(profiles)
+      .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, refundableIds)))
+      .orderBy(asc(profiles.name));
+
+    refundEligibleMembers = refundProfileRows.map((p) => ({
+      id: p.id,
+      name: p.name || "",
+      email: p.email,
+      status: p.status ?? "approved",
+    }));
+  }
+
+  // Actions passed to RecordPaymentDialog
+  const paymentActions: RecordPaymentDialogActions = {
+    record: recordManualPayment,
+  };
+
+  // Actions passed to RecordRefundDialog
+  const refundActions: RecordRefundDialogActions = {
+    record: recordRefund,
+  };
+
+  // Breakdown by type
+  const typeBreakdown = summary.map((s) => ({
+    type: s.dues_type?.replace(/_/g, " ") || "Other",
+    count: s.payment_count || 0,
+    total: s.total_collected || 0,
+  }));
+
+  return (
+    <div className="container space-y-6 py-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="font-bold text-2xl">Transactions</h1>
+          <p className="text-base-content/60">Payment records from Givebutter and manual entries</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <MonarchExportButton actions={{ exportForMonarch }} />
+          {refundablePayments.length > 0 && (
+            <RecordRefundDialog
+              members={refundEligibleMembers}
+              refundablePayments={refundablePayments}
+              actions={refundActions}
+            />
+          )}
+          <RecordPaymentDialog members={membersForPayment} actions={paymentActions} />
         </div>
       </div>
+
+      <PaymentsDashboardWrapper
+        initialTransactions={transformedTransactions}
+        initialStats={{ totalCollected, transactionCount, uniqueMembers }}
+        typeBreakdown={typeBreakdown}
+        year={year}
+        orgId={orgId}
+      />
     </div>
   );
 }

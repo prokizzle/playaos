@@ -1,6 +1,14 @@
 "use client";
 
-import { format } from "date-fns";
+import { format, isValid } from "date-fns";
+
+// `new Date(<bad-string>)` returns an Invalid Date and date-fns format() will
+// throw, taking the whole row render down. Guard once.
+function safeFormatDate(value: string | null): string {
+  if (!value) return "-";
+  const d = new Date(value);
+  return isValid(d) ? format(d, "MMM d, yyyy") : "-";
+}
 
 interface Transaction {
   id: string;
@@ -55,7 +63,7 @@ export function TransactionsTable({ transactions }: TransactionsTableProps) {
         <tbody>
           {transactions.map((tx) => (
             <tr key={tx.id}>
-              <td className="whitespace-nowrap">{tx.date ? format(new Date(tx.date), "MMM d, yyyy") : "-"}</td>
+              <td className="whitespace-nowrap">{safeFormatDate(tx.date)}</td>
               <td>
                 <div>
                   <p className="font-medium">{tx.memberName}</p>
