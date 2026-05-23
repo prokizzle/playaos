@@ -30,11 +30,11 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminIntegrations: vi.fn() },
 }));
 
-vi.mock("@/lib/google/tokens", () => ({
+vi.mock("@playa-os/portal-data/google/tokens", () => ({
   getValidGoogleAccessToken: vi.fn().mockResolvedValue("fake-access-token"),
 }));
 
-vi.mock("@/lib/google/calendar", () => ({
+vi.mock("@playa-os/portal-data/google/calendar", () => ({
   createCalendar: vi.fn().mockResolvedValue({ id: "new-cal-id", summary: "New Camp Calendar" }),
   listCalendars: vi.fn().mockResolvedValue([
     { id: "cal-1", summary: "Primary", primary: true },

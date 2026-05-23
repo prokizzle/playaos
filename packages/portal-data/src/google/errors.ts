@@ -16,12 +16,13 @@ export type GoogleErrorCode =
   | "EXCHANGE_FAILED";
 
 export class GoogleAuthError extends Error {
-  constructor(
-    message: string,
-    public code: GoogleErrorCode,
-    public override cause?: unknown,
-  ) {
+  code: GoogleErrorCode;
+  override cause?: unknown;
+
+  constructor(message: string, code: GoogleErrorCode, cause?: unknown) {
     super(message);
     this.name = "GoogleAuthError";
+    this.code = code;
+    this.cause = cause;
   }
 }

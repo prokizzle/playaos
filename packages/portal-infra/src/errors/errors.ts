@@ -3,19 +3,20 @@
 // class is duck-type-compatible — it carries `code: "PLAN_LIMIT"` and an
 // `extra` payload like ActionError descendants — and `categorizeError` in
 // withErrorHandling recognizes it without an instanceof relationship.
-export { PlanLimitError } from "@playa-os/db";
+export { PlanLimitError } from "@playa-os/db/plan-limit-error";
 
 import type { ErrorCode } from "./result";
 
 /** Base class for all action errors */
 export class ActionError extends Error {
-  constructor(
-    message: string,
-    public code: ErrorCode,
-    public extra?: Record<string, unknown>,
-  ) {
+  code: ErrorCode;
+  extra?: Record<string, unknown>;
+
+  constructor(message: string, code: ErrorCode, extra?: Record<string, unknown>) {
     super(message);
     this.name = "ActionError";
+    this.code = code;
+    this.extra = extra;
   }
 }
 
@@ -49,10 +50,10 @@ export class ConflictError extends ActionError {
 
 /** Input validation failed */
 export class ValidationError extends ActionError {
-  constructor(
-    message: string,
-    public fields?: Record<string, string>,
-  ) {
+  fields?: Record<string, string>;
+
+  constructor(message: string, fields?: Record<string, string>) {
     super(message, "VALIDATION", fields ? { fields } : undefined);
+    this.fields = fields;
   }
 }

@@ -4,12 +4,12 @@ import { redirect } from "next/navigation";
 import { db } from "@playa-os/db/client";
 import { adminGoogleTokens } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { GOOGLE_CALENDAR_SCOPES } from "@playa-os/portal-data/google/constants";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { setupContactSync, triggerContactSync } from "@/app/admin/email/actions";
-import { GOOGLE_CALENDAR_SCOPES } from "@/lib/google/constants";
 
 import {
   createAndSaveCampCalendar,
