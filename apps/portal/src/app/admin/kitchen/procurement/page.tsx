@@ -1,0 +1,27 @@
+import { Building2 } from "lucide-react";
+
+import { SectionCard } from "@/components/ui/section-card";
+import { requireAdminContext } from "@/lib/auth/clerk";
+
+export default async function KitchenProcurementPage() {
+  await requireAdminContext();
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-bold text-2xl">Kitchen Procurement</h1>
+        <p className="text-base-content/60">Track food purchases and vendor orders</p>
+      </div>
+
+      <SectionCard>
+        <div className="card-body text-center">
+          <Building2 className="mx-auto h-12 w-12 text-base-content/40" />
+          <h2 className="card-title justify-center">Coming Soon</h2>
+          <p className="text-base-content/60">
+            This section will include food vendor management, purchase orders, and delivery scheduling.
+          </p>
+        </div>
+      </SectionCard>
+    </div>
+  );
+}

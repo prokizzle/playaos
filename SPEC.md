@@ -75,7 +75,7 @@ T33|.|extract admin/documents → apps/portal — DEFERRED: ~1200 LOC + 3 vendor
 T34|x|extract admin/inventory → apps/portal|V1,V2,I.web
 T35|x|extract admin/shifts → apps/portal|V1,V2,V3,I.web
 T36|x|extract admin/bookkeeping → apps/portal|V1,V2,I.web
-T37|.|extract admin/kitchen → apps/portal|V1,V2,I.web
+T37|x|extract admin/kitchen → apps/portal|V1,V2,I.web
 T38|.|extract admin/vendors → apps/portal|V1,V2,I.web
 T39|.|extract admin/applications → apps/portal|V1,V2,V7,I.web
 T40|.|extract admin/accounts → apps/portal|V1,V2,I.web
