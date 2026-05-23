@@ -28,12 +28,12 @@
   },
   "devDependencies": {
     "@playaos/ui": "workspace:*",
-    "@types/react": "^19.1.2",
+    "@types/react": "^19.2.15",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3"
   },
   "dependencies": {
     "clsx": "^2.1.1",
-    "tailwind-merge": "^3.3.0"
+    "tailwind-merge": "^3.6.0"
   }
 }
