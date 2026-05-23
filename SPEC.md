@@ -1,24 +1,36 @@
 # SPEC
 
 ## §G GOAL
-move portal admin routes from root `src/app/(app)/(portal)/admin/*` → `apps/portal/src/app/admin/*` slice-by-slice ! preserve parity & shrink root.
+end-state mono layout:
+- **portal** (camp admin + member) → `apps/portal/` deploy `playa-os-portal` on `{slug}.playaos.app`
+- **marketing** (apex site) → root `src/` Next.js deploy `playa-os` on `playaos.app` / `www` after Phase 3 rewrites Astro `apps/marketing/`
+- **platform** → `apps/platform/` deploy `playa-os-platform` on `app.playaos.app`
+- **auth** → `apps/auth/` deploy `playa-os-auth` on `auth.playaos.app`
+
+Phase 2 (this spec): move `(portal)` routes + shared portal libs from root → `apps/portal` + `@playa-os/portal-{auth,data,ui,infra}` slice-by-slice, preserve parity, shrink root.
+Phase 3 (after T66/T67 prod gate): Astro marketing → Next.js in root `src/`, retire `apps/marketing/`.
 
 ## §C CONSTRAINTS
-- pnpm workspace mono. apps/portal own Next.js 16 deployable.
-- workspace pkgs: `@playa-os/{db,casl,auth,portal-infra,portal-data,portal-ui,shared}`, `@playaos/{ui,ui-kit,ui-default,api-client}`.
+- pnpm workspace mono. each deployable owns its Next.js app (`apps/{portal,platform,auth}` + root `src/` for marketing).
+- workspace pkgs: `@playa-os/{db,casl,auth,portal-auth,portal-infra,portal-data,portal-ui,shared}`, `@playaos/{ui,ui-kit,ui-default,api-client}`.
 - Clerk auth. drizzle ORM. Supabase Postgres.
-- root `src/` ! reduce monotone. each slice deletes nothing in root until apps/portal route verified prod (manual gate).
+- root `src/` end-state: marketing + `(public)` + `(auth)` shims only. ⊥ `(portal)` route group, ⊥ portal-only lib after cutover.
+- each portal slice deletes nothing in root until matching `apps/portal` route verified prod (manual gate).
+- marketing rewrite uses `@playaos/ui-kit` `<Canvas>` + `page_blocks` (PLA-436). ! third-party CMS.
 - ! reintroduce CMS (Storyblok/Sanity/Payload).
 - ! commit Co-Authored-By lines.
 - biome 2sp 120c double-quote. tsconfig path `@/*` per-app local.
-- vercel projects: portal=`playa-os-portal`, platform=`playa-os-platform`, root=`playa-os`.
+- vercel: portal=`playa-os-portal`, platform=`playa-os-platform`, auth=`playa-os-auth`, marketing apex=`playa-os` (root). `playa-os-marketing` retired after Phase 3 cutover.
 
 ## §I INTERFACES
-- web: `https://{slug}.playaos.app/admin/*` → apps/portal Next.js. middleware sets `x-org-host: {slug}.playaos.app` (full hostname, ! port).
+- web portal: `https://{slug}.playaos.app/{admin,member}/*` → `apps/portal`. middleware sets `x-org-host: {slug}.playaos.app` (full hostname, ! port).
+- web marketing: `https://playaos.app/` & `https://www.playaos.app/` → root `src/` Next.js (Phase 3). interim: root `/m` rewrite + separate `apps/marketing` Astro on `playa-os-marketing`.
+- web platform: `https://app.playaos.app/*` → `apps/platform`.
+- web auth: `https://auth.playaos.app/*` → `apps/auth`.
 - pkg: `@playa-os/portal-data/*` ! relative imports inside. `@playa-os/portal-infra/*` same.
 - pkg exports: `@playa-os/db` → `.`, `./schema`, `./client`, `./queries`, `./plans`, `./relations`, `./schemas`. `@playa-os/casl` → `.` only (sub-paths blocked).
 - env: `NEXT_PUBLIC_BASE_DOMAIN` (default `playaos.app`). `DEV_ORG_SLUG` (default `dev`). `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` shared across all Clerk projects.
-- apps/portal stubs surface: `@/lib/auth/clerk` (`requireOrgContext`, `requireAdminContext`), `@/lib/auth/portal` (`requirePortalAuth`), `@/lib/org-context` (`resolveOrgFromHost`, `extractSubdomain`), `@/lib/utils` (`cn`), `@/components/ui/{card-section,section-card}`.
+- portal auth: `@playa-os/portal-auth` (`requireOrgContext`, `requireAdminContext`, `requirePortalAuth`). org resolution: `@/lib/org-context` in apps/portal.
 - ci guard: `git grep -nE '(from|import)[[:space:]]*\(?[[:space:]]*["'\'']@/' -- 'packages/portal-{infra,data,ui}/src/**/*.{ts,tsx}'` → 0 matches. (`-E` because default git grep is BRE; bracket-quote escape per the actual workflow at `.github/workflows/ci.yml`.)
 
 ## §V INVARIANTS
@@ -70,8 +82,8 @@ T28|x|extract admin/email (page+history+templates+preview) → apps/portal|V1,V2
 T29|x|extract admin/payments → apps/portal (slice only; billing-year migration deferred to follow-up)|V1,V2,I.web
 T30|x|extract admin/checkin → apps/portal|V1,V2,I.web
 T31|x|extract admin/dashboard → apps/portal|V1,V2,V3,V4,I.web
-T32|x|extract admin/tasks → apps/portal — page, actions, components, GET/POST /api/admin/tasks|V1,V2,I.web
-T33|x|extract admin/documents → apps/portal — page, actions, signatures, upload, signed-pdf API; waiver-builder deferred|V1,V2,I.web
+T32|x|extract admin/tasks → apps/portal — page, actions, components, GET/POST /api/admin/tasks (PR #359)|V1,V2,I.web
+T33|x|extract admin/documents → apps/portal — page, actions, signatures, upload, signed-pdf API; waiver-builder → T68 (PR #360)|V1,V2,I.web
 T34|x|extract admin/inventory → apps/portal|V1,V2,I.web
 T35|x|extract admin/shifts → apps/portal|V1,V2,V3,I.web
 T36|x|extract admin/bookkeeping → apps/portal|V1,V2,I.web
@@ -101,11 +113,18 @@ T59|x|extract `@/components/data-table/*` → portal-ui|V5,V6
 T60|x|extract `@/components/ui/*` → portal-ui (consolidate w/ apps/portal local stubs)|V5,V6
 T61|x|extract `@/hooks/use-data-table-instance` → portal-ui/hooks|V5,V6
 T62|x|migrate root middleware to apps/portal exclusively. delete root portal routing.|V11,I.web
-T63|x|migrate `apps/auth` Clerk shared-key audit (loop-counter coverage)|I.env
-T64|x|DB migration: widen `member_camp_years_user_id_year_key` to include `org_id`|V8
+T63|x|migrate `apps/auth` Clerk shared-key audit (loop-counter coverage) (PR #357)|I.env
+T64|x|DB migration: widen `member_camp_years_user_id_year_key` to include `org_id` (PR #358)|V8
 T65|x|drop apps/portal local stubs after `@playa-os/portal-auth` pkg lands|V10,T44
-T66|.|delete root `src/app/(app)/(portal)/admin/*` after all slices verified prod|I.web
-T67|.|delete root `src/app/(app)/(portal)/member/*` after T43 verified prod|I.web
+T66|.|delete root `src/app/(app)/(portal)/admin/*` after all slices verified prod|I.web,§G
+T67|.|delete root `src/app/(app)/(portal)/member/*` after T43 verified prod|I.web,§G
+T68|.|extract admin/documents/waiver-builder → apps/portal (T33 straggler)|V1,V2,I.web
+T69|.|delete root portal lib shims re-exports after T66/T67 (grep-clean `@/lib/*` portal-only)|V5,§G
+T70|.|port `PageCanvas` + `loadPageBlocks` from apps/marketing → root src Next.js|§G
+T71|.|rewrite marketing pages (/, /pricing, /features, /about, 404) Astro → root src Next.js|§G
+T72|.|root proxy: serve marketing at `/` without `/m` rewrite; auth routes → platform redirect unchanged|§G
+T73|.|decommission `apps/marketing/` Astro app + drop `playa-os-marketing` CI/Vercel after prod verify|§G
+T74|.|delete root `(external)/marketing-page` stub after T71 parity|§G
 
 ## §B BUGS
 id|date|cause|fix
