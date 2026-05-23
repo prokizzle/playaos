@@ -36,6 +36,10 @@
       "types": "./src/billing/*.ts",
       "default": "./src/billing/*.ts"
     },
+    "./camp-services": {
+      "types": "./src/camp-services/index.ts",
+      "default": "./src/camp-services/index.ts"
+    },
     "./documents/*": {
       "types": "./src/documents/*.ts",
       "default": "./src/documents/*.ts"

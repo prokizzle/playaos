@@ -91,8 +91,8 @@ T49|x|extract `@/lib/services/*` → pkg|V5,V6
 T50|x|extract `@/lib/analytics/*` → pkg|V5,V6
 T51|x|extract `@/lib/firebase/*` → pkg|V5,V6
 T52|x|extract `@/lib/settings/*` → pkg|V5,V6
-T53|.|extract `@/lib/sheetdb/*` → pkg|V5,V6
-T54|.|extract `@/lib/camp-services/*` → pkg|V5,V6
+T53|x|extract `@/lib/sheetdb/*` → pkg|V5,V6
+T54|x|extract `@/lib/camp-services/*` → pkg|V5,V6
 T55|.|extract `@/lib/ai/*` → pkg|V5,V6
 T56|.|extract `@/lib/crowded/*` → pkg|V5,V6
 T57|.|extract `@/lib/tasks/*` → pkg|V5,V6
