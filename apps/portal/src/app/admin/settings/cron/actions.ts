@@ -1,0 +1,23 @@
+"use server";
+
+import { invalidate } from "@playa-os/portal-infra/cache";
+import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { setCronRemindersEnabled } from "@/lib/settings/cron-reminders";
+
+export async function updateCronRemindersEnabled(enabled: boolean): Promise<{ success: boolean; error?: string }> {
+  const result = await withErrorHandling(
+    async () => {
+      const { role } = await requireOrgContext();
+      if (role !== "super_admin") {
+        throw new Error("Only super admins can change this setting");
+      }
+      const setResult = await setCronRemindersEnabled(enabled);
+      if (setResult.error) throw new Error(setResult.error);
+      invalidate.settingsCron();
+    },
+    { action: "updateCronRemindersEnabled" },
+  );
+  return { success: result.success, error: result.success ? undefined : result.error };
+}

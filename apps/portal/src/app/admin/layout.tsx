@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { AdminShellLayout, type NavItem } from "@playaos/ui";
 
+import { AdminProviders } from "./admin-providers";
+
 /**
  * Admin layout — sidebar navigation for camp administrators.
  *
@@ -28,8 +30,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   // TODO: Validate admin role via @playa-os/auth
   // TODO: Fetch org name and profile from API
   return (
-    <AdminShellLayout navItems={NAV_ITEMS} orgName="Camp Admin" profileName="Admin User">
-      {children}
-    </AdminShellLayout>
+    <AdminProviders>
+      <AdminShellLayout navItems={NAV_ITEMS} orgName="Camp Admin" profileName="Admin User">
+        {children}
+      </AdminShellLayout>
+    </AdminProviders>
   );
 }

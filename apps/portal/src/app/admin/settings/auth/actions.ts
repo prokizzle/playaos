@@ -1,0 +1,25 @@
+"use server";
+
+import { invalidate } from "@playa-os/portal-infra/cache";
+import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
+
+import { requireOrgContext } from "@/lib/auth/clerk";
+import { type AuthSignInSettings, setAuthSignInSettings } from "@/lib/settings/auth-sign-in";
+
+export async function updateAuthSignInSettings(
+  settings: AuthSignInSettings,
+): Promise<{ success: boolean; error?: string }> {
+  const result = await withErrorHandling(
+    async () => {
+      const { role } = await requireOrgContext();
+      if (role !== "super_admin") {
+        throw new Error("Only super admins can change sign-in options");
+      }
+      const setResult = await setAuthSignInSettings(settings);
+      if (setResult.error) throw new Error(setResult.error);
+      invalidate.settingsAuth();
+    },
+    { action: "updateAuthSignInSettings" },
+  );
+  return { success: result.success, error: result.success ? undefined : result.error };
+}
