@@ -39,7 +39,7 @@ vi.mock("@/lib/camp-services", () => ({
   getCampServices: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock("@/components/ui/section-card", () => ({ SectionCard: () => null }));
+vi.mock("@playa-os/portal-ui/ui/section-card", () => ({ SectionCard: () => null }));
 vi.mock("@/components/admin/bulk-create-shifts-dialog", () => ({ BulkCreateShiftsDialog: () => null }));
 vi.mock("@/components/admin/bulk-edit-shifts-dialog", () => ({ BulkEditShiftsDialog: () => null }));
 vi.mock("@/components/admin/create-shift-dialog", () => ({ CreateShiftDialog: () => null }));

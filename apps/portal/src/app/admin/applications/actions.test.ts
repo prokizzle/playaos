@@ -84,7 +84,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 }));
 
 // Mock plan limits
-vi.mock("@/lib/gates/plan-limits", () => ({
+vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   runWithCapGate: vi.fn(),
 }));
 
@@ -447,7 +447,7 @@ describe("approveApplication", () => {
     resetDrizzleMock();
     // approveApplication uses runWithCapGate (not db.transaction directly).
     // Call through so the tx callback runs against the mocked db.
-    const { runWithCapGate } = await import("@/lib/gates/plan-limits");
+    const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(runWithCapGate).mockImplementation((_orgId, _limitNames, action) => action(db));
   });
 
@@ -488,7 +488,7 @@ describe("approveApplication", () => {
   });
 
   it("returns error on update failure", async () => {
-    const { runWithCapGate } = await import("@/lib/gates/plan-limits");
+    const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(runWithCapGate).mockRejectedValueOnce(new Error("DB error"));
 
     const result = await approveApplication("app-1");
@@ -516,7 +516,7 @@ describe("approveApplication", () => {
 
   it("rejects when org exceeds plan member limit", async () => {
     const { PlanLimitError } = await import("@playa-os/portal-infra/errors/errors");
-    const { runWithCapGate } = await import("@/lib/gates/plan-limits");
+    const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(runWithCapGate).mockRejectedValueOnce(
       new PlanLimitError({ limitName: "members", currentCount: 25, maxAllowed: 25, planName: "Free" }),
     );
@@ -1162,7 +1162,7 @@ describe("approveApplication - additional branches", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     resetDrizzleMock();
-    const { runWithCapGate } = await import("@/lib/gates/plan-limits");
+    const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(runWithCapGate).mockImplementation((_orgId, _limitNames, action) => action(db));
   });
 
@@ -1208,7 +1208,7 @@ describe("approveApplication - additional branches", () => {
   });
 
   it("returns 'Unknown error' when non-Error is thrown", async () => {
-    const { runWithCapGate } = await import("@/lib/gates/plan-limits");
+    const { runWithCapGate } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(runWithCapGate).mockRejectedValueOnce(42);
 
     const result = await approveApplication("app-1");

@@ -7,10 +7,10 @@ import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq } from "drizzle-orm";
 
 import { NoActiveYearBanner } from "@/components/admin/no-active-year-banner";
-import { SectionCard } from "@/components/ui/section-card";
 import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
 const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);

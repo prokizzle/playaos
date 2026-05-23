@@ -62,7 +62,7 @@ vi.mock("@/components/admin/no-active-year-banner", () => ({
   NoActiveYearBanner: Object.assign(() => null, { __tag: BANNER_TAG }),
 }));
 
-vi.mock("@/components/ui/section-card", () => ({
+vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
   SectionCard: ({ children }: { children: ReactNode }) => children,
 }));
 

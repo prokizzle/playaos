@@ -22,7 +22,7 @@ vi.mock("@playa-os/db/client", () => ({
   ),
 }));
 
-vi.mock("@/components/ui/section-card", () => ({
+vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
   SectionCard: ({ children }: { children: ReactNode }) => children,
 }));
 

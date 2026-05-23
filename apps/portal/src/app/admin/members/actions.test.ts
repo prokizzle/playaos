@@ -95,7 +95,7 @@ vi.mock("@/lib/queries/camp-years", () => ({
 }));
 
 // Mock plan limits
-vi.mock("@/lib/gates/plan-limits", () => ({
+vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn(),
   runWithCapGate: vi.fn(),
   runWithOrgLock: vi.fn(),
@@ -205,7 +205,7 @@ async function setupRoleUpdateMocks() {
       where: vi.fn().mockResolvedValue(undefined),
     }),
   });
-  const { runWithOrgLock } = await import("@/lib/gates/plan-limits");
+  const { runWithOrgLock } = await import("@playa-os/portal-data/gates/plan-limits");
   vi.mocked(runWithOrgLock).mockImplementation((_orgId, action) => action(mockTx as never));
 }
 
@@ -282,7 +282,7 @@ describe("updateProfileRole", () => {
 
   it("rejects admin role assignment when plan limit reached", async () => {
     const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(checkPlanLimit).mockRejectedValueOnce(
       new PlanLimitError({ limitName: "admins", currentCount: 1, maxAllowed: 1, planName: "Free" }),
     );
@@ -293,7 +293,7 @@ describe("updateProfileRole", () => {
   });
 
   it("skips plan check when demoting to member", async () => {
-    const { runWithOrgLock } = await import("@/lib/gates/plan-limits");
+    const { runWithOrgLock } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileRole("profile-1", "member");
     expect(runWithOrgLock).not.toHaveBeenCalled();
@@ -314,7 +314,7 @@ describe("updateProfileRole", () => {
     // swap, the count includes this row, total can't change. Gate must
     // NOT fire even when the org is at the admin cap.
     mockFindFirst.mockResolvedValueOnce({ role: "admin", clerkUserId: null });
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileRole("profile-1", "super_admin");
 
@@ -326,7 +326,7 @@ describe("updateProfileRole", () => {
 
   it("skips admin-cap gate on super_admin → admin swap (count unchanged)", async () => {
     mockFindFirst.mockResolvedValueOnce({ role: "super_admin", clerkUserId: null });
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileRole("profile-1", "admin");
 
@@ -336,7 +336,7 @@ describe("updateProfileRole", () => {
 
   it("fires admin-cap gate on member → admin (actual promotion)", async () => {
     // mockFindFirst returns { role: "member", status: "active" } from beforeEach
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     await updateProfileRole("profile-1", "admin");
 
@@ -347,7 +347,7 @@ describe("updateProfileRole", () => {
     // Promoting a pending member to admin doesn't consume an admin slot —
     // countUsage("admins") filters by ADMIN_CAP_STATUSES, so pending is excluded.
     mockFindFirst.mockResolvedValueOnce({ role: "member", status: "pending", clerkUserId: null });
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileRole("profile-1", "admin");
 
@@ -364,7 +364,7 @@ describe("updateProfileStatus", () => {
     vi.clearAllMocks();
     setupOrgContext();
     // Default: call through so the write action runs and error propagation is testable.
-    const { runWithOrgLock } = await import("@/lib/gates/plan-limits");
+    const { runWithOrgLock } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(runWithOrgLock).mockImplementation((_orgId, action) => action(mockTx as never));
   });
 
@@ -415,7 +415,7 @@ describe("updateProfileStatus", () => {
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
     });
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileStatus("profile-1", "approved");
 
@@ -431,7 +431,7 @@ describe("updateProfileStatus", () => {
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
     });
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileStatus("profile-1", "approved");
 
@@ -447,7 +447,7 @@ describe("updateProfileStatus", () => {
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
     });
-    const { runWithOrgLock } = await import("@/lib/gates/plan-limits");
+    const { runWithOrgLock } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileStatus("profile-1", "inactive");
 
@@ -462,7 +462,7 @@ describe("updateProfileStatus", () => {
     // since that's the real production transition path.
     mockFindFirst.mockResolvedValue({ status: "pending" });
     const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(checkPlanLimit).mockRejectedValueOnce(
       new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),
     );
@@ -480,7 +480,7 @@ describe("updateProfileStatus", () => {
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
     });
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileStatus("profile-1", "approved");
 
@@ -495,7 +495,7 @@ describe("updateProfileStatus", () => {
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
     });
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileStatus("profile-1", "approved");
 
@@ -635,7 +635,7 @@ describe("inviteUser", () => {
   });
 
   it("calls checkPlanLimit('members') before Clerk write when status is active (PLA-390 gate)", async () => {
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
     mockCreateUser.mockResolvedValueOnce({ id: "u-1" });
     mockInsert.mockReturnValue({
       values: vi.fn().mockReturnValue({ onConflictDoNothing: vi.fn().mockResolvedValue(undefined) }),
@@ -647,7 +647,7 @@ describe("inviteUser", () => {
   });
 
   it("skips checkPlanLimit when status is applicant (PLA-390 gate)", async () => {
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(checkPlanLimit).mockClear();
     mockCreateUser.mockResolvedValueOnce({ id: "u-2" });
     mockInsert.mockReturnValue({
@@ -660,7 +660,7 @@ describe("inviteUser", () => {
   });
 
   it("returns error and does not create Clerk user when at member cap (PLA-390 gate)", async () => {
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
     const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
     vi.mocked(checkPlanLimit).mockRejectedValueOnce(
       new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),
@@ -895,7 +895,7 @@ describe("updateProfileRole — additional branches", () => {
   });
 
   it("checks plan limit for super_admin role", async () => {
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
 
     await updateProfileRole("profile-1", "super_admin");
 
@@ -903,7 +903,7 @@ describe("updateProfileRole — additional branches", () => {
   });
 
   it("rejects applicant role assignment from members admin", async () => {
-    const { runWithOrgLock } = await import("@/lib/gates/plan-limits");
+    const { runWithOrgLock } = await import("@playa-os/portal-data/gates/plan-limits");
 
     const result = await updateProfileRole("profile-1", "applicant");
 

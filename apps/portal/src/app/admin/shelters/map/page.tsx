@@ -4,10 +4,9 @@ import { db } from "@playa-os/db/client";
 import { profiles, shelters } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, asc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 import { ShelterMap } from "./shelter-map";
 

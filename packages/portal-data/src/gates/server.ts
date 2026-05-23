@@ -11,9 +11,8 @@ import {
 } from "@playa-os/db/schema";
 import { and, eq, ilike, inArray, or } from "drizzle-orm";
 
-import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
-import { getActiveYear } from "@/lib/queries/active-year";
-
+import { RV_SHELTER_TYPES } from "../contracts/shelters";
+import { getActiveYear } from "../queries/active-year";
 import { checkActiveGate, checkAllGates, checkShelterGate, checkShiftGate, type GateCheckInput } from "./index";
 
 /**

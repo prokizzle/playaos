@@ -3,9 +3,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { CardSection } from "@playa-os/portal-ui/ui/card-section";
 
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
-import { CardSection } from "@/components/ui/card-section";
 
 import { ActivityFeed } from "./sections/activity-feed";
 import { DashboardStats } from "./sections/dashboard-stats";

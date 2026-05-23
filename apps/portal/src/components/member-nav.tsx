@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { cn } from "@playa-os/portal-ui/lib/utils";
 import {
   Calendar,
   CalendarCheck,
@@ -20,8 +21,6 @@ import {
   User,
   Users,
 } from "lucide-react";
-
-import { cn } from "@/lib/utils";
 
 interface NavItem {
   href: string;

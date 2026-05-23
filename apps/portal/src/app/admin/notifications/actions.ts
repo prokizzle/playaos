@@ -3,14 +3,13 @@
 import { db } from "@playa-os/db/client";
 import { notificationLog } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { checkPlanLimit } from "@playa-os/portal-data/gates/plan-limits";
 import { sendOneSignalNotification } from "@playa-os/portal-data/notifications/onesignal";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { desc, eq } from "drizzle-orm";
-
-import { checkPlanLimit } from "@/lib/gates/plan-limits";
 
 interface SendPushInput {
   segments: string[];

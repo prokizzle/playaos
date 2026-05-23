@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 
+import type { GateRequirement, GateResult } from "@playa-os/portal-data/gates";
 import { ArrowRight, Lock } from "lucide-react";
-
-import type { GateRequirement, GateResult } from "@/lib/gates";
 
 interface GateLockScreenProps {
   gate: GateResult;

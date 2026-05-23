@@ -11,7 +11,9 @@ import {
   shelters,
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { getGateStatuses } from "@playa-os/portal-data/gates/server";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { CardSection } from "@playa-os/portal-ui/ui/card-section";
 import { and, eq, inArray } from "drizzle-orm";
 import { UtensilsCrossed } from "lucide-react";
 
@@ -22,11 +24,9 @@ import {
   type OnboardingStatus,
   type PendingDocument,
 } from "@/components/dashboard/getting-started-checklist";
-import { CardSection } from "@/components/ui/card-section";
 import { CopyButton } from "@/components/ui/copy-button";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
-import { getGateStatuses } from "@/lib/gates/server";
 import { getActiveYear } from "@/lib/queries/active-year";
 
 export async function ReadinessSection() {

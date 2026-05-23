@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { SectionCard } from "@/components/ui/section-card";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 
 import { checkCapacity, getApplications } from "./actions";
 import { ApplicationFilters } from "./application-filters";

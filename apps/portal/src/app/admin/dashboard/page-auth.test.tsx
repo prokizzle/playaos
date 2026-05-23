@@ -14,7 +14,7 @@ vi.mock("./sections/dashboard-stats", () => ({ DashboardStats: () => null }));
 vi.mock("./sections/needs-attention", () => ({ NeedsAttention: () => null }));
 vi.mock("./sections/recent-apps-section", () => ({ RecentAppsSection: () => null }));
 vi.mock("./sections/activity-feed", () => ({ ActivityFeed: () => null }));
-vi.mock("@/components/ui/card-section", () => ({
+vi.mock("@playa-os/portal-ui/ui/card-section", () => ({
   CardSection: ({ children }: { children?: ReactNode }) => children ?? null,
 }));
 vi.mock("@/components/onesignal-subscribe", () => ({ OneSignalSubscribe: () => null }));

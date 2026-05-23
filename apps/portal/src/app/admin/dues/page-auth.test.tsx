@@ -50,7 +50,7 @@ vi.mock("@/components/admin/unpaid-members", () => ({
   UnpaidMembers: () => null,
 }));
 
-vi.mock("@/components/ui/section-card", () => ({
+vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
   SectionCard: ({ children }: { children: ReactNode }) => children,
 }));
 

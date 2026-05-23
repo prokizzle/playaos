@@ -6,9 +6,8 @@ import {
   packingListItems,
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, asc, eq } from "drizzle-orm";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 import { PackingList } from "./packing-list";
 

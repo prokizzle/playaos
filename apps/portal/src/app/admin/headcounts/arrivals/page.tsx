@@ -3,11 +3,10 @@ import Link from "next/link";
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import type { Metadata } from "next";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 export const metadata: Metadata = {
   title: "Arrival & Departure Headcount | Admin",

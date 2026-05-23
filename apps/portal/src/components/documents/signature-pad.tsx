@@ -2,10 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { cn } from "@playa-os/portal-ui/lib/utils";
 import { Eraser, Pen, Type } from "lucide-react";
 import SignaturePadLib from "signature_pad";
-
-import { cn } from "@/lib/utils";
 
 interface SignaturePadProps {
   onSignatureChange: (dataUrl: string | null, type: "drawn" | "typed") => void;
