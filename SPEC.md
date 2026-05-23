@@ -78,7 +78,7 @@ T36|x|extract admin/bookkeeping → apps/portal|V1,V2,I.web
 T37|x|extract admin/kitchen → apps/portal|V1,V2,I.web
 T38|x|extract admin/vendors → apps/portal|V1,V2,I.web
 T39|x|extract admin/applications → apps/portal|V1,V2,V7,I.web
-T40|.|extract admin/accounts → apps/portal|V1,V2,I.web
+T40|x|extract admin/accounts → apps/portal|V1,V2,I.web
 T41|.|extract admin/members → apps/portal|V1,V2,V7,V8,I.web
 T42|.|extract admin/settings → apps/portal (largest: 57 files)|V1,V2,V4,I.web
 T43|.|extract member routes → apps/portal (mirror of admin set)|V1,V2,V3,V7,I.web
