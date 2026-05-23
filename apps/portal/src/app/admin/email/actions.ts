@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { requires } from "@playa-os/portal-data/contracts";
 import { EMAIL_PREVIEW_TEMPLATES } from "@playa-os/portal-data/email/preview-config";
 import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";
@@ -56,6 +57,8 @@ export async function setupContactSync() {
  * Renders an email template to HTML for preview. Used by the template preview page.
  */
 export async function getEmailPreviewHtml(templateId: EmailPreviewId): Promise<string | null> {
+  await requireAdminContext();
+
   const template = EMAIL_PREVIEW_TEMPLATES.find((t) => t.id === templateId);
   if (!template) return null;
   const html = await render(template.getElement());
@@ -74,7 +77,7 @@ export interface CmsPreviewResult {
  * Render email preview with CMS draft content. Used by the preview/[templateId] route.
  */
 export async function getEmailCmsPreview(templateId: EmailPreviewId): Promise<CmsPreviewResult | null> {
-  await requireAuth();
+  await requireAdminContext();
 
   const template = EMAIL_PREVIEW_TEMPLATES.find((t) => t.id === templateId);
   if (!template) return null;

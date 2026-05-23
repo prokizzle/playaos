@@ -66,7 +66,7 @@ T24|x|extract admin/sap → apps/portal|V1,V2,V3,I.web
 T25|x|extract admin/calendar → apps/portal|V1,V2,V3,I.web
 T26|x|extract admin/headcounts ! (done in T6) — skip|-
 T27|x|extract admin/shelters → apps/portal|V1,V2,V3,I.web
-T28|x|extract admin/email (page+history) → apps/portal; templates+preview+actions deferred|V1,V2,V3,I.web
+T28|x|extract admin/email (page+history+templates+preview) → apps/portal|V1,V2,V3,I.web
 T29|x|extract admin/payments → apps/portal (slice only; billing-year migration deferred to follow-up)|V1,V2,I.web
 T30|x|extract admin/checkin → apps/portal|V1,V2,I.web
 T31|x|extract admin/dashboard → apps/portal|V1,V2,V3,V4,I.web
