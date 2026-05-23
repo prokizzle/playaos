@@ -1,27 +1,49 @@
-/**
- * Members management — list, search, filter, and manage camp members.
- *
- * TODO: Implement via API:
- * - Searchable/filterable member table
- * - Member detail view (profile, payments, shelter, shifts)
- * - Role management (promote/demote)
- * - Bulk actions (email, export)
- */
-export default function MembersPage() {
-  return (
-    <div>
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="font-bold text-2xl">Members</h1>
-        <button type="button" className="btn btn-primary">
-          Add Member
-        </button>
-      </div>
+import { SectionCard } from "@/components/ui/section-card";
 
-      <div className="card bg-base-100 shadow">
-        <div className="card-body">
-          <p className="text-base-content/60">Member list will be loaded from the API.</p>
+import { InviteUserForm } from "./add-member-form";
+import { ExportMembersButton } from "./export-members-button";
+import { getInviteBannerData, getUninvitedMembers, sendInviteBroadcast, sendInviteToMember } from "./import-actions";
+import { ImportMembersModal } from "./import-modal";
+import { InviteBanner } from "./invite-banner";
+import { MembersTable } from "./members-table";
+
+// Applicants and registered profiles are handled by /admin/accounts instead
+const ROLES = ["super_admin", "admin", "member"] as const;
+// Registered and pending profiles are handled by /admin/accounts — Needs Attention tab
+const MEMBER_STATUSES = ["active", "inactive"] as const;
+
+export default async function AdminMembersPage() {
+  const inviteBanner = await getInviteBannerData();
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="font-bold text-3xl">Members</h1>
+          <p className="text-base-content/60">Manage camp members and their roles</p>
+        </div>
+        <div className="flex gap-2">
+          <ExportMembersButton />
+          <ImportMembersModal />
         </div>
       </div>
+
+      {/* Invite Banner for imported members */}
+      <InviteBanner
+        count={inviteBanner.count}
+        actions={{ getUninvitedMembers, sendInviteBroadcast, sendInviteToMember }}
+        storageScope={inviteBanner.storageScope}
+      />
+
+      {/* Invite User Form */}
+      <SectionCard title="Add Member">
+        <InviteUserForm />
+      </SectionCard>
+
+      {/* Members Table (fully client-driven: fetches data via React Query) */}
+      <SectionCard noPadding>
+        <MembersTable roles={[...ROLES]} statuses={[...MEMBER_STATUSES]} />
+      </SectionCard>
     </div>
   );
 }
