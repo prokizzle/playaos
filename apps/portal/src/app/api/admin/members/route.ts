@@ -1,0 +1,328 @@
+import type { NextRequest } from "next/server";
+
+import { db } from "@playa-os/db/client";
+import { memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import { PlanLimitError } from "@playa-os/portal-infra/errors";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { and, asc, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
+
+import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { checkPlanLimit, statusCountsAgainstMemberCap } from "@/lib/gates/plan-limits";
+
+const VALID_ROLES = ["member", "admin", "super_admin"] as const;
+const DEFAULT_MEMBER_ROLES = VALID_ROLES;
+const DEFAULT_MEMBER_STATUSES = ["active", "approved", "inactive"] as const;
+const VALID_QUERY_ROLES = new Set<string>(["all", ...VALID_ROLES]);
+const VALID_QUERY_STATUSES = new Set<string>(["all", ...DEFAULT_MEMBER_STATUSES]);
+const SORTABLE_COLUMNS = ["name", "email", "role", "status", "created_at"] as const;
+type SortableColumn = (typeof SORTABLE_COLUMNS)[number];
+
+/**
+ * GET /api/admin/members
+ * Returns paginated member list for admin management.
+ * Query params:
+ *   - role: filter by role (member, admin, super_admin)
+ *   - status: filter by profile status
+ *   - q: search query (name/email)
+ *   - attending: filter by is_attending_this_year (true/false)
+ *   - limit: max results (default 50, max 100)
+ *   - offset: pagination offset (default 0)
+ */
+export async function GET(request: NextRequest) {
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
+
+  try {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
+      return apiError("Admin access required", 403);
+    }
+
+    const orgId = user.orgId;
+    const { searchParams } = new URL(request.url);
+    const role = searchParams.get("role");
+    const status = searchParams.get("status");
+    const searchQuery = searchParams.get("q");
+    const attending = searchParams.get("attending");
+    const sortByParam = searchParams.get("sortBy");
+    const sortOrder = searchParams.get("sortOrder") === "asc" ? "asc" : "desc";
+    const sortBy: SortableColumn = SORTABLE_COLUMNS.includes(sortByParam as SortableColumn)
+      ? (sortByParam as SortableColumn)
+      : "created_at";
+    const limit = Math.min(parseInt(searchParams.get("limit") || "50", 10), 100);
+    const offset = parseInt(searchParams.get("offset") || "0", 10);
+
+    const currentYear = new Date().getFullYear();
+
+    // If filtering by attending, get user IDs from member_camp_years first
+    let attendingUserIds: string[] | null = null;
+    if (attending === "true" || attending === "false") {
+      const campYears = await db.query.memberCampYears.findMany({
+        columns: { userId: true },
+        where: and(
+          eq(memberCampYears.year, currentYear),
+          eq(memberCampYears.orgId, orgId),
+          eq(memberCampYears.attendanceResponse, "attending"),
+        ),
+      });
+      attendingUserIds = campYears.map((r) => r.userId);
+    }
+
+    // Build conditions
+    const conditions = [eq(profiles.orgId, orgId)];
+
+    if (role && !VALID_QUERY_ROLES.has(role)) {
+      return apiError(`Invalid role filter. Must be one of: ${Array.from(VALID_QUERY_ROLES).join(", ")}`, 400);
+    }
+    if (status && !VALID_QUERY_STATUSES.has(status)) {
+      return apiError(`Invalid status filter. Must be one of: ${Array.from(VALID_QUERY_STATUSES).join(", ")}`, 400);
+    }
+
+    if (!role || role === "all") {
+      conditions.push(inArray(profiles.role, [...DEFAULT_MEMBER_ROLES]));
+    } else {
+      conditions.push(eq(profiles.role, role));
+    }
+
+    if (!status || status === "all") {
+      conditions.push(inArray(profiles.status, [...DEFAULT_MEMBER_STATUSES]));
+    } else {
+      // "active" and "approved" are consolidated — filtering by either should include both
+      if (status === "active" || status === "approved") {
+        conditions.push(inArray(profiles.status, ["active", "approved"]));
+      } else {
+        conditions.push(eq(profiles.status, status));
+      }
+    }
+
+    if (attending === "true" && attendingUserIds) {
+      conditions.push(attendingUserIds.length > 0 ? inArray(profiles.id, attendingUserIds) : sql`false`);
+    }
+    if (attending === "false" && attendingUserIds && attendingUserIds.length > 0) {
+      conditions.push(notInArray(profiles.id, attendingUserIds));
+    }
+
+    if (searchQuery) {
+      const searchCondition = or(
+        sql`word_similarity(lower(immutable_unaccent(${profiles.name})), lower(immutable_unaccent(${searchQuery}))) > 0.3`,
+        ilike(profiles.email, `%${searchQuery}%`),
+      );
+      if (searchCondition) {
+        conditions.push(searchCondition);
+      }
+    }
+
+    const whereClause = and(...conditions);
+
+    // Map sort column
+    const sortColumnMap = {
+      name: profiles.name,
+      email: profiles.email,
+      role: profiles.role,
+      status: profiles.status,
+      created_at: profiles.createdAt,
+    } as const;
+
+    const orderColumn = sortColumnMap[sortBy];
+    const orderFn = sortOrder === "asc" ? asc : desc;
+
+    const [members, countResult] = await Promise.all([
+      db.query.profiles.findMany({
+        columns: {
+          id: true,
+          name: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          phone: true,
+          role: true,
+          status: true,
+          adminRoles: true,
+          invitedAt: true,
+          createdAt: true,
+        },
+        where: whereClause,
+        orderBy: [orderFn(orderColumn)],
+        limit,
+        offset,
+      }),
+      db.select({ count: sql<number>`count(*)` }).from(profiles).where(whereClause),
+    ]);
+
+    const total = Number(countResult[0]?.count ?? 0);
+    const attendingSet = attendingUserIds ? new Set(attendingUserIds) : null;
+
+    // Batch-fetch camp year data and shelter assignments for returned members
+    const memberIds = members.map((m) => m.id);
+    const [campYearRows, shelterRows] =
+      memberIds.length > 0
+        ? await Promise.all([
+            db.query.memberCampYears.findMany({
+              columns: { userId: true, attendanceResponse: true, shelterWizardDone: true },
+              where: and(
+                eq(memberCampYears.year, currentYear),
+                eq(memberCampYears.orgId, orgId),
+                inArray(memberCampYears.userId, memberIds),
+              ),
+            }),
+            db
+              .select({ userId: shelterAssignments.userId, status: shelterAssignments.status })
+              .from(shelterAssignments)
+              .innerJoin(shelters, eq(shelterAssignments.shelterId, shelters.id))
+              .where(
+                and(
+                  eq(shelterAssignments.orgId, orgId),
+                  inArray(shelterAssignments.userId, memberIds),
+                  eq(shelters.year, currentYear),
+                  eq(shelters.orgId, orgId),
+                ),
+              ),
+          ])
+        : [[], []];
+
+    const campYearByUserId = new Map(campYearRows.map((r) => [r.userId, r]));
+
+    // Group shelter assignments by userId, preferring confirmed > pending > other
+    const shelterByUserId = new Map<string, { status: string | null }>();
+    for (const row of shelterRows) {
+      const existing = shelterByUserId.get(row.userId);
+      if (!existing || row.status === "confirmed" || (row.status === "pending" && existing.status !== "confirmed")) {
+        shelterByUserId.set(row.userId, { status: row.status });
+      }
+    }
+
+    const transformed = members.map((m) => {
+      const campYear = campYearByUserId.get(m.id);
+      const shelter = shelterByUserId.get(m.id);
+
+      // Derive shelter status: confirmed assignment > pending assignment > shelterWizardDone > not_set_up
+      let shelterStatus: "set_up" | "pending" | "not_set_up" | null = null;
+      if (campYear !== undefined) {
+        if (shelter?.status === "confirmed") {
+          shelterStatus = "set_up";
+        } else if (shelter?.status === "pending") {
+          shelterStatus = "pending";
+        } else if (campYear.shelterWizardDone) {
+          shelterStatus = "set_up";
+        } else {
+          shelterStatus = "not_set_up";
+        }
+      }
+
+      return {
+        id: m.id,
+        name: m.name,
+        firstName: m.firstName,
+        lastName: m.lastName,
+        email: m.email,
+        phone: m.phone,
+        role: m.role,
+        status: m.status,
+        adminRoles: m.adminRoles,
+        isAttendingThisYear: attendingSet ? attendingSet.has(m.id) : null,
+        attendanceResponse: campYear?.attendanceResponse?.toLowerCase() ?? null,
+        shelterWizardDone: campYear?.shelterWizardDone ?? null,
+        shelterStatus,
+        invitedAt: m.invitedAt,
+        createdAt: m.createdAt,
+      };
+    });
+
+    return apiSuccess({
+      members: transformed,
+      total,
+      limit,
+      offset,
+    });
+  } catch (err) {
+    logError(err, { action: "GET /api/admin/members" });
+    return apiError("Failed to fetch members", 500);
+  }
+}
+
+/**
+ * POST /api/admin/members
+ * Create a new member profile directly (without Supabase Auth).
+ * Body: { firstName, lastName, email, phone?, role?, status? }
+ */
+export async function POST(request: NextRequest) {
+  const { user, error } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", 401);
+
+  try {
+    if (!["admin", "super_admin"].includes(user.role || "")) {
+      return apiError("Admin access required", 403);
+    }
+
+    const orgId = user.orgId;
+    const body = await request.json();
+    const { firstName, lastName, email, phone, role, status: memberStatus } = body;
+
+    if (!firstName || !lastName || !email) {
+      return apiError("firstName, lastName, and email are required", 400);
+    }
+
+    if (role && !VALID_ROLES.includes(role)) {
+      return apiError(`Invalid role. Must be one of: ${VALID_ROLES.join(", ")}`, 400);
+    }
+
+    // Check for existing profile with this email
+    const existing = await db.query.profiles.findFirst({
+      columns: { id: true },
+      where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
+    });
+
+    if (existing) {
+      return apiError("A user with this email already exists", 409);
+    }
+
+    // Gate: this route defaults to status "active" — counts against the org's
+    // member cap. Apply checkPlanLimit before the insert so REST consumers
+    // can't bypass the cap by skipping the portal UI.
+    const finalStatus = memberStatus || "active";
+    if (statusCountsAgainstMemberCap(finalStatus)) {
+      try {
+        await checkPlanLimit(orgId, "members");
+      } catch (err) {
+        // 402 Payment Required: the org has hit its plan tier's cap, and the
+        // remedy is upgrading the plan — semantically a billing-state response,
+        // not 403 (you'd never be allowed) or 429 (rate-limit/time-based).
+        if (err instanceof PlanLimitError) {
+          return apiError(err.message, 402);
+        }
+        throw err;
+      }
+    }
+
+    // Generate a referral code and a UUID for the new profile
+    const referralCode = Math.random().toString(36).substring(2, 10).toUpperCase();
+    const newId = crypto.randomUUID();
+
+    const [newProfile] = await db
+      .insert(profiles)
+      .values({
+        id: newId,
+        firstName,
+        lastName,
+        email,
+        phone: phone || null,
+        role: role || "member",
+        status: finalStatus,
+        referralCode,
+        orgId,
+      })
+      .returning({ id: profiles.id });
+
+    return apiSuccess(
+      {
+        id: newProfile.id,
+        email,
+        name: `${firstName} ${lastName}`.trim(),
+      },
+      201,
+    );
+  } catch (err) {
+    logError(err, { action: "POST /api/admin/members" });
+    const message = err instanceof Error ? err.message : "Failed to create member";
+    return apiError(message, 500);
+  }
+}
