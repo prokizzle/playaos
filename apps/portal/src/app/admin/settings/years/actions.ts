@@ -3,13 +3,12 @@
 import { db } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { assertValidCampYearTransition, type CampYearStatus, requires } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { and, eq, sql } from "drizzle-orm";
-
-import { assertValidCampYearTransition, type CampYearStatus, requires } from "@/lib/contracts";
 
 async function getYearStatus(orgId: string, year: number) {
   const row = await db.query.campYears.findFirst({

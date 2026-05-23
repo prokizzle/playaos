@@ -2,11 +2,12 @@
 
 import { useMemo, useState, useTransition } from "react";
 
+import { getDuesTierKey, resolveWidgetId, type WidgetConfig } from "@playa-os/portal-data/contracts";
+
 import { DuesTierSelector } from "@/components/payments/dues-tier-selector";
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
 import { RichText } from "@/components/richtext-html";
 import type { DuesTier } from "@/lib/content";
-import { getDuesTierKey, resolveWidgetId, type WidgetConfig } from "@/lib/contracts";
 
 import { saveDuesTier } from "./actions";
 

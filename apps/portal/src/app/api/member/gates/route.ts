@@ -11,12 +11,12 @@ import {
   profiles,
   shelters,
 } from "@playa-os/db/schema";
+import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
 import { checkAllGates, type GateCheckInput } from "@playa-os/portal-data/gates";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, ilike, or } from "drizzle-orm";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
 import { getActiveYear } from "@/lib/queries/active-year";
 
 /**

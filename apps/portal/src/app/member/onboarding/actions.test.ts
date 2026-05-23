@@ -34,8 +34,8 @@ vi.mock("@clerk/nextjs/server", () => ({
 }));
 
 // Mock contracts — use real implementations except for assertValidAttendanceResponse
-vi.mock("@/lib/contracts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/contracts")>();
+vi.mock("@playa-os/portal-data/contracts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@playa-os/portal-data/contracts")>();
   return {
     ...actual,
     assertValidAttendanceResponse: vi.fn((response: string) => {

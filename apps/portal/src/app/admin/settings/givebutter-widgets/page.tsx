@@ -4,15 +4,14 @@ import { db } from "@playa-os/db/client";
 import { givebutterWidgets } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { and, asc, eq } from "drizzle-orm";
-
 import {
   DEFAULT_WIDGET_ID,
   DONATION_TIER_KEYS,
   DUES_TIER_KEYS,
   RV_ADDON_TIER_KEYS,
   type WidgetCategory,
-} from "@/lib/contracts";
+} from "@playa-os/portal-data/contracts";
+import { and, asc, eq } from "drizzle-orm";
 
 import { deleteWidget, toggleWidget, upsertWidget } from "./actions";
 

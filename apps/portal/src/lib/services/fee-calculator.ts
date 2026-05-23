@@ -1,9 +1,8 @@
 import { db } from "@playa-os/db/client";
 import { discountCodes, discountsApplied, feeAssignments, feeTiers, pricingWindows } from "@playa-os/db/schema";
 import { getDefaultOrgId } from "@playa-os/portal-auth/clerk";
+import { isRvType, type ShelterType } from "@playa-os/portal-data/contracts/shelters";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
-
-import { isRvType, type ShelterType } from "@/lib/contracts/shelters";
 
 export async function calculateMemberFees(
   _memberId: string,

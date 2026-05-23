@@ -4,14 +4,7 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
-import { invalidate } from "@playa-os/portal-infra/cache";
-import { ValidationError } from "@playa-os/portal-infra/errors/errors";
-import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
-import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq } from "drizzle-orm";
-
-import { getAppUrl } from "@/lib/app-url";
-import { assertValidAttendanceResponse } from "@/lib/contracts";
+import { assertValidAttendanceResponse } from "@playa-os/portal-data/contracts";
 import {
   assertRvFieldsIfRequired,
   assertShelterDescriptionIfOther,
@@ -20,7 +13,14 @@ import {
   assertValidShelterType,
   isRvType,
   type ShelterType,
-} from "@/lib/contracts/shelters";
+} from "@playa-os/portal-data/contracts/shelters";
+import { invalidate } from "@playa-os/portal-infra/cache";
+import { ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { and, eq } from "drizzle-orm";
+
+import { getAppUrl } from "@/lib/app-url";
 import { sendEmail } from "@/lib/email/client";
 import { ShelterJoinRequestEmail } from "@/lib/email/templates/shelter-join-request";
 import { ConflictError, NotFoundError, withErrorHandling } from "@/lib/errors";

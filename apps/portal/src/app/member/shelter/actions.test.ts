@@ -27,7 +27,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 }));
 
 // Mock shelter contracts
-vi.mock("@/lib/contracts/shelters", () => ({
+vi.mock("@playa-os/portal-data/contracts/shelters", () => ({
   assertValidShelterData: vi.fn(),
   assertValidShelterUpdate: vi.fn(),
   isRvType: vi.fn((type: string) => type === "rv" || type === "trailer"),

@@ -3,16 +3,15 @@
 import { db } from "@playa-os/db/client";
 import { givebutterWidgets } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
-import { invalidate } from "@playa-os/portal-infra/cache";
-import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq } from "drizzle-orm";
-
 import {
   assertValidTierKey,
   assertValidWidgetCategory,
   assertValidWidgetId,
   type WidgetCategory,
-} from "@/lib/contracts";
+} from "@playa-os/portal-data/contracts";
+import { invalidate } from "@playa-os/portal-infra/cache";
+import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
+import { and, eq } from "drizzle-orm";
 
 export async function upsertWidget(formData: FormData) {
   return withErrorHandling(
