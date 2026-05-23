@@ -32,6 +32,10 @@
       "types": "./src/analytics/*/*.ts",
       "default": "./src/analytics/*/*.ts"
     },
+    "./ai": {
+      "types": "./src/ai/index.ts",
+      "default": "./src/ai/index.ts"
+    },
     "./billing/*": {
       "types": "./src/billing/*.ts",
       "default": "./src/billing/*.ts"
@@ -149,6 +153,7 @@
     "@playa-os/portal-infra": "workspace:*",
     "@getbrevo/brevo": "^5.0.4",
     "@react-email/components": "^1.0.12",
+    "ai": "^6.0.176",
     "date-fns": "^4.3.0",
     "date-fns-tz": "^3.2.0",
     "drizzle-orm": "^0.45.2",
