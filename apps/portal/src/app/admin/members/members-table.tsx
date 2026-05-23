@@ -7,9 +7,8 @@ import Link from "next/link";
 import { DataTable } from "@playa-os/portal-ui/data-table/data-table";
 import { DataTableColumnHeader } from "@playa-os/portal-ui/data-table/data-table-column-header";
 import { DataTablePagination } from "@playa-os/portal-ui/data-table/data-table-pagination";
+import { useDataTableInstance } from "@playa-os/portal-ui/hooks/use-data-table-instance";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
-
-import { useDataTableInstance } from "@/hooks/use-data-table-instance";
 
 import { MemberActions } from "./member-actions";
 import { getRoleLabel, getStatusLabel, RoleBadge, StatusBadge } from "./member-status";
