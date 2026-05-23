@@ -24,3 +24,8 @@ export async function identify(_userId: string, _traits?: Record<string, unknown
 export function identifyFromDb(_userId: string): void {
   // intentionally empty until @playa-os/portal-infra/analytics lands
 }
+
+/** No-op async identify-from-DB stub (apps/portal). */
+export async function identifyFromDbAsync(_userId: string): Promise<void> {
+  // intentionally empty until @playa-os/portal-infra/analytics lands
+}
