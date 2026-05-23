@@ -6,7 +6,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { NoActiveYearBanner } from "@/app/(app)/(portal)/admin/bookkeeping/components/no-active-year-banner";
 import { RecordPaymentDialog, type RecordPaymentDialogActions } from "@/components/admin/record-payment-dialog";
 import { RecordRefundDialog, type RecordRefundDialogActions } from "@/components/admin/record-refund-dialog";
-import { requireOrgContext } from "@/lib/auth/clerk";
+import { requireAdminContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";
 import { duesPayments, duesSummary, payments, profiles } from "@/lib/drizzle/schema/schema";
@@ -39,12 +39,13 @@ interface DuesSummaryRow {
 }
 
 export default async function AdminTransactionsPage() {
-  // Finance role required for this page
+  // V2: admin entry-gate first (gives us orgId without a separate
+  // requireOrgContext call). Finance role check is sub-role gate on top.
+  const { orgId } = await requireAdminContext();
   const hasFinance = await hasAdminRole("finance");
   if (!hasFinance) {
     redirect("/admin");
   }
-  const { orgId } = await requireOrgContext();
 
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) {
@@ -96,10 +97,13 @@ export default async function AdminTransactionsPage() {
     year: t.year ?? null,
     user_id: t.userId ?? null,
     paid_by_user_id: t.paidByUserId ?? null,
-    profile: t.profileEmail !== undefined ? { name: t.profileName ?? null, email: t.profileEmail ?? "" } : null,
-    paid_by: t.paidByName !== undefined ? { name: t.paidByName ?? null } : null,
+    // leftJoin missing rows return `null` (not `undefined`) for projected
+    // columns. Use a single non-null sentinel per join (id-like field) so
+    // we don't materialize an object when the join didn't match.
+    profile: t.profileEmail != null ? { name: t.profileName ?? null, email: t.profileEmail } : null,
+    paid_by: t.paidByName != null ? { name: t.paidByName } : null,
     payment:
-      t.paymentDate !== undefined || t.paymentMethod !== undefined || t.paymentStatus !== undefined
+      t.paymentDate != null || t.paymentMethod != null || t.paymentStatus != null
         ? {
             payment_date: t.paymentDate ?? null,
             payment_method: t.paymentMethod ?? null,
@@ -120,8 +124,10 @@ export default async function AdminTransactionsPage() {
 
   const summary: DuesSummaryRow[] = summaryRaw.map((s) => ({
     dues_type: s.dues_type,
-    payment_count: s.payment_count ? Number(s.payment_count) : null,
-    total_collected: s.total_collected ? Number(s.total_collected) : null,
+    // Truthiness check turned legitimate 0s into null — payment_count and
+    // total_collected are bigint/numeric columns where 0 is a valid value.
+    payment_count: s.payment_count != null ? Number(s.payment_count) : null,
+    total_collected: s.total_collected != null ? Number(s.total_collected) : null,
   }));
 
   // Calculate totals
@@ -187,21 +193,21 @@ export default async function AdminTransactionsPage() {
 
   let refundEligibleMembers: Array<{ id: string; name: string; email: string; status: string }> = [];
   if (refundablePayments.length > 0) {
-    // Get all profiles (any status) for refunds to avoid filtering out members with refundable payments.
-    const allProfileRowsForRefunds = await db
+    // Bound the profile query to the refundable id set in SQL — was loading
+    // every profile in the org and filtering in JS, which scales poorly.
+    const refundableIds = [...refundableMemberIds];
+    const refundProfileRows = await db
       .select({ id: profiles.id, name: profiles.name, email: profiles.email, status: profiles.status })
       .from(profiles)
-      .where(eq(profiles.orgId, orgId))
+      .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, refundableIds)))
       .orderBy(asc(profiles.name));
 
-    refundEligibleMembers = allProfileRowsForRefunds
-      .filter((p) => refundableMemberIds.has(p.id))
-      .map((p) => ({
-        id: p.id,
-        name: p.name || "",
-        email: p.email,
-        status: p.status ?? "approved",
-      }));
+    refundEligibleMembers = refundProfileRows.map((p) => ({
+      id: p.id,
+      name: p.name || "",
+      email: p.email,
+      status: p.status ?? "approved",
+    }));
   }
 
   // Actions passed to RecordPaymentDialog
@@ -246,6 +252,7 @@ export default async function AdminTransactionsPage() {
         initialStats={{ totalCollected, transactionCount, uniqueMembers }}
         typeBreakdown={typeBreakdown}
         year={year}
+        orgId={orgId}
       />
     </div>
   );

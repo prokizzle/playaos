@@ -38,6 +38,7 @@ interface PaymentsDashboardWrapperProps {
   initialStats: PaymentStats;
   typeBreakdown: TypeBreakdownItem[];
   year: number;
+  orgId: string;
 }
 
 export function PaymentsDashboardWrapper({
@@ -45,20 +46,23 @@ export function PaymentsDashboardWrapper({
   initialStats,
   typeBreakdown,
   year: _year,
+  orgId,
 }: PaymentsDashboardWrapperProps) {
   // Use Realtime as a signal only — raw Realtime rows don't have enriched fields
   // (memberName, memberEmail, etc.) that PaymentTransaction requires.
   // Always use server-enriched data for display; show a banner when new rows arrive.
-  const realtimeSignal = useRealtimePayments({ initialData: [] });
+  // orgId scopes the subscription to this org; maxBuffer caps the internal
+  // buffer so the signal-only consumer doesn't accumulate every INSERT.
+  // Detect changes via array-reference (catches INSERT/UPDATE/DELETE).
+  const realtimeSignal = useRealtimePayments({ initialData: [], orgId, maxBuffer: 1 });
   const [hasNewPayments, setHasNewPayments] = useState(false);
-  const prevLengthRef = useRef(0);
+  const initialSignalRef = useRef(realtimeSignal);
 
   useEffect(() => {
-    if (realtimeSignal.length > prevLengthRef.current) {
-      prevLengthRef.current = realtimeSignal.length;
+    if (realtimeSignal !== initialSignalRef.current) {
       setHasNewPayments(true);
     }
-  }, [realtimeSignal.length]);
+  }, [realtimeSignal]);
 
   // Always display server-enriched data
   const transactions = initialTransactions;
