@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 
+import type { CampService } from "@playa-os/portal-data/camp-services";
 import { Calendar, CheckSquare, ClipboardList, Package, Pencil, Plus, Trash2 } from "lucide-react";
-
-import type { CampService } from "@/lib/camp-services";
 
 import type { CampServiceUpdate } from "./actions";
 
