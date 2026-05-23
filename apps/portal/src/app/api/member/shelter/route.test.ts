@@ -30,7 +30,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
-vi.mock("@/lib/services/fee-calculator", () => ({
+vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
   calculateMemberFees: vi.fn().mockResolvedValue({
     feeTierId: "tier-1",
     finalAmount: 500,
@@ -60,7 +60,7 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 
 const { getAuthenticatedUser } = await import("@/lib/api/auth");
-const { calculateMemberFees, updateMemberFees } = await import("@/lib/services/fee-calculator");
+const { calculateMemberFees, updateMemberFees } = await import("@playa-os/portal-data/services/fee-calculator");
 const { GET, POST, PATCH, DELETE } = await import("./route");
 
 function makeRequest(method: string, body?: Record<string, unknown>): NextRequest {

@@ -10,13 +10,13 @@ import {
   isRvType,
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
+import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { and, eq, sql } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
 import { ConflictError, NotFoundError, withErrorHandling } from "@/lib/errors";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
-import { calculateMemberFees, updateMemberFees } from "@/lib/services/fee-calculator";
 
 export async function createShelter(formData: FormData) {
   return withErrorHandling(
