@@ -35,7 +35,7 @@ vi.mock("@playa-os/portal-data/shifts/roles", () => ({
   getShiftRoles: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock("@/lib/camp-services", () => ({
+vi.mock("@playa-os/portal-data/camp-services", () => ({
   getCampServices: vi.fn().mockResolvedValue([]),
 }));
 
