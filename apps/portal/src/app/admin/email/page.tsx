@@ -13,9 +13,9 @@ export default async function AdminEmailPage() {
       <div className="flex items-center justify-between">
         <h1 className="font-bold text-2xl">Email</h1>
         <div className="flex gap-2">
-          {/* Templates link omitted — /admin/email/templates is not yet
-              extracted into apps/portal (see T28 deferred list). Restore
-              once templates + email-system pkg lands. */}
+          <Link href="/admin/email/templates" className="btn btn-outline">
+            Templates
+          </Link>
           <Link href="/admin/email/history" className="btn btn-outline">
             View History
           </Link>
@@ -29,8 +29,7 @@ export default async function AdminEmailPage() {
           via Resend.
         </p>
         <p className="mt-2 text-base-content/60 text-sm">
-          Use the link above to view sent email history. Template preview is temporarily unavailable in the portal app
-          while the email-template surface migrates.
+          Use the links above to preview templates or view sent email history.
         </p>
       </SectionCard>
     </div>
