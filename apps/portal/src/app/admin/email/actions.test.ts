@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockFindFirst = vi.hoisted(() => vi.fn());
 const mockRequireAuth = vi.hoisted(() => vi.fn());
+const mockRequireAdminContext = vi.hoisted(() => vi.fn());
 const mockSyncAllContacts = vi.hoisted(() => vi.fn());
 const mockSetupResendContactSync = vi.hoisted(() => vi.fn());
 const mockSyncTemplatesToResend = vi.hoisted(() => vi.fn());
@@ -26,6 +27,10 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
 
 vi.mock("@playa-os/portal-infra/errors/helpers", () => ({
   requireAuth: mockRequireAuth,
+}));
+
+vi.mock("@playa-os/portal-auth/clerk", () => ({
+  requireAdminContext: mockRequireAdminContext,
 }));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
@@ -90,6 +95,7 @@ import {
 beforeEach(() => {
   vi.clearAllMocks();
   mockRequireAuth.mockResolvedValue({ id: "admin-1", email: "admin@example.com", role: "super_admin" });
+  mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
   mockFindFirst.mockResolvedValue({ id: "admin-1", role: "super_admin" });
   mockSyncAllContacts.mockResolvedValue({ synced: 10, failed: 0 });
   mockSetupResendContactSync.mockResolvedValue({ created: true });
@@ -187,6 +193,7 @@ describe("getEmailPreviewHtml", () => {
   it("returns rendered HTML for a known template", async () => {
     const result = await getEmailPreviewHtml("application_received");
     expect(result).toBe("<html>mock</html>");
+    expect(mockRequireAdminContext).toHaveBeenCalledOnce();
     expect(mockRender).toHaveBeenCalledWith("mock-element");
   });
 
@@ -194,6 +201,13 @@ describe("getEmailPreviewHtml", () => {
     // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
     const result = await getEmailPreviewHtml("nonexistent_template" as any);
     expect(result).toBeNull();
+    expect(mockRequireAdminContext).toHaveBeenCalledOnce();
+    expect(mockRender).not.toHaveBeenCalled();
+  });
+
+  it("throws when admin auth fails", async () => {
+    mockRequireAdminContext.mockRejectedValue(new Error("Forbidden"));
+    await expect(getEmailPreviewHtml("application_received")).rejects.toThrow("Forbidden");
     expect(mockRender).not.toHaveBeenCalled();
   });
 });
@@ -204,6 +218,7 @@ describe("getEmailCmsPreview", () => {
 
     const result = await getEmailCmsPreview("application_received");
     expect(result).not.toBeNull();
+    expect(mockRequireAdminContext).toHaveBeenCalledOnce();
     expect(result!.html).toBe("<html>mock</html>");
     expect(result!.cmsAvailable).toBe(false);
     expect(result!.storyId).toBeNull();
@@ -234,9 +249,9 @@ describe("getEmailCmsPreview", () => {
     expect(mockRender).not.toHaveBeenCalled();
   });
 
-  it("fails when requireAuth throws", async () => {
-    mockRequireAuth.mockRejectedValue(new Error("Not authenticated"));
-    await expect(getEmailCmsPreview("application_received")).rejects.toThrow("Not authenticated");
+  it("fails when admin auth throws", async () => {
+    mockRequireAdminContext.mockRejectedValue(new Error("Forbidden"));
+    await expect(getEmailCmsPreview("application_received")).rejects.toThrow("Forbidden");
   });
 
   it("passes baseContent to template getElement", async () => {
