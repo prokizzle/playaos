@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation";
 
+import { RecordPaymentDialog, type RecordPaymentDialogActions } from "@playa-os/portal-ui/admin/record-payment-dialog";
+import { RecordRefundDialog, type RecordRefundDialogActions } from "@playa-os/portal-ui/admin/record-refund-dialog";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { NoActiveYearBanner } from "@/app/(app)/(portal)/admin/bookkeeping/components/no-active-year-banner";
-import { RecordPaymentDialog, type RecordPaymentDialogActions } from "@/components/admin/record-payment-dialog";
-import { RecordRefundDialog, type RecordRefundDialogActions } from "@/components/admin/record-refund-dialog";
 import { requireAdminContext } from "@/lib/auth/clerk";
 import { hasAdminRole } from "@/lib/auth/roles";
 import { db } from "@/lib/drizzle";

@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { Download } from "lucide-react";
 
+import { getLeadRoleSlugs } from "./export-shifts-utils";
+
 interface ShiftSignup {
   id: string;
   member_name: string;
@@ -117,11 +119,6 @@ export function ExportShiftsButton({ shifts, shiftRoles }: ExportShiftsButtonPro
       Export CSV
     </button>
   );
-}
-
-export function getLeadRoleSlugs(shiftRoles?: { value: string; label: string; isLead?: boolean }[]): string[] {
-  const configuredLeadSlugs = shiftRoles?.filter((r) => r.isLead).map((r) => r.value) ?? [];
-  return configuredLeadSlugs.length > 0 ? configuredLeadSlugs : ["lead", "responsible_adult"];
 }
 
 function formatRoleFallback(role: string): string {

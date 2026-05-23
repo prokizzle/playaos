@@ -28,7 +28,7 @@ vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
   SectionCard: Object.assign(({ children }: { children: ReactNode }) => children, { __tag: CARD_TAG }),
 }));
 
-vi.mock("@/components/admin/notification-composer", () => ({
+vi.mock("@playa-os/portal-ui/admin/notification-composer", () => ({
   NotificationComposer: Object.assign(() => null, { __tag: COMPOSER_TAG }),
 }));
 

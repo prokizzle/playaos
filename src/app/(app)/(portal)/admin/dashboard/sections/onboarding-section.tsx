@@ -1,6 +1,6 @@
+import { OnboardingChecklist } from "@playa-os/portal-ui/admin/onboarding-checklist";
 import { Check } from "lucide-react";
 
-import { OnboardingChecklist } from "@/components/admin/onboarding-checklist";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { logError } from "@/lib/errors/logger";
 import { getOnboardingProgress } from "@/lib/onboarding/progress";

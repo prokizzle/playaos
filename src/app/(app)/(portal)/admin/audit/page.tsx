@@ -1,8 +1,8 @@
+import { AuditTimeline } from "@playa-os/portal-ui/admin/audit-timeline";
 import { desc, eq } from "drizzle-orm";
 import { History, Mail, Webhook } from "lucide-react";
 import type { Metadata } from "next";
 
-import { AuditTimeline } from "@/components/admin/audit-timeline";
 import { SectionCard } from "@/components/ui/section-card";
 import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";

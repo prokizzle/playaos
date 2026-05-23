@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { InterviewInstructionsPanel } from "@playa-os/portal-ui/admin/interview-instructions-panel";
 import { formatDistanceToNow } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ArrowLeft, Calendar, Mail, Phone, User, UserCheck, Video } from "lucide-react";
 
-import { InterviewInstructionsPanel } from "@/components/admin/interview-instructions-panel";
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import type { InterviewBookingStatus } from "@/lib/contracts/interview-booking";

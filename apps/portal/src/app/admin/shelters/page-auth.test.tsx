@@ -33,7 +33,7 @@ vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
   SectionCard: ({ children }: { children: ReactNode }) => children,
 }));
 
-vi.mock("@/components/admin/shelters-table", () => ({ SheltersTable: () => null }));
+vi.mock("@playa-os/portal-ui/admin/shelters-table", () => ({ SheltersTable: () => null }));
 
 const { default: AdminSheltersPage } = await import("./page");
 

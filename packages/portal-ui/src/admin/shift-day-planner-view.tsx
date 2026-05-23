@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import type { ShiftRole } from "@playa-os/portal-data/shifts/assignment-role";
+import type { RosterShelter } from "@playa-os/portal-data/shifts/roster-types";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { format, parseISO } from "date-fns";
-
-import type { RosterShelter, ShiftRole } from "@/app/admin/shifts/actions";
 
 import { AssignMemberModal } from "./assign-member-modal";
 

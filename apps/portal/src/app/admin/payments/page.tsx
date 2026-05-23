@@ -6,12 +6,11 @@ import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { buildRefundablePaymentOptions } from "@playa-os/portal-data/billing/refund-ledger";
 import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
+import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { RecordPaymentDialog, type RecordPaymentDialogActions } from "@playa-os/portal-ui/admin/record-payment-dialog";
 import { RecordRefundDialog, type RecordRefundDialogActions } from "@playa-os/portal-ui/admin/record-refund-dialog";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-
-import { NoActiveYearBanner } from "@/components/admin/no-active-year-banner";
 
 import { exportForMonarch, recordManualPayment, recordRefund } from "./actions";
 import { MonarchExportButton } from "./monarch-export-button";

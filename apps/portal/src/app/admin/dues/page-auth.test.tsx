@@ -42,11 +42,11 @@ vi.mock("@playa-os/db/client", () => ({
 
 const BANNER_TAG = Symbol("no-active-year-banner");
 
-vi.mock("@/components/admin/no-active-year-banner", () => ({
+vi.mock("@playa-os/portal-ui/admin/no-active-year-banner", () => ({
   NoActiveYearBanner: Object.assign(() => null, { __tag: BANNER_TAG }),
 }));
 
-vi.mock("@/components/admin/unpaid-members", () => ({
+vi.mock("@playa-os/portal-ui/admin/unpaid-members", () => ({
   UnpaidMembers: () => null,
 }));
 

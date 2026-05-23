@@ -25,10 +25,10 @@ vi.mock("@/lib/queries/active-year", () => ({
   getPlanningYear: mockGetPlanningYear,
 }));
 vi.mock("@/lib/drizzle", () => ({ db: { select: mockSelect } }));
-vi.mock("@/components/admin/record-refund-dialog", () => ({
+vi.mock("@playa-os/portal-ui/admin/record-refund-dialog", () => ({
   RecordRefundDialog: mockRecordRefundDialog,
 }));
-vi.mock("@/components/admin/record-payment-dialog", () => ({
+vi.mock("@playa-os/portal-ui/admin/record-payment-dialog", () => ({
   RecordPaymentDialog: () => <div data-testid="record-payment-dialog" />,
 }));
 vi.mock("./monarch-export-button", () => ({

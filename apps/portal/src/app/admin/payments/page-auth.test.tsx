@@ -43,7 +43,7 @@ vi.mock("@playa-os/db/schema", () => ({
   profiles: {},
 }));
 
-vi.mock("@/components/admin/no-active-year-banner", () => ({
+vi.mock("@playa-os/portal-ui/admin/no-active-year-banner", () => ({
   NoActiveYearBanner: ({ children }: { children?: ReactNode }) => children ?? null,
 }));
 

@@ -4,6 +4,7 @@ import { db } from "@playa-os/db/client";
 import { notificationLog } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { checkPlanLimit } from "@playa-os/portal-data/gates/plan-limits";
+import type { NotificationLogEntry } from "@playa-os/portal-data/notifications/log-types";
 import { sendOneSignalNotification } from "@playa-os/portal-data/notifications/onesignal";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -100,18 +101,6 @@ export async function sendPushNotification(input: SendPushInput) {
     { action: "sendPushNotification" },
   );
 }
-
-export type NotificationLogEntry = {
-  id: string;
-  category: string;
-  title: string;
-  body: string;
-  data: Record<string, unknown>;
-  status: string | null;
-  error: string | null;
-  sent_at: string | null;
-  created_at: string;
-};
 
 export async function getNotificationHistory() {
   return withErrorHandling(

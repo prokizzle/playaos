@@ -1,15 +1,17 @@
 import Link from "next/link";
 
+import { SheltersTable } from "@playa-os/portal-ui/admin/shelters-table";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Map as MapIcon } from "lucide-react";
 
-import { SheltersTable } from "@/components/admin/shelters-table";
 import { SectionCard } from "@/components/ui/section-card";
 import { requireAdminContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { memberDuesStatus, profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
 import { getActiveYear } from "@/lib/queries/active-year";
+
+import { adminDeleteShelter, approveShelterAssignment, removeShelterAssignment, updateShelter } from "./actions";
 
 export default async function AdminSheltersPage() {
   // V2: admin entry-gate (was requireOrgContext).
@@ -138,7 +140,15 @@ export default async function AdminSheltersPage() {
         </Link>
       </div>
       <SectionCard noPadding>
-        <SheltersTable shelters={transformedShelters} />
+        <SheltersTable
+          shelters={transformedShelters}
+          actions={{
+            updateShelter,
+            approveShelterAssignment,
+            removeShelterAssignment,
+            adminDeleteShelter,
+          }}
+        />
       </SectionCard>
     </div>
   );
