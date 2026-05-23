@@ -16,6 +16,10 @@
       "types": "./src/contracts/*.ts",
       "default": "./src/contracts/*.ts"
     },
+    "./crowded/*": {
+      "types": "./src/crowded/*.ts",
+      "default": "./src/crowded/*.ts"
+    },
     "./config/*": {
       "types": "./src/config/*.ts",
       "default": "./src/config/*.ts"

@@ -13,7 +13,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-vi.mock("@/lib/crowded/client", () => ({
+vi.mock("@playa-os/portal-data/crowded/client", () => ({
   getCrowdedClient: () => ({
     getOrg: mockGetOrg,
     getChapter: mockGetChapter,
