@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 
+import { DIMENSIONED_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
 import { useFormStatus } from "react-dom";
 
-import { DIMENSIONED_SHELTER_TYPES } from "@/lib/contracts/shelters";
 import type { Result } from "@/lib/errors";
 import { createCampListShelterListing } from "@/lib/camp-list/client";
 

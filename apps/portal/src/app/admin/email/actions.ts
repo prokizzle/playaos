@@ -2,12 +2,12 @@
 
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
+import { requires } from "@playa-os/portal-data/contracts";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { render } from "@react-email/components";
 import { eq } from "drizzle-orm";
 
-import { requires } from "@/lib/contracts";
 import { EMAIL_PREVIEW_TEMPLATES } from "@/lib/email/preview-config";
 import type { EmailPreviewId } from "@/lib/email/preview-metadata";
 import { setupResendContactSync, syncAllContacts } from "@/lib/email/resend-contacts";

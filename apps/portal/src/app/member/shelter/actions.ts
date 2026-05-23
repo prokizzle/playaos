@@ -3,17 +3,17 @@
 import { db } from "@playa-os/db/client";
 import { feeAssignments, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
-import { invalidate } from "@playa-os/portal-infra/cache";
-import { and, eq, sql } from "drizzle-orm";
-
-import { EVENTS, track } from "@/lib/analytics";
 import {
   assertValidShelterData,
   assertValidShelterUpdate,
   isDimensionedType,
   isRvType,
   type ShelterType,
-} from "@/lib/contracts/shelters";
+} from "@playa-os/portal-data/contracts/shelters";
+import { invalidate } from "@playa-os/portal-infra/cache";
+import { and, eq, sql } from "drizzle-orm";
+
+import { EVENTS, track } from "@/lib/analytics";
 import { ConflictError, NotFoundError, withErrorHandling } from "@/lib/errors";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { calculateMemberFees, updateMemberFees } from "@/lib/services/fee-calculator";
