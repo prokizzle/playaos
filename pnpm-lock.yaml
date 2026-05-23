@@ -93,6 +93,12 @@ importers:
       '@playa-os/db':
         specifier: workspace:*
         version: link:packages/db
+      '@playa-os/portal-data':
+        specifier: workspace:*
+        version: link:packages/portal-data
+      '@playa-os/portal-infra':
+        specifier: workspace:*
+        version: link:packages/portal-infra
       '@playa-os/portal-ui':
         specifier: workspace:*
         version: link:packages/portal-ui

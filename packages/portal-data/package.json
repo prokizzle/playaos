@@ -40,6 +40,14 @@
       "types": "./src/ai/index.ts",
       "default": "./src/ai/index.ts"
     },
+    "./calendar": {
+      "types": "./src/calendar/index.ts",
+      "default": "./src/calendar/index.ts"
+    },
+    "./calendar/*": {
+      "types": "./src/calendar/*.ts",
+      "default": "./src/calendar/*.ts"
+    },
     "./billing/*": {
       "types": "./src/billing/*.ts",
       "default": "./src/billing/*.ts"
@@ -47,6 +55,10 @@
     "./camp-services": {
       "types": "./src/camp-services/index.ts",
       "default": "./src/camp-services/index.ts"
+    },
+    "./documents": {
+      "types": "./src/documents/index.ts",
+      "default": "./src/documents/index.ts"
     },
     "./documents/*": {
       "types": "./src/documents/*.ts",
@@ -76,17 +88,33 @@
       "types": "./src/google/*.ts",
       "default": "./src/google/*.ts"
     },
+    "./camp-list": {
+      "types": "./src/camp-list/index.ts",
+      "default": "./src/camp-list/index.ts"
+    },
     "./camp-list/*": {
       "types": "./src/camp-list/*.ts",
       "default": "./src/camp-list/*.ts"
+    },
+    "./meetings": {
+      "types": "./src/meetings/index.ts",
+      "default": "./src/meetings/index.ts"
     },
     "./meetings/*": {
       "types": "./src/meetings/*.ts",
       "default": "./src/meetings/*.ts"
     },
+    "./notifications": {
+      "types": "./src/notifications/index.ts",
+      "default": "./src/notifications/index.ts"
+    },
     "./notifications/*": {
       "types": "./src/notifications/*.ts",
       "default": "./src/notifications/*.ts"
+    },
+    "./onboarding": {
+      "types": "./src/onboarding/index.ts",
+      "default": "./src/onboarding/index.ts"
     },
     "./onboarding/*": {
       "types": "./src/onboarding/*.ts",
@@ -116,9 +144,21 @@
       "types": "./src/sheetdb/*.ts",
       "default": "./src/sheetdb/*.ts"
     },
+    "./shifts": {
+      "types": "./src/shifts/index.ts",
+      "default": "./src/shifts/index.ts"
+    },
     "./shifts/*": {
       "types": "./src/shifts/*.ts",
       "default": "./src/shifts/*.ts"
+    },
+    "./signatures": {
+      "types": "./src/signatures/index.ts",
+      "default": "./src/signatures/index.ts"
+    },
+    "./signatures/*": {
+      "types": "./src/signatures/*.ts",
+      "default": "./src/signatures/*.ts"
     },
     "./tasks/*": {
       "types": "./src/tasks/*.ts",

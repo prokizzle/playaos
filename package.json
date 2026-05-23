@@ -69,6 +69,8 @@
     "@playa-os/auth": "workspace:*",
     "@playa-os/casl": "workspace:*",
     "@playa-os/db": "workspace:*",
+    "@playa-os/portal-data": "workspace:*",
+    "@playa-os/portal-infra": "workspace:*",
     "@playa-os/portal-ui": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@playaos/auth-ui": "workspace:*",
