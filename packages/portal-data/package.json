@@ -8,6 +8,22 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./contracts": {
+      "types": "./src/contracts/index.ts",
+      "default": "./src/contracts/index.ts"
+    },
+    "./contracts/*": {
+      "types": "./src/contracts/*.ts",
+      "default": "./src/contracts/*.ts"
+    },
+    "./config/*": {
+      "types": "./src/config/*.ts",
+      "default": "./src/config/*.ts"
+    },
+    "./services/*": {
+      "types": "./src/services/*.ts",
+      "default": "./src/services/*.ts"
+    },
     "./*": [{ "types": "./src/*.tsx", "default": "./src/*.tsx" }, { "types": "./src/*.ts", "default": "./src/*.ts" }],
     "./*/*": [
       { "types": "./src/*/*.tsx", "default": "./src/*/*.tsx" },

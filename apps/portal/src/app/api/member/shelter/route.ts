@@ -10,13 +10,13 @@ import {
   SHELTER_TYPES,
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
+import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, count, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
-import { calculateMemberFees, updateMemberFees } from "@/lib/services/fee-calculator";
 
 const createShelterSchema = z.object({
   shelterType: z.enum(SHELTER_TYPES),

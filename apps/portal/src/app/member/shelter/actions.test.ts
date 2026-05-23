@@ -41,7 +41,7 @@ vi.mock("@/lib/notifications/logistics", () => ({
 }));
 
 // Mock fee calculator
-vi.mock("@/lib/services/fee-calculator", () => ({
+vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
   calculateMemberFees: vi.fn(() =>
     Promise.resolve({
       feeTierId: "tier-1",
@@ -148,10 +148,10 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
+import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { invalidate } from "@playa-os/portal-infra/cache";
 
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
-import { calculateMemberFees, updateMemberFees } from "@/lib/services/fee-calculator";
 
 import {
   createShelter,
