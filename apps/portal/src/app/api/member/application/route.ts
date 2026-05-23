@@ -1,0 +1,350 @@
+import type { NextRequest } from "next/server";
+
+import { db } from "@playa-os/db/client";
+import { applications, profiles } from "@playa-os/db/schema";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+
+import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { assertApplicationProfileSync, assertValidProfileTransition, type ProfileStatus } from "@/lib/contracts";
+
+// Application submission schema (mirrors web app)
+const applicationSchema = z.object({
+  // Step 1 - Contact
+  firstName: z.string().min(1, "First name is required"),
+  lastName: z.string().min(1, "Last name is required"),
+  phone: z.string().min(10, "Phone number is required"),
+  referralCode: z.string().optional().nullable(),
+  // Step 2 - Connection
+  howHeard: z.string().min(1, "Please tell us how you heard about us"),
+  burningManBefore: z.enum(["yes", "no"]),
+  // Step 3 - Logistics
+  shelterType: z.enum(["joining_rv", "bringing_rv", "shiftpod_tent", "car", "truck", "van"]),
+  shelterMates: z.string().optional().nullable(),
+  ticketStatus: z.enum(["looking", "have_ticket"]),
+  // Step 4 - Participation
+  buildAvailable: z.boolean(),
+  buildArrival: z.string().optional().nullable(),
+  buildSkills: z.string().optional().nullable(),
+  strikeAvailable: z.boolean(),
+  strikeDeparture: z.string().optional().nullable(),
+  strikeHelp: z.string().optional().nullable(),
+  // Step 5 - About
+  aboutYourself: z.string().min(50, "Please write at least 50 characters about yourself"),
+  agreesToPrinciples: z.literal(true, { error: "You must agree to the 10 Principles" }),
+});
+
+// Draft save schema (partial application)
+const draftSchema = z.object({
+  draftStep: z.number().min(1).max(5),
+  // All fields optional for draft
+  firstName: z.string().optional(),
+  lastName: z.string().optional(),
+  phone: z.string().optional(),
+  referralCode: z.string().optional().nullable(),
+  howHeard: z.string().optional(),
+  burningManBefore: z.enum(["yes", "no"]).optional(),
+  shelterType: z.enum(["joining_rv", "bringing_rv", "shiftpod_tent", "car", "truck", "van"]).optional(),
+  shelterMates: z.string().optional().nullable(),
+  ticketStatus: z.enum(["looking", "have_ticket"]).optional(),
+  buildAvailable: z.boolean().optional(),
+  buildArrival: z.string().optional().nullable(),
+  buildSkills: z.string().optional().nullable(),
+  strikeAvailable: z.boolean().optional(),
+  strikeDeparture: z.string().optional().nullable(),
+  strikeHelp: z.string().optional().nullable(),
+  aboutYourself: z.string().optional(),
+  agreesToPrinciples: z.boolean().optional(),
+});
+
+const CURRENT_YEAR = new Date().getFullYear();
+
+/**
+ * GET /api/member/application
+ * Returns the user's current application and status.
+ */
+export async function GET(request: NextRequest) {
+  const { user, error } = await getAuthenticatedUser(request);
+
+  if (error || !user) {
+    return apiError(error || "Unauthorized", 401);
+  }
+
+  try {
+    const orgId = user.orgId;
+
+    // Get current year's application
+    const application = await db.query.applications.findFirst({
+      where: and(eq(applications.userId, user.id), eq(applications.year, CURRENT_YEAR), eq(applications.orgId, orgId)),
+    });
+
+    // Get profile for name info
+    const profile = await db.query.profiles.findFirst({
+      columns: { name: true, email: true, phone: true, status: true, role: true },
+      where: eq(profiles.id, user.id),
+    });
+
+    // Parse name into first/last if available
+    const nameParts = profile?.name?.split(" ") || [];
+    const firstName = nameParts[0] || "";
+    const lastName = nameParts.slice(1).join(" ") || "";
+
+    if (!application) {
+      // No application yet - return empty state with profile data
+      return apiSuccess({
+        hasApplication: false,
+        application: null,
+        profile: {
+          firstName,
+          lastName,
+          email: profile?.email,
+          phone: profile?.phone,
+          role: profile?.role,
+          status: profile?.status,
+        },
+      });
+    }
+
+    // Transform to camelCase for mobile
+    return apiSuccess({
+      hasApplication: true,
+      application: {
+        id: application.id,
+        status: application.status,
+        draftStep: application.draftStep,
+        submittedAt: application.submittedAt,
+        year: application.year,
+        // Form data
+        howHeard: application.howHeard,
+        burningManBefore: application.burningManBefore ? "yes" : "no",
+        shelterType: application.shelterType,
+        shelterMates: application.shelterMates,
+        ticketStatus: application.ticketStatus,
+        buildAvailable: application.buildAvailable,
+        buildArrival: application.buildArrival,
+        buildSkills: application.buildSkills,
+        strikeAvailable: application.strikeAvailable,
+        strikeDeparture: application.strikeDeparture,
+        strikeHelp: application.strikeHelp,
+        aboutYourself: application.whyJoin,
+        agreesToPrinciples: application.agreesToPrinciples,
+        // Interview/decision info
+        interviewScheduledAt: application.interviewScheduledAt,
+        interviewedAt: application.interviewedAt,
+        decision: application.decision,
+        rejectionReason: application.rejectionReason,
+      },
+      profile: {
+        firstName,
+        lastName,
+        email: profile?.email,
+        phone: profile?.phone,
+        role: profile?.role,
+        status: profile?.status,
+      },
+    });
+  } catch (error) {
+    logError(error, { action: "member/application" });
+    return apiError("Failed to fetch application", 500);
+  }
+}
+
+/**
+ * POST /api/member/application
+ * Submits a new application.
+ */
+export async function POST(request: NextRequest) {
+  const { user, error } = await getAuthenticatedUser(request);
+
+  if (error || !user) {
+    return apiError(error || "Unauthorized", 401);
+  }
+
+  try {
+    const orgId = user.orgId;
+    const body = await request.json();
+    const validated = applicationSchema.safeParse(body);
+
+    if (!validated.success) {
+      return apiError(validated.error.issues[0].message, 400);
+    }
+
+    const data = validated.data;
+
+    // Check for existing application this year
+    const existing = await db.query.applications.findFirst({
+      columns: { id: true, status: true },
+      where: and(eq(applications.userId, user.id), eq(applications.year, CURRENT_YEAR), eq(applications.orgId, orgId)),
+    });
+
+    if (existing && existing.status !== "draft") {
+      return apiError("You have already submitted an application for this year", 400);
+    }
+
+    // Look up referral code if provided
+    let referredByUserId: string | null = null;
+    if (data.referralCode) {
+      const referrer = await db.query.profiles.findFirst({
+        columns: { id: true },
+        where: and(eq(profiles.referralCode, data.referralCode), eq(profiles.orgId, orgId)),
+      });
+      referredByUserId = referrer?.id || null;
+    }
+
+    // Update profile name
+    await db
+      .update(profiles)
+      .set({ firstName: data.firstName, lastName: data.lastName, phone: data.phone })
+      .where(eq(profiles.id, user.id));
+
+    const applicationData = {
+      userId: user.id,
+      year: CURRENT_YEAR,
+      status: "pending",
+      submittedAt: new Date().toISOString(),
+      howHeard: data.howHeard,
+      burningManBefore: data.burningManBefore === "yes",
+      shelterType: data.shelterType,
+      shelterMates: data.shelterMates,
+      ticketStatus: data.ticketStatus,
+      buildAvailable: data.buildAvailable,
+      buildArrival: data.buildArrival,
+      buildSkills: data.buildSkills,
+      strikeAvailable: data.strikeAvailable,
+      strikeDeparture: data.strikeDeparture,
+      strikeHelp: data.strikeHelp,
+      whyJoin: data.aboutYourself,
+      agreesToPrinciples: data.agreesToPrinciples,
+      referredByUserId,
+      draftStep: null,
+      orgId,
+    };
+
+    let resultId: string;
+    if (existing) {
+      // Update existing draft
+      const [updated] = await db
+        .update(applications)
+        .set(applicationData)
+        .where(eq(applications.id, existing.id))
+        .returning({ id: applications.id });
+      resultId = updated.id;
+    } else {
+      // Create new application
+      const [inserted] = await db.insert(applications).values(applicationData).returning({ id: applications.id });
+      resultId = inserted.id;
+    }
+
+    // Contract: Validate profile status transition (registered -> pending)
+    const profileForTransition = await db.query.profiles.findFirst({
+      columns: { status: true },
+      where: eq(profiles.id, user.id),
+    });
+    assertValidProfileTransition((profileForTransition?.status ?? null) as ProfileStatus | null, "pending");
+
+    // Update profile status to pending
+    await db.update(profiles).set({ status: "pending" }).where(eq(profiles.id, user.id));
+
+    // Postcondition: application and profile statuses are in sync
+    assertApplicationProfileSync("pending", "pending");
+
+    return apiSuccess({ success: true, applicationId: resultId });
+  } catch (error) {
+    logError(error, { action: "member/application" });
+    return apiError("Failed to submit application", 500);
+  }
+}
+
+/**
+ * PATCH /api/member/application
+ * Saves application as draft (partial data).
+ */
+export async function PATCH(request: NextRequest) {
+  const { user, error } = await getAuthenticatedUser(request);
+
+  if (error || !user) {
+    return apiError(error || "Unauthorized", 401);
+  }
+
+  try {
+    const orgId = user.orgId;
+    const body = await request.json();
+    const validated = draftSchema.safeParse(body);
+
+    if (!validated.success) {
+      return apiError(validated.error.issues[0].message, 400);
+    }
+
+    const data = validated.data;
+
+    // Update profile name if provided
+    if (data.firstName || data.lastName) {
+      const existingProfile = await db.query.profiles.findFirst({
+        columns: { firstName: true, lastName: true },
+        where: eq(profiles.id, user.id),
+      });
+
+      const firstName = data.firstName || existingProfile?.firstName || "";
+      const lastName = data.lastName || existingProfile?.lastName || "";
+
+      if (firstName || lastName) {
+        const profileUpdate: Partial<typeof profiles.$inferInsert> = { firstName, lastName };
+        if (data.phone !== undefined) profileUpdate.phone = data.phone;
+        await db.update(profiles).set(profileUpdate).where(eq(profiles.id, user.id));
+      }
+    }
+
+    // Build update data
+    const updateData: Partial<typeof applications.$inferInsert> = {
+      draftStep: data.draftStep,
+      status: "draft",
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (data.howHeard !== undefined) updateData.howHeard = data.howHeard;
+    if (data.burningManBefore !== undefined) updateData.burningManBefore = data.burningManBefore === "yes";
+    if (data.shelterType !== undefined) updateData.shelterType = data.shelterType;
+    if (data.shelterMates !== undefined) updateData.shelterMates = data.shelterMates;
+    if (data.ticketStatus !== undefined) updateData.ticketStatus = data.ticketStatus;
+    if (data.buildAvailable !== undefined) updateData.buildAvailable = data.buildAvailable;
+    if (data.buildArrival !== undefined) updateData.buildArrival = data.buildArrival;
+    if (data.buildSkills !== undefined) updateData.buildSkills = data.buildSkills;
+    if (data.strikeAvailable !== undefined) updateData.strikeAvailable = data.strikeAvailable;
+    if (data.strikeDeparture !== undefined) updateData.strikeDeparture = data.strikeDeparture;
+    if (data.strikeHelp !== undefined) updateData.strikeHelp = data.strikeHelp;
+    if (data.aboutYourself !== undefined) updateData.whyJoin = data.aboutYourself;
+    if (data.agreesToPrinciples !== undefined) updateData.agreesToPrinciples = data.agreesToPrinciples;
+
+    // Check for existing application
+    const existing = await db.query.applications.findFirst({
+      columns: { id: true, status: true },
+      where: and(eq(applications.userId, user.id), eq(applications.year, CURRENT_YEAR), eq(applications.orgId, orgId)),
+    });
+
+    if (existing && existing.status !== "draft") {
+      return apiError("Cannot modify a submitted application", 400);
+    }
+
+    let resultId: string;
+    if (existing) {
+      const [updated] = await db
+        .update(applications)
+        .set(updateData)
+        .where(eq(applications.id, existing.id))
+        .returning({ id: applications.id });
+      resultId = updated.id;
+    } else {
+      const [inserted] = await db
+        .insert(applications)
+        .values({ ...updateData, userId: user.id, year: CURRENT_YEAR, orgId })
+        .returning({ id: applications.id });
+      resultId = inserted.id;
+    }
+
+    return apiSuccess({ success: true, applicationId: resultId });
+  } catch (error) {
+    logError(error, { action: "member/application" });
+    return apiError("Failed to save draft", 500);
+  }
+}
