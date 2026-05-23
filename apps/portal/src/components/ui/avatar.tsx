@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import Image from "next/image";
 
-import { getInitials } from "@/lib/utils";
+import { getInitials } from "@playa-os/portal-ui/lib/utils";
 
 interface AvatarProps {
   name: string | null;

@@ -26,7 +26,7 @@ vi.mock("@playa-os/db/schema", () => ({
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { adminInventory: vi.fn() } }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 vi.mock("@playa-os/portal-data/contracts", () => ({ requireUUID: vi.fn() }));
-vi.mock("@/components/ui/section-card", () => ({ SectionCard: () => null }));
+vi.mock("@playa-os/portal-ui/ui/section-card", () => ({ SectionCard: () => null }));
 vi.mock("./inventory-item-form", () => ({ InventoryItemForm: () => null }));
 vi.mock("./inventory-table-row", () => ({ InventoryTableRow: () => null }));
 

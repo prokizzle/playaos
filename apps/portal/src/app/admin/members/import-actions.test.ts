@@ -12,7 +12,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 
 // PLA-390: gate added to bulkCreateUsers per row. Default to no-op so existing
 // tests pass; per-test overrides simulate the at-cap rejection on specific rows.
-vi.mock("@/lib/gates/plan-limits", () => ({
+vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn().mockResolvedValue(undefined),
   // Pure predicate — preserve real behavior so callers' branch logic is testable.
   statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
@@ -151,7 +151,7 @@ describe("bulkCreateUsers", () => {
   });
 
   it("calls checkPlanLimit per active/approved row but not per applicant row (PLA-390 gate)", async () => {
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(checkPlanLimit).mockClear();
 
     const rows: ImportRow[] = [
@@ -167,7 +167,7 @@ describe("bulkCreateUsers", () => {
   });
 
   it("skips a row and continues batch when checkPlanLimit throws PlanLimitError (PLA-390 gate)", async () => {
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
     const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
     vi.mocked(checkPlanLimit)
       .mockResolvedValueOnce(undefined)

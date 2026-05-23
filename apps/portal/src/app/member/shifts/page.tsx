@@ -3,12 +3,12 @@ import { redirect } from "next/navigation";
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { checkShiftGate } from "@playa-os/portal-data/gates";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq, inArray } from "drizzle-orm";
 import { Users } from "lucide-react";
 
 import { GateLockScreen } from "@/components/gates/gate-lock-screen";
-import { SectionCard } from "@/components/ui/section-card";
-import { checkShiftGate } from "@/lib/gates";
 
 export default async function MemberShiftsPage() {
   const { orgId, userId } = await requireOrgContext();

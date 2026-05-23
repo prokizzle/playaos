@@ -1,8 +1,7 @@
 import Link from "next/link";
 
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
-
-import { SectionCard } from "@/components/ui/section-card";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 
 export default async function AdminEmailPage() {
   // V2: admin entry-gate (was unauthenticated — the index page had no

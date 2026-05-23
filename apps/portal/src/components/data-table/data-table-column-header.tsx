@@ -1,9 +1,8 @@
 import { type HTMLAttributes, useState } from "react";
 
+import { cn } from "@playa-os/portal-ui/lib/utils";
 import type { Column } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ChevronsUpDown, EyeOff } from "lucide-react";
-
-import { cn } from "@/lib/utils";
 
 interface DataTableColumnHeaderProps<TData, TValue> extends HTMLAttributes<HTMLDivElement> {
   column: Column<TData, TValue>;

@@ -2,9 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { Settings } from "lucide-react";
 
-import { SectionCard } from "@/components/ui/section-card";
 import { getCampServices } from "@/lib/camp-services";
 
 import { createCampService, deleteCampService, updateCampService } from "./actions";

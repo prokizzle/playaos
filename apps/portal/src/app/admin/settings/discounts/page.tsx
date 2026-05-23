@@ -4,9 +4,8 @@ import { db } from "@playa-os/db/client";
 import { discountCodes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, desc, eq } from "drizzle-orm";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 import { createDiscountCode, toggleDiscountCode } from "./actions";
 

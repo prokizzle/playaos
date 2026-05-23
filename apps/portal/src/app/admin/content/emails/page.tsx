@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+
 import { RichTextEditor } from "@/components/content-editor/rich-text-editor";
-import { SectionCard } from "@/components/ui/section-card";
 
 import { saveEmailTemplate, TEMPLATE_VARIABLES } from "./actions";
 

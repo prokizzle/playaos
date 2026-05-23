@@ -1,6 +1,4 @@
-// Compat shim — the canonical plan-limits gate now lives in @playa-os/db
-// so services/api can apply it on tRPC and REST routes. Existing portal
-// imports of these symbols from `@/lib/gates/plan-limits` keep working.
+// Re-export plan-limits gate from @playa-os/db for portal consumers.
 export {
   ADMIN_CAP_STATUSES,
   checkPlanLimit,

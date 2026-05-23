@@ -1,7 +1,7 @@
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 
 import { NotificationComposer } from "@/components/admin/notification-composer";
-import { SectionCard } from "@/components/ui/section-card";
 
 import { getNotificationHistory, sendPushNotification } from "./actions";
 

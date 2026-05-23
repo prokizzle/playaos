@@ -21,7 +21,7 @@ vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireOrgContext: mockRequireOrgContext,
 }));
 
-vi.mock("@/lib/gates/bulk", () => ({
+vi.mock("@playa-os/portal-data/gates/bulk", () => ({
   fetchAllMemberReadiness: mockFetchAll,
 }));
 

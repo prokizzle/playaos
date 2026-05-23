@@ -7,12 +7,11 @@ import { listEvents } from "@playa-os/portal-data/google/calendar";
 import { GOOGLE_CALENDAR_SCOPES } from "@playa-os/portal-data/google/constants";
 import { hasAllScopes } from "@playa-os/portal-data/google/scopes";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { addDays } from "date-fns";
 import { eq } from "drizzle-orm";
 import { Calendar, ExternalLink, Settings } from "lucide-react";
 import type { Metadata } from "next";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 import { CalendarEventList } from "./calendar-event-list";
 import { CreateEventForm } from "./create-event-form";

@@ -1,11 +1,11 @@
 import { db } from "@playa-os/db/client";
 import { documentSignatures, documents, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, desc, eq, lt } from "drizzle-orm";
 import { ExternalLink } from "lucide-react";
 
 import { DocumentList, type DocumentListActions } from "@/components/documents/document-list";
-import { SectionCard } from "@/components/ui/section-card";
 import { isSignableDocumentType } from "@/lib/documents/document-types";
 import { getActiveYear } from "@/lib/queries/active-year";
 import type { WaiverContent } from "@/lib/waivers/types";

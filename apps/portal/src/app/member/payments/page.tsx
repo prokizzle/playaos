@@ -3,10 +3,10 @@ import { redirect } from "next/navigation";
 import { db } from "@playa-os/db/client";
 import { memberDuesStatus, payments } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, desc, eq } from "drizzle-orm";
 
 import { PaymentHistory } from "@/components/payments/payment-history";
-import { SectionCard } from "@/components/ui/section-card";
 
 export default async function MemberPaymentsPage() {
   const { profileId, orgId } = await requireOrgContext();

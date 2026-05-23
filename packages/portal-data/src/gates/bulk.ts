@@ -1,7 +1,7 @@
 import { db } from "@playa-os/db/client";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { sql } from "drizzle-orm";
 
+import { getActiveYear } from "../queries/active-year";
 import { checkAllGates, type GateCheckInput } from "./index";
 
 export interface MemberReadiness {

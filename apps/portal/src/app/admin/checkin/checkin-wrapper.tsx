@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useRealtimeCheckin } from "@playa-os/portal-infra/realtime/use-realtime-checkin";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { Users } from "lucide-react";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 import { CheckinForm } from "./checkin-form";
 import { CheckinHistory } from "./checkin-history";

@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 
-import { CardSection } from "@/components/ui/card-section";
+import { CardSection } from "@playa-os/portal-ui/ui/card-section";
 
 type TableSectionProps = Pick<ComponentProps<typeof CardSection>, "title" | "subtitle" | "actions" | "className"> & {
   children: ReactNode;

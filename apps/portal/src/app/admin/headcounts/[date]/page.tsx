@@ -4,10 +4,9 @@ import { notFound } from "next/navigation";
 import { db } from "@playa-os/db/client";
 import { dailyHeadcount, memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { ArrowLeft, Moon, Sun, Sunrise } from "lucide-react";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 function formatDate(dateStr: string): string {
   const date = new Date(`${dateStr}T12:00:00`);

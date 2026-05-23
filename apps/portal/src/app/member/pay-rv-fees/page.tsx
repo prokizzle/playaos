@@ -1,11 +1,11 @@
 import { db } from "@playa-os/db/client";
 import { givebutterWidgets, memberDuesStatus, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq, inArray } from "drizzle-orm";
 import { BatteryCharging, CheckCircle, Droplet, Info, PlugZap, Waves } from "lucide-react";
 
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
-import { SectionCard } from "@/components/ui/section-card";
 import { getCampBranding } from "@/config/camp";
 import { formatCurrency, GIVEBUTTER_CHECKOUT_HELP, RV_FEES } from "@/lib/content";
 import { ensureResolvedWidgetId, getRvAddonTierKey, resolveWidgetId, type WidgetConfig } from "@/lib/contracts";
@@ -28,7 +28,7 @@ export default async function PayRvFeesPage() {
 
   const hasPaidRvDues = duesStatusRow?.hasPaidRvDues === true;
 
-  // Check if user OWNS an RV shelter (matches gate system logic in src/lib/gates/server.ts)
+  // Check if user OWNS an RV shelter (matches gate system logic in portal-data gates/server)
   const rvShelterRow = await db
     .select({ id: shelters.id, rvAmperage: shelters.rvAmperage })
     .from(shelters)

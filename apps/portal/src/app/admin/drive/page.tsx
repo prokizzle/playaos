@@ -5,10 +5,9 @@ import { GOOGLE_DRIVE_SCOPES } from "@playa-os/portal-data/google/constants";
 import { getFilePath, listFiles } from "@playa-os/portal-data/google/drive";
 import { hasAllScopes } from "@playa-os/portal-data/google/scopes";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { ChevronRight, ExternalLink, Eye, FileText, Home } from "lucide-react";
 import type { Metadata } from "next";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 import { DriveBrowser } from "./drive-browser";
 

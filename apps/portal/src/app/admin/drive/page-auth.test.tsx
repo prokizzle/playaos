@@ -27,7 +27,7 @@ vi.mock("./drive-browser", () => ({
   DriveBrowser: Object.assign(() => null, { __tag: BROWSER_TAG }),
 }));
 
-vi.mock("@/components/ui/section-card", () => ({
+vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
   SectionCard: ({ children }: { children: ReactNode }) => children,
 }));
 
