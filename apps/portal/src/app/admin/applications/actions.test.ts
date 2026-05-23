@@ -19,12 +19,12 @@ vi.mock("@sentry/nextjs", () => ({
 }));
 
 // Mock email sending
-vi.mock("@/lib/email/client", () => ({
+vi.mock("@playa-os/portal-data/email/client", () => ({
   sendEmail: vi.fn(() => Promise.resolve()),
 }));
 
 // Mock email templates
-vi.mock("@/lib/email/templates/application-status", () => ({
+vi.mock("@playa-os/portal-data/email/templates/application-status", () => ({
   ApplicationStatusEmail: vi.fn(() => "mocked-email"),
 }));
 
@@ -34,7 +34,7 @@ vi.mock("@/lib/analytics/destinations/brevo", () => ({
 }));
 
 // Mock Sanity email content (source imports getEmailSendProps)
-vi.mock("@/lib/email/email-content", () => ({
+vi.mock("@playa-os/portal-data/email/email-content", () => ({
   getEmailSendProps: vi.fn((_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
     Promise.resolve({
       subject: options.defaultSubject,
@@ -252,12 +252,12 @@ function resetDrizzleMock() {
 }
 
 import { db } from "@playa-os/db/client";
+import { sendEmail } from "@playa-os/portal-data/email/client";
 import { sendPush } from "@playa-os/portal-data/notifications/push";
 import { invalidate } from "@playa-os/portal-infra/cache";
 
 import { track } from "@/lib/analytics";
 import { sendBrevoEvent } from "@/lib/analytics/destinations/brevo";
-import { sendEmail } from "@/lib/email/client";
 
 import {
   addInterviewNote,

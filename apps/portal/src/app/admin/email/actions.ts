@@ -3,15 +3,14 @@
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requires } from "@playa-os/portal-data/contracts";
+import { EMAIL_PREVIEW_TEMPLATES } from "@playa-os/portal-data/email/preview-config";
+import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";
+import { setupResendContactSync, syncAllContacts } from "@playa-os/portal-data/email/resend-contacts";
+import { syncTemplatesToResend } from "@playa-os/portal-data/email/sync-templates";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { render } from "@react-email/components";
 import { eq } from "drizzle-orm";
-
-import { EMAIL_PREVIEW_TEMPLATES } from "@/lib/email/preview-config";
-import type { EmailPreviewId } from "@/lib/email/preview-metadata";
-import { setupResendContactSync, syncAllContacts } from "@/lib/email/resend-contacts";
-import { syncTemplatesToResend } from "@/lib/email/sync-templates";
 
 /**
  * Admin bulk sync all contacts to Resend. Requires super_admin.
@@ -67,8 +66,8 @@ export interface CmsPreviewResult {
   html: string;
   cmsAvailable: boolean;
   storyId: number | null;
-  templateContent: import("@/lib/email/email-content").EmailTemplateContent | null;
-  baseContent: import("@/lib/email/email-content").EmailBaseContent;
+  templateContent: import("@playa-os/portal-data/email/email-content").EmailTemplateContent | null;
+  baseContent: import("@playa-os/portal-data/email/email-content").EmailBaseContent;
 }
 
 /**
@@ -80,7 +79,7 @@ export async function getEmailCmsPreview(templateId: EmailPreviewId): Promise<Cm
   const template = EMAIL_PREVIEW_TEMPLATES.find((t) => t.id === templateId);
   if (!template) return null;
 
-  const { fetchEmailBaseContent, fetchEmailTemplateDraft } = await import("@/lib/email/email-content");
+  const { fetchEmailBaseContent, fetchEmailTemplateDraft } = await import("@playa-os/portal-data/email/email-content");
 
   const [baseContent, templateDraft] = await Promise.all([
     fetchEmailBaseContent("draft"),

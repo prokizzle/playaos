@@ -18,10 +18,10 @@
  * policy, observability, audit) live in one place.
  */
 
-import { sendEmail } from "@/lib/email/client";
-import { getEmailSendProps } from "@/lib/email/email-content";
-import type { EmailPreviewId } from "@/lib/email/preview-metadata";
-import { ApplicationStatusEmail } from "@/lib/email/templates/application-status";
+import { sendEmail } from "@playa-os/portal-data/email/client";
+import { getEmailSendProps } from "@playa-os/portal-data/email/email-content";
+import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";
+import { ApplicationStatusEmail } from "@playa-os/portal-data/email/templates/application-status";
 
 export type ApplicantStatus = "invite_sent" | "approved" | "rejected" | "waitlisted";
 

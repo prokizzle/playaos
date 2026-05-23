@@ -42,16 +42,16 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminEmail: vi.fn() },
 }));
 
-vi.mock("@/lib/email/resend-contacts", () => ({
+vi.mock("@playa-os/portal-data/email/resend-contacts", () => ({
   setupResendContactSync: mockSetupResendContactSync,
   syncAllContacts: mockSyncAllContacts,
 }));
 
-vi.mock("@/lib/email/sync-templates", () => ({
+vi.mock("@playa-os/portal-data/email/sync-templates", () => ({
   syncTemplatesToResend: mockSyncTemplatesToResend,
 }));
 
-vi.mock("@/lib/email/preview-config", () => ({
+vi.mock("@playa-os/portal-data/email/preview-config", () => ({
   EMAIL_PREVIEW_TEMPLATES: [
     {
       id: "application_received",
@@ -74,7 +74,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-vi.mock("@/lib/email/email-content", () => ({
+vi.mock("@playa-os/portal-data/email/email-content", () => ({
   fetchEmailBaseContent: mockFetchEmailBaseContent,
   fetchEmailTemplateDraft: mockFetchEmailTemplateDraft,
 }));

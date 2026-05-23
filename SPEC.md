@@ -83,7 +83,7 @@ T41|x|extract admin/members → apps/portal|V1,V2,V7,V8,I.web
 T42|x|extract admin/settings → apps/portal (largest: 57 files)|V1,V2,V4,I.web
 T43|x|extract member routes → apps/portal (mirror of admin set)|V1,V2,V3,V7,I.web
 T44|x|extract `@/lib/auth/clerk` → workspace pkg (drop apps/portal local stub)|V5,V6,V10
-T45|.|extract `@/lib/email/*` → portal-data/email or pkg|V5,V6
+T45|x|extract `@/lib/email/*` → portal-data/email or pkg|V5,V6
 T46|x|extract `@/lib/gates/*` → pkg|V5,V6
 T47|~|extract `@/lib/google/*` → pkg (constants/errors/config/tokens/scopes/contacts done in T13; calendar/drive/rate-limit/actions remain)|V5,V6,V9
 T48|.|extract `@/lib/scheduling/*` → pkg|V5,V6
