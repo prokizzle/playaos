@@ -6,8 +6,9 @@ import { useParams } from "next/navigation";
 
 import { useClerk } from "@clerk/nextjs";
 
+import { authRedirectLoopLogMessage, isAuthRedirectLoop } from "@/lib/clerk-shared-key-audit";
 import { campHostUrl } from "@/lib/host-url";
-import { bumpLoopCounter, clearLoopCounter, LOOP_MAX, LOOP_WINDOW_MS } from "@/lib/loop-counter";
+import { bumpLoopCounter, clearLoopCounter, LOOP_WINDOW_MS } from "@/lib/loop-counter";
 import { sanitizeSessionRelativePath } from "@/lib/session-relative-path";
 import {
   clearStoredLoginParams,
@@ -119,18 +120,23 @@ export default function CompleteLoginPage() {
         }
 
         // Bump the per-slug bounce counter. If we've redirected to the same
-        // portal more than LOOP_MAX times within LOOP_WINDOW_MS, the portal
+        // portal more than the loop threshold within LOOP_WINDOW_MS, the portal
         // isn't seeing the Clerk session — short-circuit to an error UI so
         // the user can sign out instead of looping indefinitely.
         const bounceCount = bumpLoopCounter(params.slug);
-        if (bounceCount > LOOP_MAX) {
+        if (isAuthRedirectLoop(bounceCount)) {
           if (!sig.aborted) {
             clearStoredLoginParams();
             // biome-ignore lint/suspicious/noConsole: ops signal — Vercel runtime logs surface this
             console.error(
               "[auth-app]",
               "[loop-detected]",
-              `Stopped after ${bounceCount} consecutive bounces to ${target} within ${LOOP_WINDOW_MS}ms — portal is not recognizing the Clerk session (check NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY parity + Clerk custom-domain cookie scope).`,
+              authRedirectLoopLogMessage({
+                baseDomain: process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app",
+                bounceCount,
+                target,
+                windowMs: LOOP_WINDOW_MS,
+              }),
             );
             setLoopDetected(true);
           }

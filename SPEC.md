@@ -101,7 +101,7 @@ T59|x|extract `@/components/data-table/*` → portal-ui|V5,V6
 T60|x|extract `@/components/ui/*` → portal-ui (consolidate w/ apps/portal local stubs)|V5,V6
 T61|x|extract `@/hooks/use-data-table-instance` → portal-ui/hooks|V5,V6
 T62|x|migrate root middleware to apps/portal exclusively. delete root portal routing.|V11,I.web
-T63|.|migrate `apps/auth` Clerk shared-key audit (loop-counter coverage)|I.env
+T63|x|migrate `apps/auth` Clerk shared-key audit (loop-counter coverage)|I.env
 T64|.|DB migration: widen `member_camp_years_user_id_year_key` to include `org_id`|V8
 T65|x|drop apps/portal local stubs after `@playa-os/portal-auth` pkg lands|V10,T44
 T66|.|delete root `src/app/(app)/(portal)/admin/*` after all slices verified prod|I.web
