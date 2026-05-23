@@ -104,10 +104,25 @@
       "types": "./src/waivers/*.ts",
       "default": "./src/waivers/*.ts"
     },
-    "./*": [{ "types": "./src/*.tsx", "default": "./src/*.tsx" }, { "types": "./src/*.ts", "default": "./src/*.ts" }],
+    "./*": [
+      {
+        "types": "./src/*.tsx",
+        "default": "./src/*.tsx"
+      },
+      {
+        "types": "./src/*.ts",
+        "default": "./src/*.ts"
+      }
+    ],
     "./*/*": [
-      { "types": "./src/*/*.tsx", "default": "./src/*/*.tsx" },
-      { "types": "./src/*/*.ts", "default": "./src/*/*.ts" }
+      {
+        "types": "./src/*/*.tsx",
+        "default": "./src/*/*.tsx"
+      },
+      {
+        "types": "./src/*/*.ts",
+        "default": "./src/*/*.ts"
+      }
     ]
   },
   "scripts": {
@@ -122,7 +137,7 @@
     "@playa-os/portal-infra": "workspace:*",
     "@getbrevo/brevo": "^5.0.4",
     "@react-email/components": "^1.0.12",
-    "date-fns": "^4.1.0",
+    "date-fns": "^4.3.0",
     "date-fns-tz": "^3.2.0",
     "drizzle-orm": "^0.45.2",
     "jose": "^6.2.2",
