@@ -2,12 +2,11 @@
 
 import { db } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { eq } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export async function dismissOnboarding(): Promise<Result<void>> {
   const { orgId } = await requireAdminContext();

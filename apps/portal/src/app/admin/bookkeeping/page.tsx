@@ -2,11 +2,11 @@ import { Suspense } from "react";
 
 import { redirect } from "next/navigation";
 
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import type { Metadata } from "next";
 
 import { NoActiveYearBanner } from "@/components/admin/no-active-year-banner";
-import { requireAdminContext } from "@/lib/auth/clerk";
-import { hasAdminRole } from "@/lib/auth/roles";
 import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
 import { CloseYearButton } from "./components/close-year-button";

@@ -2,10 +2,9 @@
 
 import { db } from "@playa-os/db/client";
 import { dismissedDuplicates, profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { NotFoundError } from "@playa-os/portal-infra/errors";
 import { and, eq, inArray } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 /**
  * Records a dismissed duplicate pair so it no longer appears in the Duplicates tab.

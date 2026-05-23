@@ -10,9 +10,11 @@ vi.mock("@/lib/analytics", () => ({
   track: vi.fn(),
 }));
 
-// Mock Clerk auth - saveDuesTier uses getDefaultOrgId
-vi.mock("@/lib/auth/clerk", () => ({
-  getDefaultOrgId: vi.fn().mockResolvedValue("org-1"),
+vi.mock("@playa-os/portal-auth/clerk", () => ({
+  requireOrgContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    userId: "user-123",
+  }),
 }));
 
 // Mock isTierAllowedForTransport
@@ -67,7 +69,7 @@ describe("saveDuesTier", () => {
   it("saves tier when no transport restriction", async () => {
     mockFindFirst.mockResolvedValueOnce({ transportMode: "personal_vehicle" });
 
-    const result = await saveDuesTier("user-123", "base");
+    const result = await saveDuesTier("base");
 
     expect(result).toEqual({ success: true });
     expect(mockUpdateWhere).toHaveBeenCalled();
@@ -76,7 +78,7 @@ describe("saveDuesTier", () => {
   it("allows supporter tier for burner_air", async () => {
     mockFindFirst.mockResolvedValueOnce({ transportMode: "burner_air" });
 
-    const result = await saveDuesTier("user-123", "supporter");
+    const result = await saveDuesTier("supporter");
 
     expect(result).toEqual({ success: true });
   });
@@ -84,7 +86,7 @@ describe("saveDuesTier", () => {
   it("allows patron tier for burner_air", async () => {
     mockFindFirst.mockResolvedValueOnce({ transportMode: "burner_air" });
 
-    const result = await saveDuesTier("user-123", "patron");
+    const result = await saveDuesTier("patron");
 
     expect(result).toEqual({ success: true });
   });
@@ -93,7 +95,7 @@ describe("saveDuesTier", () => {
     mockFindFirst.mockResolvedValueOnce({ transportMode: "burner_air" });
     mockIsTierAllowedForTransport.mockReturnValueOnce(false);
 
-    const result = await saveDuesTier("user-123", "base");
+    const result = await saveDuesTier("base");
 
     expect(result).toEqual({ error: "Your transport mode requires a minimum Supporter tier" });
     expect(mockUpdateWhere).not.toHaveBeenCalled();
@@ -103,7 +105,7 @@ describe("saveDuesTier", () => {
     mockFindFirst.mockResolvedValueOnce({ transportMode: "private_plane" });
     mockIsTierAllowedForTransport.mockReturnValueOnce(false);
 
-    const result = await saveDuesTier("user-123", "standard");
+    const result = await saveDuesTier("standard");
 
     expect(result).toEqual({ error: "Your transport mode requires a minimum Supporter tier" });
     expect(mockUpdateWhere).not.toHaveBeenCalled();
@@ -112,7 +114,7 @@ describe("saveDuesTier", () => {
   it("allows base tier when transport_mode is null", async () => {
     mockFindFirst.mockResolvedValueOnce({ transportMode: null });
 
-    const result = await saveDuesTier("user-123", "base");
+    const result = await saveDuesTier("base");
 
     expect(result).toEqual({ success: true });
   });

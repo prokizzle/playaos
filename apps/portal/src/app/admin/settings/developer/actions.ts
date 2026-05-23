@@ -15,11 +15,10 @@
  */
 
 import { API_KEY_SCOPES, type ApiKeyScope, createApiKey, getOrgConfig, listApiKeys, revokeApiKey } from "@playa-os/db";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { z } from "zod";
-
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 const createSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(100, "Name must be 100 characters or fewer"),

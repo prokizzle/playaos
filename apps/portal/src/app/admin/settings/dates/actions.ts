@@ -2,12 +2,11 @@
 
 import { db } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export async function createImportantDate(formData: FormData) {
   return withErrorHandling(

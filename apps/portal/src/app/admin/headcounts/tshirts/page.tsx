@@ -2,12 +2,12 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { tshirtSizeTotals } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { eq } from "drizzle-orm";
 import { ArrowLeft, Shirt } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export const metadata: Metadata = {
   title: "T-Shirt Headcount | Admin",

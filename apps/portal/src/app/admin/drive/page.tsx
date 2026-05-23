@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { GOOGLE_DRIVE_SCOPES } from "@playa-os/portal-data/google/constants";
 import { getFilePath, listFiles } from "@playa-os/portal-data/google/drive";
 import { hasAllScopes } from "@playa-os/portal-data/google/scopes";
@@ -8,7 +9,6 @@ import { ChevronRight, ExternalLink, Eye, FileText, Home } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { DriveBrowser } from "./drive-browser";
 

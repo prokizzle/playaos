@@ -2,12 +2,11 @@
 
 import { db } from "@playa-os/db/client";
 import { packingListCategories, packingListItems } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 /** Allowed values for the packing_list_items.priority CHECK constraint. */
 const PRIORITY_VALUES = ["must", "nice", "optional", "na"] as const;

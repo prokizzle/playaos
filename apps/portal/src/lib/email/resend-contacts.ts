@@ -1,10 +1,10 @@
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
+import { getDefaultOrgId } from "@playa-os/portal-auth/clerk";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { identifyFromDbAsync } from "@/lib/analytics";
-import { getDefaultOrgId } from "@/lib/auth/clerk";
 
 import { enqueueResend, getResend } from "./resend-client";
 

@@ -20,7 +20,7 @@ vi.mock("@/components/ui/section-card", () => ({
   SectionCard: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
-vi.mock("@/lib/auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireAdminContext: mockRequireAdminContext,
   requireOrgContext: mockRequireOrgContext,
 }));

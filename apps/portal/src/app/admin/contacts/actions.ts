@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import {
   addContactsToGroup,
   createContact,
@@ -14,8 +15,6 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 const CONTACT_GROUP_NAME = "Camp Members";
 

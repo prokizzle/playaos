@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { Settings } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { hasAdminRole } from "@/lib/auth/roles";
 import { getCampServices } from "@/lib/camp-services";
 
 import { createCampService, deleteCampService, updateCampService } from "./actions";

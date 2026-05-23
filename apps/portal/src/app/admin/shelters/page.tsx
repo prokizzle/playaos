@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { memberDuesStatus, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -9,7 +10,6 @@ import { Map as MapIcon } from "lucide-react";
 
 import { SheltersTable } from "@/components/admin/shelters-table";
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export default async function AdminSheltersPage() {
   // V2: admin entry-gate (was requireOrgContext).

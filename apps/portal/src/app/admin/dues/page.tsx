@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { duesSummary, memberDuesStatus } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
 import { and, asc, eq } from "drizzle-orm";
 import { Caravan, DollarSign, HeartHandshake, Receipt } from "lucide-react";
@@ -10,8 +12,6 @@ import { NoActiveYearBanner } from "@/components/admin/no-active-year-banner";
 import { UnpaidMembers } from "@/components/admin/unpaid-members";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatCard } from "@/components/ui/stat-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
-import { hasAdminRole } from "@/lib/auth/roles";
 
 import { sendBulkPaymentNudge, sendPaymentNudge } from "./actions";
 

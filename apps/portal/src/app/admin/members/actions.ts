@@ -3,6 +3,7 @@
 import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { applications, profileEditLogs, profiles, shiftSignups } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -12,7 +13,6 @@ import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle
 
 import type { ProfileFormData } from "@/app/member/profile/actions";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
-import { requireAdminContext } from "@/lib/auth/clerk";
 import { assertValidProfileStatus, assertValidProfileTransition, type ProfileStatus } from "@/lib/contracts";
 import {
   checkPlanLimit,

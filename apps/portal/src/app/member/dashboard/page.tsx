@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 import { MeetingsSection } from "./sections/meetings-section";
 import { NeedsAttentionSection } from "./sections/needs-attention-section";

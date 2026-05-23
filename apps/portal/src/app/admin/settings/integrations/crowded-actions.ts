@@ -2,10 +2,10 @@
 
 import { db } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { eq } from "drizzle-orm";
 
-import { requireAdminContext } from "@/lib/auth/clerk";
 import { getCrowdedClient } from "@/lib/crowded/client";
 import { CrowdedApiError } from "@/lib/crowded/errors";
 

@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import type { Metadata } from "next";
-
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 import { createApiKeyAction, loadDeveloperPageData, revokeApiKeyAction } from "./actions";
 import { ApiKeysPanel } from "./api-keys-panel";

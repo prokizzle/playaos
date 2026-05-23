@@ -1,12 +1,12 @@
 import { db } from "@playa-os/db/client";
 import { givebutterWidgets, memberDuesStatus, shelters } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, eq, inArray } from "drizzle-orm";
 import { BatteryCharging, CheckCircle, Droplet, Info, PlugZap, Waves } from "lucide-react";
 
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
 import { SectionCard } from "@/components/ui/section-card";
 import { getCampBranding } from "@/config/camp";
-import { requireOrgContext } from "@/lib/auth/clerk";
 import { formatCurrency, GIVEBUTTER_CHECKOUT_HELP, RV_FEES } from "@/lib/content";
 import { ensureResolvedWidgetId, getRvAddonTierKey, resolveWidgetId, type WidgetConfig } from "@/lib/contracts";
 import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";

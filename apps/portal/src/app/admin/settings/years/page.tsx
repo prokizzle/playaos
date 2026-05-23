@@ -3,10 +3,9 @@ import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { campYears, discountCodes, importantDates, inventoryItems, vendors } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, count, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
-
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 import { YearCards } from "./year-cards";
 

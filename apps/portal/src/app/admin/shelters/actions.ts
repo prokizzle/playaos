@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { feeAssignments, shelterAssignments, shelters } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import {
   assertValidAssignmentTransition,
   assertValidMapCoordinates,
@@ -17,7 +18,6 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
 
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export async function approveShelterAssignment(assignmentId: string) {
   return withErrorHandling(

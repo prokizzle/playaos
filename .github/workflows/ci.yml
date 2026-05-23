@@ -82,12 +82,16 @@ jobs:
               'packages/portal-data/src/**/*.tsx' \
               'packages/portal-ui/src/**/*.ts' \
               'packages/portal-ui/src/**/*.tsx' \
+              'packages/portal-auth/src/**/*.ts' \
+              'packages/portal-auth/src/**/*.tsx' \
               ':!packages/portal-infra/src/**/*.test.ts' \
               ':!packages/portal-infra/src/**/*.test.tsx' \
               ':!packages/portal-data/src/**/*.test.ts' \
               ':!packages/portal-data/src/**/*.test.tsx' \
               ':!packages/portal-ui/src/**/*.test.ts' \
               ':!packages/portal-ui/src/**/*.test.tsx' \
+              ':!packages/portal-auth/src/**/*.test.ts' \
+              ':!packages/portal-auth/src/**/*.test.tsx' \
               || true)
           if [ -n "$MATCHES" ]; then
             echo "::error::Root-app @/ imports found in extracted package source files."

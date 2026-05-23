@@ -1,12 +1,12 @@
 import Link from "next/link";
 
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { GOOGLE_CONTACTS_SCOPES } from "@playa-os/portal-data/google/constants";
 import { hasAllScopes } from "@playa-os/portal-data/google/scopes";
 import { ExternalLink, Users } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { ContactsSyncPanel } from "./contacts-sync-panel";
 

@@ -9,14 +9,13 @@ import {
   shelterAssignments,
   shiftSignups,
 } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { sheetdb } from "@playa-os/portal-data/sheetdb/client";
 import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { and, asc, eq } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 /**
  * Sync active camper info to the shared Google Sheet via SheetDB.

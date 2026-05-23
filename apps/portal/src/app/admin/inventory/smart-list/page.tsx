@@ -1,11 +1,11 @@
 import { db } from "@playa-os/db/client";
 import { budgetTotals, inventoryShoppingList } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { and, eq } from "drizzle-orm";
 import { ShoppingCart, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export const metadata: Metadata = {
   title: "Smart Shopping List | Admin",

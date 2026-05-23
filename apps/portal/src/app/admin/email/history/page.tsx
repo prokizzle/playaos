@@ -2,12 +2,12 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { emailBroadcastStats, emailBroadcasts, profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, BarChart3, Eye, MousePointer, Send } from "lucide-react";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export default async function EmailHistoryPage() {
   // V2: admin entry-gate (was no auth at all — emailBroadcastStats + sender

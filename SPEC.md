@@ -31,7 +31,7 @@ move portal admin routes from root `src/app/(app)/(portal)/admin/*` → `apps/po
 - V7: `notifyAdminsOfMemberChange` & role-targeted `sendPush` ! orgId arg
 - V8: `upsertCampYear` & cross-tenant upsert → fail-fast guard until DB unique index (user_id, year, org_id) lands
 - V9: `getDefaultOrgId()` ⊥ used in tenant-scoped paths. logError on fallback.
-- V10: `apps/portal/src/lib/auth/clerk.ts` `requireAdminContext` ! filter empty-string `adminRoles` before `length > 0`
+- V10: `packages/portal-auth/src/clerk.ts` `requireAdminContext` ! filter empty-string `adminRoles` before `length > 0`
 - V11: middleware forward `x-org-host` = hostname (no port). `*.${BASE_DOMAIN}` → full hostname. localhost → `${DEV_ORG_SLUG}.${BASE_DOMAIN}`.
 - V12: `ResolvedOrg.plan` non-null. default `"free"` when null.
 - V13: open-redirect allowlist entries ! normalize via `new URL(value).origin`. protocol-strip regex ! anchored `/^https:/`.
@@ -82,7 +82,7 @@ T40|x|extract admin/accounts → apps/portal|V1,V2,I.web
 T41|x|extract admin/members → apps/portal|V1,V2,V7,V8,I.web
 T42|x|extract admin/settings → apps/portal (largest: 57 files)|V1,V2,V4,I.web
 T43|x|extract member routes → apps/portal (mirror of admin set)|V1,V2,V3,V7,I.web
-T44|.|extract `@/lib/auth/clerk` → workspace pkg (drop apps/portal local stub)|V5,V6,V10
+T44|x|extract `@/lib/auth/clerk` → workspace pkg (drop apps/portal local stub)|V5,V6,V10
 T45|.|extract `@/lib/email/*` → portal-data/email or pkg|V5,V6
 T46|.|extract `@/lib/gates/*` → pkg|V5,V6
 T47|~|extract `@/lib/google/*` → pkg (constants/errors/config/tokens/scopes/contacts done in T13; calendar/drive/rate-limit/actions remain)|V5,V6,V9

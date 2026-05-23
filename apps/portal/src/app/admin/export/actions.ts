@@ -12,12 +12,11 @@ import {
   tasks,
   vendors,
 } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { isRvType, type ShelterType } from "@playa-os/portal-data/contracts/shelters";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 interface ExportResult {
   filename: string;

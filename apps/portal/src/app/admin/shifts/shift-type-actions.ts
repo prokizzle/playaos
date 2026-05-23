@@ -2,12 +2,11 @@
 
 import { db } from "@playa-os/db/client";
 import { shifts, shiftTypes } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq, sql } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export async function createShiftType(formData: FormData) {
   return withErrorHandling(

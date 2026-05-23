@@ -8,7 +8,7 @@ const { mockRequireAdminContext, mockHasAllScopes, mockGetPreview } = vi.hoisted
   mockGetPreview: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireAdminContext: mockRequireAdminContext,
 }));
 

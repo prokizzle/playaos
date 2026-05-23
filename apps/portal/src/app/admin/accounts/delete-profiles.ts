@@ -2,10 +2,9 @@
 
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 /**
  * Deletes one or more orphan profiles. Restricted to true orphans: placeholder

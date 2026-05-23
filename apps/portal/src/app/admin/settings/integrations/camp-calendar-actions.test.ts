@@ -14,7 +14,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-vi.mock("@/lib/auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/clerk", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "user-1",
@@ -105,7 +105,7 @@ describe("saveCampCalendar", () => {
   });
 
   it("rejects non-super-admin users", async () => {
-    const { requireOrgContext } = await import("@/lib/auth/clerk");
+    const { requireOrgContext } = await import("@playa-os/portal-auth/clerk");
     vi.mocked(requireOrgContext).mockResolvedValueOnce({
       orgId: "org-1",
       profileId: "user-1",

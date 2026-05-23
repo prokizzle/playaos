@@ -18,9 +18,6 @@ vi.mock("@playa-os/db/schema", () => ({
   organizations: { customDomain: "customDomain", slug: "slug" },
 }));
 
-// org-context captures BASE_DOMAIN from process.env at module load. To keep
-// these tests independent of whatever env the runner inherits, we set the env
-// var, reset the module cache, and re-import inside beforeEach.
 let extractSubdomain: typeof import("./org-context").extractSubdomain;
 let resolveOrgFromHost: typeof import("./org-context").resolveOrgFromHost;
 

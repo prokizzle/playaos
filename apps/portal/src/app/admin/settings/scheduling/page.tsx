@@ -10,12 +10,12 @@ import {
   interviewers,
   profiles,
 } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { formatInTimeZone } from "date-fns-tz";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { FeatureFlagGate as FeatureGate } from "@/components/feature-flag-gate";
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 import { AvailabilityEditor } from "./availability-editor";
 import { ExternalLinkForm } from "./external-link-form";

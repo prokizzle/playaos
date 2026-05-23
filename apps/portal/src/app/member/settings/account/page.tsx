@@ -3,10 +3,9 @@ import Link from "next/link";
 import { currentUser } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
-
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 import { changeEmail, changePassword, setPassword } from "./actions";
 import { ConnectedAccountsSection } from "./connected-accounts-section";

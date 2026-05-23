@@ -1,6 +1,3 @@
-import { redirect } from "next/navigation";
-
-import { auth } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import {
   givebutterWidgets,
@@ -10,6 +7,7 @@ import {
   scholarships,
   shelters,
 } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   BatteryCharging,
@@ -74,92 +72,72 @@ interface PageProps {
 }
 
 export default async function PayDuesPage({ searchParams: _searchParams }: PageProps) {
-  const clerkAuth = await auth();
-
-  // Look up internal profile from Clerk user ID
-  let userId: string | null = null;
-  if (clerkAuth.userId) {
-    const profile = await db.query.profiles.findFirst({
-      where: eq(profiles.clerkUserId, clerkAuth.userId),
-      columns: { id: true },
-    });
-    userId = profile?.id ?? null;
-  }
-
-  if (!userId) {
-    redirect("/login");
-  }
+  const { orgId, userId } = await requireOrgContext();
 
   const year = new Date().getFullYear();
-  const duesTiers = await getDuesTiers(year);
+  const duesTiers = await getDuesTiers(year, orgId);
 
-  let duesStatusRow: { hasPaidBaseDues: boolean | null } | undefined;
-  let profileRow: { id: string; selectedDuesTier: string | null } | undefined;
-  let rvShelterRow: { id: string } | undefined;
-  let scholarshipRow: { id: string; promoCode: string; discountAmount: string; status: string } | undefined;
-  let widgetRowsList: WidgetConfig[] | null = null;
-  let campYearRow: { transportMode: string | null } | undefined;
+  const [duesStatusRow, profileRow, rvShelterRow, scholarshipRow, widgetRowsList, campYearRow] = await Promise.all([
+    db
+      .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
+      .from(memberDuesStatus)
+      .where(
+        and(eq(memberDuesStatus.userId, userId), eq(memberDuesStatus.year, year), eq(memberDuesStatus.orgId, orgId)),
+      )
+      .limit(1)
+      .then((rows) => rows[0]),
 
-  if (userId) {
-    const [duesResult, profileResult, rvResult, scholarshipResult, widgetResult, campYearResult] = await Promise.all([
-      db
-        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
-        .from(memberDuesStatus)
-        .where(and(eq(memberDuesStatus.userId, userId), eq(memberDuesStatus.year, year)))
-        .limit(1)
-        .then((rows) => rows[0]),
+    db.query.profiles.findFirst({
+      where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+      columns: { id: true, selectedDuesTier: true },
+    }),
 
-      db.query.profiles.findFirst({
-        where: eq(profiles.id, userId),
-        columns: { id: true, selectedDuesTier: true },
-      }),
+    db.query.shelters.findFirst({
+      where: and(
+        eq(shelters.ownerUserId, userId),
+        inArray(shelters.shelterType, RV_SHELTER_TYPES),
+        eq(shelters.year, year),
+        eq(shelters.orgId, orgId),
+      ),
+      columns: { id: true },
+    }),
 
-      db.query.shelters.findFirst({
-        where: and(
-          eq(shelters.ownerUserId, userId),
-          inArray(shelters.shelterType, RV_SHELTER_TYPES),
-          eq(shelters.year, year),
-        ),
-        columns: { id: true },
-      }),
+    db.query.scholarships.findFirst({
+      where: and(
+        eq(scholarships.userId, userId),
+        eq(scholarships.year, year),
+        eq(scholarships.status, "assigned"),
+        eq(scholarships.orgId, orgId),
+      ),
+      columns: { id: true, promoCode: true, discountAmount: true, status: true },
+    }),
 
-      db.query.scholarships.findFirst({
-        where: and(eq(scholarships.userId, userId), eq(scholarships.year, year), eq(scholarships.status, "assigned")),
-        columns: { id: true, promoCode: true, discountAmount: true, status: true },
-      }),
+    db
+      .select({
+        id: givebutterWidgets.id,
+        category: givebutterWidgets.category,
+        tierKey: givebutterWidgets.tierKey,
+        widgetId: givebutterWidgets.widgetId,
+        label: givebutterWidgets.label,
+        isActive: givebutterWidgets.isActive,
+        year: givebutterWidgets.year,
+      })
+      .from(givebutterWidgets)
+      .where(
+        and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.isActive, true), eq(givebutterWidgets.orgId, orgId)),
+      ),
 
-      db
-        .select({
-          id: givebutterWidgets.id,
-          category: givebutterWidgets.category,
-          tierKey: givebutterWidgets.tierKey,
-          widgetId: givebutterWidgets.widgetId,
-          label: givebutterWidgets.label,
-          isActive: givebutterWidgets.isActive,
-          year: givebutterWidgets.year,
-        })
-        .from(givebutterWidgets)
-        .where(and(eq(givebutterWidgets.year, year), eq(givebutterWidgets.isActive, true))),
-
-      db.query.memberCampYears.findFirst({
-        where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year)),
-        columns: { transportMode: true },
-      }),
-    ]);
-
-    duesStatusRow = duesResult;
-    profileRow = profileResult;
-    rvShelterRow = rvResult;
-    scholarshipRow = scholarshipResult;
-    widgetRowsList = (widgetResult as unknown as WidgetConfig[]) ?? null;
-    campYearRow = campYearResult;
-  }
+    db.query.memberCampYears.findFirst({
+      where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
+      columns: { transportMode: true },
+    }),
+  ]);
 
   const hasPaidBaseDues = duesStatusRow?.hasPaidBaseDues === true;
   const transportMode = campYearRow?.transportMode ?? null;
   const minTier = getMinimumTierForTransport(transportMode);
   const hasRV = !!rvShelterRow;
-  const widgets: WidgetConfig[] = widgetRowsList ?? [];
+  const widgets = (widgetRowsList as unknown as WidgetConfig[]) ?? [];
   const selectedTier = profileRow?.selectedDuesTier
     ? (duesTiers.find((t) => t.id === profileRow.selectedDuesTier) ?? null)
     : null;
@@ -272,7 +250,6 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
         </div>
       ) : (
         <PayDuesClient
-          userId={userId ?? "preview"}
           initialTier={(profileRow?.selectedDuesTier as DuesTier) ?? null}
           widgets={widgets}
           minTier={minTier}

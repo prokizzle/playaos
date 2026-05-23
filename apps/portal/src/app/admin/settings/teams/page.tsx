@@ -2,10 +2,9 @@ import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { adminTeamMembers, adminTeams, campYears, profiles } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { and, asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
-
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 import { TeamCard } from "./team-card";
 import { TeamForm } from "./team-form";

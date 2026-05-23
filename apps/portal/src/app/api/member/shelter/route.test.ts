@@ -451,7 +451,9 @@ describe("POST /api/member/shelter", () => {
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.shelterId).toBe("new-rv-shelter");
-    expect(vi.mocked(calculateMemberFees)).toHaveBeenCalledWith("user-1", "rv", 50, null);
+    expect(vi.mocked(calculateMemberFees)).toHaveBeenCalledWith("user-1", "rv", 50, null, undefined, {
+      orgId: "org-1",
+    });
     expect(vi.mocked(updateMemberFees)).toHaveBeenCalled();
   });
 
@@ -485,7 +487,9 @@ describe("POST /api/member/shelter", () => {
       }),
     );
     expect(res.status).toBe(201);
-    expect(vi.mocked(calculateMemberFees)).toHaveBeenCalledWith("user-1", "trailer", 30, null);
+    expect(vi.mocked(calculateMemberFees)).toHaveBeenCalledWith("user-1", "trailer", 30, null, undefined, {
+      orgId: "org-1",
+    });
   });
 
   it("skips fee recalculation for RV with no amperage", async () => {
@@ -713,7 +717,9 @@ describe("PATCH /api/member/shelter", () => {
       }),
     );
     expect(res.status).toBe(200);
-    expect(vi.mocked(calculateMemberFees)).toHaveBeenCalledWith("user-1", "rv", 50, null);
+    expect(vi.mocked(calculateMemberFees)).toHaveBeenCalledWith("user-1", "rv", 50, null, undefined, {
+      orgId: "org-1",
+    });
     expect(vi.mocked(updateMemberFees)).toHaveBeenCalled();
   });
 

@@ -2,13 +2,12 @@
 
 import { db } from "@playa-os/db/client";
 import { availabilityOverrides, interviewerAvailability, interviewers } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 interface AvailabilityInput {
   day_of_week: number;

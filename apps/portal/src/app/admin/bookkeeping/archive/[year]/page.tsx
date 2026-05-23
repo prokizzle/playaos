@@ -5,11 +5,10 @@ import { notFound, redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
-import { hasAdminRole } from "@/lib/auth/roles";
 
 import { ExportButton } from "../../components/export-button";
 import { YearSummaryCards } from "../../components/year-summary-cards";

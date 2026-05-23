@@ -3,12 +3,11 @@
 import { db } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
 import { insertOrgSchema } from "@playa-os/db/schemas";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { invalidate } from "@playa-os/portal-infra/cache/invalidate";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { eq } from "drizzle-orm";
 import { z } from "zod/v4";
-
-import { requireOrgContext } from "@/lib/auth/clerk";
 
 // Derived from generated org schema — column existence is verified at compile time.
 // .extend() adds URL and length constraints that are business rules, not DB constraints.

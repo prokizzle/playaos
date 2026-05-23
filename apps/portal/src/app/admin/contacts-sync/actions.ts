@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import {
   addContactsToGroup,
@@ -13,8 +14,6 @@ import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq, inArray } from "drizzle-orm";
-
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 export interface SyncResult {
   created: number;

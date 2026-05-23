@@ -2,6 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, shelterAssignments, shiftSignups, shifts } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { buildCampYearMap, getCampYearsForUsers } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -11,7 +12,6 @@ import { format, parseISO } from "date-fns";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { findUnavailableProfileIds, validateShiftAssignment } from "./utils";
 

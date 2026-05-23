@@ -1,11 +1,11 @@
 import { db } from "@playa-os/db/client";
 import { dailyHeadcount, menuItems } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { and, asc, eq, gte } from "drizzle-orm";
 import { ChefHat, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SectionCard } from "@/components/ui/section-card";
-import { requireAdminContext } from "@/lib/auth/clerk";
 
 import { BriefingGenerator } from "./briefing-generator";
 
