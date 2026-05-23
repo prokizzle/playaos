@@ -69,11 +69,11 @@ T27|x|extract admin/shelters → apps/portal|V1,V2,V3,I.web
 T28|x|extract admin/email (page+history) → apps/portal; templates+preview+actions deferred|V1,V2,V3,I.web
 T29|x|extract admin/payments → apps/portal (slice only; billing-year migration deferred to follow-up)|V1,V2,I.web
 T30|x|extract admin/checkin → apps/portal|V1,V2,I.web
-T31|.|extract admin/dashboard → apps/portal — DEFERRED: ~700 LOC + 6 sections + 7 vendored components/helpers (admin-stats, onboarding-checklist, card-section, table-section, alert-tile, onesignal-subscribe, onboarding/progress); revisit after components pkg lands|V1,V2,V3,I.web
+T31|x|extract admin/dashboard → apps/portal|V1,V2,V3,V4,I.web
 T32|.|extract admin/tasks → apps/portal — DEFERRED: 1732 LOC + `@/lib/tasks/{categories,task-status-contract}`; revisit with task-contract pkg|V1,V2,I.web
 T33|.|extract admin/documents → apps/portal — DEFERRED: ~1200 LOC + 3 vendored components (documents-table 162, upload-document-dialog 269, waiver-renderer) + `@/lib/waivers/{types,templates}`; waiver-builder slice needs AI surface contract|V1,V2,I.web
 T34|x|extract admin/inventory → apps/portal|V1,V2,I.web
-T35|.|extract admin/shifts → apps/portal|V1,V2,V3,I.web
+T35|x|extract admin/shifts → apps/portal|V1,V2,V3,I.web
 T36|.|extract admin/bookkeeping → apps/portal|V1,V2,I.web
 T37|.|extract admin/kitchen → apps/portal|V1,V2,I.web
 T38|.|extract admin/vendors → apps/portal|V1,V2,I.web
