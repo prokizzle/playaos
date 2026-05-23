@@ -26,6 +26,7 @@ import {
   canSendInterviewInvite,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
+import { syncMembersToContacts } from "@playa-os/portal-data/crowded/sync";
 import { runWithCapGate } from "@playa-os/portal-data/gates/plan-limits";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { cancelInterviewBooking, createInterviewBooking } from "@playa-os/portal-data/scheduling/booking";
@@ -36,7 +37,6 @@ import { and, desc, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { getAppUrl } from "@/lib/app-url";
-import { syncMembersToContacts } from "@/lib/crowded/sync";
 
 import { sendApplicantStatusEmail } from "./notifications";
 
