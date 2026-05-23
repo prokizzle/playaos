@@ -5,9 +5,9 @@ import { profiles, shelterAssignments, shelters, shiftSignups, shifts, shiftType
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { buildCampYearMap, getCampYearsForUsers } from "@playa-os/portal-data/queries/camp-years";
+import type { RosterMember, RosterShelter, ShelterForShift } from "@playa-os/portal-data/shifts/roster-types";
+import { getMemberShiftQuotaStatus, validateShiftAssignment } from "@playa-os/portal-data/shifts/utils";
 import { and, eq, inArray, not } from "drizzle-orm";
-
-import { getMemberShiftQuotaStatus, validateShiftAssignment } from "./utils";
 
 const MEMBER_ROLES = ["member", "admin", "super_admin"] as const;
 
@@ -57,19 +57,7 @@ export async function getAvailableMembersForShift(shiftDate: string) {
   return { members: availableMembers };
 }
 
-export interface ShelterForShift {
-  id: string;
-  name: string;
-  shelter_type: string;
-  members: Array<{
-    id: string;
-    name: string;
-    available: boolean;
-    reason?: string;
-  }>;
-  allAvailable: boolean;
-  availableCount: number;
-}
+export type { RosterMember, RosterShelter, ShelterForShift } from "@playa-os/portal-data/shifts/roster-types";
 
 /**
  * Returns shelters with their occupants and per-member availability for a shift date.
@@ -281,27 +269,6 @@ export async function getShelterMatesForShift(shiftId: string) {
     shelterMates: result,
     signedUpUserIds,
   };
-}
-
-// Types for the roster view
-export interface RosterMember {
-  id: string;
-  name: string;
-  arrival_date: string | null;
-  departure_date: string | null;
-  quota: {
-    serviceComplete: boolean;
-    dinnerComplete: boolean;
-    status: "complete" | "incomplete" | "none";
-    serviceCount: number;
-    dinnerCount: number;
-  };
-}
-
-export interface RosterShelter {
-  shelterId: string | null;
-  shelterName: string | null;
-  members: RosterMember[];
 }
 
 /**

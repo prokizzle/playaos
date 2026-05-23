@@ -2,12 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
+import type { ShelterForShift } from "@playa-os/portal-data/shifts/roster-types";
+import { getCapabilityBadges, getDietaryBadges, validateShiftAssignment } from "@playa-os/portal-data/shifts/utils";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Calendar, Home, Search, UserPlus, Users } from "lucide-react";
-
-import type { ShelterForShift } from "@/app/admin/shifts/actions";
-import { getCapabilityBadges, getDietaryBadges, validateShiftAssignment } from "@/app/admin/shifts/utils";
 
 interface Member {
   id: string;

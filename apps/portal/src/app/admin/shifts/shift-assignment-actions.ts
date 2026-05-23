@@ -6,27 +6,15 @@ import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { buildCampYearMap, getCampYearsForUsers } from "@playa-os/portal-data/queries/camp-years";
+import type { ShiftRole } from "@playa-os/portal-data/shifts/assignment-role";
+import { findUnavailableProfileIds, validateShiftAssignment } from "@playa-os/portal-data/shifts/utils";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { format, parseISO } from "date-fns";
 import { and, eq, inArray } from "drizzle-orm";
 
-import { findUnavailableProfileIds, validateShiftAssignment } from "./utils";
-
-// Service roles + camp infrastructure roles
-export type ShiftRole =
-  | "lead"
-  | "grill_master"
-  | "batter_maker"
-  | "fluffer"
-  | "volunteer"
-  | "water"
-  | "pump_trucks"
-  | "placement"
-  | "power_hookup"
-  | "burn_barrel"
-  | "compost_recycling";
+export type { ShiftRole } from "@playa-os/portal-data/shifts/assignment-role";
 
 /** Fire-and-forget: notify a member they were assigned to a shift (push only). Email is handled by third-party. */
 async function notifyMemberOfShiftAssignment(shiftId: string, userId: string, orgId: string) {

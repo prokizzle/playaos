@@ -1,13 +1,13 @@
+import { BulkCreateShiftsDialog } from "@playa-os/portal-ui/admin/bulk-create-shifts-dialog";
+import { BulkEditShiftsDialog } from "@playa-os/portal-ui/admin/bulk-edit-shifts-dialog";
+import { CreateShiftDialog, type CreateShiftDialogActions } from "@playa-os/portal-ui/admin/create-shift-dialog";
+import { ExportShiftsButton } from "@playa-os/portal-ui/admin/export-shifts-button";
+import { ManageShiftTypesDialog } from "@playa-os/portal-ui/admin/manage-shift-types-dialog";
+import { PublishShiftsButton } from "@playa-os/portal-ui/admin/publish-shifts-button";
+import { ShiftDayPlannerView } from "@playa-os/portal-ui/admin/shift-day-planner-view";
+import { ShiftSpreadsheetView } from "@playa-os/portal-ui/admin/shift-spreadsheet-view";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
-import { BulkCreateShiftsDialog } from "@/components/admin/bulk-create-shifts-dialog";
-import { BulkEditShiftsDialog } from "@/components/admin/bulk-edit-shifts-dialog";
-import { CreateShiftDialog, type CreateShiftDialogActions } from "@/components/admin/create-shift-dialog";
-import { ExportShiftsButton } from "@/components/admin/export-shifts-button";
-import { ManageShiftTypesDialog } from "@/components/admin/manage-shift-types-dialog";
-import { PublishShiftsButton } from "@/components/admin/publish-shifts-button";
-import { ShiftDayPlannerView } from "@/components/admin/shift-day-planner-view";
-import { ShiftSpreadsheetView } from "@/components/admin/shift-spreadsheet-view";
 import { SectionCard } from "@/components/ui/section-card";
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { getCampServices } from "@/lib/camp-services";

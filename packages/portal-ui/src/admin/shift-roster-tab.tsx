@@ -2,11 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { RosterMember, RosterShelter } from "@playa-os/portal-data/shifts/roster-types";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { useRealtimeShifts } from "@playa-os/portal-infra/realtime/use-realtime-shifts";
 import { CheckSquare, Square, UserPlus, Users } from "lucide-react";
-
-import type { RosterMember, RosterShelter } from "@/app/admin/shifts/actions";
 
 type QuotaFilter = "all" | "needs_service" | "needs_dinner" | "unassigned";
 const EMPTY_SHIFTS: [] = [];

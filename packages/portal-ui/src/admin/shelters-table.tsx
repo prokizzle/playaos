@@ -3,14 +3,29 @@
 import { Fragment, useMemo, useState } from "react";
 
 import { DIMENSIONED_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Pencil, Trash2, X } from "lucide-react";
 
-import {
-  adminDeleteShelter,
-  approveShelterAssignment,
-  removeShelterAssignment,
-  updateShelter,
-} from "@/app/admin/shelters/actions";
+export interface SheltersTableActions {
+  updateShelter: (
+    shelterId: string,
+    data: {
+      name?: string | null;
+      max_occupants?: number;
+      rv_length_ft?: number | null;
+      rv_amperage?: number | null;
+      shelter_length_ft?: number | null;
+      shelter_width_ft?: number | null;
+      shelter_height_ft?: number | null;
+      needs_power?: boolean;
+      needs_pumping?: boolean;
+      shelter_description?: string | null;
+    },
+  ) => Promise<Result<unknown>>;
+  approveShelterAssignment: (assignmentId: string) => Promise<Result<unknown>>;
+  removeShelterAssignment: (assignmentId: string) => Promise<Result<unknown>>;
+  adminDeleteShelter: (shelterId: string) => Promise<Result<unknown>>;
+}
 
 interface ShelterMember {
   assignment_id: string;
@@ -40,6 +55,7 @@ interface Shelter {
 
 interface SheltersTableProps {
   shelters: Shelter[];
+  actions: SheltersTableActions;
 }
 
 const SHELTER_TYPE_LABELS: Record<string, string> = {
@@ -56,7 +72,7 @@ const SHELTER_TYPE_LABELS: Record<string, string> = {
 
 const TYPE_DISPLAY_ORDER = ["rv", "trailer", "shiftpod", "tent", "hexayurt", "car", "truck", "van", "other"];
 
-export function SheltersTable({ shelters }: SheltersTableProps) {
+export function SheltersTable({ shelters, actions }: SheltersTableProps) {
   const [loading, setLoading] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -119,7 +135,7 @@ export function SheltersTable({ shelters }: SheltersTableProps) {
     setLoading(shelter.id);
     setActionError(null);
     try {
-      const result = await updateShelter(shelter.id, {
+      const result = await actions.updateShelter(shelter.id, {
         name: editForm.name || null,
         max_occupants: editForm.max_occupants,
         rv_length_ft: editForm.rv_length_ft,
@@ -145,7 +161,7 @@ export function SheltersTable({ shelters }: SheltersTableProps) {
     setLoading(assignmentId);
     setActionError(null);
     try {
-      const result = await approveShelterAssignment(assignmentId);
+      const result = await actions.approveShelterAssignment(assignmentId);
       if (!result.success) setActionError(result.error ?? "Failed to approve assignment");
     } finally {
       setLoading(null);
@@ -156,7 +172,7 @@ export function SheltersTable({ shelters }: SheltersTableProps) {
     setLoading(assignmentId);
     setActionError(null);
     try {
-      const result = await removeShelterAssignment(assignmentId);
+      const result = await actions.removeShelterAssignment(assignmentId);
       if (!result.success) setActionError(result.error ?? "Failed to remove assignment");
     } finally {
       setLoading(null);
@@ -167,7 +183,7 @@ export function SheltersTable({ shelters }: SheltersTableProps) {
     setLoading(shelterId);
     setActionError(null);
     try {
-      const result = await adminDeleteShelter(shelterId);
+      const result = await actions.adminDeleteShelter(shelterId);
       if (result.success) {
         setDeletingId(null);
       } else {
