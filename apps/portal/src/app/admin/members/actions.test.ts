@@ -1268,7 +1268,7 @@ describe("deleteProfile", () => {
     mockDeleteUser.mockResolvedValueOnce(undefined);
 
     // Mock the dynamic import for resend
-    vi.doMock("@/lib/email/resend-client", () => ({
+    vi.doMock("@playa-os/portal-data/email/resend-client", () => ({
       enqueueResendFireAndForget: vi.fn(),
       getResend: vi.fn(() => ({
         contacts: { remove: vi.fn() },

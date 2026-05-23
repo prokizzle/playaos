@@ -14,7 +14,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 
 // Mock email client
 const mockSendEmail = vi.fn();
-vi.mock("@/lib/email/client", () => ({
+vi.mock("@playa-os/portal-data/email/client", () => ({
   sendEmail: (options: unknown) => mockSendEmail(options),
 }));
 

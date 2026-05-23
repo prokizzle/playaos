@@ -14,6 +14,8 @@ import {
   isRvType,
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
+import { sendEmail } from "@playa-os/portal-data/email/client";
+import { ShelterJoinRequestEmail } from "@playa-os/portal-data/email/templates/shelter-join-request";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
@@ -21,8 +23,6 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { getAppUrl } from "@/lib/app-url";
-import { sendEmail } from "@/lib/email/client";
-import { ShelterJoinRequestEmail } from "@/lib/email/templates/shelter-join-request";
 import { ConflictError, NotFoundError, withErrorHandling } from "@/lib/errors";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
 import { upsertCampYear } from "@/lib/queries/camp-years";

@@ -2,6 +2,9 @@ import { db } from "@playa-os/db/client";
 import { applications, interviewBookings, interviewers, profiles } from "@playa-os/db/schema";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import { assertApplicationProfileSync } from "@playa-os/portal-data/contracts";
+import { sendEmail } from "@playa-os/portal-data/email/client";
+import { getEmailSendProps } from "@playa-os/portal-data/email/email-content";
+import { InterviewConfirmationEmail } from "@playa-os/portal-data/email/templates/interview-confirmation";
 import { cancelCalendarEvent, createCalendarEvent } from "@playa-os/portal-data/google/calendar";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
@@ -9,10 +12,6 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
-
-import { sendEmail } from "@/lib/email/client";
-import { getEmailSendProps } from "@/lib/email/email-content";
-import { InterviewConfirmationEmail } from "@/lib/email/templates/interview-confirmation";
 
 export interface CreateInterviewBookingInput {
   applicationId: string;
