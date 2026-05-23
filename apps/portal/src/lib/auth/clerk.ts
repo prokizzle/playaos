@@ -1,7 +1,7 @@
 import { db } from "@playa-os/db/client";
-import { profiles } from "@playa-os/db/schema";
+import { organizations, profiles } from "@playa-os/db/schema";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
-import { eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 
 import { requirePortalAuth } from "./portal";
 
@@ -40,4 +40,21 @@ export async function requireAdminContext() {
   if (profile?.isDeveloper === true || adminRoles.length > 0) return ctx;
 
   throw new ForbiddenError();
+}
+
+/**
+ * Default org for public/unauthenticated routes (e.g. email logging fallback).
+ */
+export async function getDefaultOrgId(): Promise<string> {
+  if (process.env.DEFAULT_ORG_ID) return process.env.DEFAULT_ORG_ID;
+
+  const orgs = await db.query.organizations.findMany({
+    columns: { id: true },
+    orderBy: [sql`${organizations.createdAt} asc nulls last`, asc(organizations.id)],
+    limit: 2,
+  });
+  if (orgs.length > 1) throw new Error("DEFAULT_ORG_ID is required when multiple organizations exist");
+  const org = orgs[0];
+  if (!org) throw new Error("No organization found — run seed first");
+  return org.id;
 }
