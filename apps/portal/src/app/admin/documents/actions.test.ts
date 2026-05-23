@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@playa-os/portal-auth/clerk", () => ({
+  requireAdminContext: vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-user",
+    userId: "admin-user",
+    clerkUserId: "clerk-admin",
+    clerkOrgId: "clerk-org-1",
+    role: "admin",
+    email: "admin@test.com",
+  }),
+}));
+
+const mockDeleteFile = vi.fn();
+const mockGetSignedDownloadUrl = vi.fn();
+vi.mock("@playa-os/portal-infra/storage/client", () => ({
+  deleteFile: (...args: unknown[]) => mockDeleteFile(...args),
+  getSignedDownloadUrl: (...args: unknown[]) => mockGetSignedDownloadUrl(...args),
+}));
+
+const mockFindFirst = vi.fn();
+const mockDeleteWhere = vi.fn();
+const mockInsertValues = vi.fn();
+
+vi.mock("@playa-os/db/client", () => ({
+  db: {
+    query: {
+      documents: {
+        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+    },
+    insert: () => ({ values: mockInsertValues }),
+    delete: () => ({ where: mockDeleteWhere }),
+    update: () => ({ set: () => ({ where: vi.fn() }) }),
+  },
+}));
+
+vi.mock("@playa-os/portal-infra/cache", () => ({
+  invalidate: {
+    adminDocuments: vi.fn(),
+    memberDocuments: vi.fn(),
+  },
+}));
+
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
+  logError: vi.fn(),
+}));
+
+import { deleteDocument, getDocumentDownloadUrl } from "./actions";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockDeleteWhere.mockResolvedValue([]);
+  mockInsertValues.mockResolvedValue([]);
+});
+
+describe("getDocumentDownloadUrl", () => {
+  it("calls getSignedDownloadUrl with bucket 'documents' and filePath, returns { url }", async () => {
+    mockGetSignedDownloadUrl.mockResolvedValueOnce("https://example.supabase.co/signed/doc.pdf");
+
+    const result = await getDocumentDownloadUrl("user-1/doc.pdf");
+
+    expect(mockGetSignedDownloadUrl).toHaveBeenCalledWith("documents", "user-1/doc.pdf");
+    expect(result).toEqual({ url: "https://example.supabase.co/signed/doc.pdf" });
+  });
+
+  it("returns error string when storage throws", async () => {
+    mockGetSignedDownloadUrl.mockRejectedValueOnce(new Error("Bucket access denied"));
+
+    const result = await getDocumentDownloadUrl("user-1/doc.pdf");
+
+    expect(result).toEqual({ error: "Bucket access denied" });
+  });
+
+  it("returns generic error message when non-Error is thrown", async () => {
+    mockGetSignedDownloadUrl.mockRejectedValueOnce("some string error");
+
+    const result = await getDocumentDownloadUrl("user-1/doc.pdf");
+
+    expect(result).toEqual({ error: "Failed to generate download URL" });
+  });
+});
+
+describe("deleteDocument", () => {
+  it("calls deleteFile with bucket 'documents' and filePath when doc has filePath", async () => {
+    mockFindFirst.mockResolvedValueOnce({ filePath: "user-1/doc.pdf" });
+    mockDeleteFile.mockResolvedValueOnce(undefined);
+
+    const result = await deleteDocument("doc-1");
+
+    expect(mockDeleteFile).toHaveBeenCalledWith("documents", "user-1/doc.pdf");
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("skips deleteFile when doc has no filePath", async () => {
+    mockFindFirst.mockResolvedValueOnce({ filePath: null });
+
+    const result = await deleteDocument("doc-1");
+
+    expect(mockDeleteFile).not.toHaveBeenCalled();
+    expect(result).toEqual({ success: true, data: undefined });
+  });
+
+  it("continues DB cleanup even if deleteFile throws", async () => {
+    mockFindFirst.mockResolvedValueOnce({ filePath: "user-1/doc.pdf" });
+    mockDeleteFile.mockRejectedValueOnce(new Error("Storage error"));
+
+    const result = await deleteDocument("doc-1");
+
+    expect(result).toEqual({ success: true, data: undefined });
+    expect(mockDeleteWhere).toHaveBeenCalledTimes(3);
+  });
+
+  it("returns failure result when doc is not found in DB", async () => {
+    mockFindFirst.mockResolvedValueOnce(null);
+
+    const result = await deleteDocument("doc-1");
+
+    expect(mockDeleteFile).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ success: false, error: "Document not found" });
+  });
+});
