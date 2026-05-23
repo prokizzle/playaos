@@ -6,7 +6,7 @@ vi.mock("next/cache", () => ({
 }));
 
 // Mock analytics
-vi.mock("@/lib/analytics", () => ({
+vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: {
     DOCUMENT_SIGNED: "Document Signed",
   },

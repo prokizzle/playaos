@@ -13,6 +13,8 @@ import {
   profiles,
 } from "@playa-os/db/schema";
 import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { EVENTS, track } from "@playa-os/portal-data/analytics";
+import { sendBrevoEvent } from "@playa-os/portal-data/analytics/destinations/brevo";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import {
   type ApplicationStatus,
@@ -33,8 +35,6 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, desc, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { EVENTS, track } from "@/lib/analytics";
-import { sendBrevoEvent } from "@/lib/analytics/destinations/brevo";
 import { getAppUrl } from "@/lib/app-url";
 import { syncMembersToContacts } from "@/lib/crowded/sync";
 

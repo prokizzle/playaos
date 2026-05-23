@@ -12,6 +12,7 @@ import {
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { buildRefundablePaymentOptions } from "@playa-os/portal-data/billing/refund-ledger";
 import {
   assertApplicationProfileSync,
@@ -27,8 +28,6 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-
-import { EVENTS, track } from "@/lib/analytics";
 
 async function requireFinanceRole(message: string) {
   const isFinance = await hasAdminRole("finance");

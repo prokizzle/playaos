@@ -4,6 +4,7 @@ import { db } from "@playa-os/db/client";
 import { discountCodes, scholarships } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { assertValidScholarshipTransition, type ScholarshipStatus } from "@playa-os/portal-data/contracts";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import {
@@ -17,8 +18,6 @@ import { ConflictError, ForbiddenError, NotFoundError } from "@playa-os/portal-i
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
-
-import { EVENTS, track } from "@/lib/analytics";
 
 interface CreateScholarshipInput {
   userId: string;

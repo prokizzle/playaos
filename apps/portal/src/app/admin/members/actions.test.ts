@@ -49,7 +49,7 @@ vi.mock("@playa-os/portal-data/contracts", () => ({
 }));
 
 // Mock analytics
-vi.mock("@/lib/analytics", () => ({
+vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: {
     PROFILE_ROLE_UPDATED: "Profile Role Updated",
     PROFILE_STATUS_UPDATED: "Profile Status Updated",

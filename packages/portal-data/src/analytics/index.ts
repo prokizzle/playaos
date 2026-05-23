@@ -1,8 +1,7 @@
-// Apps/portal analytics shim. Re-exports `EVENTS` + the event-name type
-// verbatim from the events constants vendor; `track()` is a no-op until
-// T55 lands the full analytics pipeline (Segment/Brevo/Resend destinations)
-// in a workspace package. Action-call sites in apps/portal stay correct
-// shape-wise; telemetry just doesn't flow until the pkg is wired in.
+// Portal analytics stubs in @playa-os/portal-data. Re-exports `EVENTS` +
+// the event-name type; `track()` is a no-op until the full analytics pipeline
+// (Segment/Brevo/Resend destinations) lands. Call sites keep correct shape;
+// telemetry does not flow until destinations are wired in.
 
 export type { EventName } from "./events";
 export { EVENTS, profileTraits } from "./events";
