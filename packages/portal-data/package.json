@@ -120,6 +120,10 @@
       "types": "./src/shifts/*.ts",
       "default": "./src/shifts/*.ts"
     },
+    "./tasks/*": {
+      "types": "./src/tasks/*.ts",
+      "default": "./src/tasks/*.ts"
+    },
     "./waivers/*": {
       "types": "./src/waivers/*.ts",
       "default": "./src/waivers/*.ts"

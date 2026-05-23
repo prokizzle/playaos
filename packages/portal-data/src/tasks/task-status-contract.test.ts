@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ContractError } from "@/lib/contracts";
+import { ContractError } from "../contracts";
 
 const { mockQueryFindFirst, mockQueryFindMany } = vi.hoisted(() => ({
   mockQueryFindFirst: vi.fn(),
   mockQueryFindMany: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock("@/lib/drizzle", () => ({
+vi.mock("@playa-os/db/client", () => ({
   db: {
     query: {
       tasks: {
@@ -18,7 +18,7 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-vi.mock("@/lib/drizzle/schema/schema", () => ({
+vi.mock("@playa-os/db/schema", () => ({
   tasks: Symbol("tasks"),
 }));
 
