@@ -89,7 +89,7 @@ T47|x|extract `@/lib/google/*` → pkg (constants/errors/config/tokens/scopes/co
 T48|x|extract `@/lib/scheduling/*` → pkg|V5,V6
 T49|x|extract `@/lib/services/*` → pkg|V5,V6
 T50|x|extract `@/lib/analytics/*` → pkg|V5,V6
-T51|.|extract `@/lib/firebase/*` → pkg|V5,V6
+T51|x|extract `@/lib/firebase/*` → pkg|V5,V6
 T52|.|extract `@/lib/settings/*` → pkg|V5,V6
 T53|.|extract `@/lib/sheetdb/*` → pkg|V5,V6
 T54|.|extract `@/lib/camp-services/*` → pkg|V5,V6
