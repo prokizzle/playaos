@@ -24,6 +24,7 @@
     "@tiptap/extension-placeholder": "^3.22.5",
     "@tiptap/react": "^3.22.5",
     "@tiptap/starter-kit": "^3.22.5",
+    "ai": "^6.0.176",
     "clsx": "^2.1.1",
     "daisyui": "^5.5.19",
     "date-fns": "^4.1.0",
