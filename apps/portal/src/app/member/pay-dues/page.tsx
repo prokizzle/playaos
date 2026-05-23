@@ -8,6 +8,8 @@ import {
   shelters,
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import type { WidgetConfig } from "@playa-os/portal-data/contracts";
+import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq, inArray } from "drizzle-orm";
 import {
@@ -34,8 +36,6 @@ import {
   GIVEBUTTER_CHECKOUT_HELP,
   getMinimumTierForTransport,
 } from "@/lib/content";
-import type { WidgetConfig } from "@/lib/contracts";
-import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
 import { getDuesTiers } from "@/lib/dues-tiers";
 
 import { PayDuesClient } from "./pay-dues-client";

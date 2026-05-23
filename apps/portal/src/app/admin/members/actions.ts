@@ -5,6 +5,11 @@ import { db } from "@playa-os/db/client";
 import { applications, profileEditLogs, profiles, shiftSignups } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import {
+  assertValidProfileStatus,
+  assertValidProfileTransition,
+  type ProfileStatus,
+} from "@playa-os/portal-data/contracts";
+import {
   checkPlanLimit,
   runWithOrgLock,
   statusCountsAgainstAdminCap,
@@ -19,7 +24,6 @@ import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle
 
 import type { ProfileFormData } from "@/app/member/profile/actions";
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
-import { assertValidProfileStatus, assertValidProfileTransition, type ProfileStatus } from "@/lib/contracts";
 import { upsertCampYear } from "@/lib/queries/camp-years";
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];

@@ -32,7 +32,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
-vi.mock("@/lib/contracts", () => ({
+vi.mock("@playa-os/portal-data/contracts", () => ({
   requires: vi.fn((condition: boolean, msg: string) => {
     if (!condition) throw new Error(msg);
   }),

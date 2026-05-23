@@ -2,11 +2,6 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
 import { feeAssignments, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
-import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, count, eq, inArray } from "drizzle-orm";
-import { z } from "zod";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import {
   assertValidShelterData,
   assertValidShelterUpdate,
@@ -14,7 +9,12 @@ import {
   isRvType,
   SHELTER_TYPES,
   type ShelterType,
-} from "@/lib/contracts/shelters";
+} from "@playa-os/portal-data/contracts/shelters";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { and, count, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+
+import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { calculateMemberFees, updateMemberFees } from "@/lib/services/fee-calculator";
 

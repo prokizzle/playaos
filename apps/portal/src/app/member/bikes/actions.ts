@@ -3,12 +3,12 @@
 import { db } from "@playa-os/db/client";
 import { bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { assertValidRentalStatusTransition, type RentalStatus } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq, notInArray } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
-import { assertValidRentalStatusTransition, type RentalStatus } from "@/lib/contracts";
 import { ConflictError, NotFoundError } from "@/lib/errors";
 
 export async function reserveBike(bikeTypeId: string) {

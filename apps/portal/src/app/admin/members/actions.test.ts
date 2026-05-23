@@ -19,10 +19,10 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
-// Mock contracts. Allowlist mirrors PROFILE_STATUSES in src/lib/contracts/profile-status.ts
+// Mock contracts. Allowlist mirrors PROFILE_STATUSES in @playa-os/portal-data/contracts.
 // so tests exercising real production transitions (e.g. pending → approved)
 // don't short-circuit at the validation step before reaching the cap-gate logic.
-vi.mock("@/lib/contracts", () => ({
+vi.mock("@playa-os/portal-data/contracts", () => ({
   assertValidProfileStatus: vi.fn((status: string) => {
     const valid = [
       "registered",
