@@ -16,19 +16,30 @@ interface MonarchExportButtonProps {
 }
 
 export function MonarchExportButton({ actions }: MonarchExportButtonProps) {
+  // `<input type="date">` wants a local-tz YYYY-MM-DD. toISOString() ships
+  // UTC, so users west of UTC saw yesterday's date pre-filled.
+  const toLocalDateInput = (date: Date) => {
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+    return local.toISOString().split("T")[0];
+  };
+
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
     d.setMonth(d.getMonth() - 1);
-    return d.toISOString().split("T")[0];
+    return toLocalDateInput(d);
   });
-  const [endDate, setEndDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [endDate, setEndDate] = useState(() => toLocalDateInput(new Date()));
 
   async function handleExport() {
-    setIsExporting(true);
     setExportError(null);
+    if (startDate > endDate) {
+      setExportError("Start date must be on or before end date.");
+      return;
+    }
+    setIsExporting(true);
     try {
       const result = await actions.exportForMonarch({ startDate, endDate });
 
