@@ -5,9 +5,8 @@ import { applications } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { TableSection } from "@playa-os/portal-ui/ui/table-section";
 import { and, eq } from "drizzle-orm";
-
-import { TableSection } from "@/components/ui/table-section";
 
 const statusBadgeClass: Record<string, string> = {
   pending: "badge-warning",

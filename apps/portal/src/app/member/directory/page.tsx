@@ -3,11 +3,11 @@ import Link from "next/link";
 import { db } from "@playa-os/db/client";
 import { memberCampYears, memberDuesStatus, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { Avatar } from "@playa-os/portal-ui/ui/avatar";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, asc, eq, ilike, inArray } from "drizzle-orm";
 import { MapPin, Plane } from "lucide-react";
 
-import { Avatar } from "@/components/ui/avatar";
 import { getGravatarUrl } from "@/lib/gravatar";
 
 function getDirectoryDisplayName(name: string | null, playaName: string | null, preference: string | null): string {

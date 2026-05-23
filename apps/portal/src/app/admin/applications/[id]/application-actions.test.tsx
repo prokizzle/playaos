@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // findByText/waitFor polling still works.
 vi.useFakeTimers({ shouldAdvanceTime: true });
 
-import { ToastProvider } from "../../../../components/ui/toast";
+import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
 
 vi.mock("../actions", () => ({
   sendInterviewInvite: vi.fn().mockResolvedValue({ success: true }),

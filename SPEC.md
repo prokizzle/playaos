@@ -98,7 +98,7 @@ T56|x|extract `@/lib/crowded/*` → pkg|V5,V6
 T57|x|extract `@/lib/tasks/*` → pkg|V5,V6
 T58|x|extract `@/components/admin/*` → portal-ui|V5,V6
 T59|x|extract `@/components/data-table/*` → portal-ui|V5,V6
-T60|.|extract `@/components/ui/*` → portal-ui (consolidate w/ apps/portal local stubs)|V5,V6
+T60|x|extract `@/components/ui/*` → portal-ui (consolidate w/ apps/portal local stubs)|V5,V6
 T61|.|extract `@/hooks/use-data-table-instance` → portal-ui/hooks|V5,V6
 T62|.|migrate root middleware to apps/portal exclusively. delete root portal routing.|V11,I.web
 T63|.|migrate `apps/auth` Clerk shared-key audit (loop-counter coverage)|I.env

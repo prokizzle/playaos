@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { useRealtimeNotifications } from "@/hooks/use-realtime-notifications";
+import { useToast } from "@playa-os/portal-ui/ui/toast";
 
-import { useToast } from "./ui/toast";
+import { useRealtimeNotifications } from "@/hooks/use-realtime-notifications";
 
 interface NotificationToastListenerProps {
   targetRole: "admin" | "member";

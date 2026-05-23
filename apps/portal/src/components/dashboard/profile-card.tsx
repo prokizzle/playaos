@@ -1,8 +1,7 @@
 import Link from "next/link";
 
+import { Avatar } from "@playa-os/portal-ui/ui/avatar";
 import { Flame, MapPin, Pencil } from "lucide-react";
-
-import { Avatar } from "@/components/ui/avatar";
 
 interface ProfileCardProps {
   name: string | null;

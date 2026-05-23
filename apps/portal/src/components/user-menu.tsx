@@ -3,9 +3,8 @@
 import Link from "next/link";
 
 import { useClerk } from "@clerk/nextjs";
+import { Avatar } from "@playa-os/portal-ui/ui/avatar";
 import { LogOut, Settings, User } from "lucide-react";
-
-import { Avatar } from "@/components/ui/avatar";
 
 interface UserMenuProps {
   name: string | null;

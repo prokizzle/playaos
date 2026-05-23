@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import Image from "next/image";
 
-import { getInitials } from "@playa-os/portal-ui/lib/utils";
+import { getInitials } from "../lib/utils";
 
 interface AvatarProps {
   name: string | null;
@@ -35,8 +35,7 @@ export function Avatar({ name, photoUrl, gravatarUrl, size = "md", className = "
   const imageUrl =
     [photoUrl, gravatarUrl]
       .map((url) => url?.trim())
-      .filter((url): url is string => Boolean(url))
-      .find((url) => !failedImageUrls.includes(url)) ?? "";
+      .find((url): url is string => typeof url === "string" && url.length > 0 && !failedImageUrls.includes(url)) ?? "";
 
   return (
     <div className={`avatar ${className}`}>
