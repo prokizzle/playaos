@@ -70,7 +70,7 @@ export async function promoteToActive(profileIds: string[]): Promise<{ promoted:
       await tx
         .insert(memberCampYears)
         .values(insertRows)
-        .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year] });
+        .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId] });
     }
 
     // Mark draft applications as approved — scoped to the active year only

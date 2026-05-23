@@ -1019,7 +1019,7 @@ export const memberCampYears = pgTable(
       foreignColumns: [profiles.id],
       name: "member_camp_years_user_id_fkey",
     }).onDelete("cascade"),
-    unique("member_camp_years_user_id_year_key").on(table.userId, table.year),
+    unique("member_camp_years_user_id_year_org_id_key").on(table.userId, table.year, table.orgId),
     pgPolicy("member_camp_years_select_org", {
       as: "permissive",
       for: "select",

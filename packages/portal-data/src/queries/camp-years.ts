@@ -48,12 +48,7 @@ export function buildCampYearMap(
  * Upsert a member's camp year data.
  * Creates the row if it doesn't exist, merges fields if it does.
  *
- * NOTE: DB unique index is `member_camp_years_user_id_year_key (user_id, year)`
- * (per migration 20260420072325) — it doesn't include `org_id`. Until that
- * migration lands, an upsert for `{userId, year, orgId: B}` could overwrite an
- * existing row for `{userId, year, orgId: A}`. We guard against that by doing
- * a tenant-scoped existence check first and refusing to upsert if a row exists
- * under a different orgId — fail-fast instead of silent cross-tenant corruption.
+ * DB unique index: `member_camp_years_user_id_year_org_id_key (user_id, year, org_id)`.
  */
 export async function upsertCampYear(
   userId: string,
@@ -61,19 +56,6 @@ export async function upsertCampYear(
   orgId: string,
   fields: Record<string, unknown> = {},
 ) {
-  // Fail-fast guard: if a (userId, year) row exists under a different orgId,
-  // refuse the upsert. Remove this block once the schema gains a 3-column
-  // unique index and we can use `target: [userId, year, orgId]` directly.
-  const existing = await db.query.memberCampYears.findFirst({
-    columns: { orgId: true },
-    where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year)),
-  });
-  if (existing && existing.orgId !== orgId) {
-    throw new Error(
-      `upsertCampYear refusing cross-tenant overwrite: (userId=${userId}, year=${year}) row exists in another org`,
-    );
-  }
-
   const values = {
     userId,
     year,
@@ -86,7 +68,7 @@ export async function upsertCampYear(
     .insert(memberCampYears)
     .values(values as typeof memberCampYears.$inferInsert)
     .onConflictDoUpdate({
-      target: [memberCampYears.userId, memberCampYears.year],
+      target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId],
       set: { ...fields, updatedAt: new Date().toISOString() } as Partial<typeof memberCampYears.$inferInsert>,
     });
 }
