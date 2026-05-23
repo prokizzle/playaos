@@ -95,7 +95,7 @@ T53|x|extract `@/lib/sheetdb/*` → pkg|V5,V6
 T54|x|extract `@/lib/camp-services/*` → pkg|V5,V6
 T55|x|extract `@/lib/ai/*` → pkg|V5,V6
 T56|x|extract `@/lib/crowded/*` → pkg|V5,V6
-T57|.|extract `@/lib/tasks/*` → pkg|V5,V6
+T57|x|extract `@/lib/tasks/*` → pkg|V5,V6
 T58|.|extract `@/components/admin/*` → portal-ui|V5,V6
 T59|.|extract `@/components/data-table/*` → portal-ui|V5,V6
 T60|.|extract `@/components/ui/*` → portal-ui (consolidate w/ apps/portal local stubs)|V5,V6
