@@ -1,27 +1,82 @@
-/**
- * Documents management — camp documents, waivers, and e-signatures.
- *
- * TODO: Implement via API:
- * - Document upload and management
- * - Required document configuration
- * - E-signature tracking per member
- * - Document signing status overview
- */
-export default function DocumentsPage() {
-  return (
-    <div>
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="font-bold text-2xl">Documents</h1>
-        <button type="button" className="btn btn-primary">
-          Upload Document
-        </button>
-      </div>
+import Link from "next/link";
 
-      <div className="card bg-base-100 shadow">
-        <div className="card-body">
-          <p className="text-base-content/60">Document management will be loaded from the API.</p>
+import { db } from "@playa-os/db/client";
+import { documents, profiles } from "@playa-os/db/schema";
+import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { FileSignature } from "lucide-react";
+
+import { createDocument, deleteDocument, getDocumentDownloadUrl, toggleDocumentActive } from "./actions";
+import { DocumentsTable, type DocumentsTableActions } from "./documents-table";
+import { UploadDocumentDialog, type UploadDocumentDialogActions } from "./upload-document-dialog";
+
+export default async function AdminDocumentsPage() {
+  const { orgId } = await requireOrgContext();
+  const year = new Date().getFullYear();
+
+  const docsData = await db
+    .select({
+      id: documents.id,
+      name: documents.name,
+      description: documents.description,
+      documentType: documents.documentType,
+      deadline: documents.deadline,
+      isActive: documents.isActive,
+      filePath: documents.filePath,
+      requiresEsignature: documents.requiresEsignature,
+      signedCount: sql<number>`(SELECT COUNT(*) FROM document_signatures ds WHERE ds.document_id = ${documents.id})`,
+    })
+    .from(documents)
+    .where(and(eq(documents.orgId, orgId), eq(documents.year, year)))
+    .orderBy(desc(documents.createdAt));
+
+  const [totalMembersRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(profiles)
+    .where(and(eq(profiles.orgId, orgId), eq(profiles.status, "active")));
+
+  const totalMembers = Number(totalMembersRow?.count ?? 0);
+
+  const transformedDocuments = docsData.map((d) => ({
+    id: d.id,
+    name: d.name,
+    description: d.description,
+    document_type: d.documentType,
+    deadline: d.deadline,
+    is_active: d.isActive ?? true,
+    file_path: d.filePath,
+    signed_count: Number(d.signedCount ?? 0),
+    total_members: totalMembers,
+    requires_esignature: d.requiresEsignature ?? false,
+  }));
+
+  const uploadActions: UploadDocumentDialogActions = {
+    create: createDocument,
+  };
+
+  const tableActions: DocumentsTableActions = {
+    delete: deleteDocument,
+    toggleActive: toggleDocumentActive,
+    getDownloadUrl: getDocumentDownloadUrl,
+  };
+
+  return (
+    <div className="container space-y-6 py-6">
+      <div className="flex items-center justify-between">
+        <h1 className="font-bold text-2xl">Documents</h1>
+        <div className="flex gap-2">
+          <Link href="/admin/documents/signatures" className="btn btn-outline">
+            <FileSignature className="h-4 w-4" />
+            Signed Documents
+          </Link>
+          <UploadDocumentDialog actions={uploadActions} />
         </div>
       </div>
+
+      <SectionCard noPadding>
+        <DocumentsTable documents={transformedDocuments} actions={tableActions} />
+      </SectionCard>
     </div>
   );
 }
