@@ -1,0 +1,45 @@
+import type { NextRequest } from "next/server";
+
+import { db } from "@playa-os/db/client";
+import { bikeRentals } from "@playa-os/db/schema";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { and, eq, notInArray } from "drizzle-orm";
+
+import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+
+/**
+ * DELETE /api/member/bikes/:id
+ * Cancels a bike rental reservation. Only the rental owner can cancel.
+ */
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { user, error } = await getAuthenticatedUser(request);
+
+  if (error || !user) {
+    return apiError(error || "Unauthorized", 401);
+  }
+
+  try {
+    const { id: rentalId } = await params;
+
+    const [updated] = await db
+      .update(bikeRentals)
+      .set({ status: "cancelled" })
+      .where(
+        and(
+          eq(bikeRentals.id, rentalId),
+          eq(bikeRentals.memberId, user.id),
+          notInArray(bikeRentals.status, ["returned", "cancelled", "checked_out"]),
+        ),
+      )
+      .returning({ id: bikeRentals.id });
+
+    if (!updated) {
+      return apiError("Rental not found or cannot be cancelled", 404);
+    }
+
+    return apiSuccess({ cancelled: true });
+  } catch (error) {
+    logError(error, { action: "member/bikes" });
+    return apiError("Failed to cancel reservation", 500);
+  }
+}

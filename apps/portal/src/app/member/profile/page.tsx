@@ -1,23 +1,41 @@
-/**
- * Member profile — view and edit personal information.
- *
- * TODO: Implement via API:
- * - Profile display (name, email, phone, emergency contacts)
- * - Profile editing form
- * - Avatar/photo upload
- * - Dietary restrictions and t-shirt size
- * - Transport mode preference
- */
-export default function ProfilePage() {
-  return (
-    <div>
-      <h1 className="mb-6 font-bold text-2xl">My Profile</h1>
+import { redirect } from "next/navigation";
 
-      <div className="card bg-base-100 shadow">
-        <div className="card-body">
-          <p className="text-base-content/60">Profile data will be loaded from the API.</p>
+import { SectionCard } from "@/components/ui/section-card";
+import { getGravatarUrl } from "@/lib/gravatar";
+
+import { getMember, getReferrerById } from "./actions";
+import { PhotoUpload } from "./photo-upload";
+import { ProfileForm } from "./profile-form";
+
+export default async function ProfilePage() {
+  const member = await getMember();
+
+  if (!member) {
+    redirect("/login");
+  }
+
+  const gravatarUrl = getGravatarUrl(member.email, 192);
+
+  // Get referrer info if set (cast to include new fields not yet in generated types)
+  const memberWithExtras = member as typeof member & {
+    referred_by_user_id?: string | null;
+    role?: string;
+  };
+  const referrer = memberWithExtras.referred_by_user_id
+    ? await getReferrerById(memberWithExtras.referred_by_user_id)
+    : null;
+
+  return (
+    <div className="container max-w-2xl py-8">
+      <h1 className="mb-8 font-bold text-3xl">Edit Profile</h1>
+
+      <SectionCard title="Profile Photo" className="mb-8">
+        <div className="flex justify-center">
+          <PhotoUpload currentPhotoUrl={member.profilePhotoPath} gravatarUrl={gravatarUrl} name={member.name} />
         </div>
-      </div>
+      </SectionCard>
+
+      <ProfileForm member={member} initialReferrer={referrer} gravatarUrl={gravatarUrl} />
     </div>
   );
 }
