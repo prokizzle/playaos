@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 
+import { DataTable } from "@playa-os/portal-ui/data-table/data-table";
+import { DataTableColumnHeader } from "@playa-os/portal-ui/data-table/data-table-column-header";
+import { DataTablePagination } from "@playa-os/portal-ui/data-table/data-table-pagination";
 import type { ColumnDef } from "@tanstack/react-table";
 
-import { DataTable } from "@/components/data-table/data-table";
-import { DataTableColumnHeader } from "@/components/data-table/data-table-column-header";
-import { DataTablePagination } from "@/components/data-table/data-table-pagination";
 import { useDataTableInstance } from "@/hooks/use-data-table-instance";
 
 import type { VendorTableRow } from "./types";
