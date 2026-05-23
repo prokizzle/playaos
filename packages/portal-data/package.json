@@ -96,6 +96,10 @@
       "types": "./src/services/*.ts",
       "default": "./src/services/*.ts"
     },
+    "./settings/*": {
+      "types": "./src/settings/*.ts",
+      "default": "./src/settings/*.ts"
+    },
     "./sheetdb/*": {
       "types": "./src/sheetdb/*.ts",
       "default": "./src/sheetdb/*.ts"
