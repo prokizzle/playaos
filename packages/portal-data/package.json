@@ -20,13 +20,89 @@
       "types": "./src/config/*.ts",
       "default": "./src/config/*.ts"
     },
+    "./analytics": {
+      "types": "./src/analytics/index.ts",
+      "default": "./src/analytics/index.ts"
+    },
+    "./analytics/*": {
+      "types": "./src/analytics/*.ts",
+      "default": "./src/analytics/*.ts"
+    },
+    "./analytics/*/*": {
+      "types": "./src/analytics/*/*.ts",
+      "default": "./src/analytics/*/*.ts"
+    },
+    "./billing/*": {
+      "types": "./src/billing/*.ts",
+      "default": "./src/billing/*.ts"
+    },
+    "./documents/*": {
+      "types": "./src/documents/*.ts",
+      "default": "./src/documents/*.ts"
+    },
+    "./email/*": {
+      "types": "./src/email/*.ts",
+      "default": "./src/email/*.ts"
+    },
+    "./email/*/*": {
+      "types": "./src/email/*/*.tsx",
+      "default": "./src/email/*/*.tsx"
+    },
+    "./gates": {
+      "types": "./src/gates/index.ts",
+      "default": "./src/gates/index.ts"
+    },
+    "./gates/*": {
+      "types": "./src/gates/*.ts",
+      "default": "./src/gates/*.ts"
+    },
     "./google/*": {
       "types": "./src/google/*.ts",
       "default": "./src/google/*.ts"
     },
+    "./camp-list/*": {
+      "types": "./src/camp-list/*.ts",
+      "default": "./src/camp-list/*.ts"
+    },
+    "./meetings/*": {
+      "types": "./src/meetings/*.ts",
+      "default": "./src/meetings/*.ts"
+    },
+    "./notifications/*": {
+      "types": "./src/notifications/*.ts",
+      "default": "./src/notifications/*.ts"
+    },
+    "./onboarding/*": {
+      "types": "./src/onboarding/*.ts",
+      "default": "./src/onboarding/*.ts"
+    },
+    "./queries": {
+      "types": "./src/queries/index.ts",
+      "default": "./src/queries/index.ts"
+    },
+    "./queries/*": {
+      "types": "./src/queries/*.ts",
+      "default": "./src/queries/*.ts"
+    },
+    "./scheduling/*": {
+      "types": "./src/scheduling/*.ts",
+      "default": "./src/scheduling/*.ts"
+    },
     "./services/*": {
       "types": "./src/services/*.ts",
       "default": "./src/services/*.ts"
+    },
+    "./sheetdb/*": {
+      "types": "./src/sheetdb/*.ts",
+      "default": "./src/sheetdb/*.ts"
+    },
+    "./shifts/*": {
+      "types": "./src/shifts/*.ts",
+      "default": "./src/shifts/*.ts"
+    },
+    "./waivers/*": {
+      "types": "./src/waivers/*.ts",
+      "default": "./src/waivers/*.ts"
     },
     "./*": [{ "types": "./src/*.tsx", "default": "./src/*.tsx" }, { "types": "./src/*.ts", "default": "./src/*.ts" }],
     "./*/*": [
@@ -44,6 +120,7 @@
     "@playa-os/db": "workspace:*",
     "@playa-os/portal-auth": "workspace:*",
     "@playa-os/portal-infra": "workspace:*",
+    "@getbrevo/brevo": "^5.0.4",
     "@react-email/components": "^1.0.12",
     "date-fns": "^4.1.0",
     "date-fns-tz": "^3.2.0",

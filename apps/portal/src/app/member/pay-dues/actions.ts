@@ -3,11 +3,11 @@
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
-import { EVENTS, track } from "@/lib/analytics";
 import type { DuesTier } from "@/lib/content";
 import { isTierAllowedForTransport } from "@/lib/content";
 

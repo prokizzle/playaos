@@ -121,7 +121,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: { adminShifts: vi.fn() },
 }));
 
-vi.mock("@/lib/analytics", () => ({
+vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: { SHIFT_ASSIGNMENT_CREATED: "Shift Assignment Created" },
   track: vi.fn(),
 }));
@@ -131,10 +131,9 @@ vi.mock("@playa-os/portal-data/notifications/push", () => ({
   pushNoop: vi.fn(),
 }));
 
+import { track } from "@playa-os/portal-data/analytics";
 import { sendPush } from "@playa-os/portal-data/notifications/push";
 import { invalidate } from "@playa-os/portal-infra/cache";
-
-import { track } from "@/lib/analytics";
 
 import {
   assignShelterToShift,
