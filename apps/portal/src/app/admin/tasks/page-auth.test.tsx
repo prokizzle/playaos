@@ -1,0 +1,78 @@
+import type { ReactNode } from "react";
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockRequireAdminContext, mockGetTaskPhases } = vi.hoisted(() => ({
+  mockRequireAdminContext: vi.fn(),
+  mockGetTaskPhases: vi.fn(),
+}));
+
+vi.mock("@playa-os/portal-auth/clerk", () => ({
+  requireAdminContext: mockRequireAdminContext,
+}));
+
+vi.mock("@playa-os/portal-data/tasks/categories", () => ({
+  getTaskPhases: mockGetTaskPhases,
+  getTaskPriorities: vi.fn().mockResolvedValue([]),
+  getTaskStatuses: vi.fn().mockResolvedValue([]),
+  getTaskTeams: vi.fn().mockResolvedValue([]),
+  toBadgeColorMap: vi.fn(() => ({})),
+  toLabelMap: vi.fn(() => ({})),
+}));
+
+vi.mock("./actions", () => ({
+  createTask: vi.fn(),
+  deleteTask: vi.fn(),
+  toggleTaskComplete: vi.fn(),
+  updateTask: vi.fn(),
+  updateTaskAssignee: vi.fn(),
+  updateTaskStatus: vi.fn(),
+}));
+
+vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
+  SectionCard: ({ children }: { children: ReactNode }) => children,
+}));
+
+vi.mock("./my-tasks", () => ({ MyTasks: () => null }));
+vi.mock("./task-form", () => ({ TaskForm: () => null }));
+vi.mock("./task-schedule-grid", () => ({ TaskScheduleGrid: () => null }));
+vi.mock("./task-table", () => ({ TaskTable: () => null }));
+
+vi.mock("@playa-os/db/client", () => ({
+  db: {
+    select: vi.fn(() => ({
+      from: vi.fn(() => ({
+        leftJoin: vi.fn(() => ({
+          where: vi.fn(() => ({
+            orderBy: vi.fn().mockResolvedValue([]),
+          })),
+        })),
+        where: vi.fn(() => ({
+          orderBy: vi.fn().mockResolvedValue([]),
+        })),
+      })),
+    })),
+  },
+}));
+
+const { default: AdminTasksPage } = await import("./page");
+
+describe("admin tasks page gates", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", userId: "user-1" });
+    mockGetTaskPhases.mockResolvedValue([]);
+  });
+
+  it("gates entry with requireAdminContext", async () => {
+    await AdminTasksPage({ searchParams: Promise.resolve({}) });
+    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls requireAdminContext before category lookups", async () => {
+    await AdminTasksPage({ searchParams: Promise.resolve({}) });
+    const ctxOrder = mockRequireAdminContext.mock.invocationCallOrder[0];
+    const phasesOrder = mockGetTaskPhases.mock.invocationCallOrder[0];
+    expect(ctxOrder).toBeLessThan(phasesOrder);
+  });
+});

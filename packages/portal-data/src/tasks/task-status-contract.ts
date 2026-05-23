@@ -1,6 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { tasks } from "@playa-os/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { ContractError } from "../contracts";
 import {
@@ -27,7 +27,7 @@ export interface TaskStatusGuardContext {
   dependencies: TaskDependency[];
 }
 
-export async function loadTaskStatusGuardContext(taskId: string): Promise<TaskStatusGuardContext> {
+export async function loadTaskStatusGuardContext(taskId: string, orgId?: string): Promise<TaskStatusGuardContext> {
   const task = await db.query.tasks.findFirst({
     columns: {
       id: true,
@@ -37,7 +37,7 @@ export async function loadTaskStatusGuardContext(taskId: string): Promise<TaskSt
       assigneeId: true,
       dependencies: true,
     },
-    where: eq(tasks.id, taskId),
+    where: orgId ? and(eq(tasks.id, taskId), eq(tasks.orgId, orgId)) : eq(tasks.id, taskId),
   });
 
   if (!task) {
@@ -62,7 +62,7 @@ export async function loadTaskStatusGuardContext(taskId: string): Promise<TaskSt
   // Fetch dependency tasks directly via Drizzle instead of the Supabase RPC
   const depRows = await db.query.tasks.findMany({
     columns: { id: true, status: true, title: true },
-    where: inArray(tasks.id, dependencyIds),
+    where: orgId ? and(inArray(tasks.id, dependencyIds), eq(tasks.orgId, orgId)) : inArray(tasks.id, dependencyIds),
   });
 
   const returnedIds = new Set(depRows.map((d) => d.id));
