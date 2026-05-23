@@ -1,0 +1,305 @@
+import type { NextRequest } from "next/server";
+
+import { db } from "@playa-os/db/client";
+import { applicationAuditLogs, applications, profiles } from "@playa-os/db/schema";
+import { assertApplicationProfileSync } from "@playa-os/portal-data/contracts";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { and, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { z } from "zod";
+
+import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
+import { upsertCampYear } from "@/lib/queries/camp-years";
+
+const actionSchema = z.object({
+  action: z.enum(["approve", "reject", "waitlist", "send_interview_invite", "mark_interviewed", "add_note"]),
+  note: z.string().optional(),
+  rejectionReason: z.string().optional(),
+});
+
+/**
+ * GET /api/admin/applications/[id]
+ * Returns detailed application info for admin review.
+ */
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { user, error } = await getAuthenticatedUser(request);
+
+  if (error || !user) {
+    return apiError(error || "Unauthorized", 401);
+  }
+
+  try {
+    // Verify user is admin (user is already a profile row)
+    if (!["admin", "super_admin"].includes(user.role || "")) {
+      return apiError("Admin access required", 403);
+    }
+
+    const { id } = await params;
+    const orgId = user.orgId;
+
+    // Use aliases for the three different profile joins to avoid the `with:` recursion issue
+    const applicantProfile = alias(profiles, "applicant_profile");
+    const referrerProfile = alias(profiles, "referrer_profile");
+    const interviewerProfile = alias(profiles, "interviewer_profile");
+
+    const rows = await db
+      .select({
+        id: applications.id,
+        status: applications.status,
+        submittedAt: applications.submittedAt,
+        year: applications.year,
+        howHeard: applications.howHeard,
+        burningManBefore: applications.burningManBefore,
+        shelterType: applications.shelterType,
+        shelterMates: applications.shelterMates,
+        ticketStatus: applications.ticketStatus,
+        buildAvailable: applications.buildAvailable,
+        buildArrival: applications.buildArrival,
+        buildSkills: applications.buildSkills,
+        strikeAvailable: applications.strikeAvailable,
+        strikeDeparture: applications.strikeDeparture,
+        strikeHelp: applications.strikeHelp,
+        whyJoin: applications.whyJoin,
+        agreesToPrinciples: applications.agreesToPrinciples,
+        interviewScheduledAt: applications.interviewScheduledAt,
+        interviewedAt: applications.interviewedAt,
+        interviewerNotes: applications.interviewerNotes,
+        interviewRedFlags: applications.interviewRedFlags,
+        decision: applications.decision,
+        rejectionReason: applications.rejectionReason,
+        decisionMadeAt: applications.decisionMadeAt,
+        assignedInterviewerId: applications.assignedInterviewerId,
+        userId: applications.userId,
+        referredByUserId: applications.referredByUserId,
+        applicantId: applicantProfile.id,
+        applicantName: applicantProfile.name,
+        applicantEmail: applicantProfile.email,
+        applicantPhone: applicantProfile.phone,
+        applicantProfilePhotoPath: applicantProfile.profilePhotoPath,
+        referrerId: referrerProfile.id,
+        referrerName: referrerProfile.name,
+        interviewerPersonId: interviewerProfile.id,
+        interviewerPersonName: interviewerProfile.name,
+      })
+      .from(applications)
+      .leftJoin(applicantProfile, eq(applications.userId, applicantProfile.id))
+      .leftJoin(referrerProfile, eq(applications.referredByUserId, referrerProfile.id))
+      .leftJoin(interviewerProfile, eq(applications.assignedInterviewerId, interviewerProfile.id))
+      .where(and(eq(applications.id, id), eq(applications.orgId, orgId)));
+
+    const application = rows[0];
+
+    if (!application) {
+      return apiError("Application not found", 404);
+    }
+
+    return apiSuccess({
+      id: application.id,
+      status: application.status,
+      submittedAt: application.submittedAt,
+      year: application.year,
+      // Applicant info
+      applicant: {
+        id: application.applicantId,
+        name: application.applicantName,
+        email: application.applicantEmail,
+        phone: application.applicantPhone,
+        profilePhotoUrl: application.applicantProfilePhotoPath,
+      },
+      // Application details
+      howHeard: application.howHeard,
+      burningManBefore: application.burningManBefore,
+      shelterType: application.shelterType,
+      shelterMates: application.shelterMates,
+      ticketStatus: application.ticketStatus,
+      buildAvailable: application.buildAvailable,
+      buildArrival: application.buildArrival,
+      buildSkills: application.buildSkills,
+      strikeAvailable: application.strikeAvailable,
+      strikeDeparture: application.strikeDeparture,
+      strikeHelp: application.strikeHelp,
+      aboutYourself: application.whyJoin,
+      agreesToPrinciples: application.agreesToPrinciples,
+      // Interview info
+      interviewScheduledAt: application.interviewScheduledAt,
+      interviewedAt: application.interviewedAt,
+      interviewer: application.interviewerPersonId
+        ? { id: application.interviewerPersonId, name: application.interviewerPersonName }
+        : null,
+      interviewerNotes: application.interviewerNotes,
+      redFlags: application.interviewRedFlags,
+      // Decision info
+      decision: application.decision,
+      rejectionReason: application.rejectionReason,
+      decisionMadeAt: application.decisionMadeAt,
+      // Referral
+      referredBy: application.referrerId ? { id: application.referrerId, name: application.referrerName } : null,
+    });
+  } catch (error) {
+    logError(error, { action: "admin/applications/[id]" });
+    return apiError("Failed to fetch application", 500);
+  }
+}
+
+/**
+ * POST /api/admin/applications/[id]
+ * Perform an action on an application (approve, reject, etc.)
+ */
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { user, error } = await getAuthenticatedUser(request);
+
+  if (error || !user) {
+    return apiError(error || "Unauthorized", 401);
+  }
+
+  try {
+    // Verify user is admin
+    if (!["admin", "super_admin"].includes(user.role || "")) {
+      return apiError("Admin access required", 403);
+    }
+
+    const { id } = await params;
+    const orgId = user.orgId;
+    const body = await request.json();
+    const validated = actionSchema.safeParse(body);
+
+    if (!validated.success) {
+      return apiError(validated.error.issues[0].message, 400);
+    }
+
+    const { action, note, rejectionReason } = validated.data;
+
+    // Get current application
+    const application = await db.query.applications.findFirst({
+      columns: { id: true, status: true, userId: true, interviewerNotes: true },
+      where: and(eq(applications.id, id), eq(applications.orgId, orgId)),
+    });
+
+    if (!application) {
+      return apiError("Application not found", 404);
+    }
+
+    const now = new Date().toISOString();
+    let updateData: Partial<typeof applications.$inferInsert> = {};
+    let profileUpdate: Partial<typeof profiles.$inferInsert> = {};
+
+    switch (action) {
+      case "approve":
+        updateData = {
+          status: "approved",
+          decision: "approved",
+          decisionMadeAt: now,
+          decisionMadeByUserId: user.id,
+        };
+        profileUpdate = { status: "approved", role: "member" };
+        break;
+
+      case "reject":
+        if (!rejectionReason) {
+          return apiError("Rejection reason is required", 400);
+        }
+        updateData = {
+          status: "rejected",
+          decision: "rejected",
+          rejectionReason: rejectionReason,
+          decisionMadeAt: now,
+          decisionMadeByUserId: user.id,
+        };
+        profileUpdate = { status: "rejected" };
+        break;
+
+      case "waitlist":
+        updateData = {
+          status: "waitlisted",
+          decision: "waitlisted",
+          decisionMadeAt: now,
+          decisionMadeByUserId: user.id,
+        };
+        profileUpdate = { status: "waitlisted" };
+        break;
+
+      case "send_interview_invite":
+        updateData = {
+          status: "invite_sent",
+          assignedInterviewerId: user.id,
+        };
+        profileUpdate = { status: "invite_sent" };
+        break;
+
+      case "mark_interviewed":
+        updateData = {
+          status: "interviewed",
+          interviewedAt: now,
+        };
+        profileUpdate = { status: "interviewed" };
+        break;
+
+      case "add_note": {
+        if (!note) {
+          return apiError("Note is required", 400);
+        }
+        const existingNotes = (application.interviewerNotes as Array<{ note: string; by: string; at: string }>) || [];
+        updateData = {
+          interviewerNotes: [
+            ...existingNotes,
+            {
+              note,
+              by: user.name || user.id,
+              at: now,
+            },
+          ],
+        };
+        break;
+      }
+    }
+
+    // Update application
+    await db.update(applications).set(updateData).where(eq(applications.id, id));
+
+    // Update profile if needed
+    if (Object.keys(profileUpdate).length > 0) {
+      try {
+        await db.update(profiles).set(profileUpdate).where(eq(profiles.id, application.userId));
+      } catch (profileError) {
+        logError(profileError, {
+          action: "admin/applications.profileUpdate",
+          extra: { applicationId: id, userId: application.userId },
+        });
+      }
+
+      // On approval, create a member_camp_years row for the current year
+      if (action === "approve") {
+        const currentYear = new Date().getFullYear();
+        try {
+          await upsertCampYear(application.userId, currentYear, orgId);
+        } catch (campYearError) {
+          logError(campYearError, {
+            action: "admin/applications.createCampYear",
+            extra: { applicationId: id, userId: application.userId, year: currentYear },
+          });
+        }
+      }
+
+      // Postcondition: application and profile statuses are in sync
+      const appStatus = updateData.status as string;
+      const profileStatus = (profileUpdate as { status?: string }).status;
+      if (appStatus && profileStatus) {
+        assertApplicationProfileSync(appStatus, profileStatus);
+      }
+    }
+
+    // Log audit entry
+    await db.insert(applicationAuditLogs).values({
+      applicationId: id,
+      actorUserId: user.id,
+      action,
+      details: { note, rejectionReason },
+      orgId,
+    });
+
+    return apiSuccess({ success: true, action });
+  } catch (error) {
+    logError(error, { action: "admin/applications/[id]" });
+    return apiError("Failed to perform action", 500);
+  }
+}
