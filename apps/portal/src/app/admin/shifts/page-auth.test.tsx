@@ -1,0 +1,80 @@
+import { describe, expect, it, vi } from "vitest";
+
+const { mockRequireAdminContext } = vi.hoisted(() => ({
+  mockRequireAdminContext: vi.fn(),
+}));
+
+vi.mock("@/lib/auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
+
+vi.mock("@playa-os/db/client", () => ({
+  db: new Proxy(
+    {},
+    {
+      get() {
+        throw new Error("db should not be touched in gate-only tests");
+      },
+    },
+  ),
+}));
+
+vi.mock("@playa-os/db/schema", () => ({
+  importantDates: {},
+  memberTagAssignments: {},
+  memberTags: {},
+  profiles: {},
+  shiftSignups: {},
+  shifts: {},
+  shiftTypes: {},
+}));
+
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: vi.fn(),
+}));
+
+vi.mock("@playa-os/portal-data/shifts/roles", () => ({
+  getShiftRoles: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("@/lib/camp-services", () => ({
+  getCampServices: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("@/components/ui/section-card", () => ({ SectionCard: () => null }));
+vi.mock("@/components/admin/bulk-create-shifts-dialog", () => ({ BulkCreateShiftsDialog: () => null }));
+vi.mock("@/components/admin/bulk-edit-shifts-dialog", () => ({ BulkEditShiftsDialog: () => null }));
+vi.mock("@/components/admin/create-shift-dialog", () => ({ CreateShiftDialog: () => null }));
+vi.mock("@/components/admin/export-shifts-button", () => ({ ExportShiftsButton: () => null }));
+vi.mock("@/components/admin/manage-shift-types-dialog", () => ({ ManageShiftTypesDialog: () => null }));
+vi.mock("@/components/admin/publish-shifts-button", () => ({ PublishShiftsButton: () => null }));
+vi.mock("@/components/admin/shift-day-planner-view", () => ({ ShiftDayPlannerView: () => null }));
+vi.mock("@/components/admin/shift-spreadsheet-view", () => ({ ShiftSpreadsheetView: () => null }));
+vi.mock("./actions", () => ({
+  assignShelterToShift: vi.fn(),
+  assignUserToShift: vi.fn(),
+  bulkCreateShifts: vi.fn(),
+  clearShiftsForDate: vi.fn(),
+  copyShiftDay: vi.fn(),
+  createShift: vi.fn(),
+  createShiftType: vi.fn(),
+  deleteShift: vi.fn(),
+  deleteShiftType: vi.fn(),
+  fetchRosterWithQuotas: vi.fn(),
+  getAvailableMembersForShift: vi.fn(),
+  getAvailableSheltersForShift: vi.fn(),
+  publishShiftAssignments: vi.fn(),
+  removeShiftSignup: vi.fn(),
+  updateShift: vi.fn(),
+  updateShiftType: vi.fn(),
+  updateSignupRole: vi.fn(),
+}));
+
+describe("AdminShiftsPage auth gate (V2)", () => {
+  it("calls requireAdminContext before doing any work", async () => {
+    mockRequireAdminContext.mockRejectedValueOnce(new Error("admin only"));
+    const { default: AdminShiftsPage } = await import("./page");
+
+    await expect(AdminShiftsPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("admin only");
+
+    expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
+  });
+});
