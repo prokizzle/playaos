@@ -4,9 +4,9 @@ import { redirect } from "next/navigation";
 
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import type { Metadata } from "next";
 
-import { NoActiveYearBanner } from "@/components/admin/no-active-year-banner";
 import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
 import { CloseYearButton } from "./components/close-year-button";

@@ -2,10 +2,10 @@
 
 import { useCallback, useState } from "react";
 
+import type { ShiftRole } from "@playa-os/portal-data/shifts/assignment-role";
+import type { RosterShelter, ShelterForShift } from "@playa-os/portal-data/shifts/roster-types";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Users, X } from "lucide-react";
-
-import type { RosterShelter, ShelterForShift, ShiftRole } from "@/app/admin/shifts/actions";
 
 import { BatchAssignModal } from "./batch-assign-modal";
 import { ShiftRosterTab } from "./shift-roster-tab";

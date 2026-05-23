@@ -5,14 +5,13 @@ import { db } from "@playa-os/db/client";
 import { applications, interviewBookings, interviewers, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import type { InterviewBookingStatus } from "@playa-os/portal-data/contracts/interview-booking";
+import { InterviewInstructionsPanel } from "@playa-os/portal-ui/admin/interview-instructions-panel";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { formatDistanceToNow } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ArrowLeft, Calendar, Mail, Phone, User, UserCheck, Video } from "lucide-react";
-
-import { InterviewInstructionsPanel } from "@/components/admin/interview-instructions-panel";
 
 import { getActiveInterviewerCount, getActiveInterviewers, getAdminUsers } from "../actions";
 import { getApplicationActivity, sendApplicationMessage } from "../message-actions";

@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
 
+import { UnpaidMembers } from "@playa-os/portal-ui/admin/unpaid-members";
 import { and, asc, eq } from "drizzle-orm";
 import { Caravan, DollarSign, HeartHandshake, Receipt } from "lucide-react";
 
 import { NoActiveYearBanner } from "@/app/(app)/(portal)/admin/bookkeeping/components/no-active-year-banner";
-import { UnpaidMembers } from "@/components/admin/unpaid-members";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatCard } from "@/components/ui/stat-card";
 import { requireAdminContext } from "@/lib/auth/clerk";

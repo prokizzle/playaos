@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getLeadRoleSlugs } from "./export-shifts-button";
+import { getLeadRoleSlugs } from "./export-shifts-utils";
 
 describe("getLeadRoleSlugs", () => {
   it("falls back to legacy lead roles when no configured role is marked as lead", () => {

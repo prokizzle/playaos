@@ -1,4 +1,5 @@
-import { NotificationComposer } from "@/components/admin/notification-composer";
+import { NotificationComposer } from "@playa-os/portal-ui/admin/notification-composer";
+
 import { SectionCard } from "@/components/ui/section-card";
 import { requireAdminContext } from "@/lib/auth/clerk";
 

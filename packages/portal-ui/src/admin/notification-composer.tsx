@@ -2,9 +2,8 @@
 
 import { useRef, useState } from "react";
 
+import type { NotificationLogEntry } from "@playa-os/portal-data/notifications/log-types";
 import type { Result } from "@playa-os/portal-infra/errors/result";
-
-import type { NotificationLogEntry } from "@/app/admin/notifications/actions";
 
 export interface NotificationComposerActions {
   sendPushNotification: (input: {

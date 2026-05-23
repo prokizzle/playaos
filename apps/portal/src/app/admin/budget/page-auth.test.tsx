@@ -58,7 +58,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 
 const BANNER_TAG = Symbol("no-active-year-banner");
 
-vi.mock("@/components/admin/no-active-year-banner", () => ({
+vi.mock("@playa-os/portal-ui/admin/no-active-year-banner", () => ({
   NoActiveYearBanner: Object.assign(() => null, { __tag: BANNER_TAG }),
 }));
 

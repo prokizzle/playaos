@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
+import { getDietaryBadges, getShiftCoverageStatus } from "@playa-os/portal-data/shifts/utils";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { format, parseISO } from "date-fns";
 import {
@@ -16,8 +17,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-
-import { getDietaryBadges, getShiftCoverageStatus } from "@/app/admin/shifts/utils";
 
 import { getShiftRoleGroups } from "./shift-role-groups";
 
