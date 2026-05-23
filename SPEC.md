@@ -93,7 +93,7 @@ T51|x|extract `@/lib/firebase/*` → pkg|V5,V6
 T52|x|extract `@/lib/settings/*` → pkg|V5,V6
 T53|x|extract `@/lib/sheetdb/*` → pkg|V5,V6
 T54|x|extract `@/lib/camp-services/*` → pkg|V5,V6
-T55|.|extract `@/lib/ai/*` → pkg|V5,V6
+T55|x|extract `@/lib/ai/*` → pkg|V5,V6
 T56|.|extract `@/lib/crowded/*` → pkg|V5,V6
 T57|.|extract `@/lib/tasks/*` → pkg|V5,V6
 T58|.|extract `@/components/admin/*` → portal-ui|V5,V6

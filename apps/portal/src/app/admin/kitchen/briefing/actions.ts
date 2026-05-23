@@ -1,9 +1,8 @@
 "use server";
 
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { generateKitchenBriefing } from "@playa-os/portal-data/ai";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-
-import { generateKitchenBriefing } from "@/lib/ai";
 
 interface BriefingInput {
   date: string;

@@ -649,6 +649,9 @@ importers:
       '@playaos/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@playaos/ui-kit':
+        specifier: workspace:*
+        version: link:../../packages/ui-kit
       '@react-email/components':
         specifier: ^1.0.12
         version: 1.0.12(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
@@ -968,6 +971,9 @@ importers:
       '@react-email/components':
         specifier: ^1.0.12
         version: 1.0.12(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      ai:
+        specifier: ^6.0.176
+        version: 6.0.191(zod@4.4.3)
       date-fns:
         specifier: ^4.3.0
         version: 4.3.0
