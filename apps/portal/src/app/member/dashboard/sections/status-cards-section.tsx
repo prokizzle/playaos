@@ -12,10 +12,10 @@ import {
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { StatCard } from "@playa-os/portal-ui/ui/stat-card";
 import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import { Calendar, CalendarCheck, DollarSign, FileText } from "lucide-react";
 
-import { StatCard } from "@/components/ui/stat-card";
 import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { getActiveYear } from "@/lib/queries/active-year";
 

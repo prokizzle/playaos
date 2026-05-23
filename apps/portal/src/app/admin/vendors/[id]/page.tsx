@@ -5,10 +5,9 @@ import { db } from "@playa-os/db/client";
 import { vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { StatCard } from "@playa-os/portal-ui/ui/stat-card";
 import { and, eq } from "drizzle-orm";
 import { ArrowLeft, CircleDollarSign, FileText, ReceiptText, Wallet } from "lucide-react";
-
-import { StatCard } from "@/components/ui/stat-card";
 
 import {
   createPayment,

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { useToast } from "@playa-os/portal-ui/ui/toast";
 import {
   InterviewScheduler,
   type InterviewSchedulerExistingBooking,
@@ -9,7 +10,6 @@ import {
 } from "@playaos/ui-kit";
 import { AlertTriangle, CalendarClock, Check, CheckCircle, Clock, MessageSquare, Send, User, X } from "lucide-react";
 
-import { useToast } from "../../../../components/ui/toast";
 import {
   addInterviewNote,
   addRedFlag,

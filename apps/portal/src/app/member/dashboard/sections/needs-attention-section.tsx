@@ -2,10 +2,10 @@ import { db } from "@playa-os/db/client";
 import { documentSignatures, documents, meetingRsvps, meetings, memberDuesStatus } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { AlertTile } from "@playa-os/portal-ui/ui/alert-tile";
 import { and, eq, inArray } from "drizzle-orm";
 import { AlertTriangle, DollarSign, FileText } from "lucide-react";
 
-import { AlertTile } from "@/components/ui/alert-tile";
 import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { hasFutureDate } from "@/lib/meetings/has-future-date";
 import { getActiveYear } from "@/lib/queries/active-year";

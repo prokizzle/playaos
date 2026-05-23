@@ -14,10 +14,9 @@ import {
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { StatCard } from "@playa-os/portal-ui/ui/stat-card";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { CalendarX, Home, Truck, Users, Wrench } from "lucide-react";
-
-import { StatCard } from "@/components/ui/stat-card";
 
 export default async function LogisticsPage() {
   // V2: admin entry-gate (was requireOrgContext).

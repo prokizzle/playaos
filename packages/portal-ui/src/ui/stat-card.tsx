@@ -1,5 +1,6 @@
-import { cn } from "@playa-os/portal-ui/lib/utils";
 import type { LucideIcon } from "lucide-react";
+
+import { cn } from "../lib/utils";
 
 interface StatCardProps {
   icon: LucideIcon;
