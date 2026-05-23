@@ -1,8 +1,7 @@
 import Link from "next/link";
 
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { ArrowLeft, CalendarX } from "lucide-react";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 import { getUnsureDateMembers } from "./actions";
 import { UnsureDatesList } from "./unsure-dates-list";

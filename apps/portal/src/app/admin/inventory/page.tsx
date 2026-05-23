@@ -6,11 +6,10 @@ import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { requireUUID } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, asc, eq } from "drizzle-orm";
 import { Sparkles } from "lucide-react";
 import { z } from "zod";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 import { CATEGORIES, type Category, categoryLabels, requireCategory } from "./inventory.types";
 import { InventoryItemForm } from "./inventory-item-form";

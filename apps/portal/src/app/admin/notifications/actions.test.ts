@@ -94,7 +94,7 @@ vi.mock("@playa-os/portal-data/notifications/onesignal", () => ({
 
 // Mock plan limits
 const mockCheckPlanLimit = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/gates/plan-limits", () => ({
+vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   checkPlanLimit: mockCheckPlanLimit,
 }));
 

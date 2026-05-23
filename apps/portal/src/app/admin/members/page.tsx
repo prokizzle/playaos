@@ -1,4 +1,4 @@
-import { SectionCard } from "@/components/ui/section-card";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 
 import { InviteUserForm } from "./add-member-form";
 import { ExportMembersButton } from "./export-members-button";

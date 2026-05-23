@@ -3,11 +3,10 @@ import Link from "next/link";
 import { db } from "@playa-os/db/client";
 import { buildWeekHeadcount, dailyHeadcount, strikeCrewHeadcount, tshirtSizeTotals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { Users } from "lucide-react";
 import type { Metadata } from "next";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 import { MealsSection } from "./meals-section";
 

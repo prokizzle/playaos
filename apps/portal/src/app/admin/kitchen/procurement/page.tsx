@@ -1,7 +1,6 @@
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { Building2 } from "lucide-react";
-
-import { SectionCard } from "@/components/ui/section-card";
 
 export default async function KitchenProcurementPage() {
   await requireAdminContext();

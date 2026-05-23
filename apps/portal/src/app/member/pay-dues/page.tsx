@@ -8,6 +8,7 @@ import {
   shelters,
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   BatteryCharging,
@@ -25,7 +26,6 @@ import {
 
 import { CopyPromoCodeButton } from "@/components/payments/copy-promo-code-button";
 import { RichText } from "@/components/richtext-html";
-import { SectionCard } from "@/components/ui/section-card";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
 import {
   DUES_INFO,

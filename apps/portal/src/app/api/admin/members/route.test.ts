@@ -30,7 +30,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 
 // PLA-390: gate added to POST. Default to no-op so existing happy-path
 // tests pass; per-test overrides simulate the at-cap rejection.
-vi.mock("@/lib/gates/plan-limits", () => ({
+vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn().mockResolvedValue(undefined),
   // Pure predicate — preserve real behavior so callers' branch logic is testable.
   statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
@@ -729,7 +729,7 @@ describe("POST /api/admin/members", () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue(null);
     const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(checkPlanLimit).mockRejectedValueOnce(
       new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),
     );
@@ -747,7 +747,7 @@ describe("POST /api/admin/members", () => {
   it("skips checkPlanLimit when status is 'inactive' (PLA-390 gate)", async () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue(null);
-    const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(checkPlanLimit).mockClear();
 
     const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-2" }]);

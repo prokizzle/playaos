@@ -27,7 +27,7 @@ vi.mock("./sync-status", () => ({
   SyncStatus: Object.assign(() => null, { __tag: STATUS_TAG }),
 }));
 
-vi.mock("@/components/ui/section-card", () => ({
+vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
   SectionCard: ({ children }: { children: ReactNode }) => children,
 }));
 

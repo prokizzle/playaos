@@ -22,7 +22,7 @@ vi.mock("./contacts-sync-panel", () => ({
   ContactsSyncPanel: Object.assign(() => null, { __tag: PANEL_TAG }),
 }));
 
-vi.mock("@/components/ui/section-card", () => ({
+vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
   SectionCard: ({ children }: { children: ReactNode }) => children,
 }));
 

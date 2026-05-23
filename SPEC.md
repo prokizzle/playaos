@@ -84,7 +84,7 @@ T42|x|extract admin/settings → apps/portal (largest: 57 files)|V1,V2,V4,I.web
 T43|x|extract member routes → apps/portal (mirror of admin set)|V1,V2,V3,V7,I.web
 T44|x|extract `@/lib/auth/clerk` → workspace pkg (drop apps/portal local stub)|V5,V6,V10
 T45|.|extract `@/lib/email/*` → portal-data/email or pkg|V5,V6
-T46|.|extract `@/lib/gates/*` → pkg|V5,V6
+T46|x|extract `@/lib/gates/*` → pkg|V5,V6
 T47|~|extract `@/lib/google/*` → pkg (constants/errors/config/tokens/scopes/contacts done in T13; calendar/drive/rate-limit/actions remain)|V5,V6,V9
 T48|.|extract `@/lib/scheduling/*` → pkg|V5,V6
 T49|.|extract `@/lib/services/*` → pkg|V5,V6
@@ -103,7 +103,7 @@ T61|.|extract `@/hooks/use-data-table-instance` → portal-ui/hooks|V5,V6
 T62|.|migrate root middleware to apps/portal exclusively. delete root portal routing.|V11,I.web
 T63|.|migrate `apps/auth` Clerk shared-key audit (loop-counter coverage)|I.env
 T64|.|DB migration: widen `member_camp_years_user_id_year_key` to include `org_id`|V8
-T65|.|drop apps/portal local stubs after `@playa-os/portal-auth` pkg lands|V10,T44
+T65|x|drop apps/portal local stubs after `@playa-os/portal-auth` pkg lands|V10,T44
 T66|.|delete root `src/app/(app)/(portal)/admin/*` after all slices verified prod|I.web
 T67|.|delete root `src/app/(app)/(portal)/member/*` after T43 verified prod|I.web
 

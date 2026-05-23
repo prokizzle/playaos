@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn } from "@playa-os/portal-ui/lib/utils";
 
 /**
  * Renders CMS-authored HTML (e.g. from Sanity richtext) via dangerouslySetInnerHTML.

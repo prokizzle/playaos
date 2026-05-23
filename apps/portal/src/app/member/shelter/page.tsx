@@ -3,7 +3,10 @@ import Link from "next/link";
 import { db } from "@playa-os/db/client";
 import { profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { checkShelterGate } from "@playa-os/portal-data/gates";
+import { fetchGateCheckInput } from "@playa-os/portal-data/gates/server";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { AlertTriangle, Mail } from "lucide-react";
@@ -12,9 +15,6 @@ import { searchMembers } from "@/app/member/profile/actions";
 import { CreateShelterForm, type CreateShelterFormActions } from "@/components/shelters/create-shelter-form";
 import { PendingInviteCard } from "@/components/shelters/pending-invite-card";
 import { ShelterCard, type ShelterCardActions } from "@/components/shelters/shelter-card";
-import { SectionCard } from "@/components/ui/section-card";
-import { checkShelterGate } from "@/lib/gates";
-import { fetchGateCheckInput } from "@/lib/gates/server";
 
 import {
   createShelter,

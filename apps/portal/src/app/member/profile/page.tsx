@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
-import { SectionCard } from "@/components/ui/section-card";
+import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+
 import { getGravatarUrl } from "@/lib/gravatar";
 
 import { getMember, getReferrerById } from "./actions";

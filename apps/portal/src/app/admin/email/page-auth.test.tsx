@@ -6,7 +6,7 @@ const { mockRequireAdminContext } = vi.hoisted(() => ({
 
 vi.mock("@playa-os/portal-auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
 
-vi.mock("@/components/ui/section-card", () => ({
+vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
   SectionCard: ({ children }: { children: React.ReactNode }) => children,
 }));
 

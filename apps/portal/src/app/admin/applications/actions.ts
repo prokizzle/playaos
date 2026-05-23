@@ -24,6 +24,7 @@ import {
   canSendInterviewInvite,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
+import { runWithCapGate } from "@playa-os/portal-data/gates/plan-limits";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -35,7 +36,6 @@ import { EVENTS, track } from "@/lib/analytics";
 import { sendBrevoEvent } from "@/lib/analytics/destinations/brevo";
 import { getAppUrl } from "@/lib/app-url";
 import { syncMembersToContacts } from "@/lib/crowded/sync";
-import { runWithCapGate } from "@/lib/gates/plan-limits";
 import { cancelInterviewBooking, createInterviewBooking } from "@/lib/scheduling/booking";
 
 import { sendApplicantStatusEmail } from "./notifications";
