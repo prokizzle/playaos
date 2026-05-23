@@ -2,9 +2,10 @@
 // Computes available time slots based on interviewer availability,
 // overrides, and Google Calendar busy times
 
-import type { BusySlot } from "@playa-os/portal-data/google/calendar";
 import { addDays, addMinutes, eachDayOfInterval, format, getDay, setHours, setMinutes, startOfDay } from "date-fns";
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
+
+import type { BusySlot } from "../google/calendar";
 
 export interface AvailabilityPattern {
   day_of_week: number;

@@ -86,7 +86,7 @@ T44|x|extract `@/lib/auth/clerk` → workspace pkg (drop apps/portal local stub)
 T45|x|extract `@/lib/email/*` → portal-data/email or pkg|V5,V6
 T46|x|extract `@/lib/gates/*` → pkg|V5,V6
 T47|~|extract `@/lib/google/*` → pkg (constants/errors/config/tokens/scopes/contacts done in T13; calendar/drive/rate-limit/actions remain)|V5,V6,V9
-T48|.|extract `@/lib/scheduling/*` → pkg|V5,V6
+T48|x|extract `@/lib/scheduling/*` → pkg|V5,V6
 T49|.|extract `@/lib/services/*` → pkg|V5,V6
 T50|.|extract `@/lib/analytics/*` → pkg|V5,V6
 T51|.|extract `@/lib/firebase/*` → pkg|V5,V6
