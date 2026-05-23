@@ -11,7 +11,7 @@ vi.mock("@/lib/notifications/logistics", () => ({
 }));
 
 // Mock analytics
-vi.mock("@/lib/analytics", () => ({
+vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: {
     PROFILE_UPDATED: "Profile Updated",
     PROFILE_PHOTO_UPLOADED: "Profile Photo Uploaded",

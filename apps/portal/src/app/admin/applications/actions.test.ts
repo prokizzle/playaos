@@ -29,7 +29,7 @@ vi.mock("@playa-os/portal-data/email/templates/application-status", () => ({
 }));
 
 // Mock Brevo analytics (approveApplication calls sendBrevoEvent)
-vi.mock("@/lib/analytics/destinations/brevo", () => ({
+vi.mock("@playa-os/portal-data/analytics/destinations/brevo", () => ({
   sendBrevoEvent: vi.fn(),
 }));
 
@@ -62,7 +62,7 @@ vi.mock("@playa-os/portal-data/notifications/push", () => ({
 }));
 
 // Mock analytics
-vi.mock("@/lib/analytics", () => ({
+vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: {
     INTERVIEW_INVITE_SENT: "Interview Invite Sent",
     APPLICATION_APPROVED: "Application Approved",
@@ -252,12 +252,11 @@ function resetDrizzleMock() {
 }
 
 import { db } from "@playa-os/db/client";
+import { track } from "@playa-os/portal-data/analytics";
+import { sendBrevoEvent } from "@playa-os/portal-data/analytics/destinations/brevo";
 import { sendEmail } from "@playa-os/portal-data/email/client";
 import { sendPush } from "@playa-os/portal-data/notifications/push";
 import { invalidate } from "@playa-os/portal-infra/cache";
-
-import { track } from "@/lib/analytics";
-import { sendBrevoEvent } from "@/lib/analytics/destinations/brevo";
 
 import {
   addInterviewNote,

@@ -5,7 +5,7 @@ vi.mock("next/cache", () => ({
 }));
 
 // Mock analytics
-vi.mock("@/lib/analytics", () => ({
+vi.mock("@playa-os/portal-data/analytics", () => ({
   EVENTS: { DUES_TIER_SELECTED: "Dues Tier Selected" },
   track: vi.fn(),
 }));

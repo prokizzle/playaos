@@ -3,6 +3,7 @@
 import { db } from "@playa-os/db/client";
 import { feeAssignments, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import {
   assertValidShelterData,
   assertValidShelterUpdate,
@@ -14,7 +15,6 @@ import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/ser
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { and, eq, sql } from "drizzle-orm";
 
-import { EVENTS, track } from "@/lib/analytics";
 import { ConflictError, NotFoundError, withErrorHandling } from "@/lib/errors";
 import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 

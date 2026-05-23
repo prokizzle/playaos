@@ -3,6 +3,7 @@
 import { db } from "@playa-os/db/client";
 import { feeAssignments, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
 import {
   assertValidAssignmentTransition,
   assertValidMapCoordinates,
@@ -16,8 +17,6 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq } from "drizzle-orm";
-
-import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
 
 export async function approveShelterAssignment(assignmentId: string) {
   return withErrorHandling(

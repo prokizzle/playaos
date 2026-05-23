@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^7.2.9",
-    "@getbrevo/brevo": "^5.0.4",
     "@playa-os/auth": "workspace:*",
     "@playa-os/casl": "workspace:*",
     "@playa-os/db": "workspace:*",

@@ -3,12 +3,11 @@
 import { db } from "@playa-os/db/client";
 import { checkinLog, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, desc, eq, isNull } from "drizzle-orm";
-
-import { EVENTS, track } from "@/lib/analytics";
 
 import { CHECKIN_TYPES, type CheckinHistoryEntry, type CheckinType, type PresenceMember } from "./types";
 
