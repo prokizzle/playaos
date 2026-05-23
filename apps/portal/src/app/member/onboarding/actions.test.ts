@@ -146,7 +146,7 @@ vi.mock("@playa-os/db/client", () => ({ db: mockDb }));
 
 // Mock sendEmail
 const mockSendEmail = vi.fn().mockResolvedValue({ success: true, id: "email-1" });
-vi.mock("@/lib/email/client", () => ({
+vi.mock("@playa-os/portal-data/email/client", () => ({
   sendEmail: (...args: unknown[]) => mockSendEmail(...args),
 }));
 

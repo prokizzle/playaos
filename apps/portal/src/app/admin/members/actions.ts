@@ -611,7 +611,7 @@ export async function deleteProfile(profileId: string) {
 
       // Fire-and-forget: remove from Resend contact list without delaying the response
       if (profile?.email && process.env.RESEND_API_KEY) {
-        const { enqueueResendFireAndForget, getResend } = await import("@/lib/email/resend-client");
+        const { enqueueResendFireAndForget, getResend } = await import("@playa-os/portal-data/email/resend-client");
         const resend = getResend();
         enqueueResendFireAndForget(() => resend.contacts.remove({ email: profile.email }));
       }
