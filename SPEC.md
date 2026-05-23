@@ -70,7 +70,7 @@ T28|x|extract admin/email (page+history+templates+preview) → apps/portal|V1,V2
 T29|x|extract admin/payments → apps/portal (slice only; billing-year migration deferred to follow-up)|V1,V2,I.web
 T30|x|extract admin/checkin → apps/portal|V1,V2,I.web
 T31|x|extract admin/dashboard → apps/portal|V1,V2,V3,V4,I.web
-T32|.|extract admin/tasks → apps/portal — DEFERRED: 1732 LOC + `@/lib/tasks/{categories,task-status-contract}`; revisit with task-contract pkg|V1,V2,I.web
+T32|x|extract admin/tasks → apps/portal — page, actions, components, GET/POST /api/admin/tasks|V1,V2,I.web
 T33|.|extract admin/documents → apps/portal — DEFERRED: ~1200 LOC + 3 vendored components (documents-table 162, upload-document-dialog 269, waiver-renderer) + `@/lib/waivers/{types,templates}`; waiver-builder slice needs AI surface contract|V1,V2,I.web
 T34|x|extract admin/inventory → apps/portal|V1,V2,I.web
 T35|x|extract admin/shifts → apps/portal|V1,V2,V3,I.web
