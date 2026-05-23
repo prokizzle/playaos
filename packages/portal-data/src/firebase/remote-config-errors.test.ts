@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isTransientRemoteConfigFailure } from "@/lib/firebase/remote-config-errors";
+import { isTransientRemoteConfigFailure } from "./remote-config-errors";
 
 describe("isTransientRemoteConfigFailure", () => {
   it("returns false for null, primitives, and objects without a string code", () => {

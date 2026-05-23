@@ -1,6 +1,6 @@
 "use client";
 
-import { type FeatureFlag, useFeatureFlag } from "@/lib/firebase/feature-flags";
+import { type FeatureFlag, useFeatureFlag } from "@playa-os/portal-data/firebase/feature-flags";
 
 interface FeatureFlagGateProps {
   flag: FeatureFlag;

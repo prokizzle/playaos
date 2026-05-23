@@ -5,8 +5,8 @@ import { createContext, useContext } from "react";
 import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { fetchAndActivate, getBoolean, type RemoteConfig } from "firebase/remote-config";
 
-import { getFirebaseRemoteConfig } from "@/lib/firebase/config";
-import { isTransientRemoteConfigFailure } from "@/lib/firebase/remote-config-errors";
+import { getFirebaseRemoteConfig } from "./config";
+import { isTransientRemoteConfigFailure } from "./remote-config-errors";
 
 // Default values for feature flags (used when Firebase is unavailable or in tests)
 export const DEFAULT_FEATURE_FLAGS = {

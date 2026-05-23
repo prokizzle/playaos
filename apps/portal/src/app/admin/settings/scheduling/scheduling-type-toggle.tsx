@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { useFeatureFlag } from "@/lib/firebase/feature-flags";
+import { useFeatureFlag } from "@playa-os/portal-data/firebase/feature-flags";
 
 import { updateSchedulingType } from "./actions";
 
