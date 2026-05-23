@@ -8,6 +8,90 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./api": {
+      "types": "./src/api/index.ts",
+      "default": "./src/api/index.ts"
+    },
+    "./api/*": {
+      "types": "./src/api/*.ts",
+      "default": "./src/api/*.ts"
+    },
+    "./cache": {
+      "types": "./src/cache/index.ts",
+      "default": "./src/cache/index.ts"
+    },
+    "./cache/*": {
+      "types": "./src/cache/*.ts",
+      "default": "./src/cache/*.ts"
+    },
+    "./crypto": {
+      "types": "./src/crypto/index.ts",
+      "default": "./src/crypto/index.ts"
+    },
+    "./crypto/*": {
+      "types": "./src/crypto/*.ts",
+      "default": "./src/crypto/*.ts"
+    },
+    "./csv": {
+      "types": "./src/csv/index.ts",
+      "default": "./src/csv/index.ts"
+    },
+    "./csv/*": {
+      "types": "./src/csv/*.ts",
+      "default": "./src/csv/*.ts"
+    },
+    "./db/*": {
+      "types": "./src/db/*.ts",
+      "default": "./src/db/*.ts"
+    },
+    "./embed": {
+      "types": "./src/embed/index.ts",
+      "default": "./src/embed/index.ts"
+    },
+    "./embed/*": {
+      "types": "./src/embed/*.ts",
+      "default": "./src/embed/*.ts"
+    },
+    "./errors": {
+      "types": "./src/errors/index.ts",
+      "default": "./src/errors/index.ts"
+    },
+    "./errors/*": {
+      "types": "./src/errors/*.ts",
+      "default": "./src/errors/*.ts"
+    },
+    "./queue": {
+      "types": "./src/queue/index.ts",
+      "default": "./src/queue/index.ts"
+    },
+    "./queue/*": {
+      "types": "./src/queue/*.ts",
+      "default": "./src/queue/*.ts"
+    },
+    "./realtime": {
+      "types": "./src/realtime/index.ts",
+      "default": "./src/realtime/index.ts"
+    },
+    "./realtime/*": {
+      "types": "./src/realtime/*.ts",
+      "default": "./src/realtime/*.ts"
+    },
+    "./storage": {
+      "types": "./src/storage/index.ts",
+      "default": "./src/storage/index.ts"
+    },
+    "./storage/*": {
+      "types": "./src/storage/*.ts",
+      "default": "./src/storage/*.ts"
+    },
+    "./supabase": {
+      "types": "./src/supabase/index.ts",
+      "default": "./src/supabase/index.ts"
+    },
+    "./supabase/*": {
+      "types": "./src/supabase/*.ts",
+      "default": "./src/supabase/*.ts"
+    },
     "./*": {
       "types": "./src/*.ts",
       "default": "./src/*.ts"
