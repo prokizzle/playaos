@@ -403,27 +403,18 @@ importers:
 
   apps/auth:
     dependencies:
-      '@clerk/nextjs':
-        specifier: ^7.4.1
-        version: 7.4.1(next@16.2.6(@babel/core@7.29.0)(@opentelemetry/api@1.9.1)(@playwright/test@1.59.1)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(sass@1.77.4))(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       '@playa-os/auth':
         specifier: workspace:*
         version: link:../../packages/auth
       '@playa-os/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@playa-os/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      '@playaos/auth-ui':
-        specifier: workspace:*
-        version: link:../../packages/auth-ui
-      '@playaos/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      '@playaos/ui-kit':
-        specifier: workspace:*
-        version: link:../../packages/ui-kit
+      '@supabase/ssr':
+        specifier: ^0.10.3
+        version: 0.10.3(@supabase/supabase-js@2.106.1)
+      '@supabase/supabase-js':
+        specifier: ^2.106.1
+        version: 2.106.1
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
@@ -4484,6 +4475,11 @@ packages:
   '@supabase/realtime-js@2.106.1':
     resolution: {integrity: sha512-eQCYri5E8KsjpDgC7g28cOOS2britjUWdNSJluFMainqrMRepzjOnaxqXc3RoAz7H0dxmBrfLUNF6NGP8C+YaA==}
     engines: {node: '>=20.0.0'}
+
+  '@supabase/ssr@0.10.3':
+    resolution: {integrity: sha512-ux2CJgX89h0Fz2lY7ZNafNG2SkXpyRc5dz77K9eKeBLPdtywQixKwIuetDeIViAJBp/buOUVmgj8PVesOklNpw==}
+    peerDependencies:
+      '@supabase/supabase-js': ^2.105.3
 
   '@supabase/storage-js@2.106.1':
     resolution: {integrity: sha512-HWcLIhqinhWKpOQ3WzglR2unjW0eh9J7yOu3IZrZNIEkraK4La/HDvTqndljGsNw0itPtyHhuKBxRoPG1VUARw==}
@@ -14276,6 +14272,11 @@ snapshots:
     dependencies:
       '@supabase/phoenix': 0.4.2
       tslib: 2.8.1
+
+  '@supabase/ssr@0.10.3(@supabase/supabase-js@2.106.1)':
+    dependencies:
+      '@supabase/supabase-js': 2.106.1
+      cookie: 1.0.2
 
   '@supabase/storage-js@2.106.1':
     dependencies:

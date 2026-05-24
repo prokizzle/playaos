@@ -4,19 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "next dev --port 3002",
-    "build": "pnpm --filter @playaos/auth-ui build && next build",
+    "build": "next build",
     "start": "next start --port 3002",
     "typecheck": "tsc --noEmit",
     "generate:keys": "tsx scripts/generate-keys.ts"
   },
   "dependencies": {
-    "@clerk/nextjs": "^7.4.1",
     "@playa-os/auth": "workspace:*",
     "@playa-os/db": "workspace:*",
-    "@playa-os/shared": "workspace:*",
-    "@playaos/auth-ui": "workspace:*",
-    "@playaos/ui": "workspace:*",
-    "@playaos/ui-kit": "workspace:*",
+    "@supabase/ssr": "^0.10.3",
+    "@supabase/supabase-js": "^2.106.1",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.2",
     "jose": "^5.9.0",
