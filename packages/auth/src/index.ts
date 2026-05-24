@@ -7,6 +7,18 @@ export { AuthError, ForbiddenError, OrgContextError, ProfileNotFoundError } from
 export type { AuthMiddlewareOptions } from "./middleware";
 export { authMiddleware, createRouteMatcher } from "./middleware";
 export { auth, currentUser } from "./server";
+export type {
+  SupabaseAuthConfig,
+  SupabaseJwtClaims,
+  SupabaseOrgContextClaims,
+  SupabaseOrgContextResult,
+  SupabaseVerifyResult,
+} from "./supabase";
+export {
+  extractBearerToken,
+  supabaseClaimsToOrgContext,
+  verifySupabaseJwt,
+} from "./supabase";
 export type { ScopeName, TokenClaims, VerifyOptions, VerifyResult } from "./types";
 export { MAX_TTL_SECONDS } from "./types";
 // PlayaOS IdP JWT verifier (added in PLA-490). Full implementation lands in T10.
