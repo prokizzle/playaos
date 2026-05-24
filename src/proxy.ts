@@ -77,8 +77,7 @@ export default clerkMiddleware(async (auth, request) => {
   }
 
   // --- Org portal hosts (subdomain / custom domain) ---
-  // Portal traffic is served by playa-os-portal (apps/portal). Root keeps only
-  // platform + marketing middleware until T66 removes src/app/(app)/(portal).
+  // Portal traffic is served by playa-os-portal (apps/portal).
   if (isPlatformRoute(request)) {
     const platformUrl = new URL(request.url);
     platformUrl.hostname = `app.${BASE_DOMAIN}`;
