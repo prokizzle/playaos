@@ -29,7 +29,7 @@ vi.mock("@playa-os/portal-infra/errors/helpers", () => ({
   requireAuth: mockRequireAuth,
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
 }));
 

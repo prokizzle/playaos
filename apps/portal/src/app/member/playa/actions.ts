@@ -4,7 +4,7 @@ import { unstable_cache } from "next/cache";
 
 import { db } from "@playa-os/db/client";
 import { playaResources } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq } from "drizzle-orm";
 

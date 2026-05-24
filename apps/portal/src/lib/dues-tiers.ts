@@ -5,7 +5,7 @@
 
 import { db } from "@playa-os/db/client";
 import { feeTiers } from "@playa-os/db/schema";
-import { getDefaultOrgId } from "@playa-os/portal-auth/clerk";
+import { getDefaultOrgId } from "@playa-os/portal-auth/context";
 import { and, asc, eq } from "drizzle-orm";
 
 import { DUES_TIERS, type DuesTierInfo } from "@/lib/content";

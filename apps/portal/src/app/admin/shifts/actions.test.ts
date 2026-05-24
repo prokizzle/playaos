@@ -105,7 +105,7 @@ vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: (...args: unknown[]) => mockGetActiveYear(...args),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-user",

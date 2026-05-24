@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, memberDuesStatus, profiles, shelters } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { AuthError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";

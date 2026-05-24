@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { discountCodes, scholarships } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { assertValidScholarshipTransition, type ScholarshipStatus } from "@playa-os/portal-data/contracts";

@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { notificationLog } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { checkPlanLimit } from "@playa-os/portal-data/gates/plan-limits";
 import type { NotificationLogEntry } from "@playa-os/portal-data/notifications/log-types";
 import { sendOneSignalNotification } from "@playa-os/portal-data/notifications/onesignal";

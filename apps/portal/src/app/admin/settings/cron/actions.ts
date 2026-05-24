@@ -1,6 +1,6 @@
 "use server";
 
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { setCronRemindersEnabled } from "@playa-os/portal-data/settings/cron-reminders";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";

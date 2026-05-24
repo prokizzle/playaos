@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { eq } from "drizzle-orm";
 
 import { updateBranding } from "./actions";

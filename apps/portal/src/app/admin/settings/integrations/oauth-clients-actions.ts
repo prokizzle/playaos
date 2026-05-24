@@ -1,7 +1,7 @@
 "use server";
 
 import { dbAdmin, oauthClients } from "@playa-os/db";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import bcrypt from "bcryptjs";

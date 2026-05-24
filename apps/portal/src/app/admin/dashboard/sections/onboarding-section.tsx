@@ -1,4 +1,4 @@
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getOnboardingProgress } from "@playa-os/portal-data/onboarding/progress";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { OnboardingChecklist } from "@playa-os/portal-ui/admin/onboarding-checklist";

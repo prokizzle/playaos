@@ -1,6 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { emailLogs, webhookLogs } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { AuditTimeline } from "@playa-os/portal-ui/admin/audit-timeline";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { desc, eq } from "drizzle-orm";

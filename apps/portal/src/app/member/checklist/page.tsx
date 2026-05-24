@@ -8,7 +8,7 @@ import {
   memberCustomChecklistItems,
   profiles,
 } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, asc, eq } from "drizzle-orm";
 

@@ -1,6 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { applications, meetingDateOptions, meetingRsvps, meetings, profiles } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { Calendar } from "lucide-react";

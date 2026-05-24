@@ -8,7 +8,7 @@ const { mockRequireAdminContext, mockRequireOrgContext, mockSelect } = vi.hoiste
   mockSelect: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
   requireOrgContext: mockRequireOrgContext,
 }));

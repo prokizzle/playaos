@@ -13,7 +13,7 @@ const { mockRequireAdminContext, mockHasAdminRole, mockGetActiveYear, mockRedire
 
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
 }));
 

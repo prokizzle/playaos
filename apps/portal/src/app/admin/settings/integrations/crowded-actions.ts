@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getCrowdedClient } from "@playa-os/portal-data/crowded/client";
 import { CrowdedApiError } from "@playa-os/portal-data/crowded/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";

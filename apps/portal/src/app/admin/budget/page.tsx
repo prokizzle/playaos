@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { budgetItems, budgetSummary, budgetTotals, profiles, vendors } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";

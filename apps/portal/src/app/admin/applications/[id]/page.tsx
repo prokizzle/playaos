@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { applications, interviewBookings, interviewers, profiles } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import type { InterviewBookingStatus } from "@playa-os/portal-data/contracts/interview-booking";
 import { InterviewInstructionsPanel } from "@playa-os/portal-ui/admin/interview-instructions-panel";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";

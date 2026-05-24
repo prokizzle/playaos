@@ -35,7 +35,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 
 // Mock Clerk auth
 const mockRequireOrgContext = vi.fn();
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: (...args: unknown[]) => mockRequireOrgContext(...args),
 }));
 
