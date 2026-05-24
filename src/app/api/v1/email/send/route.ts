@@ -1,13 +1,13 @@
 import type { NextRequest } from "next/server";
 
+import { apiError, apiSuccess, authenticateApiKeyRequest } from "@playa-os/portal-infra/api/auth";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { sendBrevoEvent } from "@/lib/analytics/destinations/brevo";
-import { apiError, apiSuccess, authenticateApiKeyRequest } from "@/lib/api/auth";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
 
 const bodySchema = z.object({
   memberIds: z.array(z.string().uuid()).min(1).max(500),

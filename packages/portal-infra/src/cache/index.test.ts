@@ -2,7 +2,7 @@ import { vi } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { invalidate } from "@/lib/cache";
+import { invalidate } from "./index";
 
 describe("lib/cache barrel", () => {
   it("exports invalidate with expected methods", () => {

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { useRealtimeNotifications } from "@/hooks/use-realtime-notifications";
+import { useRealtimeNotifications } from "@playa-os/portal-infra/realtime/use-realtime-notifications";
 
 import { useToast } from "./ui/toast";
 

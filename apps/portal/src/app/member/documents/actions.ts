@@ -6,15 +6,14 @@ import { db } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
+import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
+import type { SignatureType, WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { getSignedDownloadUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
 import { and, eq } from "drizzle-orm";
-
-import { buildSignedPdf } from "@/lib/documents/signed-pdf";
-import { getSignedDownloadUrl, uploadFile } from "@/lib/storage/client";
-import type { SignatureType, WaiverContent } from "@/lib/waivers/types";
 
 interface SignatureData {
   dataUrl: string;

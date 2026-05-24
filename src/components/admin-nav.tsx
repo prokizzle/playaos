@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { getCampFeatures } from "@playa-os/portal-data/config/camp";
 import {
   Archive,
   BarChart3,
@@ -36,7 +37,6 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 
-import { getCampFeatures } from "@/config/camp";
 import type { OrgFeature } from "@/lib/casl/abilities";
 import { isFeatureEnabled } from "@/lib/casl/features";
 import { cn } from "@/lib/utils";

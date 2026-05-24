@@ -4,7 +4,8 @@
  * CMS-shaped if a backend ever returns again.
  */
 
-import { getCampBranding } from "@/config/camp";
+import { getCampBranding } from "@playa-os/portal-data/config/camp";
+
 import type { EmailPreviewId } from "@/lib/email/preview-metadata";
 
 export interface EmailBaseContent {

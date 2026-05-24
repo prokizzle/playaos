@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockQueryCheckinLogFindFirst = vi.fn();
 const mockUpdate = vi.fn();
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {
@@ -34,7 +34,7 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-const { getAuthenticatedUser } = await import("@/lib/api/auth");
+const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { POST } = await import("./route");
 
 function makeRequest(body: Record<string, unknown>): NextRequest {

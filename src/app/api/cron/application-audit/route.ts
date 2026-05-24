@@ -1,10 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, gt, inArray } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import { applications, interviewBookings } from "@/lib/drizzle/schema/schema";
-import { logError, logWarning } from "@/lib/errors/logger";
 
 /**
  * Application Status Audit — Manual Trigger

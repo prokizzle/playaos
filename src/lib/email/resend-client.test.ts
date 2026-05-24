@@ -6,7 +6,7 @@ vi.mock("resend", () => ({
   },
 }));
 
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
@@ -53,7 +53,7 @@ describe("resend-client", () => {
   });
 
   it("enqueueResendFireAndForget logs errors instead of throwing", async () => {
-    const { logError } = await import("@/lib/errors/logger");
+    const { logError } = await import("@playa-os/portal-infra/errors/logger");
     const { enqueueResendFireAndForget, resendQueue } = await import("./resend-client");
 
     enqueueResendFireAndForget(() => Promise.reject(new Error("silent")));

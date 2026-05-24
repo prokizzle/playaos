@@ -1,6 +1,5 @@
+import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import type { Metadata } from "next";
-
-import { getCampBranding } from "@/config/camp";
 
 import { DeleteAccountForm } from "./form";
 

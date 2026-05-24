@@ -8,11 +8,10 @@ import {
   assertTaskStatusTransitionContract,
   loadTaskStatusGuardContext,
 } from "@playa-os/portal-data/tasks/task-status-contract";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 
 const taskActionSchema = z.object({
   taskId: z.string().min(1, "taskId is required"),

@@ -4,8 +4,8 @@ import {
   AUTH_REDIRECT_COOKIE_NAME,
   getRedirectPathForProfile,
   isAllowedExternalRedirectUrl,
-} from "@/lib/contracts/login-redirect";
-import { logInfo, logWarning } from "@/lib/errors/logger";
+} from "@playa-os/portal-data/contracts/login-redirect";
+import { logInfo, logWarning } from "@playa-os/portal-infra/errors/logger";
 
 /**
  * Resolve post-auth redirect path.

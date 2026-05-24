@@ -6,10 +6,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { auth } from "@clerk/nextjs/server";
+import { getCampFeatures } from "@playa-os/portal-data/config/camp";
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
-import { getCampFeatures } from "@/config/camp";
 import { getHeroProps, getLogoProps } from "@/lib/branding/site-images";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";

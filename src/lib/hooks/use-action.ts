@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import type { Result } from "@/lib/errors/result";
+import type { Result } from "@playa-os/portal-infra/errors/result";
 
 export function useAction<T, Args extends unknown[]>(action: (...args: Args) => Promise<Result<T>>) {
   const [loading, setLoading] = useState(false);

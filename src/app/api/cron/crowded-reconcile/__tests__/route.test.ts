@@ -14,11 +14,11 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-vi.mock("@/lib/crowded/client", () => ({
+vi.mock("@playa-os/portal-data/crowded/client", () => ({
   getCrowdedClient: () => ({ listIntents: mockListIntents, getChapter: vi.fn() }),
 }));
 
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
   logInfo: vi.fn(),
   logWarning: mockLogWarning,
@@ -119,7 +119,7 @@ describe("GET /api/cron/crowded-reconcile", () => {
   });
 
   it("logs collection errors and still returns 200", async () => {
-    const { logError } = await import("@/lib/errors/logger");
+    const { logError } = await import("@playa-os/portal-infra/errors/logger");
     const org = {
       id: "org-1",
       crowdedChapterId: "ch-1",
@@ -137,7 +137,7 @@ describe("GET /api/cron/crowded-reconcile", () => {
   });
 
   it("returns 500 when loading orgs throws", async () => {
-    const { logError } = await import("@/lib/errors/logger");
+    const { logError } = await import("@playa-os/portal-infra/errors/logger");
     mockSelectWhere.mockRejectedValue(new Error("database down"));
 
     const { GET } = await import("../route");

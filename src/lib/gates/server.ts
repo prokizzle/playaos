@@ -1,6 +1,7 @@
+import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { and, eq, ilike, inArray, or } from "drizzle-orm";
 
-import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
 import { db } from "@/lib/drizzle";
 import {
   adminGoogleTokens,
@@ -12,7 +13,6 @@ import {
   profiles,
   shelters,
 } from "@/lib/drizzle/schema/schema";
-import { getActiveYear } from "@/lib/queries/active-year";
 
 import { checkActiveGate, checkAllGates, checkShelterGate, checkShiftGate, type GateCheckInput } from "./index";
 

@@ -1,10 +1,11 @@
 import type { NextRequest } from "next/server";
 
+import { apiError, apiSuccess } from "@playa-os/portal-infra/api/auth";
+import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
+import { embedApiHeaders } from "@playa-os/portal-infra/embed/security";
+
 import { applicationSchema } from "@/app/(app)/(public)/apply/schemas";
-import { apiError, apiSuccess } from "@/lib/api/auth";
 import { submitApplicationForOrg } from "@/lib/applications/submit";
-import { authenticateEmbedSubmissionRequest } from "@/lib/embed/auth";
-import { embedApiHeaders } from "@/lib/embed/security";
 
 export const dynamic = "force-dynamic";
 

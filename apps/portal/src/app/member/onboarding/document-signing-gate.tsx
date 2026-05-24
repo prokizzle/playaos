@@ -5,10 +5,10 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 
+import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { CheckCircle } from "lucide-react";
 
 import { SignDocumentDialog, type SignDocumentDialogActions } from "@/components/documents/sign-document-dialog";
-import type { WaiverContent } from "@/lib/waivers/types";
 
 interface UnsignedDocument {
   id: string;

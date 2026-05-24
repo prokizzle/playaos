@@ -12,7 +12,7 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
   logInfo: vi.fn(),
   logWarning: vi.fn(),

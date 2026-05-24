@@ -1,9 +1,9 @@
 "use client";
 
+import { getCampFeatures } from "@playa-os/portal-data/config/camp";
 import { useStore } from "@tanstack/react-store";
 import { AlertTriangle, CheckCircle, CreditCard, PartyPopper, Utensils } from "lucide-react";
 
-import { getCampFeatures } from "@/config/camp";
 import { DUES_INFO, formatCurrency, getShiftExpectations } from "@/lib/content";
 
 import type { ApplicationWizardForm } from "../application-wizard";

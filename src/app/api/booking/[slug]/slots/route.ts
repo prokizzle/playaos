@@ -1,5 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { getFreeBusy } from "@playa-os/portal-data/google/calendar";
+import { getValidGoogleAccessToken, hasGoogleTokens } from "@playa-os/portal-data/google/tokens";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { addDays } from "date-fns";
 import { and, eq, gte, lte } from "drizzle-orm";
 
@@ -12,9 +15,6 @@ import {
   interviewerAvailability,
   interviewers,
 } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
-import { getFreeBusy } from "@/lib/google/calendar";
-import { getValidGoogleAccessToken, hasGoogleTokens } from "@/lib/google/tokens";
 import { type AvailabilityOverride, formatSlotsForTimezone, generateSlots } from "@/lib/scheduling/slots";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {

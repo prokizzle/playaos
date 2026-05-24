@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@playa-os/portal-infra/api/auth", () => ({
   apiError: vi.fn(
     (msg: string, status: number) =>
       new Response(JSON.stringify({ error: msg }), { status, headers: { "content-type": "application/json" } }),
@@ -32,7 +32,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-vi.mock("@/lib/documents/signed-pdf", () => ({
+vi.mock("@playa-os/portal-data/documents/signed-pdf", () => ({
   buildSignedPdf: vi.fn(),
 }));
 
@@ -40,10 +40,9 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
 import type { NextRequest } from "next/server";
 
+import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
+import { getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-
-import { getAuthenticatedUser } from "@/lib/api/auth";
-import { buildSignedPdf } from "@/lib/documents/signed-pdf";
 
 import { POST } from "./route";
 

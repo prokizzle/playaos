@@ -1,14 +1,14 @@
 import type { NextRequest } from "next/server";
 
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { isTierAllowedForTransport } from "@/lib/content";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles } from "@/lib/drizzle/schema/schema";
 import { getDuesTiers } from "@/lib/dues-tiers";
-import { logError } from "@/lib/errors/logger";
 
 const selectTierSchema = z.object({
   tier: z.string().min(1),

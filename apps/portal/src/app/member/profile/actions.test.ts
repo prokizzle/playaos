@@ -6,7 +6,7 @@ vi.mock("next/cache", () => ({
 }));
 
 // Mock logistics notifications
-vi.mock("@/lib/notifications/logistics", () => ({
+vi.mock("@playa-os/portal-data/notifications/logistics", () => ({
   notifyAdminsOfMemberChange: vi.fn(),
 }));
 
@@ -43,7 +43,7 @@ vi.mock("@playa-os/portal-auth/clerk", () => ({
 const mockUpsertCampYear = vi.fn();
 const mockGetCampYear = vi.fn();
 const mockGetYearsAttended = vi.fn();
-vi.mock("@/lib/queries/camp-years", () => ({
+vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   upsertCampYear: (...args: unknown[]) => mockUpsertCampYear(...args),
   getCampYear: (...args: unknown[]) => mockGetCampYear(...args),
   getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
@@ -52,7 +52,7 @@ vi.mock("@/lib/queries/camp-years", () => ({
 // Mock Supabase storage
 const mockUploadFile = vi.fn();
 const mockGetPublicUrl = vi.fn();
-vi.mock("@/lib/storage/client", () => ({
+vi.mock("@playa-os/portal-infra/storage/client", () => ({
   uploadFile: (...args: unknown[]) => mockUploadFile(...args),
   getPublicUrl: (...args: unknown[]) => mockGetPublicUrl(...args),
 }));
@@ -352,7 +352,7 @@ describe("updateProfile", () => {
   });
 
   it("notifies admins when logistics fields change", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     mockFindFirst.mockResolvedValueOnce({
       id: "user-123",
@@ -387,7 +387,7 @@ describe("updateProfile", () => {
   });
 
   it("does not notify admins when no logistics fields change", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     mockFindFirst.mockResolvedValueOnce({
       id: "user-123",
@@ -412,7 +412,7 @@ describe("updateProfile", () => {
   });
 
   it("does not notify admins when oldProfile is null (new user)", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     mockFindFirst.mockResolvedValueOnce(null);
 
@@ -427,7 +427,7 @@ describe("updateProfile", () => {
   });
 
   it("normalizes false old values to null for logistics comparison", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     mockFindFirst.mockResolvedValueOnce({
       id: "user-123",
@@ -454,7 +454,7 @@ describe("updateProfile", () => {
   });
 
   it("normalizes empty string old values to null for logistics comparison", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     mockFindFirst.mockResolvedValueOnce({
       id: "user-123",
@@ -478,7 +478,7 @@ describe("updateProfile", () => {
   });
 
   it("detects change from null to a value and includes 'not set' label", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     mockFindFirst.mockResolvedValueOnce({
       id: "user-123",
@@ -507,7 +507,7 @@ describe("updateProfile", () => {
   });
 
   it("detects change from a value to null and includes 'not set' label", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     mockFindFirst.mockResolvedValueOnce({
       id: "user-123",
@@ -534,7 +534,7 @@ describe("updateProfile", () => {
   });
 
   it("detects change when old value is true and new value is false (build week)", async () => {
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     mockFindFirst.mockResolvedValueOnce({
       id: "user-123",

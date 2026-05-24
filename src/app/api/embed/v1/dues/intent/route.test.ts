@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/drizzle", () => ({
   db: { query: { feeTiers: { findFirst: vi.fn() } } },
 }));
-vi.mock("@/lib/embed/auth", () => ({ authenticateEmbedRequest: vi.fn() }));
+vi.mock("@playa-os/portal-infra/embed/auth", () => ({ authenticateEmbedRequest: vi.fn() }));
 vi.mock("@/lib/stripe", () => ({ getStripe: vi.fn() }));
 
 const { db } = await import("@/lib/drizzle");
-const { authenticateEmbedRequest } = await import("@/lib/embed/auth");
+const { authenticateEmbedRequest } = await import("@playa-os/portal-infra/embed/auth");
 const { getStripe } = await import("@/lib/stripe");
 const { POST } = await import("./route");
 

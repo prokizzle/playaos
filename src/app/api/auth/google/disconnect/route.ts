@@ -1,10 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { removeScopes, revokeAllScopes } from "@playa-os/portal-data/google/scopes";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { z } from "zod";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
-import { logError } from "@/lib/errors/logger";
-import { removeScopes, revokeAllScopes } from "@/lib/google/scopes";
 
 const disconnectSchema = z
   .object({

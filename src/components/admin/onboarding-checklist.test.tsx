@@ -1,7 +1,6 @@
+import type { OnboardingItem } from "@playa-os/portal-data/onboarding/progress";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-
-import type { OnboardingItem } from "@/lib/onboarding/progress";
 
 import { OnboardingChecklist } from "./onboarding-checklist";
 

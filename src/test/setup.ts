@@ -15,7 +15,7 @@ vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "test-anon-key");
 vi.stubEnv("SUPABASE_SECRET_KEY", "test-service-role-key");
 
 // Mock Firebase - returns null (disabled) in tests by default
-vi.mock("@/lib/firebase/config", () => ({
+vi.mock("@playa-os/portal-data/firebase/config", () => ({
   getFirebaseApp: vi.fn(() => null),
   getFirebaseRemoteConfig: vi.fn(() => null),
 }));

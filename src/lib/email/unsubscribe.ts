@@ -1,8 +1,9 @@
 // src/lib/email/unsubscribe.ts
+
+import { logWarning } from "@playa-os/portal-infra/errors/logger";
 import { jwtVerify, SignJWT } from "jose";
 
 import { getAppUrl } from "@/lib/app-url";
-import { logWarning } from "@/lib/errors/logger";
 
 if (!process.env.UNSUBSCRIBE_JWT_SECRET) {
   logWarning("UNSUBSCRIBE_JWT_SECRET not set — using dev-secret-key for unsubscribe tokens", {

@@ -1,12 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
 
 const CURRENT_YEAR = new Date().getFullYear();
 

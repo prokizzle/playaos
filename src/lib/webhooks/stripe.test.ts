@@ -28,7 +28,7 @@ const { mockDb, mockSubscriptionsRetrieve, mockGetStripe } = vi.hoisted(() => {
 
 vi.mock("@/lib/drizzle", () => ({ db: mockDb }));
 vi.mock("@/lib/stripe", () => ({ getStripe: mockGetStripe }));
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
   logInfo: vi.fn(),
   logWarning: vi.fn(),

@@ -1,12 +1,12 @@
 import type { NextRequest } from "next/server";
 
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { PlanLimitError } from "@playa-os/portal-infra/errors/errors";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { db } from "@/lib/drizzle";
 import { memberCampYears, profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
-import { PlanLimitError } from "@/lib/errors/errors";
-import { logError } from "@/lib/errors/logger";
 import { checkPlanLimit, statusCountsAgainstMemberCap } from "@/lib/gates/plan-limits";
 
 const VALID_ROLES = ["member", "admin", "super_admin"] as const;

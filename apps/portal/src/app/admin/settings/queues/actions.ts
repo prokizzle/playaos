@@ -2,9 +2,8 @@
 
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
+import { pgmqDlqName, pgmqName, QUEUE_NAMES } from "@playa-os/portal-infra/queue/types";
 import { createServerSupabaseClient } from "@playa-os/portal-infra/supabase/server";
-
-import { pgmqDlqName, pgmqName, QUEUE_NAMES } from "@/lib/queue/types";
 
 export interface QueueMetric {
   name: string;

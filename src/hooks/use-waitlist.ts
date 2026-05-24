@@ -3,8 +3,7 @@
 import { useCallback, useState } from "react";
 
 import { useWaitlist } from "@clerk/nextjs";
-
-import { logError } from "@/lib/errors/logger";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 
 type WaitlistStatus = "idle" | "loading" | "success" | "error";
 

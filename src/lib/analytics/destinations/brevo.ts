@@ -1,6 +1,5 @@
 import { BrevoClient } from "@getbrevo/brevo";
-
-import { logError } from "@/lib/errors/logger";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import type { Destination } from "../types";
 

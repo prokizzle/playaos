@@ -1,14 +1,14 @@
 import { db } from "@playa-os/db/client";
 import { documentSignatures, documents, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { isSignableDocumentType } from "@playa-os/portal-data/documents/document-types";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, desc, eq, lt } from "drizzle-orm";
 import { ExternalLink } from "lucide-react";
 
 import { DocumentList, type DocumentListActions } from "@/components/documents/document-list";
-import { isSignableDocumentType } from "@/lib/documents/document-types";
-import { getActiveYear } from "@/lib/queries/active-year";
-import type { WaiverContent } from "@/lib/waivers/types";
 
 import { getDocumentDownloadUrl, signDocument } from "./actions";
 

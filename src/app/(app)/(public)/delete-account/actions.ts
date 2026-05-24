@@ -1,8 +1,9 @@
 "use server";
 
-import { getCampBranding } from "@/config/camp";
+import { getCampBranding } from "@playa-os/portal-data/config/camp";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+
 import { enqueueResend, getResend } from "@/lib/email/resend-client";
-import { logError } from "@/lib/errors/logger";
 
 interface DeleteRequestResult {
   success: boolean;

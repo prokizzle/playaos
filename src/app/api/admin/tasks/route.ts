@@ -1,15 +1,18 @@
 import type { NextRequest } from "next/server";
 
+import { ContractError } from "@playa-os/portal-data/contracts";
+import { TASK_STATUSES } from "@playa-os/portal-data/contracts/tasks";
+import {
+  assertTaskStatusTransitionContract,
+  loadTaskStatusGuardContext,
+} from "@playa-os/portal-data/tasks/task-status-contract";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { ContractError } from "@/lib/contracts";
-import { TASK_STATUSES } from "@/lib/contracts/tasks";
 import { db } from "@/lib/drizzle";
 import { tasks } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
-import { assertTaskStatusTransitionContract, loadTaskStatusGuardContext } from "@/lib/tasks/task-status-contract";
 
 const taskActionSchema = z.object({
   taskId: z.string().min(1, "taskId is required"),

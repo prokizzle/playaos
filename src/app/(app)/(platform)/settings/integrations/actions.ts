@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { auth } from "@clerk/nextjs/server";
+import { encryptCredentials } from "@playa-os/portal-infra/crypto/integration";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
-import { encryptCredentials } from "@/lib/crypto/integration";
 import { db } from "@/lib/drizzle";
 import { orgIntegrations } from "@/lib/drizzle/schema/schema";
 

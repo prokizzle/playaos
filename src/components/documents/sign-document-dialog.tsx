@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { logError } from "@/lib/errors/logger";
-import type { SignatureType, WaiverContent } from "@/lib/waivers/types";
+import type { SignatureType, WaiverContent } from "@playa-os/portal-data/waivers/types";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { SignaturePad } from "./signature-pad";
 import { WaiverRenderer } from "./waiver-renderer";

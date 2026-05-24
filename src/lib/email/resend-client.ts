@@ -1,7 +1,6 @@
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import PQueue from "p-queue";
 import { Resend } from "resend";
-
-import { logError } from "@/lib/errors/logger";
 
 // Lazy singleton — avoids build-time initialization errors when RESEND_API_KEY
 // is unavailable (e.g., during `next build` in CI).

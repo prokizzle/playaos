@@ -5,10 +5,9 @@ import { useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 
+import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { PartyPopper } from "lucide-react";
-
-import type { AttendanceResponse } from "@/lib/queries/camp-years";
 
 export interface AttendanceGateActions {
   setAttendanceResponse: (response: AttendanceResponse) => Promise<Result<void>>;

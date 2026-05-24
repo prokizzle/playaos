@@ -16,13 +16,13 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logWarning: vi.fn(),
   logInfo: vi.fn(),
   logError: vi.fn(),
 }));
 
-import { logInfo, logWarning } from "@/lib/errors/logger";
+import { logInfo, logWarning } from "@playa-os/portal-infra/errors/logger";
 
 import {
   processCrowdedApplicationApproved,

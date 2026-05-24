@@ -4,13 +4,12 @@ import { db } from "@playa-os/db/client";
 import { documents } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { type WaiverContent, waiverContentSchema } from "@playa-os/portal-data/waivers/types";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { and, eq, ilike, or, sql } from "drizzle-orm";
-
-import { type WaiverContent, waiverContentSchema } from "@/lib/waivers/types";
 
 interface PublishWaiverInput {
   content: WaiverContent;

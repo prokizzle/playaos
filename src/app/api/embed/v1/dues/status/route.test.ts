@@ -11,9 +11,9 @@ const { mockLimit, mockWhere, mockFrom, mockSelect } = vi.hoisted(() => {
 vi.mock("@/lib/drizzle", () => ({
   db: { select: mockSelect },
 }));
-vi.mock("@/lib/embed/auth", () => ({ authenticateEmbedRequest: vi.fn() }));
+vi.mock("@playa-os/portal-infra/embed/auth", () => ({ authenticateEmbedRequest: vi.fn() }));
 
-const { authenticateEmbedRequest } = await import("@/lib/embed/auth");
+const { authenticateEmbedRequest } = await import("@playa-os/portal-infra/embed/auth");
 const { GET } = await import("./route");
 
 import type { NextRequest } from "next/server";

@@ -1,11 +1,11 @@
 "use server";
 
+import { logDebug, logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { phoneVerifications } from "@/lib/drizzle/schema/schema";
-import { logDebug, logError } from "@/lib/errors/logger";
 
 // Generate a 6-digit OTP
 function generateOTP(): string {

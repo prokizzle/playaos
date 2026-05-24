@@ -18,7 +18,7 @@ vi.mock("@/lib/email/resend-client", () => ({
 }));
 
 const mockLogError = vi.fn();
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: (...args: unknown[]) => mockLogError(...args),
 }));
 

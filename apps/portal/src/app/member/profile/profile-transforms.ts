@@ -1,4 +1,4 @@
-import type { AttendanceResponse } from "@/lib/queries/camp-years";
+import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 
 import type { ProfileFormData } from "./actions";
 import type { Profile } from "./profile.types";

@@ -3,11 +3,10 @@ import type { NextRequest } from "next/server";
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { checkPlanLimit, statusCountsAgainstMemberCap } from "@playa-os/portal-data/gates/plan-limits";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { PlanLimitError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 
 const VALID_ROLES = ["member", "admin", "super_admin"] as const;
 const DEFAULT_MEMBER_ROLES = VALID_ROLES;

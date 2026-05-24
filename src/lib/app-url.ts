@@ -3,7 +3,7 @@
  * Requires NEXT_PUBLIC_APP_URL in production; in preview uses VERCEL_URL when set.
  */
 
-import { getCampBranding } from "@/config/camp";
+import { getCampBranding } from "@playa-os/portal-data/config/camp";
 
 export function getAppUrl(): string {
   const camp = getCampBranding();

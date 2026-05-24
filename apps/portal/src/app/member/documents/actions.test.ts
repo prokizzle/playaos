@@ -21,7 +21,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
-vi.mock("@/lib/documents/signed-pdf", () => ({
+vi.mock("@playa-os/portal-data/documents/signed-pdf", () => ({
   buildSignedPdf: vi.fn(),
 }));
 
@@ -55,7 +55,7 @@ vi.mock("@playa-os/portal-auth/clerk", () => ({
 // Mock storage
 const mockUploadFile = vi.fn();
 const mockGetSignedDownloadUrl = vi.fn();
-vi.mock("@/lib/storage/client", () => ({
+vi.mock("@playa-os/portal-infra/storage/client", () => ({
   uploadFile: (...args: unknown[]) => mockUploadFile(...args),
   getSignedDownloadUrl: (...args: unknown[]) => mockGetSignedDownloadUrl(...args),
 }));
@@ -105,10 +105,9 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
+import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-
-import { buildSignedPdf } from "@/lib/documents/signed-pdf";
 
 import { getDocumentDownloadUrl, signDocument } from "./actions";
 

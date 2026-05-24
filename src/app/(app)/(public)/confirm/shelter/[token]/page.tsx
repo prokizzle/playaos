@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation";
 
+import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import { profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
-import { upsertCampYear } from "@/lib/queries/camp-years";
 import { verifyShelterInviteToken } from "@/lib/tokens/shelter-invite";
 
 interface PageProps {

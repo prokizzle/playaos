@@ -10,7 +10,7 @@ const mockQueryMemberCampYearsFindMany = vi.fn();
 const mockSelectFrom = vi.fn();
 const mockInsert = vi.fn();
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {
@@ -24,7 +24,7 @@ vi.mock("@/lib/api/auth", () => ({
     }),
 }));
 
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
@@ -52,7 +52,7 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-const { getAuthenticatedUser } = await import("@/lib/api/auth");
+const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { GET, POST } = await import("./route");
 
 function makeGetRequest(params: Record<string, string> = {}): NextRequest {
@@ -201,7 +201,7 @@ describe("GET /api/admin/members", () => {
     mockQueryProfilesFindMany.mockRejectedValue(new Error("relation does not exist"));
     mockCountQuery(0);
 
-    const { logError } = await import("@/lib/errors/logger");
+    const { logError } = await import("@playa-os/portal-infra/errors/logger");
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(500);
     const body = await res.json();
@@ -702,7 +702,7 @@ describe("POST /api/admin/members", () => {
       }),
     });
 
-    const { logError } = await import("@/lib/errors/logger");
+    const { logError } = await import("@playa-os/portal-infra/errors/logger");
     const res = await POST(makePostRequest({ firstName: "Fail", lastName: "User", email: "fail@example.com" }));
     expect(res.status).toBe(500);
     const body = await res.json();
@@ -741,7 +741,7 @@ describe("POST /api/admin/members", () => {
   it("returns 402 + propagates the upgrade message when checkPlanLimit throws (PLA-390 gate)", async () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue(null);
-    const { PlanLimitError } = await import("@/lib/errors/errors");
+    const { PlanLimitError } = await import("@playa-os/portal-infra/errors/errors");
     const { checkPlanLimit } = await import("@/lib/gates/plan-limits");
     vi.mocked(checkPlanLimit).mockRejectedValueOnce(
       new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),

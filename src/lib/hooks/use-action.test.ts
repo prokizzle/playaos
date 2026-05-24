@@ -1,6 +1,5 @@
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { act, renderHook } from "@testing-library/react";
-
-import type { Result } from "@/lib/errors/result";
 
 import { useAction } from "./use-action";
 

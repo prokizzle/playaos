@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 
+import type { Result } from "@playa-os/portal-infra/errors";
 import { Check, X } from "lucide-react";
-
-import type { Result } from "@/lib/errors";
 
 interface PendingInviteCardProps {
   assignmentId: string;

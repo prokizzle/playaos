@@ -1,13 +1,13 @@
 import type { NextRequest } from "next/server";
 
+import { apiError, apiSuccess } from "@playa-os/portal-infra/api/auth";
+import { authenticateEmbedRequest } from "@playa-os/portal-infra/embed/auth";
+import { embedApiHeaders } from "@playa-os/portal-infra/embed/security";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
-import { apiError, apiSuccess } from "@/lib/api/auth";
 import { db } from "@/lib/drizzle";
 import { memberDuesStatus } from "@/lib/drizzle/schema/schema";
-import { authenticateEmbedRequest } from "@/lib/embed/auth";
-import { embedApiHeaders } from "@/lib/embed/security";
-import { logError } from "@/lib/errors/logger";
 
 export const dynamic = "force-dynamic";
 

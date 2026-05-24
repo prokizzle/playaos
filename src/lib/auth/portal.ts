@@ -1,14 +1,14 @@
 import { headers } from "next/headers";
 
 import { auth, currentUser } from "@clerk/nextjs/server";
+import { AuthError } from "@playa-os/portal-infra/errors/errors";
+import { logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { buildOrgAbility } from "@/lib/casl/build-ability";
 import { isPlainFeaturesObject } from "@/lib/casl/features";
 import { db } from "@/lib/drizzle";
 import { orgAbilities, profiles } from "@/lib/drizzle/schema/schema";
-import { AuthError } from "@/lib/errors/errors";
-import { logInfo } from "@/lib/errors/logger";
 import { resolveOrgFromHost } from "@/lib/org-context";
 
 /**

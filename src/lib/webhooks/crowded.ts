@@ -1,8 +1,8 @@
+import { logInfo, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import { organizations, payments } from "@/lib/drizzle/schema/schema";
-import { logInfo, logWarning } from "@/lib/errors/logger";
 
 interface PaymentEvent {
   crowdedIntentId: string;

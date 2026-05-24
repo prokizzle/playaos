@@ -36,7 +36,7 @@ vi.mock("@playa-os/portal-data/contracts/shelters", () => ({
 }));
 
 // Mock notifications
-vi.mock("@/lib/notifications/logistics", () => ({
+vi.mock("@playa-os/portal-data/notifications/logistics", () => ({
   notifyAdminsOfMemberChange: vi.fn(),
 }));
 
@@ -53,7 +53,7 @@ vi.mock("@playa-os/portal-data/services/fee-calculator", () => ({
 }));
 
 // Mock errors module
-vi.mock("@/lib/errors", () => ({
+vi.mock("@playa-os/portal-infra/errors", () => ({
   withErrorHandling: vi.fn(async (fn: () => Promise<unknown>, _opts?: unknown) => {
     try {
       const data = await fn();
@@ -148,10 +148,9 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
+import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
 import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { invalidate } from "@playa-os/portal-infra/cache";
-
-import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 
 import {
   createShelter,
