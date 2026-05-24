@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 import { auth } from "@clerk/nextjs/server";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -9,7 +10,6 @@ import { getAppUrl } from "@/lib/app-url";
 import { getOrCreateStripeCustomer } from "@/lib/billing/get-or-create-stripe-customer";
 import { db } from "@/lib/drizzle";
 import { organizations } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
 import { getStripe } from "@/lib/stripe";
 
 function getPriceId(planId: string, interval: string): string | undefined {

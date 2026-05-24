@@ -12,11 +12,11 @@ const { mockIsQueueEnabled, mockEnqueue } = vi.hoisted(() => ({
   mockEnqueue: vi.fn(),
 }));
 
-vi.mock("@/lib/queue/config", () => ({
+vi.mock("@playa-os/portal-infra/queue/config", () => ({
   isQueueEnabled: mockIsQueueEnabled,
 }));
 
-vi.mock("@/lib/queue/producer", () => ({
+vi.mock("@playa-os/portal-infra/queue/producer", () => ({
   enqueue: mockEnqueue,
 }));
 
@@ -55,7 +55,7 @@ vi.mock("@/lib/auth/clerk", () => ({
 
 const mockLogError = vi.fn();
 const mockLogInfo = vi.fn();
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: (...args: unknown[]) => mockLogError(...args),
   logInfo: (...args: unknown[]) => mockLogInfo(...args),
 }));

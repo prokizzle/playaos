@@ -1,5 +1,6 @@
+import { getCampBranding } from "@playa-os/portal-data/config/camp";
+
 import packageJson from "../../package.json";
-import { getCampBranding } from "./camp";
 
 const currentYear = new Date().getFullYear();
 

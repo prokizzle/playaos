@@ -1,4 +1,4 @@
-import type { WaiverContent } from "@/lib/waivers/types";
+import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 
 interface WaiverRendererProps {
   content: WaiverContent;

@@ -1,8 +1,8 @@
+import { PlanLimitError } from "@playa-os/portal-infra/errors/errors";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { PLANS } from "@/config/plans";
-import { PlanLimitError } from "@/lib/errors/errors";
 
 // ---------------------------------------------------------------------------
 // Property-based tests for PlanLimitError

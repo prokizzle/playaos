@@ -1,9 +1,9 @@
 import { auth } from "@clerk/nextjs/server";
+import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
-import { AuthError, ForbiddenError } from "@/lib/errors/errors";
 
 import { requirePortalAuth } from "./portal";
 

@@ -1,8 +1,8 @@
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { sql } from "drizzle-orm";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
-import { getActiveYear } from "@/lib/queries/active-year";
 
 import { checkAllGates, type GateCheckInput } from "./index";
 

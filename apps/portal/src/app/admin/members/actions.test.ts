@@ -90,7 +90,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 }));
 
 // Mock camp years helper
-vi.mock("@/lib/queries/camp-years", () => ({
+vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   upsertCampYear: vi.fn().mockResolvedValue(undefined),
 }));
 

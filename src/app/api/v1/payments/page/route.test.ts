@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockFindFirstOrg = vi.hoisted(() => vi.fn());
 const mockFindFirstProfile = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {
@@ -28,9 +28,9 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-vi.mock("@/lib/errors/logger", () => ({ logError: vi.fn() }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
-const { getAuthenticatedUser } = await import("@/lib/api/auth");
+const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { POST } = await import("./route");
 
 const MEMBER_ID = "aaaaaaaa-bbbb-4ccc-addd-eeeeeeeeeeee";

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {
@@ -27,8 +27,8 @@ const mockUploadFile = vi.fn();
 const mockGetPublicUrl = vi.fn();
 const mockDeleteFile = vi.fn();
 
-vi.mock("@/lib/storage/client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/storage/client")>();
+vi.mock("@playa-os/portal-infra/storage/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@playa-os/portal-infra/storage/client")>();
   return {
     ...actual,
     uploadFile: (...args: unknown[]) => mockUploadFile(...args),
@@ -49,7 +49,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-const { getAuthenticatedUser } = await import("@/lib/api/auth");
+const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { POST, DELETE } = await import("./route");
 
 function makeUploadRequest(file?: File): NextRequest {

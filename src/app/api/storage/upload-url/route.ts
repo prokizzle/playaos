@@ -1,9 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@clerk/nextjs/server";
+import { createSignedUploadUrl } from "@playa-os/portal-infra/storage/client";
 import { z } from "zod";
-
-import { createSignedUploadUrl } from "@/lib/storage/client";
 
 const schema = z.object({
   bucket: z.enum(["photos", "documents"]),

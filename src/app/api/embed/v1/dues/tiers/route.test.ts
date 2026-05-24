@@ -3,12 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/drizzle", () => ({
   db: { query: { feeTiers: { findMany: vi.fn() } } },
 }));
-vi.mock("@/lib/embed/camp-key", () => ({ resolveCampKey: vi.fn() }));
-vi.mock("@/lib/embed/rate-limit", () => ({ checkEmbedRateLimit: vi.fn() }));
+vi.mock("@playa-os/portal-infra/embed/camp-key", () => ({ resolveCampKey: vi.fn() }));
+vi.mock("@playa-os/portal-infra/embed/rate-limit", () => ({ checkEmbedRateLimit: vi.fn() }));
 
 const { db } = await import("@/lib/drizzle");
-const { resolveCampKey } = await import("@/lib/embed/camp-key");
-const { checkEmbedRateLimit } = await import("@/lib/embed/rate-limit");
+const { resolveCampKey } = await import("@playa-os/portal-infra/embed/camp-key");
+const { checkEmbedRateLimit } = await import("@playa-os/portal-infra/embed/rate-limit");
 const { GET } = await import("./route");
 
 import type { NextRequest } from "next/server";

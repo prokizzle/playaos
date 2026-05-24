@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { logError, logInfo, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
 
 import { skipCronEmailsInPreview } from "@/app/api/cron/guard";
@@ -8,7 +9,6 @@ import { db } from "@/lib/drizzle";
 import { documentReminders, documentSignatures, documents, profiles } from "@/lib/drizzle/schema/schema";
 import { sendEmail } from "@/lib/email/client";
 import { DocumentReminderEmail } from "@/lib/email/templates/document-reminder";
-import { logError, logInfo, logWarning } from "@/lib/errors/logger";
 
 type ReminderType = "7day" | "3day" | "1day" | "overdue";
 

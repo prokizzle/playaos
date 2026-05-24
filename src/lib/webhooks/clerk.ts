@@ -1,8 +1,8 @@
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import { organizations, orgConfigs } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
 
 import { createHash } from "node:crypto";
 

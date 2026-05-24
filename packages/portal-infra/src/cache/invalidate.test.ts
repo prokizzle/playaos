@@ -7,8 +7,7 @@ vi.mock("next/cache", () => ({
 
 import { revalidatePath, revalidateTag } from "next/cache";
 
-import { invalidate as invalidateFromIndex } from "@/lib/cache";
-
+import { invalidate as invalidateFromIndex } from "./index";
 import { invalidate } from "./invalidate";
 
 describe("invalidate", () => {

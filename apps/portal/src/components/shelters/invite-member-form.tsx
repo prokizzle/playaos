@@ -2,9 +2,8 @@
 
 import { useRef, useState } from "react";
 
+import type { Result } from "@playa-os/portal-infra/errors";
 import { Search, UserPlus } from "lucide-react";
-
-import type { Result } from "@/lib/errors";
 
 export interface InviteMemberFormActions {
   invite: (shelterId: string, userId: string) => Promise<Result<void>>;

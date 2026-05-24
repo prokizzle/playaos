@@ -11,7 +11,7 @@ vi.mock("@/lib/drizzle", () => ({
 }));
 
 const mockLogInfo = vi.fn();
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
   logWarning: vi.fn(),
   logInfo: (...args: unknown[]) => mockLogInfo(...args),

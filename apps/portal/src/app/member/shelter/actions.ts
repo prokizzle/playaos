@@ -11,12 +11,11 @@ import {
   isRvType,
   type ShelterType,
 } from "@playa-os/portal-data/contracts/shelters";
+import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
 import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { ConflictError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
 import { and, eq, sql } from "drizzle-orm";
-
-import { ConflictError, NotFoundError, withErrorHandling } from "@/lib/errors";
-import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 
 export async function createShelter(formData: FormData) {
   return withErrorHandling(

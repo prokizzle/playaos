@@ -1,5 +1,3 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import {
   cancelCalendarEvent,
   createCalendar,
@@ -9,7 +7,8 @@ import {
   listCalendars,
   listEvents,
   updateCalendarEvent,
-} from "./calendar";
+} from "@playa-os/portal-data/google/calendar";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function jsonResponse(body: unknown, init: { status?: number } = {}) {
   return new Response(JSON.stringify(body), { status: init.status ?? 200 });

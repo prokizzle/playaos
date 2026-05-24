@@ -4,10 +4,10 @@ import { useState } from "react";
 
 import Link from "next/link";
 
+import { isSignableDocumentType } from "@playa-os/portal-data/documents/document-types";
 import { Eye, Pencil } from "lucide-react";
 
 import { DocumentViewerDialog } from "@/components/documents/document-viewer-dialog";
-import { isSignableDocumentType } from "@/lib/documents/document-types";
 
 export interface DocumentsTableActions {
   delete: (id: string) => Promise<{ error?: string; success?: boolean }>;

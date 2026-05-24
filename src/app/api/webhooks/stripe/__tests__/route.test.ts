@@ -9,7 +9,7 @@ vi.mock("@/lib/stripe", () => ({
   getStripe: vi.fn(() => ({ webhooks: { constructEvent: mockConstructEvent } })),
 }));
 vi.mock("@/lib/webhooks/stripe", () => ({ processStripeEvent: mockProcessStripeEvent }));
-vi.mock("@/lib/errors/logger", () => ({ logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn() }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn() }));
 
 const WEBHOOK_SECRET = "whsec_test";
 

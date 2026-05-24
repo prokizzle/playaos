@@ -2,11 +2,10 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, count, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 
 const signupSchema = z.object({
   shiftId: z.string().min(1, "shiftId is required"),

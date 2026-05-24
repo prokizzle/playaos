@@ -1,9 +1,11 @@
 import type { NextRequest } from "next/server";
 
+import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, ilike, or } from "drizzle-orm";
 
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
 import { db } from "@/lib/drizzle";
 import {
   adminGoogleTokens,
@@ -15,9 +17,7 @@ import {
   profiles,
   shelters,
 } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
 import { checkAllGates, type GateCheckInput } from "@/lib/gates";
-import { getActiveYear } from "@/lib/queries/active-year";
 
 /**
  * GET /api/member/gates

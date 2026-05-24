@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import { logError } from "@/lib/errors/logger";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 
 export default function PublicError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {

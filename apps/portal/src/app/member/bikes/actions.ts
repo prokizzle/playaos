@@ -6,10 +6,9 @@ import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { assertValidRentalStatusTransition, type RentalStatus } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { ConflictError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq, notInArray } from "drizzle-orm";
-
-import { ConflictError, NotFoundError } from "@/lib/errors";
 
 export async function reserveBike(bikeTypeId: string) {
   return withErrorHandling(

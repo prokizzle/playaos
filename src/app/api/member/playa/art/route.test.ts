@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {
@@ -79,7 +79,7 @@ describe("GET /api/member/playa/art", () => {
     vi.clearAllMocks();
     vi.resetModules();
 
-    vi.mock("@/lib/api/auth", () => ({
+    vi.mock("@playa-os/portal-infra/api/auth", () => ({
       getAuthenticatedUser: vi.fn(),
       apiError: (message: string, status: number) =>
         new Response(JSON.stringify({ error: message }), {
@@ -102,7 +102,7 @@ describe("GET /api/member/playa/art", () => {
     const mod = await import("./route");
     GET = mod.GET;
 
-    const authMod = await import("@/lib/api/auth");
+    const authMod = await import("@playa-os/portal-infra/api/auth");
     vi.mocked(authMod.getAuthenticatedUser).mockResolvedValue({
       // biome-ignore lint/suspicious/noExplicitAny: test mock
       user: { id: "user-1" } as any,
@@ -111,7 +111,7 @@ describe("GET /api/member/playa/art", () => {
   });
 
   it("returns 401 if not authenticated", async () => {
-    const authMod = await import("@/lib/api/auth");
+    const authMod = await import("@playa-os/portal-infra/api/auth");
     vi.mocked(authMod.getAuthenticatedUser).mockResolvedValue({
       user: null,
       error: "Missing or invalid authorization header",
@@ -252,7 +252,7 @@ describe("GET /api/member/playa/art", () => {
     delete process.env.BURNING_MAN_API_KEY;
 
     vi.resetModules();
-    vi.mock("@/lib/api/auth", () => ({
+    vi.mock("@playa-os/portal-infra/api/auth", () => ({
       getAuthenticatedUser: vi.fn(),
       apiError: (message: string, status: number) =>
         new Response(JSON.stringify({ error: message }), {
@@ -268,7 +268,7 @@ describe("GET /api/member/playa/art", () => {
     vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 
     const mod = await import("./route");
-    const authMod = await import("@/lib/api/auth");
+    const authMod = await import("@playa-os/portal-infra/api/auth");
     vi.mocked(authMod.getAuthenticatedUser).mockResolvedValue({
       // biome-ignore lint/suspicious/noExplicitAny: test mock
       user: { id: "user-1" } as any,

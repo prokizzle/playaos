@@ -5,7 +5,7 @@ vi.mock("@clerk/nextjs/server", () => ({
 }));
 
 const mockCreateSignedUploadUrl = vi.fn();
-vi.mock("@/lib/storage/client", () => ({
+vi.mock("@playa-os/portal-infra/storage/client", () => ({
   createSignedUploadUrl: (...args: unknown[]) => mockCreateSignedUploadUrl(...args),
 }));
 

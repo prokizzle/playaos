@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 
+import { DIMENSIONED_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
+import type { Result } from "@playa-os/portal-infra/errors";
 import { Pencil, Trash2, UserPlus, X } from "lucide-react";
-
-import { DIMENSIONED_SHELTER_TYPES } from "@/lib/contracts/shelters";
-import type { Result } from "@/lib/errors";
 
 import { InviteMemberForm, type InviteMemberFormActions } from "./invite-member-form";
 

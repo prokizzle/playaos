@@ -15,7 +15,7 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-vi.mock("@/lib/errors/logger", () => ({ logError: mocks.logError }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mocks.logError }));
 
 vi.mock("@/lib/drizzle/schema/schema", () => ({
   organizations: { clerkOrgId: "clerk_org_id", id: "id" },

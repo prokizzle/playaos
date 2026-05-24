@@ -2,10 +2,9 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
 import { documentSignatures } from "@playa-os/db/schema";
+import { apiError, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { getSignedDownloadUrl } from "@playa-os/portal-infra/storage/client";
 import { and, eq } from "drizzle-orm";
-
-import { apiError, getAuthenticatedUser } from "@/lib/api/auth";
-import { getSignedDownloadUrl } from "@/lib/storage/client";
 
 /**
  * GET /api/member/documents/signed-pdf?docId=<uuid>

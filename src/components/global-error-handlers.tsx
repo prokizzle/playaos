@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import { logError } from "@/lib/errors/logger";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 
 /**
  * Global error handlers for uncaught errors and unhandled promise rejections.

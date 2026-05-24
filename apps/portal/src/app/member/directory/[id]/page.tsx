@@ -4,12 +4,12 @@ import { notFound, redirect } from "next/navigation";
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { getCampYear, getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
 import { DirectoryProfileCard } from "@/components/member/directory-profile-card";
 import { getGravatarUrl } from "@/lib/gravatar";
-import { getCampYear, getYearsAttended } from "@/lib/queries/camp-years";
 
 export default async function MemberDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

@@ -4,14 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { auth } from "@clerk/nextjs/server";
+import { encryptCredentials } from "@playa-os/portal-infra/crypto/integration";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { encryptCredentials } from "@/lib/crypto/integration";
 import { db } from "@/lib/drizzle";
 import { organizations, orgIntegrations } from "@/lib/drizzle/schema/schema";
 import { getResend } from "@/lib/email/resend-client";
-import { logError } from "@/lib/errors/logger";
 
 // --- Schemas ---
 

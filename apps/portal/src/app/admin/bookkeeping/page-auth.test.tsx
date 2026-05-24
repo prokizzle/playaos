@@ -24,7 +24,7 @@ vi.mock("@playa-os/portal-auth/roles", () => ({
   hasAdminRole: mockHasAdminRole,
 }));
 
-vi.mock("@/lib/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: mockGetActiveYear,
   getPlanningYear: mockGetPlanningYear,
 }));

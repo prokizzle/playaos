@@ -1,9 +1,11 @@
 import type { NextRequest } from "next/server";
 
+import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, gte, inArray, notExists } from "drizzle-orm";
 
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
 import { db } from "@/lib/drizzle";
 import {
   documentSignatures,
@@ -17,8 +19,6 @@ import {
   shiftTypes,
   userPaymentStatus,
 } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
-import { getActiveYear } from "@/lib/queries/active-year";
 
 /**
  * GET /api/member/dashboard

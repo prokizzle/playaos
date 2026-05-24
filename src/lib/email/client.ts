@@ -1,14 +1,14 @@
+import type { EmailType } from "@playa-os/portal-data/contracts/emails";
+import { getDefaultEmailFrom, getDefaultEmailFromName } from "@playa-os/portal-data/contracts/emails";
+import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
+import { isQueueEnabled } from "@playa-os/portal-infra/queue/config";
+import { enqueue } from "@playa-os/portal-infra/queue/producer";
+import type { EmailQueuePayload } from "@playa-os/portal-infra/queue/types";
 import { render } from "@react-email/components";
 
 import { getDefaultOrgId } from "@/lib/auth/clerk";
-import type { EmailType } from "@/lib/contracts/emails";
-import { getDefaultEmailFrom, getDefaultEmailFromName } from "@/lib/contracts/emails";
 import { db } from "@/lib/drizzle";
 import { emailLogs } from "@/lib/drizzle/schema/schema";
-import { logError, logInfo } from "@/lib/errors/logger";
-import { isQueueEnabled } from "@/lib/queue/config";
-import { enqueue } from "@/lib/queue/producer";
-import type { EmailQueuePayload } from "@/lib/queue/types";
 
 import { getEmailProvider } from "./providers/resolve";
 import { getTemplateOverride } from "./template-overrides";

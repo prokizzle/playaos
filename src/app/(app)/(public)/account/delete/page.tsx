@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 
+import { LOGIN_PATH } from "@playa-os/portal-data/contracts/login-redirect";
 import type { Metadata } from "next";
 
 import { requireOrgContext } from "@/lib/auth/clerk";
-import { LOGIN_PATH } from "@/lib/contracts/login-redirect";
 
 import { DeleteAccountForm } from "./delete-account-form";
 

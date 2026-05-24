@@ -49,7 +49,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-vi.mock("@/lib/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: vi.fn().mockResolvedValue({ year: 2026, orgId: "org-1", status: "active" }),
 }));
 
@@ -61,10 +61,9 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 }));
 
 import { db } from "@playa-os/db/client";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors";
-
-import { getActiveYear } from "@/lib/queries/active-year";
 
 import { promoteToActive } from "./promote-to-active";
 

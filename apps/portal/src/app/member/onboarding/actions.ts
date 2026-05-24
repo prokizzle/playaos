@@ -16,17 +16,17 @@ import {
 } from "@playa-os/portal-data/contracts/shelters";
 import { sendEmail } from "@playa-os/portal-data/email/client";
 import { ShelterJoinRequestEmail } from "@playa-os/portal-data/email/templates/shelter-join-request";
+import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
+import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/services/fee-calculator";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { ConflictError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { getAppUrl } from "@/lib/app-url";
-import { ConflictError, NotFoundError, withErrorHandling } from "@/lib/errors";
-import type { AttendanceResponse } from "@/lib/queries/camp-years";
-import { upsertCampYear } from "@/lib/queries/camp-years";
 import { signShelterInviteToken } from "@/lib/tokens/shelter-invite";
 
 export interface RequiredProfileFields {

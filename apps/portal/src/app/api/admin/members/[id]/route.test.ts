@@ -10,7 +10,7 @@ const mockDelete = vi.fn();
 const mockGetCampYear = vi.fn();
 const mockGetYearsAttended = vi.fn();
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {
@@ -38,12 +38,12 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-vi.mock("@/lib/queries/camp-years", () => ({
+vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   getCampYear: (...args: unknown[]) => mockGetCampYear(...args),
   getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
 }));
 
-const { getAuthenticatedUser } = await import("@/lib/api/auth");
+const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { GET, PATCH, DELETE } = await import("./route");
 
 const MEMBER_ID = "00000000-0000-4000-8000-000000000001";

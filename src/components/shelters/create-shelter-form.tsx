@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 
+import { DIMENSIONED_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
+import { createCampListShelterListing } from "@playa-os/portal-data/camp-list/client";
+import type { Result } from "@playa-os/portal-infra/errors";
 import { useFormStatus } from "react-dom";
-
-import { DIMENSIONED_SHELTER_TYPES } from "@/lib/contracts/shelters";
-import type { Result } from "@/lib/errors";
-import { createCampListShelterListing } from "@/lib/camp-list/client";
 
 export interface CreateShelterFormActions {
   create: (formData: FormData) => Promise<Result<{ shelterId: string }>>;

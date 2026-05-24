@@ -1,8 +1,7 @@
 import type { NextRequest } from "next/server";
 
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 
 const BURNING_MAN_API_BASE = "https://api.burningman.org/api/v1";
 const PAGE_SIZE = 50;

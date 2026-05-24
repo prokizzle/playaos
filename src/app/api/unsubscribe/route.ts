@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 import { verifyUnsubscribeToken } from "@/lib/email/unsubscribe";
-import { logError } from "@/lib/errors/logger";
 
 export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token");

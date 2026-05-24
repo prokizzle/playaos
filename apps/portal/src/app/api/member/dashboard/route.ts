@@ -13,12 +13,11 @@ import {
   shiftTypes,
   userPaymentStatus,
 } from "@playa-os/db/schema";
+import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, gte, inArray, notExists } from "drizzle-orm";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
-import { getActiveYear } from "@/lib/queries/active-year";
 
 /**
  * GET /api/member/dashboard

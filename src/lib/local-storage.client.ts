@@ -1,6 +1,6 @@
 "use client";
 
-import { logDebug } from "@/lib/errors/logger";
+import { logDebug } from "@playa-os/portal-infra/errors/logger";
 
 export function setLocalStorageValue(key: string, value: string) {
   try {

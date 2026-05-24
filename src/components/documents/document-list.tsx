@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 
+import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { CheckCircle, ChevronDown, Eye, FileText, Video } from "lucide-react";
-
-import type { WaiverContent } from "@/lib/waivers/types";
 
 import { DocumentViewerDialog } from "./document-viewer-dialog";
 import { SignDocumentDialog, type SignDocumentDialogActions } from "./sign-document-dialog";

@@ -1,10 +1,16 @@
+import { assertValidPaymentStatus } from "@playa-os/portal-data/contracts";
+import { assertApplicationProfileSync } from "@playa-os/portal-data/contracts/application-profile-sync";
+import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
+import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
+import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
+import { isQueueEnabled } from "@playa-os/portal-infra/queue/config";
+import { enqueue } from "@playa-os/portal-infra/queue/producer";
+import type { WebhookSideEffectsPayload } from "@playa-os/portal-infra/queue/types";
 import { and, eq, ne, sql } from "drizzle-orm";
 
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
 import { getAppUrl } from "@/lib/app-url";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
-import { assertValidPaymentStatus } from "@/lib/contracts";
-import { assertApplicationProfileSync } from "@/lib/contracts/application-profile-sync";
 import { db } from "@/lib/drizzle";
 import {
   applications,
@@ -23,13 +29,7 @@ import { sendEmail } from "@/lib/email/client";
 import { getEmailSendProps } from "@/lib/email/email-content";
 import { DonationThanksEmail } from "@/lib/email/templates/donation-thanks";
 import { PaymentConfirmationEmail } from "@/lib/email/templates/payment-confirmation";
-import { logError, logInfo } from "@/lib/errors/logger";
-import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
-import { pushNoop, sendPush } from "@/lib/notifications/push";
 import { extractGivebutterProfileId } from "@/lib/payments/providers";
-import { isQueueEnabled } from "@/lib/queue/config";
-import { enqueue } from "@/lib/queue/producer";
-import type { WebhookSideEffectsPayload } from "@/lib/queue/types";
 
 interface GivebutterLineItem {
   type: string;
@@ -783,7 +783,7 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
                 "donation_thanks",
                 { firstName, amount: formattedAmount },
                 {
-                  defaultSubject: `Thank you for your donation! - ${(await import("@/config/camp")).getCampBranding().name}`,
+                  defaultSubject: `Thank you for your donation! - ${(await import("@playa-os/portal-data/config/camp")).getCampBranding().name}`,
                 },
               );
               await sendEmail({
@@ -810,8 +810,8 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
                 { firstName, amount: formattedAmount, portalUrl },
                 {
                   defaultSubject: hasPaidDues
-                    ? `🎉 You're on the roster! - ${(await import("@/config/camp")).getCampBranding().name}`
-                    : `Payment received - ${(await import("@/config/camp")).getCampBranding().name}`,
+                    ? `🎉 You're on the roster! - ${(await import("@playa-os/portal-data/config/camp")).getCampBranding().name}`
+                    : `Payment received - ${(await import("@playa-os/portal-data/config/camp")).getCampBranding().name}`,
                 },
               );
               await sendEmail({

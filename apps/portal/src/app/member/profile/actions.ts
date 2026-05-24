@@ -4,16 +4,20 @@ import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
+import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
+import {
+  type AttendanceResponse,
+  getCampYear,
+  getYearsAttended,
+  upsertCampYear,
+} from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
+import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { deleteFile, extractStorageKey, getPublicUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
-
-import { ForbiddenError, ValidationError } from "@/lib/errors";
-import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
-import { type AttendanceResponse, getCampYear, getYearsAttended, upsertCampYear } from "@/lib/queries/camp-years";
-import { deleteFile, extractStorageKey, getPublicUrl, uploadFile } from "@/lib/storage/client";
 
 import type { Profile } from "./profile.types";
 

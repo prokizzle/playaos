@@ -30,7 +30,7 @@ vi.mock("./portal", () => ({
   }),
 }));
 
-import { AuthError, ForbiddenError } from "@/lib/errors/errors";
+import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 
 import { requireAdminContext, requireClerkAuth, requireOrgContext } from "./clerk";
 

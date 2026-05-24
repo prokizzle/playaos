@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // Mock getCampBranding so we can control the appUrl it returns without
 // fighting jsdom's window.location.origin fallback inside getCampBranding.
 const mockGetCampBranding = vi.fn();
-vi.mock("@/config/camp", () => ({
+vi.mock("@playa-os/portal-data/config/camp", () => ({
   getCampBranding: (...args: unknown[]) => mockGetCampBranding(...args),
 }));
 

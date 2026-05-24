@@ -1,9 +1,8 @@
 "use server";
 
-import { requireAuth } from "@/lib/errors/helpers";
-
-import { getGoogleAuthUrl, signState } from "./config";
-import type { GoogleOAuthState } from "./constants";
+import { getGoogleAuthUrl, signState } from "@playa-os/portal-data/google/config";
+import type { GoogleOAuthState } from "@playa-os/portal-data/google/constants";
+import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 
 /**
  * Generate a Google OAuth authorization URL with HMAC-signed state.

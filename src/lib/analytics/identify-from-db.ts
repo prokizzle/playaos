@@ -1,3 +1,7 @@
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { isQueueEnabled } from "@playa-os/portal-infra/queue/config";
+import { enqueue } from "@playa-os/portal-infra/queue/producer";
+import type { AnalyticsPayload } from "@playa-os/portal-infra/queue/types";
 import { and, asc, eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
@@ -9,10 +13,6 @@ import {
   profiles,
   shelters,
 } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
-import { isQueueEnabled } from "@/lib/queue/config";
-import { enqueue } from "@/lib/queue/producer";
-import type { AnalyticsPayload } from "@/lib/queue/types";
 
 import { identify } from "./server";
 

@@ -1,7 +1,7 @@
+import { isRvType, type ShelterType } from "@playa-os/portal-data/contracts/shelters";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 
 import { getDefaultOrgId } from "@/lib/auth/clerk";
-import { isRvType, type ShelterType } from "@/lib/contracts/shelters";
 import { db } from "@/lib/drizzle";
 import { discountCodes, discountsApplied, feeAssignments, feeTiers, pricingWindows } from "@/lib/drizzle/schema/schema";
 

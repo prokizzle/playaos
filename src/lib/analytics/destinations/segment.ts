@@ -1,6 +1,5 @@
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Analytics } from "@segment/analytics-node";
-
-import { logError } from "@/lib/errors/logger";
 
 import type { Destination } from "../types";
 
