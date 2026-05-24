@@ -1,5 +1,5 @@
-import { AuthenticateWithRedirectCallback } from "@clerk/nextjs";
+import { SupabaseSsoCallback } from "../../supabase-sso-callback";
 
 export default function SSOCallbackPage() {
-  return <AuthenticateWithRedirectCallback />;
+  return <SupabaseSsoCallback completePath="/login/complete" />;
 }

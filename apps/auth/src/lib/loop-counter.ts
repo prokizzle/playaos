@@ -1,7 +1,7 @@
 /**
  * Per-slug bounce counter for the auth-app /complete page's loop breaker.
  *
- * Lives in sessionStorage so it survives the post-Clerk redirect back to
+ * Lives in sessionStorage so it survives the post-auth redirect back to
  * /complete but resets cleanly when the user closes the tab.
  *
  * Window is **fixed-from-first-bounce**: the timer starts at the first
@@ -12,7 +12,7 @@
  * slow flakes age out.
  *
  * Used by apps/auth/src/app/c/[slug]/login/complete/page.tsx to detect the
- * portal-doesn't-recognize-the-Clerk-session loop and render a sign-out UI
+ * portal-doesn't-recognize-the-Supabase-session loop and render a sign-out UI
  * instead of redirecting forever.
  */
 

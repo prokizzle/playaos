@@ -7,7 +7,7 @@ export default defineConfig({
     environment: "node",
     globals: true,
     testTimeout: 10000,
-    exclude: ["**/node_modules/**", "**/.next/**", "**/dist/**"],
+    exclude: ["**/node_modules/**", "**/.next/**", "**/dist/**", "**/e2e/**"],
   },
   resolve: {
     alias: {
