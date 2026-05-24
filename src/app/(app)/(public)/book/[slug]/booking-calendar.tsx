@@ -8,7 +8,7 @@ import { DayPicker } from "react-day-picker";
 
 import "react-day-picker/style.css";
 
-import { logError } from "@/lib/errors/logger";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 
 interface Slot {
   start: string;

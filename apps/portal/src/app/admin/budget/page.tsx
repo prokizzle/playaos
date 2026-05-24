@@ -4,14 +4,13 @@ import { db } from "@playa-os/db/client";
 import { budgetItems, budgetSummary, budgetTotals, profiles, vendors } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq } from "drizzle-orm";
-
-import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
 const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);
 

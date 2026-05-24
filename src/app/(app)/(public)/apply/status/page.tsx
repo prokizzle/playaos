@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
 
+import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { and, eq } from "drizzle-orm";
 
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { applications, bookingLinks, profiles } from "@/lib/drizzle/schema/schema";
-import { requireAuth } from "@/lib/errors/helpers";
 
 const STATUS_COPY = {
   pending_title: "Application Under Review",

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {
@@ -23,7 +23,7 @@ vi.mock("@sentry/nextjs", () => ({
 }));
 
 // Mock logger
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
   logWarning: vi.fn(),
 }));
@@ -54,7 +54,7 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-const { getAuthenticatedUser } = await import("@/lib/api/auth");
+const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { POST } = await import("./route");
 
 function makeRequest(body: Record<string, unknown>): NextRequest {

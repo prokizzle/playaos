@@ -13,11 +13,10 @@ import {
 } from "@playa-os/db/schema";
 import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
 import { checkAllGates, type GateCheckInput } from "@playa-os/portal-data/gates";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, ilike, or } from "drizzle-orm";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { getActiveYear } from "@/lib/queries/active-year";
 
 /**
  * GET /api/member/gates

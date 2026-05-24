@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { FeatureFlagContext, initializeFeatureFlags } from "@/lib/firebase/feature-flags";
+import { FeatureFlagContext, initializeFeatureFlags } from "@playa-os/portal-data/firebase/feature-flags";
 
 interface FeatureFlagProviderProps {
   children: React.ReactNode;

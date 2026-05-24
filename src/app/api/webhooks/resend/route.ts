@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { getDefaultOrgId } from "@/lib/auth/clerk";
@@ -17,7 +18,6 @@ import {
 import { sendEmail } from "@/lib/email/client";
 import { fetchEmailBaseContent } from "@/lib/email/email-content";
 import { InterviewReplyForwardEmail } from "@/lib/email/templates/interview-reply-forward";
-import { logError } from "@/lib/errors/logger";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 

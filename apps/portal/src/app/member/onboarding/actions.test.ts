@@ -47,8 +47,8 @@ vi.mock("@playa-os/portal-data/contracts", async (importOriginal) => {
 });
 
 // Mock withErrorHandling
-vi.mock("@/lib/errors", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/errors")>();
+vi.mock("@playa-os/portal-infra/errors", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@playa-os/portal-infra/errors")>();
   return {
     ...actual,
     withErrorHandling: vi.fn(async (fn: () => Promise<unknown>, _opts?: unknown) => {
@@ -80,7 +80,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 
 // Mock upsertCampYear
 const mockUpsertCampYear = vi.fn().mockResolvedValue(undefined);
-vi.mock("@/lib/queries/camp-years", () => ({
+vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   upsertCampYear: (...args: unknown[]) => mockUpsertCampYear(...args),
 }));
 

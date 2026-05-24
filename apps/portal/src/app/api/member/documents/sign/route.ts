@@ -2,13 +2,12 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
+import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
+import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { buildSignedPdf } from "@/lib/documents/signed-pdf";
-import type { WaiverContent } from "@/lib/waivers/types";
 
 const signDocumentSchema = z.object({
   documentId: z.string().min(1, "documentId is required"),

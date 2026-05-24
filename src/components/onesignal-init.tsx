@@ -4,7 +4,7 @@ import { useCallback } from "react";
 
 import Script from "next/script";
 
-import { logError } from "@/lib/errors/logger";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 
 declare global {
   interface Window {

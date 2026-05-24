@@ -1,13 +1,17 @@
 import type { NextRequest } from "next/server";
 
+import {
+  assertApplicationProfileSync,
+  assertValidProfileTransition,
+  type ProfileStatus,
+} from "@playa-os/portal-data/contracts";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { assertApplicationProfileSync, assertValidProfileTransition, type ProfileStatus } from "@/lib/contracts";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
 
 // Application submission schema (mirrors web app)
 const applicationSchema = z.object({

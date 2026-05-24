@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {
@@ -22,7 +22,7 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-vi.mock("@/lib/notifications/logistics", () => ({
+vi.mock("@playa-os/portal-data/notifications/logistics", () => ({
   notifyAdminsOfMemberChange: vi.fn(),
 }));
 
@@ -59,7 +59,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-const { getAuthenticatedUser } = await import("@/lib/api/auth");
+const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { calculateMemberFees, updateMemberFees } = await import("@playa-os/portal-data/services/fee-calculator");
 const { GET, POST, PATCH, DELETE } = await import("./route");
 
@@ -543,7 +543,7 @@ describe("POST /api/member/shelter", () => {
       return { values: assignmentValuesMock };
     });
 
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     const res = await POST(
       makeRequest("POST", {
@@ -901,7 +901,7 @@ describe("PATCH /api/member/shelter", () => {
     const setMock = vi.fn(() => ({ where: whereMock }));
     mockUpdateChain.mockReturnValue({ set: setMock });
 
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     const res = await PATCH(
       makeRequest("PATCH", {
@@ -1181,7 +1181,7 @@ describe("DELETE /api/member/shelter", () => {
     const whereMock = vi.fn().mockResolvedValue(undefined);
     mockDeleteChain.mockReturnValue({ where: whereMock });
 
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(200);
@@ -1205,7 +1205,7 @@ describe("DELETE /api/member/shelter", () => {
     const whereMock = vi.fn().mockResolvedValue(undefined);
     mockDeleteChain.mockReturnValue({ where: whereMock });
 
-    const { notifyAdminsOfMemberChange } = await import("@/lib/notifications/logistics");
+    const { notifyAdminsOfMemberChange } = await import("@playa-os/portal-data/notifications/logistics");
 
     const res = await DELETE(makeRequest("DELETE", { shelterId: "00000000-0000-4000-8000-000000000001" }));
     expect(res.status).toBe(200);

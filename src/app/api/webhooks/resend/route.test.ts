@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 
 // Mock logger
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
@@ -893,7 +893,7 @@ describe("POST /api/webhooks/resend", () => {
   });
 
   it("logs error when sendEmail fails for interview forward", async () => {
-    const { logError: mockLogError } = await import("@/lib/errors/logger");
+    const { logError: mockLogError } = await import("@playa-os/portal-infra/errors/logger");
 
     mockFindFirstApplicationInterviewer.mockResolvedValue({ assignedInterviewerId: "interviewer-1" });
     mockFindFirstInterviewer.mockResolvedValue({ userId: "user-interviewer-1" });

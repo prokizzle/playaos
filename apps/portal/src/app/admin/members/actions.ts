@@ -16,6 +16,7 @@ import {
   statusCountsAgainstAdminCap,
   statusCountsAgainstMemberCap,
 } from "@playa-os/portal-data/gates/plan-limits";
+import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -24,7 +25,6 @@ import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
 
 import type { ProfileFormData } from "@/app/member/profile/actions";
-import { upsertCampYear } from "@/lib/queries/camp-years";
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
 const ASSIGNABLE_MEMBER_ROLES = ["member", "admin", "super_admin"] as const;

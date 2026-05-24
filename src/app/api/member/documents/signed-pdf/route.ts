@@ -1,11 +1,11 @@
 import type { NextRequest } from "next/server";
 
+import { apiError, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { getSignedDownloadUrl } from "@playa-os/portal-infra/storage/client";
 import { and, eq } from "drizzle-orm";
 
-import { apiError, getAuthenticatedUser } from "@/lib/api/auth";
 import { db } from "@/lib/drizzle";
 import { documentSignatures } from "@/lib/drizzle/schema/schema";
-import { getSignedDownloadUrl } from "@/lib/storage/client";
 
 /**
  * GET /api/member/documents/signed-pdf?docId=<uuid>

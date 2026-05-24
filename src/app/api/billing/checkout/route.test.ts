@@ -24,7 +24,7 @@ vi.mock("@/lib/stripe", () => ({
 
 vi.mock("@/lib/app-url", () => ({ getAppUrl: mockGetAppUrl }));
 
-vi.mock("@/lib/errors/logger", () => ({ logError: vi.fn() }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
 import { POST } from "./route";
 

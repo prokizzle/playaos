@@ -1,6 +1,5 @@
+import { AuthError } from "@playa-os/portal-infra/errors/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { AuthError } from "@/lib/errors/errors";
 
 // Use vi.hoisted() so variables are available inside vi.mock() factories
 const {

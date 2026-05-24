@@ -2,11 +2,10 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
 import { deviceTokens } from "@playa-os/db/schema";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 
 const registerTokenSchema = z.object({
   token: z.string().min(1).max(500),

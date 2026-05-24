@@ -5,13 +5,13 @@ import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { useChat } from "@ai-sdk/react";
+import type { WaiverContent, WaiverSection } from "@playa-os/portal-data/waivers/types";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { DefaultChatTransport } from "ai";
 import { FileText, Send, Sparkles } from "lucide-react";
 
 import { WaiverRenderer } from "@/components/documents/waiver-renderer";
-import type { WaiverContent, WaiverSection } from "@/lib/waivers/types";
 
 interface TemplateSummary {
   slug: string;

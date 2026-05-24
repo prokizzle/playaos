@@ -21,11 +21,11 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: (...args: unknown[]) => mockLogError(...args),
 }));
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@playa-os/portal-infra/api/auth", () => ({
   authenticateApiKeyRequest: (...args: unknown[]) => mockAuthenticateApiKeyRequest(...args),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {

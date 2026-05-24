@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/embed/auth", () => ({ authenticateEmbedSubmissionRequest: vi.fn() }));
+vi.mock("@playa-os/portal-infra/embed/auth", () => ({ authenticateEmbedSubmissionRequest: vi.fn() }));
 vi.mock("@/lib/applications/submit", () => ({ submitApplicationForOrg: vi.fn() }));
 
-const { authenticateEmbedSubmissionRequest } = await import("@/lib/embed/auth");
+const { authenticateEmbedSubmissionRequest } = await import("@playa-os/portal-infra/embed/auth");
 const { submitApplicationForOrg } = await import("@/lib/applications/submit");
 const { OPTIONS, POST } = await import("./route");
 

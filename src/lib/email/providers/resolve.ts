@@ -1,10 +1,10 @@
+import { decryptCredentials } from "@playa-os/portal-infra/crypto/integration";
+import { PlanLimitError } from "@playa-os/portal-infra/errors/errors";
 import { and, eq } from "drizzle-orm";
 
 import { PLANS, toPlanId } from "@/config/plans";
-import { decryptCredentials } from "@/lib/crypto/integration";
 import { db } from "@/lib/drizzle";
 import { organizations, orgIntegrations } from "@/lib/drizzle/schema/schema";
-import { PlanLimitError } from "@/lib/errors/errors";
 
 import { ResendProvider } from "./resend";
 import type { SmtpCredentials } from "./smtp";

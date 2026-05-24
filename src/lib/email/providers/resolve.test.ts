@@ -19,7 +19,7 @@ vi.mock("@/lib/drizzle/schema/schema", () => ({
   organizations: {},
 }));
 
-vi.mock("@/lib/crypto/integration", () => ({
+vi.mock("@playa-os/portal-infra/crypto/integration", () => ({
   decryptCredentials: vi.fn().mockReturnValue({ apiKey: "re_decrypted" }),
 }));
 
@@ -41,7 +41,7 @@ vi.mock("nodemailer", () => ({
 
 vi.stubEnv("RESEND_API_KEY", "re_fallback_key");
 
-import { decryptCredentials } from "@/lib/crypto/integration";
+import { decryptCredentials } from "@playa-os/portal-infra/crypto/integration";
 
 import { getEmailProvider } from "./resolve";
 

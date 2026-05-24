@@ -46,10 +46,9 @@ vi.mock("@playa-os/db/client", () => ({
 
 import { requireAdminContext } from "@playa-os/portal-auth/clerk";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
-
-import type { WaiverContent } from "@/lib/waivers/types";
 
 import { publishWaiver } from "./actions";
 

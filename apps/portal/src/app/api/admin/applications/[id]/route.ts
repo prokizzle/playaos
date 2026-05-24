@@ -3,13 +3,12 @@ import type { NextRequest } from "next/server";
 import { db } from "@playa-os/db/client";
 import { applicationAuditLogs, applications, profiles } from "@playa-os/db/schema";
 import { assertApplicationProfileSync } from "@playa-os/portal-data/contracts";
+import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { upsertCampYear } from "@/lib/queries/camp-years";
 
 const actionSchema = z.object({
   action: z.enum(["approve", "reject", "waitlist", "send_interview_invite", "mark_interviewed", "add_note"]),

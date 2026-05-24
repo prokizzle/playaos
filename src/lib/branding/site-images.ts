@@ -3,7 +3,7 @@
  * Accepts optional org branding, falls back to static assets from config/camp.
  */
 
-import { DEFAULT_CAMP_ASSETS } from "@/config/camp";
+import { DEFAULT_CAMP_ASSETS } from "@playa-os/portal-data/config/camp";
 
 export interface ImageProps {
   src: string;

@@ -2,10 +2,9 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
 import { shelters } from "@playa-os/db/schema";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 
 /**
  * GET /api/member/shelters?ownerId=<profileId>

@@ -6,7 +6,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@playa-os/portal-infra/api/auth", () => ({
   getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {
@@ -30,7 +30,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-import { getAuthenticatedUser } from "@/lib/api/auth";
+import { getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 
 const currentYear = new Date().getFullYear();
 

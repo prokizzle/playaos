@@ -4,9 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { useForm } from "@tanstack/react-form";
-
-import { logError } from "@/lib/errors/logger";
 
 import { getCurrentUserApplication, getReferrerByCode, saveDraft, submitApplication } from "./actions";
 import {

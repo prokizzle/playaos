@@ -1,13 +1,13 @@
 import type { NextRequest } from "next/server";
 
+import { getCampYear, getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { db } from "@/lib/drizzle";
 import { applications, profiles, shiftSignups } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
-import { getCampYear, getYearsAttended } from "@/lib/queries/camp-years";
 
 const VALID_ROLES = ["member", "admin", "super_admin"] as const;
 

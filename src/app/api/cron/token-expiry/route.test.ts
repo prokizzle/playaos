@@ -11,11 +11,11 @@ vi.mock("@/lib/drizzle", () => ({
   db: { execute: (...args: unknown[]) => mockExecute(...args) },
 }));
 
-vi.mock("@/lib/google/config", () => ({
+vi.mock("@playa-os/portal-data/google/config", () => ({
   refreshAccessToken: (...args: unknown[]) => mockRefreshAccessToken(...args),
 }));
 
-vi.mock("@/lib/google/errors", () => ({
+vi.mock("@playa-os/portal-data/google/errors", () => ({
   GoogleAuthError: class GoogleAuthError extends Error {
     code: string;
     constructor(message: string, code: string) {
@@ -27,7 +27,7 @@ vi.mock("@/lib/google/errors", () => ({
 
 const mockLogInfo = vi.fn();
 const mockLogWarning = vi.fn();
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
   logInfo: (...args: unknown[]) => mockLogInfo(...args),
   logWarning: (...args: unknown[]) => mockLogWarning(...args),
@@ -183,7 +183,7 @@ describe("GET /api/cron/token-expiry", () => {
 
   it("handles GoogleAuthError with INVALID_GRANT during refresh", async () => {
     const futureDate = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
-    const { GoogleAuthError } = await import("@/lib/google/errors");
+    const { GoogleAuthError } = await import("@playa-os/portal-data/google/errors");
 
     mockExecute.mockResolvedValueOnce([
       {

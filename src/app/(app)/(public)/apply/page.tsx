@@ -5,10 +5,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { auth } from "@clerk/nextjs/server";
+import { getCampBranding, getCampFeatures } from "@playa-os/portal-data/config/camp";
 import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
-import { getCampBranding, getCampFeatures } from "@/config/camp";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { getHeroProps } from "@/lib/branding/site-images";
 import { db } from "@/lib/drizzle";

@@ -6,7 +6,7 @@
  * template override system to pass variables to Resend's template API.
  */
 
-import type { EmailType } from "@/lib/contracts/emails";
+import type { EmailType } from "@playa-os/portal-data/contracts/emails";
 
 // ---------------------------------------------------------------------------
 // React-only templates (cannot use Resend template overrides)

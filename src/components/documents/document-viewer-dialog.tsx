@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import { Download, ExternalLink, X } from "lucide-react";
 import "@cyntler/react-doc-viewer/dist/index.css";
 
-import { logError } from "@/lib/errors/logger";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 
 const DocViewer = dynamic(() => import("@cyntler/react-doc-viewer").then((m) => m.default), { ssr: false });
 

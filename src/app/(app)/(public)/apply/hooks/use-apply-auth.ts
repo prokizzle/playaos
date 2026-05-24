@@ -5,8 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { useSignIn, useSignUp } from "@clerk/nextjs";
-
-import { logError, logWarning } from "@/lib/errors/logger";
+import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 
 import { sendMagicLink } from "../actions";
 

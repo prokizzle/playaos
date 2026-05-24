@@ -2,12 +2,11 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
+import { isSignableDocumentType } from "@playa-os/portal-data/documents/document-types";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq } from "drizzle-orm";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { isSignableDocumentType } from "@/lib/documents/document-types";
-import { getActiveYear } from "@/lib/queries/active-year";
 
 /**
  * GET /api/member/documents

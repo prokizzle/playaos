@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Check, Copy } from "lucide-react";
-
-import { logError } from "@/lib/errors/logger";
 
 interface CopyPromoCodeButtonProps {
   code: string;

@@ -2,9 +2,8 @@
 
 import { useCallback, useState } from "react";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { type Block, Canvas, EditModeProvider, marketingRegistry } from "@playaos/ui-kit";
-
-import { logError } from "@/lib/errors/logger";
 
 import type { publishPage, saveBlocks } from "./actions";
 

@@ -7,11 +7,10 @@ import {
   assertValidProfileTransition,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 
 // Application submission schema (mirrors web app)
 const applicationSchema = z.object({

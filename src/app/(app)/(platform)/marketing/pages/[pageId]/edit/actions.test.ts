@@ -20,11 +20,11 @@ vi.mock("@/lib/drizzle", () => ({
   },
 }));
 
-vi.mock("@/lib/cache", () => ({
+vi.mock("@playa-os/portal-infra/cache", () => ({
   invalidate: mockInvalidate,
 }));
 
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
@@ -51,7 +51,7 @@ describe("saveBlocks", () => {
   });
 
   it("returns 403 when caller is not an admin", async () => {
-    const { ForbiddenError } = await import("@/lib/errors/errors");
+    const { ForbiddenError } = await import("@playa-os/portal-infra/errors/errors");
     mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError());
     const result = await saveBlocks("pricing", validBlocks);
     expect(result.success).toBe(false);
@@ -106,7 +106,7 @@ describe("publishPage", () => {
   });
 
   it("returns 403 when caller is not an admin", async () => {
-    const { ForbiddenError } = await import("@/lib/errors/errors");
+    const { ForbiddenError } = await import("@playa-os/portal-infra/errors/errors");
     mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError());
     const result = await publishPage("pricing");
     expect(result.success).toBe(false);

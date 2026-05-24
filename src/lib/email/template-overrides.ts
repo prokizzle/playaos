@@ -1,4 +1,4 @@
-import type { EmailType } from "@/lib/contracts/emails";
+import type { EmailType } from "@playa-os/portal-data/contracts/emails";
 
 import { REACT_ONLY_TYPES } from "./template-variables";
 

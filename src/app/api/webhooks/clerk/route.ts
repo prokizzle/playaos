@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 import { Webhook } from "svix";
 
-import { logError, logWarning } from "@/lib/errors/logger";
 import { processClerkEvent } from "@/lib/webhooks/clerk";
 
 export async function POST(request: NextRequest) {

@@ -29,12 +29,12 @@ vi.mock("@/lib/email/templates/donation-thanks", () => ({
   DonationThanksEmail: vi.fn(() => "mock-donation-email"),
 }));
 
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
   logInfo: vi.fn(),
 }));
 
-vi.mock("@/lib/notifications/logistics", () => ({
+vi.mock("@playa-os/portal-data/notifications/logistics", () => ({
   notifyAdminsOfMemberChange: vi.fn(),
 }));
 
@@ -44,7 +44,7 @@ vi.mock("@/lib/analytics", () => ({
   track: vi.fn(),
 }));
 
-vi.mock("@/lib/notifications/push", () => ({
+vi.mock("@playa-os/portal-data/notifications/push", () => ({
   sendPush: vi.fn().mockResolvedValue(undefined),
   pushNoop: vi.fn(),
 }));
@@ -191,11 +191,12 @@ vi.mock("@/lib/drizzle", () => {
   return { db: mockDb };
 });
 
+import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
+import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
+
 import { track } from "@/lib/analytics";
 import { db } from "@/lib/drizzle";
 import { sendEmail } from "@/lib/email/client";
-import { logError, logInfo } from "@/lib/errors/logger";
-import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 
 import type { GivebutterPayload, GivebutterTicketPayload } from "./givebutter";
 import { processGivebutterPayment, processGivebutterTicket } from "./givebutter";

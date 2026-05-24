@@ -13,7 +13,7 @@ import {
 const TEMPLATE_ID: EmailPreviewId = "application_received";
 const TEMPLATE_ID_2: EmailPreviewId = "broadcast";
 
-vi.mock("@/config/camp", () => ({
+vi.mock("@playa-os/portal-data/config/camp", () => ({
   getCampBranding: vi.fn().mockReturnValue({
     name: "TestCamp",
     siteUrl: "https://testcamp.com",
@@ -35,7 +35,7 @@ describe("getEmailBaseDefaults", () => {
   });
 
   it("falls back to appUrl when siteUrl is empty", async () => {
-    const { getCampBranding } = await import("@/config/camp");
+    const { getCampBranding } = await import("@playa-os/portal-data/config/camp");
     vi.mocked(getCampBranding).mockReturnValueOnce({
       name: "TestCamp",
       siteUrl: "",
@@ -49,7 +49,7 @@ describe("getEmailBaseDefaults", () => {
   });
 
   it("returns empty footerUrlText when siteUrl is an invalid URL", async () => {
-    const { getCampBranding } = await import("@/config/camp");
+    const { getCampBranding } = await import("@playa-os/portal-data/config/camp");
     vi.mocked(getCampBranding).mockReturnValueOnce({
       name: "TestCamp",
       siteUrl: "not-a-valid-url",

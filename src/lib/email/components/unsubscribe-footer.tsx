@@ -1,4 +1,4 @@
-import { getCampBranding } from "@/config/camp";
+import { getCampBranding } from "@playa-os/portal-data/config/camp";
 
 interface UnsubscribeFooterProps {
   unsubscribeUrl: string;

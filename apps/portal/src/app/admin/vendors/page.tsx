@@ -6,11 +6,10 @@ import { db } from "@playa-os/db/client";
 import { campYears, vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, asc, eq, inArray } from "drizzle-orm";
-
-import { getActiveYear, getPlanningYear } from "@/lib/queries/active-year";
 
 import { createVendor } from "./actions";
 import type { VendorTableRow } from "./types";

@@ -1,4 +1,4 @@
-import type { WaiverCategory, WaiverContent } from "@/lib/waivers/types";
+import type { WaiverCategory, WaiverContent } from "@playa-os/portal-data/waivers/types";
 
 export interface WaiverTemplate {
   slug: string;

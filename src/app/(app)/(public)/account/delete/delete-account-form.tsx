@@ -3,8 +3,7 @@
 import { useActionState, useEffect } from "react";
 
 import { useClerk } from "@clerk/nextjs";
-
-import { LOGIN_PATH } from "@/lib/contracts/login-redirect";
+import { LOGIN_PATH } from "@playa-os/portal-data/contracts/login-redirect";
 
 import { deleteAccountAction } from "./actions";
 

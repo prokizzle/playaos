@@ -40,25 +40,25 @@ vi.mock("@/lib/analytics", () => ({
 }));
 
 // Mock push notifications
-vi.mock("@/lib/notifications/push", () => ({
+vi.mock("@playa-os/portal-data/notifications/push", () => ({
   sendPush: vi.fn().mockResolvedValue(undefined),
   pushNoop: vi.fn(),
 }));
 
 // Mock logger
-vi.mock("@/lib/errors/logger", () => ({
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
   logInfo: vi.fn(),
   logWarning: vi.fn(),
 }));
 
 // Mock contracts
-vi.mock("@/lib/contracts/application-profile-sync", () => ({
+vi.mock("@playa-os/portal-data/contracts/application-profile-sync", () => ({
   assertApplicationProfileSync: vi.fn(),
 }));
 
 // Mock camp config
-vi.mock("@/config/camp", () => ({
+vi.mock("@playa-os/portal-data/config/camp", () => ({
   getCampBranding: vi.fn(() => ({
     name: "Test Camp",
     givebutterUrl: "https://givebutter.com/test",
@@ -71,7 +71,7 @@ vi.mock("@/lib/auth/clerk", () => ({
   getDefaultOrgId: vi.fn().mockResolvedValue("org-1"),
 }));
 
-vi.mock("@/lib/errors/helpers", () => ({
+vi.mock("@playa-os/portal-infra/errors/helpers", () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: "user-123", email: "test@example.com", role: "member" }),
 }));
 
@@ -493,7 +493,7 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns no_user when requireAuth returns no user", async () => {
-    const { requireAuth } = await import("@/lib/errors/helpers");
+    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
     vi.mocked(requireAuth).mockRejectedValueOnce(new Error("Not authenticated"));
 
     const result = await getCurrentUserApplication();
@@ -503,7 +503,7 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns no_application when profile not found", async () => {
-    const { requireAuth } = await import("@/lib/errors/helpers");
+    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
     vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
 
     mockFindFirst.mockResolvedValueOnce(null); // profile not found
@@ -514,7 +514,7 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns no_application when no application exists", async () => {
-    const { requireAuth } = await import("@/lib/errors/helpers");
+    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
     vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
 
     mockFindFirst
@@ -534,7 +534,7 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns submitted status for non-draft applications", async () => {
-    const { requireAuth } = await import("@/lib/errors/helpers");
+    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
     vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
 
     mockFindFirst
@@ -554,7 +554,7 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns error status on exception", async () => {
-    const { requireAuth } = await import("@/lib/errors/helpers");
+    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
     vi.mocked(requireAuth).mockRejectedValueOnce(new Error("Auth failure"));
 
     const result = await getCurrentUserApplication();
@@ -563,7 +563,7 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns draft with burning_man_before 'yes' when burningManBefore is true", async () => {
-    const { requireAuth } = await import("@/lib/errors/helpers");
+    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
     vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
 
     mockFindFirst
@@ -600,7 +600,7 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns draft with null fields falling back to empty strings and defaults", async () => {
-    const { requireAuth } = await import("@/lib/errors/helpers");
+    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
     vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
 
     mockFindFirst
@@ -895,7 +895,7 @@ describe("getCurrentUserApplication – additional branches", () => {
   });
 
   it("returns no_user when user has no email", async () => {
-    const { requireAuth } = await import("@/lib/errors/helpers");
+    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
     // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
     vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: null, role: "member" } as any);
 
@@ -905,7 +905,7 @@ describe("getCurrentUserApplication – additional branches", () => {
   });
 
   it("returns draft status with form data when application is a draft", async () => {
-    const { requireAuth } = await import("@/lib/errors/helpers");
+    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
     vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
 
     mockFindFirst
@@ -961,7 +961,7 @@ describe("getCurrentUserApplication – additional branches", () => {
   });
 
   it("returns draft with step 1 when draftStep is null", async () => {
-    const { requireAuth } = await import("@/lib/errors/helpers");
+    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
     vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
 
     mockFindFirst

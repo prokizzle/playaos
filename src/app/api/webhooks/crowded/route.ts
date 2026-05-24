@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { logError, logWarning } from "@/lib/errors/logger";
+import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
+
 import { type CrowdedWebhookPayload, extractCrowdedProfileId } from "@/lib/payments/providers";
 import {
   processCrowdedApplicationApproved,

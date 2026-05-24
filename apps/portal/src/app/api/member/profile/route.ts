@@ -3,12 +3,11 @@ import type { NextRequest } from "next/server";
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { insertProfileSchema } from "@playa-os/db/schemas";
+import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod/v4";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
-import { getCampYear, getYearsAttended, upsertCampYear } from "@/lib/queries/camp-years";
 
 // Profile-side fields are derived from the generated schema — column presence is
 // verified at compile time. Camp-year fields (arrival/departure, transport, etc.)

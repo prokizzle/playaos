@@ -1,9 +1,5 @@
 import type { NextRequest } from "next/server";
 
-import { and, count, eq, inArray } from "drizzle-orm";
-import { z } from "zod";
-
-import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import {
   assertValidShelterData,
   assertValidShelterUpdate,
@@ -11,11 +7,15 @@ import {
   isRvType,
   SHELTER_TYPES,
   type ShelterType,
-} from "@/lib/contracts/shelters";
+} from "@playa-os/portal-data/contracts/shelters";
+import { notifyAdminsOfMemberChange } from "@playa-os/portal-data/notifications/logistics";
+import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { and, count, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+
 import { db } from "@/lib/drizzle";
 import { feeAssignments, profiles, shelterAssignments, shelters } from "@/lib/drizzle/schema/schema";
-import { logError } from "@/lib/errors/logger";
-import { notifyAdminsOfMemberChange } from "@/lib/notifications/logistics";
 import { calculateMemberFees, updateMemberFees } from "@/lib/services/fee-calculator";
 
 const createShelterSchema = z.object({

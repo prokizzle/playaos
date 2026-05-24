@@ -18,7 +18,7 @@ const mockDb = {
 vi.mock("@/lib/drizzle", () => ({ db: mockDb }));
 vi.mock("@/lib/email/client", () => ({ sendEmail: mockSendEmail }));
 vi.mock("@/app/api/cron/guard", () => ({ skipCronEmailsInPreview: vi.fn().mockReturnValue(null) }));
-vi.mock("@/lib/errors/logger", () => ({ logError: vi.fn(), logInfo: vi.fn(), logWarning: vi.fn() }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn(), logInfo: vi.fn(), logWarning: vi.fn() }));
 vi.mock("@/lib/app-url", () => ({ getAppUrl: vi.fn().mockReturnValue("https://app.playaos.app") }));
 vi.mock("@/lib/email/templates/document-reminder", () => ({
   DocumentReminderEmail: vi.fn().mockReturnValue(null),

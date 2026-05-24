@@ -1,10 +1,10 @@
+import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { identifyFromDbAsync } from "@/lib/analytics";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
-import { logError, logInfo } from "@/lib/errors/logger";
 
 import { enqueueResend, getResend } from "./resend-client";
 

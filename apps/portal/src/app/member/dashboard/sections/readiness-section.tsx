@@ -11,7 +11,9 @@ import {
   shelters,
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
 import { getGateStatuses } from "@playa-os/portal-data/gates/server";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { CardSection } from "@playa-os/portal-ui/ui/card-section";
 import { CopyButton } from "@playa-os/portal-ui/ui/copy-button";
@@ -26,8 +28,6 @@ import {
   type PendingDocument,
 } from "@/components/dashboard/getting-started-checklist";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
-import { SIGNABLE_DOCUMENT_TYPES } from "@/lib/documents/document-types";
-import { getActiveYear } from "@/lib/queries/active-year";
 
 export async function ReadinessSection() {
   try {

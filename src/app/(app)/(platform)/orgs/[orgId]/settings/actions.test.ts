@@ -24,7 +24,7 @@ import { saveCustomDomain } from "./actions";
 
 describe("saveCustomDomain", () => {
   it("rejects custom domain on free plan", async () => {
-    const { PlanLimitError } = await import("@/lib/errors/errors");
+    const { PlanLimitError } = await import("@playa-os/portal-infra/errors/errors");
     mockCheckPlanLimit.mockRejectedValueOnce(
       new PlanLimitError({ limitName: "customDomain", currentCount: 0, maxAllowed: 0, planName: "Free" }),
     );

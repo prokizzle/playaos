@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { logError, logWarning } from "@playa-os/portal-infra/errors/logger";
 import type Stripe from "stripe";
 
-import { logError, logWarning } from "@/lib/errors/logger";
 import { getStripe } from "@/lib/stripe";
 import { processStripeEvent } from "@/lib/webhooks/stripe";
 
