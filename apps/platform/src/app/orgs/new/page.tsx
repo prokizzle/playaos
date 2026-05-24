@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { createOrg } from "./actions";
 import { StepIndicator } from "./step-indicator";
 
-const STEP_LABELS = ["Choose Type", "Name Your Camp", "Invite Team"] as const;
+const STEP_LABELS = ["Choose Type", "Name Your Camp", "Review"] as const;
 
 const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
@@ -76,9 +76,6 @@ export default function NewOrgPage() {
   const [slug, setSlug] = useState("");
   const [error, setError] = useState<string>("");
   const [loading, setLoading] = useState(false);
-  const [invites, setInvites] = useState<{ email: string; role: "admin" | "super_admin" }[]>([]);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"admin" | "super_admin">("admin");
 
   // Auto-generate slug from name
   const handleNameChange = (v: string) => {
@@ -91,16 +88,6 @@ export default function NewOrgPage() {
     );
   };
 
-  const addInvite = () => {
-    if (!inviteEmail || invites.some((i) => i.email === inviteEmail)) return;
-    setInvites([...invites, { email: inviteEmail, role: inviteRole }]);
-    setInviteEmail("");
-  };
-
-  const removeInvite = (email: string) => {
-    setInvites(invites.filter((i) => i.email !== email));
-  };
-
   const handleSubmit = async () => {
     setLoading(true);
     setError("");
@@ -108,9 +95,6 @@ export default function NewOrgPage() {
     fd.set("name", name);
     fd.set("slug", slug);
     fd.set("preset", preset);
-    if (invites.length > 0) {
-      fd.set("invites", JSON.stringify(invites));
-    }
     const result = await createOrg(fd);
     setLoading(false);
     if (!result.success) {
@@ -210,62 +194,8 @@ export default function NewOrgPage() {
   return (
     <div className="mx-auto max-w-lg">
       <StepIndicator steps={STEP_LABELS} currentStep={3} />
-      <h1 className="mb-2 font-bold text-3xl">Invite your leadership team</h1>
-      <p className="mb-6 text-base-content/60">
-        Add co-leads and admins. They'll receive an email invitation to join <strong>{name}</strong>. You can always add
-        more later.
-      </p>
-
-      {/* Add invite form */}
-      <div className="mb-4 flex gap-2">
-        <input
-          type="email"
-          className="input input-bordered flex-1"
-          placeholder="lead@example.com"
-          value={inviteEmail}
-          onChange={(e) => setInviteEmail(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              addInvite();
-            }
-          }}
-        />
-        <select
-          className="select select-bordered cursor-pointer"
-          value={inviteRole}
-          onChange={(e) => setInviteRole(e.target.value as "admin" | "super_admin")}
-        >
-          <option value="admin">Admin</option>
-          <option value="super_admin">Super Admin</option>
-        </select>
-        <button type="button" className="btn btn-outline cursor-pointer" onClick={addInvite} disabled={!inviteEmail}>
-          Add
-        </button>
-      </div>
-
-      {/* Invite list */}
-      {invites.length > 0 && (
-        <div className="mb-6 space-y-2">
-          {invites.map((invite) => (
-            <div key={invite.email} className="flex items-center justify-between rounded-lg bg-base-200 px-3 py-2">
-              <div>
-                <span className="text-sm">{invite.email}</span>
-                <span className="badge badge-ghost badge-sm ml-2">
-                  {invite.role === "super_admin" ? "Super Admin" : "Admin"}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs cursor-pointer"
-                onClick={() => removeInvite(invite.email)}
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+      <h1 className="mb-2 font-bold text-3xl">Review your camp</h1>
+      <p className="mb-6 text-base-content/60">Confirm the details before creating your platform organization.</p>
 
       {/* Summary */}
       <div className="card mb-6 bg-base-200 p-4">
@@ -278,11 +208,6 @@ export default function NewOrgPage() {
         <p className="text-sm">
           <strong>Type:</strong> {PRESETS.find((p) => p.id === preset)?.label}
         </p>
-        {invites.length > 0 && (
-          <p className="text-sm">
-            <strong>Invites:</strong> {invites.length} people
-          </p>
-        )}
       </div>
 
       {error && <p className="mb-4 text-error">{error}</p>}
@@ -293,16 +218,6 @@ export default function NewOrgPage() {
         <button type="button" className="btn btn-primary cursor-pointer" disabled={loading} onClick={handleSubmit}>
           {loading ? <span className="loading loading-spinner" /> : "Create my camp →"}
         </button>
-        {invites.length === 0 && (
-          <button
-            type="button"
-            className="btn btn-ghost cursor-pointer text-base-content/60"
-            disabled={loading}
-            onClick={handleSubmit}
-          >
-            Skip for now
-          </button>
-        )}
       </div>
     </div>
   );

@@ -38,6 +38,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      "@/lib/auth-admin-client": path.resolve(__dirname, "./apps/platform/src/lib/auth-admin-client.ts"),
+      "@/lib/platform-auth": path.resolve(__dirname, "./apps/platform/src/lib/platform-auth.ts"),
       "@": path.resolve(__dirname, "./src"),
       "@playaos/api-client": path.resolve(__dirname, "./packages/api-client/src/index.ts"),
       "@playaos/sdk": path.resolve(__dirname, "./packages/sdk/src/index.ts"),

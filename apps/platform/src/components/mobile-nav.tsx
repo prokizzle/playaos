@@ -12,14 +12,14 @@ import { Building2, LayoutDashboard, Menu, Settings, X } from "lucide-react";
  *
  * The desktop header + sidebar in layout.tsx are `hidden md:flex`, which left
  * mobile users with no way to navigate or sign out. This component is
- * `md:hidden` and slot-includes the Clerk UserButton so the sign-out path is
- * reachable on small screens.
+ * `md:hidden` and slot-includes account controls so sign-out is reachable on
+ * small screens.
  */
 export interface PlatformMobileNavProps {
-  userButtonSlot: React.ReactNode;
+  accountSlot: React.ReactNode;
 }
 
-export function PlatformMobileNav({ userButtonSlot }: PlatformMobileNavProps) {
+export function PlatformMobileNav({ accountSlot }: PlatformMobileNavProps) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -74,11 +74,8 @@ export function PlatformMobileNav({ userButtonSlot }: PlatformMobileNavProps) {
                 </button>
               </div>
               <nav className="space-y-1 p-4">
-                {/* Link clicks close the drawer. UserButton is OUTSIDE this
-                    auto-close container so its dropdown stays usable on
-                    mobile — closing the drawer on any click inside `nav`
-                    would dismiss the Clerk popover before "Sign out" could
-                    be tapped (caught in PR #285 review by Copilot). */}
+                {/* Link clicks close the drawer. Account controls are outside
+                    this auto-close container so form actions stay usable. */}
                 <Link href="/" className="btn btn-ghost w-full justify-start" onClick={() => setOpen(false)}>
                   <LayoutDashboard className="mr-2 h-4 w-4" />
                   Dashboard
@@ -92,7 +89,7 @@ export function PlatformMobileNav({ userButtonSlot }: PlatformMobileNavProps) {
                   Settings
                 </Link>
               </nav>
-              <div className="mt-4 flex justify-end border-base-300 border-t p-4">{userButtonSlot}</div>
+              <div className="mt-4 flex justify-end border-base-300 border-t p-4">{accountSlot}</div>
             </div>
           </div>
         </div>

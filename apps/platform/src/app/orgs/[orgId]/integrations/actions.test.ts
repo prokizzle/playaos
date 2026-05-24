@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mockAuth = vi.hoisted(() => vi.fn().mockResolvedValue({ userId: "clerk-user-1" }));
+const mockGetPlatformUser = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010", email: "owner@example.com" }),
+);
 const mockFindOrg = vi.hoisted(() =>
   vi.fn().mockResolvedValue({ id: "00000000-0000-4000-8000-000000000001", name: "Waffles", slug: "waffles" }),
 );
@@ -20,8 +22,9 @@ const mockProvisionOAuthClient = vi.hoisted(() =>
 );
 const mockRevalidatePath = vi.hoisted(() => vi.fn());
 
-vi.mock("@clerk/nextjs/server", () => ({
-  auth: mockAuth,
+vi.mock("@/lib/platform-auth", () => ({
+  getPlatformUser: mockGetPlatformUser,
+  requirePlatformUser: mockGetPlatformUser,
 }));
 
 vi.mock("@playa-os/db", () => ({
@@ -33,7 +36,7 @@ vi.mock("@playa-os/db", () => ({
   },
   organizations: {
     id: "organizations.id",
-    ownerClerkUserId: "organizations.ownerClerkUserId",
+    ownerSupabaseUserId: "organizations.ownerSupabaseUserId",
   },
   oauthClients: {
     orgId: "oauthClients.orgId",
@@ -54,7 +57,7 @@ vi.mock("next/cache", () => ({
   revalidatePath: mockRevalidatePath,
 }));
 
-vi.mock("../../../../lib/auth-admin-client", () => ({
+vi.mock("@/lib/auth-admin-client", () => ({
   provisionOAuthClient: mockProvisionOAuthClient,
 }));
 
@@ -64,7 +67,7 @@ describe("provisionPortalOAuthClient", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "playaos.app");
-    mockAuth.mockResolvedValue({ userId: "clerk-user-1" });
+    mockGetPlatformUser.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010", email: "owner@example.com" });
     mockFindOrg.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000001", name: "Waffles", slug: "waffles" });
     mockFindOAuthClient.mockResolvedValue(null);
   });
@@ -73,6 +76,7 @@ describe("provisionPortalOAuthClient", () => {
     const result = await provisionPortalOAuthClient("00000000-0000-4000-8000-000000000001");
 
     expect(result).toEqual({ success: true, clientId: "supabase-client-1" });
+    expect(mockFindOrg).toHaveBeenCalled();
     expect(mockProvisionOAuthClient).toHaveBeenCalledWith({
       orgId: "00000000-0000-4000-8000-000000000001",
       label: "Camp portal",
@@ -93,7 +97,7 @@ describe("provisionPortalOAuthClient", () => {
   });
 
   it("rejects unauthenticated callers", async () => {
-    mockAuth.mockResolvedValueOnce({ userId: null });
+    mockGetPlatformUser.mockResolvedValueOnce(null);
 
     const result = await provisionPortalOAuthClient("00000000-0000-4000-8000-000000000001");
 
