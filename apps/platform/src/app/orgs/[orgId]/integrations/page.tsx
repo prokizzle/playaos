@@ -1,10 +1,13 @@
 import Link from "next/link";
 
-import { auth } from "@clerk/nextjs/server";
 import { db, oauthClients, organizations } from "@playa-os/db";
 import { and, desc, eq } from "drizzle-orm";
 
+import { requirePlatformUser } from "@/lib/platform-auth";
+
 import { provisionPortalOAuthClientFormAction } from "./actions";
+
+export const dynamic = "force-dynamic";
 
 interface OrgIntegrationsProps {
   params: Promise<{ orgId: string }>;
@@ -12,14 +15,12 @@ interface OrgIntegrationsProps {
 
 export default async function OrgIntegrationsPage({ params }: OrgIntegrationsProps) {
   const { orgId } = await params;
-  const { userId } = await auth();
+  const user = await requirePlatformUser();
 
-  const org =
-    userId &&
-    (await db.query.organizations.findFirst({
-      where: and(eq(organizations.id, orgId), eq(organizations.ownerClerkUserId, userId)),
-      columns: { id: true, name: true, slug: true },
-    }));
+  const org = await db.query.organizations.findFirst({
+    where: and(eq(organizations.id, orgId), eq(organizations.ownerSupabaseUserId, user.id)),
+    columns: { id: true, name: true, slug: true },
+  });
 
   if (!org) {
     return (

@@ -1,19 +1,20 @@
 import Link from "next/link";
 
-import { auth } from "@clerk/nextjs/server";
 import { db, organizations } from "@playa-os/db";
 import { eq } from "drizzle-orm";
+
+import { requirePlatformUser } from "@/lib/platform-auth";
+
+export const dynamic = "force-dynamic";
 
 const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 export default async function OrgsPage() {
-  const { userId } = await auth();
+  const user = await requirePlatformUser();
 
-  const orgs = userId
-    ? await db.query.organizations.findMany({
-        where: eq(organizations.ownerClerkUserId, userId),
-      })
-    : [];
+  const orgs = await db.query.organizations.findMany({
+    where: eq(organizations.ownerSupabaseUserId, user.id),
+  });
 
   return (
     <div>

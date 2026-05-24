@@ -11,6 +11,7 @@ import {
   numeric,
   pgEnum,
   pgPolicy,
+  pgSchema,
   pgTable,
   pgView,
   primaryKey,
@@ -25,6 +26,12 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { citext } from "./citext";
+
+export const authSchema = pgSchema("auth");
+
+export const authUsers = authSchema.table("users", {
+  id: uuid().primaryKey().notNull(),
+});
 
 export const appRole = pgEnum("app_role", ["applicant", "member", "admin", "super_admin"]);
 export const bikeOwnership = pgEnum("bike_ownership", ["camp_owned", "member_stored"]);
@@ -4091,7 +4098,7 @@ export const organizations = pgTable(
   "organizations",
   {
     id: uuid().defaultRandom().primaryKey().notNull(),
-    clerkOrgId: text("clerk_org_id").notNull(),
+    clerkOrgId: text("clerk_org_id"),
     name: text().notNull(),
     slug: text().notNull(),
     settings: jsonb().default({}),
@@ -4103,6 +4110,7 @@ export const organizations = pgTable(
     plan: text().default("free"),
     planExpiresAt: timestamp("plan_expires_at", { withTimezone: true, mode: "string" }),
     ownerClerkUserId: text("owner_clerk_user_id"),
+    ownerSupabaseUserId: uuid("owner_supabase_user_id"),
     onboardingDismissed: boolean("onboarding_dismissed").default(false),
     logoUrl: text("logo_url"),
     heroUrl: text("hero_url"),
@@ -4123,6 +4131,14 @@ export const organizations = pgTable(
   (table) => [
     uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId.asc().nullsLast().op("text_ops")),
     uniqueIndex("organizations_custom_domain_key").using("btree", table.customDomain.asc().nullsLast().op("text_ops")),
+    index("organizations_owner_supabase_user_id_idx")
+      .using("btree", table.ownerSupabaseUserId.asc().nullsLast().op("uuid_ops"))
+      .where(sql`(owner_supabase_user_id IS NOT NULL)`),
+    foreignKey({
+      columns: [table.ownerSupabaseUserId],
+      foreignColumns: [authUsers.id],
+      name: "organizations_owner_supabase_user_id_fkey",
+    }).onDelete("set null"),
     uniqueIndex("organizations_slug_key").using("btree", table.slug.asc().nullsLast().op("text_ops")),
     unique("organizations_auth_custom_domain_key").on(table.authCustomDomain),
   ],

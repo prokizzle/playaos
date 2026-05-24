@@ -6,7 +6,7 @@ import { AUTH_APP_URL } from "@/lib/auth-app-url";
 // (auth.playaos.app). This page is a thin server-side redirect (Next.js
 // `redirect()` issues a 307) to keep parity with the portal app's /login
 // redirect (PLA-577). The earlier scaffold here was a half-built
-// Cognito/Clerk prototype that shipped a non-functional form — see PR
+// legacy auth-provider prototype that shipped a non-functional form — see PR
 // description for the diagnosis.
 //
 // Preserves `return_to` from the caller so deep links survive the bounce

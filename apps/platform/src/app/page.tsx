@@ -1,20 +1,21 @@
 import Link from "next/link";
 
-import { auth } from "@clerk/nextjs/server";
 import { db, organizations, profiles } from "@playa-os/db";
 import { eq, inArray, sql } from "drizzle-orm";
 import { ExternalLink, Plus, Settings } from "lucide-react";
 
+import { requirePlatformUser } from "@/lib/platform-auth";
+
+export const dynamic = "force-dynamic";
+
 const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 export default async function ConsoleDashboardPage() {
-  const { userId } = await auth();
+  const user = await requirePlatformUser();
 
-  const orgs = userId
-    ? await db.query.organizations.findMany({
-        where: eq(organizations.ownerClerkUserId, userId),
-      })
-    : [];
+  const orgs = await db.query.organizations.findMany({
+    where: eq(organizations.ownerSupabaseUserId, user.id),
+  });
 
   // Get member counts per org (single query)
   const orgIds = orgs.map((o) => o.id);
