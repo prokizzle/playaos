@@ -1,11 +1,11 @@
 "use server";
 
-import { auth } from "@clerk/nextjs/server";
 import { dbAdmin, oauthClients, organizations, profiles } from "@playa-os/db";
 import { and, eq } from "drizzle-orm";
 
-import { issueExchangeCode } from "@/lib/exchange";
-import { isRegisteredRedirectUri, normalizeOAuthReturnTo } from "@/lib/oauth-redirect-uri";
+import { issueExchangeCode } from "../../../../lib/exchange";
+import { isRegisteredRedirectUri, normalizeOAuthReturnTo } from "../../../../lib/oauth-redirect-uri";
+import { getSupabaseUser } from "../../../../lib/supabase/server";
 
 interface CompleteLoginParams {
   slug: string;
@@ -28,8 +28,8 @@ export async function completeLogin(params: CompleteLoginParams): Promise<Comple
     return { ok: false, error: params.returnTo == null ? "missing_params" : "invalid_return_to" };
   }
 
-  const { userId: clerkUserId } = await auth();
-  if (!clerkUserId) {
+  const user = await getSupabaseUser();
+  if (!user) {
     return { ok: false, error: "not_signed_in" };
   }
 
@@ -73,14 +73,14 @@ export async function completeLogin(params: CompleteLoginParams): Promise<Comple
     return { ok: false, error: "sign_in_failed" };
   }
 
-  // Resolve the profile for (clerkUserId, orgId).
+  // Resolve the profile for (supabaseUserId, orgId).
   const profile = await dbAdmin.query.profiles.findFirst({
     columns: { id: true },
-    where: and(eq(profiles.clerkUserId, clerkUserId), eq(profiles.orgId, org.id)),
+    where: and(eq(profiles.supabaseUserId, user.id), eq(profiles.orgId, org.id)),
   });
   if (!profile) {
     // biome-ignore lint/suspicious/noConsole: server-side ops log
-    console.error("[completeLogin] no profile in this camp", { clerkUserId, orgId: org.id });
+    console.error("[completeLogin] no profile in this camp", { supabaseUserId: user.id, orgId: org.id });
     return { ok: false, error: "sign_in_failed" };
   }
 

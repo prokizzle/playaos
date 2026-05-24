@@ -3852,6 +3852,7 @@ END`),
     customFields: jsonb("custom_fields").default({}),
     orgId: uuid("org_id").notNull(),
     clerkUserId: text("clerk_user_id"),
+    supabaseUserId: uuid("supabase_user_id"),
     onboardingPasswordDone: boolean("onboarding_password_done").default(false).notNull(),
     isTestAccount: boolean("is_test_account").default(false).notNull(),
     crowdedContactId: text("crowded_contact_id"),
@@ -3879,6 +3880,13 @@ END`),
       table.clerkUserId.asc().nullsLast().op("text_ops"),
       table.orgId.asc().nullsLast().op("text_ops"),
     ),
+    uniqueIndex("profiles_supabase_user_id_org_id_key")
+      .using(
+        "btree",
+        table.supabaseUserId.asc().nullsLast().op("uuid_ops"),
+        table.orgId.asc().nullsLast().op("uuid_ops"),
+      )
+      .where(sql`(supabase_user_id IS NOT NULL)`),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],

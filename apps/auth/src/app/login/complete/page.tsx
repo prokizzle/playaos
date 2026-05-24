@@ -4,7 +4,22 @@ import { useEffect, useRef, useState } from "react";
 
 import { platformAppUrl } from "@/lib/host-url";
 import { sanitizeSessionRelativePath } from "@/lib/session-relative-path";
-import { clearStoredLoginParams, readStoredLoginParams } from "@/lib/stored-login-params";
+import { clearStoredLoginParams, readStoredLoginParams, type StoredLoginParams } from "@/lib/stored-login-params";
+
+import { resolveNeutralLoginRedirect } from "../actions";
+
+function readNeutralLoginParamsFromUrl(searchParams: URLSearchParams): StoredLoginParams | null {
+  const returnTo = searchParams.get("return_to");
+  if (!returnTo && !searchParams.has("direct")) return null;
+  return {
+    slug: null,
+    mode: "session",
+    returnTo,
+    state: null,
+    codeChallenge: null,
+    clientId: null,
+  };
+}
 
 // Neutral complete page (no slug). Consumes session-mode handoff params
 // stored by NeutralAuthForm and bounces the signed-in user back to
@@ -21,19 +36,28 @@ export default function NeutralCompleteLoginPage() {
 
   useEffect(() => {
     if (consumed.current) return;
-    const params = readStoredLoginParams();
+    const params =
+      readStoredLoginParams() ??
+      (typeof window !== "undefined"
+        ? readNeutralLoginParamsFromUrl(new URLSearchParams(window.location.search))
+        : null);
 
     if (!params) {
-      // No stored params — either sessionStorage is unavailable (Safari private
-      // mode, locked-down environments) OR the page was opened directly without
-      // going through the sign-in form. Surface both possibilities rather than
-      // redirecting silently to /.
       consumed.current = true;
-      // biome-ignore lint/suspicious/noConsole: client-side observability
-      console.error("[auth-app]", "No stored login params on /login/complete");
-      setError(
-        "Sign-in could not be completed. This usually means session storage was blocked or the page was opened directly. Please return to the sign-in screen and try again.",
-      );
+      void resolveNeutralLoginRedirect().then((result) => {
+        if (result.ok) {
+          window.location.href = result.redirectTo;
+          return;
+        }
+        // No stored params and no authenticated user — either sessionStorage is
+        // unavailable (Safari private mode, locked-down environments) OR the
+        // page was opened directly without going through the sign-in form.
+        // biome-ignore lint/suspicious/noConsole: client-side observability
+        console.error("[auth-app]", "No stored login params on /login/complete");
+        setError(
+          "Sign-in could not be completed. This usually means session storage was blocked or the page was opened directly. Please return to the sign-in screen and try again.",
+        );
+      });
       return;
     }
 
@@ -46,6 +70,22 @@ export default function NeutralCompleteLoginPage() {
     // page is the consumer; clearing here destroys the params it needs.
     if (params.slug) {
       window.location.href = `/c/${params.slug}/login/complete`;
+      return;
+    }
+
+    // Neutral direct-login flow: no return_to means choose platform vs camp
+    // based on linked profiles. Explicit return_to still means the user came
+    // from platform and should go back to that platform path.
+    if (!params.returnTo) {
+      void resolveNeutralLoginRedirect().then((result) => {
+        if (result.ok) {
+          clearStoredLoginParams();
+          window.location.href = result.redirectTo;
+          return;
+        }
+        clearStoredLoginParams();
+        setError("Sign-in could not be completed. Please return to the sign-in screen and try again.");
+      });
       return;
     }
 

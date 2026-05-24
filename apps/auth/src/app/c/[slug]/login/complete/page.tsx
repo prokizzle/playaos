@@ -4,17 +4,16 @@ import { useEffect, useState } from "react";
 
 import { useParams } from "next/navigation";
 
-import { useClerk } from "@clerk/nextjs";
-
-import { authRedirectLoopLogMessage, isAuthRedirectLoop } from "@/lib/clerk-shared-key-audit";
 import { campHostUrl } from "@/lib/host-url";
-import { bumpLoopCounter, clearLoopCounter, LOOP_WINDOW_MS } from "@/lib/loop-counter";
+import { bumpLoopCounter, clearLoopCounter, LOOP_MAX, LOOP_WINDOW_MS } from "@/lib/loop-counter";
 import { sanitizeSessionRelativePath } from "@/lib/session-relative-path";
 import {
   clearStoredLoginParams,
   readStoredLoginParams,
   STORED_LOGIN_PARAMS_STORAGE_KEY,
+  type StoredLoginParams,
 } from "@/lib/stored-login-params";
+import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 import { type CompleteLoginResult, completeLogin } from "../actions";
 
@@ -42,11 +41,44 @@ function mapCompleteLoginError(code: string): string {
   }
 }
 
+function authRedirectLoopLogMessage(args: {
+  baseDomain: string;
+  bounceCount: number;
+  target: string;
+  windowMs: number;
+}) {
+  return (
+    `portal is not recognizing the Supabase Auth session after ${args.bounceCount} redirects ` +
+    `within ${args.windowMs}ms (target=${args.target}, baseDomain=${args.baseDomain}).`
+  );
+}
+
+function isAuthRedirectLoop(bounceCount: number): boolean {
+  return bounceCount > LOOP_MAX;
+}
+
+function readLoginParamsFromUrl(slug: string, searchParams: URLSearchParams): StoredLoginParams | null {
+  const returnTo = searchParams.get("return_to");
+  const state = searchParams.get("state");
+  const codeChallenge = searchParams.get("code_challenge");
+  const mode = searchParams.get("mode") === "exchange" ? "exchange" : "session";
+  const clientId = searchParams.get("client_id");
+  if (!returnTo && !state && !codeChallenge && mode === "session" && !clientId) return null;
+  if (mode === "exchange" && (!state || !codeChallenge || !clientId)) return null;
+  return {
+    slug,
+    mode,
+    returnTo,
+    state,
+    codeChallenge,
+    clientId,
+  };
+}
+
 export default function CompleteLoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loopDetected, setLoopDetected] = useState(false);
   const routeParams = useParams<{ slug?: string | string[] }>();
-  const clerk = useClerk();
   const slugFromRoute =
     typeof routeParams?.slug === "string"
       ? routeParams.slug
@@ -59,8 +91,12 @@ export default function CompleteLoginPage() {
     const { signal } = ac;
 
     async function consumeStoredLogin(sig: AbortSignal): Promise<void> {
-      const params = readStoredLoginParams();
       const effectiveSlug = slugFromRoute ?? slugFromPathname();
+      const params =
+        readStoredLoginParams() ??
+        (effectiveSlug && typeof window !== "undefined"
+          ? readLoginParamsFromUrl(effectiveSlug, new URLSearchParams(window.location.search))
+          : null);
 
       if (!params) {
         if (!sig.aborted) {
@@ -121,7 +157,7 @@ export default function CompleteLoginPage() {
 
         // Bump the per-slug bounce counter. If we've redirected to the same
         // portal more than the loop threshold within LOOP_WINDOW_MS, the portal
-        // isn't seeing the Clerk session — short-circuit to an error UI so
+        // isn't seeing the Supabase session — short-circuit to an error UI so
         // the user can sign out instead of looping indefinitely.
         const bounceCount = bumpLoopCounter(params.slug);
         if (isAuthRedirectLoop(bounceCount)) {
@@ -213,8 +249,8 @@ export default function CompleteLoginPage() {
         <h1 className="font-bold text-error text-xl">Sign-in loop detected</h1>
         <p className="mt-3 text-base-content/80 text-sm">
           You're signed in here, but your camp portal isn't recognizing the session — so it keeps sending you back to
-          sign in. This is almost always a Clerk configuration issue (publishable-key mismatch between the auth app and
-          the camp portal, or a Clerk custom-domain cookie scope that doesn't include the portal subdomain).
+          sign in. This is almost always a Supabase Auth cookie or domain configuration issue between the auth app and
+          the camp portal.
         </p>
         <p className="mt-3 text-base-content/70 text-sm">Sign out and try again, or contact support.</p>
         <div className="mt-6">
@@ -225,14 +261,9 @@ export default function CompleteLoginPage() {
               clearLoopCounter();
               // biome-ignore lint/suspicious/noConsole: explicit user action; useful in ops logs
               console.info("[auth-app]", "[loop-detected]", "user signed out via loop-breaker UI");
-              // Fire-and-forget — Clerk's signOut handles the navigation to
-              // redirectUrl internally once the session is destroyed. We don't
-              // await because there's nothing we'd do with the result; React
-              // will unmount this page when the redirect lands. The .catch
-              // registers a handler so a transient network/API failure
-              // doesn't surface as an unhandledRejection event.
-              void clerk.signOut({ redirectUrl: "/" }).catch(() => {
-                // intentional noop — see comment above
+              const supabase = createBrowserSupabaseClient();
+              void supabase.auth.signOut().finally(() => {
+                window.location.href = "/";
               });
             }}
           >
