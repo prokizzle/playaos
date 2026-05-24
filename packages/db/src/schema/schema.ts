@@ -119,7 +119,9 @@ export const oauthClients = pgTable(
     id: uuid().defaultRandom().primaryKey().notNull(),
     orgId: uuid("org_id").notNull(),
     clientId: text("client_id").notNull(),
+    supabaseClientId: text("supabase_client_id"),
     clientSecretHash: text("client_secret_hash"),
+    clientSecretRef: text("client_secret_ref"),
     type: text().notNull(),
     redirectUris: text("redirect_uris").array().notNull(),
     name: text().notNull(),
@@ -139,9 +141,12 @@ export const oauthClients = pgTable(
       name: "oauth_clients_org_id_fkey",
     }).onDelete("cascade"),
     unique("oauth_clients_client_id_key").on(table.clientId),
+    uniqueIndex("oauth_clients_supabase_client_id_key")
+      .using("btree", table.supabaseClientId.asc().nullsLast().op("text_ops"))
+      .where(sql`(supabase_client_id IS NOT NULL)`),
     check(
       "oauth_clients_check",
-      sql`((type = 'public'::text) AND (client_secret_hash IS NULL)) OR ((type = 'confidential'::text) AND (client_secret_hash IS NOT NULL))`,
+      sql`((type = 'public'::text) AND (client_secret_hash IS NULL) AND (client_secret_ref IS NULL)) OR ((type = 'confidential'::text) AND ((client_secret_hash IS NOT NULL) OR (client_secret_ref IS NOT NULL)))`,
     ),
     check("oauth_clients_type_check", sql`type = ANY (ARRAY['public'::text, 'confidential'::text])`),
   ],
