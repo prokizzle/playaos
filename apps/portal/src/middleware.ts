@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import {
+  extractBearerToken,
+  looksLikeSupabaseJwt,
+  supabaseClaimsToOrgContext,
+  verifySupabaseJwt,
+} from "@playa-os/auth/supabase";
 
 /**
  * Portal middleware — resolves org from subdomain and enforces Clerk auth.
@@ -27,6 +33,24 @@ const isPlatformRoute = createRouteMatcher([
   "/team(.*)",
 ]);
 
+async function hasVerifiedSupabaseBearer(request: Request, requestHeaders: Headers): Promise<boolean> {
+  const token = extractBearerToken(request.headers.get("authorization"));
+  if (!token) return false;
+  if (!looksLikeSupabaseJwt(token)) return false;
+
+  const verified = await verifySupabaseJwt(token);
+  if (!verified.ok) return false;
+
+  const orgContext = supabaseClaimsToOrgContext(verified.claims);
+  if (!orgContext.ok) return false;
+
+  requestHeaders.set("x-playaos-auth-provider", "supabase");
+  requestHeaders.set("x-playaos-org-id", orgContext.context.orgId);
+  requestHeaders.set("x-playaos-profile-id", orgContext.context.profileId);
+  requestHeaders.set("x-playaos-supabase-user-id", orgContext.context.supabaseUserId);
+  return true;
+}
+
 export default clerkMiddleware(async (auth, request) => {
   const host = request.headers.get("host") ?? "";
   const hostname = host.split(":")[0]; // strip port for local dev
@@ -48,12 +72,13 @@ export default clerkMiddleware(async (auth, request) => {
   // Forward x-org-host as a request header so server components can read it via headers()
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-org-host", orgHost);
+  const hasSupabaseBearer = await hasVerifiedSupabaseBearer(request, requestHeaders);
 
   if (isPlatformRoute(request)) {
     return NextResponse.redirect(new URL("/admin/dashboard", request.url));
   }
 
-  if (!isPublicRoute(request)) {
+  if (!isPublicRoute(request) && !hasSupabaseBearer) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirect", request.nextUrl.pathname);
     const session = await auth.protect({ unauthenticatedUrl: loginUrl.toString() });
