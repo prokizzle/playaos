@@ -4,7 +4,6 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { useAuth } from "@clerk/nextjs";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 
@@ -30,7 +29,6 @@ type Step = "search" | "confirm" | "sent";
 
 export function JoinShelterForm({ actions, onBack }: Props) {
   const router = useRouter();
-  const { getToken } = useAuth();
   const [step, setStep] = useState<Step>("search");
   const [selectedOwner, setSelectedOwner] = useState<MemberSearchResult | null>(null);
   const [shelters, setShelters] = useState<ShelterSearchResult[]>([]);
@@ -48,10 +46,7 @@ export function JoinShelterForm({ actions, onBack }: Props) {
     // Fetch shelters owned by this member
     setIsLoadingShelters(true);
     try {
-      const token = await getToken();
-      const res = await fetch(`/api/member/shelters?ownerId=${encodeURIComponent(member.id)}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
+      const res = await fetch(`/api/member/shelters?ownerId=${encodeURIComponent(member.id)}`);
       if (!res.ok) throw new Error("Failed to fetch shelters");
       const data = (await res.json()) as { shelters: ShelterSearchResult[] };
       setShelters(data.shelters);

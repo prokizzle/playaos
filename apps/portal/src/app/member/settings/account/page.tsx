@@ -1,11 +1,12 @@
 import Link from "next/link";
 
-import { currentUser } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { and, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
+
+import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 import { changeEmail, changePassword, setPassword } from "./actions";
 import { ConnectedAccountsSection } from "./connected-accounts-section";
@@ -13,15 +14,19 @@ import { EmailSection } from "./email-section";
 import { PasswordSection } from "./password-section";
 
 export default async function AccountSettingsPage() {
-  const [{ profileId, orgId }, clerkUser] = await Promise.all([requireOrgContext(), currentUser()]);
+  const { profileId, orgId } = await requireOrgContext();
+  const supabase = await createServerSupabaseClient();
 
-  const profile = await db.query.profiles.findFirst({
-    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-    columns: { email: true },
-  });
+  const [profile, userResult] = await Promise.all([
+    db.query.profiles.findFirst({
+      where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+      columns: { email: true },
+    }),
+    supabase.auth.getUser(),
+  ]);
 
-  const hasPassword = clerkUser?.passwordEnabled ?? false;
-  const email = profile?.email ?? clerkUser?.emailAddresses[0]?.emailAddress ?? "";
+  const hasPassword = userResult.data.user?.user_metadata.has_password === true;
+  const email = profile?.email ?? userResult.data.user?.email ?? "";
 
   return (
     <div className="container max-w-2xl py-8">

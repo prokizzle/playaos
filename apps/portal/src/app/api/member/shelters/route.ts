@@ -2,7 +2,9 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
 import { shelters } from "@playa-os/db/schema";
-import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { apiError, apiSuccess } from "@playa-os/portal-infra/api/auth";
+import { AuthError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
@@ -12,22 +14,17 @@ import { and, eq } from "drizzle-orm";
  * Used by the onboarding wizard's "join a shelter" path.
  */
 export async function GET(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-
-  if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
-  }
-
-  const { searchParams } = new URL(request.url);
-  const ownerId = searchParams.get("ownerId");
-
-  if (!ownerId) {
-    return apiError("ownerId is required", 400);
-  }
-
   try {
+    const auth = await requireOrgContext();
+    const { searchParams } = new URL(request.url);
+    const ownerId = searchParams.get("ownerId");
+
+    if (!ownerId) {
+      return apiError("ownerId is required", 400);
+    }
+
     const currentYear = new Date().getFullYear();
-    const orgId = user.orgId;
+    const orgId = auth.orgId;
 
     const rows = await db
       .select({
@@ -46,7 +43,9 @@ export async function GET(request: NextRequest) {
       })),
     });
   } catch (err) {
-    logError(err, { action: "member/shelters", userId: user.id, extra: { orgId: user.orgId } });
+    if (err instanceof AuthError) return apiError(err.message, 401);
+
+    logError(err, { action: "member/shelters" });
     return apiError("Failed to fetch shelters", 500);
   }
 }
