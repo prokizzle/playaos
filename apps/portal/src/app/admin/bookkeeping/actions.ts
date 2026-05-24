@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { campYears, profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { assertValidCampYearTransition, type CampYearStatus } from "@playa-os/portal-data/contracts/camp-year-status";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";

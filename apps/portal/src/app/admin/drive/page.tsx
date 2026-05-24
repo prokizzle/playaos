@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { GOOGLE_DRIVE_SCOPES } from "@playa-os/portal-data/google/constants";
 import { getFilePath, listFiles } from "@playa-os/portal-data/google/drive";
 import { hasAllScopes } from "@playa-os/portal-data/google/scopes";

@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { memberChecklistProgress, memberCustomChecklistItems } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";

@@ -1,4 +1,4 @@
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 
 import { getActiveMembers, getCheckinHistory, getPresenceList } from "./actions";
 import { CheckinWrapper } from "./checkin-wrapper";

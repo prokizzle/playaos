@@ -4,7 +4,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "user-1",
@@ -32,7 +32,7 @@ vi.mock("@playa-os/portal-infra/cache/invalidate", () => ({
   invalidate: { settingsBranding: vi.fn() },
 }));
 
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache/invalidate";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 

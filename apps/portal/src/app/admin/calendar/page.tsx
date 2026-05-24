@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { appConfig } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { listEvents } from "@playa-os/portal-data/google/calendar";
 import { GOOGLE_CALENDAR_SCOPES } from "@playa-os/portal-data/google/constants";
 import { hasAllScopes } from "@playa-os/portal-data/google/scopes";

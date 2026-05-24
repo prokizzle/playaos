@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { tshirtSizeTotals } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { eq } from "drizzle-orm";
 import { ArrowLeft, Shirt } from "lucide-react";

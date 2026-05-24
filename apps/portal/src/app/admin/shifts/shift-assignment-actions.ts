@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, shelterAssignments, shiftSignups, shifts } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { buildCampYearMap, getCampYearsForUsers } from "@playa-os/portal-data/queries/camp-years";

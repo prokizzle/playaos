@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import Link from "next/link";
 
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { CardSection } from "@playa-os/portal-ui/ui/card-section";
 
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";

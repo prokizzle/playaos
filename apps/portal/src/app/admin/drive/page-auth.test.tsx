@@ -10,7 +10,7 @@ const { mockRequireAdminContext, mockHasAllScopes, mockGetToken, mockListFiles, 
   mockGetFilePath: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
+vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
 
 vi.mock("@playa-os/portal-data/google/scopes", () => ({ hasAllScopes: mockHasAllScopes }));
 

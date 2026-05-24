@@ -1,6 +1,6 @@
 "use server";
 
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getFile, getFilePath, listFiles } from "@playa-os/portal-data/google/drive";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 
 export default async function KitchenShiftsPage() {
   await requireAdminContext();

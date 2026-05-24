@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { memberTagAssignments, memberTags, profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";

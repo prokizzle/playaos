@@ -27,7 +27,7 @@ const { mockSelectQueue, mockUpdate, mockUpdateReturning, mockInsert, mockTransa
   return { mockSelectQueue, mockUpdate, mockUpdateReturning, mockInsert, mockTransaction };
 });
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-1",

@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 
 export type AttentionCategory = "registered-admin" | "registered-member" | "new-user-signed-in";

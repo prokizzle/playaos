@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@playa-os/portal-auth/clerk", () => {
+vi.mock("@playa-os/portal-auth/context", () => {
   const ctx = {
     orgId: "org-1",
     profileId: "profile-1",
@@ -44,7 +44,7 @@ vi.mock("@playa-os/db/client", () => ({
   db: { transaction: (cb: (t: typeof tx) => Promise<unknown>) => transaction(cb) },
 }));
 
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { invalidate } from "@playa-os/portal-infra/cache";

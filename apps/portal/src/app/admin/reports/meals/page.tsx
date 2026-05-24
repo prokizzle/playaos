@@ -1,6 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { dailyHeadcount } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { ChefHat, Moon, Sun, Sunrise } from "lucide-react";

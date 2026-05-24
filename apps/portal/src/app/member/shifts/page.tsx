@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { checkShiftGate } from "@playa-os/portal-data/gates";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq, inArray } from "drizzle-orm";

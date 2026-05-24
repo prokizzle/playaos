@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { discountCodes } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, desc, eq } from "drizzle-orm";

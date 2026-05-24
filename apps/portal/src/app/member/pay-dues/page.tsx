@@ -7,7 +7,7 @@ import {
   scholarships,
   shelters,
 } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import type { WidgetConfig } from "@playa-os/portal-data/contracts";
 import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";

@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { cancelCalendarEvent, createCampEvent, listCalendars, listEvents } from "@playa-os/portal-data/google/calendar";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";

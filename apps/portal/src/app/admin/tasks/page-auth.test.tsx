@@ -7,7 +7,7 @@ const { mockRequireAdminContext, mockGetTaskPhases } = vi.hoisted(() => ({
   mockGetTaskPhases: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
 }));
 

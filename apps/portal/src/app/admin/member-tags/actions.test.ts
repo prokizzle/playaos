@@ -24,7 +24,7 @@ const {
   mockInvalidateAdminMemberTags: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
   // Match the repo auth-test pattern — mock both to prevent fall-through
   // to the real helper if a future code path adds requireOrgContext.

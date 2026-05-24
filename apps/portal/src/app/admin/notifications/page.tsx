@@ -1,4 +1,4 @@
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { NotificationComposer } from "@playa-os/portal-ui/admin/notification-composer";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 

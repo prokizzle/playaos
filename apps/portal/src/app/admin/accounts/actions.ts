@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { dismissedDuplicates, profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { and, count, eq, inArray, or, sql } from "drizzle-orm";

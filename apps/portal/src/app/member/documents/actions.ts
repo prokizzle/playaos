@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 
 import { db } from "@playa-os/db/client";
 import { documentSignatures, documents } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import type { SignatureType, WaiverContent } from "@playa-os/portal-data/waivers/types";

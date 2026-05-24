@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { documents, profiles } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { FileSignature, Sparkles } from "lucide-react";

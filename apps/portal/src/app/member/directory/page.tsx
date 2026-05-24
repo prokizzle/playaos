@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, memberDuesStatus, profiles } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Avatar } from "@playa-os/portal-ui/ui/avatar";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, asc, eq, ilike, inArray } from "drizzle-orm";

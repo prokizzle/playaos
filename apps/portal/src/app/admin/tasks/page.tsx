@@ -1,6 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { profiles, tasks } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import {
   getTaskPhases,
   getTaskPriorities,

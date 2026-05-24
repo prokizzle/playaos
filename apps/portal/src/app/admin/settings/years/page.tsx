@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { campYears, discountCodes, importantDates, inventoryItems, vendors } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { and, count, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 

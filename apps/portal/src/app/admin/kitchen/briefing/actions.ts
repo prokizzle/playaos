@@ -1,6 +1,6 @@
 "use server";
 
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { generateKitchenBriefing } from "@playa-os/portal-data/ai";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 

@@ -8,7 +8,7 @@ const { mockRequireAdminContext, mockGetToken, mockListFiles, mockGetFile, mockG
   mockGetFilePath: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
   requireOrgContext: mockRequireAdminContext,
 }));
