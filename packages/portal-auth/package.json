@@ -22,7 +22,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@clerk/nextjs": "^7.4.1",
     "@playa-os/auth": "workspace:*",
     "@playa-os/casl": "workspace:*",
     "@playa-os/db": "workspace:*",
