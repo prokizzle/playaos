@@ -121,7 +121,7 @@ T67|x|delete root `src/app/(app)/(portal)/member/*` after T43 verified prod|I.we
 T68|x|extract admin/documents/waiver-builder → apps/portal (T33 straggler)|V1,V2,I.web
 T69|x|delete root portal lib shims re-exports after T66/T67 (grep-clean `@/lib/*` portal-only) (PR #365)|V5,§G
 T70|x|port `PageCanvas` + `loadPageBlocks` from apps/marketing → root src Next.js (PR #366)|§G
-T71|.|rewrite marketing pages (/, /pricing, /features, /about, 404) Astro → root src Next.js|§G
+T71|x|rewrite marketing pages (/, /pricing, /features, /about, 404) Astro → root src Next.js (PR #367)|§G
 T72|.|root proxy: serve marketing at `/` without `/m` rewrite; auth routes → platform redirect unchanged|§G
 T73|.|decommission `apps/marketing/` Astro app + drop `playa-os-marketing` CI/Vercel after prod verify|§G
 T74|.|delete root `(external)/marketing-page` stub after T71 parity|§G

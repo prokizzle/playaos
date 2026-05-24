@@ -1,8 +1,31 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 
 import { Compass, Home, Search, User, Users } from "lucide-react";
 
-export default function NotFound() {
+import { MarketingFooter } from "@/components/marketing/marketing-footer";
+import { MarketingHeader } from "@/components/marketing/marketing-header";
+import { MarketingNotFound } from "@/components/marketing/marketing-not-found";
+import { getMarketingAppUrl } from "@/lib/marketing/app-url";
+import { isMarketingHost } from "@/lib/marketing/host";
+
+export default async function NotFound() {
+  const host = (await headers()).get("host") ?? "";
+
+  if (isMarketingHost(host)) {
+    const appUrl = getMarketingAppUrl();
+
+    return (
+      <div className="flex min-h-screen flex-col">
+        <MarketingHeader appUrl={appUrl} />
+        <main className="flex-1">
+          <MarketingNotFound />
+        </main>
+        <MarketingFooter appUrl={appUrl} />
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-base-200 p-4 text-center">
       <div className="max-w-md space-y-8">
