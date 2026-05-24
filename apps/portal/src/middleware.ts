@@ -1,15 +1,15 @@
-import { NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import {
   extractBearerToken,
   looksLikeSupabaseJwt,
   supabaseClaimsToOrgContext,
   verifySupabaseJwt,
 } from "@playa-os/auth/supabase";
+import { type CookieOptionsWithName, createServerClient } from "@supabase/ssr";
 
 /**
- * Portal middleware — resolves org from subdomain and enforces Clerk auth.
+ * Portal middleware — resolves org from subdomain and enforces Supabase auth.
  *
  * Normalizes the org hostname and forwards it as `x-org-host` so server
  * components / server actions can resolve org context via
@@ -22,19 +22,45 @@ import {
 
 const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
-const isPublicRoute = createRouteMatcher(["/login(.*)", "/login/sso-callback(.*)", "/apply(.*)"]);
-
 // Platform-console paths that must not be served on an org portal host.
-const isPlatformRoute = createRouteMatcher([
-  "/dashboard(.*)",
-  "/billing(.*)",
-  "/orgs(.*)",
-  "/settings(.*)",
-  "/team(.*)",
-]);
+const PUBLIC_ROUTES = ["/login", "/login/sso-callback", "/apply"];
+const PLATFORM_ROUTES = ["/dashboard", "/billing", "/orgs", "/settings", "/team"];
 
-async function hasVerifiedSupabaseBearer(request: Request, requestHeaders: Headers): Promise<boolean> {
-  const token = extractBearerToken(request.headers.get("authorization"));
+function isRoute(pathname: string, route: string): boolean {
+  return pathname === route || pathname.startsWith(`${route}/`);
+}
+
+function isPublicRoute(pathname: string): boolean {
+  return PUBLIC_ROUTES.some((route) => isRoute(pathname, route));
+}
+
+function isPlatformRoute(pathname: string): boolean {
+  return PLATFORM_ROUTES.some((route) => isRoute(pathname, route));
+}
+
+function getSupabaseUrl(): string {
+  const value = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!value) throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
+  return value;
+}
+
+function getSupabasePublishableKey(): string {
+  const value = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!value) {
+    throw new Error("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY is required");
+  }
+  return value;
+}
+
+function getSupabaseCookieOptions(): CookieOptionsWithName {
+  const baseOptions = { path: "/", sameSite: "lax" as const };
+  if (!BASE_DOMAIN || BASE_DOMAIN === "localhost" || BASE_DOMAIN.endsWith(".localhost")) {
+    return baseOptions;
+  }
+  return { ...baseOptions, domain: `.${BASE_DOMAIN}` };
+}
+
+async function forwardVerifiedSupabaseToken(token: string | null, requestHeaders: Headers): Promise<boolean> {
   if (!token) return false;
   if (!looksLikeSupabaseJwt(token)) return false;
 
@@ -51,7 +77,64 @@ async function hasVerifiedSupabaseBearer(request: Request, requestHeaders: Heade
   return true;
 }
 
-export default clerkMiddleware(async (auth, request) => {
+function clearInternalAuthHeaders(requestHeaders: Headers) {
+  requestHeaders.delete("x-playaos-auth-provider");
+  requestHeaders.delete("x-playaos-org-id");
+  requestHeaders.delete("x-playaos-profile-id");
+  requestHeaders.delete("x-playaos-supabase-user-id");
+}
+
+async function authenticateSupabase(request: NextRequest, requestHeaders: Headers) {
+  const bearerToken = extractBearerToken(request.headers.get("authorization"));
+  if (await forwardVerifiedSupabaseToken(bearerToken, requestHeaders)) {
+    return { authenticated: true, response: NextResponse.next({ request: { headers: requestHeaders } }) };
+  }
+
+  const cookieResponse = NextResponse.next();
+  const supabase = createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+    cookieOptions: getSupabaseCookieOptions(),
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        for (const { name, value, options } of cookiesToSet) {
+          request.cookies.set(name, value);
+          cookieResponse.cookies.set(name, value, options);
+        }
+      },
+    },
+  });
+
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession();
+  if (error || !session?.access_token) {
+    return { authenticated: false, response: cookieResponse };
+  }
+
+  const authenticated = await forwardVerifiedSupabaseToken(session.access_token, requestHeaders);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  for (const cookie of cookieResponse.cookies.getAll()) {
+    response.cookies.set(cookie);
+  }
+
+  return {
+    authenticated,
+    response,
+  };
+}
+
+function redirectWithCookies(url: URL, cookiesFrom: NextResponse) {
+  const response = NextResponse.redirect(url);
+  for (const cookie of cookiesFrom.cookies.getAll()) {
+    response.cookies.set(cookie);
+  }
+  return response;
+}
+
+export default async function middleware(request: NextRequest) {
   const host = request.headers.get("host") ?? "";
   const hostname = host.split(":")[0]; // strip port for local dev
 
@@ -71,30 +154,26 @@ export default clerkMiddleware(async (auth, request) => {
 
   // Forward x-org-host as a request header so server components can read it via headers()
   const requestHeaders = new Headers(request.headers);
+  clearInternalAuthHeaders(requestHeaders);
   requestHeaders.set("x-org-host", orgHost);
-  const hasSupabaseBearer = await hasVerifiedSupabaseBearer(request, requestHeaders);
 
-  if (isPlatformRoute(request)) {
+  if (isPlatformRoute(request.nextUrl.pathname)) {
     return NextResponse.redirect(new URL("/admin/dashboard", request.url));
   }
 
-  if (!isPublicRoute(request) && !hasSupabaseBearer) {
+  if (!isPublicRoute(request.nextUrl.pathname)) {
+    const authResult = await authenticateSupabase(request, requestHeaders);
+    if (authResult.authenticated) return authResult.response;
+
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirect", request.nextUrl.pathname);
-    const session = await auth.protect({ unauthenticatedUrl: loginUrl.toString() });
-
-    // Block deactivated users via Clerk publicMetadata — no DB round-trip.
-    const metadata = session.sessionClaims?.publicMetadata as { status?: string } | undefined;
-    const status = metadata?.status;
-    if (status === "inactive" || status === "rejected") {
-      return NextResponse.redirect(new URL("/login?error=account_deactivated", request.url));
-    }
+    return redirectWithCookies(loginUrl, authResult.response);
   }
 
   return NextResponse.next({
     request: { headers: requestHeaders },
   });
-});
+}
 
 export const config = {
   matcher: [
