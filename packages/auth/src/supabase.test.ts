@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import {
   _clearSupabaseJwksCacheForTests,
   extractBearerToken,
+  looksLikeSupabaseJwt,
   supabaseClaimsToOrgContext,
   verifySupabaseJwt,
 } from "./supabase";
@@ -84,6 +85,23 @@ describe("extractBearerToken", () => {
     expect(extractBearerToken("Basic abc")).toBeNull();
     expect(extractBearerToken("Bearer")).toBeNull();
     expect(extractBearerToken(null)).toBeNull();
+  });
+});
+
+describe("looksLikeSupabaseJwt", () => {
+  it("matches tokens with the configured Supabase issuer without verifying signatures", async () => {
+    const token = await signSupabaseToken();
+
+    expect(looksLikeSupabaseJwt(token)).toBe(true);
+    expect(looksLikeSupabaseJwt(token, { supabaseUrl: "https://other-project.supabase.co" })).toBe(false);
+  });
+
+  it("rejects malformed tokens and missing Supabase config", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("SUPABASE_URL", "");
+
+    expect(looksLikeSupabaseJwt("not-a-jwt")).toBe(false);
+    expect(looksLikeSupabaseJwt(await signSupabaseToken())).toBe(false);
   });
 });
 
