@@ -1,28 +1,33 @@
 "use server";
 
-import { clerkClient } from "@clerk/nextjs/server";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { AuthError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
+
+import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 export async function changePassword(currentPassword: string, newPassword: string) {
   return withErrorHandling(
     async () => {
-      const { clerkUserId } = await requireOrgContext();
-      const clerk = await clerkClient();
+      await requireOrgContext();
+      const supabase = await createServerSupabaseClient();
+      const {
+        data: { user },
+        error: userError,
+      } = await supabase.auth.getUser();
+      if (userError) throw new Error(userError.message);
+      if (!user?.email) throw new Error("Current user email is required");
 
-      // Verify the current password server-side before allowing the change
-      const verification = await clerk.users.verifyPassword({
-        userId: clerkUserId,
+      if (!currentPassword) throw new Error("Current password is required");
+
+      const { error: verificationError } = await supabase.auth.signInWithPassword({
+        email: user.email,
         password: currentPassword,
       });
+      if (verificationError) throw new Error("Current password is incorrect");
 
-      if (!verification.verified) {
-        throw new AuthError("Current password is incorrect");
-      }
-
-      await clerk.users.updateUser(clerkUserId, { password: newPassword });
+      const { error } = await supabase.auth.updateUser({ password: newPassword, data: { has_password: true } });
+      if (error) throw new Error(error.message);
 
       return { success: true as const };
     },
@@ -33,10 +38,11 @@ export async function changePassword(currentPassword: string, newPassword: strin
 export async function setPassword(newPassword: string) {
   return withErrorHandling(
     async () => {
-      const { clerkUserId } = await requireOrgContext();
-      const clerk = await clerkClient();
+      await requireOrgContext();
+      const supabase = await createServerSupabaseClient();
 
-      await clerk.users.updateUser(clerkUserId, { password: newPassword });
+      const { error } = await supabase.auth.updateUser({ password: newPassword, data: { has_password: true } });
+      if (error) throw new Error(error.message);
 
       return { success: true as const };
     },
@@ -47,17 +53,11 @@ export async function setPassword(newPassword: string) {
 export async function changeEmail(newEmail: string) {
   return withErrorHandling(
     async () => {
-      const { clerkUserId } = await requireOrgContext();
-      const clerk = await clerkClient();
+      await requireOrgContext();
+      const supabase = await createServerSupabaseClient();
 
-      // Create the email address in Clerk (triggers verification email).
-      // The DB profile email is NOT updated here — it will be synced
-      // by the Clerk webhook when the user confirms the new address.
-      await clerk.emailAddresses.createEmailAddress({
-        userId: clerkUserId,
-        emailAddress: newEmail,
-        verified: false,
-      });
+      const { error } = await supabase.auth.updateUser({ email: newEmail });
+      if (error) throw new Error(error.message);
 
       invalidate.memberProfile();
 

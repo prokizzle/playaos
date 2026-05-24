@@ -1,33 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const mockRequireOrgContext = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    profileId: "user-123",
+    userId: "user-123",
+    supabaseUserId: "supabase-user-123",
+    role: "member",
+    email: "user@test.com",
+  }),
+);
+
 // Mock next/cache
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }));
 
-// Mock Clerk auth
+// Mock portal auth
 vi.mock("@playa-os/portal-auth/context", () => ({
-  requireOrgContext: vi.fn().mockResolvedValue({
-    orgId: "org-1",
-    profileId: "user-123",
-    userId: "user-123",
-    clerkUserId: "clerk-user-123",
-    clerkOrgId: "clerk-org-1",
-    role: "member",
-    email: "user@test.com",
-  }),
+  requireOrgContext: mockRequireOrgContext,
 }));
 
-// Mock requireAuth
-vi.mock("@playa-os/portal-infra/errors/helpers", () => ({
-  requireAuth: vi.fn().mockResolvedValue({ id: "user-123", email: "user@test.com", role: "member" }),
-}));
-
-// Mock Clerk client
 const mockUpdateUser = vi.fn().mockResolvedValue({});
-vi.mock("@clerk/nextjs/server", () => ({
-  clerkClient: vi.fn().mockResolvedValue({
-    users: {
+vi.mock("@/lib/supabase-server", () => ({
+  createServerSupabaseClient: vi.fn().mockResolvedValue({
+    auth: {
       updateUser: (...args: unknown[]) => mockUpdateUser(...args),
     },
   }),
@@ -154,6 +151,10 @@ vi.mock("@playa-os/portal-data/email/client", () => ({
   sendEmail: (...args: unknown[]) => mockSendEmail(...args),
 }));
 
+vi.mock("@playa-os/portal-data/email/templates/shelter-join-request", () => ({
+  ShelterJoinRequestEmail: vi.fn(() => null),
+}));
+
 // Mock token signing
 vi.mock("@/lib/tokens/shelter-invite", () => ({
   signShelterInviteToken: vi.fn().mockReturnValue("signed-token"),
@@ -246,8 +247,7 @@ describe("updateRequiredFields", () => {
   });
 
   it("returns error when user is not authenticated", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    vi.mocked(requireAuth).mockRejectedValueOnce(new Error("Not authenticated"));
+    mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
 
     const result = await updateRequiredFields({
       first_name: "Jane",
@@ -299,8 +299,7 @@ describe("setAttendanceResponse", () => {
   });
 
   it("returns error when user is not authenticated", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    vi.mocked(requireAuth).mockRejectedValueOnce(new Error("Not authenticated"));
+    mockRequireOrgContext.mockRejectedValueOnce(new Error("Not authenticated"));
 
     const result = await setAttendanceResponse("attending");
 
@@ -331,11 +330,11 @@ describe("setPasswordAndMarkDone", () => {
     mockUpdateUser.mockResolvedValue({});
   });
 
-  it("sets password via Clerk and marks onboarding done", async () => {
+  it("sets password via Supabase and marks onboarding done", async () => {
     const result = await setPasswordAndMarkDone("securepassword");
 
     expect(result.success).toBe(true);
-    expect(mockUpdateUser).toHaveBeenCalledWith("clerk-user-123", { password: "securepassword" });
+    expect(mockUpdateUser).toHaveBeenCalledWith({ password: "securepassword" });
     expect(mockUpdateWhere).toHaveBeenCalled();
   });
 
@@ -354,8 +353,8 @@ describe("setPasswordAndMarkDone", () => {
     expect(mockUpdateUser).not.toHaveBeenCalled();
   });
 
-  it("returns error when Clerk update fails", async () => {
-    mockUpdateUser.mockRejectedValueOnce(new Error("Clerk error"));
+  it("returns error when Supabase update fails", async () => {
+    mockUpdateUser.mockResolvedValueOnce({ error: { message: "Supabase error" } });
 
     const result = await setPasswordAndMarkDone("securepassword");
 
