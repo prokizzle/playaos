@@ -106,7 +106,10 @@ describe("POST /api/member/documents/sign", () => {
     expect(updateSet).not.toHaveBeenCalled();
     expect(logError).toHaveBeenCalledWith(
       expect.any(Error),
-      expect.objectContaining({ action: "member/documents/sign/buildSignedPdf", signatureId: "sig-1" }),
+      expect.objectContaining({
+        action: "member/documents/sign/buildSignedPdf",
+        extra: expect.objectContaining({ signatureId: "sig-1" }),
+      }),
     );
   });
 
