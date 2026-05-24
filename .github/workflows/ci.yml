@@ -206,9 +206,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # See CI Type Check job — Next.js app builds need workspace
-      # packages compiled first so consumers can resolve their types
-      # (transpilePackages handles the runtime, not type resolution).
+      # Next.js app builds need workspace packages compiled first so consumers
+      # can resolve their types (transpilePackages handles runtime, not type
+      # resolution). The apex build uses build:ci below to avoid rerunning the
+      # root prebuild lifecycle after this shared package build.
       - name: Build workspace packages
         run: pnpm build:packages
 
@@ -226,7 +227,7 @@ jobs:
         run: pnpm --filter @playa-os/auth-app run build
 
       - name: Build playa-os (Next.js — playaos.app apex)
-        run: pnpm run build
+        run: pnpm run build:ci
         env:
           NEXT_PUBLIC_APP_URL: https://app.playaos.app
 
