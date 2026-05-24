@@ -24,7 +24,7 @@ Phase 3 (after T66/T67 prod gate): Astro marketing → Next.js in root `src/`, r
 
 ## §I INTERFACES
 - web portal: `https://{slug}.playaos.app/{admin,member}/*` → `apps/portal`. middleware sets `x-org-host: {slug}.playaos.app` (full hostname, ! port).
-- web marketing: `https://playaos.app/` & `https://www.playaos.app/` → root `src/` Next.js (Phase 3). interim: root `/m` rewrite + separate `apps/marketing` Astro on `playa-os-marketing`.
+- web marketing: `https://playaos.app/` & `https://www.playaos.app/` → root `src/` Next.js `(marketing)/*` (Phase 3). legacy `/m` → `/` redirect. org camp landing: subdomain `/` rewrites to `/camp`. `apps/marketing` Astro retired in T73.
 - web platform: `https://app.playaos.app/*` → `apps/platform`.
 - web auth: `https://auth.playaos.app/*` → `apps/auth`.
 - pkg: `@playa-os/portal-data/*` ! relative imports inside. `@playa-os/portal-infra/*` same.
@@ -122,9 +122,9 @@ T68|x|extract admin/documents/waiver-builder → apps/portal (T33 straggler)|V1,
 T69|x|delete root portal lib shims re-exports after T66/T67 (grep-clean `@/lib/*` portal-only) (PR #365)|V5,§G
 T70|x|port `PageCanvas` + `loadPageBlocks` from apps/marketing → root src Next.js (PR #366)|§G
 T71|x|rewrite marketing pages (/, /pricing, /features, /about, 404) Astro → root src Next.js (PR #367)|§G
-T72|.|root proxy: serve marketing at `/` without `/m` rewrite; auth routes → platform redirect unchanged|§G
-T73|.|decommission `apps/marketing/` Astro app + drop `playa-os-marketing` CI/Vercel after prod verify|§G
-T74|.|delete root `(external)/marketing-page` stub after T71 parity|§G
+T72|x|root proxy: serve marketing at `/` without `/m` rewrite; auth routes → platform redirect unchanged (PR #368)|§G
+T73|x|decommission `apps/marketing/` Astro app + drop `playa-os-marketing` CI/Vercel after prod verify (PR #368)|§G
+T74|x|delete root `(external)/marketing-page` stub after T71 parity (PR #368)|§G
 
 ## §B BUGS
 id|date|cause|fix
