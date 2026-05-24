@@ -7,7 +7,7 @@ const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 // Routes that never need auth — check both portal and platform paths
 const isPublicRoute = createRouteMatcher([
   "/",
-  "/m",
+  "/camp",
   "/apply(.*)",
   "/api/webhooks/(.*)",
   "/api/cron/(.*)",
@@ -52,6 +52,9 @@ export default clerkMiddleware(async (auth, request) => {
     if (isPortalRoute(request)) {
       return NextResponse.redirect(new URL("/dashboard", request.url));
     }
+    if (request.nextUrl.pathname === "/") {
+      return NextResponse.redirect(new URL("/dashboard", request.url));
+    }
     if (!isPublicRoute(request)) await auth.protect();
     return NextResponse.next();
   }
@@ -62,6 +65,12 @@ export default clerkMiddleware(async (auth, request) => {
     if (isPortalRoute(request)) {
       return NextResponse.redirect(new URL("/", request.url));
     }
+    // Platform routes belong on app. even when requested from the marketing host.
+    if (isPlatformRoute(request)) {
+      const platformUrl = new URL(request.url);
+      platformUrl.hostname = `app.${BASE_DOMAIN}`;
+      return NextResponse.redirect(platformUrl);
+    }
     // Auth routes belong on the platform — preserve path + query when redirecting.
     // The platform login page handles the already-signed-in case server-side.
     if (isAuthRoute(request)) {
@@ -69,9 +78,8 @@ export default clerkMiddleware(async (auth, request) => {
       platformUrl.hostname = `app.${BASE_DOMAIN}`;
       return NextResponse.redirect(platformUrl);
     }
-    // Rewrite root to static marketing page (URL stays as /)
-    if (request.nextUrl.pathname === "/") {
-      return NextResponse.rewrite(new URL("/m", request.url));
+    if (request.nextUrl.pathname === "/m") {
+      return NextResponse.redirect(new URL("/", request.url), 308);
     }
     return NextResponse.next();
   }
@@ -85,6 +93,9 @@ export default clerkMiddleware(async (auth, request) => {
   }
   if (isPortalRoute(request)) {
     return new NextResponse("Not Found", { status: 404 });
+  }
+  if (request.nextUrl.pathname === "/") {
+    return NextResponse.rewrite(new URL("/camp", request.url));
   }
   if (!isPublicRoute(request)) {
     await auth.protect();
