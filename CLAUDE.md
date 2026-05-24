@@ -14,7 +14,7 @@ pnpm workspace with three package groups:
 
 | Directory | Packages | Purpose |
 |-----------|----------|---------|
-| `apps/` | `docs`, `marketing`, `platform`, `portal` | Deployable Next.js apps (portal is the main app in `src/`) |
+| `apps/` | `docs`, `platform`, `portal`, `auth` | Deployable Next.js apps (portal is the main app in `src/`) |
 | `packages/` | `api-client`, `auth`, `db`, `mcp`, `react`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
 | `services/` | `ai`, `api`, `workers` | Backend services |
 
@@ -35,14 +35,14 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 
 **Fix everything, not just what changed.** When lint, type checks, or tests fail — even in files unrelated to the current PR — fix them. No "not my problem" attitude. The codebase should always be in a fully passing state.
 
-**Build affected Next.js apps locally before opening a PR.** `pnpm test` + `tsc` + `biome` aren't enough — they don't catch RSC boundary errors, missing `"use client"` directives, or client-bundle bloat. Vercel uses Turbopack which is stricter than the dev-server compiler, and `playa-os-portal`/`-platform`/`-api` Vercel previews are disabled (cost). CI Build *does* now run portal/platform/marketing/api builds on every PR (via `.github/workflows/ci.yml`, fixed in #186), so the PR-check safety net works again — but it costs ~3 minutes of CI time per push. Catch failures locally first to spare the round trip:
+**Build affected Next.js apps locally before opening a PR.** `pnpm test` + `tsc` + `biome` aren't enough — they don't catch RSC boundary errors, missing `"use client"` directives, or client-bundle bloat. Vercel uses Turbopack which is stricter than the dev-server compiler, and `playa-os-portal`/`-platform`/`-api` Vercel previews are disabled (cost). CI Build *does* now run portal/platform/playa-os/api builds on every PR (via `.github/workflows/ci.yml`, fixed in #186), so the PR-check safety net works again — but it costs ~3 minutes of CI time per push. Catch failures locally first to spare the round trip:
 
 | Touched | Run |
 |---|---|
 | `packages/ui*`, `packages/sdk` | `pnpm --filter @playa-os/portal run build` (and `@playa-os/platform` if reused there) |
 | `apps/portal/**` | `pnpm --filter @playa-os/portal run build` |
 | `apps/platform/**` | `pnpm --filter @playa-os/platform run build` |
-| `apps/marketing/**` | `pnpm --filter @playa-os/marketing run check` (Astro — `tsc` doesn't see `.astro` files) |
+| `src/app/(marketing)/**`, root marketing libs | `pnpm run build` |
 | `services/api/**` | `pnpm --filter @playa-os/api exec tsc` |
 
 **Vercel project ↔ app mapping** (for `npx vercel logs <project>` / `vercel inspect`):
@@ -53,7 +53,6 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 | `apps/portal/` | `playa-os-portal` |
 | `apps/platform/` | `playa-os-platform` |
 | `apps/auth/` | `playa-os-auth` |
-| `apps/marketing/` | `playa-os-marketing` |
 | `services/api/` | `playa-os-api` |
 
 Workspace packages must be built before consumer typechecks resolve their types — run `pnpm build:packages` once per fresh checkout, then iterate.
