@@ -82,6 +82,16 @@ function issuerFor(supabaseUrl: string): string {
   return `${supabaseUrl}/auth/v1`;
 }
 
+function decodeJwtPayload(token: string): unknown {
+  const [, payload] = token.split(".");
+  if (!payload) return null;
+  try {
+    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
 async function fetchSupabaseJwks(
   supabaseUrl: string,
   options: { forceRefresh?: boolean } = {},
@@ -150,6 +160,18 @@ async function fetchSupabaseJwks(
 export function extractBearerToken(header: string | null | undefined): string | null {
   const token = header?.match(/^Bearer\s+(.+)$/i)?.[1].trim();
   return token && token.length > 0 ? token : null;
+}
+
+export function looksLikeSupabaseJwt(jwt: string, input?: Partial<SupabaseAuthConfig>): boolean {
+  const config = getConfig(input);
+  if (!config) return false;
+  const payload = decodeJwtPayload(jwt);
+  return (
+    typeof payload === "object" &&
+    payload !== null &&
+    "iss" in payload &&
+    (payload as { iss?: unknown }).iss === issuerFor(config.supabaseUrl)
+  );
 }
 
 export async function verifySupabaseJwt(

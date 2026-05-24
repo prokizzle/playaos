@@ -1,7 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { verifyToken } from "@clerk/backend";
-import { extractBearerToken, supabaseClaimsToOrgContext, verifySupabaseJwt } from "@playa-os/auth";
+import {
+  extractBearerToken,
+  looksLikeSupabaseJwt,
+  supabaseClaimsToOrgContext,
+  verifySupabaseJwt,
+} from "@playa-os/auth";
 import {
   type ApiKeyContext,
   type ApiKeyScope,
@@ -13,28 +18,6 @@ import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
-
-function getSupabaseIssuer(): string | null {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL;
-  return supabaseUrl ? `${supabaseUrl.replace(/\/+$/, "")}/auth/v1` : null;
-}
-
-function decodeJwtPayload(token: string): unknown {
-  const [, payload] = token.split(".");
-  if (!payload) return null;
-  try {
-    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-  } catch {
-    return null;
-  }
-}
-
-function looksLikeSupabaseJwt(token: string): boolean {
-  const issuer = getSupabaseIssuer();
-  if (!issuer) return false;
-  const payload = decodeJwtPayload(token);
-  return typeof payload === "object" && payload !== null && "iss" in payload && payload.iss === issuer;
-}
 
 /**
  * Validates Supabase or Clerk JWT from Authorization header and returns the authenticated profile.

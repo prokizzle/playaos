@@ -1,6 +1,12 @@
 import { headers } from "next/headers";
 
 import { auth, currentUser } from "@clerk/nextjs/server";
+import {
+  extractBearerToken,
+  looksLikeSupabaseJwt,
+  supabaseClaimsToOrgContext,
+  verifySupabaseJwt,
+} from "@playa-os/auth";
 import { buildOrgAbility, isPlainFeaturesObject } from "@playa-os/casl";
 import { db } from "@playa-os/db/client";
 import { orgAbilities, profiles } from "@playa-os/db/schema";
@@ -11,21 +17,58 @@ import { and, eq } from "drizzle-orm";
 import { resolveOrgFromHost } from "./org-context";
 
 /**
- * Portal auth: resolves org from hostname, finds profile by clerkUserId + orgId.
- * Does NOT require Clerk org membership — only requires a Clerk user session.
+ * Portal auth: resolves org from hostname, finds profile by verified Supabase
+ * org/profile claims or Clerk userId + orgId during the transition.
+ * Does NOT require Clerk org membership — only requires a Clerk user session
+ * on the fallback path.
  * Falls back to email matching for the invite path (profile with null clerkUserId).
  * Auto-creates an applicant profile for brand-new SSO users with no pre-existing record.
  */
 export async function requirePortalAuth() {
-  const { userId } = await auth();
-  if (!userId) throw new AuthError();
-
   const headersList = await headers();
   const host = headersList.get("x-org-host");
   if (!host) throw new AuthError("No organization context");
 
   const org = await resolveOrgFromHost(host);
   if (!org) throw new AuthError("Organization not found");
+
+  const token = extractBearerToken(headersList.get("authorization"));
+  if (token && looksLikeSupabaseJwt(token)) {
+    const supabaseResult = await verifySupabaseJwt(token);
+    if (!supabaseResult.ok) throw new AuthError("Invalid Supabase token");
+
+    const orgContext = supabaseClaimsToOrgContext(supabaseResult.claims);
+    if (!orgContext.ok || orgContext.context.orgId !== org.id) {
+      throw new AuthError("Invalid organization context");
+    }
+
+    const profile = await db.query.profiles.findFirst({
+      where: and(
+        eq(profiles.id, orgContext.context.profileId),
+        eq(profiles.orgId, org.id),
+        eq(profiles.supabaseUserId, orgContext.context.supabaseUserId),
+      ),
+    });
+    if (!profile) throw new AuthError("Profile not found");
+
+    const ability = await buildAbilityForProfile(org.id, profile.role ?? "member");
+
+    return {
+      orgId: org.id,
+      profileId: profile.id,
+      userId: profile.id,
+      clerkUserId: profile.clerkUserId ?? "",
+      supabaseUserId: orgContext.context.supabaseUserId,
+      clerkOrgId: "",
+      role: profile.role,
+      email: profile.email,
+      ability,
+      features: isPlainFeaturesObject(org.features) ? org.features : null,
+    };
+  }
+
+  const { userId } = await auth();
+  if (!userId) throw new AuthError();
 
   let profile = await db.query.profiles.findFirst({
     where: and(eq(profiles.clerkUserId, userId), eq(profiles.orgId, org.id)),
@@ -89,12 +132,29 @@ export async function requirePortalAuth() {
 
   if (!profile) throw new AuthError("Profile not found");
 
+  const ability = await buildAbilityForProfile(org.id, profile.role ?? "member");
+
+  return {
+    orgId: org.id,
+    profileId: profile.id,
+    userId: profile.id,
+    clerkUserId: userId,
+    supabaseUserId: profile.supabaseUserId ?? null,
+    clerkOrgId: "",
+    role: profile.role,
+    email: profile.email,
+    ability,
+    features: isPlainFeaturesObject(org.features) ? org.features : null,
+  };
+}
+
+async function buildAbilityForProfile(orgId: string, role: string) {
   const rules = await db.query.orgAbilities.findMany({
-    where: and(eq(orgAbilities.orgId, org.id), eq(orgAbilities.role, profile.role ?? "member")),
+    where: and(eq(orgAbilities.orgId, orgId), eq(orgAbilities.role, role)),
   });
 
-  const ability = buildOrgAbility(
-    profile.role ?? "member",
+  return buildOrgAbility(
+    role,
     rules.map((r) => ({
       action: r.action,
       subject: r.subject,
@@ -102,16 +162,4 @@ export async function requirePortalAuth() {
       inverted: r.inverted ?? undefined,
     })),
   );
-
-  return {
-    orgId: org.id,
-    profileId: profile.id,
-    userId: profile.id,
-    clerkUserId: userId,
-    clerkOrgId: "",
-    role: profile.role,
-    email: profile.email,
-    ability,
-    features: isPlainFeaturesObject(org.features) ? org.features : null,
-  };
 }

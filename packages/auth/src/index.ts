@@ -16,6 +16,7 @@ export type {
 } from "./supabase";
 export {
   extractBearerToken,
+  looksLikeSupabaseJwt,
   supabaseClaimsToOrgContext,
   verifySupabaseJwt,
 } from "./supabase";

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockAuth,
@@ -14,6 +14,8 @@ const {
   mockInsertValues,
   mockBuildOrgAbility,
   mockIsPlainFeaturesObject,
+  mockVerifySupabaseJwt,
+  mockSupabaseClaimsToOrgContext,
 } = vi.hoisted(() => {
   const mockUpdateWhere = vi.fn().mockResolvedValue(undefined);
   const mockUpdateSet = vi.fn().mockReturnValue({ where: mockUpdateWhere });
@@ -34,6 +36,8 @@ const {
     mockInsertValues,
     mockBuildOrgAbility: vi.fn().mockReturnValue({ rules: [] }),
     mockIsPlainFeaturesObject: vi.fn().mockReturnValue(false),
+    mockVerifySupabaseJwt: vi.fn(),
+    mockSupabaseClaimsToOrgContext: vi.fn(),
   };
 });
 
@@ -41,6 +45,15 @@ vi.mock("@clerk/nextjs/server", () => ({
   auth: () => mockAuth(),
   currentUser: () => mockCurrentUser(),
 }));
+
+vi.mock("@playa-os/auth", async () => {
+  const actual = await vi.importActual<typeof import("@playa-os/auth")>("@playa-os/auth");
+  return {
+    ...actual,
+    verifySupabaseJwt: (...args: unknown[]) => mockVerifySupabaseJwt(...args),
+    supabaseClaimsToOrgContext: (...args: unknown[]) => mockSupabaseClaimsToOrgContext(...args),
+  };
+});
 
 vi.mock("next/headers", () => ({ headers: () => mockHeaders() }));
 
@@ -79,17 +92,30 @@ const ORG = {
   features: null,
 };
 
+function jwtWithIssuer(issuer: string): string {
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${encode({ alg: "ES256", typ: "JWT" })}.${encode({ iss: issuer })}.signature`;
+}
+
 beforeEach(() => {
   mockAuth.mockReset();
   mockCurrentUser.mockReset();
   mockHeaders.mockReset();
   mockResolveOrgFromHost.mockReset();
   mockProfilesFindFirst.mockReset();
+  mockVerifySupabaseJwt.mockReset();
+  mockSupabaseClaimsToOrgContext.mockReset();
+  mockVerifySupabaseJwt.mockResolvedValue({ ok: false, reason: "invalid_signature" });
   mockUpdateWhere.mockClear();
   mockUpdateSet.mockClear();
   mockUpdate.mockClear();
   mockInsertValues.mockClear();
   mockInsert.mockClear();
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("requirePortalAuth", () => {
@@ -130,8 +156,110 @@ describe("requirePortalAuth", () => {
     expect(result.clerkUserId).toBe("clerk-1");
     expect(result.role).toBe("member");
     expect(result.email).toBe("test@example.com");
+    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("resolves org + profile from verified Supabase claims", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        authorization: `Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`,
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        sub: "00000000-0000-4000-8000-000000000001",
+        aud: "authenticated",
+        iss: "https://project.supabase.co/auth/v1",
+        exp: 1,
+        iat: 1,
+        role: "authenticated",
+        org_id: "org-1",
+        profile_id: "profile-1",
+        profile_role: "member",
+      },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        supabaseUserId: "00000000-0000-4000-8000-000000000001",
+        orgId: "org-1",
+        profileId: "profile-1",
+        role: "member",
+        email: "test@example.com",
+        clientId: "oauth-client-1",
+      },
+    });
+    mockProfilesFindFirst.mockResolvedValueOnce({
+      id: "profile-1",
+      email: "test@example.com",
+      role: "member",
+      clerkUserId: null,
+      supabaseUserId: "00000000-0000-4000-8000-000000000001",
+    });
+
+    const result = await requirePortalAuth();
+
+    expect(result.orgId).toBe("org-1");
+    expect(result.profileId).toBe("profile-1");
+    expect(result.supabaseUserId).toBe("00000000-0000-4000-8000-000000000001");
+    expect(result.clerkUserId).toBe("");
+    expect(mockVerifySupabaseJwt).toHaveBeenCalledTimes(1);
+    expect(mockAuth).not.toHaveBeenCalled();
+  });
+
+  it("rejects Supabase claims for a different org host", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        authorization: `Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`,
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        sub: "00000000-0000-4000-8000-000000000001",
+        aud: "authenticated",
+        iss: "https://project.supabase.co/auth/v1",
+        exp: 1,
+        iat: 1,
+        role: "authenticated",
+      },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        supabaseUserId: "00000000-0000-4000-8000-000000000001",
+        orgId: "other-org",
+        profileId: "profile-1",
+        role: "member",
+        email: null,
+        clientId: "oauth-client-1",
+      },
+    });
+
+    await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+    expect(mockAuth).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid Supabase bearer tokens without falling back to Clerk auth", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        authorization: `Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`,
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: false, reason: "expired" });
+
+    await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+    expect(mockAuth).not.toHaveBeenCalled();
+    expect(mockProfilesFindFirst).not.toHaveBeenCalled();
   });
 
   it("invite path: matches by email then backfills clerkUserId on the profile", async () => {
