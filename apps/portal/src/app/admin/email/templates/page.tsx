@@ -1,6 +1,6 @@
 import type { JSX } from "react";
 
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 
 import { EmailTemplatesPage } from "./email-templates-page";
 

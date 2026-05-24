@@ -11,7 +11,7 @@ import {
   strikeCrewHeadcount,
   tshirtSizeTotals,
 } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { StatCard } from "@playa-os/portal-ui/ui/stat-card";

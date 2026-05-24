@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { db } from "@playa-os/db/client";
 import { campYears, profiles } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";

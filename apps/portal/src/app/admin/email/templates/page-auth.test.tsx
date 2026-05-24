@@ -4,7 +4,7 @@ const { mockRequireAdminContext } = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
+vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
 
 vi.mock("./email-templates-page", () => ({
   EmailTemplatesPage: () => null,

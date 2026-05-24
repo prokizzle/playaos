@@ -5,7 +5,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 }));
 
 // Mock Clerk auth
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-user",

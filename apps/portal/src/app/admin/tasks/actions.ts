@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { tasks } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getTaskStatuses } from "@playa-os/portal-data/tasks/categories";
 import {
   assertTaskStatusTransitionContract,

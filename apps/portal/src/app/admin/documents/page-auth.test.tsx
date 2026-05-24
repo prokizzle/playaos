@@ -7,7 +7,7 @@ const { mockRequireOrgContext, mockSelectCall } = vi.hoisted(() => ({
   mockSelectCall: { value: 0 },
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: mockRequireOrgContext,
 }));
 

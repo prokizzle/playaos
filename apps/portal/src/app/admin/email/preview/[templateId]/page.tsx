@@ -2,7 +2,7 @@ import type { JSX } from "react";
 
 import { notFound } from "next/navigation";
 
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EMAIL_PREVIEW_METADATA } from "@playa-os/portal-data/email/preview-metadata";
 import { TEMPLATE_VARIABLE_MAP } from "@playa-os/portal-data/email/template-variables";
 

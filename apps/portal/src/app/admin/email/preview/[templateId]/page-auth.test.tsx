@@ -5,7 +5,7 @@ const { mockRequireAdminContext, mockGetEmailCmsPreview } = vi.hoisted(() => ({
   mockGetEmailCmsPreview: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({ requireAdminContext: mockRequireAdminContext }));
+vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
 
 vi.mock("../../actions", () => ({
   getEmailCmsPreview: mockGetEmailCmsPreview,

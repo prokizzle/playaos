@@ -1,4 +1,4 @@
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import type { Metadata } from "next";
 
 import { WAIVER_TEMPLATES } from "@/lib/waivers/templates";

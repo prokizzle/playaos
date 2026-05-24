@@ -1,4 +1,4 @@
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { convertToModelMessages, gateway, stepCountIs, streamText, tool, type UIMessage } from "ai";

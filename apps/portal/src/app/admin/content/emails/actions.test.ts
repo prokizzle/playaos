@@ -11,7 +11,7 @@ vi.mock("@playa-os/db/client", () => ({
   db: { insert: mockInsert },
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => {
+vi.mock("@playa-os/portal-auth/context", () => {
   const ctx = { orgId: "org-1", profileId: "user-1", role: "admin" };
   return {
     requireAdminContext: vi.fn().mockResolvedValue(ctx),

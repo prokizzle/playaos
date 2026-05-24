@@ -1,6 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { applications, payments } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { ActivityItem } from "@playa-os/portal-ui/ui/activity-item";

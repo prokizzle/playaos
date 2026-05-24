@@ -1,6 +1,6 @@
 "use server";
 
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { type AuthSignInSettings, setAuthSignInSettings } from "@playa-os/portal-data/settings/auth-sign-in";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";

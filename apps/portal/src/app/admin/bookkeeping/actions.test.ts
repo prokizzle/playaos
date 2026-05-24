@@ -55,7 +55,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
   requireOrgContext: mockRequireOrgContext,
 }));

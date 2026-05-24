@@ -46,7 +46,7 @@ vi.mock("@playa-os/db", () => {
 
 const mockRequireAdminContext = vi.fn();
 const mockRequireOrgContext = vi.fn();
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: (...args: unknown[]) => mockRequireAdminContext(...args),
   requireOrgContext: (...args: unknown[]) => mockRequireOrgContext(...args),
 }));

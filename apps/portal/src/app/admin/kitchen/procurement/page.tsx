@@ -1,4 +1,4 @@
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { Building2 } from "lucide-react";
 

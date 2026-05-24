@@ -1,4 +1,4 @@
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { fetchAllMemberReadiness, type MemberReadiness } from "@playa-os/portal-data/gates/bulk";
 import { AlertTriangle, CheckCircle2, ClipboardList, Filter, Users } from "lucide-react";
 import type { Metadata } from "next";

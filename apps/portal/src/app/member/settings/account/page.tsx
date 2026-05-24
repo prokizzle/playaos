@@ -3,7 +3,7 @@ import Link from "next/link";
 import { currentUser } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { and, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 

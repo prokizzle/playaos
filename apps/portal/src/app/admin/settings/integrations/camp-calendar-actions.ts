@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { appConfig } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { createCalendar, listCalendars } from "@playa-os/portal-data/google/calendar";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
 import { invalidate } from "@playa-os/portal-infra/cache";

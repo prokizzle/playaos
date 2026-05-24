@@ -23,7 +23,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 }));
 
 // Mock auth
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-1",
@@ -131,7 +131,7 @@ describe("sendPushNotification", () => {
   it("rejects non-admin role", async () => {
     // Action now reads role from requireAdminContext's returned ctx (no DB call).
     // Override the mock for this test to simulate a member returned by the gate.
-    const { requireAdminContext } = await import("@playa-os/portal-auth/clerk");
+    const { requireAdminContext } = await import("@playa-os/portal-auth/context");
     vi.mocked(requireAdminContext).mockResolvedValueOnce({
       orgId: "org-1",
       profileId: "member-1",

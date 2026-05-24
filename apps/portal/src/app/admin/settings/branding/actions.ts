@@ -3,7 +3,7 @@
 import { db } from "@playa-os/db/client";
 import { organizations } from "@playa-os/db/schema";
 import { insertOrgSchema } from "@playa-os/db/schemas";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache/invalidate";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { eq } from "drizzle-orm";

@@ -1,6 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Button, Card, Field, Input, PageHeader, Select } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 

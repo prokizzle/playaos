@@ -15,7 +15,7 @@
  */
 
 import { API_KEY_SCOPES, type ApiKeyScope, createApiKey, getOrgConfig, listApiKeys, revokeApiKey } from "@playa-os/db";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { z } from "zod";

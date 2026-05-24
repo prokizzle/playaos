@@ -10,7 +10,7 @@ vi.mock("@playa-os/portal-data/analytics", () => ({
   track: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     userId: "user-123",

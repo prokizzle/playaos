@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
 import { and, eq } from "drizzle-orm";
 import { Calendar, ExternalLink, Flame, Palette } from "lucide-react";

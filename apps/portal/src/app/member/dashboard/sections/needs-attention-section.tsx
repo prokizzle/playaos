@@ -1,6 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { documentSignatures, documents, meetingRsvps, meetings, memberDuesStatus } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
 import { hasFutureDate } from "@playa-os/portal-data/meetings/has-future-date";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";

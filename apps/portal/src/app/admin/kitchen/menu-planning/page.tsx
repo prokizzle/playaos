@@ -1,6 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { dailyHeadcount, importantDates, kitchenDailyNotes, menuIngredients, menuItems } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { MenuPlanningClient } from "./menu-planning-client";

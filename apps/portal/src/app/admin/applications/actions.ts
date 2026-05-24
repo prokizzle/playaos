@@ -12,7 +12,7 @@ import {
   organizations,
   profiles,
 } from "@playa-os/db/schema";
-import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { sendBrevoEvent } from "@playa-os/portal-data/analytics/destinations/brevo";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";

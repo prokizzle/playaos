@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => {
+vi.mock("@playa-os/portal-auth/context", () => {
   const ctx = { orgId: "org-1", profileId: "user-1", role: "admin" };
   return {
     requireAdminContext: vi.fn().mockResolvedValue(ctx),

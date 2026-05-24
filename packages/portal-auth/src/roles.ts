@@ -1,8 +1,8 @@
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
-import { requireOrgContext } from "./clerk";
+import { requireOrgContext } from "./context";
 
 export type AdminRole = "finance" | "operations" | "membership" | "scholarship";
 
@@ -18,11 +18,10 @@ function normalizeAdminRoles(raw: unknown): AdminRole[] {
 
 /** Check if the current user has a specific admin sub-role. */
 export async function hasAdminRole(role: AdminRole): Promise<boolean> {
-  const { clerkUserId, orgId } = await requireOrgContext();
-  if (!clerkUserId) return false;
+  const { profileId } = await requireOrgContext();
 
   const profile = await db.query.profiles.findFirst({
-    where: and(eq(profiles.clerkUserId, clerkUserId), eq(profiles.orgId, orgId)),
+    where: eq(profiles.id, profileId),
     columns: { role: true, adminRoles: true, isDeveloper: true },
   });
 

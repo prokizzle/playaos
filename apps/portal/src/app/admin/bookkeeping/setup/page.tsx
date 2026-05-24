@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { feeTiers, pricingWindows } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getPlanningYear } from "@playa-os/portal-data/queries/active-year";
 import { and, asc, eq } from "drizzle-orm";

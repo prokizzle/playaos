@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { feeAssignments, shelterAssignments, shelters } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
 import {
   assertValidAssignmentTransition,

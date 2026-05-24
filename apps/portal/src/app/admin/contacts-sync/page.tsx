@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { GOOGLE_CONTACTS_SCOPES } from "@playa-os/portal-data/google/constants";
 import { hasAllScopes } from "@playa-os/portal-data/google/scopes";
 import { SectionCard } from "@playa-os/portal-ui/ui/section-card";

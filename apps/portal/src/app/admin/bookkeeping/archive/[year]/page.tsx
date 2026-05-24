@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";

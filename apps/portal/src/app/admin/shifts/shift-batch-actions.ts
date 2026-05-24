@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";

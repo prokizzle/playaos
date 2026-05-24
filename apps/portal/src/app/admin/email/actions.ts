@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/clerk";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { requires } from "@playa-os/portal-data/contracts";
 import { EMAIL_PREVIEW_TEMPLATES } from "@playa-os/portal-data/email/preview-config";
 import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";

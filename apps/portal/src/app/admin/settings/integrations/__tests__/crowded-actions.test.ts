@@ -23,7 +23,7 @@ vi.mock("@playa-os/portal-data/crowded/client", () => ({
   }),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "user-1",
