@@ -1,4 +1,3 @@
-import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 
 import "./globals.css";
@@ -22,9 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: pre-hydration dark mode script */}
         <script dangerouslySetInnerHTML={{ __html: DARK_MODE_SCRIPT }} />
       </head>
-      <body className="min-h-screen bg-base-200">
-        <ClerkProvider>{children}</ClerkProvider>
-      </body>
+      <body className="min-h-screen bg-base-200">{children}</body>
     </html>
   );
 }

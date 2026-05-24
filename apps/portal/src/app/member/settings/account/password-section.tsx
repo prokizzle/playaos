@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 
-import { useUser } from "@clerk/nextjs";
 import { Key } from "lucide-react";
 
 interface ActionResult {
@@ -22,7 +21,6 @@ interface PasswordSectionProps {
 }
 
 export function PasswordSection({ hasPassword, actions }: PasswordSectionProps) {
-  const { user } = useUser();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -59,8 +57,6 @@ export function PasswordSection({ hasPassword, actions }: PasswordSectionProps) 
     }
     setLoading(false);
   }
-
-  if (!user) return null;
 
   return (
     <div className="card border border-base-300 bg-base-100">

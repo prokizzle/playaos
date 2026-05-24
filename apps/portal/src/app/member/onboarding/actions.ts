@@ -1,6 +1,5 @@
 "use server";
 
-import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
@@ -22,11 +21,11 @@ import { calculateMemberFees, updateMemberFees } from "@playa-os/portal-data/ser
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
-import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { getAppUrl } from "@/lib/app-url";
+import { createServerSupabaseClient } from "@/lib/supabase-server";
 import { signShelterInviteToken } from "@/lib/tokens/shelter-invite";
 
 export interface RequiredProfileFields {
@@ -43,8 +42,7 @@ export interface RequiredProfileFields {
 export async function updateRequiredFields(data: RequiredProfileFields) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const { orgId } = await requireOrgContext();
+      const { orgId, userId } = await requireOrgContext();
       const currentYear = new Date().getFullYear();
 
       // Profile fields and year-scoped fields are written in parallel
@@ -60,8 +58,8 @@ export async function updateRequiredFields(data: RequiredProfileFields) {
             dietaryRestrictions: data.dietary_restrictions,
             tshirtSize: data.tshirt_size,
           })
-          .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId))),
-        upsertCampYear(user.id, currentYear, orgId, {
+          .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId))),
+        upsertCampYear(userId, currentYear, orgId, {
           transportMode: data.transport_mode === "unsure" ? null : data.transport_mode || null,
         }),
       ]);
@@ -76,11 +74,10 @@ export async function setAttendanceResponse(response: AttendanceResponse) {
   return withErrorHandling(
     async () => {
       assertValidAttendanceResponse(response);
-      const user = await requireAuth();
-      const { orgId } = await requireOrgContext();
+      const { orgId, userId } = await requireOrgContext();
       const currentYear = new Date().getFullYear();
 
-      await upsertCampYear(user.id, currentYear, orgId, { attendanceResponse: response });
+      await upsertCampYear(userId, currentYear, orgId, { attendanceResponse: response });
 
       invalidate.memberProfile();
     },
@@ -95,16 +92,16 @@ export async function setPasswordAndMarkDone(password: string) {
         throw new ValidationError("Password must be at least 8 characters.");
       }
 
-      const user = await requireAuth();
-      const { orgId, clerkUserId } = await requireOrgContext();
+      const { orgId, userId } = await requireOrgContext();
 
-      const clerk = await clerkClient();
-      await clerk.users.updateUser(clerkUserId, { password });
+      const supabase = await createServerSupabaseClient();
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw new Error(error.message);
 
       await db
         .update(profiles)
         .set({ onboardingPasswordDone: true })
-        .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)));
+        .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
 
       invalidate.memberProfile();
     },
@@ -115,13 +112,12 @@ export async function setPasswordAndMarkDone(password: string) {
 export async function skipPasswordGate() {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const { orgId } = await requireOrgContext();
+      const { orgId, userId } = await requireOrgContext();
 
       await db
         .update(profiles)
         .set({ onboardingPasswordDone: true })
-        .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)));
+        .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
 
       invalidate.memberProfile();
     },
@@ -294,11 +290,10 @@ export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
 export async function markShelterWizardDone() {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const { orgId } = await requireOrgContext();
+      const { orgId, userId } = await requireOrgContext();
       const currentYear = new Date().getFullYear();
 
-      await upsertCampYear(user.id, currentYear, orgId, { shelterWizardDone: true });
+      await upsertCampYear(userId, currentYear, orgId, { shelterWizardDone: true });
 
       invalidate.memberProfile();
     },

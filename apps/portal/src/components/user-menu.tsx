@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 
-import { useClerk } from "@clerk/nextjs";
 import { Avatar } from "@playa-os/portal-ui/ui/avatar";
 import { LogOut, Settings, User } from "lucide-react";
+
+import { createBrowserSupabaseClient } from "@/lib/supabase-browser";
 
 interface UserMenuProps {
   name: string | null;
@@ -13,11 +14,11 @@ interface UserMenuProps {
 }
 
 export function UserMenu({ name, profilePhotoPath, gravatarUrl }: UserMenuProps) {
-  const { signOut } = useClerk();
-
   async function handleSignOut() {
     try {
-      await signOut({ redirectUrl: "/login" });
+      const supabase = createBrowserSupabaseClient();
+      await supabase.auth.signOut();
+      window.location.href = "/login";
     } catch {
       window.location.href = "/login";
     }

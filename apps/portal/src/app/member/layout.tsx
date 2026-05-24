@@ -2,7 +2,6 @@ import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
 
-import { currentUser } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import {
   documentSignatures,
@@ -53,7 +52,7 @@ export default async function MemberLayout({ children }: { children: React.React
   }
 
   const logo = getLogoProps();
-  const [{ profileId, orgId }, clerkUser] = await Promise.all([requireOrgContext(), currentUser()]);
+  const { profileId, orgId } = await requireOrgContext();
 
   const activeYear = await getActiveYear(orgId);
   const year = activeYear?.year ?? new Date().getFullYear();
@@ -116,11 +115,9 @@ export default async function MemberLayout({ children }: { children: React.React
 
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin" || profile?.isDeveloper === true;
 
-  // Password gate: prompt magic-link users to set a password (first gate).
-  // Only show for users without a password in Clerk, and who haven't completed/skipped the gate.
-  // Skip for applicants (still in application process).
-  const needsPasswordSetup =
-    profile?.role !== "applicant" && !profile?.onboardingPasswordDone && clerkUser?.passwordEnabled === false;
+  // Supabase Auth owns account credentials; password setup is handled from
+  // account settings rather than blocking portal navigation.
+  const needsPasswordSetup = false;
 
   // Onboarding gate: require an attendance response before accessing member portal
   // Skip for applicants (still in application process)
