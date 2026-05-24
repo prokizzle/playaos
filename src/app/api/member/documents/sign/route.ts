@@ -112,7 +112,10 @@ export async function POST(request: NextRequest) {
         // Intentional: do not roll back the signature when PDF generation fails.
         // The row is still a valid record of consent; the PDF can be regenerated
         // later via a backfill script if needed.
-        logError(pdfError, { action: "member/documents/sign/buildSignedPdf", signatureId: inserted.id });
+        logError(pdfError, {
+          action: "member/documents/sign/buildSignedPdf",
+          extra: { signatureId: inserted.id },
+        });
       }
     }
 

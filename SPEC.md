@@ -116,9 +116,9 @@ T62|x|migrate root middleware to apps/portal exclusively. delete root portal rou
 T63|x|migrate `apps/auth` Clerk shared-key audit (loop-counter coverage) (PR #357)|I.env
 T64|x|DB migration: widen `member_camp_years_user_id_year_key` to include `org_id` (PR #358)|V8
 T65|x|drop apps/portal local stubs after `@playa-os/portal-auth` pkg lands|V10,T44
-T66|.|delete root `src/app/(app)/(portal)/admin/*` after all slices verified prod|I.web,§G
-T67|.|delete root `src/app/(app)/(portal)/member/*` after T43 verified prod|I.web,§G
-T68|.|extract admin/documents/waiver-builder → apps/portal (T33 straggler)|V1,V2,I.web
+T66|x|delete root `src/app/(app)/(portal)/admin/*` after all slices verified prod|I.web,§G
+T67|x|delete root `src/app/(app)/(portal)/member/*` after T43 verified prod|I.web,§G
+T68|x|extract admin/documents/waiver-builder → apps/portal (T33 straggler)|V1,V2,I.web
 T69|.|delete root portal lib shims re-exports after T66/T67 (grep-clean `@/lib/*` portal-only)|V5,§G
 T70|.|port `PageCanvas` + `loadPageBlocks` from apps/marketing → root src Next.js|§G
 T71|.|rewrite marketing pages (/, /pricing, /features, /about, 404) Astro → root src Next.js|§G
