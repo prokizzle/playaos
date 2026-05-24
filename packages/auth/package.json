@@ -13,6 +13,10 @@
     "./admin-roles": {
       "types": "./src/admin-roles.ts",
       "default": "./src/admin-roles.ts"
+    },
+    "./supabase": {
+      "types": "./src/supabase.ts",
+      "default": "./src/supabase.ts"
     }
   },
   "scripts": {
