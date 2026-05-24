@@ -1,16 +1,29 @@
 import type { NextRequest } from "next/server";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockVerifyToken, mockValidateApiKey, profileFindFirst } = vi.hoisted(() => ({
   mockVerifyToken: vi.fn(),
   mockValidateApiKey: vi.fn(),
   profileFindFirst: vi.fn(),
 }));
+const { mockVerifySupabaseJwt, mockSupabaseClaimsToOrgContext } = vi.hoisted(() => ({
+  mockVerifySupabaseJwt: vi.fn(),
+  mockSupabaseClaimsToOrgContext: vi.fn(),
+}));
 
 vi.mock("@clerk/backend", () => ({
   verifyToken: mockVerifyToken,
 }));
+
+vi.mock("@playa-os/auth", async () => {
+  const actual = await vi.importActual<typeof import("@playa-os/auth")>("@playa-os/auth");
+  return {
+    ...actual,
+    verifySupabaseJwt: mockVerifySupabaseJwt,
+    supabaseClaimsToOrgContext: mockSupabaseClaimsToOrgContext,
+  };
+});
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -41,6 +54,11 @@ function authRequest(value: string | null): NextRequest {
   } as NextRequest;
 }
 
+function jwtWithIssuer(issuer: string): string {
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  return `${encode({ alg: "ES256", typ: "JWT" })}.${encode({ iss: issuer })}.signature`;
+}
+
 const apiCtx = (overrides: Partial<ApiKeyContext> = {}): ApiKeyContext => ({
   orgId: "org-1",
   scopes: ["members:read"],
@@ -52,7 +70,15 @@ const apiCtx = (overrides: Partial<ApiKeyContext> = {}): ApiKeyContext => ({
 describe("getAuthenticatedUser", () => {
   beforeEach(() => {
     mockVerifyToken.mockReset();
+    mockVerifySupabaseJwt.mockReset();
+    mockSupabaseClaimsToOrgContext.mockReset();
     profileFindFirst.mockReset();
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: false, reason: "invalid_signature" });
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("returns error when Authorization is missing", async () => {
@@ -71,6 +97,69 @@ describe("getAuthenticatedUser", () => {
     const r = await getAuthenticatedUser(authRequest("Bearer tok"));
     expect(r.error).toBeNull();
     expect(r.user).toMatchObject({ id: "p1" });
+    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
+  });
+
+  it("returns profile from a Supabase token with org context", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        sub: "00000000-0000-4000-8000-000000000001",
+        aud: "authenticated",
+        iss: "https://project.supabase.co/auth/v1",
+        exp: 1,
+        iat: 1,
+        role: "authenticated",
+        org_id: "00000000-0000-4000-8000-000000000002",
+        profile_id: "00000000-0000-4000-8000-000000000003",
+        profile_role: "member",
+      },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        supabaseUserId: "00000000-0000-4000-8000-000000000001",
+        orgId: "00000000-0000-4000-8000-000000000002",
+        profileId: "00000000-0000-4000-8000-000000000003",
+        role: "member",
+        email: "member@example.com",
+        clientId: "oauth-client-1",
+      },
+    });
+    profileFindFirst.mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000003",
+      orgId: "00000000-0000-4000-8000-000000000002",
+      supabaseUserId: "00000000-0000-4000-8000-000000000001",
+    });
+
+    const r = await getAuthenticatedUser(authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`));
+
+    expect(r.error).toBeNull();
+    expect(r.user).toMatchObject({ id: "00000000-0000-4000-8000-000000000003" });
+    expect(mockVerifySupabaseJwt).toHaveBeenCalledTimes(1);
+    expect(mockVerifyToken).not.toHaveBeenCalled();
+    expect(profileFindFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects Supabase tokens without org context", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        sub: "00000000-0000-4000-8000-000000000001",
+        aud: "authenticated",
+        iss: "https://project.supabase.co/auth/v1",
+        exp: 1,
+        iat: 1,
+        role: "authenticated",
+      },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({ ok: false, reason: "missing_org_claims" });
+
+    const r = await getAuthenticatedUser(authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`));
+
+    expect(r).toEqual({ user: null, error: "Invalid token: missing org context" });
+    expect(mockVerifyToken).not.toHaveBeenCalled();
+    expect(profileFindFirst).not.toHaveBeenCalled();
   });
 
   it("returns error when subject is missing", async () => {

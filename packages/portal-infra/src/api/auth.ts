@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { verifyToken } from "@clerk/backend";
+import { extractBearerToken, supabaseClaimsToOrgContext, verifySupabaseJwt } from "@playa-os/auth";
 import {
   type ApiKeyContext,
   type ApiKeyScope,
@@ -11,20 +12,61 @@ import {
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+
+function getSupabaseIssuer(): string | null {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL;
+  return supabaseUrl ? `${supabaseUrl.replace(/\/+$/, "")}/auth/v1` : null;
+}
+
+function decodeJwtPayload(token: string): unknown {
+  const [, payload] = token.split(".");
+  if (!payload) return null;
+  try {
+    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function looksLikeSupabaseJwt(token: string): boolean {
+  const issuer = getSupabaseIssuer();
+  if (!issuer) return false;
+  const payload = decodeJwtPayload(token);
+  return typeof payload === "object" && payload !== null && "iss" in payload && payload.iss === issuer;
+}
 
 /**
- * Validates Clerk JWT from Authorization header and returns the authenticated profile.
+ * Validates Supabase or Clerk JWT from Authorization header and returns the authenticated profile.
  * Used by API routes that serve the mobile app.
  */
 export async function getAuthenticatedUser(request: NextRequest) {
-  const authHeader = request.headers.get("authorization");
-
-  if (!authHeader?.startsWith("Bearer ")) {
+  const token = extractBearerToken(request.headers.get("authorization"));
+  if (!token) {
     return { user: null, error: "Missing or invalid authorization header" };
   }
 
-  const token = authHeader.substring(7);
+  const supabaseResult = looksLikeSupabaseJwt(token) ? await verifySupabaseJwt(token) : null;
+  if (supabaseResult?.ok) {
+    const orgContext = supabaseClaimsToOrgContext(supabaseResult.claims);
+    if (!orgContext.ok) {
+      return { user: null, error: "Invalid token: missing org context" };
+    }
+
+    const profile = await db.query.profiles.findFirst({
+      where: and(
+        eq(profiles.id, orgContext.context.profileId),
+        eq(profiles.orgId, orgContext.context.orgId),
+        eq(profiles.supabaseUserId, orgContext.context.supabaseUserId),
+      ),
+    });
+
+    if (!profile) {
+      return { user: null, error: "Profile not found" };
+    }
+
+    return { user: profile, error: null };
+  }
 
   try {
     const payload = await verifyToken(token, {
