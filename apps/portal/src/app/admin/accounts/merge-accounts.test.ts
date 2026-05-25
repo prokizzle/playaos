@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // vi.mock factories are hoisted — any variables they reference must be hoisted too.
 const { mockDeleteUser, mockUpdate, mockDelete, mockInsert, drizzleFindFirstQueue } = vi.hoisted(() => {
-  const mockDeleteUser = vi.fn().mockResolvedValue(undefined);
+  const mockDeleteUser = vi.fn().mockResolvedValue({ data: {}, error: null });
   const mockUpdate = vi.fn(() => ({ set: vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) })) }));
   const mockDelete = vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) }));
   const mockInsert = vi.fn(() => ({ values: vi.fn().mockResolvedValue([]) }));
@@ -29,24 +29,24 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
-// Mock Clerk auth
+// Mock portal auth
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-1",
     userId: "admin-1",
-    clerkUserId: "clerk-admin-1",
-    clerkOrgId: "clerk-org-1",
     role: "admin",
     email: "admin@test.com",
   }),
 }));
 
-// Mock clerkClient
-vi.mock("@clerk/nextjs/server", () => ({
-  clerkClient: vi.fn().mockResolvedValue({
-    users: { deleteUser: mockDeleteUser },
-  }),
+// Mock Supabase Admin client
+vi.mock("@playa-os/portal-infra/supabase/server", () => ({
+  createServiceClient: vi.fn(() => ({
+    auth: {
+      admin: { deleteUser: mockDeleteUser },
+    },
+  })),
 }));
 
 // Mock Drizzle
@@ -81,27 +81,27 @@ import { mergeAccounts } from "./merge-accounts";
 const PRIMARY_ID = "primary-profile-1";
 const DUPLICATE_ID = "duplicate-profile-1";
 
-const primaryWithClerk = {
+const primaryWithAuth = {
   id: PRIMARY_ID,
   orgId: "org-1",
   email: "primary@example.com",
   firstName: "Alice",
   lastName: "Smith",
-  clerkUserId: "clerk-primary",
+  supabaseUserId: "supabase-primary",
 };
 
-const primaryNoClerk = { ...primaryWithClerk, clerkUserId: null };
+const primaryNoAuth = { ...primaryWithAuth, supabaseUserId: null };
 
-const duplicateWithClerk = {
+const duplicateWithAuth = {
   id: DUPLICATE_ID,
   orgId: "org-1",
   email: "duplicate@example.com",
   firstName: "Alicia",
   lastName: "Smith",
-  clerkUserId: "clerk-duplicate",
+  supabaseUserId: "supabase-duplicate",
 };
 
-const duplicateNoClerk = { ...duplicateWithClerk, clerkUserId: null };
+const duplicateNoAuth = { ...duplicateWithAuth, supabaseUserId: null };
 
 function resetMocks() {
   drizzleFindFirstQueue.length = 0;
@@ -123,24 +123,24 @@ describe("mergeAccounts", () => {
   });
 
   it("throws when primary profile is not found in caller's org", async () => {
-    drizzleFindFirstQueue.push(null, duplicateWithClerk);
+    drizzleFindFirstQueue.push(null, duplicateWithAuth);
     await expect(mergeAccounts(PRIMARY_ID, DUPLICATE_ID)).rejects.toThrow("Primary profile not found");
   });
 
   it("throws when duplicate profile is not found in caller's org", async () => {
-    drizzleFindFirstQueue.push(primaryWithClerk, null);
+    drizzleFindFirstQueue.push(primaryWithAuth, null);
     await expect(mergeAccounts(PRIMARY_ID, DUPLICATE_ID)).rejects.toThrow("Duplicate profile not found");
   });
 
-  describe("only primary has Clerk auth (no transfer, no Clerk deletion)", () => {
+  describe("only primary has Supabase auth (no transfer, no Supabase deletion)", () => {
     beforeEach(() => {
-      drizzleFindFirstQueue.push(primaryWithClerk, duplicateNoClerk);
+      drizzleFindFirstQueue.push(primaryWithAuth, duplicateNoAuth);
     });
 
-    it("returns the correct result shape with clerkTransferred: false", async () => {
+    it("returns the correct result shape with authTransferred: false", async () => {
       const result = await mergeAccounts(PRIMARY_ID, DUPLICATE_ID);
       expect(result).toEqual({
-        clerkTransferred: false,
+        authTransferred: false,
         primaryProfileId: PRIMARY_ID,
         mergedProfileEmail: "duplicate@example.com",
       });
@@ -151,7 +151,7 @@ describe("mergeAccounts", () => {
       expect(db.transaction).toHaveBeenCalledOnce();
     });
 
-    it("does not call clerk.users.deleteUser when duplicate has no clerkUserId", async () => {
+    it("does not call auth user deletion when duplicate has no supabaseUserId", async () => {
       await mergeAccounts(PRIMARY_ID, DUPLICATE_ID);
       expect(mockDeleteUser).not.toHaveBeenCalled();
     });
@@ -163,62 +163,62 @@ describe("mergeAccounts", () => {
     });
   });
 
-  describe("both have Clerk auth (primary keeps its own, duplicate Clerk user deleted)", () => {
+  describe("both have Supabase auth (primary keeps its own, duplicate Supabase user deleted)", () => {
     beforeEach(() => {
-      drizzleFindFirstQueue.push(primaryWithClerk, duplicateWithClerk);
+      drizzleFindFirstQueue.push(primaryWithAuth, duplicateWithAuth);
     });
 
-    it("returns clerkTransferred: false", async () => {
+    it("returns authTransferred: false", async () => {
       const result = await mergeAccounts(PRIMARY_ID, DUPLICATE_ID);
-      expect(result.clerkTransferred).toBe(false);
+      expect(result.authTransferred).toBe(false);
     });
 
-    it("deletes the duplicate Clerk user after the DB transaction", async () => {
+    it("deletes the duplicate Supabase user after the DB transaction", async () => {
       await mergeAccounts(PRIMARY_ID, DUPLICATE_ID);
-      expect(mockDeleteUser).toHaveBeenCalledWith("clerk-duplicate");
+      expect(mockDeleteUser).toHaveBeenCalledWith("supabase-duplicate");
     });
 
-    it("does not call update (no reassignment needed — primary already has clerkUserId)", async () => {
+    it("does not call update (no reassignment needed — primary already has supabaseUserId)", async () => {
       await mergeAccounts(PRIMARY_ID, DUPLICATE_ID);
       expect(mockUpdate).not.toHaveBeenCalled();
     });
   });
 
-  describe("identity transfer — duplicate has Clerk, primary does not", () => {
+  describe("identity transfer — duplicate has Supabase, primary does not", () => {
     beforeEach(() => {
-      drizzleFindFirstQueue.push(primaryNoClerk, duplicateWithClerk);
+      drizzleFindFirstQueue.push(primaryNoAuth, duplicateWithAuth);
     });
 
-    it("returns clerkTransferred: true", async () => {
+    it("returns authTransferred: true", async () => {
       const result = await mergeAccounts(PRIMARY_ID, DUPLICATE_ID);
-      expect(result.clerkTransferred).toBe(true);
+      expect(result.authTransferred).toBe(true);
     });
 
-    it("does NOT delete the duplicate Clerk user (it is being transferred to primary)", async () => {
+    it("does NOT delete the duplicate Supabase user (it is being transferred to primary)", async () => {
       await mergeAccounts(PRIMARY_ID, DUPLICATE_ID);
       expect(mockDeleteUser).not.toHaveBeenCalled();
     });
 
-    it("calls update twice to clear then reassign clerkUserId (avoids unique constraint collision)", async () => {
+    it("calls update twice to clear then reassign supabaseUserId (avoids unique constraint collision)", async () => {
       await mergeAccounts(PRIMARY_ID, DUPLICATE_ID);
       expect(mockUpdate).toHaveBeenCalledTimes(2);
     });
   });
 
-  describe("Clerk delete failure — DB merge already committed", () => {
+  describe("Supabase delete failure — DB merge already committed", () => {
     it("logs the error and re-throws with a user-facing message", async () => {
-      drizzleFindFirstQueue.push(primaryWithClerk, duplicateWithClerk);
-      mockDeleteUser.mockRejectedValueOnce(new Error("Clerk API down"));
+      drizzleFindFirstQueue.push(primaryWithAuth, duplicateWithAuth);
+      mockDeleteUser.mockRejectedValueOnce(new Error("Supabase API down"));
 
       await expect(mergeAccounts(PRIMARY_ID, DUPLICATE_ID)).rejects.toThrow(
-        "The profile merge completed, but deleting the duplicate Clerk account failed",
+        "The profile merge completed, but deleting the duplicate auth account failed",
       );
       expect(logError).toHaveBeenCalled();
     });
 
-    it("invalidates caches when Clerk deletion throws after the DB merge commits", async () => {
-      drizzleFindFirstQueue.push(primaryWithClerk, duplicateWithClerk);
-      mockDeleteUser.mockRejectedValueOnce(new Error("Clerk API down"));
+    it("invalidates caches when Supabase deletion throws after the DB merge commits", async () => {
+      drizzleFindFirstQueue.push(primaryWithAuth, duplicateWithAuth);
+      mockDeleteUser.mockRejectedValueOnce(new Error("Supabase API down"));
 
       await expect(mergeAccounts(PRIMARY_ID, DUPLICATE_ID)).rejects.toThrow();
       expect(invalidate.adminProfiles).toHaveBeenCalled();
@@ -228,7 +228,7 @@ describe("mergeAccounts", () => {
 
   describe("transaction atomicity — errors inside transaction propagate out", () => {
     it("propagates an audit log insert failure; delete ran first (Drizzle rolls it back)", async () => {
-      drizzleFindFirstQueue.push(primaryWithClerk, duplicateNoClerk);
+      drizzleFindFirstQueue.push(primaryWithAuth, duplicateNoAuth);
       mockInsert.mockImplementationOnce(() => ({
         values: vi.fn().mockRejectedValue(new Error("audit log insert failed")),
       }));

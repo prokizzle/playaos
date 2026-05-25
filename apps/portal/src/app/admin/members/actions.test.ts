@@ -144,6 +144,7 @@ const { mockFindFirst, mockFindMany, mockUpdate, mockDelete, mockInsert, mockTx 
 vi.mock("@playa-os/db/client", () => ({
   db: {
     ...mockTx,
+    transaction: vi.fn(async (fn: (tx: typeof mockTx) => Promise<unknown>) => fn(mockTx)),
     select: vi.fn().mockReturnValue({
       from: vi.fn().mockReturnValue({
         where: vi.fn().mockResolvedValue([{ count: 0 }]),
@@ -152,17 +153,19 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-// Mock Clerk client
-const mockCreateUser = vi.fn();
-const mockDeleteUser = vi.fn();
+// Mock Supabase Admin client
+const mockCreateUser = vi.hoisted(() => vi.fn());
+const mockDeleteUser = vi.hoisted(() => vi.fn());
 
-vi.mock("@clerk/nextjs/server", () => ({
-  clerkClient: vi.fn().mockResolvedValue({
-    users: {
-      createUser: (...args: unknown[]) => mockCreateUser(...args),
-      deleteUser: (...args: unknown[]) => mockDeleteUser(...args),
+vi.mock("@playa-os/portal-infra/supabase/server", () => ({
+  createServiceClient: vi.fn(() => ({
+    auth: {
+      admin: {
+        createUser: (...args: unknown[]) => mockCreateUser(...args),
+        deleteUser: (...args: unknown[]) => mockDeleteUser(...args),
+      },
     },
-  }),
+  })),
 }));
 
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -194,6 +197,14 @@ function setupOrgContext(overrides: Record<string, unknown> = {}) {
     email: "admin@test.com",
     ...overrides,
   });
+}
+
+function supabaseUser(id: string) {
+  return { data: { user: { id } }, error: null };
+}
+
+function supabaseError(message: string) {
+  return { data: { user: null }, error: { message } };
 }
 
 async function setupRoleUpdateMocks() {
@@ -597,13 +608,19 @@ describe("inviteUser", () => {
     return fd;
   }
 
-  it("creates user successfully without sending invite", async () => {
-    mockCreateUser.mockResolvedValueOnce({ id: "new-user-1" });
+  function mockProfileInsert(rows: { id: string }[] = [{ id: "profile-id" }]) {
     mockInsert.mockReturnValue({
       values: vi.fn().mockReturnValue({
-        onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
+        onConflictDoNothing: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue(rows),
+        }),
       }),
     });
+  }
+
+  it("creates user successfully without sending invite", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("new-user-1"));
+    mockProfileInsert();
 
     const result = await inviteUser(makeFormData());
 
@@ -613,9 +630,7 @@ describe("inviteUser", () => {
   });
 
   it("returns error when email already exists", async () => {
-    mockCreateUser.mockRejectedValueOnce({
-      errors: [{ code: "form_identifier_exists", message: "Email already exists" }],
-    });
+    mockCreateUser.mockResolvedValueOnce(supabaseError("User already registered"));
 
     const result = await inviteUser(makeFormData());
 
@@ -624,9 +639,7 @@ describe("inviteUser", () => {
   });
 
   it("returns generic error for other create failures", async () => {
-    mockCreateUser.mockRejectedValueOnce({
-      errors: [{ code: "unknown_error", message: "Service unavailable" }],
-    });
+    mockCreateUser.mockResolvedValueOnce(supabaseError("Service unavailable"));
 
     const result = await inviteUser(makeFormData());
 
@@ -634,12 +647,10 @@ describe("inviteUser", () => {
     if (!result.success) expect(result.error).toContain("Service unavailable");
   });
 
-  it("calls checkPlanLimit('members') before Clerk write when status is active (PLA-390 gate)", async () => {
+  it("calls checkPlanLimit('members') before Supabase write when status is active (PLA-390 gate)", async () => {
     const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-    mockCreateUser.mockResolvedValueOnce({ id: "u-1" });
-    mockInsert.mockReturnValue({
-      values: vi.fn().mockReturnValue({ onConflictDoNothing: vi.fn().mockResolvedValue(undefined) }),
-    });
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("u-1"));
+    mockProfileInsert();
 
     await inviteUser(makeFormData({ status: "active" }));
 
@@ -649,17 +660,15 @@ describe("inviteUser", () => {
   it("skips checkPlanLimit when status is applicant (PLA-390 gate)", async () => {
     const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
     vi.mocked(checkPlanLimit).mockClear();
-    mockCreateUser.mockResolvedValueOnce({ id: "u-2" });
-    mockInsert.mockReturnValue({
-      values: vi.fn().mockReturnValue({ onConflictDoNothing: vi.fn().mockResolvedValue(undefined) }),
-    });
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("u-2"));
+    mockProfileInsert();
 
     await inviteUser(makeFormData({ status: "applicant" }));
 
     expect(checkPlanLimit).not.toHaveBeenCalled();
   });
 
-  it("returns error and does not create Clerk user when at member cap (PLA-390 gate)", async () => {
+  it("returns error and does not create Supabase user when at member cap (PLA-390 gate)", async () => {
     const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
     const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
     vi.mocked(checkPlanLimit).mockRejectedValueOnce(
@@ -992,30 +1001,42 @@ describe("inviteUser — additional branches", () => {
     return fd;
   }
 
-  it("cleans up Clerk user when DB insert fails", async () => {
-    mockCreateUser.mockResolvedValueOnce({ id: "clerk-new-1" });
+  function mockProfileInsert(rows: { id: string }[] = [{ id: "profile-id" }]) {
     mockInsert.mockReturnValue({
       values: vi.fn().mockReturnValue({
-        onConflictDoNothing: vi.fn().mockRejectedValue(new Error("DB insert failed")),
+        onConflictDoNothing: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue(rows),
+        }),
       }),
     });
-    mockDeleteUser.mockResolvedValueOnce(undefined);
+  }
+
+  function mockProfileInsertError(error: Error) {
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({
+        onConflictDoNothing: vi.fn().mockReturnValue({
+          returning: vi.fn().mockRejectedValue(error),
+        }),
+      }),
+    });
+  }
+
+  it("cleans up Supabase user when DB insert fails", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("supabase-new-1"));
+    mockProfileInsertError(new Error("DB insert failed"));
+    mockDeleteUser.mockResolvedValueOnce({ data: {}, error: null });
 
     const result = await inviteUser(makeFormData());
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("DB insert failed");
-    expect(mockDeleteUser).toHaveBeenCalledWith("clerk-new-1");
+    expect(mockDeleteUser).toHaveBeenCalledWith("supabase-new-1");
   });
 
-  it("handles Clerk cleanup failure gracefully when DB insert fails", async () => {
-    mockCreateUser.mockResolvedValueOnce({ id: "clerk-new-2" });
-    mockInsert.mockReturnValue({
-      values: vi.fn().mockReturnValue({
-        onConflictDoNothing: vi.fn().mockRejectedValue(new Error("DB insert failed")),
-      }),
-    });
-    mockDeleteUser.mockRejectedValueOnce(new Error("Clerk cleanup also failed"));
+  it("handles Supabase cleanup failure gracefully when DB insert fails", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("supabase-new-2"));
+    mockProfileInsertError(new Error("DB insert failed"));
+    mockDeleteUser.mockResolvedValueOnce(supabaseError("Supabase cleanup also failed"));
 
     const result = await inviteUser(makeFormData());
 
@@ -1024,10 +1045,20 @@ describe("inviteUser — additional branches", () => {
     if (!result.success) expect(result.error).toContain("DB insert failed");
   });
 
-  it("handles Clerk error with no errors array (fallback message)", async () => {
-    mockCreateUser.mockRejectedValueOnce({
-      message: "Something went wrong",
-    });
+  it("cleans up Supabase user when profile insert is skipped by conflict", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("supabase-new-conflict"));
+    mockProfileInsert([]);
+    mockDeleteUser.mockResolvedValueOnce({ data: {}, error: null });
+
+    const result = await inviteUser(makeFormData());
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("A profile with this email or referral code already exists");
+    expect(mockDeleteUser).toHaveBeenCalledWith("supabase-new-conflict");
+  });
+
+  it("handles Supabase error with fallback message", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseError("Something went wrong"));
 
     const result = await inviteUser(makeFormData());
 
@@ -1035,8 +1066,8 @@ describe("inviteUser — additional branches", () => {
     if (!result.success) expect(result.error).toContain("Something went wrong");
   });
 
-  it("handles Clerk error with no message at all", async () => {
-    mockCreateUser.mockRejectedValueOnce({});
+  it("handles Supabase missing user response", async () => {
+    mockCreateUser.mockResolvedValueOnce({ data: { user: null }, error: null });
 
     const result = await inviteUser(makeFormData());
 
@@ -1045,12 +1076,8 @@ describe("inviteUser — additional branches", () => {
   });
 
   it("creates user with virgin_burner flag set", async () => {
-    mockCreateUser.mockResolvedValueOnce({ id: "clerk-new-3" });
-    mockInsert.mockReturnValue({
-      values: vi.fn().mockReturnValue({
-        onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("supabase-new-3"));
+    mockProfileInsert();
 
     const fd = makeFormData();
     fd.set("virgin_burner", "on");
@@ -1060,12 +1087,8 @@ describe("inviteUser — additional branches", () => {
   });
 
   it("creates user with empty phone field", async () => {
-    mockCreateUser.mockResolvedValueOnce({ id: "clerk-new-4" });
-    mockInsert.mockReturnValue({
-      values: vi.fn().mockReturnValue({
-        onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
+    mockCreateUser.mockResolvedValueOnce(supabaseUser("supabase-new-4"));
+    mockProfileInsert();
 
     const fd = makeFormData({ phone: "" });
     const result = await inviteUser(fd);
@@ -1203,35 +1226,49 @@ describe("deleteProfile", () => {
   });
 
   it("deletes profile and related records successfully", async () => {
-    mockFindFirst.mockResolvedValue({ email: "test@example.com", clerkUserId: "clerk-user-1" });
+    mockFindFirst.mockResolvedValue({ email: "test@example.com", supabaseUserId: "supabase-user-1" });
     mockDelete.mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
     });
-    mockDeleteUser.mockResolvedValueOnce(undefined);
+    mockDeleteUser.mockResolvedValueOnce({ data: {}, error: null });
 
     const result = await deleteProfile("profile-1");
 
     expect(result.success).toBe(true);
-    expect(mockDeleteUser).toHaveBeenCalledWith("clerk-user-1");
+    expect(mockDeleteUser).toHaveBeenCalledWith("supabase-user-1");
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
-  it("returns error when Clerk user deletion fails", async () => {
-    mockFindFirst.mockResolvedValue({ email: "test@example.com", clerkUserId: "clerk-user-1" });
+  it("logs Supabase user deletion failure after deleting profile rows", async () => {
+    mockFindFirst.mockResolvedValue({ email: "test@example.com", supabaseUserId: "supabase-user-1" });
     mockDelete.mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
     });
-    mockDeleteUser.mockRejectedValueOnce(new Error("Cannot delete user"));
+    mockDeleteUser.mockResolvedValueOnce(supabaseError("Cannot delete user"));
 
     const result = await deleteProfile("profile-1");
 
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Cannot delete user");
-    expect(invalidate.adminProfiles).not.toHaveBeenCalled();
+    expect(result.success).toBe(true);
+    expect(mockDelete).toHaveBeenCalledTimes(3);
+    expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
-  it("deletes profile directly when no clerkUserId (imported profile)", async () => {
-    mockFindFirst.mockResolvedValue({ email: "imported@example.com", clerkUserId: null });
+  it("continues when linked Supabase user is already missing", async () => {
+    mockFindFirst.mockResolvedValue({ email: "test@example.com", supabaseUserId: "supabase-user-1" });
+    mockDelete.mockReturnValue({
+      where: vi.fn().mockResolvedValue(undefined),
+    });
+    mockDeleteUser.mockResolvedValueOnce(supabaseError("User not found"));
+
+    const result = await deleteProfile("profile-1");
+
+    expect(result.success).toBe(true);
+    expect(mockDelete).toHaveBeenCalledTimes(3);
+    expect(invalidate.adminProfiles).toHaveBeenCalled();
+  });
+
+  it("deletes profile directly when no Supabase user is linked", async () => {
+    mockFindFirst.mockResolvedValue({ email: "imported@example.com", supabaseUserId: null });
     mockDelete.mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
     });
@@ -1261,11 +1298,11 @@ describe("deleteProfile", () => {
     const originalEnv = process.env.RESEND_API_KEY;
     process.env.RESEND_API_KEY = "test-key";
 
-    mockFindFirst.mockResolvedValue({ email: "test@example.com", clerkUserId: "clerk-user-1" });
+    mockFindFirst.mockResolvedValue({ email: "test@example.com", supabaseUserId: "supabase-user-1" });
     mockDelete.mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
     });
-    mockDeleteUser.mockResolvedValueOnce(undefined);
+    mockDeleteUser.mockResolvedValueOnce({ data: {}, error: null });
 
     // Mock the dynamic import for resend
     vi.doMock("@playa-os/portal-data/email/resend-client", () => ({
@@ -1283,11 +1320,11 @@ describe("deleteProfile", () => {
   });
 
   it("skips Resend cleanup when no email on profile", async () => {
-    mockFindFirst.mockResolvedValue({ email: null, clerkUserId: "clerk-user-1" });
+    mockFindFirst.mockResolvedValue({ email: null, supabaseUserId: "supabase-user-1" });
     mockDelete.mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
     });
-    mockDeleteUser.mockResolvedValueOnce(undefined);
+    mockDeleteUser.mockResolvedValueOnce({ data: {}, error: null });
 
     const result = await deleteProfile("profile-1");
 

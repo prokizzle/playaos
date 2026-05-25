@@ -162,7 +162,7 @@ function getPairKey(profileA: DuplicateProfile, profileB: DuplicateProfile): str
 }
 
 function ProfileCard({ profile }: { profile: DuplicateProfile }) {
-  const isSignedIn = profile.clerkUserId !== null;
+  const isSignedIn = profile.supabaseUserId !== null;
   const yearsDisplay = profile.campYears.length > 0 ? profile.campYears.join(", ") : "—";
 
   return (
@@ -191,9 +191,9 @@ function ProfileCard({ profile }: { profile: DuplicateProfile }) {
           <dt className="w-24 shrink-0 text-base-content/50">Auth</dt>
           <dd>
             {isSignedIn ? (
-              <span className="badge badge-success badge-sm">Signed in</span>
+              <span className="badge badge-success badge-sm">Has auth account</span>
             ) : (
-              <span className="badge badge-ghost badge-sm">Never signed in</span>
+              <span className="badge badge-ghost badge-sm">No auth account</span>
             )}
           </dd>
         </div>

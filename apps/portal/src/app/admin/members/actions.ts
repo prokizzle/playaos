@@ -1,6 +1,5 @@
 "use server";
 
-import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { applications, profileEditLogs, profiles, shiftSignups } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
@@ -20,14 +19,42 @@ import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
+import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
+import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle-orm";
 
 import type { ProfileFormData } from "@/app/member/profile/actions";
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
 const ASSIGNABLE_MEMBER_ROLES = ["member", "admin", "super_admin"] as const;
+
+async function createSupabaseUser(email: string, firstName: string, lastName: string) {
+  const supabase = createServiceClient();
+  const { data, error } = await supabase.auth.admin.createUser({
+    email,
+    email_confirm: true,
+    user_metadata: buildSupabaseUserMetadata(firstName, lastName),
+  });
+
+  if (error) {
+    if (isDuplicateSupabaseUserError(error)) throw new ConflictError("A user with this email already exists");
+    throw new Error(error.message || "Failed to create user");
+  }
+
+  if (!data.user?.id) throw new Error("Failed to create user");
+  return data.user.id;
+}
+
+async function deleteSupabaseUser(supabaseUserId: string) {
+  const supabase = createServiceClient();
+  const { error } = await supabase.auth.admin.deleteUser(supabaseUserId);
+  if (error) {
+    const message = error.message?.toLowerCase() ?? "";
+    if (message.includes("not found") || message.includes("does not exist")) return;
+    throw new Error(error.message || "Failed to delete user");
+  }
+}
 
 export async function getProfiles(filters?: {
   role?: string;
@@ -111,17 +138,15 @@ export async function updateProfileRole(profileId: string, role: string) {
         throw new ValidationError(`Invalid role. Must be one of: ${ASSIGNABLE_MEMBER_ROLES.join(", ")}`);
       }
 
-      let clerkUserId: string | null = null;
-
       if (role === "admin" || role === "super_admin") {
         // Lock the org row + re-read the profile inside the lock to prevent
         // TOCTOU — isAdminPromotion must be computed from fresh data so a
         // concurrent demotion between a pre-lock read and the write can't skip
         // a now-required cap check.
-        clerkUserId = await runWithOrgLock(orgId, async (tx) => {
+        await runWithOrgLock(orgId, async (tx) => {
           const fresh = await tx.query.profiles.findFirst({
             where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-            columns: { role: true, status: true, clerkUserId: true },
+            columns: { role: true, status: true },
           });
           if (!fresh) throw new NotFoundError("Profile", profileId);
           // Gate only on actual promotions that consume a slot: admin ↔ super_admin
@@ -138,32 +163,17 @@ export async function updateProfileRole(profileId: string, role: string) {
             .update(profiles)
             .set({ role })
             .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
-          return fresh.clerkUserId;
         });
       } else {
         const profile = await db.query.profiles.findFirst({
           where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-          columns: { clerkUserId: true },
+          columns: { id: true },
         });
         if (!profile) throw new NotFoundError("Profile", profileId);
-        clerkUserId = profile.clerkUserId;
         await db
           .update(profiles)
           .set({ role })
           .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
-      }
-
-      // Sync role to Clerk publicMetadata for middleware auth checks
-      if (clerkUserId) {
-        try {
-          const clerk = await clerkClient();
-          const clerkUser = await clerk.users.getUser(clerkUserId);
-          await clerk.users.updateUserMetadata(clerkUserId, {
-            publicMetadata: { ...clerkUser.publicMetadata, role },
-          });
-        } catch (error) {
-          logError(error, { action: "updateProfileRole.clerkSync", extra: { profileId, role } });
-        }
       }
 
       invalidate.adminProfiles();
@@ -184,15 +194,13 @@ export async function updateProfileStatus(profileId: string, status: string) {
 
       assertValidProfileStatus(status);
 
-      let clerkUserId: string | null = null;
-
       if (statusCountsAgainstMemberCap(status)) {
         // Target status consumes the member cap — lock org + re-read the
         // profile inside the lock to prevent TOCTOU on the wasCount check.
-        clerkUserId = await runWithOrgLock(orgId, async (tx) => {
+        await runWithOrgLock(orgId, async (tx) => {
           const fresh = await tx.query.profiles.findFirst({
             where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-            columns: { status: true, role: true, clerkUserId: true },
+            columns: { status: true, role: true },
           });
           if (!fresh) throw new NotFoundError("Profile", profileId);
           assertValidProfileTransition(fresh.status as ProfileStatus, status);
@@ -214,34 +222,19 @@ export async function updateProfileStatus(profileId: string, status: string) {
             .update(profiles)
             .set({ status })
             .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
-          return fresh.clerkUserId;
         });
       } else {
         // Target status doesn't consume the cap — no lock needed.
         const profile = await db.query.profiles.findFirst({
           where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-          columns: { status: true, clerkUserId: true },
+          columns: { status: true },
         });
         if (!profile) throw new NotFoundError("Profile", profileId);
         assertValidProfileTransition(profile.status as ProfileStatus, status);
-        clerkUserId = profile.clerkUserId;
         await db
           .update(profiles)
           .set({ status })
           .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
-      }
-
-      // Sync status to Clerk publicMetadata so middleware can reject deactivated users
-      if (clerkUserId) {
-        try {
-          const clerk = await clerkClient();
-          const clerkUser = await clerk.users.getUser(clerkUserId);
-          await clerk.users.updateUserMetadata(clerkUserId, {
-            publicMetadata: { ...clerkUser.publicMetadata, status },
-          });
-        } catch (error) {
-          logError(error, { action: "updateProfileStatus.clerkSync", extra: { profileId, status } });
-        }
       }
 
       invalidate.adminProfiles();
@@ -312,7 +305,7 @@ export async function inviteUser(formData: FormData) {
       const status = formData.get("status") as string;
       const virginBurner = formData.get("virgin_burner") === "on";
 
-      // Gate before any external (Clerk) writes — fail-closed if the org is at
+      // Gate before any external auth writes — fail-closed if the org is at
       // its plan caps. Only approved/active inviteUser calls consume a slot;
       // both predicates mirror countUsage so the gates can never drift.
       if (statusCountsAgainstMemberCap(status)) {
@@ -322,35 +315,15 @@ export async function inviteUser(formData: FormData) {
         await checkPlanLimit(orgId, "admins");
       }
 
-      // Create user in Clerk
-      let clerkUserId: string;
-      try {
-        const clerk = await clerkClient();
-        const clerkUser = await clerk.users.createUser({
-          emailAddress: [email],
-          firstName,
-          lastName,
-          skipPasswordRequirement: true,
-          publicMetadata: { role: role || "applicant", status: status || "registered" },
-        });
-        clerkUserId = clerkUser.id;
-      } catch (err: unknown) {
-        const errObj = err as { errors?: { code: string; message: string }[]; message?: string };
-        const code = errObj?.errors?.[0]?.code;
-        if (code === "form_identifier_exists") {
-          throw new ConflictError("A user with this email already exists");
-        }
-        throw new Error(errObj?.errors?.[0]?.message ?? errObj?.message ?? "Failed to create user");
-      }
+      const supabaseUserId = await createSupabaseUser(email, firstName, lastName);
 
-      // Create profile in DB (Clerk webhook is async; create synchronously here)
       const profileId = crypto.randomUUID();
       try {
-        await db
+        const [inserted] = await db
           .insert(profiles)
           .values({
             id: profileId,
-            clerkUserId,
+            supabaseUserId,
             email,
             firstName,
             lastName,
@@ -361,11 +334,12 @@ export async function inviteUser(formData: FormData) {
             orgId,
             referralCode: crypto.randomUUID().slice(0, 8),
           })
-          .onConflictDoNothing();
+          .onConflictDoNothing()
+          .returning({ id: profiles.id });
+        if (!inserted) throw new ConflictError("A profile with this email or referral code already exists");
       } catch (dbError) {
         try {
-          const client = await clerkClient();
-          await client.users.deleteUser(clerkUserId);
+          await deleteSupabaseUser(supabaseUserId);
         } catch {
           // Compensation failed — log but don't swallow original error
         }
@@ -385,8 +359,7 @@ export const createMember = inviteUser;
 export async function updateProfileFull(profileId: string, data: ProfileFormData) {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
-      const { orgId } = await requireAdminContext();
+      const { orgId, userId } = await requireAdminContext();
 
       // Fetch current profile for diff computation
       const before = await db.query.profiles.findFirst({
@@ -511,21 +484,21 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
         if (Object.keys(changes).length > 0) {
           await db.insert(profileEditLogs).values({
             profileId,
-            editorUserId: user.id,
+            editorUserId: userId,
             changes: changes as Record<string, Json>,
             orgId,
           });
         }
       }
 
-      logInfo(`Admin ${user.id} updated profile ${profileId}`, {
+      logInfo(`Admin ${userId} updated profile ${profileId}`, {
         action: "updateProfileFull",
-        extra: { adminId: user.id, profileId },
+        extra: { adminId: userId, profileId },
       });
 
       invalidate.adminProfiles();
       invalidate.memberProfile();
-      track(user.id, EVENTS.PROFILE_UPDATED_ADMIN, { profileId });
+      track(userId, EVENTS.PROFILE_UPDATED_ADMIN, { profileId });
     },
     { action: "updateProfileFull" },
   );
@@ -590,23 +563,27 @@ export async function deleteProfile(profileId: string) {
     async () => {
       const { orgId, userId } = await requireAdminContext();
 
-      // Fetch clerkUserId and email before deleting
+      // Fetch auth user and email before deleting
       const profile = await db.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-        columns: { clerkUserId: true, email: true },
+        columns: { supabaseUserId: true, email: true },
       });
 
-      // Delete related records first (cascades should handle most, but being explicit)
-      await db.delete(applications).where(and(eq(applications.userId, profileId), eq(applications.orgId, orgId)));
-      await db.delete(shiftSignups).where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, orgId)));
+      await db.transaction(async (tx) => {
+        await tx.delete(applications).where(and(eq(applications.userId, profileId), eq(applications.orgId, orgId)));
+        await tx.delete(shiftSignups).where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, orgId)));
+        await tx.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+      });
 
-      // Delete from Clerk if linked, otherwise just deactivate
-      if (profile?.clerkUserId) {
-        const clerk = await clerkClient();
-        await clerk.users.deleteUser(profile.clerkUserId);
-      } else {
-        // No Clerk user linked (e.g. imported profile) — delete the profile record directly
-        await db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+      if (profile?.supabaseUserId) {
+        try {
+          await deleteSupabaseUser(profile.supabaseUserId);
+        } catch (error) {
+          logError(error, {
+            action: "deleteProfile.supabaseDelete",
+            extra: { profileId, supabaseUserId: profile.supabaseUserId },
+          });
+        }
       }
 
       // Fire-and-forget: remove from Resend contact list without delaying the response
