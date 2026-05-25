@@ -13,7 +13,7 @@ import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 /**
  * Portal auth: resolves org from hostname, finds profile by supabaseUserId + orgId.
- * Does NOT require Clerk org membership — only requires a Supabase user session.
+ * Does not require provider-side org membership — only a Supabase user session.
  * Falls back to email matching for the invite path (profile with null supabaseUserId).
  * Auto-creates an applicant profile for brand-new SSO users with no pre-existing record.
  */
@@ -138,9 +138,9 @@ export async function requirePortalAuth() {
     orgId: org.id,
     profileId: profile.id,
     userId: profile.id,
-    clerkUserId: "", // No longer used during transition
+    clerkUserId: "",
     supabaseUserId: user.id,
-    clerkOrgId: "", // No longer needed for portal auth
+    clerkOrgId: "",
     role: profile.role,
     email: profile.email,
     ability,

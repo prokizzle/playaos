@@ -38,8 +38,7 @@ export function extractCampSlug(host: string, baseDomain: string): string | null
  *
  * `search` is appended as a query string. Pass URLSearchParams or a pre-built
  * query string so callers can forward arbitrary params — e.g. `return_to` for
- * the login path, or OAuth `code`/`state`/Clerk-specific params for the
- * sso-callback path.
+ * the login path, or OAuth/provider callback params for the sso-callback path.
  */
 export function buildAuthRedirectUrl(
   host: string,
