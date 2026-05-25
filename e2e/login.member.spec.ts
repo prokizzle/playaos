@@ -5,7 +5,8 @@
  * Members are redirected to /member/dashboard if they hit /admin/dashboard.
  */
 
-import { test } from "./fixtures/clerk-fixtures";
+import { test } from "@playwright/test";
+
 import { expectNoAccessDeniedUI, expectSignedInRedirectsAwayFromLogin } from "./helpers/auth-assertions";
 
 test.describe("Member login flow @member", () => {
