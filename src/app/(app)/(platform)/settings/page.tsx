@@ -1,20 +1,38 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { UserProfile } from "@clerk/nextjs";
+import { getPlatformUser } from "@/lib/auth/platform";
 
-export default function ConsoleSettingsPage() {
+import { SignOutButton } from "./sign-out-button";
+
+export default async function ConsoleSettingsPage() {
+  const user = await getPlatformUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
   return (
     <div>
       <h1 className="mb-6 font-bold text-2xl">Account Settings</h1>
-      <div className="overflow-x-auto">
-        <UserProfile
-          appearance={{
-            elements: {
-              rootBox: "w-full",
-              card: "shadow-sm border border-base-300",
-            },
-          }}
-        />
+
+      <div className="card bg-base-100 shadow">
+        <div className="card-body">
+          <h2 className="card-title">Profile</h2>
+          <fieldset className="fieldset">
+            <span className="fieldset-legend">Name</span>
+            <p className="text-base-content">
+              {user.firstName} {user.lastName}
+            </p>
+          </fieldset>
+          <fieldset className="fieldset">
+            <span className="fieldset-legend">Email</span>
+            <p className="text-base-content">{user.email}</p>
+          </fieldset>
+          <div className="card-actions mt-4">
+            <SignOutButton />
+          </div>
+        </div>
       </div>
 
       <div className="card mt-8 bg-base-100 shadow">
