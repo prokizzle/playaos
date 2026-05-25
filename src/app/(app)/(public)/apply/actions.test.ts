@@ -500,8 +500,7 @@ describe("getCurrentUserApplication", () => {
 
     const result = await getCurrentUserApplication();
 
-    // Should catch error and return error status
-    expect(["no_user", "error"]).toContain(result.status);
+    expect(result.status).toBe("no_user");
   });
 
   it("returns no_application when profile not found", async () => {
