@@ -1,9 +1,10 @@
-import { clerkClient } from "@clerk/nextjs/server";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import { assertApplicationProfileSync } from "@playa-os/portal-data/contracts/application-profile-sync";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq } from "drizzle-orm";
+import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
+import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
+import { and, eq, or } from "drizzle-orm";
 
 import { type ApplicationFormData, applicationSchema } from "@/app/(app)/(public)/apply/schemas";
 import { EVENTS, track } from "@/lib/analytics";
@@ -33,11 +34,36 @@ export type SubmitApplicationResult =
 
 type CreateUserResult = { userId: string } | { error: string };
 
+type SupabaseAdminClient = ReturnType<typeof createServiceClient>;
+
+async function findSupabaseUserByEmail(supabase: SupabaseAdminClient, email: string) {
+  const normalizedEmail = email.toLowerCase();
+  const perPage = 1000;
+  let page = 1;
+
+  while (true) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+
+    const user = data.users.find((candidate) => candidate.email?.toLowerCase() === normalizedEmail);
+    if (user) return user;
+    if (data.users.length < perPage) return null;
+    page += 1;
+  }
+}
+
+async function findProfileForSupabaseUser(email: string, supabaseUserId: string, orgId: string) {
+  return db.query.profiles.findFirst({
+    where: and(eq(profiles.orgId, orgId), or(eq(profiles.supabaseUserId, supabaseUserId), eq(profiles.email, email))),
+    columns: { id: true },
+  });
+}
+
 /**
- * Look up or create a Clerk user + DB profile pair for an email address in a given org.
+ * Look up or create a Supabase user + DB profile pair for an email address in a given org.
  *
- * Idempotent: if a profile already exists for (email, orgId), reuses it. If Clerk reports
- * the email already exists, falls back to looking up the Clerk user by email and creating
+ * Idempotent: if a profile already exists for (email, orgId), reuses it. If Supabase reports
+ * the email already exists, falls back to looking up the Supabase user by email and creating
  * the missing DB profile linked to it.
  */
 export async function getOrCreateUserForEmail(
@@ -56,22 +82,54 @@ export async function getOrCreateUserForEmail(
     return { userId: existingProfile.id };
   }
 
-  const clerk = await clerkClient();
+  const supabase = createServiceClient();
   try {
-    const clerkUser = await clerk.users.createUser({
-      emailAddress: [email],
-      firstName,
-      lastName,
-      skipPasswordRequirement: true,
+    const { data, error } = await supabase.auth.admin.createUser({
+      email,
+      email_confirm: true,
+      user_metadata: buildSupabaseUserMetadata(firstName, lastName),
     });
+
+    if (error) {
+      if (!isDuplicateSupabaseUserError(error)) throw error;
+      const existing = await findSupabaseUserByEmail(supabase, email);
+      if (!existing?.id) throw error;
+
+      const existingDbProfile = await findProfileForSupabaseUser(email, existing.id, orgId);
+      if (existingDbProfile) return { userId: existingDbProfile.id };
+
+      const newProfileId = crypto.randomUUID();
+      const newReferralCode = crypto.randomUUID().slice(0, 8);
+      const insertedProfiles = await db
+        .insert(profiles)
+        .values({
+          id: newProfileId,
+          supabaseUserId: existing.id,
+          email,
+          firstName,
+          lastName,
+          phone,
+          referralCode: newReferralCode,
+          orgId,
+          role: "applicant",
+          status: "applicant",
+        })
+        .onConflictDoNothing()
+        .returning({ id: profiles.id });
+      const insertedProfile = insertedProfiles[0] ?? (await findProfileForSupabaseUser(email, existing.id, orgId));
+      if (!insertedProfile) throw new Error("Failed to create profile");
+      return { userId: insertedProfile.id };
+    }
+
+    if (!data.user?.id) throw new Error("Failed to create user");
 
     const profileId = crypto.randomUUID();
     const referralCode = crypto.randomUUID().slice(0, 8);
-    await db
+    const insertedProfiles = await db
       .insert(profiles)
       .values({
         id: profileId,
-        clerkUserId: clerkUser.id,
+        supabaseUserId: data.user.id,
         email,
         firstName,
         lastName,
@@ -81,41 +139,13 @@ export async function getOrCreateUserForEmail(
         role: "applicant",
         status: "applicant",
       })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ id: profiles.id });
 
-    return { userId: profileId };
+    const insertedProfile = insertedProfiles[0] ?? (await findProfileForSupabaseUser(email, data.user.id, orgId));
+    if (!insertedProfile) throw new Error("Failed to create profile");
+    return { userId: insertedProfile.id };
   } catch (err: unknown) {
-    const errObj = err as { errors?: { code: string }[] };
-    if (errObj?.errors?.[0]?.code === "form_identifier_exists") {
-      const existingDbProfile = await db.query.profiles.findFirst({
-        where: and(eq(profiles.email, email), eq(profiles.orgId, orgId)),
-        columns: { id: true },
-      });
-      if (existingDbProfile) return { userId: existingDbProfile.id };
-
-      const users = await clerk.users.getUserList({ emailAddress: [email] });
-      const existing = users.data[0];
-      if (existing) {
-        const newProfileId = crypto.randomUUID();
-        const newReferralCode = crypto.randomUUID().slice(0, 8);
-        await db
-          .insert(profiles)
-          .values({
-            id: newProfileId,
-            clerkUserId: existing.id,
-            email,
-            firstName,
-            lastName,
-            phone,
-            referralCode: newReferralCode,
-            orgId,
-            role: "applicant",
-            status: "applicant",
-          })
-          .onConflictDoNothing();
-        return { userId: newProfileId };
-      }
-    }
     logError(err, { action: "getOrCreateUserForEmail" });
     return { error: "Failed to create user" };
   }
