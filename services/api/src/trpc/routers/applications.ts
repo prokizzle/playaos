@@ -970,7 +970,7 @@ export const applicationsRouter = router({
       return { status: "no_user" as const, email: null, draft: null };
     }
 
-    // Resolve profile by Supabase user id and orgId
+    // Resolve profile by Supabase user id and orgId.
     const [profile] = await db
       .select({
         id: profiles.id,
