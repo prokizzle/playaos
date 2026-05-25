@@ -970,7 +970,7 @@ export const applicationsRouter = router({
       return { status: "no_user" as const, email: null, draft: null };
     }
 
-    // Resolve profile by user sub (clerk_user_id equivalent) and orgId
+    // Resolve profile by Supabase user id and orgId
     const [profile] = await db
       .select({
         id: profiles.id,
@@ -981,7 +981,7 @@ export const applicationsRouter = router({
         homeCity: profiles.homeCity,
       })
       .from(profiles)
-      .where(and(eq(profiles.clerkUserId, user.sub), eq(profiles.orgId, orgId)));
+      .where(and(eq(profiles.supabaseUserId, user.sub), eq(profiles.orgId, orgId)));
 
     if (!profile) {
       return { status: "no_application" as const, email: user.email, draft: null };

@@ -1,4 +1,4 @@
-import { verifyToken } from "@clerk/backend";
+import { supabaseClaimsToOrgContext, verifySupabaseJwt } from "@playa-os/auth";
 import type { Role } from "@playa-os/shared";
 import type { Context, MiddlewareHandler } from "hono";
 
@@ -15,8 +15,8 @@ export interface AuthUser {
 /**
  * Auth middleware for Hono REST routes.
  *
- * Validates Clerk Bearer token from Authorization header.
- * Extracts user info from Clerk session claims.
+ * Validates Supabase Bearer token from Authorization header.
+ * Extracts user info from Supabase custom org claims.
  */
 export function authMiddleware(): MiddlewareHandler {
   return async (c: Context, next) => {
@@ -34,30 +34,27 @@ export function authMiddleware(): MiddlewareHandler {
 }
 
 export async function validateToken(token: string): Promise<AuthUser> {
-  const secretKey = process.env.CLERK_SECRET_KEY;
-
-  if (!secretKey) {
-    if (process.env.NODE_ENV === "production") {
-      throw new Error("CLERK_SECRET_KEY must be set in production");
+  const result = await verifySupabaseJwt(token);
+  if (!result.ok) {
+    if (result.reason === "missing_config" && process.env.NODE_ENV !== "production") {
+      // Dev fallback: decode without verification when local Supabase config is absent.
+      return decodeWithoutVerification(token);
     }
-    // Dev fallback: decode without verification
-    return decodeWithoutVerification(token);
+    throw new UnauthenticatedError(`Token validation failed: ${result.reason}`);
   }
 
-  try {
-    const session = await verifyToken(token, { secretKey });
-
-    return {
-      sub: session.sub,
-      email: ((session as Record<string, unknown>).email as string) ?? "",
-      orgId: ((session as Record<string, unknown>).org_id as string) ?? null,
-      role: ((session as Record<string, unknown>).role as Role) ?? null,
-      profileId: ((session as Record<string, unknown>).profile_id as string) ?? null,
-    };
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : "unknown";
-    throw new UnauthenticatedError(`Token validation failed: ${detail}`);
+  const orgContext = supabaseClaimsToOrgContext(result.claims);
+  if (!orgContext.ok) {
+    throw new UnauthenticatedError(`Token validation failed: ${orgContext.reason}`);
   }
+
+  return {
+    sub: orgContext.context.supabaseUserId,
+    email: orgContext.context.email ?? result.claims.email ?? "",
+    orgId: orgContext.context.orgId,
+    role: orgContext.context.role,
+    profileId: orgContext.context.profileId,
+  };
 }
 
 function decodeWithoutVerification(token: string): AuthUser {
@@ -69,7 +66,7 @@ function decodeWithoutVerification(token: string): AuthUser {
       sub: payload.sub ?? "dev-user",
       email: payload.email ?? "dev@example.com",
       orgId: payload.org_id ?? null,
-      role: payload.role ?? null,
+      role: (payload.profile_role ?? payload.role) as Role | null,
       profileId: payload.profile_id ?? null,
     };
   } catch {
