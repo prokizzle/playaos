@@ -1,50 +1,151 @@
-import { NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { type CookieOptionsWithName, createServerClient } from "@supabase/ssr";
 
-const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
+const BASE_DOMAIN = normalizeHostname(process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app");
 
-// Routes that never need auth — check both portal and platform paths
-const isPublicRoute = createRouteMatcher([
+// Routes that never need auth — check both portal and platform paths.
+const PUBLIC_ROUTES = [
   "/",
   "/camp",
-  "/apply(.*)",
-  "/api/webhooks/(.*)",
-  "/api/cron/(.*)",
-  "/api/booking/(.*)",
+  "/apply",
+  "/api/webhooks",
+  "/api/cron",
+  "/api/booking",
   "/api/orgs/slug-check",
   "/terms",
   "/privacy",
   "/unsubscribed",
-  "/studio(.*)",
-  "/sign(.*)",
-  "/login(.*)",
-  "/waitlist(.*)",
-  "/_axiom(.*)",
-  "/monitoring(.*)",
-]);
+  "/studio",
+  "/sign",
+  "/sign-in",
+  "/sign-up",
+  "/login",
+  "/waitlist",
+  "/_axiom",
+  "/monitoring",
+];
 
 // Auth routes that always belong on the platform host (app.) — never the marketing
 // host. Visiting these on the marketing domain redirects the user to the platform.
-const isAuthRoute = createRouteMatcher(["/login(.*)", "/sign-up(.*)", "/sign-in(.*)"]);
+const AUTH_ROUTES = ["/login", "/sign-up", "/sign-in"];
 
 // Routes that belong exclusively to each domain
-const isPortalRoute = createRouteMatcher(["/admin(.*)", "/member(.*)"]);
+const PORTAL_ROUTES = ["/admin", "/member"];
 // Routes that belong exclusively to the platform console.
 // NOTE: These are root-level paths only. Portal settings live at /admin/settings/*
 // and /member/settings/* — they are already covered by isPortalRoute above.
 // Do NOT add a portal page at /settings or /team without updating this matcher.
-const isPlatformRoute = createRouteMatcher([
-  "/dashboard(.*)",
-  "/billing(.*)",
-  "/orgs(.*)",
-  "/settings(.*)",
-  "/team(.*)",
-]);
+const PLATFORM_ROUTES = ["/dashboard", "/billing", "/orgs", "/settings", "/team"];
 
-export default clerkMiddleware(async (auth, request) => {
+function normalizeHostname(value: string): string {
+  return value.split(":")[0]?.toLowerCase() ?? "";
+}
+
+function isRoute(pathname: string, route: string): boolean {
+  return pathname === route || pathname.startsWith(`${route}/`);
+}
+
+function isPublicRoute(request: NextRequest): boolean {
+  return PUBLIC_ROUTES.some((route) => isRoute(request.nextUrl.pathname, route));
+}
+
+function isAuthRoute(request: NextRequest): boolean {
+  return AUTH_ROUTES.some((route) => isRoute(request.nextUrl.pathname, route));
+}
+
+function isPortalRoute(request: NextRequest): boolean {
+  return PORTAL_ROUTES.some((route) => isRoute(request.nextUrl.pathname, route));
+}
+
+function isPlatformRoute(request: NextRequest): boolean {
+  return PLATFORM_ROUTES.some((route) => isRoute(request.nextUrl.pathname, route));
+}
+
+function getSupabaseUrl(): string {
+  const value = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!value) throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
+  return value;
+}
+
+function getSupabasePublishableKey(): string {
+  const value = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!value) {
+    throw new Error("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY is required");
+  }
+  return value;
+}
+
+function getSupabaseCookieOptions(hostname: string): CookieOptionsWithName {
+  const baseOptions = { path: "/", sameSite: "lax" as const, secure: process.env.NODE_ENV === "production" };
+  const normalizedHostname = normalizeHostname(hostname);
+  const isBaseDomainHost = normalizedHostname === BASE_DOMAIN || normalizedHostname.endsWith(`.${BASE_DOMAIN}`);
+  if (!isBaseDomainHost || BASE_DOMAIN === "localhost" || BASE_DOMAIN.endsWith(".localhost")) return baseOptions;
+  return { ...baseOptions, domain: `.${BASE_DOMAIN}` };
+}
+
+function orgHostRequestHeaders(request: NextRequest): Headers {
+  const requestHeaders = new Headers(request.headers);
+  const host = request.headers.get("host");
+  if (host) requestHeaders.set("x-org-host", host);
+  return requestHeaders;
+}
+
+async function hasVerifiedSupabaseSession(
+  request: NextRequest,
+  requestHeaders?: Headers,
+): Promise<{ authenticated: boolean; response: NextResponse }> {
+  const response = requestHeaders ? NextResponse.next({ request: { headers: requestHeaders } }) : NextResponse.next();
+  const supabase = createServerClient(getSupabaseUrl(), getSupabasePublishableKey(), {
+    cookieOptions: getSupabaseCookieOptions(request.nextUrl.hostname),
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        for (const { name, value, options } of cookiesToSet) {
+          request.cookies.set(name, value);
+          response.cookies.set(name, value, options);
+        }
+      },
+    },
+  });
+
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+
+  return { authenticated: !error && Boolean(user), response };
+}
+
+function redirectWithCookies(url: URL, cookiesFrom: NextResponse) {
+  const response = NextResponse.redirect(url);
+  for (const cookie of cookiesFrom.cookies.getAll()) {
+    response.cookies.set(cookie);
+  }
+  return response;
+}
+
+function preventAuthenticatedResponseCaching(response: NextResponse) {
+  response.headers.set("Cache-Control", "private, no-cache, no-store, must-revalidate");
+  response.headers.set("Pragma", "no-cache");
+  response.headers.set("Expires", "0");
+  return response;
+}
+
+async function requireSupabaseSession(request: NextRequest, requestHeaders?: Headers) {
+  const authResult = await hasVerifiedSupabaseSession(request, requestHeaders);
+  if (authResult.authenticated) return preventAuthenticatedResponseCaching(authResult.response);
+
+  const loginUrl = new URL("/login", request.url);
+  loginUrl.searchParams.set("return_to", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+  return redirectWithCookies(loginUrl, authResult.response);
+}
+
+export default async function proxy(request: NextRequest) {
   const host = request.headers.get("host") ?? "";
-  const hostname = host.split(":")[0];
+  const hostname = normalizeHostname(host);
 
   // --- Platform console (app.), local dev (localhost), and local SSL dev (local.) ---
   if (hostname === `app.${BASE_DOMAIN}` || hostname === `local.${BASE_DOMAIN}` || hostname === "localhost") {
@@ -55,7 +156,7 @@ export default clerkMiddleware(async (auth, request) => {
     if (request.nextUrl.pathname === "/") {
       return NextResponse.redirect(new URL("/dashboard", request.url));
     }
-    if (!isPublicRoute(request)) await auth.protect();
+    if (!isPublicRoute(request)) return requireSupabaseSession(request);
     return NextResponse.next();
   }
 
@@ -95,13 +196,16 @@ export default clerkMiddleware(async (auth, request) => {
     return new NextResponse("Not Found", { status: 404 });
   }
   if (request.nextUrl.pathname === "/") {
-    return NextResponse.rewrite(new URL("/camp", request.url));
+    return NextResponse.rewrite(new URL("/camp", request.url), {
+      request: { headers: orgHostRequestHeaders(request) },
+    });
   }
+  const requestHeaders = orgHostRequestHeaders(request);
   if (!isPublicRoute(request)) {
-    await auth.protect();
+    return requireSupabaseSession(request, requestHeaders);
   }
-  return NextResponse.next();
-});
+  return NextResponse.next({ request: { headers: requestHeaders } });
+}
 
 export const config = {
   matcher: [
