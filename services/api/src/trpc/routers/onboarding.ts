@@ -103,9 +103,8 @@ export const onboardingRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
       }
 
-      // TODO: Wire up Cognito/auth service password update.
-      // The Next.js app uses Clerk: `clerk.users.updateUser(clerkUserId, { password })`.
-      // In the API service, this will call the auth provider (Cognito) directly.
+      // TODO: Wire up Supabase Auth password update.
+      // In the API service, this will call the auth provider admin API directly.
 
       await ctx.db
         .update(profiles)

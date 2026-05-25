@@ -51,14 +51,14 @@ test.describe("Public Pages @public", () => {
         expect(response?.status()).toBeLessThan(500);
       }
     } else {
-      // Redirected (likely to Clerk hosted sign-in or local /login)
+      // Redirected to auth app sign-in or local /login.
       expect(page.url()).toMatch(/\/(login|sign-in)/);
     }
   });
 
   test("booking page handles invalid slug", async ({ page }) => {
     await page.goto("/book/nonexistent-slug-12345");
-    // Should show 404 or redirect to a login (local /login or Clerk hosted /sign-in)
+    // Should show 404 or redirect to a login route.
     const url = page.url();
     const has404 = await page
       .getByText(/404|lost in the dust|not found/i)
