@@ -22,7 +22,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 
 const mockUpdateUser = vi.fn().mockResolvedValue({});
-vi.mock("@/lib/supabase-server", () => ({
+vi.mock("../../../lib/supabase-server", () => ({
   createServerSupabaseClient: vi.fn().mockResolvedValue({
     auth: {
       updateUser: (...args: unknown[]) => mockUpdateUser(...args),

@@ -1,6 +1,5 @@
 "use client";
 
-import { useAuth } from "@clerk/nextjs";
 import { useQuery } from "@tanstack/react-query";
 
 import type { AttendingFilter } from "./use-members-filters";
@@ -41,12 +40,7 @@ interface MembersResponse {
   offset: number;
 }
 
-async function fetchMembers(
-  params: MembersQueryParams,
-  getToken: () => Promise<string | null>,
-): Promise<MembersResponse> {
-  const token = await getToken();
-
+async function fetchMembers(params: MembersQueryParams): Promise<MembersResponse> {
   const searchParams = new URLSearchParams();
   searchParams.set("limit", String(params.pageSize));
   searchParams.set("offset", String(params.page * params.pageSize));
@@ -66,22 +60,33 @@ async function fetchMembers(
     searchParams.set("q", params.search);
   }
 
-  const res = await fetch(`/api/admin/members?${searchParams.toString()}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const res = await fetch(`/api/admin/members?${searchParams.toString()}`);
   if (!res.ok) {
-    throw new Error(`Failed to fetch members: ${res.status}`);
+    const bodyText = await res.text().catch(() => "");
+    let errorMessage = bodyText.trim();
+    try {
+      const body = JSON.parse(bodyText) as { error?: unknown; message?: unknown };
+      const routeMessage = typeof body.error === "string" ? body.error : body.message;
+      if (typeof routeMessage === "string" && routeMessage) {
+        errorMessage = routeMessage;
+      }
+    } catch {
+      // Non-JSON error bodies still include their raw text when available.
+    }
+    throw new Error(
+      errorMessage
+        ? `Failed to fetch members: ${res.status} ${errorMessage}`
+        : `Failed to fetch members: ${res.status}`,
+    );
   }
   const json = await res.json();
   return json;
 }
 
 export function useMembersQuery(params: MembersQueryParams) {
-  const { getToken } = useAuth();
-
   return useQuery({
     queryKey: ["admin", "members", params],
-    queryFn: () => fetchMembers(params, getToken),
+    queryFn: () => fetchMembers(params),
     placeholderData: (prev) => prev,
   });
 }
