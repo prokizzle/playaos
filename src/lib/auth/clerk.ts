@@ -1,5 +1,4 @@
-import { auth } from "@clerk/nextjs/server";
-import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
+import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
@@ -8,17 +7,6 @@ import { profiles } from "@/lib/drizzle/schema/schema";
 import { requirePortalAuth } from "./portal";
 
 const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);
-
-/**
- * Get authenticated user's Clerk IDs or throw.
- * Lightweight — no DB queries.
- */
-export async function requireClerkAuth() {
-  const { userId, orgId } = await auth();
-  if (!userId) throw new AuthError();
-  // orgId is no longer required — portal uses hostname resolution
-  return { clerkUserId: userId, clerkOrgId: orgId ?? "" };
-}
 
 /**
  * Get authenticated user's internal DB IDs.

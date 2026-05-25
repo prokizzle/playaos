@@ -13,11 +13,11 @@ export type { AdminRole };
  * Check if the current user has a specific admin role
  */
 export async function hasAdminRole(role: AdminRole): Promise<boolean> {
-  const { clerkUserId, orgId } = await requireOrgContext();
-  if (!clerkUserId) return false;
+  const { profileId, orgId } = await requireOrgContext();
+  if (!profileId) return false;
 
   const profile = await db.query.profiles.findFirst({
-    where: and(eq(profiles.clerkUserId, clerkUserId), eq(profiles.orgId, orgId)),
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     columns: { role: true, adminRoles: true, isDeveloper: true },
   });
 
@@ -41,11 +41,11 @@ export async function hasAdminRole(role: AdminRole): Promise<boolean> {
  * Get all admin roles for the current user
  */
 export async function getAdminRoles(): Promise<AdminRole[]> {
-  const { clerkUserId, orgId } = await requireOrgContext();
-  if (!clerkUserId) return [];
+  const { profileId, orgId } = await requireOrgContext();
+  if (!profileId) return [];
 
   const profile = await db.query.profiles.findFirst({
-    where: and(eq(profiles.clerkUserId, clerkUserId), eq(profiles.orgId, orgId)),
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     columns: { role: true, adminRoles: true, isDeveloper: true },
   });
 
