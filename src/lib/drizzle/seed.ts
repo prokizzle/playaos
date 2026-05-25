@@ -6,14 +6,14 @@
  *
  * Strategy: upsert (INSERT … ON CONFLICT DO UPDATE) all rows so the seed is
  * idempotent — re-running always restores the deterministic seed values.
- * All UUIDs and Clerk IDs are fixed constants.
+ * All seed UUIDs are fixed constants.
  */
 
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
 import * as schema from "./schema/schema";
-import { campYears, organizations, profiles } from "./schema/schema";
+import { authUsers, campYears, organizations, profiles } from "./schema/schema";
 
 if (process.env.NODE_ENV === "production") {
   throw new Error("db:seed must not run in production");
@@ -38,20 +38,18 @@ const db = drizzle(sql, { schema });
 const ORGS = [
   {
     id: "00000001-0000-0000-0000-000000000001",
-    clerkOrgId: "org_seed_camp_alpha",
+    ownerSupabaseUserId: "00000003-0000-0001-0000-000000000001",
     name: "Camp Alpha",
     slug: "camp-alpha",
     plan: "camp" as const,
-    ownerClerkUserId: "user_seed_alpha_owner",
     campYear: 2026,
   },
   {
     id: "00000001-0000-0000-0000-000000000002",
-    clerkOrgId: "org_seed_desert_bloom",
+    ownerSupabaseUserId: "00000003-0000-0002-0000-000000000001",
     name: "Desert Bloom Collective",
     slug: "desert-bloom",
     plan: "network" as const,
-    ownerClerkUserId: "user_seed_bloom_owner",
     campYear: 2025,
   },
 ] as const;
@@ -80,6 +78,10 @@ function makeProfileId(orgIdx: number, memberIdx: number): string {
   return `00000002-0000-${String(orgIdx).padStart(4, "0")}-0000-${String(memberIdx).padStart(12, "0")}`;
 }
 
+function makeSupabaseUserId(orgIdx: number, memberIdx: number): string {
+  return `00000003-0000-${String(orgIdx).padStart(4, "0")}-0000-${String(memberIdx).padStart(12, "0")}`;
+}
+
 function makeReferralCode(orgIdx: number, memberIdx: number): string {
   return `SEED${orgIdx}${String(memberIdx).padStart(7, "0")}`.slice(0, 12);
 }
@@ -93,25 +95,29 @@ async function main() {
     // biome-ignore lint/suspicious/noConsole: CLI seed script
     console.log(`  Org ${orgIdx + 1}/${ORGS.length}: ${org.name}`);
 
+    await db.insert(authUsers).values({ id: org.ownerSupabaseUserId }).onConflictDoNothing();
+
     // Upsert org — refresh all seed fields on conflict so re-runs stay in sync.
     await db
       .insert(organizations)
       .values({
         id: org.id,
-        clerkOrgId: org.clerkOrgId,
+        clerkOrgId: null,
         name: org.name,
         slug: org.slug,
         plan: org.plan,
-        ownerClerkUserId: org.ownerClerkUserId,
+        ownerClerkUserId: null,
+        ownerSupabaseUserId: org.ownerSupabaseUserId,
       })
       .onConflictDoUpdate({
         target: organizations.id,
         set: {
-          clerkOrgId: org.clerkOrgId,
+          clerkOrgId: null,
           name: org.name,
           slug: org.slug,
           plan: org.plan,
-          ownerClerkUserId: org.ownerClerkUserId,
+          ownerClerkUserId: null,
+          ownerSupabaseUserId: org.ownerSupabaseUserId,
         },
       });
 
@@ -126,9 +132,13 @@ async function main() {
     for (let memberIdx = 0; memberIdx < MEMBER_TEMPLATES.length; memberIdx++) {
       const tmpl = MEMBER_TEMPLATES[memberIdx];
       const profileId = makeProfileId(orgIdx + 1, memberIdx + 1);
-      const clerkUserId = tmpl.role !== "applicant" ? `user_seed_${org.slug}_m${memberIdx + 1}` : null;
+      const supabaseUserId = tmpl.role !== "applicant" ? makeSupabaseUserId(orgIdx + 1, memberIdx + 1) : null;
       const email = `${tmpl.firstName.toLowerCase()}.${tmpl.lastName.toLowerCase()}@seed-${org.slug}.example.com`;
       const referralCode = makeReferralCode(orgIdx + 1, memberIdx + 1);
+
+      if (supabaseUserId) {
+        await db.insert(authUsers).values({ id: supabaseUserId }).onConflictDoNothing();
+      }
 
       await db
         .insert(profiles)
@@ -140,7 +150,8 @@ async function main() {
           lastName: tmpl.lastName,
           role: tmpl.role,
           status: tmpl.status,
-          clerkUserId,
+          clerkUserId: null,
+          supabaseUserId,
           referralCode,
           yearJoined: 2024,
           isTestAccount: true,
@@ -154,7 +165,8 @@ async function main() {
             lastName: tmpl.lastName,
             role: tmpl.role,
             status: tmpl.status,
-            clerkUserId,
+            clerkUserId: null,
+            supabaseUserId,
             referralCode,
             yearJoined: 2024,
             isTestAccount: true,
