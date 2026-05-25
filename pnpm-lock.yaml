@@ -51,9 +51,6 @@ importers:
       '@casl/ability':
         specifier: ^6.8.1
         version: 6.8.1
-      '@clerk/backend':
-        specifier: ^3.4.13
-        version: 3.4.13(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       '@cyntler/react-doc-viewer':
         specifier: 1.17.1
         version: 1.17.1(@types/react@19.2.15)(css-to-react-native@3.2.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)

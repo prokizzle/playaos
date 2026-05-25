@@ -6,7 +6,8 @@
  * server-side redirects away from the form.
  */
 
-import { test } from "./fixtures/clerk-fixtures";
+import { test } from "@playwright/test";
+
 import { expectNoAccessDeniedUI, expectSignedInRedirectsAwayFromLogin } from "./helpers/auth-assertions";
 
 test.describe("Owner login flow @owner", () => {
