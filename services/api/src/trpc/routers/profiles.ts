@@ -423,8 +423,7 @@ export const profilesRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      // Note: Clerk user creation is omitted — in the AWS migration, user
-      // provisioning will be handled by Cognito or a dedicated auth service.
+      // Supabase user provisioning is handled by the auth app/import flows.
       // This procedure creates the DB profile record only.
 
       // Mirror the portal-side gate: an approved/active invite consumes
@@ -439,7 +438,6 @@ export const profilesRouter = router({
       const profileId = crypto.randomUUID();
       const profileValues = {
         id: profileId,
-        clerkUserId: null,
         email: input.email,
         firstName: input.firstName,
         lastName: input.lastName,
@@ -656,7 +654,7 @@ export const profilesRouter = router({
     await ctx.db.delete(shiftSignups).where(and(eq(shiftSignups.userId, profileId), eq(shiftSignups.orgId, ctx.orgId)));
 
     // Delete the profile record
-    // Note: Clerk/Cognito user deletion is handled by auth service, not here
+    // Auth user deletion is handled by the auth service, not here.
     await ctx.db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, ctx.orgId)));
   }),
 

@@ -78,6 +78,7 @@ import { profilesRouter } from "../profiles.js";
 // Leaf query result mock — configured per test via mockResolvedValueOnce.
 const mockSelectLimit = vi.fn();
 const mockUpdateWhere = vi.fn();
+const mockInsertValues = vi.fn();
 const mockInsertOnConflict = vi.fn();
 
 function makeQueryChain() {
@@ -91,7 +92,7 @@ function makeQueryChain() {
       set: vi.fn(() => ({ where: mockUpdateWhere })),
     })),
     insert: vi.fn(() => ({
-      values: vi.fn(() => ({ onConflictDoNothing: mockInsertOnConflict })),
+      values: mockInsertValues,
     })),
   };
 }
@@ -154,6 +155,7 @@ beforeEach(() => {
   mockCheckPlanLimit.mockResolvedValue(undefined);
   mockSelectLimit.mockResolvedValue([]);
   mockUpdateWhere.mockResolvedValue(undefined);
+  mockInsertValues.mockReturnValue({ onConflictDoNothing: mockInsertOnConflict });
   mockInsertOnConflict.mockResolvedValue(undefined);
 });
 
@@ -350,6 +352,13 @@ describe("profilesRouter.invite — plan-limit gate", () => {
     await expect(makeCaller().invite({ ...BASE_INVITE, role: "member", status: "active" })).rejects.toMatchObject({
       message: expect.stringContaining("already exists"),
     });
+  });
+
+  it("creates the profile row without writing the legacy Clerk user column", async () => {
+    await makeCaller().invite({ ...BASE_INVITE, role: "member", status: "pending" });
+
+    expect(mockInsertValues).toHaveBeenCalledTimes(1);
+    expect(mockInsertValues.mock.calls[0]?.[0]).not.toHaveProperty("clerkUserId");
   });
 
   it("logs gate-internal failures when runWithCapGate rejects a non-domain error", async () => {
