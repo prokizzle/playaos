@@ -1,12 +1,12 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
-import { auth } from "@clerk/nextjs/server";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { getAppUrl } from "@/lib/app-url";
+import { getPlatformUser } from "@/lib/auth/platform";
 import { getOrCreateStripeCustomer } from "@/lib/billing/get-or-create-stripe-customer";
 import { db } from "@/lib/drizzle";
 import { organizations } from "@/lib/drizzle/schema/schema";
@@ -33,9 +33,9 @@ const checkoutSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const { userId } = await auth();
+  const user = await getPlatformUser();
 
-  if (!userId) {
+  if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -55,10 +55,10 @@ export async function POST(request: NextRequest) {
 
   const org = await db.query.organizations.findFirst({
     where: eq(organizations.id, orgId),
-    columns: { ownerClerkUserId: true },
+    columns: { ownerSupabaseUserId: true },
   });
 
-  if (!org || org.ownerClerkUserId !== userId) {
+  if (!org || org.ownerSupabaseUserId !== user.id) {
     return NextResponse.json({ error: "Organization not found" }, { status: 404 });
   }
 
