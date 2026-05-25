@@ -2,9 +2,11 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { checkPlanLimit, statusCountsAgainstMemberCap } from "@playa-os/portal-data/gates/plan-limits";
-import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { apiError, apiSuccess } from "@playa-os/portal-infra/api/auth";
 import { PlanLimitError } from "@playa-os/portal-infra/errors";
+import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
 
@@ -28,15 +30,8 @@ type SortableColumn = (typeof SORTABLE_COLUMNS)[number];
  *   - offset: pagination offset (default 0)
  */
 export async function GET(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
-
   try {
-    if (!["admin", "super_admin"].includes(user.role || "")) {
-      return apiError("Admin access required", 403);
-    }
-
-    const orgId = user.orgId;
+    const { orgId } = await requireAdminContext();
     const { searchParams } = new URL(request.url);
     const role = searchParams.get("role");
     const status = searchParams.get("status");
@@ -233,6 +228,9 @@ export async function GET(request: NextRequest) {
       offset,
     });
   } catch (err) {
+    if (err instanceof AuthError) return apiError(err.message, 401);
+    if (err instanceof ForbiddenError) return apiError(err.message, 403);
+
     logError(err, { action: "GET /api/admin/members" });
     return apiError("Failed to fetch members", 500);
   }
@@ -244,15 +242,8 @@ export async function GET(request: NextRequest) {
  * Body: { firstName, lastName, email, phone?, role?, status? }
  */
 export async function POST(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
-
   try {
-    if (!["admin", "super_admin"].includes(user.role || "")) {
-      return apiError("Admin access required", 403);
-    }
-
-    const orgId = user.orgId;
+    const { orgId } = await requireAdminContext();
     const body = await request.json();
     const { firstName, lastName, email, phone, role, status: memberStatus } = body;
 
@@ -320,6 +311,9 @@ export async function POST(request: NextRequest) {
       201,
     );
   } catch (err) {
+    if (err instanceof AuthError) return apiError(err.message, 401);
+    if (err instanceof ForbiddenError) return apiError(err.message, 403);
+
     logError(err, { action: "POST /api/admin/members" });
     const message = err instanceof Error ? err.message : "Failed to create member";
     return apiError(message, 500);
