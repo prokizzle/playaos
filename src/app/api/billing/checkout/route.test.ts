@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockAuth, mockFindFirst, mockGetOrCreate, mockSessionCreate, mockGetAppUrl } = vi.hoisted(() => ({
-  mockAuth: vi.fn(),
+const { mockGetPlatformUser, mockFindFirst, mockGetOrCreate, mockSessionCreate, mockGetAppUrl } = vi.hoisted(() => ({
+  mockGetPlatformUser: vi.fn(),
   mockFindFirst: vi.fn(),
   mockGetOrCreate: vi.fn(),
   mockSessionCreate: vi.fn(),
   mockGetAppUrl: vi.fn(),
 }));
 
-vi.mock("@clerk/nextjs/server", () => ({ auth: mockAuth }));
+vi.mock("@/lib/auth/platform", () => ({ getPlatformUser: mockGetPlatformUser }));
 
 vi.mock("@/lib/drizzle", () => ({
   db: { query: { organizations: { findFirst: mockFindFirst } } },
@@ -41,7 +41,7 @@ const VALID_BODY = { planId: "camp", interval: "monthly", orgId: "00000000-0000-
 describe("POST /api/billing/checkout", () => {
   beforeEach(() => {
     vi.unstubAllEnvs();
-    mockAuth.mockReset();
+    mockGetPlatformUser.mockReset();
     mockFindFirst.mockReset();
     mockGetOrCreate.mockReset();
     mockSessionCreate.mockReset();
@@ -53,7 +53,7 @@ describe("POST /api/billing/checkout", () => {
   });
 
   it("returns 401 when not authenticated", async () => {
-    mockAuth.mockResolvedValue({ userId: null });
+    mockGetPlatformUser.mockResolvedValue(null);
 
     const res = await POST(makeRequest(VALID_BODY));
 
@@ -61,7 +61,7 @@ describe("POST /api/billing/checkout", () => {
   });
 
   it("returns 400 for invalid body", async () => {
-    mockAuth.mockResolvedValue({ userId: "clerk-1" });
+    mockGetPlatformUser.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010" });
 
     const res = await POST(makeRequest({ planId: "invalid", interval: "monthly", orgId: "not-a-uuid" }));
 
@@ -69,7 +69,7 @@ describe("POST /api/billing/checkout", () => {
   });
 
   it("returns 503 when price env var is not configured", async () => {
-    mockAuth.mockResolvedValue({ userId: "clerk-1" });
+    mockGetPlatformUser.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010" });
     vi.stubEnv("STRIPE_PRICE_CAMP_MONTHLY", "");
 
     const res = await POST(makeRequest(VALID_BODY));
@@ -78,8 +78,8 @@ describe("POST /api/billing/checkout", () => {
   });
 
   it("returns 503 when app URL is not configured", async () => {
-    mockAuth.mockResolvedValue({ userId: "clerk-1" });
-    mockFindFirst.mockResolvedValue({ ownerClerkUserId: "clerk-1" });
+    mockGetPlatformUser.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010" });
+    mockFindFirst.mockResolvedValue({ ownerSupabaseUserId: "00000000-0000-4000-8000-000000000010" });
     mockGetAppUrl.mockReturnValue("");
     vi.stubEnv("STRIPE_PRICE_CAMP_MONTHLY", "price_camp_monthly");
 
@@ -89,8 +89,8 @@ describe("POST /api/billing/checkout", () => {
   });
 
   it("returns 404 when org does not belong to user", async () => {
-    mockAuth.mockResolvedValue({ userId: "clerk-1" });
-    mockFindFirst.mockResolvedValue({ ownerClerkUserId: "clerk-other" });
+    mockGetPlatformUser.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010" });
+    mockFindFirst.mockResolvedValue({ ownerSupabaseUserId: "00000000-0000-4000-8000-000000000011" });
     vi.stubEnv("STRIPE_PRICE_CAMP_MONTHLY", "price_camp_monthly");
 
     const res = await POST(makeRequest(VALID_BODY));
@@ -99,8 +99,8 @@ describe("POST /api/billing/checkout", () => {
   });
 
   it("returns checkout session URL for valid request", async () => {
-    mockAuth.mockResolvedValue({ userId: "clerk-1" });
-    mockFindFirst.mockResolvedValue({ ownerClerkUserId: "clerk-1" });
+    mockGetPlatformUser.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010" });
+    mockFindFirst.mockResolvedValue({ ownerSupabaseUserId: "00000000-0000-4000-8000-000000000010" });
     mockGetOrCreate.mockResolvedValue("cus_test");
     mockSessionCreate.mockResolvedValue({ url: "https://checkout.stripe.com/session/abc" });
     vi.stubEnv("STRIPE_PRICE_CAMP_MONTHLY", "price_camp_monthly");
@@ -120,8 +120,8 @@ describe("POST /api/billing/checkout", () => {
   });
 
   it("returns 502 when Stripe session has no URL", async () => {
-    mockAuth.mockResolvedValue({ userId: "clerk-1" });
-    mockFindFirst.mockResolvedValue({ ownerClerkUserId: "clerk-1" });
+    mockGetPlatformUser.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010" });
+    mockFindFirst.mockResolvedValue({ ownerSupabaseUserId: "00000000-0000-4000-8000-000000000010" });
     mockGetOrCreate.mockResolvedValue("cus_test");
     mockSessionCreate.mockResolvedValue({ url: null });
     vi.stubEnv("STRIPE_PRICE_CAMP_MONTHLY", "price_camp_monthly");
@@ -132,8 +132,8 @@ describe("POST /api/billing/checkout", () => {
   });
 
   it("returns 500 when Stripe throws", async () => {
-    mockAuth.mockResolvedValue({ userId: "clerk-1" });
-    mockFindFirst.mockResolvedValue({ ownerClerkUserId: "clerk-1" });
+    mockGetPlatformUser.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010" });
+    mockFindFirst.mockResolvedValue({ ownerSupabaseUserId: "00000000-0000-4000-8000-000000000010" });
     mockGetOrCreate.mockRejectedValue(new Error("Stripe error"));
     vi.stubEnv("STRIPE_PRICE_CAMP_MONTHLY", "price_camp_monthly");
 
