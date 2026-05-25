@@ -1,14 +1,23 @@
 import Image from "next/image";
 import Link from "next/link";
 
-import { auth } from "@clerk/nextjs/server";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { SignOutButton } from "@/components/sign-out-button";
 import { getLogoProps } from "@/lib/branding/site-images";
+import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
   const logo = getLogoProps();
-  const { userId } = await auth();
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+  if (error && !isMissingSessionError(error)) {
+    logError(error, { action: "public-layout.auth" });
+    throw error;
+  }
 
   return (
     <div className="min-h-screen">
@@ -22,7 +31,7 @@ export default async function PublicLayout({ children }: { children: React.React
         {children}
 
         {/* Sign out link */}
-        {userId && (
+        {user && (
           <div className="mt-8">
             <SignOutButton
               redirectTo="/apply"
@@ -48,4 +57,8 @@ export default async function PublicLayout({ children }: { children: React.React
       </main>
     </div>
   );
+}
+
+function isMissingSessionError(error: Error): boolean {
+  return error.name === "AuthSessionMissingError" || error.message.toLowerCase().includes("auth session missing");
 }
