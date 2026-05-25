@@ -7,7 +7,7 @@ import { usePlayaOSContext } from "../context";
 import { useAppearance } from "../hooks/useAppearance";
 
 export interface DuesPaymentWidgetProps {
-  /** Clerk JWT for the authenticated member. When omitted the widget shows tiers in read-only "sign in to pay" mode. */
+  /** Member JWT for the authenticated member. When omitted the widget shows tiers in read-only "sign in to pay" mode. */
   readonly memberToken?: string | null;
   /**
    * Stripe publishable key (pk_live_* / pk_test_*).
@@ -65,7 +65,7 @@ function formatTierAmount(dollars: number): string {
  *
  * | Prop | Required | Notes |
  * |---|---|---|
- * | `memberToken` | Conditional | Clerk JWT for the authenticated member. When omitted the widget shows tiers in read-only "sign in to pay" mode. |
+ * | `memberToken` | Conditional | Member JWT for the authenticated member. When omitted the widget shows tiers in read-only "sign in to pay" mode. |
  * | `onSuccess` | No | Callback on successful payment. |
  * | `onError` | No | Callback on unrecoverable error. |
  *

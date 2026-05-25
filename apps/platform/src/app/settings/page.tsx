@@ -1,5 +1,5 @@
 // TODO: Fetch platform-level settings from API
-// TODO: User account settings (email, password change via Cognito)
+// TODO: User account settings (email, password change via Supabase Auth)
 // TODO: Platform admin settings (if user is platform admin)
 
 export default function PlatformSettingsPage() {
@@ -12,7 +12,7 @@ export default function PlatformSettingsPage() {
         <div className="card bg-base-100 shadow-sm">
           <div className="card-body">
             <h2 className="card-title">Account</h2>
-            {/* TODO: Email, name, password change via Cognito */}
+            {/* TODO: Email, name, password change via Supabase Auth */}
             <p className="text-base-content/60">Manage your account email, name, and password.</p>
           </div>
         </div>

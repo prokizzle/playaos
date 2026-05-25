@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { BasePage } from "./base.page";
 
 /**
- * Login page object — Clerk + custom email/password UI.
+ * Login page object — custom email/password UI.
  *
  * Layout:
  *   ┌─ Email input

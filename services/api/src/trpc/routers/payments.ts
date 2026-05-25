@@ -189,7 +189,7 @@ export const paymentsRouter = router({
     )
     .query(async ({ ctx, input }) => {
       // TODO: Role check — finance role enforcement should be handled at the gateway
-      // or via a dedicated RBAC middleware when roles are migrated to Cognito claims.
+      // or via a dedicated RBAC middleware when roles are migrated to Supabase claims.
 
       const year = new Date().getFullYear();
 

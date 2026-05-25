@@ -15,11 +15,11 @@ export async function OPTIONS() {
 
 /**
  * POST /api/embed/v1/applications — anonymous applicant submission for external
- * camp sites (PLA-481). Requires X-Camp-Key; no Clerk JWT. Side-effects mirror
- * the internal submitApplication action: create Clerk user, create profile,
+ * camp sites (PLA-481). Requires X-Camp-Key; no member JWT. Side-effects mirror
+ * the internal submitApplication action: create auth user, create profile,
  * upsert the application for the current year, dispatch confirmation email and
  * applicant/admin push notifications. Returns 201 with { applicationId, status };
- * no Clerk user IDs or profile internals are leaked to the caller.
+ * no auth user IDs or profile internals are leaked to the caller.
  */
 export async function POST(request: NextRequest) {
   const auth = await authenticateEmbedSubmissionRequest(request);
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
   // route does not need to wrap it. All known failure modes come back via the
   // discriminated { code } error union below. When auth.profileId is non-null
   // (PLA-573 T25 Bearer-authenticated path) submit.ts skips the email-based
-  // profile lookup + Clerk-user creation and trusts the verified sub claim.
+  // profile lookup + auth-user creation and trusts the verified sub claim.
   const result = await submitApplicationForOrg({
     orgId: auth.orgId,
     data: parsed.data,

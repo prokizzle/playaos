@@ -702,7 +702,7 @@ export const applicationsRouter = router({
       }
     }
 
-    // TODO: Replace Clerk user creation with Cognito via auth service
+    // TODO: Create or link Supabase Auth users through the auth service.
     // For now, require existing profile (user must be pre-created via auth service)
     if (!existingProfile) {
       throw new TRPCError({
@@ -823,7 +823,7 @@ export const applicationsRouter = router({
         .from(profiles)
         .where(and(eq(profiles.email, email), eq(profiles.orgId, orgId)));
 
-      // TODO: Replace Clerk user creation with Cognito via auth service
+      // TODO: Create or link Supabase Auth users through the auth service.
       if (!existingProfile) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -1062,8 +1062,7 @@ export const applicationsRouter = router({
         }
       }
 
-      // TODO: Replace Clerk magic link with Cognito passwordless auth via auth service
-      // Magic link delivery was handled by Clerk on the frontend.
+      // TODO: Wire passwordless auth delivery through the auth service.
       // This procedure only handles the marketing opt-in side-effect.
 
       return { success: true };
