@@ -1,8 +1,13 @@
+import { profiles } from "@playa-os/db/schema";
+import type { Role } from "@playa-os/shared";
 import type { FetchCreateContextFnOptions } from "@trpc/server/adapters/fetch";
+import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 
 import { db } from "../lib/db.js";
+import { UnauthenticatedError } from "../lib/errors.js";
 import { type AuthUser, validateToken } from "../middleware/auth.js";
+import { resolveOrgFromHost } from "../middleware/org-context.js";
 
 /** User info extracted from JWT for tRPC context. Derives from AuthUser minus orgId. */
 export type ContextUser = Omit<AuthUser, "orgId">;
@@ -17,6 +22,17 @@ export interface TRPCContext {
 
 // Re-exported so callers can type-annotate procedure inputs without importing from @playa-os/db directly.
 export type { DbSchema } from "../lib/db.js";
+
+function unauthenticatedContext(): Record<string, unknown> {
+  return { db, user: null, orgId: null, profileId: null } as unknown as Record<string, unknown>;
+}
+
+const PROFILE_ROLES = new Set<Role>(["applicant", "member", "admin", "super_admin"]);
+
+function resolveProfileRole(profileRole: string | null, tokenRole: AuthUser["role"]): AuthUser["role"] {
+  if (profileRole && PROFILE_ROLES.has(profileRole as Role)) return profileRole as Role;
+  return tokenRole;
+}
 
 /**
  * Creates the tRPC context for each request.
@@ -34,7 +50,7 @@ export async function createContext(_opts: FetchCreateContextFnOptions, c: Conte
   const authHeader = c.req.header("Authorization");
 
   if (!authHeader?.startsWith("Bearer ")) {
-    return { db, user: null, orgId: null, profileId: null } as unknown as Record<string, unknown>;
+    return unauthenticatedContext();
   }
 
   const token = authHeader.slice(7);
@@ -42,30 +58,34 @@ export async function createContext(_opts: FetchCreateContextFnOptions, c: Conte
   try {
     const authUser: AuthUser = await validateToken(token);
 
+    const orgHost = c.req.header("x-org-host");
+    const orgContext = orgHost ? await resolveOrgFromHost(orgHost) : null;
+    const orgId = orgContext?.orgId ?? (!orgHost ? authUser.orgId : null);
+    if (!orgId || !authUser.profileId) return unauthenticatedContext();
+
+    const profile = await db.query.profiles.findFirst({
+      columns: { id: true, orgId: true, supabaseUserId: true, email: true, role: true },
+      where: and(
+        eq(profiles.id, authUser.profileId),
+        eq(profiles.orgId, orgId),
+        eq(profiles.supabaseUserId, authUser.sub),
+      ),
+    });
+    if (!profile) return unauthenticatedContext();
+
     const user: ContextUser = {
       sub: authUser.sub,
-      email: authUser.email,
-      role: authUser.role,
-      profileId: authUser.profileId,
+      email: profile.email ?? authUser.email,
+      role: resolveProfileRole(profile.role, authUser.role),
+      profileId: profile.id,
     };
 
-    // Org from x-org-host header or JWT claim
-    const orgHost = c.req.header("x-org-host");
-    const orgId = authUser.orgId;
-
-    if (orgHost) {
-      // Resolve org from hostname — in production this will be a DB lookup.
-      // For now, use the JWT claim as the source of truth.
-      // Full resolution will be wired when domain routers are added.
-      const slug = orgHost.split(".")[0];
-      if (slug) {
-        // TODO: DB lookup by slug to get orgId (will be wired in domain router phase)
-        // For now, prefer JWT claim
-      }
+    return { db, user, orgId, profileId: user.profileId ?? null } as unknown as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof UnauthenticatedError) {
+      return unauthenticatedContext();
     }
 
-    return { db, user, orgId, profileId: user.profileId ?? null } as unknown as Record<string, unknown>;
-  } catch (_error) {
-    return { db, user: null, orgId: null, profileId: null } as unknown as Record<string, unknown>;
+    throw error;
   }
 }
