@@ -272,3 +272,36 @@ When you change `package.json` deps, `next.config.*`, `tailwind.config.*`, `driz
 ---
 
 For per-topic rules (server actions, API, cache, tests, email, schema regen), see **.cursor/rules/*.mdc**.
+
+## Cursor Cloud specific instructions
+
+### Environment setup
+
+The update script runs `pnpm install --frozen-lockfile` and `pnpm build:packages` on every session start. After that, the environment is ready for lint, test, build, and dev commands.
+
+### Running the dev server
+
+- `pnpm dev` starts the root portal app on `localhost:3000`.
+- The app requires `CLERK_SECRET_KEY` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` in the environment. Cursor Cloud injects these as process env secrets; do not copy secret values into `.env.local`. For local development only, copy `.env.example` to `.env.local` and fill values from your own local/dev credentials.
+- Without valid Clerk keys the app renders a "Handshake token verification failed" error — the server is still running correctly; only auth flows are blocked.
+
+### Key commands (reference)
+
+| Task | Command |
+|------|---------|
+| Lint | `npx biome check src/` |
+| Tests | `pnpm test -- --run --pool=forks` |
+| Build | `pnpm run build` (runs `pnpm build:packages` as prebuild) |
+| Dev | `pnpm dev` |
+
+### Known pre-existing test failures
+
+- `packages/db/src/rate-limits.integration.test.ts` — needs a live Postgres database
+- `src/lib/drizzle/__tests__/dues-views.integration.test.ts` — needs a live Postgres database
+- `src/lib/email/client.test.ts` and `packages/portal-data/src/email/client.test.ts` — sensitive to `EMAIL_FROM` / `EMAIL_FROM_NAME` env vars leaking from `.env.local`
+
+### Gotchas
+
+- The pre-push hook runs CodeRabbit review (optional, skipped if `coderabbit` CLI is not installed).
+- `pnpm build:packages` must be run after a fresh checkout before typecheck or build can resolve workspace package types. The update script handles this.
+- The `packageManager` field enforces `pnpm@10.28.0` via corepack.
