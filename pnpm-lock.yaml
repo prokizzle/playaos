@@ -1289,9 +1289,6 @@ importers:
       '@aws-sdk/lib-dynamodb':
         specifier: ^3.1053.0
         version: 3.1053.0(@aws-sdk/client-dynamodb@3.1053.0)
-      '@clerk/backend':
-        specifier: ^3.4.13
-        version: 3.4.13(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       '@hono/node-server':
         specifier: ^1.19.14
         version: 1.19.14(hono@4.12.18)
@@ -1304,6 +1301,9 @@ importers:
       '@hono/zod-openapi':
         specifier: ^0.19.0
         version: 0.19.10(hono@4.12.18)(zod@4.4.3)
+      '@playa-os/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@playa-os/db':
         specifier: workspace:*
         version: link:../../packages/db
