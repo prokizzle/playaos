@@ -1,6 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { verifyToken } from "@clerk/backend";
 import {
   extractBearerToken,
   looksLikeSupabaseJwt,
@@ -20,7 +19,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 /**
- * Validates Supabase or Clerk JWT from Authorization header and returns the authenticated profile.
+ * Validates a Supabase JWT from Authorization header and returns the authenticated profile.
  * Used by API routes that serve the mobile app.
  */
 export async function getAuthenticatedUser(request: NextRequest) {
@@ -28,52 +27,33 @@ export async function getAuthenticatedUser(request: NextRequest) {
   if (!token) {
     return { user: null, error: "Missing or invalid authorization header" };
   }
-
-  const supabaseResult = looksLikeSupabaseJwt(token) ? await verifySupabaseJwt(token) : null;
-  if (supabaseResult?.ok) {
-    const orgContext = supabaseClaimsToOrgContext(supabaseResult.claims);
-    if (!orgContext.ok) {
-      return { user: null, error: "Invalid token: missing org context" };
-    }
-
-    const profile = await db.query.profiles.findFirst({
-      where: and(
-        eq(profiles.id, orgContext.context.profileId),
-        eq(profiles.orgId, orgContext.context.orgId),
-        eq(profiles.supabaseUserId, orgContext.context.supabaseUserId),
-      ),
-    });
-
-    if (!profile) {
-      return { user: null, error: "Profile not found" };
-    }
-
-    return { user: profile, error: null };
-  }
-
-  try {
-    const payload = await verifyToken(token, {
-      // biome-ignore lint/style/noNonNullAssertion: CLERK_SECRET_KEY is required at startup
-      secretKey: process.env.CLERK_SECRET_KEY!,
-    });
-
-    const clerkUserId = payload.sub;
-    if (!clerkUserId) {
-      return { user: null, error: "Invalid token: no subject" };
-    }
-
-    const profile = await db.query.profiles.findFirst({
-      where: eq(profiles.clerkUserId, clerkUserId),
-    });
-
-    if (!profile) {
-      return { user: null, error: "Profile not found" };
-    }
-
-    return { user: profile, error: null };
-  } catch {
+  if (!looksLikeSupabaseJwt(token)) {
     return { user: null, error: "Invalid or expired token" };
   }
+
+  const supabaseResult = await verifySupabaseJwt(token);
+  if (!supabaseResult.ok) {
+    return { user: null, error: "Invalid or expired token" };
+  }
+
+  const orgContext = supabaseClaimsToOrgContext(supabaseResult.claims);
+  if (!orgContext.ok) {
+    return { user: null, error: "Invalid token: missing org context" };
+  }
+
+  const profile = await db.query.profiles.findFirst({
+    where: and(
+      eq(profiles.id, orgContext.context.profileId),
+      eq(profiles.orgId, orgContext.context.orgId),
+      eq(profiles.supabaseUserId, orgContext.context.supabaseUserId),
+    ),
+  });
+
+  if (!profile) {
+    return { user: null, error: "Profile not found" };
+  }
+
+  return { user: profile, error: null };
 }
 
 export type ApiKeyAuthResult =

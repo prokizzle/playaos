@@ -1,7 +1,12 @@
 import type { NextRequest } from "next/server";
 
-import { verifyToken } from "@clerk/backend";
-import { verifyPlayaOSToken } from "@playa-os/auth";
+import {
+  extractBearerToken,
+  looksLikeSupabaseJwt,
+  supabaseClaimsToOrgContext,
+  verifyPlayaOSToken,
+  verifySupabaseJwt,
+} from "@playa-os/auth";
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -19,7 +24,7 @@ export type EmbedAuthResult =
  * Validates:
  * 1. Camp key (X-Camp-Key header) → resolves orgId (cached; avoids per-request DB hit)
  * 2. Rate limit by orgId (60 req/min per org — bounds one org's DB load)
- * 3. Clerk JWT (Authorization: Bearer) → resolves clerkUserId
+ * 3. Supabase JWT (Authorization: Bearer) → resolves org/profile context
  * 4. Profile in the resolved org
  *
  * Returns the resolved orgId + profileId, or an error descriptor.
@@ -40,31 +45,31 @@ export async function authenticateEmbedRequest(request: NextRequest): Promise<Em
     return { orgId: null, profileId: null, error: "Too many requests", status: 429 };
   }
 
-  const authHeader = request.headers.get("authorization");
-  // Case-insensitive scheme match (RFC 9110 §11.1) without regex.
-  const headerLower = authHeader?.toLowerCase() ?? "";
-  const hasBearer = headerLower.startsWith("bearer ");
-
-  if (!authHeader || !hasBearer) {
+  const token = extractBearerToken(request.headers.get("authorization"));
+  if (!token) {
     return { orgId: null, profileId: null, error: "Authorization header is required", status: 401 };
   }
+  if (!looksLikeSupabaseJwt(token)) {
+    return { orgId: null, profileId: null, error: "Invalid or expired token", status: 401 };
+  }
 
-  const token = authHeader.slice("bearer ".length).trim();
-  let clerkUserId: string;
-  try {
-    // biome-ignore lint/style/noNonNullAssertion: CLERK_SECRET_KEY is required at startup
-    const payload = await verifyToken(token, { secretKey: process.env.CLERK_SECRET_KEY! });
-    if (!payload.sub) {
-      return { orgId: null, profileId: null, error: "Invalid token", status: 401 };
-    }
-    clerkUserId = payload.sub;
-  } catch {
+  const supabaseResult = await verifySupabaseJwt(token);
+  if (!supabaseResult.ok) {
+    return { orgId: null, profileId: null, error: "Invalid or expired token", status: 401 };
+  }
+
+  const orgContext = supabaseClaimsToOrgContext(supabaseResult.claims);
+  if (!orgContext.ok || orgContext.context.orgId !== orgId) {
     return { orgId: null, profileId: null, error: "Invalid or expired token", status: 401 };
   }
 
   const profile = await db.query.profiles.findFirst({
     columns: { id: true },
-    where: and(eq(profiles.clerkUserId, clerkUserId), eq(profiles.orgId, orgId)),
+    where: and(
+      eq(profiles.id, orgContext.context.profileId),
+      eq(profiles.orgId, orgId),
+      eq(profiles.supabaseUserId, orgContext.context.supabaseUserId),
+    ),
   });
 
   if (!profile) {
@@ -97,7 +102,7 @@ export function extractClientIp(request: NextRequest): string {
 
 /**
  * Anonymous variant of {@link authenticateEmbedRequest}: validates X-Camp-Key + dual
- * rate limit (per-org and per-(org, IP)); does not require a Clerk JWT. Returns the
+ * rate limit (per-org and per-(org, IP)); does not require a bearer JWT. Returns the
  * resolved orgId + client IP so callers can include the IP in audit logs (PLA-481).
  */
 export async function authenticateAnonymousEmbedRequest(request: NextRequest): Promise<AnonymousEmbedAuthResult> {
