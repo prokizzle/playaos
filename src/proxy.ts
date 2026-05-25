@@ -21,7 +21,6 @@ const PUBLIC_ROUTES = [
   "/sign-in",
   "/sign-up",
   "/login",
-  "/waitlist",
   "/_axiom",
   "/monitoring",
 ];
@@ -52,6 +51,10 @@ function isPublicRoute(request: NextRequest): boolean {
 
 function isAuthRoute(request: NextRequest): boolean {
   return AUTH_ROUTES.some((route) => isRoute(request.nextUrl.pathname, route));
+}
+
+function isRetiredWaitlistRoute(request: NextRequest): boolean {
+  return isRoute(request.nextUrl.pathname, "/waitlist");
 }
 
 function isPortalRoute(request: NextRequest): boolean {
@@ -146,6 +149,10 @@ async function requireSupabaseSession(request: NextRequest, requestHeaders?: Hea
 export default async function proxy(request: NextRequest) {
   const host = request.headers.get("host") ?? "";
   const hostname = normalizeHostname(host);
+
+  if (isRetiredWaitlistRoute(request)) {
+    return new NextResponse("Gone", { status: 410 });
+  }
 
   // --- Platform console (app.), local dev (localhost), and local SSL dev (local.) ---
   if (hostname === `app.${BASE_DOMAIN}` || hostname === `local.${BASE_DOMAIN}` || hostname === "localhost") {
