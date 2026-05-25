@@ -2,8 +2,8 @@
 
 import { useActionState, useEffect } from "react";
 
-import { useClerk } from "@clerk/nextjs";
 import { LOGIN_PATH } from "@playa-os/portal-data/contracts/login-redirect";
+import { createBrowserSupabaseClient } from "@playa-os/portal-infra/supabase/browser";
 
 import { deleteAccountAction } from "./actions";
 
@@ -53,11 +53,17 @@ export function DeleteAccountForm() {
 }
 
 function SignOutAndRedirect() {
-  const { signOut } = useClerk();
-
   useEffect(() => {
-    signOut({ redirectUrl: LOGIN_PATH });
-  }, [signOut]);
+    try {
+      const supabase = createBrowserSupabaseClient();
+      supabase.auth.signOut().finally(() => {
+        window.location.href = LOGIN_PATH;
+      });
+    } catch {
+      window.location.href = LOGIN_PATH;
+    }
+  }, []);
+
   return (
     <div className="flex items-center gap-2 text-base-content/60">
       <span className="loading loading-spinner loading-sm" />
