@@ -5,7 +5,7 @@
 -- 1. Creates the organizations table for multi-tenancy
 -- 2. Seeds a default organization
 -- 3. Adds org_id (with FK + index) to every existing table
--- 4. Adds clerk_user_id to profiles for Clerk auth integration
+-- 4. Adds the legacy auth user id column to profiles
 
 -- ============================================================================
 -- 1. Create organizations table
@@ -667,6 +667,6 @@ ALTER TABLE webhook_logs ALTER COLUMN org_id SET NOT NULL;
 CREATE INDEX idx_webhook_logs_org ON webhook_logs USING btree (org_id);
 
 -- ============================================================================
--- 4. Add clerk_user_id to profiles for Clerk auth integration
+-- 4. Add the legacy auth user id column to profiles
 -- ============================================================================
 ALTER TABLE profiles ADD COLUMN clerk_user_id TEXT UNIQUE;
