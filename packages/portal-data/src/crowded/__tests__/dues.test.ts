@@ -26,7 +26,7 @@ vi.mock("../client", () => ({
   getCrowdedClient: () => ({ createCollection: mockCreateCollection, createIntent: mockCreateIntent }),
 }));
 
-vi.mock("@playa-os/portal-auth/clerk", () => ({
+vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "user-1",

@@ -30,7 +30,6 @@ describe("hasAdminRole", () => {
       orgId: "org-1",
       profileId: "profile-1",
       userId: "profile-1",
-      clerkUserId: "",
       supabaseUserId: "00000000-0000-4000-8000-000000000001",
       role: "member",
     });

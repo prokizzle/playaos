@@ -3,8 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@playa-os/db/client", () => ({
   db: { query: { profiles: { findFirst: vi.fn() } } },
 }));
-vi.mock("@clerk/backend", () => ({ verifyToken: vi.fn() }));
-vi.mock("@playa-os/auth", () => ({ verifyPlayaOSToken: vi.fn() }));
+vi.mock("@playa-os/auth", () => ({
+  verifyPlayaOSToken: vi.fn(),
+  verifySupabaseJwt: vi.fn(),
+  supabaseClaimsToOrgContext: vi.fn(),
+  looksLikeSupabaseJwt: vi.fn(),
+  extractBearerToken: (header: string | null | undefined) => {
+    const match = header?.match(/^bearer\s+(.+)$/i);
+    return match ? match[1].trim() : null;
+  },
+}));
 vi.mock("./camp-key", () => ({ resolveCampKey: vi.fn() }));
 vi.mock("./rate-limit", () => ({
   checkEmbedRateLimit: vi.fn(),
@@ -12,8 +20,9 @@ vi.mock("./rate-limit", () => ({
 }));
 
 const { db } = await import("@playa-os/db/client");
-const { verifyToken } = await import("@clerk/backend");
-const { verifyPlayaOSToken } = await import("@playa-os/auth");
+const { looksLikeSupabaseJwt, supabaseClaimsToOrgContext, verifyPlayaOSToken, verifySupabaseJwt } = await import(
+  "@playa-os/auth"
+);
 const { resolveCampKey } = await import("./camp-key");
 const { checkAnonymousEmbedRateLimit, checkEmbedRateLimit } = await import("./rate-limit");
 const {
@@ -28,8 +37,10 @@ import type { NextRequest } from "next/server";
 import type { AnonymousEmbedAuthResult, EmbedAuthResult, EmbedSubmissionAuthResult } from "./auth";
 
 const mockFindFirst = vi.mocked(db.query.profiles.findFirst);
-const mockVerifyToken = vi.mocked(verifyToken);
 const mockVerifyPlayaOSToken = vi.mocked(verifyPlayaOSToken);
+const mockVerifySupabaseJwt = vi.mocked(verifySupabaseJwt);
+const mockLooksLikeSupabaseJwt = vi.mocked(looksLikeSupabaseJwt);
+const mockSupabaseClaimsToOrgContext = vi.mocked(supabaseClaimsToOrgContext);
 const mockResolveCampKey = vi.mocked(resolveCampKey);
 const mockCheckRateLimit = vi.mocked(checkEmbedRateLimit);
 const mockCheckAnonRateLimit = vi.mocked(checkAnonymousEmbedRateLimit);
@@ -47,8 +58,23 @@ describe("authenticateEmbedRequest", () => {
     vi.resetAllMocks();
     mockCheckRateLimit.mockReturnValue(true);
     mockResolveCampKey.mockResolvedValue("org-1");
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    mockVerifyToken.mockResolvedValue({ sub: "clerk-user-1" } as any);
+    mockLooksLikeSupabaseJwt.mockReturnValue(true);
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      claims: {} as any,
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        orgId: "org-1",
+        profileId: "profile-1",
+        supabaseUserId: "supabase-user-1",
+        role: "member",
+        email: "member@example.com",
+        clientId: null,
+      },
+    });
     // biome-ignore lint/suspicious/noExplicitAny: test mock
     mockFindFirst.mockResolvedValue({ id: "profile-1" } as any);
   });
@@ -73,7 +99,7 @@ describe("authenticateEmbedRequest", () => {
     const result = await authenticateEmbedRequest(req);
     expect(errorStatus(result)).toBe(401);
     expect(mockCheckRateLimit).not.toHaveBeenCalled();
-    expect(mockVerifyToken).not.toHaveBeenCalled();
+    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
   it("returns 429 when org rate limit exceeded — orgId is passed to rate limiter", async () => {
@@ -82,14 +108,14 @@ describe("authenticateEmbedRequest", () => {
     const result = await authenticateEmbedRequest(req);
     expect(errorStatus(result)).toBe(429);
     expect(mockCheckRateLimit).toHaveBeenCalledWith("org-1");
-    expect(mockVerifyToken).not.toHaveBeenCalled();
+    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
   it("returns 401 when Authorization header is missing", async () => {
     const req = makeRequest({ "x-camp-key": "pk_live_abc" });
     const result = await authenticateEmbedRequest(req);
     expect(errorStatus(result)).toBe(401);
-    expect(mockVerifyToken).not.toHaveBeenCalled();
+    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
   it("returns 401 when Authorization header is not Bearer", async () => {
@@ -98,17 +124,26 @@ describe("authenticateEmbedRequest", () => {
     expect(errorStatus(result)).toBe(401);
   });
 
-  it("returns 401 when Clerk JWT verification fails", async () => {
-    mockVerifyToken.mockRejectedValue(new Error("invalid token"));
+  it("rejects non-Supabase bearer tokens before verification", async () => {
+    mockLooksLikeSupabaseJwt.mockReturnValue(false);
+
+    const req = makeRequest({ "x-camp-key": "pk_live_abc", authorization: "Bearer token123" });
+    const result = await authenticateEmbedRequest(req);
+
+    expect(errorStatus(result)).toBe(401);
+    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 when Supabase JWT verification fails", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: false, reason: "invalid_signature" });
     const req = makeRequest({ "x-camp-key": "pk_live_abc", authorization: "Bearer bad_token" });
     const result = await authenticateEmbedRequest(req);
     expect(errorStatus(result)).toBe(401);
     expect(mockFindFirst).not.toHaveBeenCalled();
   });
 
-  it("returns 401 when JWT has no sub claim", async () => {
-    // biome-ignore lint/suspicious/noExplicitAny: test mock
-    mockVerifyToken.mockResolvedValue({ sub: "" } as any);
+  it("returns 401 when JWT has no org context", async () => {
+    mockSupabaseClaimsToOrgContext.mockReturnValue({ ok: false, reason: "missing_org_claims" });
     const req = makeRequest({ "x-camp-key": "pk_live_abc", authorization: "Bearer token" });
     const result = await authenticateEmbedRequest(req);
     expect(errorStatus(result)).toBe(401);
@@ -166,7 +201,7 @@ describe("authenticateAnonymousEmbedRequest", () => {
     const req = makeRequest({ "x-camp-key": "pk_live_abc", "x-forwarded-for": "1.2.3.4" });
     const result = await authenticateAnonymousEmbedRequest(req);
     expect(result.error).toBeNull();
-    expect(mockVerifyToken).not.toHaveBeenCalled();
+    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
   it("uses x-real-ip when x-forwarded-for is absent", async () => {

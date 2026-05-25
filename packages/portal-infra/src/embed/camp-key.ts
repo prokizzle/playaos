@@ -50,7 +50,7 @@ export function clearCampKeyCache(): void {
  * Returns `null` when the key is missing, malformed, revoked, or not found.
  *
  * Keys must start with `pk_live_` or `pk_test_`. This prefix check lets us
- * reject obviously-wrong values (e.g. a Clerk JWT accidentally sent in
+ * reject obviously-wrong values (e.g. a bearer JWT accidentally sent in
  * X-Camp-Key) before hitting the database.
  *
  * Resolutions are cached (valid: 5 min, invalid: 30 s) to reduce DB load.

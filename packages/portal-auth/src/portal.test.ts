@@ -135,7 +135,6 @@ describe("requirePortalAuth", () => {
       id: "profile-1",
       email: "test@example.com",
       role: "member",
-      clerkUserId: null,
       supabaseUserId: "00000000-0000-4000-8000-000000000001",
     });
 
@@ -144,7 +143,6 @@ describe("requirePortalAuth", () => {
     expect(result.orgId).toBe("org-1");
     expect(result.profileId).toBe("profile-1");
     expect(result.supabaseUserId).toBe("00000000-0000-4000-8000-000000000001");
-    expect(result.clerkUserId).toBe("");
     expect(mockVerifySupabaseJwt).toHaveBeenCalledTimes(1);
   });
 
@@ -163,7 +161,6 @@ describe("requirePortalAuth", () => {
       id: "profile-1",
       email: "test@example.com",
       role: "member",
-      clerkUserId: null,
       supabaseUserId: "00000000-0000-4000-8000-000000000001",
     });
 
@@ -172,7 +169,6 @@ describe("requirePortalAuth", () => {
     expect(result.orgId).toBe("org-1");
     expect(result.profileId).toBe("profile-1");
     expect(result.supabaseUserId).toBe("00000000-0000-4000-8000-000000000001");
-    expect(result.clerkUserId).toBe("");
     expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 

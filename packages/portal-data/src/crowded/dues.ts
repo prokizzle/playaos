@@ -1,6 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { duesCollections, organizations, payments, profiles } from "@playa-os/db/schema";
-import { requireOrgContext } from "@playa-os/portal-auth/clerk";
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { logError, logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, isNotNull } from "drizzle-orm";
 

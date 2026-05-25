@@ -1,6 +1,6 @@
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
-import { getDefaultOrgId } from "@playa-os/portal-auth/clerk";
+import { getDefaultOrgId } from "@playa-os/portal-auth/context";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, inArray } from "drizzle-orm";
 

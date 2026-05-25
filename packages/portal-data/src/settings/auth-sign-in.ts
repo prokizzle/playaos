@@ -5,7 +5,7 @@
 
 import { db } from "@playa-os/db/client";
 import { campSettings } from "@playa-os/db/schema";
-import { getDefaultOrgId } from "@playa-os/portal-auth/clerk";
+import { getDefaultOrgId } from "@playa-os/portal-auth/context";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { inArray } from "drizzle-orm";
 
@@ -16,7 +16,7 @@ const KEY_PASSKEYS = "auth_passkeys_enabled";
 export interface AuthSignInSettings {
   googleEnabled: boolean;
   appleEnabled: boolean;
-  /** Passkeys (WebAuthn) — requires Clerk Pro plan. Feature-flagged. */
+  /** Passkeys (WebAuthn). Feature-flagged until provider support is finalized. */
   passkeysEnabled: boolean;
 }
 
