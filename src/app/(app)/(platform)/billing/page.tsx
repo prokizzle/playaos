@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 
-import { auth } from "@clerk/nextjs/server";
 import { eq, inArray, sql } from "drizzle-orm";
 
 import { PLANS, toPlanId } from "@/config/plans";
+import { getPlatformUser } from "@/lib/auth/platform";
 import { db } from "@/lib/drizzle";
 import { organizations, profiles } from "@/lib/drizzle/schema/schema";
 
@@ -16,14 +16,14 @@ const billingEnabled =
   Boolean(process.env.STRIPE_PRICE_NETWORK_ANNUAL);
 
 export default async function BillingPage() {
-  const { userId } = await auth();
+  const user = await getPlatformUser();
 
-  if (!userId) {
+  if (!user) {
     redirect("/login");
   }
 
   const orgs = await db.query.organizations.findMany({
-    where: eq(organizations.ownerClerkUserId, userId),
+    where: eq(organizations.ownerSupabaseUserId, user.id),
     columns: { id: true, name: true, plan: true },
   });
 

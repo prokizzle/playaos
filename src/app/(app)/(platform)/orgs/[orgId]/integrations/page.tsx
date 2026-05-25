@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
-import { auth } from "@clerk/nextjs/server";
 import { and, eq } from "drizzle-orm";
 import { ArrowLeft, Check, Mail, Server } from "lucide-react";
 
+import { requirePlatformUser } from "@/lib/auth/platform";
 import { db } from "@/lib/drizzle";
 import { organizations, orgIntegrations } from "@/lib/drizzle/schema/schema";
 
@@ -17,8 +17,7 @@ import {
 } from "./actions";
 
 export default async function OrgIntegrationsPage({ params }: { params: Promise<{ orgId: string }> }) {
-  const { userId } = await auth();
-  if (!userId) redirect("/login");
+  const user = await requirePlatformUser();
 
   const { orgId } = await params;
 
@@ -26,7 +25,7 @@ export default async function OrgIntegrationsPage({ params }: { params: Promise<
     where: eq(organizations.id, orgId),
   });
 
-  if (!org || org.ownerClerkUserId !== userId) notFound();
+  if (!org || org.ownerSupabaseUserId !== user.id) notFound();
 
   const planId = org.plan ?? "free";
   const isFree = planId === "free";

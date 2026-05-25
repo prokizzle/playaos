@@ -1,18 +1,16 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
-import { auth } from "@clerk/nextjs/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { ArrowLeft, Check, Mail, Server } from "lucide-react";
 
+import { requirePlatformUser } from "@/lib/auth/platform";
 import { db } from "@/lib/drizzle";
 import { orgIntegrations } from "@/lib/drizzle/schema/schema";
 
 import { disconnectPlatformIntegration, savePlatformResend, savePlatformSmtp } from "./actions";
 
 export default async function PlatformIntegrationsPage() {
-  const { userId } = await auth();
-  if (!userId) redirect("/login");
+  await requirePlatformUser();
 
   const integrations = await db.query.orgIntegrations.findMany({
     where: and(isNull(orgIntegrations.orgId), eq(orgIntegrations.scope, "platform")),
