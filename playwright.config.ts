@@ -32,7 +32,7 @@ export default defineConfig({
   // Test directory
   testDir: "./e2e",
 
-  // Auth setup runs serially (magic link race conditions), but test projects
+  // Auth setup runs serially, but test projects
   // use saved storageState — safe to parallelize across files.
   fullyParallel: false,
 
@@ -43,7 +43,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
 
   // Test projects reuse stored auth state, so parallelism is safe.
-  // Only the setup project sends magic links (1 file, unaffected by worker count).
+  // The setup project signs in seeded Supabase users once per role.
   workers: process.env.CI ? 2 : 4,
 
   // Reporter configuration
