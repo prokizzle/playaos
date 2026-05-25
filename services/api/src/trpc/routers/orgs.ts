@@ -73,13 +73,10 @@ export const orgsRouter = router({
         throw new ConflictError("This slug is already taken");
       }
 
-      // TODO: Create Cognito user group for this org
-
       // Insert org row
       const [org] = await ctx.db
         .insert(organizations)
         .values({
-          clerkOrgId: "", // Will be replaced by Cognito group ID
           name,
           slug,
           preset,
