@@ -8,7 +8,7 @@ import { WaitlistForm } from "./waitlist-form";
 
 export const metadata: Metadata = { title: "Join Waitlist | PlayaOS" };
 
-export default async function WaitlistPage(): Promise<JSX.Element> {
+export default async function WaitlistPage(): Promise<React.JSX.Element> {
   const user = await getPlatformUser();
   if (user) redirect("/orgs/new");
 

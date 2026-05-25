@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockAuth, mockQueryFindFirst, mockDb } = vi.hoisted(() => {
-  const mockAuth = vi.fn();
+const { mockQueryFindFirst, mockDb } = vi.hoisted(() => {
   const mockQueryFindFirst = vi.fn();
   const mockDb = {
     query: {
@@ -9,12 +8,8 @@ const { mockAuth, mockQueryFindFirst, mockDb } = vi.hoisted(() => {
       organizations: { findFirst: vi.fn() },
     },
   };
-  return { mockAuth, mockQueryFindFirst, mockDb };
+  return { mockQueryFindFirst, mockDb };
 });
-
-vi.mock("@clerk/nextjs/server", () => ({
-  auth: mockAuth,
-}));
 
 vi.mock("@/lib/drizzle", () => ({ db: mockDb }));
 
@@ -23,42 +18,17 @@ vi.mock("./portal", () => ({
     orgId: "org-1",
     profileId: "user-1",
     userId: "user-1",
-    clerkUserId: "clerk-1",
-    clerkOrgId: "clerk-org-1",
+    supabaseUserId: "supabase-1",
+    clerkUserId: "",
+    clerkOrgId: "",
     role: "member",
     email: "test@example.com",
   }),
 }));
 
-import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
+import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 
-import { requireAdminContext, requireClerkAuth, requireOrgContext } from "./clerk";
-
-describe("requireClerkAuth", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("returns clerk user and org IDs when authenticated", async () => {
-    mockAuth.mockResolvedValue({ userId: "clerk-user-1", orgId: "clerk-org-1" });
-
-    const result = await requireClerkAuth();
-    expect(result).toEqual({ clerkUserId: "clerk-user-1", clerkOrgId: "clerk-org-1" });
-  });
-
-  it("throws AuthError when userId is null", async () => {
-    mockAuth.mockResolvedValue({ userId: null, orgId: null });
-
-    await expect(requireClerkAuth()).rejects.toThrow(AuthError);
-  });
-
-  it("defaults clerkOrgId to empty string when orgId is null", async () => {
-    mockAuth.mockResolvedValue({ userId: "clerk-user-1", orgId: null });
-
-    const result = await requireClerkAuth();
-    expect(result.clerkOrgId).toBe("");
-  });
-});
+import { requireAdminContext, requireOrgContext } from "./clerk";
 
 describe("requireOrgContext", () => {
   it("delegates to requirePortalAuth", async () => {
@@ -79,8 +49,9 @@ describe("requireAdminContext", () => {
       orgId: "org-1",
       profileId: "user-1",
       userId: "user-1",
-      clerkUserId: "clerk-1",
-      clerkOrgId: "clerk-org-1",
+      supabaseUserId: "supabase-1",
+      clerkUserId: "",
+      clerkOrgId: "",
       role: "admin",
       email: "admin@example.com",
       ability: {} as never,
@@ -96,8 +67,9 @@ describe("requireAdminContext", () => {
       orgId: "org-1",
       profileId: "user-1",
       userId: "user-1",
-      clerkUserId: "clerk-1",
-      clerkOrgId: "clerk-org-1",
+      supabaseUserId: "supabase-1",
+      clerkUserId: "",
+      clerkOrgId: "",
       role: "super_admin",
       email: "sa@example.com",
       ability: {} as never,
@@ -113,8 +85,9 @@ describe("requireAdminContext", () => {
       orgId: "org-1",
       profileId: "user-1",
       userId: "user-1",
-      clerkUserId: "clerk-1",
-      clerkOrgId: "clerk-org-1",
+      supabaseUserId: "supabase-1",
+      clerkUserId: "",
+      clerkOrgId: "",
       role: "member",
       email: "dev@example.com",
       ability: {} as never,
@@ -131,8 +104,9 @@ describe("requireAdminContext", () => {
       orgId: "org-1",
       profileId: "user-1",
       userId: "user-1",
-      clerkUserId: "clerk-1",
-      clerkOrgId: "clerk-org-1",
+      supabaseUserId: "supabase-1",
+      clerkUserId: "",
+      clerkOrgId: "",
       role: "member",
       email: "finance@example.com",
       ability: {} as never,
@@ -149,8 +123,9 @@ describe("requireAdminContext", () => {
       orgId: "org-1",
       profileId: "user-1",
       userId: "user-1",
-      clerkUserId: "clerk-1",
-      clerkOrgId: "clerk-org-1",
+      supabaseUserId: "supabase-1",
+      clerkUserId: "",
+      clerkOrgId: "",
       role: "member",
       email: "member@example.com",
       ability: {} as never,
@@ -166,8 +141,9 @@ describe("requireAdminContext", () => {
       orgId: "org-1",
       profileId: "user-1",
       userId: "user-1",
-      clerkUserId: "clerk-1",
-      clerkOrgId: "clerk-org-1",
+      supabaseUserId: "supabase-1",
+      clerkUserId: "",
+      clerkOrgId: "",
       role: "member",
       email: "member@example.com",
       ability: {} as never,
