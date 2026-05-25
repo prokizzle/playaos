@@ -4,12 +4,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { auth } from "@clerk/nextjs/server";
 import { getCampBranding, getCampFeatures } from "@playa-os/portal-data/config/camp";
 import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { getPlatformUser } from "@/lib/auth/platform";
 import { getHeroProps } from "@/lib/branding/site-images";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
@@ -77,9 +77,9 @@ function ValueProposition({ heroSrc, heroAlt }: { heroSrc: string; heroAlt: stri
 export default async function ApplyPage() {
   const hero = getHeroProps();
 
-  const { userId: clerkUserId } = await auth();
+  const user = await getPlatformUser();
 
-  if (!clerkUserId) {
+  if (!user) {
     return (
       <div className="w-full max-w-md sm:max-w-lg md:max-w-xl lg:max-w-2xl">
         <div className="mockup-window border border-base-300 bg-base-100 shadow-lg">
@@ -105,11 +105,18 @@ export default async function ApplyPage() {
   const orgId = await getDefaultOrgId();
   const currentYear = new Date().getFullYear();
 
-  // Look up the profile by Clerk user ID
-  const profile = await db.query.profiles.findFirst({
-    where: and(eq(profiles.clerkUserId, clerkUserId), eq(profiles.orgId, orgId)),
+  // Look up the profile by Supabase Auth user ID, fallback to email for legacy profiles.
+  let profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.supabaseUserId, user.id), eq(profiles.orgId, orgId)),
     columns: { id: true, email: true },
   });
+
+  if (!profile) {
+    profile = await db.query.profiles.findFirst({
+      where: and(eq(profiles.email, user.email), eq(profiles.orgId, orgId)),
+      columns: { id: true, email: true },
+    });
+  }
 
   if (profile) {
     // Check for submitted application (not draft)
