@@ -13,6 +13,7 @@ const migratedCopyTargets = [
   "e2e/pages/login.page.ts",
   "e2e/smoke/public.public.spec.ts",
   "e2e/user-flows/anonymous.public.spec.ts",
+  "packages/portal-infra/src/embed/camp-key.test.ts",
   "packages/sdk/src/components/DuesPaymentWidget.tsx",
   "services/api/src/trpc/context.ts",
   "services/api/src/trpc/routers/applications.ts",
