@@ -42,16 +42,16 @@ export function orgContextMiddleware(): MiddlewareHandler {
 }
 
 /** Resolve org from hostname (e.g., "campname.playaos.app" -> org row) */
-async function resolveOrgFromHost(hostname: string): Promise<OrgContext | null> {
+export async function resolveOrgFromHost(hostname: string): Promise<OrgContext | null> {
   // Extract subdomain from hostname
-  const slug = hostname.split(".")[0];
+  const slug = hostname.split(":")[0]?.trim().toLowerCase().split(".")[0];
   if (!slug) return null;
 
   return resolveOrgBySlug(slug);
 }
 
 /** Look up org by slug */
-async function resolveOrgBySlug(slug: string): Promise<OrgContext | null> {
+export async function resolveOrgBySlug(slug: string): Promise<OrgContext | null> {
   const result = await db.execute(sql`SELECT id, slug FROM organizations WHERE slug = ${slug} LIMIT 1`);
   const row = result[0] as { id: string; slug: string } | undefined;
   if (!row) return null;
@@ -60,7 +60,7 @@ async function resolveOrgBySlug(slug: string): Promise<OrgContext | null> {
 }
 
 /** Look up org by ID */
-async function resolveOrgById(orgId: string): Promise<OrgContext | null> {
+export async function resolveOrgById(orgId: string): Promise<OrgContext | null> {
   const result = await db.execute(sql`SELECT id, slug FROM organizations WHERE id = ${orgId} LIMIT 1`);
   const row = result[0] as { id: string; slug: string } | undefined;
   if (!row) return null;
