@@ -354,7 +354,7 @@ describe("profilesRouter.invite — plan-limit gate", () => {
     });
   });
 
-  it("creates the profile row without writing the legacy Clerk user column", async () => {
+  it("creates the profile row without writing the legacy auth user column", async () => {
     await makeCaller().invite({ ...BASE_INVITE, role: "member", status: "pending" });
 
     expect(mockInsertValues).toHaveBeenCalledTimes(1);
