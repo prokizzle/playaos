@@ -1,12 +1,12 @@
 "use server";
 
-import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
 import { getOrCreateUserForEmail, submitApplicationForOrg } from "@/lib/applications/submit";
 import { getDefaultOrgId } from "@/lib/auth/clerk";
+import { getPlatformUser } from "@/lib/auth/platform";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
 
@@ -191,17 +191,25 @@ export async function getDraft(email: string) {
 
 export async function getCurrentUserApplication() {
   try {
-    const user = await requireAuth();
+    const user = await getPlatformUser();
     const orgId = await getDefaultOrgId();
 
     if (!user?.email) {
       return { status: "no_user" as const, email: null, draft: null };
     }
 
-    const profile = await db.query.profiles.findFirst({
+    // Look up profile by Supabase user ID, fallback to email for legacy profiles
+    let profile = await db.query.profiles.findFirst({
       columns: { id: true, firstName: true, lastName: true, phone: true, birthday: true, homeCity: true },
-      where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+      where: and(eq(profiles.supabaseUserId, user.id), eq(profiles.orgId, orgId)),
     });
+
+    if (!profile) {
+      profile = await db.query.profiles.findFirst({
+        columns: { id: true, firstName: true, lastName: true, phone: true, birthday: true, homeCity: true },
+        where: and(eq(profiles.email, user.email), eq(profiles.orgId, orgId)),
+      });
+    }
 
     if (!profile) {
       return { status: "no_application" as const, email: user.email, draft: null };
@@ -210,7 +218,11 @@ export async function getCurrentUserApplication() {
     // Check for any application this year
     const currentYear = new Date().getFullYear();
     const application = await db.query.applications.findFirst({
-      where: and(eq(applications.userId, user.id), eq(applications.year, currentYear), eq(applications.orgId, orgId)),
+      where: and(
+        eq(applications.userId, profile.id),
+        eq(applications.year, currentYear),
+        eq(applications.orgId, orgId),
+      ),
     });
 
     if (!application) {
