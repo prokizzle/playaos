@@ -26,7 +26,7 @@ export type { DbSchema } from "../lib/db.js";
  * the tRPC context.
  *
  * Extracts auth token from Authorization header, validates JWT
- * against Cognito JWKS (or decodes without verification in dev),
+ * against Supabase Auth JWKS (or decodes without verification in dev),
  * resolves org from header or JWT claim, and returns context
  * with db, user, orgId, and profileId.
  */

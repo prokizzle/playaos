@@ -14,18 +14,18 @@ test.describe("Application Page (Unauthenticated) @public", () => {
 
     const continueButton = page.getByRole("button", { name: /continue with email/i });
 
-    // Initially disabled (Clerk loads + empty fields)
+    // Initially disabled while auth state loads and fields are empty.
     await expect(continueButton).toBeDisabled();
 
     // Fill email only — should still be disabled (firstName + lastName required)
     await page.getByPlaceholder(/you@example\.com|email/i).fill("test@example.com");
     await expect(continueButton).toBeDisabled();
 
-    // Fill first + last name — button should become enabled once Clerk loads
+    // Fill first + last name — button should become enabled once auth state loads.
     await page.getByLabel(/first name/i).fill("Test");
     await page.getByLabel(/last name/i).fill("Applicant");
 
-    // Wait up to 5s for Clerk to be ready (clerkReady flag)
+    // Wait up to 5s for the auth client to be ready.
     await expect(continueButton).toBeEnabled({ timeout: 5_000 });
   });
 

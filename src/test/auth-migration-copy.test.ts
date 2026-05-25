@@ -1,0 +1,46 @@
+import { describe, expect, test } from "vitest";
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = process.cwd();
+
+const migratedCopyTargets = [
+  "apps/docs/embed-openapi.json",
+  "apps/platform/src/app/settings/page.tsx",
+  "apps/portal/src/app/admin/settings/developer/actions.ts",
+  "e2e/apply.public.spec.ts",
+  "e2e/pages/login.page.ts",
+  "e2e/smoke/public.public.spec.ts",
+  "e2e/user-flows/anonymous.public.spec.ts",
+  "packages/sdk/src/components/DuesPaymentWidget.tsx",
+  "services/api/src/trpc/context.ts",
+  "services/api/src/trpc/routers/applications.ts",
+  "services/api/src/trpc/routers/onboarding.ts",
+  "services/api/src/trpc/routers/payments.ts",
+  "src/app/(app)/(public)/apply/actions.ts",
+  "src/app/api/embed/v1/applications/route.ts",
+  "src/lib/applications/submit.ts",
+] as const;
+
+const staleAuthCopyPatterns = [
+  /\bCognito\b/,
+  /Clerk JWT/,
+  /Clerk user/,
+  /Clerk's middleware/,
+  /Clerk hosted/,
+  /Clerk login form/,
+  /Clerk magic link/,
+  /Clerk on the frontend/,
+  /clerkReady/,
+] as const;
+
+describe("auth migration copy", () => {
+  test.each(migratedCopyTargets)("%s does not describe migrated auth flows as Clerk or Cognito", (relativePath) => {
+    const source = readFileSync(join(root, relativePath), "utf8");
+
+    for (const pattern of staleAuthCopyPatterns) {
+      expect(source, `${relativePath} still matches ${pattern}`).not.toMatch(pattern);
+    }
+  });
+});

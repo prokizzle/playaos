@@ -5,7 +5,7 @@
  *
  * All actions:
  *   1. Validate the user is super_admin
- *   2. Resolve orgId from Clerk session
+ *   2. Resolve orgId from the authenticated portal session
  *   3. Call the corresponding helper in @playa-os/db
  *   4. Invalidate the settings cache
  *

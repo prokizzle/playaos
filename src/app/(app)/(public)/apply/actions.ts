@@ -292,7 +292,7 @@ export async function sendMagicLink(email: string, marketingOptIn = false) {
       }
     }
 
-    // Magic link delivery is handled by Clerk on the frontend (useSignIn / signIn.create).
+    // Magic link delivery is handled by the auth app.
     // This server action only handles the marketing opt-in side-effect.
     return { success: true };
   } catch (err) {

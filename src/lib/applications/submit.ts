@@ -162,7 +162,7 @@ export async function submitApplicationForOrg(input: {
   /**
    * If the caller has already authenticated the applicant (e.g. PLA-573 T25
    * Bearer-authenticated embed submission), pass the profile id here. Skips
-   * the email-based profile lookup + Clerk-user creation; the duplicate-app
+   * the email-based profile lookup + auth-user creation; the duplicate-app
    * check still runs against this user id.
    */
   authenticatedProfileId?: string;

@@ -3,7 +3,7 @@
   "info": {
     "title": "PlayaOS Embed API",
     "version": "1.0.0",
-    "description": "Public, org-scoped embed API for third-party camp sites integrating PlayaOS — uses a camp key (pk_live_*) in the X-Camp-Key header. Anonymous endpoints (applications, waivers) do not require a Clerk JWT; authenticated endpoints (dues) additionally require an Authorization: Bearer <jwt> header."
+    "description": "Public, org-scoped embed API for third-party camp sites integrating PlayaOS — uses a camp key (pk_live_*) in the X-Camp-Key header. Anonymous endpoints (applications, waivers) do not require a member JWT; authenticated endpoints (dues) additionally require an Authorization: Bearer <jwt> header."
   },
   "servers": [
     {
@@ -125,7 +125,7 @@
       "post": {
         "tags": ["Applications"],
         "summary": "Submit an application",
-        "description": "Anonymous endpoint. Submits an application on behalf of an applicant who does not hold PlayaOS credentials. Creates the applicant's Clerk user and DB profile if needed, upserts the application for the current year, and dispatches the confirmation email and push notifications. Rate-limited per camp (60 req/min) and per (camp, IP) (20 req/min).",
+        "description": "Anonymous endpoint. Submits an application on behalf of an applicant who does not hold PlayaOS credentials. Creates the applicant's auth user and DB profile if needed, upserts the application for the current year, and dispatches the confirmation email and push notifications. Rate-limited per camp (60 req/min) and per (camp, IP) (20 req/min).",
         "operationId": "submitEmbedApplication",
         "security": [{ "campKey": [] }],
         "requestBody": {
