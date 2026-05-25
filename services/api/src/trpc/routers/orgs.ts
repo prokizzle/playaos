@@ -85,7 +85,7 @@ export const orgsRouter = router({
           preset,
           features: {},
           plan: "free",
-          ownerClerkUserId: ctx.user.sub,
+          ownerSupabaseUserId: ctx.user.sub,
         })
         .returning();
 
@@ -97,7 +97,7 @@ export const orgsRouter = router({
         .insert(profiles)
         .values({
           id: profileId,
-          clerkUserId: ctx.user.sub,
+          supabaseUserId: ctx.user.sub,
           email: ctx.user.email,
           firstName: "",
           lastName: "",

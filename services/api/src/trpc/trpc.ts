@@ -41,7 +41,7 @@ const enforceAuth = middleware(async ({ ctx, next }) => {
   if (!ctx.user || !ctx.orgId) {
     throw new TRPCError({
       code: "UNAUTHORIZED",
-      message: "Not authenticated — valid Clerk token with org context required",
+      message: "Not authenticated — valid Supabase token with org context required",
     });
   }
 

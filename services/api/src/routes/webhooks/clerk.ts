@@ -1,4 +1,3 @@
-import type { WebhookEvent } from "@clerk/backend";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { Webhook } from "svix";
@@ -7,6 +6,20 @@ import { profiles } from "../../../../../packages/db/src/schema/schema.js";
 import { db } from "../../lib/db.js";
 
 const clerkWebhook = new Hono();
+
+interface ClerkEmailAddress {
+  id: string;
+  email_address: string;
+}
+
+interface ClerkWebhookEvent {
+  type: string;
+  data: {
+    id?: string | null;
+    email_addresses?: ClerkEmailAddress[];
+    primary_email_address_id?: string | null;
+  };
+}
 
 clerkWebhook.post("/", async (c) => {
   const signingSecret = process.env.CLERK_WEBHOOK_SIGNING_SECRET ?? process.env.CLERK_WEBHOOK_SECRET;
@@ -24,14 +37,14 @@ clerkWebhook.post("/", async (c) => {
     return c.json({ error: "Missing svix headers" }, 400);
   }
 
-  let evt: WebhookEvent;
+  let evt: ClerkWebhookEvent;
   try {
     const wh = new Webhook(signingSecret);
     evt = wh.verify(body, {
       "svix-id": svixId,
       "svix-timestamp": svixTimestamp,
       "svix-signature": svixSignature,
-    }) as WebhookEvent;
+    }) as ClerkWebhookEvent;
   } catch {
     return c.json({ error: "Invalid signature" }, 400);
   }
@@ -39,8 +52,8 @@ clerkWebhook.post("/", async (c) => {
   switch (evt.type) {
     case "user.created": {
       const { id, email_addresses, primary_email_address_id } = evt.data;
-      const email = email_addresses.find((ea) => ea.id === primary_email_address_id)?.email_address;
-      if (!email) break;
+      const email = email_addresses?.find((ea) => ea.id === primary_email_address_id)?.email_address;
+      if (!id || !email) break;
 
       // Intentional cross-org query: this is a system-level webhook handler that must
       // link Clerk users to pre-existing profiles across all orgs (e.g. admin-imported
@@ -84,8 +97,8 @@ clerkWebhook.post("/", async (c) => {
 
     case "user.updated": {
       const { id, email_addresses, primary_email_address_id } = evt.data;
-      const email = email_addresses.find((ea) => ea.id === primary_email_address_id)?.email_address;
-      if (!email) break;
+      const email = email_addresses?.find((ea) => ea.id === primary_email_address_id)?.email_address;
+      if (!id || !email) break;
 
       // Intentional cross-org update: syncs the primary email across all orgs for this Clerk user.
       await db.update(profiles).set({ email }).where(eq(profiles.clerkUserId, id));
