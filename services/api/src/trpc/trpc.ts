@@ -1,5 +1,8 @@
+import { profiles } from "@playa-os/db/schema";
+import type { Role } from "@playa-os/shared";
 import { ADMIN_ROLES } from "@playa-os/shared";
 import { initTRPC, TRPCError } from "@trpc/server";
+import { and, eq } from "drizzle-orm";
 import superjson from "superjson";
 
 import type { TRPCContext } from "./context.js";
@@ -31,6 +34,10 @@ export const middleware = t.middleware;
 
 /** Public procedure — no auth required */
 export const publicProcedure = t.procedure;
+
+function isAdminRole(role: string | null | undefined): role is Role {
+  return role != null && ADMIN_ROLES.includes(role as Role);
+}
 
 /**
  * Auth enforcement middleware.
@@ -66,8 +73,20 @@ export const protectedProcedure = t.procedure.use(enforceAuth);
  * Composed on top of protectedProcedure so auth is already guaranteed.
  */
 const enforceAdminRole = middleware(async ({ ctx, next }) => {
-  const role = ctx.user?.role;
-  if (!role || !ADMIN_ROLES.includes(role)) {
+  const profileId = ctx.profileId;
+  if (!profileId || !ctx.orgId) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Admin access required",
+    });
+  }
+
+  const profile = await ctx.db.query.profiles.findFirst({
+    columns: { role: true },
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, ctx.orgId)),
+  });
+
+  if (!isAdminRole(profile?.role)) {
     throw new TRPCError({
       code: "FORBIDDEN",
       message: "Admin access required",
