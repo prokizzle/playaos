@@ -84,7 +84,7 @@ export function AuthSignInToggles({ settings }: AuthSignInTogglesProps) {
         <span className="label-text">Apple Sign-In</span>
       </label>
 
-      <div className="divider text-xs">Clerk Pro features</div>
+      <div className="divider text-xs">Advanced sign-in options</div>
 
       <label className="label cursor-pointer justify-start gap-3">
         <input
@@ -99,7 +99,7 @@ export function AuthSignInToggles({ settings }: AuthSignInTogglesProps) {
       </label>
       <p className="text-base-content/60 text-sm">
         When disabled, the corresponding button is hidden on the login page. Providers are off by default; enable only
-        after configuring them in the Clerk Dashboard. Passkeys require a Clerk Pro plan.
+        after configuring them in the Supabase Dashboard. Passkeys require WebAuthn to be enabled for the project.
       </p>
     </div>
   );
