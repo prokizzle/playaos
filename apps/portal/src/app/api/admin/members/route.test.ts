@@ -4,14 +4,30 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mocks ---
 
-const mockQueryProfilesFindMany = vi.fn();
-const mockQueryProfilesFindFirst = vi.fn();
-const mockQueryMemberCampYearsFindMany = vi.fn();
-const mockSelectFrom = vi.fn();
-const mockInsert = vi.fn();
+const mockRequireAdminContext = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    orgId: "org-1",
+    userId: "admin-1",
+    profileId: "admin-1",
+    role: "admin",
+    email: "admin@example.com",
+  }),
+);
+const {
+  mockQueryProfilesFindMany,
+  mockQueryProfilesFindFirst,
+  mockQueryMemberCampYearsFindMany,
+  mockSelectFrom,
+  mockInsert,
+} = vi.hoisted(() => ({
+  mockQueryProfilesFindMany: vi.fn(),
+  mockQueryProfilesFindFirst: vi.fn(),
+  mockQueryMemberCampYearsFindMany: vi.fn(),
+  mockSelectFrom: vi.fn(),
+  mockInsert: vi.fn(),
+}));
 
 vi.mock("@playa-os/portal-infra/api/auth", () => ({
-  getAuthenticatedUser: vi.fn(),
   apiError: (message: string, status: number) =>
     new Response(JSON.stringify({ error: message }), {
       status,
@@ -22,6 +38,10 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
       status,
       headers: { "Content-Type": "application/json" },
     }),
+}));
+
+vi.mock("@playa-os/portal-auth/context", () => ({
+  requireAdminContext: mockRequireAdminContext,
 }));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
@@ -52,7 +72,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
-const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
+const { AuthError, ForbiddenError } = await import("@playa-os/portal-infra/errors/errors");
 const { GET, POST } = await import("./route");
 
 function makeGetRequest(params: Record<string, string> = {}): NextRequest {
@@ -62,7 +82,6 @@ function makeGetRequest(params: Record<string, string> = {}): NextRequest {
   }
   return new Request(url.toString(), {
     method: "GET",
-    headers: { Authorization: "Bearer test-token" },
   }) as unknown as NextRequest;
 }
 
@@ -71,24 +90,18 @@ function makePostRequest(body: Record<string, unknown>): NextRequest {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: "Bearer test-token",
     },
     body: JSON.stringify(body),
   }) as unknown as NextRequest;
 }
 
 function mockAdminAuth() {
-  vi.mocked(getAuthenticatedUser).mockResolvedValue({
-    user: {
-      id: "admin-1",
-      role: "admin",
-      orgId: "org-1",
-      email: "admin@example.com",
-      name: "Admin User",
-      clerkUserId: "clerk-admin-1",
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-    } as any,
-    error: null,
+  mockRequireAdminContext.mockResolvedValue({
+    orgId: "org-1",
+    userId: "admin-1",
+    profileId: "admin-1",
+    role: "admin",
+    email: "admin@example.com",
   });
 }
 
@@ -115,27 +128,21 @@ function mockShelterSelectQuery(rows: { userId: string; status: string }[]) {
 
 describe("GET /api/admin/members", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    mockAdminAuth();
     // Default: no camp year or shelter data for any member
     mockQueryMemberCampYearsFindMany.mockResolvedValue([]);
     mockShelterSelectQuery([]);
   });
 
   it("returns 401 if not authenticated", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: "Missing or invalid authorization header",
-    });
+    mockRequireAdminContext.mockRejectedValueOnce(new AuthError("Missing or invalid session"));
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(401);
   });
 
   it("returns 403 if not admin", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1", role: "member", orgId: "org-1" } as any,
-      error: null,
-    });
+    mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError("Admin access required"));
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(403);
@@ -240,10 +247,7 @@ describe("GET /api/admin/members", () => {
   });
 
   it("returns 401 with 'Unauthorized' when user is null and error is also null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: null,
-    });
+    mockRequireAdminContext.mockRejectedValueOnce(new AuthError("Unauthorized"));
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(401);
     const body = await res.json();
@@ -251,11 +255,7 @@ describe("GET /api/admin/members", () => {
   });
 
   it("returns 403 when user role is null/undefined", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1", role: null, orgId: "org-1" } as any,
-      error: null,
-    });
+    mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError("Permission denied"));
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(403);
   });
@@ -420,10 +420,12 @@ describe("GET /api/admin/members", () => {
   });
 
   it("returns super_admin as authorized", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "sa-1", role: "super_admin", orgId: "org-1" } as any,
-      error: null,
+    mockRequireAdminContext.mockResolvedValueOnce({
+      orgId: "org-1",
+      userId: "sa-1",
+      profileId: "sa-1",
+      role: "super_admin",
+      email: "sa@example.com",
     });
     mockQueryProfilesFindMany.mockResolvedValue([]);
     mockCountQuery(0);
@@ -513,13 +515,13 @@ describe("GET /api/admin/members", () => {
 // =============================================================================
 
 describe("POST /api/admin/members", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockAdminAuth();
+  });
 
   it("returns 401 if not authenticated", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: "Missing or invalid authorization header",
-    });
+    mockRequireAdminContext.mockRejectedValueOnce(new AuthError("Missing or invalid session"));
     const res = await POST(makePostRequest({ firstName: "Test", lastName: "User", email: "test@example.com" }));
     expect(res.status).toBe(401);
   });
@@ -611,21 +613,14 @@ describe("POST /api/admin/members", () => {
   });
 
   it("returns 403 when non-admin tries to create member", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "member-1", role: "member", orgId: "org-1" } as any,
-      error: null,
-    });
+    mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError("Admin access required"));
 
     const res = await POST(makePostRequest({ firstName: "New", lastName: "User", email: "new@example.com" }));
     expect(res.status).toBe(403);
   });
 
   it("returns 401 with 'Unauthorized' fallback when user is null and error is null", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: null,
-      error: null,
-    });
+    mockRequireAdminContext.mockRejectedValueOnce(new AuthError("Unauthorized"));
 
     const res = await POST(makePostRequest({ firstName: "Test", lastName: "User", email: "test@example.com" }));
     expect(res.status).toBe(401);
@@ -634,11 +629,7 @@ describe("POST /api/admin/members", () => {
   });
 
   it("returns 403 when user role is null/undefined", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "user-1", role: null, orgId: "org-1" } as any,
-      error: null,
-    });
+    mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError("Permission denied"));
 
     const res = await POST(makePostRequest({ firstName: "New", lastName: "User", email: "new@example.com" }));
     expect(res.status).toBe(403);
@@ -761,10 +752,12 @@ describe("POST /api/admin/members", () => {
   });
 
   it("allows super_admin to create members", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      // biome-ignore lint/suspicious/noExplicitAny: test mock
-      user: { id: "sa-1", role: "super_admin", orgId: "org-1" } as any,
-      error: null,
+    mockRequireAdminContext.mockResolvedValueOnce({
+      orgId: "org-1",
+      userId: "sa-1",
+      profileId: "sa-1",
+      role: "super_admin",
+      email: "sa@example.com",
     });
     mockQueryProfilesFindFirst.mockResolvedValue(null);
 

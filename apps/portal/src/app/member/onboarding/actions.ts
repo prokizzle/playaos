@@ -25,8 +25,9 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
 import { getAppUrl } from "@/lib/app-url";
-import { createServerSupabaseClient } from "@/lib/supabase-server";
 import { signShelterInviteToken } from "@/lib/tokens/shelter-invite";
+
+import { createServerSupabaseClient } from "../../../lib/supabase-server";
 
 export interface RequiredProfileFields {
   first_name: string;
