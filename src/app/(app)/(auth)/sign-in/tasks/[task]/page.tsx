@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// Clerk posts sign-in tasks (e.g. "choose-organization") to this route after finalize().
+// Legacy auth providers may post sign-in tasks (e.g. "choose-organization") here after sign-in flow completion.
 // We handle org selection ourselves at /orgs (picker + "Register a camp" CTA).
 export default function SignInTaskPage() {
   redirect("/orgs");

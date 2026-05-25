@@ -13,7 +13,7 @@ export default async function SsoCallbackPage({
   const returnTo = "/";
   const target = org ? `${authAppUrl}/c/${org.slug}/login/sso-callback` : `${authAppUrl}/login/sso-callback`;
 
-  // Forward Clerk's OAuth callback params (?code=&state=…) plus return_to.
+  // Forward Supabase OAuth callback params (?code=&state=…) plus return_to.
   const forwarded = new URLSearchParams();
   for (const [key, value] of Object.entries(sp)) {
     if (typeof value === "string") forwarded.set(key, value);
