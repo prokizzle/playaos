@@ -1,20 +1,38 @@
-import { auth } from "@clerk/nextjs/server";
+import { headers } from "next/headers";
+
+import {
+  extractBearerToken,
+  looksLikeSupabaseJwt,
+  supabaseClaimsToOrgContext,
+  verifySupabaseJwt,
+} from "@playa-os/auth";
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { AuthError, NotFoundError } from "./errors";
+
+interface SupabaseHeaderContext {
+  orgId: string;
+  profileId: string;
+  supabaseUserId: string;
+}
 
 /**
  * Get authenticated user or throw AuthError.
  * Returns profile data for backward compatibility (callers use user.id, user.email).
  */
 export async function requireAuth() {
-  const { userId: clerkUserId } = await auth();
-  if (!clerkUserId) throw new AuthError();
+  const headersList = await headers();
+  const forwardedContext = await readForwardedSupabaseContext(headersList);
+  const context = forwardedContext ?? (await readSupabaseBearerContext(headersList));
 
   const profile = await db.query.profiles.findFirst({
-    where: eq(profiles.clerkUserId, clerkUserId),
+    where: and(
+      eq(profiles.id, context.profileId),
+      eq(profiles.orgId, context.orgId),
+      eq(profiles.supabaseUserId, context.supabaseUserId),
+    ),
   });
   if (!profile) throw new AuthError("Profile not found");
 
@@ -22,8 +40,47 @@ export async function requireAuth() {
     id: profile.id,
     email: profile.email,
     role: profile.role,
-    clerkUserId,
+    supabaseUserId: context.supabaseUserId,
   };
+}
+
+async function readForwardedSupabaseContext(headersList: Pick<Headers, "get">): Promise<SupabaseHeaderContext | null> {
+  if (headersList.get("x-playaos-auth-provider") !== "supabase") return null;
+
+  const orgId = headersList.get("x-playaos-org-id");
+  const profileId = headersList.get("x-playaos-profile-id");
+  const supabaseUserId = headersList.get("x-playaos-supabase-user-id");
+  const token = headersList.get("x-playaos-supabase-token");
+  if (!orgId || !profileId || !supabaseUserId) throw new AuthError("Invalid Supabase auth context");
+  if (!token || !looksLikeSupabaseJwt(token)) throw new AuthError("Invalid Supabase auth context");
+
+  const result = await verifySupabaseJwt(token);
+  if (!result.ok) throw new AuthError("Invalid Supabase auth context");
+
+  const orgContext = supabaseClaimsToOrgContext(result.claims);
+  if (
+    !orgContext.ok ||
+    orgContext.context.orgId !== orgId ||
+    orgContext.context.profileId !== profileId ||
+    orgContext.context.supabaseUserId !== supabaseUserId
+  ) {
+    throw new AuthError("Invalid Supabase auth context");
+  }
+
+  return { orgId, profileId, supabaseUserId };
+}
+
+async function readSupabaseBearerContext(headersList: Pick<Headers, "get">): Promise<SupabaseHeaderContext> {
+  const token = extractBearerToken(headersList.get("authorization"));
+  if (!token || !looksLikeSupabaseJwt(token)) throw new AuthError("Missing or invalid authorization header");
+
+  const result = await verifySupabaseJwt(token);
+  if (!result.ok) throw new AuthError("Invalid Supabase token");
+
+  const orgContext = supabaseClaimsToOrgContext(result.claims);
+  if (!orgContext.ok) throw new AuthError("Invalid organization context");
+
+  return orgContext.context;
 }
 
 /**

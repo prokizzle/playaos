@@ -2,18 +2,13 @@ import type { NextRequest } from "next/server";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockVerifyToken, mockValidateApiKey, profileFindFirst } = vi.hoisted(() => ({
-  mockVerifyToken: vi.fn(),
+const { mockValidateApiKey, profileFindFirst } = vi.hoisted(() => ({
   mockValidateApiKey: vi.fn(),
   profileFindFirst: vi.fn(),
 }));
 const { mockVerifySupabaseJwt, mockSupabaseClaimsToOrgContext } = vi.hoisted(() => ({
   mockVerifySupabaseJwt: vi.fn(),
   mockSupabaseClaimsToOrgContext: vi.fn(),
-}));
-
-vi.mock("@clerk/backend", () => ({
-  verifyToken: mockVerifyToken,
 }));
 
 vi.mock("@playa-os/auth", async () => {
@@ -69,7 +64,6 @@ const apiCtx = (overrides: Partial<ApiKeyContext> = {}): ApiKeyContext => ({
 
 describe("getAuthenticatedUser", () => {
   beforeEach(() => {
-    mockVerifyToken.mockReset();
     mockVerifySupabaseJwt.mockReset();
     mockSupabaseClaimsToOrgContext.mockReset();
     profileFindFirst.mockReset();
@@ -89,15 +83,6 @@ describe("getAuthenticatedUser", () => {
   it("returns error when header is not Bearer", async () => {
     const r = await getAuthenticatedUser(authRequest("Basic x"));
     expect(r.error).toBe("Missing or invalid authorization header");
-  });
-
-  it("returns profile when token is valid", async () => {
-    mockVerifyToken.mockResolvedValue({ sub: "clerk_u1" });
-    profileFindFirst.mockResolvedValue({ id: "p1", clerkUserId: "clerk_u1", orgId: "org-1" });
-    const r = await getAuthenticatedUser(authRequest("Bearer tok"));
-    expect(r.error).toBeNull();
-    expect(r.user).toMatchObject({ id: "p1" });
-    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
   it("returns profile from a Supabase token with org context", async () => {
@@ -137,7 +122,6 @@ describe("getAuthenticatedUser", () => {
     expect(r.error).toBeNull();
     expect(r.user).toMatchObject({ id: "00000000-0000-4000-8000-000000000003" });
     expect(mockVerifySupabaseJwt).toHaveBeenCalledTimes(1);
-    expect(mockVerifyToken).not.toHaveBeenCalled();
     expect(profileFindFirst).toHaveBeenCalledTimes(1);
   });
 
@@ -158,27 +142,47 @@ describe("getAuthenticatedUser", () => {
     const r = await getAuthenticatedUser(authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`));
 
     expect(r).toEqual({ user: null, error: "Invalid token: missing org context" });
-    expect(mockVerifyToken).not.toHaveBeenCalled();
     expect(profileFindFirst).not.toHaveBeenCalled();
   });
 
-  it("returns error when subject is missing", async () => {
-    mockVerifyToken.mockResolvedValue({ sub: undefined });
+  it("returns error when token verification fails", async () => {
+    const r = await getAuthenticatedUser(authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`));
+    expect(r.error).toBe("Invalid or expired token");
+  });
+
+  it("rejects non-Supabase bearer tokens before verification", async () => {
     const r = await getAuthenticatedUser(authRequest("Bearer tok"));
-    expect(r.error).toBe("Invalid token: no subject");
+
+    expect(r.error).toBe("Invalid or expired token");
+    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
   it("returns error when profile is not found", async () => {
-    mockVerifyToken.mockResolvedValue({ sub: "clerk_u1" });
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        sub: "00000000-0000-4000-8000-000000000001",
+        aud: "authenticated",
+        iss: "https://project.supabase.co/auth/v1",
+        exp: 1,
+        iat: 1,
+        role: "authenticated",
+      },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        supabaseUserId: "00000000-0000-4000-8000-000000000001",
+        orgId: "00000000-0000-4000-8000-000000000002",
+        profileId: "00000000-0000-4000-8000-000000000003",
+        role: "member",
+        email: "member@example.com",
+        clientId: null,
+      },
+    });
     profileFindFirst.mockResolvedValue(undefined);
-    const r = await getAuthenticatedUser(authRequest("Bearer tok"));
+    const r = await getAuthenticatedUser(authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`));
     expect(r.error).toBe("Profile not found");
-  });
-
-  it("returns error when verification fails", async () => {
-    mockVerifyToken.mockRejectedValue(new Error("expired"));
-    const r = await getAuthenticatedUser(authRequest("Bearer tok"));
-    expect(r.error).toBe("Invalid or expired token");
   });
 });
 

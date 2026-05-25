@@ -74,6 +74,7 @@ async function forwardVerifiedSupabaseToken(token: string | null, requestHeaders
   requestHeaders.set("x-playaos-org-id", orgContext.context.orgId);
   requestHeaders.set("x-playaos-profile-id", orgContext.context.profileId);
   requestHeaders.set("x-playaos-supabase-user-id", orgContext.context.supabaseUserId);
+  requestHeaders.set("x-playaos-supabase-token", token);
   return true;
 }
 
@@ -82,6 +83,7 @@ function clearInternalAuthHeaders(requestHeaders: Headers) {
   requestHeaders.delete("x-playaos-org-id");
   requestHeaders.delete("x-playaos-profile-id");
   requestHeaders.delete("x-playaos-supabase-user-id");
+  requestHeaders.delete("x-playaos-supabase-token");
 }
 
 async function authenticateSupabase(request: NextRequest, requestHeaders: Headers) {

@@ -61,7 +61,7 @@ export const EMBED_RATE_LIMIT_WINDOW_MS = WINDOW_MS;
 /**
  * Per-IP, per-org rate limit for anonymous embed endpoints (PLA-481).
  *
- * Anonymous endpoints (no Clerk JWT) need stricter per-IP protection than the
+ * Anonymous endpoints (no bearer JWT) need stricter per-IP protection than the
  * camp-key-authenticated endpoints — a leaked camp key would otherwise let a
  * single attacker exhaust an org's per-org bucket from any number of clients.
  *
