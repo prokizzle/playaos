@@ -1,6 +1,5 @@
 "use server";
 
-import { clerkClient } from "@clerk/nextjs/server";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
@@ -32,7 +31,7 @@ export async function deleteAccountAction(): Promise<Result<void>> {
 
       // Fetch auth IDs and email before deleting.
       const profile = await db.query.profiles.findFirst({
-        columns: { supabaseUserId: true, clerkUserId: true, email: true },
+        columns: { supabaseUserId: true, email: true },
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
       });
 
@@ -66,12 +65,6 @@ export async function deleteAccountAction(): Promise<Result<void>> {
         await deleteSupabaseUser(profile.supabaseUserId).catch((err) =>
           logError(err, { action: "deleteAccountAction.supabase", extra: { profileId } }),
         );
-      }
-      const clerkUserId = profile?.clerkUserId;
-      if (clerkUserId) {
-        clerkClient()
-          .then((clerk) => clerk.users.deleteUser(clerkUserId))
-          .catch((err) => logError(err, { action: "deleteAccountAction.clerk", extra: { profileId } }));
       }
 
       if (profile?.email && process.env.RESEND_API_KEY) {
