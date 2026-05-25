@@ -1,17 +1,16 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
-import { auth } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 
+import { requirePlatformUser } from "@/lib/auth/platform";
 import { db } from "@/lib/drizzle";
 import { organizations } from "@/lib/drizzle/schema/schema";
 
 import { saveCustomDomain } from "./actions";
 
 export default async function OrgSettingsPage({ params }: { params: Promise<{ orgId: string }> }) {
-  const { userId } = await auth();
-  if (!userId) redirect("/login");
+  const user = await requirePlatformUser();
 
   const { orgId } = await params;
 
@@ -19,7 +18,7 @@ export default async function OrgSettingsPage({ params }: { params: Promise<{ or
     where: eq(organizations.id, orgId),
   });
 
-  if (!org || org.ownerClerkUserId !== userId) notFound();
+  if (!org || org.ownerSupabaseUserId !== user.id) notFound();
 
   return (
     <div className="mx-auto max-w-2xl">

@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { auth } from "@clerk/nextjs/server";
 import { encryptCredentials } from "@playa-os/portal-infra/crypto/integration";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { getPlatformUser } from "@/lib/auth/platform";
 import { db } from "@/lib/drizzle";
 import { organizations, orgIntegrations } from "@/lib/drizzle/schema/schema";
 import { getResend } from "@/lib/email/resend-client";
@@ -39,19 +39,19 @@ const resendDomainSchema = z.object({
 // --- Auth helper ---
 
 async function requireOrgOwner(orgId: string) {
-  const { userId } = await auth();
-  if (!userId) redirect("/login");
+  const user = await getPlatformUser();
+  if (!user) redirect("/login");
 
   const org = await db.query.organizations.findFirst({
     where: eq(organizations.id, orgId),
-    columns: { ownerClerkUserId: true },
+    columns: { ownerSupabaseUserId: true },
   });
 
-  if (!org || org.ownerClerkUserId !== userId) {
+  if (!org || org.ownerSupabaseUserId !== user.id) {
     throw new Error("Not authorized");
   }
 
-  return { userId };
+  return { userId: user.id };
 }
 
 // --- Actions ---

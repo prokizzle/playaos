@@ -3,11 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { auth } from "@clerk/nextjs/server";
 import { encryptCredentials } from "@playa-os/portal-infra/crypto/integration";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
+import { getPlatformUser } from "@/lib/auth/platform";
 import { db } from "@/lib/drizzle";
 import { orgIntegrations } from "@/lib/drizzle/schema/schema";
 
@@ -24,10 +24,10 @@ const smtpSchema = z.object({
 });
 
 async function requirePlatformAdmin() {
-  const { userId } = await auth();
-  if (!userId) redirect("/login");
+  const user = await getPlatformUser();
+  if (!user) redirect("/login");
   // TODO: Check platform-level admin role when RBAC is added
-  return { userId };
+  return { userId: user.id };
 }
 
 export async function savePlatformResend(formData: FormData) {
