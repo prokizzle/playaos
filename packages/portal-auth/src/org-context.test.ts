@@ -50,7 +50,7 @@ const ORG_ROW = {
 };
 
 describe("extractSubdomain", () => {
-  it("returns the subdomain for a normal *.${BASE_DOMAIN} host", () => {
+  it("returns the subdomain for a normal wildcard base-domain host", () => {
     expect(extractSubdomain("camp.playaos.app")).toBe("camp");
   });
 
@@ -79,7 +79,7 @@ describe("resolveOrgFromHost", () => {
     expect(mockFindFirst).not.toHaveBeenCalled();
   });
 
-  it("returns null for app.${BASE_DOMAIN}", async () => {
+  it("returns null for the app subdomain", async () => {
     await expect(resolveOrgFromHost("app.playaos.app")).resolves.toBeNull();
     expect(mockFindFirst).not.toHaveBeenCalled();
   });

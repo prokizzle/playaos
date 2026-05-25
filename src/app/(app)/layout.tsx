@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { ClerkProvider } from "@clerk/nextjs";
 import { AxiomWebVitals } from "next-axiom";
 import { Toaster } from "sonner";
 
@@ -17,25 +16,23 @@ import { FeatureFlagProvider } from "../feature-flag-provider";
 export default async function AppLayout({ children }: Readonly<{ children: ReactNode }>) {
   const { theme_mode, content_layout, navbar_style, font } = PREFERENCE_DEFAULTS;
   return (
-    <ClerkProvider>
-      <FeatureFlagProvider>
-        <PreferencesStoreProvider
-          themeMode={theme_mode}
-          contentLayout={content_layout}
-          navbarStyle={navbar_style}
-          font={font}
-        >
-          <ReactQueryProvider>
-            {children}
-            <AxiomWebVitals />
-            <Toaster />
-            <GlobalErrorHandlers />
-            <OneSignalInit />
-            <SegmentInit />
-            <VercelToolbarInject />
-          </ReactQueryProvider>
-        </PreferencesStoreProvider>
-      </FeatureFlagProvider>
-    </ClerkProvider>
+    <FeatureFlagProvider>
+      <PreferencesStoreProvider
+        themeMode={theme_mode}
+        contentLayout={content_layout}
+        navbarStyle={navbar_style}
+        font={font}
+      >
+        <ReactQueryProvider>
+          {children}
+          <AxiomWebVitals />
+          <Toaster />
+          <GlobalErrorHandlers />
+          <OneSignalInit />
+          <SegmentInit />
+          <VercelToolbarInject />
+        </ReactQueryProvider>
+      </PreferencesStoreProvider>
+    </FeatureFlagProvider>
   );
 }

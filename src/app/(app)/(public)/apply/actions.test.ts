@@ -71,15 +71,57 @@ vi.mock("@/lib/auth/clerk", () => ({
   getDefaultOrgId: vi.fn().mockResolvedValue("org-1"),
 }));
 
+const mockGetPlatformUser = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    id: "supabase-user-123",
+    email: "test@example.com",
+    firstName: "Test",
+    lastName: "User",
+  }),
+);
+
 vi.mock("@/lib/auth/platform", () => ({
-  getPlatformUser: vi
-    .fn()
-    .mockResolvedValue({ id: "supabase-user-123", email: "test@example.com", firstName: "Test", lastName: "User" }),
+  getPlatformUser: mockGetPlatformUser,
 }));
 
-// Mock Clerk client — vi.hoisted() ensures these are initialized before vi.mock hoisting
-const mockCreateUser = vi.hoisted(() => vi.fn().mockResolvedValue({ id: "clerk-new-user" }));
-const mockGetUserList = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
+// Mock Supabase admin client — vi.hoisted() ensures these are initialized before vi.mock hoisting
+const mockCreateUser = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ data: { user: { id: "supabase-new-user" } }, error: null }),
+);
+const mockGetUserList = vi.hoisted(() => vi.fn().mockResolvedValue({ data: { users: [] }, error: null }));
+
+vi.mock("@playa-os/portal-infra/supabase/admin", () => ({
+  buildSupabaseUserMetadata: vi.fn((firstName: string, lastName: string) => {
+    const name = `${firstName} ${lastName}`.trim();
+    return {
+      first_name: firstName || undefined,
+      last_name: lastName || undefined,
+      name: name || undefined,
+    };
+  }),
+  isDuplicateSupabaseUserError: vi.fn((error: unknown) =>
+    Boolean(
+      error &&
+        typeof error === "object" &&
+        "message" in error &&
+        typeof (error as { message?: unknown }).message === "string" &&
+        ["already", "registered", "exists"].some((token) =>
+          (error as { message: string }).message.toLowerCase().includes(token),
+        ),
+    ),
+  ),
+}));
+
+vi.mock("@playa-os/portal-infra/supabase/server", () => ({
+  createServiceClient: vi.fn(() => ({
+    auth: {
+      admin: {
+        createUser: mockCreateUser,
+        listUsers: mockGetUserList,
+      },
+    },
+  })),
+}));
 
 vi.mock("@clerk/nextjs/server", () => ({
   clerkClient: vi.fn().mockResolvedValue({
@@ -98,6 +140,33 @@ const mockUpdateWhere = vi.fn().mockResolvedValue(undefined);
 const mockInsertOnConflictDoUpdate = vi.fn().mockResolvedValue(undefined);
 const mockInsertOnConflictDoNothing = vi.fn().mockResolvedValue(undefined);
 
+function resetActionMocks() {
+  vi.clearAllMocks();
+  mockFindFirst.mockReset();
+  mockFindMany.mockReset();
+  mockInsertValues.mockReset();
+  mockUpdateWhere.mockReset();
+  mockInsertOnConflictDoUpdate.mockReset();
+  mockInsertOnConflictDoNothing.mockReset();
+  mockCreateUser.mockReset();
+  mockGetUserList.mockReset();
+  mockGetPlatformUser.mockReset();
+
+  mockFindFirst.mockResolvedValue(null);
+  mockCreateUser.mockResolvedValue({ data: { user: { id: "supabase-new-user" } }, error: null });
+  mockGetUserList.mockResolvedValue({ data: { users: [] }, error: null });
+  mockInsertValues.mockResolvedValue(undefined);
+  mockInsertOnConflictDoNothing.mockResolvedValue([{ id: "test-profile-uuid" }]);
+  mockInsertOnConflictDoUpdate.mockResolvedValue([{ id: "test-app-uuid" }]);
+  mockUpdateWhere.mockResolvedValue(undefined);
+  mockGetPlatformUser.mockResolvedValue({
+    id: "supabase-user-123",
+    email: "test@example.com",
+    firstName: "Test",
+    lastName: "User",
+  });
+}
+
 vi.mock("@/lib/drizzle", () => ({
   db: {
     query: {
@@ -113,7 +182,13 @@ vi.mock("@/lib/drizzle", () => ({
       values: (...args: unknown[]) => {
         mockInsertValues(...args);
         return {
-          onConflictDoNothing: mockInsertOnConflictDoNothing,
+          onConflictDoNothing: (...uargs: unknown[]) => {
+            // Real drizzle returns a thenable that also exposes .returning().
+            const result = mockInsertOnConflictDoNothing(...uargs);
+            return Object.assign(result, {
+              returning: () => result,
+            });
+          },
           onConflictDoUpdate: (...uargs: unknown[]) => {
             // Real drizzle returns a thenable that also exposes .returning(). The shared
             // underlying promise means rejection set via mockRejectedValueOnce still
@@ -163,12 +238,12 @@ const validApplicationData = {
 
 describe("submitApplication", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetActionMocks();
     // Default: no existing profile or application
     mockFindFirst.mockResolvedValue(null);
-    mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
+    mockCreateUser.mockResolvedValue({ data: { user: { id: "supabase-new-user" } }, error: null });
     mockInsertValues.mockResolvedValue(undefined);
-    mockInsertOnConflictDoNothing.mockResolvedValue(undefined);
+    mockInsertOnConflictDoNothing.mockResolvedValue([{ id: "test-profile-uuid" }]);
     // submitApplicationForOrg uses .returning() to read the inserted row id, so the
     // upsert mock must yield rows (not undefined) for the happy path to succeed.
     mockInsertOnConflictDoUpdate.mockResolvedValue([{ id: "test-app-uuid" }]);
@@ -263,7 +338,7 @@ describe("submitApplication", () => {
 
 describe("getReferrerByCode", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetActionMocks();
   });
 
   it("returns null when referrer not found", async () => {
@@ -293,11 +368,11 @@ describe("getReferrerByCode", () => {
 
 describe("saveDraft", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetActionMocks();
     mockFindFirst.mockResolvedValue(null);
-    mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
+    mockCreateUser.mockResolvedValue({ data: { user: { id: "supabase-new-user" } }, error: null });
     mockInsertValues.mockResolvedValue(undefined);
-    mockInsertOnConflictDoNothing.mockResolvedValue(undefined);
+    mockInsertOnConflictDoNothing.mockResolvedValue([{ id: "test-profile-uuid" }]);
     mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
     mockUpdateWhere.mockResolvedValue(undefined);
   });
@@ -320,7 +395,7 @@ describe("saveDraft", () => {
     expect(result).toEqual({ success: true });
   });
 
-  it("returns error when Clerk user creation fails", async () => {
+  it("returns error when Supabase user creation fails", async () => {
     mockFindFirst.mockResolvedValueOnce(null); // no existing profile
     mockCreateUser.mockRejectedValueOnce(new Error("User creation failed"));
 
@@ -340,7 +415,7 @@ describe("saveDraft", () => {
 
 describe("getDraft", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetActionMocks();
   });
 
   it("returns null draft when no profile exists", async () => {
@@ -491,7 +566,7 @@ describe("getDraft", () => {
 
 describe("getCurrentUserApplication", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetActionMocks();
   });
 
   it("returns no_user when getPlatformUser returns no user", async () => {
@@ -673,10 +748,10 @@ describe("getCurrentUserApplication", () => {
 
 describe("sendMagicLink", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetActionMocks();
   });
 
-  it("returns success when called (magic link handled by Clerk on frontend)", async () => {
+  it("returns success when called (OTP handled by Supabase on frontend)", async () => {
     const result = await sendMagicLink("user@example.com");
 
     expect(result).toEqual({ success: true });
@@ -710,11 +785,11 @@ describe("sendMagicLink", () => {
 
 describe("submitApplication – additional branches", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetActionMocks();
     mockFindFirst.mockResolvedValue(null);
-    mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
+    mockCreateUser.mockResolvedValue({ data: { user: { id: "supabase-new-user" } }, error: null });
     mockInsertValues.mockResolvedValue(undefined);
-    mockInsertOnConflictDoNothing.mockResolvedValue(undefined);
+    mockInsertOnConflictDoNothing.mockResolvedValue([{ id: "test-profile-uuid" }]);
     mockInsertOnConflictDoUpdate.mockResolvedValue([{ id: "test-app-uuid" }]);
     mockUpdateWhere.mockResolvedValue(undefined);
   });
@@ -724,22 +799,30 @@ describe("submitApplication – additional branches", () => {
     mockFindFirst.mockResolvedValueOnce(null);
     // getOrCreateUserForEmail: no existing profile
     mockFindFirst.mockResolvedValueOnce(null);
-    // Clerk createUser throws a non-form_identifier_exists error
-    mockCreateUser.mockRejectedValueOnce(new Error("Clerk service unavailable"));
+    // Supabase createUser throws a non-duplicate error
+    mockCreateUser.mockRejectedValueOnce(new Error("Supabase service unavailable"));
 
     const result = await submitApplication(validApplicationData);
 
     expect(result).toEqual({ error: "Failed to create user" });
   });
 
-  it("handles form_identifier_exists by finding existing DB profile", async () => {
+  it("handles duplicate Supabase user by finding existing DB profile", async () => {
     // submitApplication: no existing profile
     mockFindFirst.mockResolvedValueOnce(null);
     // getOrCreateUserForEmail: no existing profile initially
     mockFindFirst.mockResolvedValueOnce(null);
-    // Clerk createUser throws form_identifier_exists
-    mockCreateUser.mockRejectedValueOnce({ errors: [{ code: "form_identifier_exists" }] });
-    // getOrCreateUserForEmail: finds existing DB profile on retry
+    // Supabase createUser reports a duplicate user
+    mockCreateUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { message: "User already registered" },
+    });
+    // Supabase listUsers returns the existing user
+    mockGetUserList.mockResolvedValueOnce({
+      data: { users: [{ id: "supabase-existing-id", email: "test@example.com" }] },
+      error: null,
+    });
+    // getOrCreateUserForEmail: finds existing DB profile for the Supabase user
     mockFindFirst.mockResolvedValueOnce({ id: "existing-profile-id" });
 
     const result = await submitApplication(validApplicationData);
@@ -747,17 +830,23 @@ describe("submitApplication – additional branches", () => {
     expect(result).toEqual({ success: true });
   });
 
-  it("handles form_identifier_exists by looking up Clerk user when no DB profile", async () => {
+  it("handles duplicate Supabase user by looking up Supabase user when no DB profile", async () => {
     // submitApplication: no existing profile
     mockFindFirst.mockResolvedValueOnce(null);
     // getOrCreateUserForEmail: no existing profile initially
     mockFindFirst.mockResolvedValueOnce(null);
-    // Clerk createUser throws form_identifier_exists
-    mockCreateUser.mockRejectedValueOnce({ errors: [{ code: "form_identifier_exists" }] });
+    // Supabase createUser reports a duplicate user
+    mockCreateUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { message: "User already registered" },
+    });
     // getOrCreateUserForEmail: no DB profile on retry
     mockFindFirst.mockResolvedValueOnce(null);
-    // Clerk getUserList returns existing user
-    mockGetUserList.mockResolvedValueOnce({ data: [{ id: "clerk-existing-id" }] });
+    // Supabase listUsers returns existing user
+    mockGetUserList.mockResolvedValueOnce({
+      data: { users: [{ id: "supabase-existing-id", email: "test@example.com" }] },
+      error: null,
+    });
 
     const result = await submitApplication(validApplicationData);
 
@@ -765,17 +854,20 @@ describe("submitApplication – additional branches", () => {
     expect(mockGetUserList).toHaveBeenCalled();
   });
 
-  it("returns error when form_identifier_exists and no user found in Clerk or DB", async () => {
+  it("returns error when duplicate Supabase user is not found in Supabase or DB", async () => {
     // submitApplication: no existing profile
     mockFindFirst.mockResolvedValueOnce(null);
     // getOrCreateUserForEmail: no existing profile initially
     mockFindFirst.mockResolvedValueOnce(null);
-    // Clerk createUser throws form_identifier_exists
-    mockCreateUser.mockRejectedValueOnce({ errors: [{ code: "form_identifier_exists" }] });
+    // Supabase createUser reports a duplicate user
+    mockCreateUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: { message: "User already registered" },
+    });
     // getOrCreateUserForEmail: no DB profile on retry
     mockFindFirst.mockResolvedValueOnce(null);
-    // Clerk getUserList returns empty
-    mockGetUserList.mockResolvedValueOnce({ data: [] });
+    // Supabase listUsers returns empty
+    mockGetUserList.mockResolvedValueOnce({ data: { users: [] }, error: null });
 
     const result = await submitApplication(validApplicationData);
 
@@ -807,7 +899,7 @@ describe("submitApplication – additional branches", () => {
 
 describe("getReferrerByCode – additional branches", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetActionMocks();
   });
 
   it("returns 'Unknown' when referrer name is null", async () => {
@@ -829,11 +921,11 @@ describe("getReferrerByCode – additional branches", () => {
 
 describe("saveDraft – additional branches", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetActionMocks();
     mockFindFirst.mockResolvedValue(null);
-    mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
+    mockCreateUser.mockResolvedValue({ data: { user: { id: "supabase-new-user" } }, error: null });
     mockInsertValues.mockResolvedValue(undefined);
-    mockInsertOnConflictDoNothing.mockResolvedValue(undefined);
+    mockInsertOnConflictDoNothing.mockResolvedValue([{ id: "test-profile-uuid" }]);
     mockInsertOnConflictDoUpdate.mockResolvedValue(undefined);
     mockUpdateWhere.mockResolvedValue(undefined);
   });
@@ -917,7 +1009,7 @@ describe("saveDraft – additional branches", () => {
 
 describe("getCurrentUserApplication – additional branches", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetActionMocks();
   });
 
   it("returns no_user when user has no email", async () => {
