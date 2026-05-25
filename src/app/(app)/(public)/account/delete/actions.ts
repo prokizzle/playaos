@@ -6,11 +6,22 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { and, eq } from "drizzle-orm";
 
 import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import { applications, profiles, shiftSignups } from "@/lib/drizzle/schema/schema";
+
+async function deleteSupabaseUser(supabaseUserId: string) {
+  const supabase = createServiceClient();
+  const { error } = await supabase.auth.admin.deleteUser(supabaseUserId);
+  if (!error) return;
+
+  const message = error.message?.toLowerCase() ?? "";
+  if (message.includes("not found") || message.includes("does not exist")) return;
+  throw new Error(error.message || "Failed to delete user");
+}
 
 export async function deleteAccountAction(): Promise<Result<void>> {
   return withErrorHandling(
@@ -19,9 +30,9 @@ export async function deleteAccountAction(): Promise<Result<void>> {
       const orgId = await getDefaultOrgId();
       const profileId = user.id;
 
-      // Fetch clerkUserId and email before deleting
+      // Fetch auth IDs and email before deleting.
       const profile = await db.query.profiles.findFirst({
-        columns: { clerkUserId: true, email: true },
+        columns: { supabaseUserId: true, clerkUserId: true, email: true },
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
       });
 
@@ -46,13 +57,21 @@ export async function deleteAccountAction(): Promise<Result<void>> {
         }
       }
 
-      // Delete Clerk user (which will trigger the webhook to clean up the profile)
-      if (profile?.clerkUserId) {
-        const clerk = await clerkClient();
-        await clerk.users.deleteUser(profile.clerkUserId);
-      } else {
-        // No Clerk user linked — delete the profile record directly
-        await db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+      // Delete profile first so the org-scoped data is gone even if auth cleanup fails.
+      // Auth deletion is best-effort: if it fails the user can re-onboard and the old
+      // auth account will be linked to the new profile via email match.
+      await db.delete(profiles).where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+
+      if (profile?.supabaseUserId) {
+        await deleteSupabaseUser(profile.supabaseUserId).catch((err) =>
+          logError(err, { action: "deleteAccountAction.supabase", extra: { profileId } }),
+        );
+      }
+      const clerkUserId = profile?.clerkUserId;
+      if (clerkUserId) {
+        clerkClient()
+          .then((clerk) => clerk.users.deleteUser(clerkUserId))
+          .catch((err) => logError(err, { action: "deleteAccountAction.clerk", extra: { profileId } }));
       }
 
       if (profile?.email && process.env.RESEND_API_KEY) {
