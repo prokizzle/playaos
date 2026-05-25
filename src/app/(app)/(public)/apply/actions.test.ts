@@ -123,15 +123,6 @@ vi.mock("@playa-os/portal-infra/supabase/server", () => ({
   })),
 }));
 
-vi.mock("@clerk/nextjs/server", () => ({
-  clerkClient: vi.fn().mockResolvedValue({
-    users: {
-      createUser: mockCreateUser,
-      getUserList: mockGetUserList,
-    },
-  }),
-}));
-
 // Drizzle mock helpers
 const mockFindFirst = vi.fn();
 const mockFindMany = vi.fn();
