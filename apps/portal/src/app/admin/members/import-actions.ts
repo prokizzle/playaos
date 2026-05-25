@@ -1,6 +1,5 @@
 "use server";
 
-import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
@@ -9,7 +8,52 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 import { EMAIL_REGEX, type ImportRow } from "@playa-os/portal-infra/csv/parse";
 import { PlanLimitError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
+import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { and, eq, inArray, isNull } from "drizzle-orm";
+
+interface SupabaseUserLookupCache {
+  usersByEmail: Map<string, string | null>;
+  nextPage: number;
+  fetchedAllUsers: boolean;
+}
+
+async function findSupabaseUserIdByEmail(
+  supabase: ReturnType<typeof createServiceClient>,
+  email: string,
+  cache: SupabaseUserLookupCache,
+): Promise<string | null> {
+  const normalizedEmail = email.toLowerCase();
+  if (cache.usersByEmail.has(normalizedEmail)) return cache.usersByEmail.get(normalizedEmail) ?? null;
+
+  const perPage = 1000;
+
+  while (!cache.fetchedAllUsers) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page: cache.nextPage, perPage });
+    if (error) throw error;
+
+    cache.nextPage++;
+
+    for (const user of data.users) {
+      if (user.email) cache.usersByEmail.set(user.email.toLowerCase(), user.id ?? null);
+    }
+
+    const user = data.users.find((candidate) => candidate.email?.toLowerCase() === normalizedEmail);
+    if (user?.id) {
+      cache.usersByEmail.set(normalizedEmail, user.id);
+      if (data.users.length < perPage) {
+        cache.fetchedAllUsers = true;
+      }
+      return user.id;
+    }
+    if (data.users.length < perPage) {
+      cache.fetchedAllUsers = true;
+    }
+  }
+
+  cache.usersByEmail.set(normalizedEmail, null);
+  return null;
+}
 
 export async function validateImportEmails(emails: string[]): Promise<{ duplicates: string[] } | { error: string }> {
   const { orgId } = await requireAdminContext();
@@ -31,7 +75,12 @@ export async function bulkCreateUsers(
 ): Promise<{ created: number; failed: number; errors: string[] } | { error: string }> {
   const { orgId } = await requireAdminContext();
 
-  const clerk = await clerkClient();
+  const supabase = createServiceClient();
+  const authUserLookup: SupabaseUserLookupCache = {
+    usersByEmail: new Map<string, string | null>(),
+    nextPage: 1,
+    fetchedAllUsers: false,
+  };
 
   let created = 0;
   let failed = 0;
@@ -42,8 +91,8 @@ export async function bulkCreateUsers(
     const firstName = row.first_name ?? (row.name ?? "").trim().split(/\s+/)[0] ?? "";
     const lastName = row.last_name ?? (row.name ?? "").trim().split(/\s+/).slice(1).join(" ");
 
-    // Gate per-row before any Clerk writes: a cap-rejected row must never
-    // create an orphaned Clerk user. Re-checking after each successful insert
+    // Gate per-row before any external auth writes: a cap-rejected row must never
+    // create an orphaned Supabase user. Re-checking after each successful insert
     // lets a 50-row import stop partway through cleanly rather than
     // all-or-nothing precounting (which is also racy under concurrent imports).
     // On exceed: log + skip the row, don't abort the whole batch.
@@ -60,42 +109,28 @@ export async function bulkCreateUsers(
       }
     }
 
-    let clerkUserId: string;
+    let supabaseUserId: string;
     let wasNewlyCreated = false;
     try {
-      const clerkUser = await clerk.users.createUser({
-        emailAddress: [row.email],
-        firstName: firstName || undefined,
-        lastName: lastName || undefined,
-        skipPasswordRequirement: true,
+      const { data, error } = await supabase.auth.admin.createUser({
+        email: row.email,
+        email_confirm: true,
+        user_metadata: buildSupabaseUserMetadata(firstName, lastName),
       });
-      clerkUserId = clerkUser.id;
-      wasNewlyCreated = true;
-    } catch (err: unknown) {
-      const errObj = err as { errors?: { code: string; message: string }[] };
-      const code = errObj?.errors?.[0]?.code;
-      if (code === "form_identifier_exists") {
-        // Look up the existing Clerk user
-        try {
-          const existing = await clerk.users.getUserList({ emailAddress: [row.email] });
-          const existingUser = existing.data[0];
-          if (existingUser) {
-            clerkUserId = existingUser.id;
-          } else {
-            failed++;
-            errors.push(`${row.email}: user exists in Clerk but could not be retrieved`);
-            continue;
-          }
-        } catch (lookupErr) {
-          failed++;
-          errors.push(`${row.email}: ${(lookupErr as Error).message}`);
-          continue;
-        }
+      if (error) {
+        if (!isDuplicateSupabaseUserError(error)) throw error;
+        const existingUserId = await findSupabaseUserIdByEmail(supabase, row.email, authUserLookup);
+        if (!existingUserId) throw error;
+        supabaseUserId = existingUserId;
       } else {
-        failed++;
-        errors.push(`${row.email}: ${errObj?.errors?.[0]?.message ?? (err as Error).message ?? "unknown error"}`);
-        continue;
+        if (!data.user?.id) throw new Error("Failed to create user");
+        supabaseUserId = data.user.id;
+        wasNewlyCreated = true;
       }
+    } catch (err: unknown) {
+      failed++;
+      errors.push(`${row.email}: ${(err as Error).message ?? "unknown error"}`);
+      continue;
     }
 
     // Create/upsert the profile in DB
@@ -105,7 +140,7 @@ export async function bulkCreateUsers(
         .insert(profiles)
         .values({
           id: profileId,
-          clerkUserId,
+          supabaseUserId,
           email: row.email,
           firstName,
           lastName,
@@ -122,14 +157,15 @@ export async function bulkCreateUsers(
       if (inserted) {
         created++;
       } else {
-        // Profile already exists (silent conflict skip) — clean up any newly created Clerk user
+        // Profile already exists (silent conflict skip) — clean up any newly created Supabase user
         if (wasNewlyCreated) {
           try {
-            await clerk.users.deleteUser(clerkUserId);
+            const { error } = await supabase.auth.admin.deleteUser(supabaseUserId);
+            if (error) throw error;
           } catch (deleteErr) {
             logError(deleteErr, {
-              action: "bulkCreateUsers.rollbackClerkUser",
-              extra: { email: row.email, clerkUserId },
+              action: "bulkCreateUsers.rollbackSupabaseUser",
+              extra: { email: row.email, supabaseUserId },
             });
           }
         }
@@ -141,14 +177,15 @@ export async function bulkCreateUsers(
         action: "bulkCreateUsers.insertProfile",
         extra: { email: row.email },
       });
-      // Roll back the Clerk user only if we created it in this run
+      // Roll back the Supabase user only if we created it in this run
       if (wasNewlyCreated) {
         try {
-          await clerk.users.deleteUser(clerkUserId);
+          const { error } = await supabase.auth.admin.deleteUser(supabaseUserId);
+          if (error) throw error;
         } catch (deleteErr) {
           logError(deleteErr, {
-            action: "bulkCreateUsers.rollbackClerkUser",
-            extra: { email: row.email, clerkUserId },
+            action: "bulkCreateUsers.rollbackSupabaseUser",
+            extra: { email: row.email, supabaseUserId },
           });
         }
       }

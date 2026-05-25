@@ -104,7 +104,7 @@ async function getDuplicateCount(orgId: string): Promise<number> {
  * Count profiles stuck in a wrong state:
  * - registered + role=admin (locked out of dashboard)
  * - registered + role=member (imported but never onboarded)
- * - "New User" name profiles that have a clerkUserId (have signed in but placeholder name remains)
+ * - "New User" name profiles that have a supabaseUserId (have signed in but placeholder name remains)
  */
 async function getAttentionCount(orgId: string): Promise<number> {
   const result = await db
@@ -118,7 +118,7 @@ async function getAttentionCount(orgId: string): Promise<number> {
           and(
             sql`lower(${profiles.firstName}) = 'new'`,
             sql`lower(${profiles.lastName}) = 'user'`,
-            sql`${profiles.clerkUserId} IS NOT NULL`,
+            sql`${profiles.supabaseUserId} IS NOT NULL`,
           ),
         ),
       ),
@@ -128,7 +128,7 @@ async function getAttentionCount(orgId: string): Promise<number> {
 }
 
 /**
- * Count orphan profiles: placeholder "New User" name, never signed in (no clerkUserId).
+ * Count orphan profiles: placeholder "New User" name, never signed in (no supabaseUserId).
  */
 async function getOrphanCount(orgId: string): Promise<number> {
   const result = await db
@@ -139,7 +139,7 @@ async function getOrphanCount(orgId: string): Promise<number> {
         eq(profiles.orgId, orgId),
         sql`lower(${profiles.firstName}) = 'new'`,
         sql`lower(${profiles.lastName}) = 'user'`,
-        sql`${profiles.clerkUserId} IS NULL`,
+        sql`${profiles.supabaseUserId} IS NULL`,
       ),
     );
 

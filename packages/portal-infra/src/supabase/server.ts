@@ -9,7 +9,7 @@ import { createClient } from "@supabase/supabase-js";
  * This client is for Supabase platform features only (Realtime, Storage, Queues).
  * All database queries go through Drizzle, not this client.
  */
-export function createServerSupabaseClient() {
+export function createServiceClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -21,3 +21,5 @@ export function createServerSupabaseClient() {
     auth: { persistSession: false },
   });
 }
+
+export const createServerSupabaseClient = createServiceClient;

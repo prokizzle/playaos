@@ -12,7 +12,7 @@ export interface DuplicateProfile {
   email: string;
   status: string | null;
   role: string | null;
-  clerkUserId: string | null;
+  supabaseUserId: string | null;
   createdAt: string | null;
   applicationCount: number;
   campYears: number[];
@@ -47,7 +47,7 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
         email: profiles.email,
         status: profiles.status,
         role: profiles.role,
-        clerkUserId: profiles.clerkUserId,
+        supabaseUserId: profiles.supabaseUserId,
         createdAt: profiles.createdAt,
         normalizedName: sql<string>`lower(trim(${profiles.firstName}) || ' ' || trim(${profiles.lastName}))`,
       })
@@ -99,7 +99,7 @@ export async function detectDuplicates(): Promise<DuplicateGroup[]> {
       email: row.email,
       status: row.status,
       role: row.role,
-      clerkUserId: row.clerkUserId,
+      supabaseUserId: row.supabaseUserId,
       createdAt: row.createdAt,
       applicationCount: appStats?.applicationCount ?? 0,
       campYears: appStats?.years ?? [],

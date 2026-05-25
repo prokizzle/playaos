@@ -13,11 +13,10 @@ export interface OrphanProfile {
 }
 
 /**
- * Returns profiles with the placeholder "New User" name that have never signed in
- * (clerkUserId IS NULL). These are created via bulk import and never claimed.
+ * Returns profiles with the placeholder "New User" name that have no linked auth
+ * account (supabaseUserId IS NULL). These are created via bulk import and never claimed.
  * Note: the firstName/lastName filter is intentional — non-orphan profiles without
- * Clerk users (e.g. invited members not yet signed in) have real names and are
- * managed separately.
+ * linked auth accounts can still be valid invited members with real names.
  * Derives orgId internally from the admin session context.
  */
 export async function getOrphans(): Promise<OrphanProfile[]> {
@@ -35,7 +34,7 @@ export async function getOrphans(): Promise<OrphanProfile[]> {
         eq(profiles.orgId, orgId),
         sql`lower(${profiles.firstName}) = 'new'`,
         sql`lower(${profiles.lastName}) = 'user'`,
-        sql`${profiles.clerkUserId} IS NULL`,
+        sql`${profiles.supabaseUserId} IS NULL`,
       ),
     );
 }

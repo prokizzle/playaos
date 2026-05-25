@@ -14,7 +14,7 @@ export interface AttentionProfile {
   email: string;
   status: string | null;
   role: string | null;
-  clerkUserId: string | null;
+  supabaseUserId: string | null;
   createdAt: string | null;
   category: AttentionCategory;
   applicationCount: number;
@@ -23,7 +23,7 @@ export interface AttentionProfile {
 /**
  * Returns profiles stuck in problematic states:
  * - registered + role=admin or member (imported but never onboarded)
- * - "New User" placeholder name with a clerkUserId (signed in but never finished onboarding)
+ * - "New User" placeholder name with a supabaseUserId (signed in but never finished onboarding)
  */
 export async function getNeedsAttention(): Promise<AttentionProfile[]> {
   const { orgId } = await requireAdminContext();
@@ -37,7 +37,7 @@ export async function getNeedsAttention(): Promise<AttentionProfile[]> {
         email: profiles.email,
         status: profiles.status,
         role: profiles.role,
-        clerkUserId: profiles.clerkUserId,
+        supabaseUserId: profiles.supabaseUserId,
         createdAt: profiles.createdAt,
       })
       .from(profiles)
@@ -49,7 +49,7 @@ export async function getNeedsAttention(): Promise<AttentionProfile[]> {
             and(
               sql`lower(${profiles.firstName}) = 'new'`,
               sql`lower(${profiles.lastName}) = 'user'`,
-              sql`${profiles.clerkUserId} IS NOT NULL`,
+              sql`${profiles.supabaseUserId} IS NOT NULL`,
             ),
           ),
         ),
@@ -78,10 +78,10 @@ function categorize(p: {
   role: string | null;
   firstName: string;
   lastName: string;
-  clerkUserId: string | null;
+  supabaseUserId: string | null;
 }): AttentionCategory {
   const isNewUser = p.firstName.toLowerCase() === "new" && p.lastName.toLowerCase() === "user";
-  if (isNewUser && p.clerkUserId) return "new-user-signed-in";
+  if (isNewUser && p.supabaseUserId) return "new-user-signed-in";
   if (p.role === "admin") return "registered-admin";
   return "registered-member";
 }
