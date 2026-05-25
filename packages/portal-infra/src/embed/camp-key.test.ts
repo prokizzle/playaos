@@ -78,9 +78,9 @@ describe("resolveCampKey", () => {
     expect(mockFindFirst).not.toHaveBeenCalled();
   });
 
-  it("returns null for a Clerk JWT accidentally sent as a camp key", async () => {
-    const clerkJwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyXzEyMyJ9.sig";
-    expect(await resolveCampKey(clerkJwt)).toBeNull();
+  it("returns null for a JWT accidentally sent as a camp key", async () => {
+    const jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyXzEyMyJ9.sig";
+    expect(await resolveCampKey(jwt)).toBeNull();
     expect(mockFindFirst).not.toHaveBeenCalled();
   });
 
