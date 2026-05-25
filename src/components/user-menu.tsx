@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 
-import { useClerk } from "@clerk/nextjs";
 import { LogOut, Settings, User } from "lucide-react";
 
 import { Avatar } from "@/components/ui/avatar";
@@ -14,11 +13,10 @@ interface UserMenuProps {
 }
 
 export function UserMenu({ name, profilePhotoPath, gravatarUrl }: UserMenuProps) {
-  const { signOut } = useClerk();
-
   async function handleSignOut() {
     try {
-      await signOut({ redirectUrl: "/login" });
+      await fetch("/api/auth/sign-out", { method: "POST" });
+      window.location.href = "/login";
     } catch {
       window.location.href = "/login";
     }

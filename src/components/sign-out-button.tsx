@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 
-import { useClerk } from "@clerk/nextjs";
 import { LogOut } from "lucide-react";
 
 interface SignOutButtonProps {
@@ -11,13 +10,13 @@ interface SignOutButtonProps {
 }
 
 export function SignOutButton({ redirectTo = "/login", className }: SignOutButtonProps) {
-  const { signOut } = useClerk();
   const [loading, setLoading] = useState(false);
 
   async function handleSignOut() {
     setLoading(true);
     try {
-      await signOut({ redirectUrl: redirectTo });
+      await fetch("/api/auth/sign-out", { method: "POST" });
+      window.location.href = redirectTo;
     } catch {
       window.location.href = redirectTo;
     }
