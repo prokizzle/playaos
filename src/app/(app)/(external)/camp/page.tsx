@@ -5,15 +5,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { auth } from "@clerk/nextjs/server";
 import { getCampFeatures } from "@playa-os/portal-data/config/camp";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { getHeroProps, getLogoProps } from "@/lib/branding/site-images";
 import { db } from "@/lib/drizzle";
 import { profiles } from "@/lib/drizzle/schema/schema";
 import { type ResolvedOrg, resolveOrgFromHost } from "@/lib/org-context";
+import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 function getLandingDescription(): string {
   return getCampFeatures().offersMeals
@@ -66,15 +66,25 @@ export default async function Home() {
   const logo = getLogoProps(org);
   const hero = getHeroProps(org);
 
-  const { userId: clerkUserId } = await auth();
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   // Determine dashboard link for authenticated users
   let dashboardHref: string | null = null;
-  if (clerkUserId) {
-    const profile = await db.query.profiles.findFirst({
-      where: eq(profiles.clerkUserId, clerkUserId),
+  if (user) {
+    let profile = await db.query.profiles.findFirst({
+      where: and(eq(profiles.supabaseUserId, user.id), eq(profiles.orgId, org.id)),
       columns: { role: true, status: true },
     });
+    // Fallback: legacy invite profiles linked by confirmed email and not yet claimed by Supabase.
+    if (!profile && user.email && user.email_confirmed_at) {
+      profile = await db.query.profiles.findFirst({
+        where: and(eq(profiles.email, user.email), eq(profiles.orgId, org.id), isNull(profiles.supabaseUserId)),
+        columns: { role: true, status: true },
+      });
+    }
     if (!profile) {
       dashboardHref = "/apply";
     } else if (profile.status === "pending") {
