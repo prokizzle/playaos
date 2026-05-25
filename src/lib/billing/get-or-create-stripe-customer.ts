@@ -7,7 +7,7 @@ import { getStripe } from "@/lib/stripe";
 export async function getOrCreateStripeCustomer(orgId: string): Promise<string> {
   const org = await db.query.organizations.findFirst({
     where: eq(organizations.id, orgId),
-    columns: { stripeCustomerId: true, name: true, ownerClerkUserId: true },
+    columns: { stripeCustomerId: true, name: true, ownerSupabaseUserId: true },
   });
 
   if (!org) {
@@ -18,9 +18,9 @@ export async function getOrCreateStripeCustomer(orgId: string): Promise<string> 
     return org.stripeCustomerId;
   }
 
-  const ownerProfile = org.ownerClerkUserId
+  const ownerProfile = org.ownerSupabaseUserId
     ? await db.query.profiles.findFirst({
-        where: and(eq(profiles.clerkUserId, org.ownerClerkUserId), eq(profiles.orgId, orgId)),
+        where: and(eq(profiles.supabaseUserId, org.ownerSupabaseUserId), eq(profiles.orgId, orgId)),
         columns: { email: true },
       })
     : undefined;

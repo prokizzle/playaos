@@ -32,7 +32,11 @@ describe("getOrCreateStripeCustomer", () => {
   });
 
   it("returns existing stripeCustomerId without calling Stripe", async () => {
-    mockOrgFindFirst.mockResolvedValue({ stripeCustomerId: "cus_existing", name: "Test Camp", ownerClerkUserId: "u1" });
+    mockOrgFindFirst.mockResolvedValue({
+      stripeCustomerId: "cus_existing",
+      name: "Test Camp",
+      ownerSupabaseUserId: "00000000-0000-4000-8000-000000000010",
+    });
 
     const result = await getOrCreateStripeCustomer("org-1");
 
@@ -41,7 +45,11 @@ describe("getOrCreateStripeCustomer", () => {
   });
 
   it("creates Stripe customer with name and owner email, persists ID", async () => {
-    mockOrgFindFirst.mockResolvedValue({ stripeCustomerId: null, name: "New Camp", ownerClerkUserId: "u1" });
+    mockOrgFindFirst.mockResolvedValue({
+      stripeCustomerId: null,
+      name: "New Camp",
+      ownerSupabaseUserId: "00000000-0000-4000-8000-000000000010",
+    });
     mockCustomersCreate.mockResolvedValue({ id: "cus_new" });
     mockReturning.mockResolvedValue([{ stripeCustomerId: "cus_new" }]);
 
@@ -58,8 +66,16 @@ describe("getOrCreateStripeCustomer", () => {
 
   it("returns winner's ID when a concurrent call already wrote the customer", async () => {
     mockOrgFindFirst
-      .mockResolvedValueOnce({ stripeCustomerId: null, name: "Camp A", ownerClerkUserId: "u1" })
-      .mockResolvedValueOnce({ stripeCustomerId: "cus_winner", name: "Camp A", ownerClerkUserId: "u1" });
+      .mockResolvedValueOnce({
+        stripeCustomerId: null,
+        name: "Camp A",
+        ownerSupabaseUserId: "00000000-0000-4000-8000-000000000010",
+      })
+      .mockResolvedValueOnce({
+        stripeCustomerId: "cus_winner",
+        name: "Camp A",
+        ownerSupabaseUserId: "00000000-0000-4000-8000-000000000010",
+      });
     mockCustomersCreate.mockResolvedValue({ id: "cus_loser" });
     mockReturning.mockResolvedValue([]); // 0 rows updated — concurrent call won
 
@@ -70,8 +86,16 @@ describe("getOrCreateStripeCustomer", () => {
 
   it("calls Stripe customers.create only once for the same org (idempotency via DB cache)", async () => {
     mockOrgFindFirst
-      .mockResolvedValueOnce({ stripeCustomerId: null, name: "Camp A", ownerClerkUserId: "u1" })
-      .mockResolvedValueOnce({ stripeCustomerId: "cus_cached", name: "Camp A", ownerClerkUserId: "u1" });
+      .mockResolvedValueOnce({
+        stripeCustomerId: null,
+        name: "Camp A",
+        ownerSupabaseUserId: "00000000-0000-4000-8000-000000000010",
+      })
+      .mockResolvedValueOnce({
+        stripeCustomerId: "cus_cached",
+        name: "Camp A",
+        ownerSupabaseUserId: "00000000-0000-4000-8000-000000000010",
+      });
     mockCustomersCreate.mockResolvedValue({ id: "cus_cached" });
     mockReturning.mockResolvedValue([{ stripeCustomerId: "cus_cached" }]);
 
