@@ -12,7 +12,7 @@ export function EmailGate() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [marketingOptIn, setMarketingOptIn] = useState(false);
-  const { sendCode, verifyCode, resendCode, status, error, isFetching, clerkReady } = useApplyAuth();
+  const { sendCode, verifyCode, resendCode, status, error, isFetching, supabaseReady } = useApplyAuth();
 
   const isLoading = status === "sending" || status === "success" || isFetching;
 
@@ -174,7 +174,7 @@ export function EmailGate() {
         <button
           type="submit"
           className="btn btn-primary w-full"
-          disabled={isLoading || !firstName.trim() || !lastName.trim() || !email.trim() || !clerkReady}
+          disabled={isLoading || !firstName.trim() || !lastName.trim() || !email.trim() || !supabaseReady}
         >
           {isLoading ? (
             <>
@@ -190,9 +190,6 @@ export function EmailGate() {
           We&apos;ll send you a verification code to access your application.
         </p>
       </form>
-
-      {/* Required for sign-up flows — Clerk's bot protection */}
-      <div id="clerk-captcha" />
     </div>
   );
 }
