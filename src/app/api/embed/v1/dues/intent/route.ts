@@ -31,7 +31,7 @@ export async function OPTIONS() {
 /**
  * POST /api/embed/v1/dues/intent
  *
- * Authenticated — requires X-Camp-Key + Authorization: Bearer <clerk-jwt>.
+ * Authenticated — requires X-Camp-Key + Authorization: Bearer <jwt>.
  * Creates a Stripe PaymentIntent for the requested dues tier.
  * Returns { clientSecret, amount, currency } so the SDK can mount Stripe Elements.
  *

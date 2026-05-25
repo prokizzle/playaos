@@ -18,7 +18,7 @@ export async function OPTIONS() {
 /**
  * GET /api/embed/v1/dues/status
  *
- * Authenticated — requires X-Camp-Key + Authorization: Bearer <clerk-jwt>.
+ * Authenticated — requires X-Camp-Key + Authorization: Bearer <jwt>.
  * Returns the authenticated member's dues status for the current camp year.
  */
 export async function GET(request: NextRequest) {
