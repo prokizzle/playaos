@@ -20,6 +20,8 @@ const migratedCopyTargets = [
   "services/api/src/trpc/routers/payments.ts",
   "src/app/(app)/(public)/apply/actions.ts",
   "src/app/api/embed/v1/applications/route.ts",
+  "src/app/api/embed/v1/dues/intent/route.ts",
+  "src/app/api/embed/v1/dues/status/route.ts",
   "src/lib/applications/submit.ts",
 ] as const;
 
