@@ -42,13 +42,6 @@ export const accountRouter = router({
       throw new TRPCError({ code: "UNAUTHORIZED", message: "Profile not found in context" });
     }
 
-    // Fetch profile info before deletion
-    const [_profile] = await ctx.db
-      .select({ id: profiles.id, clerkUserId: profiles.clerkUserId, email: profiles.email })
-      .from(profiles)
-      .where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)))
-      .limit(1);
-
     // Clean up related data
     try {
       await ctx.db.delete(applications).where(and(eq(applications.userId, userId), eq(applications.orgId, ctx.orgId)));
@@ -62,10 +55,7 @@ export const accountRouter = router({
       // best-effort cleanup; ignore errors
     }
 
-    // Note: In the Next.js app, Clerk user deletion triggers a webhook to clean up the profile.
-    // In the API service, auth user deletion is handled by the auth service (Cognito).
-    // We delete the profile record directly here.
-    // TODO: Wire up Cognito user deletion when auth layer is migrated.
+    // Auth user deletion is handled by the auth service; the API removes profile-scoped data.
     await ctx.db.delete(profiles).where(and(eq(profiles.id, userId), eq(profiles.orgId, ctx.orgId)));
 
     // TODO: Remove from email service (Resend contacts) when integrated
