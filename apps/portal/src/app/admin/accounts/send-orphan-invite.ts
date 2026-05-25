@@ -21,7 +21,7 @@ export async function sendOrphanInvite(profileId: string): Promise<{ invited: tr
     where: and(
       eq(profiles.id, profileId),
       eq(profiles.orgId, orgId),
-      isNull(profiles.clerkUserId),
+      isNull(profiles.supabaseUserId),
       sql`lower(${profiles.firstName}) = 'new'`,
       sql`lower(${profiles.lastName}) = 'user'`,
     ),
@@ -41,7 +41,7 @@ export async function sendOrphanInvite(profileId: string): Promise<{ invited: tr
       and(
         eq(profiles.id, profileId),
         eq(profiles.orgId, orgId),
-        isNull(profiles.clerkUserId),
+        isNull(profiles.supabaseUserId),
         isNull(profiles.invitedAt),
         sql`lower(${profiles.firstName}) = 'new'`,
         sql`lower(${profiles.lastName}) = 'user'`,

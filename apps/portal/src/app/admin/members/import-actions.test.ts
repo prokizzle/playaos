@@ -18,14 +18,12 @@ vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
 }));
 
-// Mock Clerk auth
+// Mock portal auth
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",
     profileId: "admin-user",
     userId: "admin-user",
-    clerkUserId: "clerk-admin",
-    clerkOrgId: "clerk-org-1",
     role: "admin",
     email: "admin@test.com",
   }),
@@ -33,26 +31,36 @@ vi.mock("@playa-os/portal-auth/context", () => ({
     orgId: "org-1",
     profileId: "admin-user",
     userId: "admin-user",
-    clerkUserId: "clerk-admin",
-    clerkOrgId: "clerk-org-1",
     role: "admin",
     email: "admin@test.com",
   }),
 }));
 
-// Mock Clerk client — vi.hoisted() ensures these are initialized before vi.mock hoisting
-const mockCreateUser = vi.hoisted(() => vi.fn().mockResolvedValue({ id: "clerk-new-user" }));
-const mockGetUserList = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
-const mockDeleteUser = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+function supabaseUser(id: string) {
+  return { data: { user: { id } }, error: null };
+}
 
-vi.mock("@clerk/nextjs/server", () => ({
-  clerkClient: vi.fn().mockResolvedValue({
-    users: {
-      createUser: mockCreateUser,
-      getUserList: mockGetUserList,
-      deleteUser: mockDeleteUser,
+function supabaseError(message: string) {
+  return { data: { user: null }, error: { message } };
+}
+
+// Mock Supabase Admin client — vi.hoisted() ensures these are initialized before vi.mock hoisting
+const mockCreateUser = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ data: { user: { id: "supabase-new-user" } }, error: null }),
+);
+const mockDeleteUser = vi.hoisted(() => vi.fn().mockResolvedValue({ data: {}, error: null }));
+const mockListUsers = vi.hoisted(() => vi.fn().mockResolvedValue({ data: { users: [] }, error: null }));
+
+vi.mock("@playa-os/portal-infra/supabase/server", () => ({
+  createServiceClient: vi.fn(() => ({
+    auth: {
+      admin: {
+        createUser: mockCreateUser,
+        deleteUser: mockDeleteUser,
+        listUsers: mockListUsers,
+      },
     },
-  }),
+  })),
 }));
 
 // Mock cache invalidation
@@ -144,7 +152,9 @@ describe("validateImportEmails", () => {
 describe("bulkCreateUsers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
+    mockCreateUser.mockResolvedValue(supabaseUser("supabase-new-user"));
+    mockDeleteUser.mockResolvedValue({ data: {}, error: null });
+    mockListUsers.mockResolvedValue({ data: { users: [] }, error: null });
     mockInsertValues.mockResolvedValue(undefined);
     // Default: insert succeeds and returns the new row
     mockReturning.mockResolvedValue([{ id: "profile-id" }]);
@@ -189,14 +199,14 @@ describe("bulkCreateUsers", () => {
     expect(result.failed).toBe(1);
     expect(result.errors[0]).toContain("bob@example.com");
     expect(result.errors[0]).toContain("plan member cap reached");
-    // The cap-rejected row must NOT have created a Clerk user — gate runs
-    // before Clerk write so a 50-row over-cap import doesn't leave 40 orphan
+    // The cap-rejected row must NOT have created a Supabase user — gate runs
+    // before Supabase write so a 50-row over-cap import doesn't leave 40 orphan
     // identities behind.
     expect(mockCreateUser).toHaveBeenCalledTimes(2);
-    expect(mockCreateUser).not.toHaveBeenCalledWith(expect.objectContaining({ emailAddress: ["bob@example.com"] }));
+    expect(mockCreateUser).not.toHaveBeenCalledWith(expect.objectContaining({ email: "bob@example.com" }));
   });
 
-  it("creates Clerk users and inserts profiles", async () => {
+  it("creates Supabase users and inserts profiles", async () => {
     const rows: ImportRow[] = [{ name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" }];
 
     const result = await bulkCreateUsers(rows);
@@ -204,35 +214,21 @@ describe("bulkCreateUsers", () => {
     expect(result).toEqual({ created: 1, failed: 0, errors: [] });
     expect(mockCreateUser).toHaveBeenCalledWith(
       expect.objectContaining({
-        emailAddress: ["alice@example.com"],
-        firstName: "Alice",
-        lastName: "Smith",
-        skipPasswordRequirement: true,
+        email: "alice@example.com",
+        email_confirm: true,
+        user_metadata: expect.objectContaining({
+          first_name: "Alice",
+          last_name: "Smith",
+        }),
       }),
     );
     expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
-  it("handles form_identifier_exists by looking up existing Clerk user", async () => {
-    mockCreateUser.mockRejectedValueOnce({
-      errors: [{ code: "form_identifier_exists", message: "already exists" }],
-    });
-    mockGetUserList.mockResolvedValueOnce({ data: [{ id: "existing-clerk-user" }] });
-
-    const rows: ImportRow[] = [{ name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" }];
-
-    const result = await bulkCreateUsers(rows);
-
-    expect(result).toEqual({ created: 1, failed: 0, errors: [] });
-    expect(mockGetUserList).toHaveBeenCalledWith({ emailAddress: ["alice@example.com"] });
-  });
-
-  it("tracks failures and continues when Clerk user creation fails with non-exists error", async () => {
+  it("tracks failures and continues when Supabase user creation fails", async () => {
     mockCreateUser
-      .mockRejectedValueOnce({
-        errors: [{ code: "some_other_error", message: "Service unavailable" }],
-      })
-      .mockResolvedValueOnce({ id: "clerk-user-2" });
+      .mockResolvedValueOnce(supabaseError("Service unavailable"))
+      .mockResolvedValueOnce(supabaseUser("supabase-user-2"));
 
     const rows: ImportRow[] = [
       { name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" },
@@ -249,20 +245,53 @@ describe("bulkCreateUsers", () => {
     }
   });
 
-  it("tracks failure when form_identifier_exists but no user found in Clerk", async () => {
-    mockCreateUser.mockRejectedValueOnce({
-      errors: [{ code: "form_identifier_exists", message: "already exists" }],
+  it("links an existing Supabase user when createUser reports a duplicate", async () => {
+    mockCreateUser.mockResolvedValueOnce(supabaseError("User already registered"));
+    mockListUsers.mockResolvedValueOnce({
+      data: { users: [{ id: "existing-supabase-user", email: "alice@example.com" }] },
+      error: null,
     });
-    mockGetUserList.mockResolvedValueOnce({ data: [] }); // no user found
 
-    const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
+    const rows: ImportRow[] = [{ name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" }];
 
     const result = await bulkCreateUsers(rows);
 
-    if (!("error" in result)) {
-      expect(result.failed).toBe(1);
-      expect(result.errors[0]).toContain("alice@example.com");
-    }
+    expect(result).toEqual({ created: 1, failed: 0, errors: [] });
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ supabaseUserId: "existing-supabase-user" }),
+    );
+    expect(mockDeleteUser).not.toHaveBeenCalled();
+  });
+
+  it("reuses fetched Supabase users for duplicate rows in the same import", async () => {
+    mockCreateUser
+      .mockResolvedValueOnce(supabaseError("User already registered"))
+      .mockResolvedValueOnce(supabaseError("User already registered"));
+    mockListUsers.mockResolvedValueOnce({
+      data: {
+        users: [
+          { id: "existing-supabase-user-1", email: "alice@example.com" },
+          { id: "existing-supabase-user-2", email: "bob@example.com" },
+        ],
+      },
+      error: null,
+    });
+
+    const rows: ImportRow[] = [
+      { name: "Alice Smith", email: "alice@example.com", role: "member", status: "active" },
+      { name: "Bob Jones", email: "bob@example.com", role: "member", status: "active" },
+    ];
+
+    const result = await bulkCreateUsers(rows);
+
+    expect(result).toEqual({ created: 2, failed: 0, errors: [] });
+    expect(mockListUsers).toHaveBeenCalledTimes(1);
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ supabaseUserId: "existing-supabase-user-1" }),
+    );
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ supabaseUserId: "existing-supabase-user-2" }),
+    );
   });
 });
 
@@ -277,8 +306,11 @@ describe("sendWelcomeBroadcast", () => {
 describe("bulkCreateUsers — edge cases", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockCreateUser.mockResolvedValue({ id: "clerk-new-user" });
+    mockCreateUser.mockResolvedValue(supabaseUser("supabase-new-user"));
+    mockDeleteUser.mockResolvedValue({ data: {}, error: null });
+    mockListUsers.mockResolvedValue({ data: { users: [] }, error: null });
     mockInsertValues.mockResolvedValue(undefined);
+    mockReturning.mockResolvedValue([{ id: "profile-id" }]);
   });
 
   it("handles row with empty name gracefully", async () => {
@@ -289,9 +321,11 @@ describe("bulkCreateUsers — edge cases", () => {
     expect(result).toEqual({ created: 1, failed: 0, errors: [] });
     expect(mockCreateUser).toHaveBeenCalledWith(
       expect.objectContaining({
-        emailAddress: ["noname@example.com"],
-        firstName: undefined,
-        lastName: undefined,
+        email: "noname@example.com",
+        user_metadata: expect.objectContaining({
+          first_name: undefined,
+          last_name: undefined,
+        }),
       }),
     );
   });
@@ -304,8 +338,10 @@ describe("bulkCreateUsers — edge cases", () => {
     expect(result).toEqual({ created: 1, failed: 0, errors: [] });
     expect(mockCreateUser).toHaveBeenCalledWith(
       expect.objectContaining({
-        firstName: "Madonna",
-        lastName: undefined,
+        user_metadata: expect.objectContaining({
+          first_name: "Madonna",
+          last_name: undefined,
+        }),
       }),
     );
   });
@@ -319,8 +355,10 @@ describe("bulkCreateUsers — edge cases", () => {
 
     expect(mockCreateUser).toHaveBeenCalledWith(
       expect.objectContaining({
-        firstName: "Jean",
-        lastName: "Claude Van Damme",
+        user_metadata: expect.objectContaining({
+          first_name: "Jean",
+          last_name: "Claude Van Damme",
+        }),
       }),
     );
   });
@@ -347,24 +385,7 @@ describe("bulkCreateUsers — edge cases", () => {
     );
   });
 
-  it("tracks failure when form_identifier_exists and getUserList throws", async () => {
-    mockCreateUser.mockRejectedValueOnce({
-      errors: [{ code: "form_identifier_exists", message: "already exists" }],
-    });
-    mockGetUserList.mockRejectedValueOnce(new Error("Clerk API down"));
-
-    const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
-
-    const result = await bulkCreateUsers(rows);
-
-    if (!("error" in result)) {
-      expect(result.failed).toBe(1);
-      expect(result.errors[0]).toContain("alice@example.com");
-      expect(result.errors[0]).toContain("Clerk API down");
-    }
-  });
-
-  it("handles Clerk error without structured errors array", async () => {
+  it("handles Supabase thrown error", async () => {
     mockCreateUser.mockRejectedValueOnce(new Error("Network timeout"));
 
     const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
@@ -377,7 +398,7 @@ describe("bulkCreateUsers — edge cases", () => {
     }
   });
 
-  it("rolls back Clerk user and counts as failed when DB insert fails", async () => {
+  it("rolls back Supabase user and counts as failed when DB insert fails", async () => {
     mockReturning.mockRejectedValueOnce(new Error("DB insert failed"));
 
     const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
@@ -391,35 +412,15 @@ describe("bulkCreateUsers — edge cases", () => {
       expect(result.errors[0]).toContain("alice@example.com");
     }
     expect(logError).toHaveBeenCalled();
-    // Newly-created Clerk user should be rolled back
-    expect(mockDeleteUser).toHaveBeenCalledWith("clerk-new-user");
-  });
-
-  it("does not roll back a pre-existing Clerk user when DB insert fails", async () => {
-    mockCreateUser.mockRejectedValueOnce({
-      errors: [{ code: "form_identifier_exists", message: "already exists" }],
-    });
-    mockGetUserList.mockResolvedValueOnce({ data: [{ id: "existing-clerk-user" }] });
-    mockReturning.mockRejectedValueOnce(new Error("DB insert failed"));
-
-    const rows: ImportRow[] = [{ name: "Alice", email: "alice@example.com", role: "member", status: "active" }];
-
-    const result = await bulkCreateUsers(rows);
-
-    if (!("error" in result)) {
-      expect(result.failed).toBe(1);
-      expect(result.errors[0]).toContain("alice@example.com");
-    }
-    expect(logError).toHaveBeenCalled();
-    // Pre-existing Clerk user must NOT be deleted
-    expect(mockDeleteUser).not.toHaveBeenCalled();
+    // Newly-created Supabase user should be rolled back
+    expect(mockDeleteUser).toHaveBeenCalledWith("supabase-new-user");
   });
 
   it("processes multiple rows and tracks mixed success/failure", async () => {
     mockCreateUser
-      .mockResolvedValueOnce({ id: "clerk-1" })
-      .mockRejectedValueOnce({ errors: [{ code: "rate_limited", message: "Too many requests" }] })
-      .mockResolvedValueOnce({ id: "clerk-3" });
+      .mockResolvedValueOnce(supabaseUser("supabase-1"))
+      .mockResolvedValueOnce(supabaseError("Too many requests"))
+      .mockResolvedValueOnce(supabaseUser("supabase-3"));
 
     const rows: ImportRow[] = [
       { name: "Alice", email: "alice@example.com", role: "member", status: "active" },

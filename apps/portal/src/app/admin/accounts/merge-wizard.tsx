@@ -185,8 +185,8 @@ function SelectStep({
         Select primary account
       </h3>
       <p className="mb-4 text-base-content/60 text-sm">
-        The primary account will be kept. If both accounts have signed in, the other account's sign-in methods will be
-        transferred to it.
+        The primary account will be kept. If only the duplicate has an auth account, that auth account will be linked to
+        the primary profile.
       </p>
 
       <div className="space-y-3">
@@ -212,7 +212,7 @@ function SelectStep({
               </div>
               <div className="mt-1 text-base-content/60 text-xs">
                 {profile.email} · {profile.status ?? "unknown"} · {profile.role ?? "no role"} ·{" "}
-                {profile.clerkUserId ? "Signed in" : "Never signed in"} · Score: {scores[profile.id]}
+                {profile.supabaseUserId ? "Has auth account" : "No auth account"} · Score: {scores[profile.id]}
               </div>
             </div>
           </label>
@@ -269,13 +269,11 @@ function ReviewStep({ primary, duplicate, titleId, merging, error, onBack, onCon
         <div className="rounded-md border border-warning/30 bg-warning/10 p-3">
           <div className="font-medium text-warning-content text-xs">What will happen:</div>
           <ul className="mt-1 list-inside list-disc space-y-0.5 text-base-content/70 text-xs">
-            {duplicate.clerkUserId && !primary.clerkUserId && (
-              <li>
-                Sign-in from {duplicate.email} will be transferred to {primary.email}
-              </li>
+            {duplicate.supabaseUserId && !primary.supabaseUserId && (
+              <li>The auth account for {duplicate.email} will be linked to the primary profile</li>
             )}
-            {duplicate.clerkUserId && primary.clerkUserId && (
-              <li>The duplicate sign-in account will be deleted ({primary.email} keeps its own sign-in)</li>
+            {duplicate.supabaseUserId && primary.supabaseUserId && (
+              <li>The duplicate auth account will be deleted ({primary.email} keeps its own auth account)</li>
             )}
             <li>The duplicate account and its data will be permanently deleted</li>
             <li>This merge will be logged for audit purposes</li>
@@ -320,8 +318,8 @@ function ResultStep({ result, primary, titleId, onClose }: ResultStepProps) {
           </div>
         </div>
 
-        {result.clerkTransferred && (
-          <p className="text-base-content/70 text-xs">Sign-in transferred to the primary account.</p>
+        {result.authTransferred && (
+          <p className="text-base-content/70 text-xs">Auth account linked to primary profile.</p>
         )}
       </div>
 

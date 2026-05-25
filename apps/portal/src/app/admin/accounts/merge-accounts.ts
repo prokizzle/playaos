@@ -1,30 +1,26 @@
 "use server";
 
-import { clerkClient } from "@clerk/nextjs/server";
 import { db } from "@playa-os/db/client";
 import { accountMergeLogs, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { and, eq } from "drizzle-orm";
 
 export interface MergeResult {
-  clerkTransferred: boolean;
+  authTransferred: boolean;
   primaryProfileId: string;
   mergedProfileEmail: string;
 }
 
 /**
  * Merges a duplicate profile into a primary profile:
- * 1. If duplicate has Clerk auth but primary does not, reassigns clerkUserId to primary (DB only)
+ * 1. If duplicate has Supabase auth but primary does not, links that auth account to the primary profile (DB only)
  * 2. Deletes the duplicate profile row in a transaction (cascades all FK children)
  * 3. Logs the merge to account_merge_logs
- * 4. Deletes the duplicate Clerk user AFTER the DB transaction (if primary already had Clerk auth)
+ * 4. Deletes the duplicate Supabase user AFTER the DB transaction (if primary already had Supabase auth)
  * 5. Invalidates admin caches
- *
- * Note: When both profiles have Clerk users, the duplicate Clerk account is deleted but sign-in
- * methods are not transferred (Clerk has no merge API). The admin should advise the user to
- * re-link any needed sign-in methods.
  */
 export async function mergeAccounts(primaryProfileId: string, duplicateProfileId: string): Promise<MergeResult> {
   const { orgId, profileId: mergedById } = await requireAdminContext();
@@ -40,22 +36,22 @@ export async function mergeAccounts(primaryProfileId: string, duplicateProfileId
   if (!primaryProfile) throw new Error("Primary profile not found");
   if (!duplicateProfile) throw new Error("Duplicate profile not found");
 
-  // If duplicate has Clerk auth but primary doesn't, we reassign clerkUserId so the
-  // primary inherits the sign-in — we must NOT delete that Clerk user afterward.
-  const reassignClerk = !primaryProfile.clerkUserId && Boolean(duplicateProfile.clerkUserId);
+  // If duplicate has Supabase auth but primary doesn't, the primary profile links
+  // to that auth account. The Supabase Auth email/metadata remains unchanged.
+  const reassignAuth = !primaryProfile.supabaseUserId && Boolean(duplicateProfile.supabaseUserId);
 
   // All DB writes are atomic: if audit log insert fails, the delete is rolled back.
-  // When reassigning clerkUserId, we must clear the duplicate's value first to avoid
-  // violating the unique constraint on (clerk_user_id, org_id) while both rows exist.
+  // When reassigning supabaseUserId, clear the duplicate first to avoid violating
+  // the unique constraint on (supabase_user_id, org_id) while both rows exist.
   await db.transaction(async (tx) => {
-    if (reassignClerk) {
+    if (reassignAuth) {
       await tx
         .update(profiles)
-        .set({ clerkUserId: null })
+        .set({ supabaseUserId: null })
         .where(and(eq(profiles.id, duplicateProfileId), eq(profiles.orgId, orgId)));
       await tx
         .update(profiles)
-        .set({ clerkUserId: duplicateProfile.clerkUserId })
+        .set({ supabaseUserId: duplicateProfile.supabaseUserId })
         .where(and(eq(profiles.id, primaryProfileId), eq(profiles.orgId, orgId)));
     }
 
@@ -65,29 +61,33 @@ export async function mergeAccounts(primaryProfileId: string, duplicateProfileId
       orgId,
       primaryProfileId,
       mergedProfileEmail: duplicateProfile.email,
-      mergedAuthProvider: duplicateProfile.clerkUserId ? "clerk" : null,
+      mergedAuthProvider: duplicateProfile.supabaseUserId ? "supabase" : null,
       mergedBy: mergedById,
       details: {
         duplicateProfileId,
         duplicateFirstName: duplicateProfile.firstName,
         duplicateLastName: duplicateProfile.lastName,
-        reassignClerk,
+        reassignAuth,
       },
     });
   });
 
-  // Delete the duplicate Clerk user AFTER the DB transaction commits.
-  // Skip if we reassigned that clerkUserId to the primary — that Clerk user is now the primary's.
-  if (duplicateProfile.clerkUserId && !reassignClerk) {
+  // Delete the duplicate Supabase user AFTER the DB transaction commits.
+  // Skip if we reassigned that supabaseUserId to the primary.
+  if (duplicateProfile.supabaseUserId && !reassignAuth) {
     try {
-      const clerk = await clerkClient();
-      await clerk.users.deleteUser(duplicateProfile.clerkUserId);
+      const supabase = createServiceClient();
+      const { error } = await supabase.auth.admin.deleteUser(duplicateProfile.supabaseUserId);
+      if (error) throw error;
     } catch (err) {
       invalidate.adminProfiles();
       invalidate.adminAccounts();
-      logError(err, { action: "mergeAccounts.clerkDelete", extra: { clerkUserId: duplicateProfile.clerkUserId } });
+      logError(err, {
+        action: "mergeAccounts.supabaseDelete",
+        extra: { supabaseUserId: duplicateProfile.supabaseUserId },
+      });
       throw new Error(
-        "The profile merge completed, but deleting the duplicate Clerk account failed. Please retry or contact support.",
+        "The profile merge completed, but deleting the duplicate auth account failed. Please retry or contact support.",
       );
     }
   }
@@ -96,7 +96,7 @@ export async function mergeAccounts(primaryProfileId: string, duplicateProfileId
   invalidate.adminAccounts();
 
   return {
-    clerkTransferred: reassignClerk,
+    authTransferred: reassignAuth,
     primaryProfileId,
     mergedProfileEmail: duplicateProfile.email,
   };

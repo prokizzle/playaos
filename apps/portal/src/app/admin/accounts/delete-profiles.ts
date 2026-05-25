@@ -8,7 +8,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 /**
  * Deletes one or more orphan profiles. Restricted to true orphans: placeholder
- * "New User" name AND never signed in (clerkUserId IS NULL). This prevents
+ * "New User" name AND never signed in (supabaseUserId IS NULL). This prevents
  * accidental deletion of invited-but-not-yet-signed-in members who have real names.
  * Cascades to all FK children (applications, payments, etc.).
  */
@@ -24,7 +24,7 @@ export async function deleteProfiles(profileIds: string[]): Promise<{ deleted: n
         eq(profiles.orgId, orgId),
         inArray(profiles.id, profileIds),
         // Safety guards: only delete true orphans (placeholder name + never signed in)
-        isNull(profiles.clerkUserId),
+        isNull(profiles.supabaseUserId),
         sql`lower(${profiles.firstName}) = 'new'`,
         sql`lower(${profiles.lastName}) = 'user'`,
       ),
