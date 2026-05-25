@@ -1,25 +1,29 @@
 import { headers } from "next/headers";
 
-import { auth, currentUser } from "@clerk/nextjs/server";
 import { AuthError } from "@playa-os/portal-infra/errors/errors";
 import { logInfo } from "@playa-os/portal-infra/errors/logger";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { buildOrgAbility } from "@/lib/casl/build-ability";
 import { isPlainFeaturesObject } from "@/lib/casl/features";
 import { db } from "@/lib/drizzle";
 import { orgAbilities, profiles } from "@/lib/drizzle/schema/schema";
 import { resolveOrgFromHost } from "@/lib/org-context";
+import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 /**
- * Portal auth: resolves org from hostname, finds profile by clerkUserId + orgId.
- * Does NOT require Clerk org membership — only requires a Clerk user session.
- * Falls back to email matching for the invite path (profile with null clerkUserId).
+ * Portal auth: resolves org from hostname, finds profile by supabaseUserId + orgId.
+ * Does NOT require Clerk org membership — only requires a Supabase user session.
+ * Falls back to email matching for the invite path (profile with null supabaseUserId).
  * Auto-creates an applicant profile for brand-new SSO users with no pre-existing record.
  */
 export async function requirePortalAuth() {
-  const { userId } = await auth();
-  if (!userId) throw new AuthError();
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+  if (error || !user) throw new AuthError();
 
   // Resolve org from hostname
   const headersList = await headers();
@@ -29,47 +33,45 @@ export async function requirePortalAuth() {
   const org = await resolveOrgFromHost(host);
   if (!org) throw new AuthError("Organization not found");
 
-  // Try to find profile by clerkUserId + orgId
+  // Try to find profile by supabaseUserId + orgId
   let profile = await db.query.profiles.findFirst({
-    where: and(eq(profiles.clerkUserId, userId), eq(profiles.orgId, org.id)),
+    where: and(eq(profiles.supabaseUserId, user.id), eq(profiles.orgId, org.id)),
   });
 
-  // Invite path: no profile by clerkUserId, try email match across all Clerk email addresses
+  // Invite path: no profile by supabaseUserId, try email match
   if (!profile) {
-    const clerkUser = await currentUser();
-    const emails = clerkUser?.emailAddresses?.map((e) => e.emailAddress).filter(Boolean) ?? [];
+    const email = user.email;
 
-    for (const email of emails) {
+    if (email) {
       const candidate = await db.query.profiles.findFirst({
-        where: and(eq(profiles.email, email), eq(profiles.orgId, org.id)),
+        where: and(eq(profiles.email, email), eq(profiles.orgId, org.id), isNull(profiles.supabaseUserId)),
       });
       if (candidate) {
         profile = candidate;
-        break;
       }
     }
 
-    // Backfill clerkUserId on the matched profile
-    if (profile && !profile.clerkUserId) {
-      await db.update(profiles).set({ clerkUserId: userId }).where(eq(profiles.id, profile.id));
-      profile = { ...profile, clerkUserId: userId };
+    // Backfill supabaseUserId on the matched profile
+    if (profile && !profile.supabaseUserId) {
+      await db.update(profiles).set({ supabaseUserId: user.id }).where(eq(profiles.id, profile.id));
+      profile = { ...profile, supabaseUserId: user.id };
     }
 
     // SSO new-user path: no pre-existing profile — auto-create an applicant record
-    if (!profile && clerkUser) {
-      const email = clerkUser.primaryEmailAddress?.emailAddress;
-      if (!email) throw new AuthError("No email address on Clerk user");
+    if (!profile) {
+      if (!email) throw new AuthError("No email address on Supabase user");
 
       const newProfileId = crypto.randomUUID();
       const referralCode = crypto.randomUUID().slice(0, 8).toUpperCase();
+      const metadata = user.user_metadata;
 
       try {
         await db.insert(profiles).values({
           id: newProfileId,
-          clerkUserId: userId,
+          supabaseUserId: user.id,
           email,
-          firstName: clerkUser.firstName ?? "",
-          lastName: clerkUser.lastName ?? "",
+          firstName: typeof metadata?.first_name === "string" ? metadata.first_name : "",
+          lastName: typeof metadata?.last_name === "string" ? metadata.last_name : "",
           referralCode,
           orgId: org.id,
           role: "applicant",
@@ -84,13 +86,17 @@ export async function requirePortalAuth() {
         profile = await db.query.profiles.findFirst({
           where: eq(profiles.id, newProfileId),
         });
-      } catch {
-        // Race condition: another request (or webhook) already created the profile.
-        // Re-read by clerkUserId + orgId to get the winning insert.
-        profile = await db.query.profiles.findFirst({
-          where: and(eq(profiles.clerkUserId, userId), eq(profiles.orgId, org.id)),
-        });
-        if (!profile) throw new AuthError("Profile creation failed");
+      } catch (err) {
+        if (err instanceof Error && err.message.includes("duplicate key")) {
+          // Race condition: another request (or webhook) already created the profile.
+          // Re-read by supabaseUserId + orgId to get the winning insert.
+          profile = await db.query.profiles.findFirst({
+            where: and(eq(profiles.supabaseUserId, user.id), eq(profiles.orgId, org.id)),
+          });
+          if (!profile) throw new AuthError("Profile creation failed");
+        } else {
+          throw err;
+        }
       }
     }
   }
@@ -116,7 +122,8 @@ export async function requirePortalAuth() {
     orgId: org.id,
     profileId: profile.id,
     userId: profile.id,
-    clerkUserId: userId,
+    clerkUserId: "", // No longer used during transition
+    supabaseUserId: user.id,
     clerkOrgId: "", // No longer needed for portal auth
     role: profile.role,
     email: profile.email,

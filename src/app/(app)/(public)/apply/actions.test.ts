@@ -66,13 +66,15 @@ vi.mock("@playa-os/portal-data/config/camp", () => ({
   })),
 }));
 
-// Mock Clerk auth (getDefaultOrgId and requireAuth used by actions)
+// Mock auth helpers (getDefaultOrgId and getPlatformUser used by actions)
 vi.mock("@/lib/auth/clerk", () => ({
   getDefaultOrgId: vi.fn().mockResolvedValue("org-1"),
 }));
 
-vi.mock("@playa-os/portal-infra/errors/helpers", () => ({
-  requireAuth: vi.fn().mockResolvedValue({ id: "user-123", email: "test@example.com", role: "member" }),
+vi.mock("@/lib/auth/platform", () => ({
+  getPlatformUser: vi
+    .fn()
+    .mockResolvedValue({ id: "supabase-user-123", email: "test@example.com", firstName: "Test", lastName: "User" }),
 }));
 
 // Mock Clerk client — vi.hoisted() ensures these are initialized before vi.mock hoisting
@@ -492,9 +494,9 @@ describe("getCurrentUserApplication", () => {
     vi.clearAllMocks();
   });
 
-  it("returns no_user when requireAuth returns no user", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    vi.mocked(requireAuth).mockRejectedValueOnce(new Error("Not authenticated"));
+  it("returns no_user when getPlatformUser returns no user", async () => {
+    const { getPlatformUser } = await import("@/lib/auth/platform");
+    vi.mocked(getPlatformUser).mockResolvedValueOnce(null);
 
     const result = await getCurrentUserApplication();
 
@@ -503,8 +505,13 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns no_application when profile not found", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
+    const { getPlatformUser } = await import("@/lib/auth/platform");
+    vi.mocked(getPlatformUser).mockResolvedValueOnce({
+      id: "supabase-user-1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+    });
 
     mockFindFirst.mockResolvedValueOnce(null); // profile not found
 
@@ -514,8 +521,13 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns no_application when no application exists", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
+    const { getPlatformUser } = await import("@/lib/auth/platform");
+    vi.mocked(getPlatformUser).mockResolvedValueOnce({
+      id: "supabase-user-1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+    });
 
     mockFindFirst
       .mockResolvedValueOnce({
@@ -534,8 +546,13 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns submitted status for non-draft applications", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
+    const { getPlatformUser } = await import("@/lib/auth/platform");
+    vi.mocked(getPlatformUser).mockResolvedValueOnce({
+      id: "supabase-user-1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+    });
 
     mockFindFirst
       .mockResolvedValueOnce({
@@ -554,8 +571,8 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns error status on exception", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    vi.mocked(requireAuth).mockRejectedValueOnce(new Error("Auth failure"));
+    const { getPlatformUser } = await import("@/lib/auth/platform");
+    vi.mocked(getPlatformUser).mockRejectedValueOnce(new Error("Auth failure"));
 
     const result = await getCurrentUserApplication();
 
@@ -563,8 +580,13 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns draft with burning_man_before 'yes' when burningManBefore is true", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
+    const { getPlatformUser } = await import("@/lib/auth/platform");
+    vi.mocked(getPlatformUser).mockResolvedValueOnce({
+      id: "supabase-user-1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+    });
 
     mockFindFirst
       .mockResolvedValueOnce({
@@ -600,8 +622,13 @@ describe("getCurrentUserApplication", () => {
   });
 
   it("returns draft with null fields falling back to empty strings and defaults", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
+    const { getPlatformUser } = await import("@/lib/auth/platform");
+    vi.mocked(getPlatformUser).mockResolvedValueOnce({
+      id: "supabase-user-1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+    });
 
     mockFindFirst
       .mockResolvedValueOnce({
@@ -895,9 +922,13 @@ describe("getCurrentUserApplication – additional branches", () => {
   });
 
   it("returns no_user when user has no email", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    // biome-ignore lint/suspicious/noExplicitAny: intentionally testing invalid input
-    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: null, role: "member" } as any);
+    const { getPlatformUser } = await import("@/lib/auth/platform");
+    vi.mocked(getPlatformUser).mockResolvedValueOnce({
+      id: "supabase-user-1",
+      email: "",
+      firstName: "Test",
+      lastName: "User",
+    });
 
     const result = await getCurrentUserApplication();
 
@@ -905,8 +936,13 @@ describe("getCurrentUserApplication – additional branches", () => {
   });
 
   it("returns draft status with form data when application is a draft", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
+    const { getPlatformUser } = await import("@/lib/auth/platform");
+    vi.mocked(getPlatformUser).mockResolvedValueOnce({
+      id: "supabase-user-1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+    });
 
     mockFindFirst
       .mockResolvedValueOnce({
@@ -961,8 +997,13 @@ describe("getCurrentUserApplication – additional branches", () => {
   });
 
   it("returns draft with step 1 when draftStep is null", async () => {
-    const { requireAuth } = await import("@playa-os/portal-infra/errors/helpers");
-    vi.mocked(requireAuth).mockResolvedValueOnce({ id: "user-1", email: "test@example.com", role: "member" });
+    const { getPlatformUser } = await import("@/lib/auth/platform");
+    vi.mocked(getPlatformUser).mockResolvedValueOnce({
+      id: "supabase-user-1",
+      email: "test@example.com",
+      firstName: "Test",
+      lastName: "User",
+    });
 
     mockFindFirst
       .mockResolvedValueOnce({
