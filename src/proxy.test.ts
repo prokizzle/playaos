@@ -1,93 +1,153 @@
 import { NextRequest } from "next/server";
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@clerk/nextjs/server", () => {
-  return {
-    clerkMiddleware: (handler: (...args: unknown[]) => unknown) => handler,
-    createRouteMatcher: (routes: string[]) => (req: NextRequest) =>
-      routes.some((route) => {
-        const base = route.replace(/\(.*\)$/, "");
-        return req.nextUrl.pathname === base || req.nextUrl.pathname.startsWith(base.endsWith("/") ? base : `${base}/`);
-      }),
-  };
+const { mockGetUser } = vi.hoisted(() => ({
+  mockGetUser: vi.fn(),
+}));
+
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: vi.fn(() => ({
+    auth: {
+      getUser: mockGetUser,
+    },
+  })),
+}));
+
+beforeEach(() => {
+  mockGetUser.mockReset();
+  vi.mocked(createServerClient).mockClear();
+  mockGetUser.mockResolvedValue({ data: { user: { id: "supabase-user-1" } }, error: null });
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "publishable-key");
 });
 
+const { createServerClient } = await import("@supabase/ssr");
 const { default: proxy } = await import("./proxy");
-
-const handler = proxy as unknown as (auth: ReturnType<typeof makeAuth>, req: NextRequest) => Promise<Response>;
 
 function makeRequest(path: string, host = "camp-name.playaos.app") {
   return new NextRequest(`https://${host}${path}`, { headers: { host } });
 }
 
-function makeAuth() {
-  return {
-    protect: vi.fn(),
-  };
-}
-
 describe("root proxy", () => {
   it("redirects org-host platform routes to app host while preserving path and query", async () => {
-    const auth = makeAuth();
     const req = makeRequest("/billing?tab=invoices", "my-camp.playaos.app");
 
-    const res = await handler(auth, req);
+    const res = await proxy(req);
 
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("https://app.playaos.app/billing?tab=invoices");
-    expect(auth.protect).not.toHaveBeenCalled();
+    expect(mockGetUser).not.toHaveBeenCalled();
   });
 
   it("redirects platform root to dashboard", async () => {
-    const auth = makeAuth();
     const req = makeRequest("/", "app.playaos.app");
 
-    const res = await handler(auth, req);
+    const res = await proxy(req);
 
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("https://app.playaos.app/dashboard");
-    expect(auth.protect).not.toHaveBeenCalled();
+    expect(mockGetUser).not.toHaveBeenCalled();
   });
 
   it("rewrites org portal root to camp landing", async () => {
-    const auth = makeAuth();
     const req = makeRequest("/", "my-camp.playaos.app");
 
-    const res = await handler(auth, req);
+    const res = await proxy(req);
 
     expect(res.status).toBe(200);
     expect(res.headers.get("x-middleware-rewrite")).toBe("https://my-camp.playaos.app/camp");
+    expect(res.headers.get("x-middleware-request-x-org-host")).toBe("my-camp.playaos.app");
   });
 
   it("redirects legacy marketing /m to root", async () => {
-    const auth = makeAuth();
     const req = makeRequest("/m", "playaos.app");
 
-    const res = await handler(auth, req);
+    const res = await proxy(req);
 
     expect(res.status).toBe(308);
     expect(res.headers.get("location")).toBe("https://playaos.app/");
   });
 
   it("redirects marketing-host platform routes to app host while preserving path and query", async () => {
-    const auth = makeAuth();
     const req = makeRequest("/dashboard?tab=overview", "playaos.app");
 
-    const res = await handler(auth, req);
+    const res = await proxy(req);
 
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("https://app.playaos.app/dashboard?tab=overview");
-    expect(auth.protect).not.toHaveBeenCalled();
+    expect(mockGetUser).not.toHaveBeenCalled();
   });
 
   it("passes marketing root through without rewrite", async () => {
-    const auth = makeAuth();
     const req = makeRequest("/", "playaos.app");
 
-    const res = await handler(auth, req);
+    const res = await proxy(req);
 
     expect(res.status).toBe(200);
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  it("allows protected platform routes with a verified Supabase session", async () => {
+    const req = makeRequest("/settings", "app.playaos.app");
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(200);
+    expect(mockGetUser).toHaveBeenCalledTimes(1);
+    expect(res.headers.get("cache-control")).toBe("private, no-cache, no-store, must-revalidate");
+  });
+
+  it("keeps platform sign-up and sign-in routes public", async () => {
+    for (const path of ["/sign-up", "/sign-in/tasks/choose-camp"]) {
+      const req = makeRequest(path, "app.playaos.app");
+
+      const res = await proxy(req);
+
+      expect(res.status).toBe(200);
+    }
+    expect(mockGetUser).not.toHaveBeenCalled();
+  });
+
+  it("scopes Supabase cookies to the base domain only for base-domain org hosts", async () => {
+    const req = makeRequest("/payments", "my-camp.playaos.app");
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(createServerClient)).toHaveBeenCalledWith(
+      "https://project.supabase.co",
+      "publishable-key",
+      expect.objectContaining({
+        cookieOptions: expect.objectContaining({ domain: ".playaos.app" }),
+      }),
+    );
+    expect(res.headers.get("x-middleware-request-x-org-host")).toBe("my-camp.playaos.app");
+  });
+
+  it("does not set a Supabase cookie domain for custom org hosts", async () => {
+    const req = makeRequest("/payments", "camp.example.com");
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(createServerClient)).toHaveBeenCalledWith(
+      "https://project.supabase.co",
+      "publishable-key",
+      expect.objectContaining({
+        cookieOptions: expect.not.objectContaining({ domain: expect.any(String) }),
+      }),
+    );
+    expect(res.headers.get("x-middleware-request-x-org-host")).toBe("camp.example.com");
+  });
+
+  it("redirects protected platform routes to login without a Supabase session", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
+    const req = makeRequest("/settings?tab=profile", "app.playaos.app");
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("https://app.playaos.app/login?return_to=%2Fsettings%3Ftab%3Dprofile");
   });
 });
