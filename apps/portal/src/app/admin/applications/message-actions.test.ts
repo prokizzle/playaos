@@ -18,7 +18,7 @@ vi.mock("@playa-os/portal-data/email/client", () => ({
   sendEmail: (options: unknown) => mockSendEmail(options),
 }));
 
-// Mock Clerk auth
+// Mock auth context
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireOrgContext: vi.fn().mockResolvedValue({
     orgId: "org-1",

@@ -135,7 +135,9 @@ describe("portal middleware", () => {
       data: { session: { access_token: "supabase-token" } },
       error: null,
     });
-    const req = makeRequest("/api/member/whoami", "my-camp.playaos.app", { authorization: "Bearer clerk-token" });
+    const req = makeRequest("/api/member/whoami", "my-camp.playaos.app", {
+      authorization: "Bearer non-supabase-token",
+    });
 
     const res = await middleware(req);
 
