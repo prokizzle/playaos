@@ -3,7 +3,7 @@ title: "@playaos/sdk"
 description: React SDK for embedding PlayaOS into your camp's own site — Provider, hooks, and drop-in components.
 ---
 
-`@playaos/sdk` lets a camp drop PlayaOS data into their own marketing site or member portal without rebuilding the wiring. Same shape as Stripe Elements / Clerk / Supabase: a single root `<PlayaOSProvider>` holds your API key + org, descendant hooks read live data, and drop-in components render brand-themable UI.
+`@playaos/sdk` lets a camp drop PlayaOS data into their own marketing site or member portal without rebuilding the wiring. Same shape as Stripe Elements or a React app provider: a single root `<PlayaOSProvider>` holds your API key + org, descendant hooks read live data, and drop-in components render brand-themable UI.
 
 This SDK pairs with [`@playaos/api-client`](/sdks/api-client) — the SDK uses the API client under the hood, but exposes a React-shaped surface (Provider, hooks, components) so you don't have to wire data fetching yourself.
 
@@ -196,7 +196,7 @@ Read-only pill showing a member's current dues status. The smallest end-to-end c
 
 ## Theming
 
-Brand customization happens through the Provider's `appearance` prop. Same pattern as Clerk's `appearance` — slot classes + CSS variables.
+Brand customization happens through the Provider's `appearance` prop: slot classes + CSS variables.
 
 ```tsx
 <PlayaOSProvider

@@ -1,6 +1,6 @@
 // Client-safe error classes shared across workspace packages.
-// Living here (instead of @playa-os/auth) avoids dragging Clerk's
-// server-only modules into client bundles via the auth package's index.
+// Living here (instead of @playa-os/auth) avoids dragging server-only
+// auth modules into client bundles via the auth package's index.
 
 export class ForbiddenError extends Error {
   constructor(message = "Permission denied") {
