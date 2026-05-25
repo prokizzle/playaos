@@ -38,7 +38,7 @@ vi.mock("@/lib/email/templates/interview-reply-forward", () => ({
   })),
 }));
 
-// Mock Clerk default org ID
+// Mock default org ID
 vi.mock("@/lib/auth/clerk", () => ({
   getDefaultOrgId: vi.fn().mockResolvedValue("org-1"),
 }));

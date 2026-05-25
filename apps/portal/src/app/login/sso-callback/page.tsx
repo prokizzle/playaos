@@ -8,9 +8,8 @@ import { buildAuthRedirectUrl } from "@/lib/login-redirect";
  *
  * The auth-app owns the OAuth handoff. If an in-flight OAuth round-trip lands
  * here (e.g. a misconfigured provider, or a user with a stale bookmark), the
- * callback's query params — `code`, `state`, Clerk handshake tokens — must
- * propagate verbatim or the auth handler at auth.playaos.app can't complete
- * the flow.
+ * callback's query params must propagate verbatim or the auth handler at
+ * auth.playaos.app can't complete the flow.
  */
 export default async function SSOCallbackPage({
   searchParams,
