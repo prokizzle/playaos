@@ -36,7 +36,7 @@ describe("Supabase Auth Hook migration", () => {
     );
   });
 
-  it("adds Supabase-compatible RLS helper functions without removing the Clerk org fallback", () => {
+  it("adds Supabase-compatible RLS helper functions without removing the legacy org fallback", () => {
     expect(sql).toContain("CREATE OR REPLACE FUNCTION public.current_org_id()");
     expect(sql).toContain("auth.jwt() ->> 'org_id'");
     expect(sql).toContain("(auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text");
