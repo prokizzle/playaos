@@ -4,8 +4,8 @@
  *
  * Seeds two orgs with one profile each. Authenticates as profile A and
  * tries to read profile B by ID — expects `undefined` because the RLS
- * policy on `profiles` filters by `org_id = (auth.jwt() -> 'publicMetadata'
- * ->> 'orgId')::uuid`. The same-org read should succeed.
+ * policy on `profiles` filters by `org_id = auth.jwt()->>'org_id'` and
+ * `supabase_user_id = auth.jwt()->>'sub'`. The same-org read should succeed.
  *
  * Skips when DATABASE_URL_RLS is absent so the CI unit-test job is
  * unaffected. Requires:
@@ -41,8 +41,8 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
   let paymentBId: string;
   let duesPaymentAId: string;
   let duesPaymentBId: string;
-  const clerkUserA = `clerk_user_a_${SUFFIX}`;
-  const clerkUserB = `clerk_user_b_${SUFFIX}`;
+  const supabaseUserA = "11111111-1111-4111-8111-111111111111";
+  const supabaseUserB = "22222222-2222-4222-8222-222222222222";
 
   beforeAll(async () => {
     // Seed two orgs. ON CONFLICT covers re-runs of a failed teardown.
@@ -79,33 +79,33 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     const requestedProfileBId = randomUUID();
 
     const profileARows = await db.execute<{ id: string }>(sql`
-      INSERT INTO profiles (id, email, referral_code, org_id, clerk_user_id, first_name, last_name)
+      INSERT INTO profiles (id, email, referral_code, org_id, supabase_user_id, first_name, last_name)
       VALUES (
         ${requestedProfileAId},
         ${`a+${SUFFIX}@example.com`},
         ${`A${SUFFIX.slice(0, 10)}`},
         ${orgAId},
-        ${clerkUserA},
+        ${supabaseUserA},
         'Alice',
         'A'
       )
-      ON CONFLICT (clerk_user_id, org_id) DO UPDATE SET first_name = EXCLUDED.first_name
+      ON CONFLICT (supabase_user_id, org_id) DO UPDATE SET first_name = EXCLUDED.first_name
       RETURNING id
     `);
     profileAId = profileARows[0].id;
 
     const profileBRows = await db.execute<{ id: string }>(sql`
-      INSERT INTO profiles (id, email, referral_code, org_id, clerk_user_id, first_name, last_name)
+      INSERT INTO profiles (id, email, referral_code, org_id, supabase_user_id, first_name, last_name)
       VALUES (
         ${requestedProfileBId},
         ${`b+${SUFFIX}@example.com`},
         ${`B${SUFFIX.slice(0, 10)}`},
         ${orgBId},
-        ${clerkUserB},
+        ${supabaseUserB},
         'Bob',
         'B'
       )
-      ON CONFLICT (clerk_user_id, org_id) DO UPDATE SET first_name = EXCLUDED.first_name
+      ON CONFLICT (supabase_user_id, org_id) DO UPDATE SET first_name = EXCLUDED.first_name
       RETURNING id
     `);
     profileBId = profileBRows[0].id;
@@ -196,7 +196,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
 
   it("same-org read returns the row", async () => {
     const result = await getProfileByIdRls(profileAId, {
-      clerkUserId: clerkUserA,
+      supabaseUserId: supabaseUserA,
       orgId: orgAId,
     });
     expect(result?.id).toBe(profileAId);
@@ -204,7 +204,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
 
   it("cross-org read is blocked by RLS (returns undefined)", async () => {
     const result = await getProfileByIdRls(profileBId, {
-      clerkUserId: clerkUserA,
+      supabaseUserId: supabaseUserA,
       orgId: orgAId,
     });
     expect(result).toBeUndefined();
@@ -216,7 +216,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
 
   it("same-org application read returns the row + eager-loaded profile", async () => {
     const result = await getApplicationByIdRls(applicationAId, {
-      clerkUserId: clerkUserA,
+      supabaseUserId: supabaseUserA,
       orgId: orgAId,
     });
     expect(result?.id).toBe(applicationAId);
@@ -227,7 +227,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
 
   it("cross-org application read is blocked by RLS (returns undefined)", async () => {
     const result = await getApplicationByIdRls(applicationBId, {
-      clerkUserId: clerkUserA,
+      supabaseUserId: supabaseUserA,
       orgId: orgAId,
     });
     expect(result).toBeUndefined();
@@ -239,7 +239,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
 
   it("same-org payment read returns the row", async () => {
     const result = await getPaymentByIdRls(paymentAId, {
-      clerkUserId: clerkUserA,
+      supabaseUserId: supabaseUserA,
       orgId: orgAId,
     });
     expect(result?.id).toBe(paymentAId);
@@ -247,21 +247,21 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
 
   it("cross-org payment read is blocked by RLS (returns undefined)", async () => {
     const result = await getPaymentByIdRls(paymentBId, {
-      clerkUserId: clerkUserA,
+      supabaseUserId: supabaseUserA,
       orgId: orgAId,
     });
     expect(result).toBeUndefined();
   });
 
   it("listPaymentsRls returns only same-org rows", async () => {
-    const result = await listPaymentsRls({ clerkUserId: clerkUserA, orgId: orgAId }, { userId: profileAId });
+    const result = await listPaymentsRls({ supabaseUserId: supabaseUserA, orgId: orgAId }, { userId: profileAId });
     expect(result.map((r) => r.id)).toEqual([paymentAId]);
   });
 
   it("listPaymentsRls under one org cannot see another org's payments via filter", async () => {
     // Even when filtering by the other org's profile id explicitly, RLS
     // blocks the row at the source.
-    const result = await listPaymentsRls({ clerkUserId: clerkUserA, orgId: orgAId }, { userId: profileBId });
+    const result = await listPaymentsRls({ supabaseUserId: supabaseUserA, orgId: orgAId }, { userId: profileBId });
     expect(result).toEqual([]);
   });
 
@@ -270,7 +270,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
   // ---------------------------------------------------------------------------
 
   it("listDuesPaymentsRls returns only same-org rows with the eager-loaded payment", async () => {
-    const result = await listDuesPaymentsRls({ clerkUserId: clerkUserA, orgId: orgAId }, { userId: profileAId });
+    const result = await listDuesPaymentsRls({ supabaseUserId: supabaseUserA, orgId: orgAId }, { userId: profileAId });
     expect(result.map((r) => r.id)).toEqual([duesPaymentAId]);
     // Pin the with: { payment } contract — if someone drops the relation,
     // this fails instead of silently returning undefined.
@@ -278,7 +278,7 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
   });
 
   it("listDuesPaymentsRls under one org cannot see another org's dues via filter", async () => {
-    const result = await listDuesPaymentsRls({ clerkUserId: clerkUserA, orgId: orgAId }, { userId: profileBId });
+    const result = await listDuesPaymentsRls({ supabaseUserId: supabaseUserA, orgId: orgAId }, { userId: profileBId });
     expect(result).toEqual([]);
   });
 });
