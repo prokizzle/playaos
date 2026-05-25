@@ -1,8 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@clerk/nextjs/server";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { createSignedUploadUrl } from "@playa-os/portal-infra/storage/client";
 import { z } from "zod";
+
+import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 const schema = z.object({
   bucket: z.enum(["photos", "documents"]),
@@ -11,10 +13,19 @@ const schema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const { userId } = await auth();
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
   try {
+    const supabase = await createServerSupabaseClient();
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser();
+    if (error) {
+      if (isMissingSessionError(error)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      logError(error, { action: "storage/upload-url.auth" });
+      return NextResponse.json({ error: "Failed to authenticate" }, { status: 500 });
+    }
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const body = await request.json();
     const parsed = schema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: parsed.error.message }, { status: 400 });
@@ -32,7 +43,7 @@ export async function POST(request: NextRequest) {
 
     if (!basename) return NextResponse.json({ error: "Invalid filename" }, { status: 400 });
 
-    const key = `${userId}/${folder}${Date.now()}-${basename}`;
+    const key = `${user.id}/${folder}${Date.now()}-${crypto.randomUUID()}-${basename}`;
 
     const { signedUrl, token } = await createSignedUploadUrl(bucket, key);
 
@@ -41,4 +52,8 @@ export async function POST(request: NextRequest) {
     const message = err instanceof Error ? err.message : "Failed to create upload URL";
     return NextResponse.json({ error: message }, { status: 500 });
   }
+}
+
+function isMissingSessionError(error: Error): boolean {
+  return error.name === "AuthSessionMissingError" || error.message.toLowerCase().includes("auth session missing");
 }

@@ -40,65 +40,81 @@ export async function requirePortalAuth() {
 
   // Invite path: no profile by supabaseUserId, try email match
   if (!profile) {
-    const email = user.email;
+    profile = await db.transaction(async (tx) => {
+      let txProfile = null;
+      const email = user.email;
 
-    if (email) {
-      const candidate = await db.query.profiles.findFirst({
-        where: and(eq(profiles.email, email), eq(profiles.orgId, org.id), isNull(profiles.supabaseUserId)),
-      });
-      if (candidate) {
-        profile = candidate;
-      }
-    }
-
-    // Backfill supabaseUserId on the matched profile
-    if (profile && !profile.supabaseUserId) {
-      await db.update(profiles).set({ supabaseUserId: user.id }).where(eq(profiles.id, profile.id));
-      profile = { ...profile, supabaseUserId: user.id };
-    }
-
-    // SSO new-user path: no pre-existing profile — auto-create an applicant record
-    if (!profile) {
-      if (!email) throw new AuthError("No email address on Supabase user");
-
-      const newProfileId = crypto.randomUUID();
-      const referralCode = crypto.randomUUID().slice(0, 8).toUpperCase();
-      const metadata = user.user_metadata;
-
-      try {
-        await db.insert(profiles).values({
-          id: newProfileId,
-          supabaseUserId: user.id,
-          email,
-          firstName: typeof metadata?.first_name === "string" ? metadata.first_name : "",
-          lastName: typeof metadata?.last_name === "string" ? metadata.last_name : "",
-          referralCode,
-          orgId: org.id,
-          role: "applicant",
-          status: "applicant",
+      if (email) {
+        const candidate = await tx.query.profiles.findFirst({
+          where: and(eq(profiles.email, email), eq(profiles.orgId, org.id), isNull(profiles.supabaseUserId)),
         });
-
-        logInfo("Auto-created applicant profile for SSO user", {
-          action: "portal.auth",
-          extra: { profileId: newProfileId, orgId: org.id },
-        });
-
-        profile = await db.query.profiles.findFirst({
-          where: eq(profiles.id, newProfileId),
-        });
-      } catch (err) {
-        if (err instanceof Error && err.message.includes("duplicate key")) {
-          // Race condition: another request (or webhook) already created the profile.
-          // Re-read by supabaseUserId + orgId to get the winning insert.
-          profile = await db.query.profiles.findFirst({
-            where: and(eq(profiles.supabaseUserId, user.id), eq(profiles.orgId, org.id)),
-          });
-          if (!profile) throw new AuthError("Profile creation failed");
-        } else {
-          throw err;
+        if (candidate) {
+          txProfile = candidate;
         }
       }
-    }
+
+      // Backfill supabaseUserId on the matched profile
+      if (txProfile && !txProfile.supabaseUserId) {
+        const [linkedProfile] = await tx
+          .update(profiles)
+          .set({ supabaseUserId: user.id })
+          .where(and(eq(profiles.id, txProfile.id), isNull(profiles.supabaseUserId)))
+          .returning();
+        if (!linkedProfile) {
+          const winningProfile = await tx.query.profiles.findFirst({
+            where: and(eq(profiles.supabaseUserId, user.id), eq(profiles.orgId, org.id)),
+          });
+          if (!winningProfile) throw new AuthError("Profile link failed");
+          return winningProfile;
+        }
+        return linkedProfile;
+      }
+
+      // SSO new-user path: no pre-existing profile — auto-create an applicant record
+      if (!txProfile) {
+        if (!email) throw new AuthError("No email address on Supabase user");
+
+        const newProfileId = crypto.randomUUID();
+        const referralCode = crypto.randomUUID().slice(0, 8).toUpperCase();
+        const metadata = user.user_metadata;
+
+        try {
+          await tx.insert(profiles).values({
+            id: newProfileId,
+            supabaseUserId: user.id,
+            email,
+            firstName: typeof metadata?.first_name === "string" ? metadata.first_name : "",
+            lastName: typeof metadata?.last_name === "string" ? metadata.last_name : "",
+            referralCode,
+            orgId: org.id,
+            role: "applicant",
+            status: "applicant",
+          });
+
+          logInfo("Auto-created applicant profile for SSO user", {
+            action: "portal.auth",
+            extra: { profileId: newProfileId, orgId: org.id },
+          });
+
+          txProfile = await tx.query.profiles.findFirst({
+            where: eq(profiles.id, newProfileId),
+          });
+        } catch (err) {
+          if (err instanceof Error && err.message.includes("duplicate key")) {
+            // Race condition: another request (or webhook) already created the profile.
+            // Re-read by supabaseUserId + orgId to get the winning insert.
+            txProfile = await tx.query.profiles.findFirst({
+              where: and(eq(profiles.supabaseUserId, user.id), eq(profiles.orgId, org.id)),
+            });
+            if (!txProfile) throw new AuthError("Profile creation failed");
+          } else {
+            throw err;
+          }
+        }
+      }
+
+      return txProfile;
+    });
   }
 
   if (!profile) throw new AuthError("Profile not found");

@@ -9,10 +9,13 @@ const {
   mockDbQuery,
   mockDbUpdate,
   mockDbSet,
+  mockDbReturning,
   mockDbInsert,
+  mockDbTransaction,
   mockBuildOrgAbility,
 } = vi.hoisted(() => {
-  const mockDbWhere = vi.fn();
+  const mockDbReturning = vi.fn();
+  const mockDbWhere = vi.fn().mockReturnValue({ returning: mockDbReturning });
   const mockDbSet = vi.fn().mockReturnValue({ where: mockDbWhere });
   const mockDbUpdate = vi.fn().mockReturnValue({ set: mockDbSet });
   const mockDbInsert = vi.fn().mockReturnValue({ values: vi.fn().mockReturnValue(undefined) });
@@ -26,7 +29,9 @@ const {
     },
     mockDbUpdate,
     mockDbSet,
+    mockDbReturning,
     mockDbInsert,
+    mockDbTransaction: vi.fn(),
     mockBuildOrgAbility: vi.fn(),
   };
 });
@@ -38,10 +43,14 @@ vi.mock("@/lib/supabase-server", () => ({
 }));
 vi.mock("next/headers", () => ({ headers: () => mockHeaders() }));
 vi.mock("@/lib/org-context", () => ({ resolveOrgFromHost: (...args: unknown[]) => mockResolveOrgFromHost(...args) }));
-vi.mock("@/lib/drizzle", () => ({ db: { query: mockDbQuery, update: mockDbUpdate, insert: mockDbInsert } }));
+vi.mock("@/lib/drizzle", () => ({
+  db: { query: mockDbQuery, update: mockDbUpdate, insert: mockDbInsert, transaction: mockDbTransaction },
+}));
 vi.mock("@/lib/casl/build-ability", () => ({ buildOrgAbility: (...args: unknown[]) => mockBuildOrgAbility(...args) }));
 
 import { requirePortalAuth } from "./portal";
+
+const mockTx = { query: mockDbQuery, update: mockDbUpdate, insert: mockDbInsert };
 
 function makeSupabaseUser(id: string, email = "test@example.com", metadata: Record<string, unknown> = {}) {
   return {
@@ -56,6 +65,7 @@ describe("requirePortalAuth", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDbTransaction.mockImplementation((fn: (tx: typeof mockTx) => unknown) => fn(mockTx));
     mockBuildOrgAbility.mockReturnValue(fakeAbility);
     mockDbQuery.orgAbilities.findMany.mockResolvedValue([]);
   });
@@ -161,6 +171,14 @@ describe("requirePortalAuth", () => {
       role: "member",
       supabaseUserId: null,
     });
+    mockDbReturning.mockResolvedValueOnce([
+      {
+        id: "profile-2",
+        email: "invited@example.com",
+        role: "member",
+        supabaseUserId: "supabase-user-1",
+      },
+    ]);
 
     const result = await requirePortalAuth();
     expect(result.profileId).toBe("profile-2");
