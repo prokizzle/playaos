@@ -5,10 +5,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { UserButton } from "@clerk/nextjs";
 import { CreditCard, HelpCircle, Home, Menu, Settings, Tent, Users, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+
+import { ConsoleUserButton } from "./console-user-button";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: Home },
@@ -18,7 +19,12 @@ const NAV_ITEMS = [
   { href: "/team", label: "Team", icon: Users },
 ] as const;
 
-export function ConsoleSidebar() {
+interface ConsoleSidebarProps {
+  userName: string | null;
+  userEmail: string;
+}
+
+export function ConsoleSidebar({ userName, userEmail }: ConsoleSidebarProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -83,7 +89,7 @@ export function ConsoleSidebar() {
           </button>
           <span className="font-bold">Playa OS</span>
         </div>
-        <UserButton />
+        <ConsoleUserButton name={userName} email={userEmail} />
       </div>
 
       {/* Mobile overlay */}
