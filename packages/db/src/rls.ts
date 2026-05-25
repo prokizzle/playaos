@@ -9,14 +9,12 @@ import * as schema from "./schema/schema";
 const fullSchema = { ...schema, ...relations };
 
 /**
- * Minimal Clerk-shaped JWT claims object that Postgres's `auth.jwt()` SQL
- * function will see during an RLS-scoped transaction. This is NOT verified
- * inside the transaction — Clerk verifies the session at the edge in
- * `proxy.ts` and we forward the trusted claims here.
+ * Minimal Supabase-shaped JWT claims object that Postgres's `auth.jwt()` SQL
+ * function will see during an RLS-scoped transaction.
  */
 export type RlsToken = {
   sub: string;
-  publicMetadata: { orgId: string };
+  org_id: string;
   role: string;
 };
 
@@ -25,10 +23,10 @@ export type RlsToken = {
  * Always sets `role: "authenticated"` (the Postgres role) so policies
  * scoped `TO authenticated` fire.
  */
-export function buildRlsToken(ctx: { clerkUserId: string; orgId: string }): RlsToken {
+export function buildRlsToken(ctx: { supabaseUserId: string; orgId: string }): RlsToken {
   return {
-    sub: ctx.clerkUserId,
-    publicMetadata: { orgId: ctx.orgId },
+    sub: ctx.supabaseUserId,
+    org_id: ctx.orgId,
     role: "authenticated",
   };
 }
@@ -38,7 +36,7 @@ type Tx = Parameters<Parameters<PostgresJsDatabase<DbSchema>["transaction"]>[0]>
 export type RlsClient = {
   db: PostgresJsDatabase<DbSchema>;
   /**
-   * Open a transaction with Clerk JWT claims injected so RLS policies fire,
+   * Open a transaction with Supabase JWT claims injected so RLS policies fire,
    * then run `fn` inside it. Equivalent SQL run on entry:
    *
    *   SELECT set_config('request.jwt.claims', $1, TRUE);

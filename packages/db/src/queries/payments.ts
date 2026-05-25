@@ -46,7 +46,7 @@ export async function listPayments(orgId: string, filters: PaymentFilters = {}) 
  * Get a payment by ID via the RLS client. The org boundary is enforced
  * by Postgres RLS, so cross-org lookups return `undefined`.
  */
-export async function getPaymentByIdRls(id: string, ctx: { clerkUserId: string; orgId: string }) {
+export async function getPaymentByIdRls(id: string, ctx: { supabaseUserId: string; orgId: string }) {
   return dbRls.rls(buildRlsToken(ctx), (tx) =>
     tx.query.payments.findFirst({
       where: eq(payments.id, id),
@@ -59,7 +59,7 @@ export async function getPaymentByIdRls(id: string, ctx: { clerkUserId: string; 
  * boundary is enforced by Postgres RLS, so only the caller's org's
  * rows are returned.
  */
-export async function listPaymentsRls(ctx: { clerkUserId: string; orgId: string }, filters: PaymentFilters = {}) {
+export async function listPaymentsRls(ctx: { supabaseUserId: string; orgId: string }, filters: PaymentFilters = {}) {
   const conditions: SQL[] = [];
   if (filters.userId) conditions.push(eq(payments.userId, filters.userId));
   if (filters.paymentMethod) conditions.push(eq(payments.paymentMethod, filters.paymentMethod));
@@ -173,7 +173,7 @@ export async function listDuesPayments(orgId: string, filters: DuesPaymentFilter
  * resolves for in-org rows.
  */
 export async function listDuesPaymentsRls(
-  ctx: { clerkUserId: string; orgId: string },
+  ctx: { supabaseUserId: string; orgId: string },
   filters: DuesPaymentFilters = {},
 ) {
   const conditions: SQL[] = [];

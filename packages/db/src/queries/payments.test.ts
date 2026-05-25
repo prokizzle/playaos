@@ -192,13 +192,13 @@ describe("payments queries", () => {
 
   it("getPaymentByIdRls builds the token from ctx and delegates to findFirst", async () => {
     mockPaymentsFindFirst.mockResolvedValue({ id: "pay-1", amount: "10" });
-    const row = await getPaymentByIdRls("pay-1", { clerkUserId: "clerk-1", orgId: "org-1" });
+    const row = await getPaymentByIdRls("pay-1", { supabaseUserId: "supabase-1", orgId: "org-1" });
     expect(row).toEqual({ id: "pay-1", amount: "10" });
     expect(mockRls).toHaveBeenCalledOnce();
     const [token] = mockRls.mock.calls[0];
     expect(token).toEqual({
-      sub: "clerk-1",
-      publicMetadata: { orgId: "org-1" },
+      sub: "supabase-1",
+      org_id: "org-1",
       role: "authenticated",
     });
     expect(mockPaymentsFindFirst).toHaveBeenCalledOnce();
@@ -206,21 +206,21 @@ describe("payments queries", () => {
 
   it("listPaymentsRls passes filters through and delegates to findMany", async () => {
     mockPaymentsFindMany.mockResolvedValue([]);
-    await listPaymentsRls({ clerkUserId: "clerk-1", orgId: "org-1" }, { userId: "u1" });
+    await listPaymentsRls({ supabaseUserId: "supabase-1", orgId: "org-1" }, { userId: "u1" });
     expect(mockRls).toHaveBeenCalledOnce();
     expect(mockPaymentsFindMany).toHaveBeenCalledOnce();
   });
 
   it("listPaymentsRls works with no filters", async () => {
     mockPaymentsFindMany.mockResolvedValue([]);
-    await listPaymentsRls({ clerkUserId: "clerk-1", orgId: "org-1" });
+    await listPaymentsRls({ supabaseUserId: "supabase-1", orgId: "org-1" });
     expect(mockRls).toHaveBeenCalledOnce();
     expect(mockPaymentsFindMany).toHaveBeenCalledOnce();
   });
 
   it("listDuesPaymentsRls passes filters through and delegates to duesPayments.findMany", async () => {
     mockDuesPaymentsFindMany.mockResolvedValue([]);
-    await listDuesPaymentsRls({ clerkUserId: "clerk-1", orgId: "org-1" }, { userId: "u1", year: 2099 });
+    await listDuesPaymentsRls({ supabaseUserId: "supabase-1", orgId: "org-1" }, { userId: "u1", year: 2099 });
     expect(mockRls).toHaveBeenCalledOnce();
     expect(mockDuesPaymentsFindMany).toHaveBeenCalledOnce();
     // Filters present → a `where` clause must have been built. Without this,
@@ -231,7 +231,7 @@ describe("payments queries", () => {
 
   it("listDuesPaymentsRls works with no filters", async () => {
     mockDuesPaymentsFindMany.mockResolvedValue([]);
-    await listDuesPaymentsRls({ clerkUserId: "clerk-1", orgId: "org-1" });
+    await listDuesPaymentsRls({ supabaseUserId: "supabase-1", orgId: "org-1" });
     expect(mockRls).toHaveBeenCalledOnce();
     expect(mockDuesPaymentsFindMany).toHaveBeenCalledOnce();
     // No filters → `where` must be undefined (Drizzle would AND a wrapping
