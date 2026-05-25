@@ -1,27 +1,16 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-
-import { useAuth } from "@clerk/nextjs";
 
 import { useWaitlistJoin } from "@/hooks/use-waitlist";
 
 export function WaitlistForm() {
-  const { isSignedIn } = useAuth();
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const { joinWaitlist, status, error } = useWaitlistJoin();
 
-  useEffect(() => {
-    if (isSignedIn) {
-      router.push("/orgs/new");
-    }
-  }, [isSignedIn, router]);
-
-  const isLoading = status === "loading" || isSignedIn;
+  const isLoading = status === "loading";
   const isSuccess = status === "success";
 
   const handleSubmit = async (e: FormEvent) => {
