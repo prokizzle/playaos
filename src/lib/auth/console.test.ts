@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@clerk/nextjs/server", () => ({
-  auth: vi.fn().mockResolvedValue({ userId: "clerk-user-1" }),
+const mockGetPlatformUser = vi.hoisted(() => vi.fn().mockResolvedValue({ id: "supabase-user-1" }));
+
+vi.mock("@/lib/auth/platform", () => ({
+  getPlatformUser: mockGetPlatformUser,
 }));
 
-const mockRedirect = vi.hoisted(() => vi.fn());
+const mockRedirect = vi.hoisted(() =>
+  vi.fn(() => {
+    throw new Error("NEXT_REDIRECT");
+  }),
+);
 vi.mock("next/navigation", () => ({
   redirect: mockRedirect,
 }));
@@ -12,16 +18,15 @@ vi.mock("next/navigation", () => ({
 import { requireConsoleAuth } from "./console";
 
 describe("requireConsoleAuth", () => {
-  it("returns clerkUserId when authenticated", async () => {
+  it("returns supabaseUserId when authenticated", async () => {
     const result = await requireConsoleAuth();
-    expect(result).toEqual({ clerkUserId: "clerk-user-1" });
+    expect(result).toEqual({ supabaseUserId: "supabase-user-1" });
   });
 
   it("redirects to /login when not authenticated", async () => {
-    const { auth } = await import("@clerk/nextjs/server");
-    vi.mocked(auth).mockResolvedValueOnce({ userId: null } as unknown as Awaited<ReturnType<typeof auth>>);
+    mockGetPlatformUser.mockResolvedValueOnce(null);
 
-    await requireConsoleAuth();
+    await expect(requireConsoleAuth()).rejects.toThrow("NEXT_REDIRECT");
     expect(mockRedirect).toHaveBeenCalledWith("/login");
   });
 });

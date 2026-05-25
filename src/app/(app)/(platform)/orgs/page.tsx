@@ -1,19 +1,19 @@
 import Link from "next/link";
 
-import { auth } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 
+import { getPlatformUser } from "@/lib/auth/platform";
 import { db } from "@/lib/drizzle";
 import { organizations } from "@/lib/drizzle/schema/schema";
 
 const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 export default async function OrgsPage() {
-  const { userId } = await auth();
+  const user = await getPlatformUser();
 
-  const orgs = userId
+  const orgs = user
     ? await db.query.organizations.findMany({
-        where: eq(organizations.ownerClerkUserId, userId),
+        where: eq(organizations.ownerSupabaseUserId, user.id),
       })
     : [];
 

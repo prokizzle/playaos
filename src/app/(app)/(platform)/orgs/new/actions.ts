@@ -1,10 +1,10 @@
 "use server";
 
-import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
 import { count, eq } from "drizzle-orm";
 import { z } from "zod/v4";
 
 import { PLANS } from "@/config/plans";
+import { getPlatformUser } from "@/lib/auth/platform";
 import type { OrgPreset } from "@/lib/casl/presets";
 import { buildPresetFeatures } from "@/lib/casl/presets";
 import { seedOrgAbilities } from "@/lib/casl/seed-org-abilities";
@@ -36,39 +36,18 @@ const schema = insertOrgSchema.pick({ name: true, slug: true }).extend({
   ]),
 });
 
-const inviteSchema = z.object({
-  email: z.string().email(),
-  role: z.enum(["admin", "super_admin"]),
-});
-
 const RESERVED = new Set(["app", "www", "api", "studio", "status", "docs", "help", "admin"]);
 
 export async function createOrg(
   formData: FormData,
 ): Promise<{ success: true; slug: string } | { success: false; error: unknown }> {
-  const { userId } = await auth();
-  if (!userId) return { success: false, error: "Not authenticated" };
+  const user = await getPlatformUser();
+  if (!user) return { success: false, error: "Not authenticated" };
 
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { success: false, error: parsed.error.flatten() };
 
   const { name, slug, preset } = parsed.data;
-
-  const invitesRaw = formData.get("invites");
-  const invites: { email: string; role: string }[] = [];
-  if (invitesRaw && typeof invitesRaw === "string") {
-    try {
-      const parsed_invites = JSON.parse(invitesRaw);
-      if (Array.isArray(parsed_invites)) {
-        for (const invite of parsed_invites) {
-          const result = inviteSchema.safeParse(invite);
-          if (result.success) invites.push(result.data);
-        }
-      }
-    } catch {
-      // Ignore malformed invites
-    }
-  }
 
   if (RESERVED.has(slug)) return { success: false, error: { slug: "This slug is reserved" } };
 
@@ -83,7 +62,7 @@ export async function createOrg(
   const [orgCountRow] = await db
     .select({ count: count() })
     .from(organizations)
-    .where(eq(organizations.ownerClerkUserId, userId));
+    .where(eq(organizations.ownerSupabaseUserId, user.id));
   const existingOrgCount = orgCountRow?.count ?? 0;
   const freePlan = PLANS.free;
   if (existingOrgCount >= freePlan.maxCamps) {
@@ -92,10 +71,6 @@ export async function createOrg(
       error: `Your account can create up to ${freePlan.maxCamps} organization${freePlan.maxCamps === 1 ? "" : "s"} on the Free plan. Upgrade an existing organization to create more.`,
     };
   }
-
-  // Create Clerk organization
-  const clerk = await clerkClient();
-  const clerkOrg = await clerk.organizations.createOrganization({ name, createdBy: userId });
 
   // Build features JSONB from preset
   const featureAbility = buildPresetFeatures(preset as OrgPreset);
@@ -111,13 +86,12 @@ export async function createOrg(
   const [org] = await db
     .insert(organizations)
     .values({
-      clerkOrgId: clerkOrg.id,
       name,
       slug,
       preset,
       features,
       plan: "free",
-      ownerClerkUserId: userId,
+      ownerSupabaseUserId: user.id,
     })
     .returning();
 
@@ -125,35 +99,20 @@ export async function createOrg(
   await seedOrgAbilities(org.id);
 
   // Create owner's admin profile in the new org
-  const clerkUser = await currentUser();
-  const ownerEmail = clerkUser?.emailAddresses?.[0]?.emailAddress ?? "";
   await db
     .insert(profiles)
     .values({
       id: crypto.randomUUID(),
-      clerkUserId: userId,
-      email: ownerEmail,
-      firstName: clerkUser?.firstName ?? "",
-      lastName: clerkUser?.lastName ?? "",
+      supabaseUserId: user.id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
       referralCode: crypto.randomUUID().slice(0, 8),
       orgId: org.id,
       role: "super_admin",
       status: "active",
     })
     .onConflictDoNothing();
-
-  // Send org invitations (best-effort)
-  for (const invite of invites) {
-    try {
-      await clerk.organizations.createOrganizationInvitation({
-        organizationId: clerkOrg.id,
-        emailAddress: invite.email,
-        role: invite.role === "super_admin" ? "org:admin" : "org:member",
-      });
-    } catch {
-      // Non-fatal
-    }
-  }
 
   return { success: true, slug };
 }
