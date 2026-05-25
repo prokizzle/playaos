@@ -58,7 +58,7 @@ function createDbRls(): RlsClient {
  * `rls_client` Postgres role (granted `anon` + `authenticated`, no
  * `BYPASSRLS`). Use `dbRls.rls(token, async (tx) => …)` to run queries
  * inside a transaction where RLS policies fire against the injected
- * Clerk JWT claims.
+ * Supabase JWT claims.
  *
  * Defers connection until first access so tests that mock `dbRls` don't
  * need `DATABASE_URL_RLS` set.

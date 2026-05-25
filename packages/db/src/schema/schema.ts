@@ -386,7 +386,7 @@ export const accountMergeLogs = pgTable(
       to: ["public"],
       withCheck: sql`((org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (EXISTS ( SELECT 1
    FROM profiles p
-  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
     }),
     pgPolicy("Admins can read merge logs", { as: "permissive", for: "select", to: ["public"] }),
   ],
@@ -491,7 +491,7 @@ export const applications = pgTable(
       to: ["authenticated"],
       using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
    FROM profiles p
-  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = applications.org_id)))))`,
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = applications.org_id)))))`,
     }),
     pgPolicy("applications_update", { as: "permissive", for: "update", to: ["authenticated"] }),
     pgPolicy("applications_insert", { as: "permissive", for: "insert", to: ["authenticated"] }),
@@ -1381,7 +1381,7 @@ export const dismissedDuplicates = pgTable(
       to: ["public"],
       using: sql`((org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (EXISTS ( SELECT 1
    FROM profiles p
-  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = (((auth.jwt() -> 'publicMetadata'::text) ->> 'orgId'::text))::uuid) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
     }),
     pgPolicy("Admins can insert dismissed duplicates", { as: "permissive", for: "insert", to: ["public"] }),
     pgPolicy("Admins can delete dismissed duplicates", { as: "permissive", for: "delete", to: ["public"] }),
@@ -1431,7 +1431,7 @@ export const payments = pgTable(
       to: ["authenticated"],
       using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
    FROM profiles p
-  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = payments.org_id)))))`,
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = payments.org_id)))))`,
     }),
     pgPolicy("payments_update", { as: "permissive", for: "update", to: ["authenticated"] }),
     pgPolicy("payments_insert", { as: "permissive", for: "insert", to: ["authenticated"] }),
@@ -1507,7 +1507,7 @@ export const duesPayments = pgTable(
       to: ["authenticated"],
       using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
    FROM profiles p
-  WHERE ((p.clerk_user_id = (auth.jwt() ->> 'sub'::text)) AND (p.org_id = dues_payments.org_id)))))`,
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = dues_payments.org_id)))))`,
     }),
     pgPolicy("dues_payments_update", { as: "permissive", for: "update", to: ["authenticated"] }),
     pgPolicy("dues_payments_insert", { as: "permissive", for: "insert", to: ["authenticated"] }),
@@ -3792,7 +3792,7 @@ export const appConfig = pgTable(
       to: ["authenticated"],
       withCheck: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
    FROM profiles p
-  WHERE ((p.clerk_user_id = current_clerk_user_id()) AND (p.org_id = app_config.org_id) AND (p.role = 'super_admin'::text)))))`,
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = app_config.org_id) AND (p.role = 'super_admin'::text)))))`,
     }),
     pgPolicy("app_config_update", { as: "permissive", for: "update", to: ["authenticated"] }),
     pgPolicy("app_config_select", { as: "permissive", for: "select", to: ["authenticated"] }),
@@ -3914,7 +3914,7 @@ END`),
       as: "permissive",
       for: "delete",
       to: ["authenticated"],
-      using: sql`((org_id = current_org_id()) AND (clerk_user_id = (auth.jwt() ->> 'sub'::text)))`,
+      using: sql`((org_id = current_org_id()) AND (supabase_user_id = current_supabase_user_id()))`,
     }),
     pgPolicy("profiles_update", { as: "permissive", for: "update", to: ["authenticated"] }),
     pgPolicy("profiles_insert", { as: "permissive", for: "insert", to: ["authenticated"] }),
@@ -3997,10 +3997,10 @@ export const apiKeys = pgTable(
       to: ["authenticated"],
       using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
    FROM profiles p
-  WHERE ((p.clerk_user_id = current_clerk_user_id()) AND (p.org_id = api_keys.org_id) AND (p.role = 'super_admin'::text)))))`,
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = api_keys.org_id) AND (p.role = 'super_admin'::text)))))`,
       withCheck: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
    FROM profiles p
-  WHERE ((p.clerk_user_id = current_clerk_user_id()) AND (p.org_id = api_keys.org_id) AND (p.role = 'super_admin'::text)))))`,
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = api_keys.org_id) AND (p.role = 'super_admin'::text)))))`,
     }),
     pgPolicy("api_keys_insert", { as: "permissive", for: "insert", to: ["authenticated"] }),
     pgPolicy("api_keys_select", { as: "permissive", for: "select", to: ["authenticated"] }),
@@ -4249,7 +4249,7 @@ export const pageBlocks = pgTable(
       to: ["authenticated"],
       using: sql`((org_id IS NOT NULL) AND (EXISTS ( SELECT 1
    FROM profiles p
-  WHERE ((p.clerk_user_id = current_clerk_user_id()) AND (p.org_id = page_blocks.org_id)))))`,
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = page_blocks.org_id)))))`,
     }),
     pgPolicy("page_blocks_read_global", { as: "permissive", for: "select", to: ["public"] }),
     check(

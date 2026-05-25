@@ -41,7 +41,7 @@ export async function getApplicationById(id: string, orgId: string) {
  * Get an application by ID via the RLS client. The org boundary is
  * enforced by Postgres RLS, so cross-org lookups return `undefined`.
  */
-export async function getApplicationByIdRls(id: string, ctx: { clerkUserId: string; orgId: string }) {
+export async function getApplicationByIdRls(id: string, ctx: { supabaseUserId: string; orgId: string }) {
   const token = buildRlsToken(ctx);
   return dbRls.rls(token, (tx) =>
     tx.query.applications.findFirst({
