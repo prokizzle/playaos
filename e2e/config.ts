@@ -1,6 +1,6 @@
 /**
  * Shared E2E config — single source of truth for hosts, URLs, and the
- * test org slug. Imported by playwright.config.ts, the Clerk auth setup,
+ * test org slug. Imported by playwright.config.ts, the Supabase auth setup,
  * and the seed script so defaults stay in sync.
  */
 

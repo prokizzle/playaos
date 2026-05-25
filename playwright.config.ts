@@ -80,10 +80,10 @@ export default defineConfig({
 
   // Configure projects for major browsers
   projects: [
-    // Clerk auth setup — runs once, signs in each test user, saves per-role state
+    // Supabase auth setup — runs once, signs in each test user, saves per-role state
     {
-      name: "clerk-setup",
-      testMatch: /clerk-auth\.setup\.ts/,
+      name: "supabase-setup",
+      testMatch: /supabase-auth\.setup\.ts/,
     },
 
     // Public tests — no auth, exercises login form UI and host-based redirects
@@ -99,10 +99,10 @@ export default defineConfig({
       testMatch: /.*\.owner\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
-        storageState: "e2e/.clerk/owner.json",
+        storageState: "e2e/.supabase/owner.json",
         baseURL: PLATFORM_BASE_URL,
       },
-      dependencies: ["clerk-setup"],
+      dependencies: ["supabase-setup"],
     },
 
     // Admin tests — portal subdomain, admin role
@@ -111,10 +111,10 @@ export default defineConfig({
       testMatch: /.*\.admin\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
-        storageState: "e2e/.clerk/admin.json",
+        storageState: "e2e/.supabase/admin.json",
         baseURL: PORTAL_BASE_URL,
       },
-      dependencies: ["clerk-setup"],
+      dependencies: ["supabase-setup"],
     },
 
     // Member tests — portal subdomain, member role
@@ -123,10 +123,10 @@ export default defineConfig({
       testMatch: /.*\.member\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
-        storageState: "e2e/.clerk/member.json",
+        storageState: "e2e/.supabase/member.json",
         baseURL: PORTAL_BASE_URL,
       },
-      dependencies: ["clerk-setup"],
+      dependencies: ["supabase-setup"],
     },
   ],
 

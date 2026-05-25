@@ -5,7 +5,8 @@
  * lands on /admin/dashboard with full admin nav.
  */
 
-import { test } from "./fixtures/clerk-fixtures";
+import { test } from "@playwright/test";
+
 import { expectNoAccessDeniedUI, expectSignedInRedirectsAwayFromLogin } from "./helpers/auth-assertions";
 
 test.describe("Admin login flow @admin", () => {
