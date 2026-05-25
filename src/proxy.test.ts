@@ -69,6 +69,20 @@ describe("root proxy", () => {
     expect(res.headers.get("location")).toBe("https://playaos.app/");
   });
 
+  it("returns gone for retired waitlist routes before auth gating", async () => {
+    for (const [host, path] of [
+      ["app.playaos.app", "/waitlist"],
+      ["my-camp.playaos.app", "/waitlist/foo"],
+    ]) {
+      const req = makeRequest(path, host);
+
+      const res = await proxy(req);
+
+      expect(res.status).toBe(410);
+    }
+    expect(mockGetUser).not.toHaveBeenCalled();
+  });
+
   it("redirects marketing-host platform routes to app host while preserving path and query", async () => {
     const req = makeRequest("/dashboard?tab=overview", "playaos.app");
 
