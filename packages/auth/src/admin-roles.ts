@@ -1,9 +1,9 @@
 // Admin role taxonomy + pure helpers. The runtime `hasAdminRole`/
 // `getAdminRoles` functions stay in app code because they pull
 // requireOrgContext (which is per-app: root + apps/portal each have
-// their own clerk binding). Splitting the pure parts out lets pkg
+// their own auth binding). Splitting the pure parts out lets pkg
 // consumers (billing helpers, portal-ui dialogs) reference the type
-// without depending on a Clerk context.
+// without depending on a runtime auth context.
 
 export type AdminRole = "finance" | "operations" | "membership" | "scholarship";
 
