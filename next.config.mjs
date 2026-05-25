@@ -26,7 +26,6 @@ const EMBED_SECURITY_HEADERS = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: [
-    "@playaos/auth-ui",
     "@playaos/ui",
     "@playaos/ui-default",
     "@playaos/ui-kit",
