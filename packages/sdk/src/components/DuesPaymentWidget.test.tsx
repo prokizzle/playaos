@@ -90,14 +90,33 @@ describe("DuesPaymentWidget", () => {
     });
   });
 
-  it("shows error state when tiers fetch fails", async () => {
+  it("shows error state and calls onError once when tiers fetch fails", async () => {
     mocks.fetch.mockReturnValue(makeErrorJson(500, "Server error"));
     const onError = vi.fn();
     render(<DuesPaymentWidget onError={onError} />, { wrapper: Wrapper });
     await waitFor(() => {
       expect(screen.getByText(/failed to load/i)).toBeTruthy();
     });
-    expect(onError).toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledOnce();
+  });
+
+  it("does not call onError when tiers fetch rejects after unmount", async () => {
+    let rejectTiersFetch: ((error: Error) => void) | undefined;
+    mocks.fetch.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectTiersFetch = reject;
+      }),
+    );
+
+    const onError = vi.fn();
+    const { unmount } = render(<DuesPaymentWidget onError={onError} />, { wrapper: Wrapper });
+    if (!rejectTiersFetch) throw new Error("Expected tiers fetch to start");
+
+    unmount();
+    rejectTiersFetch(new Error("Request failed after unmount"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it("shows a 'Try again' button in error state and retries on click", async () => {
