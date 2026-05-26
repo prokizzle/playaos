@@ -285,7 +285,36 @@ describe("requirePortalAuth", () => {
     expect(mockDbInsert).toHaveBeenCalled();
   });
 
-  it("handles race condition when auto-creating profile", async () => {
+  it("handles unique-violation race condition when auto-creating profile", async () => {
+    mockGetUser.mockResolvedValue({
+      data: {
+        user: makeSupabaseUser("supabase-user-1", "new@example.com", { first_name: "New", last_name: "User" }),
+      },
+      error: null,
+    });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({ id: "org-1", slug: "waffles", name: "Waffles" });
+    mockDbQuery.profiles.findFirst
+      .mockResolvedValueOnce(null) // No match by supabaseUserId
+      .mockResolvedValueOnce(null) // No match by email
+      .mockResolvedValueOnce({
+        id: "winning-profile-1",
+        email: "new@example.com",
+        role: "applicant",
+        supabaseUserId: "supabase-user-1",
+      });
+    mockDbInsert.mockImplementationOnce(() => {
+      throw Object.assign(new Error("duplicate key value violates unique constraint"), { code: "23505" });
+    });
+
+    const result = await requirePortalAuth();
+
+    expect(result.profileId).toBe("winning-profile-1");
+    expect(mockDbTransaction).toHaveBeenCalledTimes(1);
+    expect(mockDbInsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws AuthError when a unique-violation race re-read cannot find the winning profile", async () => {
     mockGetUser.mockResolvedValue({
       data: {
         user: makeSupabaseUser("supabase-user-1", "new@example.com", { first_name: "New", last_name: "User" }),
@@ -300,9 +329,29 @@ describe("requirePortalAuth", () => {
       .mockResolvedValueOnce(null) // No match by email
       .mockResolvedValueOnce(null); // Re-read after failed insert also fails
     mockDbInsert.mockImplementation(() => {
-      throw new Error("duplicate key");
+      throw Object.assign(new Error("duplicate key value violates unique constraint"), { code: "23505" });
     });
 
     await expect(requirePortalAuth()).rejects.toThrow(AuthError);
+  });
+
+  it("rethrows non-unique profile creation errors without masking the root cause", async () => {
+    const checkViolation = Object.assign(new Error("profiles_status_check violated"), { code: "23514" });
+    mockGetUser.mockResolvedValue({
+      data: {
+        user: makeSupabaseUser("supabase-user-1", "new@example.com", { first_name: "New", last_name: "User" }),
+      },
+      error: null,
+    });
+    mockHeaders.mockResolvedValue(new Headers({ "x-org-host": "waffles.playaos.app" }));
+    mockResolveOrgFromHost.mockResolvedValue({ id: "org-1", slug: "waffles", name: "Waffles" });
+    mockDbQuery.profiles.findFirst
+      .mockResolvedValueOnce(null) // No match by supabaseUserId
+      .mockResolvedValueOnce(null); // No match by email
+    mockDbInsert.mockImplementationOnce(() => {
+      throw checkViolation;
+    });
+
+    await expect(requirePortalAuth()).rejects.toBe(checkViolation);
   });
 });
