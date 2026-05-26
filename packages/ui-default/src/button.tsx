@@ -10,6 +10,7 @@ import { cn } from "./lib/cn.js";
 const VARIANT_CLASS = {
   primary: "btn btn-primary",
   ghost: "btn btn-ghost",
+  outline: "btn btn-outline",
   error: "btn btn-error",
   success: "btn btn-success",
 } as const satisfies Record<ButtonVariant, string>;

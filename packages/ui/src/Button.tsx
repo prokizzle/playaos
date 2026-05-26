@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
-export type ButtonVariant = "primary" | "ghost" | "error" | "success";
+export type ButtonVariant = "primary" | "ghost" | "outline" | "error" | "success";
 export type ButtonSize = "xs" | "sm" | "md";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

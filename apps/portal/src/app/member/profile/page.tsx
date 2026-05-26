@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card, PageHeader } from "@playaos/ui-kit";
 
 import { getGravatarUrl } from "@/lib/gravatar";
 
@@ -28,13 +28,13 @@ export default async function ProfilePage() {
 
   return (
     <div className="container max-w-2xl py-8">
-      <h1 className="mb-8 font-bold text-3xl">Edit Profile</h1>
+      <PageHeader title="Edit Profile" className="mb-8" />
 
-      <SectionCard title="Profile Photo" className="mb-8">
+      <Card title="Profile Photo" className="mb-8">
         <div className="flex justify-center">
           <PhotoUpload currentPhotoUrl={member.profilePhotoPath} gravatarUrl={gravatarUrl} name={member.name} />
         </div>
-      </SectionCard>
+      </Card>
 
       <ProfileForm member={member} initialReferrer={referrer} gravatarUrl={gravatarUrl} />
     </div>

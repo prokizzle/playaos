@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card, PageHeader } from "@playaos/ui-kit";
 
 export default async function AdminEmailPage() {
   // V2: admin entry-gate (was unauthenticated — the index page had no
@@ -10,19 +10,21 @@ export default async function AdminEmailPage() {
 
   return (
     <div className="container space-y-6 py-6">
-      <div className="flex items-center justify-between">
-        <h1 className="font-bold text-2xl">Email</h1>
-        <div className="flex gap-2">
-          <Link href="/admin/email/templates" className="btn btn-outline">
-            Templates
-          </Link>
-          <Link href="/admin/email/history" className="btn btn-outline">
-            View History
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title="Email"
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link href="/admin/email/templates">Templates</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/admin/email/history">View History</Link>
+            </Button>
+          </>
+        }
+      />
 
-      <SectionCard>
+      <Card>
         <p className="text-base-content/80">
           Broadcasts, reminders, and bulk email are handled by a third-party service. This app sends only required
           transactional emails (e.g. application received, status updates, payment confirmations, booking confirmations)
@@ -31,7 +33,7 @@ export default async function AdminEmailPage() {
         <p className="mt-2 text-base-content/60 text-sm">
           Use the links above to preview templates or view sent email history.
         </p>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

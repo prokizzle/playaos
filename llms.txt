@@ -44,7 +44,7 @@ Each primitive is available at all three layers; portal code imports from `@play
 
 | Component | Required props | Notes |
 |---|---|---|
-| `Button` | — | `variant: "primary"\|"ghost"\|"error"\|"success"`, `size: "xs"\|"sm"\|"md"`. `loading` ↔ disabled + `aria-busy`; pair with `loadingLabel="Saving…"` for screen-reader-friendly status. **Default `type="button"`** so a forgotten prop can't accidentally submit a form. Use `asChild` to render a `Link`/`a` with button styling. |
+| `Button` | — | `variant: "primary"\|"ghost"\|"outline"\|"error"\|"success"`, `size: "xs"\|"sm"\|"md"`. `loading` ↔ disabled + `aria-busy`; pair with `loadingLabel="Saving…"` for screen-reader-friendly status. **Default `type="button"`** so a forgotten prop can't accidentally submit a form. Use `asChild` to render a `Link`/`a` with button styling. |
 | `Badge` | — | Status pill primitive. `tone: "neutral"\|"ghost"\|"success"\|"warning"\|"error"\|"info"\|"primary"\|"secondary"`, `size: "xs"\|"sm"\|"md"`. Prefer over raw `badge badge-*` spans in portal/platform code. |
 | `PlanBadge` | `plan` | Normalizes nullable plan IDs to a display label (`null` → `Free`) and applies the canonical tone. Use for org plan chips instead of ad hoc badge spans. |
 | `Field` | `htmlFor` (required), `label` | Wraps `<fieldset>` + `<label htmlFor>` + child input + optional helper/error message. **Required `htmlFor` is enforced at the type level** to block orphaned labels. `error` replaces `helper` when set. Don't pass `className="fieldset ..."` — the wrapper already prepends `fieldset`. |

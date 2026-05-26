@@ -87,4 +87,10 @@ describe("Button (headless)", () => {
     fireEvent.click(link);
     expect(handler).not.toHaveBeenCalled();
   });
+
+  it("accepts outline as a variant hint for styled layers", () => {
+    render(<Button variant="outline">Cancel</Button>);
+
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
 });
