@@ -35,6 +35,8 @@ export {
   useEditMode,
 } from "@playaos/ui";
 
+export type { AlertTileProps } from "./alert-tile.js";
+export { AlertTile } from "./alert-tile.js";
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./button.js";
 export { Button } from "./button.js";
 export type { CardProps } from "./card.js";
