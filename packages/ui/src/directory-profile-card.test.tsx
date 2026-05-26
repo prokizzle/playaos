@@ -85,6 +85,23 @@ describe("DirectoryProfileCard", () => {
     );
   });
 
+  it("renders every new-tab social link with opener protection", () => {
+    render(
+      <DirectoryProfileCard
+        {...BASE_PROPS}
+        socialMedia={{ instagram: "alicesmith", twitter: "alice", tiktok: "alice", facebook: "alice.smith" }}
+        showSocialsInDirectory={true}
+      />,
+    );
+
+    const newTabLinks = screen.getAllByRole("link").filter((link) => link.getAttribute("target") === "_blank");
+
+    expect(newTabLinks).toHaveLength(4);
+    for (const link of newTabLinks) {
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+  });
+
   it("does not render socials when showSocialsInDirectory is false", () => {
     render(
       <DirectoryProfileCard {...BASE_PROPS} socialMedia={{ instagram: "alicesmith" }} showSocialsInDirectory={false} />,
