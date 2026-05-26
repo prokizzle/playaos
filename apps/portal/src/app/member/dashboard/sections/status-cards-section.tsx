@@ -14,7 +14,7 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { StatCard } from "@playa-os/portal-ui/ui/stat-card";
+import { StatCard } from "@playaos/ui-kit";
 import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import { Calendar, CalendarCheck, DollarSign, FileText } from "lucide-react";
 

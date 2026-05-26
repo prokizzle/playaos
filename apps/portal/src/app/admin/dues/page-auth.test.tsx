@@ -54,7 +54,7 @@ vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
   SectionCard: ({ children }: { children: ReactNode }) => children,
 }));
 
-vi.mock("@playa-os/portal-ui/ui/stat-card", () => ({
+vi.mock("@playaos/ui-kit", () => ({
   StatCard: () => null,
 }));
 
