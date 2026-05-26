@@ -85,6 +85,56 @@ describe("DirectoryProfileCard", () => {
     );
   });
 
+  it("encodes social handles before rendering platform links", () => {
+    render(
+      <DirectoryProfileCard
+        {...BASE_PROPS}
+        socialMedia={{ instagram: "../../evil", twitter: "evil.com/?x=1", tiktok: "@../../evil" }}
+        showSocialsInDirectory={true}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: /@..\/..\/evil/i })).toHaveAttribute(
+      "href",
+      "https://instagram.com/..%2F..%2Fevil",
+    );
+    expect(screen.getByRole("link", { name: /@evil.com\/\?x=1/i })).toHaveAttribute(
+      "href",
+      "https://x.com/evil.com%2F%3Fx%3D1",
+    );
+    expect(screen.getByRole("link", { name: "TikTok" })).toHaveAttribute("href", "https://tiktok.com/@..%2F..%2Fevil");
+  });
+
+  it("does not preserve unsafe Facebook URLs", () => {
+    render(
+      <DirectoryProfileCard
+        {...BASE_PROPS}
+        socialMedia={{ facebook: "javascript:alert(1)" }}
+        showSocialsInDirectory={true}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: /facebook/i })).toHaveAttribute(
+      "href",
+      "https://facebook.com/javascript%3Aalert(1)",
+    );
+  });
+
+  it("treats non-HTTPS Facebook URLs as handles", () => {
+    render(
+      <DirectoryProfileCard
+        {...BASE_PROPS}
+        socialMedia={{ facebook: "http://evil.example/profile" }}
+        showSocialsInDirectory={true}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: /facebook/i })).toHaveAttribute(
+      "href",
+      "https://facebook.com/http%3A%2F%2Fevil.example%2Fprofile",
+    );
+  });
+
   it("renders every new-tab social link with opener protection", () => {
     render(
       <DirectoryProfileCard

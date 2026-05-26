@@ -10,6 +10,37 @@ function parseLocalDate(dateStr: string): Date {
   return new Date(year, month - 1, day);
 }
 
+function safeHref(href: string | undefined | null): string {
+  if (!href) return "";
+  const trimmed = href.trim();
+  if (trimmed.length === 0) return "";
+  if (trimmed.startsWith("//")) return "#";
+  if (trimmed.startsWith("#") || trimmed.startsWith("/") || trimmed.startsWith("./") || trimmed.startsWith("../")) {
+    return trimmed;
+  }
+
+  const colonIdx = trimmed.indexOf(":");
+  if (colonIdx === -1) return trimmed;
+
+  const scheme = trimmed.slice(0, colonIdx).toLowerCase();
+  return scheme === "http" || scheme === "https" || scheme === "mailto" || scheme === "tel" ? trimmed : "#";
+}
+
+function socialHandle(value: string): string {
+  return value.trim().replace(/^@/, "");
+}
+
+function encodedSocialHandle(value: string): string {
+  return encodeURIComponent(socialHandle(value));
+}
+
+function facebookHref(value: string): string {
+  const trimmed = value.trim();
+  return safeHref(
+    /^https:\/\//i.test(trimmed) ? trimmed : `https://facebook.com/${encodeURIComponent(socialHandle(trimmed))}`,
+  );
+}
+
 export interface DirectoryProfileCardProps {
   name: string | null;
   profilePhotoPath: string | null;
@@ -109,7 +140,7 @@ export function DirectoryProfileCard({
           <div>
             {socialMedia?.instagram?.trim() && (
               <a
-                href={`https://instagram.com/${socialMedia.instagram.replace(/^@/, "")}`}
+                href={safeHref(`https://instagram.com/${encodedSocialHandle(socialMedia.instagram)}`)}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -119,7 +150,7 @@ export function DirectoryProfileCard({
             )}
             {socialMedia?.twitter?.trim() && (
               <a
-                href={`https://x.com/${socialMedia.twitter.replace(/^@/, "")}`}
+                href={safeHref(`https://x.com/${encodedSocialHandle(socialMedia.twitter)}`)}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -129,7 +160,7 @@ export function DirectoryProfileCard({
             )}
             {socialMedia?.tiktok?.trim() && (
               <a
-                href={`https://tiktok.com/@${socialMedia.tiktok.replace(/^@/, "")}`}
+                href={safeHref(`https://tiktok.com/@${encodedSocialHandle(socialMedia.tiktok)}`)}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -137,15 +168,7 @@ export function DirectoryProfileCard({
               </a>
             )}
             {socialMedia?.facebook?.trim() && (
-              <a
-                href={
-                  socialMedia.facebook.startsWith("http")
-                    ? socialMedia.facebook
-                    : `https://facebook.com/${socialMedia.facebook}`
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-              >
+              <a href={facebookHref(socialMedia.facebook)} target="_blank" rel="noopener noreferrer">
                 <Facebook aria-hidden />
                 Facebook
               </a>
