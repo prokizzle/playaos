@@ -2,7 +2,7 @@ import type { ApiClientError, Shift } from "@playaos/api-client";
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 
 import { usePlayaOSClient } from "../provider.js";
-import { keys } from "../query-keys.js";
+import { keys, normalizeShiftsParams } from "../query-keys.js";
 
 interface UseShiftsParams {
   year?: number;
@@ -13,9 +13,10 @@ interface UseShiftsParams {
 
 export function useShifts(params?: UseShiftsParams): UseQueryResult<Shift[], ApiClientError> {
   const client = usePlayaOSClient();
+  const requestParams = normalizeShiftsParams(params);
   return useQuery({
-    queryKey: keys.shifts.list(params),
-    queryFn: () => client.shifts.list(params),
+    queryKey: keys.shifts.list(requestParams),
+    queryFn: () => client.shifts.list(requestParams),
     staleTime: 30_000,
     gcTime: 5 * 60_000,
   });

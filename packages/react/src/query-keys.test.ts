@@ -49,6 +49,27 @@ describe("query-keys", () => {
     ]);
   });
 
+  it("normalizes list params at the query-key boundary", () => {
+    const duesParams = { userId: "u1", year: 2026, ignored: "runtime-extra" };
+    const firstDuesKey = keys.dues.list(duesParams);
+    const secondDuesKey = keys.dues.list({ userId: "u1", year: 2026 });
+
+    expect(JSON.stringify(firstDuesKey)).toBe(JSON.stringify(secondDuesKey));
+    expect(firstDuesKey[3]).toEqual({ userId: "u1", year: 2026 });
+    expect(firstDuesKey[3]).not.toBe(duesParams);
+
+    const shiftParams = { year: 2026, fromDate: "2026-08-24", toDate: "2026-09-01", publishedOnly: true };
+    const shiftKey = keys.shifts.list(shiftParams);
+
+    expect(shiftKey[3]).toEqual({
+      year: 2026,
+      fromDate: "2026-08-24",
+      toDate: "2026-09-01",
+      publishedOnly: true,
+    });
+    expect(shiftKey[3]).not.toBe(shiftParams);
+  });
+
   it("org keys", () => {
     expect(keys.org.all()).toEqual(["@playaos", "org"]);
     expect(keys.org.get()).toEqual(["@playaos", "org", "get"]);
