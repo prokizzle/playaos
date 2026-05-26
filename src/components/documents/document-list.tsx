@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
+import { Button } from "@playaos/ui-kit";
 import { CheckCircle, ChevronDown, Eye, FileText, Video } from "lucide-react";
 
 import { DocumentViewerDialog } from "./document-viewer-dialog";
@@ -110,10 +111,10 @@ export function DocumentList({
 
                   <div className="flex items-center gap-2">
                     {doc.file_path && (
-                      <button type="button" className="btn btn-outline btn-sm" onClick={() => setViewingDoc(doc)}>
+                      <Button variant="outline" size="sm" onClick={() => setViewingDoc(doc)}>
                         <Eye className="mr-1 h-4 w-4" />
                         View
-                      </button>
+                      </Button>
                     )}
 
                     {doc.is_signed ? (
@@ -125,9 +126,9 @@ export function DocumentList({
                         <span className="badge badge-primary">Signed</span>
                       )
                     ) : (
-                      <button type="button" className="btn btn-primary btn-sm" onClick={() => setSigningDoc(doc)}>
+                      <Button variant="primary" size="sm" onClick={() => setSigningDoc(doc)}>
                         Sign Now
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </div>
@@ -161,10 +162,10 @@ export function DocumentList({
                   </div>
 
                   {doc.file_path && (
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setViewingDoc(doc)}>
+                    <Button variant="outline" size="sm" onClick={() => setViewingDoc(doc)}>
                       <Eye className="mr-1 h-4 w-4" />
                       View
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -200,9 +201,9 @@ export function DocumentList({
                           </div>
                         </div>
                         {doc.file_path && (
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             onClick={() =>
                               setViewingDoc({
                                 ...doc,
@@ -215,7 +216,7 @@ export function DocumentList({
                           >
                             <Eye className="mr-1 h-4 w-4" />
                             View
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </div>

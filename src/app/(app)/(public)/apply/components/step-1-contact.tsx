@@ -1,6 +1,7 @@
 "use client";
 
 import { XMarkIcon } from "@heroicons/react/20/solid";
+import { Button } from "@playaos/ui-kit";
 import { ClipboardList } from "lucide-react";
 
 import type { ApplicationWizardForm } from "../application-wizard";
@@ -174,9 +175,9 @@ export function Step1Contact({ form, referrer, onClearReferrer, errors }: Step1C
       {referrer && (
         <div className="flex items-center gap-2">
           <span className="badge badge-neutral">Referred by {referrer.displayName}</span>
-          <button type="button" className="btn btn-ghost btn-xs btn-circle" onClick={onClearReferrer}>
+          <Button variant="ghost" size="xs" className="btn-circle" onClick={onClearReferrer}>
             <XMarkIcon className="size-4" />
-          </button>
+          </Button>
         </div>
       )}
     </div>

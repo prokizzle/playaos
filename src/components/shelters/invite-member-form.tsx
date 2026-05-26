@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors";
+import { Button } from "@playaos/ui-kit";
 import { Search, UserPlus } from "lucide-react";
 
 export interface InviteMemberFormActions {
@@ -80,15 +81,17 @@ export function InviteMemberForm({ shelterId, existingMemberIds, actions }: Invi
           {results.map((member) => (
             <li key={member.id} className="flex items-center justify-between rounded-lg bg-base-200 px-3 py-2">
               <span className="text-sm">{member.displayName}</span>
-              <button
-                type="button"
-                className="btn btn-primary btn-xs gap-1"
+              <Button
+                variant="primary"
+                size="xs"
+                className="gap-1"
                 onClick={() => handleInvite(member.id, member.displayName)}
-                disabled={inviting === member.id}
+                loading={inviting === member.id}
+                loadingLabel="Sending..."
               >
                 <UserPlus className="h-3 w-3" />
-                {inviting === member.id ? "Sending..." : "Invite"}
-              </button>
+                Invite
+              </Button>
             </li>
           ))}
         </ul>

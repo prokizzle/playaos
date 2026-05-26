@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { X } from "lucide-react";
 
 import { GivebutterWidget } from "./givebutter-widget";
@@ -48,9 +49,9 @@ export function PayDuesModal({ isOpen, onClose }: PayDuesModalProps) {
       <div className="modal-box max-w-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="font-bold text-lg">Pay Camp Dues</h3>
-          <button type="button" onClick={onClose} className="btn btn-circle btn-ghost btn-sm">
+          <Button variant="ghost" size="sm" className="btn-circle" onClick={onClose}>
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
 
         <GivebutterWidget widgetId="pd5yyj" />

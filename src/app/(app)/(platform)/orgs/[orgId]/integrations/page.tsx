@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 import { ArrowLeft, Check, Mail, Server } from "lucide-react";
 
@@ -101,9 +102,9 @@ export default async function OrgIntegrationsPage({ params }: { params: Promise<
                         </label>
                         <input id="apiKey" name="apiKey" className="input input-bordered w-full" placeholder="re_..." />
                       </fieldset>
-                      <button type="submit" className="btn btn-primary btn-sm">
+                      <Button type="submit" variant="primary" size="sm">
                         Connect
-                      </button>
+                      </Button>
                     </form>
                   </div>
                 </details>
@@ -128,9 +129,9 @@ export default async function OrgIntegrationsPage({ params }: { params: Promise<
                           placeholder="yourcamp.com"
                         />
                       </fieldset>
-                      <button type="submit" className="btn btn-primary btn-sm">
+                      <Button type="submit" variant="primary" size="sm">
                         Register Domain
-                      </button>
+                      </Button>
                     </form>
                   </div>
                 </details>
@@ -144,9 +145,9 @@ export default async function OrgIntegrationsPage({ params }: { params: Promise<
                   await disconnectIntegration(orgId, "resend");
                 }}
               >
-                <button type="submit" className="btn btn-outline btn-error btn-sm">
+                <Button type="submit" variant="outline" size="sm" className="btn-error">
                   Disconnect
-                </button>
+                </Button>
               </form>
             )}
           </div>
@@ -214,9 +215,9 @@ export default async function OrgIntegrationsPage({ params }: { params: Promise<
                   </label>
                   <input id="pass" name="pass" type="password" className="input input-bordered w-full" />
                 </fieldset>
-                <button type="submit" className="btn btn-primary btn-sm">
+                <Button type="submit" variant="primary" size="sm">
                   Connect
-                </button>
+                </Button>
               </form>
             )}
 
@@ -227,9 +228,9 @@ export default async function OrgIntegrationsPage({ params }: { params: Promise<
                   await disconnectIntegration(orgId, "smtp");
                 }}
               >
-                <button type="submit" className="btn btn-outline btn-error btn-sm">
+                <Button type="submit" variant="outline" size="sm" className="btn-error">
                   Disconnect
-                </button>
+                </Button>
               </form>
             )}
           </div>
@@ -276,9 +277,9 @@ export default async function OrgIntegrationsPage({ params }: { params: Promise<
             }}
             className="mt-4"
           >
-            <button type="submit" className="btn btn-primary btn-sm">
+            <Button type="submit" variant="primary" size="sm">
               Check Verification
-            </button>
+            </Button>
           </form>
         </div>
       )}

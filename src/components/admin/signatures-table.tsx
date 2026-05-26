@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Download, Eye, Trash2 } from "lucide-react";
 
 export interface SignaturesTableActions {
@@ -166,9 +167,9 @@ export function SignaturesTable({ signatures, actions }: SignaturesTableProps) {
                           </span>
                         ) : (
                           <>
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
+                            <Button
+                              variant="outline"
+                              size="sm"
                               onClick={() => handleView(sig)}
                               disabled={viewing === sig.id}
                               title="View signed PDF"
@@ -178,10 +179,10 @@ export function SignaturesTable({ signatures, actions }: SignaturesTableProps) {
                               ) : (
                                 <Eye className="h-4 w-4" />
                               )}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
                               onClick={() => handleDownload(sig)}
                               disabled={downloading === sig.id}
                               title="Download signed PDF"
@@ -191,12 +192,13 @@ export function SignaturesTable({ signatures, actions }: SignaturesTableProps) {
                               ) : (
                                 <Download className="h-4 w-4" />
                               )}
-                            </button>
+                            </Button>
                           </>
                         ))}
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-error btn-sm"
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="btn-error"
                         onClick={() => handleDelete(sig)}
                         disabled={deleting === sig.id}
                         title="Delete signature (member must re-sign)"
@@ -206,7 +208,7 @@ export function SignaturesTable({ signatures, actions }: SignaturesTableProps) {
                         ) : (
                           <Trash2 className="h-4 w-4" />
                         )}
-                      </button>
+                      </Button>
                     </div>
                   </td>
                 </tr>

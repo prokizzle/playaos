@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Mail } from "lucide-react";
 
 import { useApplyAuth } from "../hooks/use-apply-auth";
@@ -59,16 +60,21 @@ export function EmailGate() {
             />
           </fieldset>
 
-          <button type="submit" className="btn btn-primary w-full" disabled={isFetching || code.length < 6}>
-            {isFetching ? (
+          <Button
+            type="submit"
+            variant="primary"
+            className="w-full"
+            disabled={isFetching || code.length < 6}
+            loading={isFetching}
+            loadingLabel={
               <>
                 <span className="loading loading-spinner loading-sm" />
                 Verifying...
               </>
-            ) : (
-              "Verify & Continue"
-            )}
-          </button>
+            }
+          >
+            Verify & Continue
+          </Button>
         </form>
 
         <p className="text-center text-base-content/60 text-sm">
@@ -171,20 +177,21 @@ export function EmailGate() {
           <span className="text-base-content/80 text-sm">Send me updates about camp events and community news</span>
         </label>
 
-        <button
+        <Button
           type="submit"
-          className="btn btn-primary w-full"
+          variant="primary"
+          className="w-full"
           disabled={isLoading || !firstName.trim() || !lastName.trim() || !email.trim() || !supabaseReady}
-        >
-          {isLoading ? (
+          loading={isLoading}
+          loadingLabel={
             <>
               <span className="loading loading-spinner loading-sm" />
               Sending...
             </>
-          ) : (
-            "Continue with Email"
-          )}
-        </button>
+          }
+        >
+          Continue with Email
+        </Button>
 
         <p className="text-center text-base-content/60 text-xs">
           We&apos;ll send you a verification code to access your application.

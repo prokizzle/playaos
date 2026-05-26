@@ -2,14 +2,16 @@
 
 import { useState } from "react";
 
+import { Button, type ButtonVariant } from "@playaos/ui-kit";
 import { LogOut } from "lucide-react";
 
 interface SignOutButtonProps {
   redirectTo?: string;
   className?: string;
+  variant?: ButtonVariant;
 }
 
-export function SignOutButton({ redirectTo = "/login", className }: SignOutButtonProps) {
+export function SignOutButton({ redirectTo = "/login", className, variant = "ghost" }: SignOutButtonProps) {
   const [loading, setLoading] = useState(false);
 
   async function handleSignOut() {
@@ -23,14 +25,15 @@ export function SignOutButton({ redirectTo = "/login", className }: SignOutButto
   }
 
   return (
-    <button
-      type="button"
-      className={className ?? "btn btn-ghost w-full justify-start"}
+    <Button
+      variant={variant}
+      className={className ?? "w-full justify-start"}
       onClick={handleSignOut}
-      disabled={loading}
+      loading={loading}
+      loadingLabel="Signing out..."
     >
       <LogOut className="mr-2 h-4 w-4" />
-      {loading ? "Signing out..." : "Sign Out"}
-    </button>
+      Sign Out
+    </Button>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Check, Minus } from "lucide-react";
 
 import { useToast } from "@/components/ui/toast";
@@ -152,20 +153,16 @@ export function BillingPlans({ currentPlan, orgId, billingEnabled }: BillingPlan
                   {p.id === currentPlan ? (
                     <span className="badge badge-primary">Current plan</span>
                   ) : canUpgrade ? (
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => handleUpgrade(p.id)}
                       disabled={loading !== null}
+                      loading={loading === p.id}
+                      loadingLabel={<span className="loading loading-spinner loading-xs" />}
                     >
-                      {loading === p.id ? (
-                        <span className="loading loading-spinner loading-xs" />
-                      ) : isUpgrade ? (
-                        "Upgrade"
-                      ) : (
-                        "Downgrade"
-                      )}
-                    </button>
+                      {isUpgrade ? "Upgrade" : "Downgrade"}
+                    </Button>
                   ) : null}
                 </div>
               </div>

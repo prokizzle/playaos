@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors";
+import { Button } from "@playaos/ui-kit";
 import { Check, X } from "lucide-react";
 
 interface PendingInviteCardProps {
@@ -60,24 +61,21 @@ export function PendingInviteCard({
           <p className="text-base-content/60 text-sm">Invited by {ownerName}</p>
         </div>
         <div className="flex gap-2">
-          <button
-            type="button"
-            className="btn btn-success btn-sm gap-1"
+          <Button
+            variant="success"
+            size="sm"
+            className="gap-1"
             onClick={() => handleRespond(true)}
-            disabled={loading}
+            loading={loading}
+            loadingLabel="Accepting..."
           >
             <Check className="h-3.5 w-3.5" />
             Accept
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm gap-1"
-            onClick={() => handleRespond(false)}
-            disabled={loading}
-          >
+          </Button>
+          <Button variant="ghost" size="sm" className="gap-1" onClick={() => handleRespond(false)} disabled={loading}>
             <X className="h-3.5 w-3.5" />
             Decline
-          </button>
+          </Button>
         </div>
       </div>
       {error && <p className="px-4 pb-3 text-error text-sm">{error}</p>}

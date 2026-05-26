@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 import { type FileWithPreview, useR2Upload } from "@/hooks/use-r2-upload";
 
 export interface UploadDocumentDialogActions {
@@ -121,9 +123,9 @@ export function UploadDocumentDialog({ actions }: UploadDocumentDialogProps) {
 
   return (
     <>
-      <button type="button" className="btn btn-primary" onClick={() => dialogRef.current?.showModal()}>
+      <Button variant="primary" onClick={() => dialogRef.current?.showModal()}>
         Upload Document
-      </button>
+      </Button>
 
       <dialog ref={dialogRef} className="modal" onClose={resetAndClose}>
         <div className="modal-box">
@@ -224,17 +226,17 @@ export function UploadDocumentDialog({ actions }: UploadDocumentDialogProps) {
                     {upload.files.map((file) => (
                       <div key={file.name} className="flex items-center justify-between rounded bg-base-200 p-2">
                         <span className="flex-1 truncate">{file.name}</span>
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="xs"
                           aria-label="Remove file"
-                          className="btn btn-ghost btn-xs"
                           onClick={(e) => {
                             e.stopPropagation();
                             removeFile(file);
                           }}
                         >
                           ✕
-                        </button>
+                        </Button>
                       </div>
                     ))}
                   </div>
@@ -248,16 +250,20 @@ export function UploadDocumentDialog({ actions }: UploadDocumentDialogProps) {
               </div>
             )}
 
-            <button type="submit" className="btn btn-primary w-full" disabled={isLoading}>
-              {isLoading ? (
+            <Button
+              type="submit"
+              variant="primary"
+              className="w-full"
+              loading={isLoading}
+              loadingLabel={
                 <>
                   <span className="loading loading-spinner loading-sm" />
                   {upload.loading ? "Uploading file..." : "Saving..."}
                 </>
-              ) : (
-                "Upload"
-              )}
-            </button>
+              }
+            >
+              Upload
+            </Button>
           </form>
         </div>
         <form method="dialog" className="modal-backdrop">

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 import { requestPhoneVerification, verifyPhoneOTP } from "./phone-actions";
 
 interface PhoneVerificationProps {
@@ -78,9 +80,9 @@ export function PhoneVerification({ userId, existingPhone }: PhoneVerificationPr
 
         {error && <div className="text-error text-sm">{error}</div>}
 
-        <button type="submit" className="btn btn-primary" disabled={loading}>
-          {loading ? "Sending..." : "Send Verification Code"}
-        </button>
+        <Button type="submit" variant="primary" loading={loading} loadingLabel="Sending...">
+          Send Verification Code
+        </Button>
       </form>
     );
   }
@@ -110,19 +112,18 @@ export function PhoneVerification({ userId, existingPhone }: PhoneVerificationPr
       {error && <div className="text-error text-sm">{error}</div>}
 
       <div className="flex gap-2">
-        <button type="submit" className="btn btn-primary" disabled={loading}>
-          {loading ? "Verifying..." : "Verify"}
-        </button>
-        <button
-          type="button"
-          className="btn btn-outline"
+        <Button type="submit" variant="primary" loading={loading} loadingLabel="Verifying...">
+          Verify
+        </Button>
+        <Button
+          variant="outline"
           onClick={() => {
             setStep("phone");
             setOtp("");
           }}
         >
           Change Number
-        </button>
+        </Button>
       </div>
     </form>
   );

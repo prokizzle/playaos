@@ -2,6 +2,8 @@
 
 import { useActionState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 import { submitDeleteRequest } from "./actions";
 
 interface FormState {
@@ -78,9 +80,15 @@ export function DeleteAccountForm() {
         />
       </fieldset>
 
-      <button type="submit" disabled={pending} className="btn btn-primary w-full">
-        {pending ? <span className="loading loading-spinner loading-sm" /> : "Submit Deletion Request"}
-      </button>
+      <Button
+        type="submit"
+        variant="primary"
+        className="w-full"
+        loading={pending}
+        loadingLabel={<span className="loading loading-spinner loading-sm" />}
+      >
+        Submit Deletion Request
+      </Button>
     </form>
   );
 }

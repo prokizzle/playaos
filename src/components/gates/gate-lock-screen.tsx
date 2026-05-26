@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { ArrowRight, Lock } from "lucide-react";
 
 import type { GateRequirement, GateResult } from "@/lib/gates";
@@ -28,10 +29,12 @@ function RequirementRow({ requirement }: { requirement: GateRequirement }) {
         <p className={`font-medium ${isComplete ? "text-success line-through" : ""}`}>{requirement.label}</p>
       </div>
       {!isComplete && requirement.actionUrl && (
-        <Link href={requirement.actionUrl} className="btn btn-primary btn-sm gap-2">
-          {requirement.actionLabel || "Complete"}
-          <ArrowRight className="h-4 w-4" />
-        </Link>
+        <Button asChild variant="primary" size="sm" className="gap-2">
+          <Link href={requirement.actionUrl}>
+            {requirement.actionLabel || "Complete"}
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </Button>
       )}
     </div>
   );
@@ -66,9 +69,9 @@ export function GateLockScreen({ gate, title, description }: GateLockScreenProps
             ))}
 
             <div className="pt-4 text-center">
-              <Link href="/member/dashboard" className="btn btn-ghost btn-sm">
-                ← Back to Dashboard
-              </Link>
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/member/dashboard">← Back to Dashboard</Link>
+              </Button>
             </div>
           </div>
         </div>

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { LayoutDashboard, Menu, Settings, Shield, User, X } from "lucide-react";
 
 interface MobileNavProps {
@@ -60,9 +61,9 @@ export function MobileNav({
                       )}
                     </div>
                   </div>
-                  <button type="button" className="btn btn-ghost btn-sm btn-square" onClick={() => setOpen(false)}>
+                  <Button variant="ghost" size="sm" className="btn-square" onClick={() => setOpen(false)}>
                     <X className="h-4 w-4" />
-                  </button>
+                  </Button>
                 </div>
                 <nav
                   className="p-4"
@@ -81,22 +82,28 @@ export function MobileNav({
                     {navType === "admin" && (
                       <>
                         {isSuperAdmin && (
-                          <Link href="/admin/settings" className="btn btn-ghost w-full justify-start">
-                            <Settings className="mr-2 h-4 w-4" />
-                            Advanced Settings
-                          </Link>
+                          <Button asChild variant="ghost" className="w-full justify-start">
+                            <Link href="/admin/settings">
+                              <Settings className="mr-2 h-4 w-4" />
+                              Advanced Settings
+                            </Link>
+                          </Button>
                         )}
-                        <Link href="/member/dashboard" className="btn btn-outline w-full">
-                          <User className="mr-2 h-4 w-4" />
-                          Member View
-                        </Link>
+                        <Button asChild variant="outline" className="w-full">
+                          <Link href="/member/dashboard">
+                            <User className="mr-2 h-4 w-4" />
+                            Member View
+                          </Link>
+                        </Button>
                       </>
                     )}
                     {navType === "member" && isAdmin && (
-                      <Link href="/admin/dashboard" className="btn btn-outline w-full">
-                        <LayoutDashboard className="mr-2 h-4 w-4" />
-                        Admin Panel
-                      </Link>
+                      <Button asChild variant="outline" className="w-full">
+                        <Link href="/admin/dashboard">
+                          <LayoutDashboard className="mr-2 h-4 w-4" />
+                          Admin Panel
+                        </Link>
+                      </Button>
                     )}
                   </div>
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { and, eq, isNull } from "drizzle-orm";
 import { ArrowLeft, Check, Mail, Server } from "lucide-react";
 
@@ -82,9 +83,9 @@ export default async function PlatformIntegrationsPage() {
                     placeholder="re_..."
                   />
                 </fieldset>
-                <button type="submit" className="btn btn-primary btn-sm">
+                <Button type="submit" variant="primary" size="sm">
                   Connect
-                </button>
+                </Button>
               </form>
             )}
 
@@ -95,9 +96,9 @@ export default async function PlatformIntegrationsPage() {
                   await disconnectPlatformIntegration("resend");
                 }}
               >
-                <button type="submit" className="btn btn-outline btn-error btn-sm">
+                <Button type="submit" variant="outline" size="sm" className="btn-error">
                   Disconnect
-                </button>
+                </Button>
               </form>
             )}
           </div>
@@ -167,9 +168,9 @@ export default async function PlatformIntegrationsPage() {
                   </label>
                   <input id="platform-smtp-pass" name="pass" type="password" className="input input-bordered w-full" />
                 </fieldset>
-                <button type="submit" className="btn btn-primary btn-sm">
+                <Button type="submit" variant="primary" size="sm">
                   Connect
-                </button>
+                </Button>
               </form>
             )}
 
@@ -180,9 +181,9 @@ export default async function PlatformIntegrationsPage() {
                   await disconnectPlatformIntegration("smtp");
                 }}
               >
-                <button type="submit" className="btn btn-outline btn-error btn-sm">
+                <Button type="submit" variant="outline" size="sm" className="btn-error">
                   Disconnect
-                </button>
+                </Button>
               </form>
             )}
           </div>

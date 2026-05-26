@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { type Block, Canvas, EditModeProvider, marketingRegistry } from "@playaos/ui-kit";
+import { type Block, Button, Canvas, EditModeProvider, marketingRegistry } from "@playaos/ui-kit";
 
 import type { publishPage, saveBlocks } from "./actions";
 
@@ -86,9 +86,9 @@ export function Editor({ pageId, initialBlocks, actions }: EditorProps) {
         </div>
         <div className="flex items-center gap-3">
           <PublishBadge status={publishStatus} />
-          <button type="button" className="btn btn-primary btn-sm" onClick={handlePublish} disabled={publishInFlight}>
+          <Button variant="primary" size="sm" onClick={handlePublish} disabled={publishInFlight}>
             {publishStatus.kind === "publishing" ? "Publishing…" : "Publish"}
-          </button>
+          </Button>
         </div>
       </header>
 

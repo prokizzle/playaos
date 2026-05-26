@@ -1,6 +1,7 @@
 "use client";
 
 import { createBrowserSupabaseClient } from "@playa-os/portal-infra/supabase/browser";
+import { Button } from "@playaos/ui-kit";
 import { LogOut, User } from "lucide-react";
 
 interface ConsoleUserButtonProps {
@@ -29,11 +30,11 @@ export function ConsoleUserButton({ name, email }: ConsoleUserButtonProps) {
 
   return (
     <div className="dropdown dropdown-end">
-      <button type="button" tabIndex={0} className="btn btn-ghost btn-circle avatar placeholder">
+      <Button variant="ghost" tabIndex={0} className="btn-circle avatar placeholder">
         <div className="w-10 rounded-full bg-primary text-primary-content">
           <span className="text-sm">{initials}</span>
         </div>
-      </button>
+      </Button>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: DaisyUI dropdown pattern requires tabIndex on ul */}
       <ul tabIndex={0} className="menu dropdown-content z-50 w-52 rounded-box bg-base-100 p-2 shadow-lg">
         <li className="px-3 py-2 text-base-content/60 text-sm">

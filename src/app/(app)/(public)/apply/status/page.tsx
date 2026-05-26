@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
+import { Button } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
@@ -172,9 +173,9 @@ export default async function ApplicationStatusPage({
           {/* Approved CTA */}
           {application.status === "approved" && (
             <div className="pt-4">
-              <a href="/member/dashboard" className="btn btn-primary w-full">
-                {dashboardButton}
-              </a>
+              <Button asChild variant="primary" className="w-full">
+                <a href="/member/dashboard">{dashboardButton}</a>
+              </Button>
             </div>
           )}
 
@@ -186,12 +187,11 @@ export default async function ApplicationStatusPage({
             <>
               {interviewBookingLink && (
                 <div className="pt-4">
-                  <a
-                    href={`/book/${interviewBookingLink.slug}?applicationId=${application.id}`}
-                    className="btn btn-primary w-full"
-                  >
-                    Schedule Your Interview
-                  </a>
+                  <Button asChild variant="primary" className="w-full">
+                    <a href={`/book/${interviewBookingLink.slug}?applicationId=${application.id}`}>
+                      Schedule Your Interview
+                    </a>
+                  </Button>
                 </div>
               )}
               <div className="pt-4 text-center text-base-content/60 text-sm">

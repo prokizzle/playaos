@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { Flame, MapPin, Pencil } from "lucide-react";
 
 import { Avatar } from "@/components/ui/avatar";
@@ -55,9 +56,11 @@ export function ProfileCard({
           </div>
 
           {/* Edit button */}
-          <Link href="/member/profile" className="btn btn-ghost btn-xs btn-square">
-            <Pencil className="h-3 w-3" />
-          </Link>
+          <Button asChild variant="ghost" size="xs" className="btn-square">
+            <Link href="/member/profile">
+              <Pencil className="h-3 w-3" />
+            </Link>
+          </Button>
         </div>
 
         {/* Location */}
