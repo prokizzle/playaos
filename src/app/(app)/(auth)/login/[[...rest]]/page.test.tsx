@@ -1,8 +1,9 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockGetPlatformUser = vi.hoisted(() => vi.fn());
 const mockGetRequestOrg = vi.hoisted(() => vi.fn());
+const mockGetSignedInAuthRedirect = vi.hoisted(() => vi.fn());
 const mockRedirect = vi.hoisted(() =>
   vi.fn(() => {
     throw new Error("NEXT_REDIRECT");
@@ -11,6 +12,10 @@ const mockRedirect = vi.hoisted(() =>
 
 vi.mock("@/lib/auth/platform", () => ({
   getPlatformUser: mockGetPlatformUser,
+}));
+
+vi.mock("@/lib/auth/fast-path", () => ({
+  getSignedInAuthRedirect: mockGetSignedInAuthRedirect,
 }));
 
 vi.mock("@/lib/org-context.server", () => ({
@@ -28,6 +33,11 @@ vi.mock("@/lib/auth/flags", () => ({
 import LoginPage from "./page";
 
 describe("LoginPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetSignedInAuthRedirect.mockResolvedValue(null);
+  });
+
   it("renders the deactivated-account message instead of redirecting", async () => {
     mockGetPlatformUser.mockResolvedValue({ id: "supabase-user-1" });
     mockGetRequestOrg.mockResolvedValue({ slug: "waffles" });
@@ -60,5 +70,25 @@ describe("LoginPage", () => {
     );
 
     expect(mockRedirect).toHaveBeenCalledWith("https://auth.playaos.app/c/waffles/login?return_to=%2F");
+  });
+
+  it("redirects a signed-in portal member to a member-safe landing page", async () => {
+    mockGetPlatformUser.mockResolvedValue({ id: "supabase-user-1" });
+    mockGetRequestOrg.mockResolvedValue({ id: "org-1", slug: "waffles" });
+    mockGetSignedInAuthRedirect.mockResolvedValue("/member/dashboard");
+
+    await expect(LoginPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mockRedirect).toHaveBeenCalledWith("/member/dashboard");
+  });
+
+  it("redirects a signed-in portal admin to the admin dashboard", async () => {
+    mockGetPlatformUser.mockResolvedValue({ id: "supabase-user-1" });
+    mockGetRequestOrg.mockResolvedValue({ id: "org-1", slug: "waffles" });
+    mockGetSignedInAuthRedirect.mockResolvedValue("/admin/dashboard");
+
+    await expect(LoginPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mockRedirect).toHaveBeenCalledWith("/admin/dashboard");
   });
 });
