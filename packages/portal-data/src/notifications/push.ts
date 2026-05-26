@@ -1,10 +1,10 @@
 import { db } from "@playa-os/db/client";
-import { notificationLog, profiles } from "@playa-os/db/schema";
+import { notificationLog, organizations, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { isQueueEnabled } from "@playa-os/portal-infra/queue/config";
 import { enqueue } from "@playa-os/portal-infra/queue/producer";
 import type { PushQueuePayload } from "@playa-os/portal-infra/queue/types";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 import type { NotificationCategory } from "../contracts/notifications";
 import { broadcastNotification, getBroadcastRole, getLinkForCategory } from "./broadcast";
@@ -19,7 +19,9 @@ async function getDefaultOrgId(): Promise<string> {
   logError(new Error("sendPush invoked without orgId — falling back to first organization"), {
     action: "sendPush.getDefaultOrgId",
   });
-  const org = await db.query.organizations.findFirst();
+  const org = await db.query.organizations.findFirst({
+    orderBy: [sql`${organizations.createdAt} asc nulls last`, asc(organizations.id)],
+  });
   if (!org) throw new Error("No organization found");
   return org.id;
 }
