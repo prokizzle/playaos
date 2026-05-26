@@ -18,17 +18,20 @@ vi.mock("@playa-os/db", () => ({
   shiftSignups: {},
 }));
 
-vi.mock("drizzle-orm", () => ({
-  eq: vi.fn(),
-  and: vi.fn(),
-  or: vi.fn(),
-  ne: vi.fn(),
-  ilike: vi.fn(),
-  desc: vi.fn(),
-  count: vi.fn(() => Symbol.for("count")),
-  inArray: vi.fn(),
-  sql: vi.fn(),
-}));
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    eq: vi.fn(),
+    and: vi.fn(),
+    or: vi.fn(),
+    ne: vi.fn(),
+    ilike: vi.fn(),
+    desc: vi.fn(),
+    count: vi.fn(() => Symbol.for("count")),
+    inArray: vi.fn(),
+    sql: actual.sql,
+  };
+});
 
 import { memberCampYears, profiles } from "@playa-os/db";
 
@@ -37,9 +40,20 @@ import { profilesRouter } from "../profiles.js";
 
 const ORG_ID = "org-list-1";
 
+function withAdminRoleQuery(db: unknown): TRPCContext["db"] {
+  return {
+    ...(db as object),
+    query: {
+      profiles: {
+        findFirst: vi.fn().mockResolvedValue({ role: "admin" }),
+      },
+    },
+  } as TRPCContext["db"];
+}
+
 function makeAdminCtx(db: unknown): TRPCContext {
   return {
-    db: db as TRPCContext["db"],
+    db: withAdminRoleQuery(db),
     user: { sub: "user-1", email: "admin@test.com", role: "admin", profileId: "caller-1" },
     orgId: ORG_ID,
     profileId: "caller-1",

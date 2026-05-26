@@ -138,6 +138,10 @@ describe("root proxy", () => {
   });
 
   it("scopes Supabase cookies to the base domain only for base-domain org hosts", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "supabase-user-1", app_metadata: { org_id: "org-1" } } },
+      error: null,
+    });
     const req = makeRequest("/payments", "my-camp.playaos.app");
 
     const res = await proxy(req);
@@ -180,6 +184,10 @@ describe("root proxy", () => {
   });
 
   it("does not set a Supabase cookie domain for custom org hosts", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "supabase-user-1", app_metadata: { org_id: "org-1" } } },
+      error: null,
+    });
     const req = makeRequest("/payments", "camp.example.com");
 
     const res = await proxy(req);
