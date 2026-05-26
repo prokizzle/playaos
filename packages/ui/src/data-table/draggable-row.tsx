@@ -7,7 +7,7 @@ import { flexRender, type Row } from "@tanstack/react-table";
 
 export function DraggableRow<TData>({ row }: { row: Row<TData> }) {
   const { transform, transition, setNodeRef, isDragging, attributes, listeners } = useSortable({
-    id: (row.original as { id: number }).id,
+    id: row.id,
   });
   return (
     <tr
