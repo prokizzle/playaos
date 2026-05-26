@@ -18,6 +18,7 @@ const migratedCopyTargets = [
   "packages/db/src/supabase-auth-hook-migration.test.ts",
   "packages/db/migrations/001-add-organizations-and-org-id.sql",
   "packages/db/migrations/005-profiles-composite-clerk-user-id-index.sql",
+  "packages/db/src/rate-limits.integration.test.ts",
   "services/api/src/trpc/context.ts",
   "services/api/src/trpc/routers/__tests__/profiles-gates-behavioral.test.ts",
   "services/api/src/trpc/routers/applications.ts",
@@ -33,6 +34,7 @@ const migratedCopyTargets = [
 const staleAuthCopyPatterns = [
   /\bCognito\b/,
   /Clerk JWT/,
+  /Clerk org/,
   /Clerk user/,
   /Clerk's middleware/,
   /Clerk hosted/,
