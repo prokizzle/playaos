@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 
 import { useParams } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
+
 import { campHostUrl } from "@/lib/host-url";
 import { bumpLoopCounter, clearLoopCounter, LOOP_MAX, LOOP_WINDOW_MS } from "@/lib/loop-counter";
 import { sanitizeSessionRelativePath } from "@/lib/session-relative-path";
@@ -254,9 +256,9 @@ export default function CompleteLoginPage() {
         </p>
         <p className="mt-3 text-base-content/70 text-sm">Sign out and try again, or contact support.</p>
         <div className="mt-6">
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
+          <Button
+            variant="primary"
+            size="sm"
             onClick={() => {
               clearLoopCounter();
               // biome-ignore lint/suspicious/noConsole: explicit user action; useful in ops logs
@@ -268,7 +270,7 @@ export default function CompleteLoginPage() {
             }}
           >
             Sign out
-          </button>
+          </Button>
         </div>
       </main>
     );

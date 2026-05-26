@@ -1,6 +1,7 @@
 import { defineBlock, Editable } from "@playaos/ui-default";
 import { z } from "zod";
 
+import { Button } from "../button.js";
 import { safeHref } from "../lib/safe-href.js";
 
 const ctaSchema = z.object({
@@ -54,14 +55,14 @@ function HeroBlockRender({ id, props }: Readonly<{ id: string; props: HeroBlockP
           {(hasCta(props.primaryCta) || hasCta(props.secondaryCta)) && (
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               {hasCta(props.primaryCta) && (
-                <a className="btn btn-primary" href={safeHref(props.primaryCta.href)}>
-                  {props.primaryCta.label}
-                </a>
+                <Button asChild variant="primary">
+                  <a href={safeHref(props.primaryCta.href)}>{props.primaryCta.label}</a>
+                </Button>
               )}
               {hasCta(props.secondaryCta) && (
-                <a className="btn btn-ghost" href={safeHref(props.secondaryCta.href)}>
-                  {props.secondaryCta.label}
-                </a>
+                <Button asChild variant="ghost">
+                  <a href={safeHref(props.secondaryCta.href)}>{props.secondaryCta.label}</a>
+                </Button>
               )}
             </div>
           )}

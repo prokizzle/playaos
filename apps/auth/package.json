@@ -12,6 +12,7 @@
   "dependencies": {
     "@playa-os/auth": "workspace:*",
     "@playa-os/db": "workspace:*",
+    "@playaos/ui-kit": "workspace:*",
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.106.1",
     "bcryptjs": "^3.0.3",

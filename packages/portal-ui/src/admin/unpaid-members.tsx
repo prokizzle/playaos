@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { ExternalLink, Mail, Users } from "lucide-react";
 
 export interface UnpaidMember {
@@ -106,9 +107,11 @@ export function UnpaidMembers({ members, actions }: UnpaidMembersProps) {
                   <td className="text-right font-medium">${member.total_paid.toLocaleString()}</td>
                   <td>
                     <div className="flex gap-1">
-                      <button
+                      <Button
                         type="button"
-                        className={`btn btn-xs gap-1 ${nudgedIds.has(member.user_id) ? "btn-success" : "btn-primary"}`}
+                        size="xs"
+                        variant={nudgedIds.has(member.user_id) ? "success" : "primary"}
+                        className="gap-1"
                         disabled={loadingIds.has(member.user_id) || nudgedIds.has(member.user_id)}
                         onClick={() => handleNudge(member.user_id)}
                       >
@@ -118,14 +121,15 @@ export function UnpaidMembers({ members, actions }: UnpaidMembersProps) {
                           <Mail className="h-3 w-3" />
                         )}
                         {nudgedIds.has(member.user_id) ? "Sent" : "Nudge"}
-                      </button>
-                      <Link
-                        href={`/admin/members?search=${encodeURIComponent(member.email)}`}
-                        className="btn btn-xs btn-ghost"
-                        aria-label={`Open ${member.name || member.email} in admin members`}
-                      >
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </Link>
+                      </Button>
+                      <Button asChild variant="ghost" size="xs">
+                        <Link
+                          href={`/admin/members?search=${encodeURIComponent(member.email)}`}
+                          aria-label={`Open ${member.name || member.email} in admin members`}
+                        >
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </Button>
                     </div>
                   </td>
                 </tr>
@@ -135,9 +139,11 @@ export function UnpaidMembers({ members, actions }: UnpaidMembersProps) {
         </div>
 
         <div className="mt-4 border-t pt-4">
-          <button
+          <Button
             type="button"
-            className="btn btn-sm btn-outline gap-2"
+            variant="outline"
+            size="sm"
+            className="gap-2"
             disabled={bulkLoading || bulkResult !== null}
             onClick={handleBulkNudge}
           >
@@ -145,7 +151,7 @@ export function UnpaidMembers({ members, actions }: UnpaidMembersProps) {
             {bulkResult
               ? `Sent ${bulkResult.sent} reminder${bulkResult.sent !== 1 ? "s" : ""}${bulkResult.failed > 0 ? ` (${bulkResult.failed} failed)` : ""}`
               : `Send Bulk Reminder to All (${members.length})`}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

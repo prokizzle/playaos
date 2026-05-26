@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import type { RefundablePaymentOption } from "@playa-os/portal-data/billing/refund-ledger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 
 export interface RecordRefundDialogActions {
   record: (formData: FormData) => Promise<Result<void>>;
@@ -115,9 +116,9 @@ export function RecordRefundDialog({ members, refundablePayments, actions }: Rec
 
   return (
     <>
-      <button ref={triggerRef} type="button" className="btn btn-outline btn-error" onClick={openDialog}>
+      <Button ref={triggerRef} variant="outline" className="btn-error" onClick={openDialog}>
         Record Refund
-      </button>
+      </Button>
 
       <dialog ref={dialogRef} className="modal" aria-modal="true" onClose={handleClose}>
         <div className="modal-box">
@@ -306,27 +307,29 @@ export function RecordRefundDialog({ members, refundablePayments, actions }: Rec
 
             {isConfirming ? (
               <div className="flex gap-2">
-                <button
+                <Button
                   type="button"
-                  className="btn btn-outline flex-1"
+                  variant="outline"
+                  className="flex-1"
                   onClick={() => setIsConfirming(false)}
                   disabled={loading}
                 >
                   Back
-                </button>
-                <button type="button" className="btn btn-error flex-1" onClick={handleSubmit} disabled={loading}>
+                </Button>
+                <Button type="button" variant="error" className="flex-1" onClick={handleSubmit} disabled={loading}>
                   {loading ? "Recording..." : "Confirm Refund"}
-                </button>
+                </Button>
               </div>
             ) : (
-              <button
+              <Button
                 type="button"
-                className="btn btn-error w-full"
+                variant="error"
+                className="w-full"
                 onClick={handleContinue}
                 disabled={loading || !selectedMember || !selectedPaymentId || !reason.trim() || !amount.trim()}
               >
                 Continue
-              </button>
+              </Button>
             )}
           </div>
         </div>

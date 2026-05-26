@@ -6,6 +6,7 @@ import type { ShelterForShift } from "@playa-os/portal-data/shifts/roster-types"
 import { getCapabilityBadges, getDietaryBadges, validateShiftAssignment } from "@playa-os/portal-data/shifts/utils";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { Calendar, Home, Search, UserPlus, Users } from "lucide-react";
 
 interface Member {
@@ -347,18 +348,19 @@ export function AssignMemberModal({
                 Assign all members of <strong>{pendingShelterForce.shelterName}</strong> anyway?
               </p>
               <div className="mt-2 flex gap-2">
-                <button
+                <Button
                   type="button"
-                  className="btn btn-sm btn-warning"
+                  variant="warning"
+                  size="sm"
                   onClick={() => handleAssignShelter(pendingShelterForce.shelterId, true)}
                   disabled={isPending}
                 >
                   {isPending ? <span className="loading loading-spinner loading-sm" /> : null}
                   Force Assign All
-                </button>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={cancelForceAssign} disabled={isPending}>
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={cancelForceAssign} disabled={isPending}>
                   Cancel
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -374,18 +376,13 @@ export function AssignMemberModal({
                 Do you want to assign <strong>{pendingForceAssign.memberName}</strong> anyway?
               </p>
               <div className="mt-2 flex gap-2">
-                <button
-                  type="button"
-                  className="btn btn-sm btn-warning"
-                  onClick={handleForceAssign}
-                  disabled={isPending}
-                >
+                <Button type="button" variant="warning" size="sm" onClick={handleForceAssign} disabled={isPending}>
                   {isPending ? <span className="loading loading-spinner loading-sm" /> : null}
                   Force Assign
-                </button>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={cancelForceAssign} disabled={isPending}>
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={cancelForceAssign} disabled={isPending}>
                   Cancel
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -425,9 +422,11 @@ export function AssignMemberModal({
                           {shelter.availableCount}/{shelter.members.length} available
                         </p>
                       </div>
-                      <button
+                      <Button
                         type="button"
-                        className={`btn btn-sm gap-1 ${shelter.allAvailable ? "btn-primary" : "btn-warning"}`}
+                        variant={shelter.allAvailable ? "primary" : "warning"}
+                        size="sm"
+                        className="gap-1"
                         onClick={() => handleAssignShelter(shelter.id)}
                         disabled={isPending}
                       >
@@ -437,7 +436,7 @@ export function AssignMemberModal({
                           <UserPlus className="h-4 w-4" />
                         )}
                         Assign All
-                      </button>
+                      </Button>
                     </div>
                   </li>
                 ))}
@@ -562,9 +561,11 @@ export function AssignMemberModal({
                                   </p>
                                 )}
                               </div>
-                              <button
+                              <Button
                                 type="button"
-                                className="btn btn-primary btn-sm gap-1"
+                                variant="primary"
+                                size="sm"
+                                className="gap-1"
                                 onClick={() => handleAssign(member.id)}
                                 disabled={!status.available || isPending}
                               >
@@ -574,7 +575,7 @@ export function AssignMemberModal({
                                   <UserPlus className="h-4 w-4" />
                                 )}
                                 Assign
-                              </button>
+                              </Button>
                             </li>
                           );
                         })}
@@ -596,9 +597,9 @@ export function AssignMemberModal({
 
         {/* Actions */}
         <div className="modal-action">
-          <button type="button" className="btn" onClick={handleClose}>
+          <Button type="button" onClick={handleClose}>
             Cancel
-          </button>
+          </Button>
         </div>
       </div>
 

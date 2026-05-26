@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 
 import { DIMENSIONED_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { Pencil, Trash2, X } from "lucide-react";
 
 export interface SheltersTableActions {
@@ -199,14 +200,15 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
       {actionError && (
         <div role="alert" className="alert alert-error">
           <span>{actionError}</span>
-          <button
+          <Button
             type="button"
-            className="btn btn-ghost btn-sm"
+            variant="ghost"
+            size="sm"
             onClick={() => setActionError(null)}
             aria-label="Dismiss error"
           >
             Dismiss
-          </button>
+          </Button>
         </div>
       )}
       <div className="overflow-x-auto">
@@ -406,22 +408,24 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
                             {!member.is_owner && member.status === "pending" && (
                               <>
                                 <span className="badge badge-outline text-xs">Pending</span>
-                                <button
+                                <Button
                                   type="button"
-                                  className="btn btn-ghost btn-sm"
+                                  variant="ghost"
+                                  size="sm"
                                   onClick={() => handleApprove(member.assignment_id)}
                                   disabled={loading === member.assignment_id}
                                 >
                                   Approve
-                                </button>
-                                <button
+                                </Button>
+                                <Button
                                   type="button"
-                                  className="btn btn-ghost btn-sm"
+                                  variant="ghost"
+                                  size="sm"
                                   onClick={() => handleRemove(member.assignment_id)}
                                   disabled={loading === member.assignment_id}
                                 >
                                   Remove
-                                </button>
+                                </Button>
                               </>
                             )}
                           </div>
@@ -449,61 +453,68 @@ export function SheltersTable({ shelters, actions }: SheltersTableProps) {
                     <td>
                       {editingId === shelter.id ? (
                         <div className="flex gap-1">
-                          <button
+                          <Button
                             type="button"
-                            className="btn btn-primary btn-sm"
+                            variant="primary"
+                            size="sm"
                             onClick={() => handleSaveEdit(shelter)}
                             disabled={loading === shelter.id}
                           >
                             {loading === shelter.id ? "Saving..." : "Save"}
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
-                            className="btn btn-ghost btn-sm"
+                            variant="ghost"
+                            size="sm"
                             onClick={() => setEditingId(null)}
                             disabled={loading === shelter.id}
                             aria-label="Cancel editing"
                           >
                             <X className="h-4 w-4" aria-hidden="true" />
-                          </button>
+                          </Button>
                         </div>
                       ) : deletingId === shelter.id ? (
                         <div className="flex gap-1">
-                          <button
+                          <Button
                             type="button"
-                            className="btn btn-error btn-sm"
+                            variant="error"
+                            size="sm"
                             onClick={() => handleDeleteShelter(shelter.id)}
                             disabled={loading === shelter.id}
                           >
                             {loading === shelter.id ? "Deleting..." : "Confirm"}
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
-                            className="btn btn-ghost btn-sm"
+                            variant="ghost"
+                            size="sm"
                             onClick={() => setDeletingId(null)}
                             disabled={loading === shelter.id}
                           >
                             Cancel
-                          </button>
+                          </Button>
                         </div>
                       ) : (
                         <div className="flex gap-1">
-                          <button
+                          <Button
                             type="button"
-                            className="btn btn-ghost btn-sm"
+                            variant="ghost"
+                            size="sm"
                             onClick={() => startEditing(shelter)}
                             aria-label={`Edit shelter ${shelter.name || shelter.owner_name}`}
                           >
                             <Pencil className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
-                            className="btn btn-ghost btn-sm text-error"
+                            variant="ghost"
+                            size="sm"
+                            className="text-error"
                             onClick={() => setDeletingId(shelter.id)}
                             aria-label={`Delete shelter ${shelter.name || shelter.owner_name}`}
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
+                          </Button>
                         </div>
                       )}
                     </td>

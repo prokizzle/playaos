@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { eachDayOfInterval, format, parseISO } from "date-fns";
 import { Calendar, Copy } from "lucide-react";
 
@@ -99,10 +100,10 @@ export function BulkCreateShiftsDialog({
 
   return (
     <>
-      <button type="button" className="btn btn-outline gap-1" onClick={openDialog}>
+      <Button variant="outline" className="gap-1" onClick={openDialog}>
         <Copy className="h-4 w-4" />
         Bulk Create
-      </button>
+      </Button>
 
       <dialog ref={dialogRef} className="modal">
         <div className="modal-box max-w-2xl">
@@ -188,12 +189,12 @@ export function BulkCreateShiftsDialog({
               <div className="mb-2 flex items-center justify-between">
                 <legend className="fieldset-legend">Select Dates ({selectedDates.length} selected)</legend>
                 <div className="flex gap-2">
-                  <button type="button" className="btn btn-xs btn-ghost" onClick={selectAllDates}>
+                  <Button type="button" variant="ghost" size="xs" onClick={selectAllDates}>
                     Select All
-                  </button>
-                  <button type="button" className="btn btn-xs btn-ghost" onClick={clearAllDates}>
+                  </Button>
+                  <Button type="button" variant="ghost" size="xs" onClick={clearAllDates}>
                     Clear
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -237,17 +238,13 @@ export function BulkCreateShiftsDialog({
             )}
 
             <div className="modal-action">
-              <button type="button" className="btn btn-ghost" onClick={closeDialog}>
+              <Button type="button" variant="ghost" onClick={closeDialog}>
                 Cancel
-              </button>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={loading || selectedDates.length === 0 || !shiftTypeId}
-              >
+              </Button>
+              <Button type="submit" variant="primary" disabled={loading || selectedDates.length === 0 || !shiftTypeId}>
                 {loading ? <span className="loading loading-spinner loading-sm" /> : <Copy className="h-4 w-4" />}
                 {loading ? "Creating..." : `Create ${selectedDates.length} Shifts`}
-              </button>
+              </Button>
             </div>
           </form>
         </div>

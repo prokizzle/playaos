@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import type { NotificationLogEntry } from "@playa-os/portal-data/notifications/log-types";
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 
 export interface NotificationComposerActions {
   sendPushNotification: (input: {
@@ -148,7 +149,7 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
               </div>
             )}
 
-            <button type="button" className="btn btn-primary" disabled={sending} onClick={handleSendClick}>
+            <Button type="button" variant="primary" disabled={sending} onClick={handleSendClick}>
               {sending ? (
                 <>
                   <span className="loading loading-spinner loading-sm" />
@@ -157,7 +158,7 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
               ) : (
                 "Send Notification"
               )}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -175,13 +176,11 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
           </div>
           <div className="modal-action">
             <form method="dialog">
-              <button type="submit" className="btn">
-                Cancel
-              </button>
+              <Button type="submit">Cancel</Button>
             </form>
-            <button type="button" className="btn btn-primary" onClick={handleConfirmSend}>
+            <Button type="button" variant="primary" onClick={handleConfirmSend}>
               Confirm &amp; Send
-            </button>
+            </Button>
           </div>
         </div>
         <form method="dialog" className="modal-backdrop">

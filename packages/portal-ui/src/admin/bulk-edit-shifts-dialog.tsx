@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { eachDayOfInterval, format, parseISO } from "date-fns";
 import { Copy, Edit, Trash2 } from "lucide-react";
 
@@ -119,10 +120,10 @@ export function BulkEditShiftsDialog({
 
   return (
     <>
-      <button type="button" className="btn btn-outline gap-1" onClick={openDialog}>
+      <Button variant="outline" className="gap-1" onClick={openDialog}>
         <Edit className="h-4 w-4" />
         Bulk Edit
-      </button>
+      </Button>
 
       <dialog ref={dialogRef} className="modal">
         <div className="modal-box max-w-md">
@@ -284,12 +285,12 @@ export function BulkEditShiftsDialog({
             )}
 
             <div className="modal-action">
-              <button type="button" className="btn btn-ghost" onClick={closeDialog}>
+              <Button type="button" variant="ghost" onClick={closeDialog}>
                 Close
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                className={`btn ${mode === "clear" ? "btn-error" : "btn-primary"}`}
+                variant={mode === "clear" ? "error" : "primary"}
                 disabled={loading || !selectedDate || (mode === "copy" && !targetDate)}
               >
                 {loading ? (
@@ -300,7 +301,7 @@ export function BulkEditShiftsDialog({
                   <Copy className="h-4 w-4" />
                 )}
                 {loading ? "Processing..." : mode === "clear" ? "Clear Day" : "Copy Day"}
-              </button>
+              </Button>
             </div>
           </form>
         </div>
