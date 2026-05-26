@@ -1,9 +1,9 @@
 import { normalizeAdminRoles } from "@playa-os/auth";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
-import { eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
-import { profiles } from "@/lib/drizzle/schema/schema";
+import { organizations, profiles } from "@/lib/drizzle/schema/schema";
 
 import { requirePortalAuth } from "./portal";
 
@@ -39,12 +39,19 @@ export async function requireAdminContext() {
 }
 
 /**
- * Get the default organization ID for public/unauthenticated routes.
- * In single-tenant mode, returns the first (and only) org.
- * Throws if no organization exists.
+ * Default org for legacy public/unauthenticated routes.
+ * Multi-org deployments must set DEFAULT_ORG_ID instead of relying on a DB fallback.
  */
 export async function getDefaultOrgId(): Promise<string> {
-  const org = await db.query.organizations.findFirst();
+  if (process.env.DEFAULT_ORG_ID) return process.env.DEFAULT_ORG_ID;
+
+  const orgs = await db.query.organizations.findMany({
+    columns: { id: true },
+    orderBy: [sql`${organizations.createdAt} asc nulls last`, asc(organizations.id)],
+    limit: 2,
+  });
+  if (orgs.length > 1) throw new Error("DEFAULT_ORG_ID is required when multiple organizations exist");
+  const org = orgs[0];
   if (!org) throw new Error("No organization found — run seed first");
   return org.id;
 }
