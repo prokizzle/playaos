@@ -31,6 +31,11 @@ export function usePlayaOSAuth(opts: { authBaseUrl?: string; clientId: string })
       return;
     }
 
+    const redirectUri = sessionStorage.getItem("playaos_redirect_uri") ?? window.location.origin;
+    sessionStorage.removeItem("playaos_pkce_verifier");
+    sessionStorage.removeItem("playaos_state");
+    sessionStorage.removeItem("playaos_redirect_uri");
+
     const base = opts.authBaseUrl ?? "https://auth.playaos.app";
     fetch(`${base}/api/auth/v1/exchange`, {
       method: "POST",
@@ -39,7 +44,7 @@ export function usePlayaOSAuth(opts: { authBaseUrl?: string; clientId: string })
         code,
         code_verifier: verifier,
         client_id: opts.clientId,
-        redirect_uri: sessionStorage.getItem("playaos_redirect_uri") ?? window.location.origin,
+        redirect_uri: redirectUri,
       }),
     })
       .then(async (r) => {
@@ -63,9 +68,6 @@ export function usePlayaOSAuth(opts: { authBaseUrl?: string; clientId: string })
           return;
         }
         setIdToken(body.idToken);
-        sessionStorage.removeItem("playaos_pkce_verifier");
-        sessionStorage.removeItem("playaos_state");
-        sessionStorage.removeItem("playaos_redirect_uri");
         // URL cleanup is best-effort — jsdom rejects cross-origin
         // replaceState, and some hosting environments lock down
         // history APIs. The token is already set; failure here
