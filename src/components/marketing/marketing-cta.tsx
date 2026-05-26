@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+
+import { Button } from "@playaos/ui-kit";
 
 export interface MarketingCtaProps {
   appUrl: string;
@@ -14,18 +18,21 @@ export function MarketingCta({ appUrl }: MarketingCtaProps) {
             Join camps already using PlayaOS to manage their operations. Get started in minutes, not days.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
-            <a
-              href={`${appUrl}/login`}
-              className="btn btn-lg border-2 border-primary-content bg-primary-content text-primary hover:bg-transparent hover:text-primary-content"
+            <Button
+              asChild
+              size="lg"
+              className="border-2 border-primary-content bg-primary-content text-primary hover:bg-transparent hover:text-primary-content"
             >
-              Start Free
-            </a>
-            <Link
-              href="/features"
-              className="btn btn-outline btn-lg border-primary-content text-primary-content hover:bg-primary-content hover:text-primary"
+              <a href={`${appUrl}/login`}>Start Free</a>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="lg"
+              className="border-primary-content text-primary-content hover:bg-primary-content hover:text-primary"
             >
-              Learn More
-            </Link>
+              <Link href="/features">Learn More</Link>
+            </Button>
           </div>
         </div>
       </div>

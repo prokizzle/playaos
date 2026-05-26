@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { ShieldOff } from "lucide-react";
 
 export default function RootForbidden() {
@@ -18,9 +21,9 @@ export default function RootForbidden() {
         </div>
 
         <div className="flex justify-center gap-3">
-          <Link href="/" className="btn btn-primary">
-            Go Home
-          </Link>
+          <Button asChild variant="primary">
+            <Link href="/">Go Home</Link>
+          </Button>
         </div>
 
         <div className="text-base-content/40 text-xs italic">

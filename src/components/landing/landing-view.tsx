@@ -1,8 +1,11 @@
+"use client";
+
 import type React from "react";
 
 import Image from "next/image";
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { Check } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -59,18 +62,22 @@ export function LandingView({
             <span className="font-bold text-base-content text-lg leading-tight max-sm:sr-only">{title}</span>
           </Link>
           <div className="flex items-center gap-2">
-            <Link
-              href="/login"
-              className={cn("btn btn-ghost btn-sm min-h-11 cursor-pointer rounded-md px-4", transition, focusRing)}
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className={cn("min-h-11 cursor-pointer rounded-md px-4", transition, focusRing)}
             >
-              {loginButtonText}
-            </Link>
-            <Link
-              href="/apply"
-              className={cn("btn btn-primary btn-sm min-h-11 cursor-pointer rounded-md px-4", transition, focusRing)}
+              <Link href="/login">{loginButtonText}</Link>
+            </Button>
+            <Button
+              asChild
+              variant="primary"
+              size="sm"
+              className={cn("min-h-11 cursor-pointer rounded-md px-4", transition, focusRing)}
             >
-              {applyButtonText}
-            </Link>
+              <Link href="/apply">{applyButtonText}</Link>
+            </Button>
           </div>
         </nav>
       </header>
@@ -93,12 +100,13 @@ export function LandingView({
               {title}
             </h1>
             <p className="mb-8 text-base-100/95 text-lg leading-relaxed drop-shadow-sm sm:text-xl">{subtitle}</p>
-            <Link
-              href="/apply"
-              className={cn("btn btn-primary min-h-11 cursor-pointer rounded-lg px-8 text-lg", transition, focusRing)}
+            <Button
+              asChild
+              variant="primary"
+              className={cn("min-h-11 cursor-pointer rounded-lg px-8 text-lg", transition, focusRing)}
             >
-              {applyButtonText}
-            </Link>
+              <Link href="/apply">{applyButtonText}</Link>
+            </Button>
           </div>
         </section>
 
@@ -131,12 +139,13 @@ export function LandingView({
             <h2 id="cta-heading" className="sr-only">
               Get started
             </h2>
-            <Link
-              href="/apply"
-              className={cn("btn btn-primary btn-block min-h-11 cursor-pointer text-lg", transition, focusRing)}
+            <Button
+              asChild
+              variant="primary"
+              className={cn("btn-block min-h-11 cursor-pointer text-lg", transition, focusRing)}
             >
-              {applyButtonText}
-            </Link>
+              <Link href="/apply">{applyButtonText}</Link>
+            </Button>
             <p className="mt-4 text-base-content/60 text-sm leading-relaxed">
               {statusText}{" "}
               <Link

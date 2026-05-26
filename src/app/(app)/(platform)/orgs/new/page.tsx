@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { Badge, StepIndicator } from "@playaos/ui-kit";
+import { Badge, Button, StepIndicator } from "@playaos/ui-kit";
 
 import { createOrg } from "./actions";
 
@@ -150,9 +150,9 @@ export default function NewOrgPage() {
             </button>
           ))}
         </div>
-        <button type="button" className="btn btn-primary cursor-pointer" disabled={!preset} onClick={() => setStep(2)}>
+        <Button variant="primary" className="cursor-pointer" disabled={!preset} onClick={() => setStep(2)}>
           Continue →
-        </button>
+        </Button>
       </div>
     );
 
@@ -192,17 +192,12 @@ export default function NewOrgPage() {
           </strong>
         </p>
         <div className="flex gap-2">
-          <button type="button" className="btn btn-ghost cursor-pointer" onClick={() => setStep(1)}>
+          <Button variant="ghost" className="cursor-pointer" onClick={() => setStep(1)}>
             ← Back
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary cursor-pointer"
-            disabled={!name || !slug}
-            onClick={() => setStep(3)}
-          >
+          </Button>
+          <Button variant="primary" className="cursor-pointer" disabled={!name || !slug} onClick={() => setStep(3)}>
             Continue →
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -240,9 +235,9 @@ export default function NewOrgPage() {
           <option value="admin">Admin</option>
           <option value="super_admin">Super Admin</option>
         </select>
-        <button type="button" className="btn btn-outline cursor-pointer" onClick={addInvite} disabled={!inviteEmail}>
+        <Button variant="outline" className="cursor-pointer" onClick={addInvite} disabled={!inviteEmail}>
           Add
-        </button>
+        </Button>
       </div>
 
       {/* Invite list */}
@@ -256,13 +251,9 @@ export default function NewOrgPage() {
                   {invite.role === "super_admin" ? "Super Admin" : "Admin"}
                 </Badge>
               </div>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs cursor-pointer"
-                onClick={() => removeInvite(invite.email)}
-              >
+              <Button variant="ghost" size="xs" className="cursor-pointer" onClick={() => removeInvite(invite.email)}>
                 Remove
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -288,21 +279,21 @@ export default function NewOrgPage() {
 
       {error && <p className="mb-4 text-error">{error}</p>}
       <div className="flex gap-2">
-        <button type="button" className="btn btn-ghost cursor-pointer" onClick={() => setStep(2)}>
+        <Button variant="ghost" className="cursor-pointer" onClick={() => setStep(2)}>
           ← Back
-        </button>
-        <button type="button" className="btn btn-primary cursor-pointer" disabled={loading} onClick={handleSubmit}>
-          {loading ? <span className="loading loading-spinner" /> : "Create my camp →"}
-        </button>
+        </Button>
+        <Button variant="primary" className="cursor-pointer" loading={loading} onClick={handleSubmit}>
+          Create my camp →
+        </Button>
         {invites.length === 0 && (
-          <button
-            type="button"
-            className="btn btn-ghost cursor-pointer text-base-content/60"
+          <Button
+            variant="ghost"
+            className="cursor-pointer text-base-content/60"
             disabled={loading}
             onClick={handleSubmit}
           >
             Skip for now
-          </button>
+          </Button>
         )}
       </div>
     </div>

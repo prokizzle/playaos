@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { XMarkIcon } from "@heroicons/react/20/solid";
+import { Button } from "@playaos/ui-kit";
 import { useForm } from "@tanstack/react-form";
 import { useStore } from "@tanstack/react-store";
 
@@ -245,9 +246,9 @@ export function ApplicationForm() {
             {referrer && (
               <div className="flex items-center gap-2">
                 <span className="badge badge-neutral px-3 py-1 text-base">Referred by {referrer.displayName}</span>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={clearReferrer}>
+                <Button variant="ghost" size="sm" onClick={clearReferrer}>
                   <XMarkIcon className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -457,16 +458,21 @@ export function ApplicationForm() {
         </div>
       </div>
 
-      <button type="submit" className="btn btn-primary btn-lg w-full" disabled={isSubmitting}>
-        {isSubmitting ? (
+      <Button
+        type="submit"
+        variant="primary"
+        size="lg"
+        className="w-full"
+        loading={isSubmitting}
+        loadingLabel={
           <>
             <span className="loading loading-spinner loading-sm" />
             Submitting...
           </>
-        ) : (
-          "Submit Application"
-        )}
-      </button>
+        }
+      >
+        Submit Application
+      </Button>
     </form>
   );
 }

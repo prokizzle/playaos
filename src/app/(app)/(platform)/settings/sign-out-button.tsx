@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { createBrowserSupabaseClient } from "@playa-os/portal-infra/supabase/browser";
+import { Button } from "@playaos/ui-kit";
 
 export function SignOutButton() {
   const [loading, setLoading] = useState(false);
@@ -19,8 +20,14 @@ export function SignOutButton() {
   }
 
   return (
-    <button type="button" className="btn btn-outline btn-error" onClick={handleSignOut} disabled={loading}>
-      {loading ? "Signing out..." : "Sign Out"}
-    </button>
+    <Button
+      variant="outline"
+      className="btn-error"
+      onClick={handleSignOut}
+      loading={loading}
+      loadingLabel="Signing out..."
+    >
+      Sign Out
+    </Button>
   );
 }

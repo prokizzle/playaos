@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { eq } from "drizzle-orm";
 
 import { getPlatformUser } from "@/lib/auth/platform";
@@ -21,9 +22,9 @@ export default async function OrgsPage() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-y-3">
         <h1 className="font-bold text-2xl md:text-3xl">Your Organizations</h1>
-        <Link className="btn btn-primary btn-sm md:btn-md" href="/orgs/new">
-          Register a camp
-        </Link>
+        <Button asChild variant="primary" size="sm" className="md:btn-md">
+          <Link href="/orgs/new">Register a camp</Link>
+        </Button>
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {orgs.map((org) => (
@@ -34,9 +35,9 @@ export default async function OrgsPage() {
                 {org.slug}.{BASE_DOMAIN}
               </p>
               <div className="card-actions justify-end">
-                <a className="btn btn-sm btn-ghost" href={`https://${org.slug}.${BASE_DOMAIN}/admin`}>
-                  Open portal →
-                </a>
+                <Button asChild variant="ghost" size="sm">
+                  <a href={`https://${org.slug}.${BASE_DOMAIN}/admin`}>Open portal →</a>
+                </Button>
               </div>
             </div>
           </div>

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { AlertTriangle, Calendar, Clock, FileWarning } from "lucide-react";
 
 interface LiabilityAlert {
@@ -113,12 +114,9 @@ export function LiabilityAlerts({ alerts }: LiabilityAlertsProps) {
                     </div>
                   </td>
                   <td>
-                    <Link
-                      href={`/admin/members?search=${encodeURIComponent(alert.email)}`}
-                      className="btn btn-xs btn-primary"
-                    >
-                      View
-                    </Link>
+                    <Button asChild variant="primary" size="xs">
+                      <Link href={`/admin/members?search=${encodeURIComponent(alert.email)}`}>View</Link>
+                    </Button>
                   </td>
                 </tr>
               ))}

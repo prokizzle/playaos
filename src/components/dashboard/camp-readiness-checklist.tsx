@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { CheckCircle2, Circle, Clock, PartyPopper } from "lucide-react";
 
 import type { GateRequirement, GateResult } from "@/lib/gates";
@@ -42,13 +43,15 @@ function RequirementItem({ requirement }: { requirement: GateRequirement }) {
       {requirement.actionUrl &&
         requirement.status !== "complete" &&
         (isExternalUrl ? (
-          <a href={requirement.actionUrl} target="_blank" rel="noopener noreferrer" className="btn btn-xs btn-primary">
-            {requirement.actionLabel || "Complete"}
-          </a>
+          <Button asChild variant="primary" size="xs">
+            <a href={requirement.actionUrl} target="_blank" rel="noopener noreferrer">
+              {requirement.actionLabel || "Complete"}
+            </a>
+          </Button>
         ) : (
-          <Link href={requirement.actionUrl} className="btn btn-xs btn-primary">
-            {requirement.actionLabel || "Complete"}
-          </Link>
+          <Button asChild variant="primary" size="xs">
+            <Link href={requirement.actionUrl}>{requirement.actionLabel || "Complete"}</Link>
+          </Button>
         ))}
     </li>
   );

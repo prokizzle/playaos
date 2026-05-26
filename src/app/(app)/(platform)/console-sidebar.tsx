@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { CreditCard, HelpCircle, Home, Menu, Settings, Tent, Users, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -79,14 +80,15 @@ export function ConsoleSidebar({ userName, userEmail }: ConsoleSidebarProps) {
       {/* Mobile header + drawer */}
       <div className="sticky top-0 z-50 flex items-center justify-between border-base-300 border-b bg-base-100 px-4 py-3 md:hidden">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="btn btn-ghost btn-square btn-sm cursor-pointer"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="btn-square cursor-pointer"
             onClick={() => setMobileOpen(true)}
             aria-label="Open navigation"
           >
             <Menu className="h-5 w-5" />
-          </button>
+          </Button>
           <span className="font-bold">Playa OS</span>
         </div>
         <ConsoleUserButton name={userName} email={userEmail} />
@@ -105,14 +107,15 @@ export function ConsoleSidebar({ userName, userEmail }: ConsoleSidebarProps) {
           <div className="fixed inset-y-0 left-0 z-50 w-72 bg-base-100 shadow-xl">
             <div className="flex h-16 items-center justify-between border-base-300 border-b px-6">
               <span className="font-bold text-lg">Playa OS</span>
-              <button
-                type="button"
-                className="btn btn-ghost btn-square btn-sm cursor-pointer"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="btn-square cursor-pointer"
                 onClick={() => setMobileOpen(false)}
                 aria-label="Close navigation"
               >
                 <X className="h-5 w-5" />
-              </button>
+              </Button>
             </div>
             {navContent}
           </div>

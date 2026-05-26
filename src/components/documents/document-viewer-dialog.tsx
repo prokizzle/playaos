@@ -8,6 +8,7 @@ import { Download, ExternalLink, X } from "lucide-react";
 import "@cyntler/react-doc-viewer/dist/index.css";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 
 const DocViewer = dynamic(() => import("@cyntler/react-doc-viewer").then((m) => m.default), { ssr: false });
 
@@ -145,14 +146,16 @@ export function DocumentViewerDialog({
           <h3 className="truncate font-bold text-lg">{fileName}</h3>
           <div className="flex items-center gap-2">
             {signedUrl && (
-              <a href={signedUrl} className="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer">
-                <Download className="h-4 w-4" />
-                Download
-              </a>
+              <Button asChild variant="outline" size="sm">
+                <a href={signedUrl} target="_blank" rel="noopener noreferrer">
+                  <Download className="h-4 w-4" />
+                  Download
+                </a>
+              </Button>
             )}
-            <button type="button" className="btn btn-ghost btn-sm btn-circle" onClick={() => onOpenChange(false)}>
+            <Button variant="ghost" size="sm" className="btn-circle" onClick={() => onOpenChange(false)}>
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -201,10 +204,12 @@ export function DocumentViewerDialog({
         {/* Fallback footer — always available when we have a URL */}
         {signedUrl && !loading && error && (
           <div className="border-base-300 border-t px-4 py-3 text-center">
-            <a href={signedUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm">
-              <ExternalLink className="h-4 w-4" />
-              Open in new tab
-            </a>
+            <Button asChild variant="primary" size="sm">
+              <a href={signedUrl} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="h-4 w-4" />
+                Open in new tab
+              </a>
+            </Button>
           </div>
         )}
       </div>
