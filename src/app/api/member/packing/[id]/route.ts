@@ -18,10 +18,10 @@ const updateStatusSchema = z.object({
  * Updates the check-off status of a packing item (default or custom).
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await getAuthenticatedUser(request);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
+    return apiError(error || "Unauthorized", authStatus ?? 401);
   }
 
   try {
@@ -81,10 +81,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
  * Deletes a custom packing item. Only custom items can be deleted.
  */
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await getAuthenticatedUser(request);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
+    return apiError(error || "Unauthorized", authStatus ?? 401);
   }
 
   try {

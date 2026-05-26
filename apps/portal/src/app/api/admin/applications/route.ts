@@ -19,10 +19,10 @@ const CURRENT_YEAR = new Date().getFullYear();
  *   - offset: pagination offset (default 0)
  */
 export async function GET(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
+    return apiError(error || "Unauthorized", authStatus ?? 401);
   }
 
   try {

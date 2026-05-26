@@ -22,10 +22,10 @@ const actionSchema = z.object({
  * Returns detailed application info for admin review.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await getAuthenticatedUser(request);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
+    return apiError(error || "Unauthorized", authStatus ?? 401);
   }
 
   try {
@@ -146,10 +146,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
  * Perform an action on an application (approve, reject, etc.)
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await getAuthenticatedUser(request);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
+    return apiError(error || "Unauthorized", authStatus ?? 401);
   }
 
   try {

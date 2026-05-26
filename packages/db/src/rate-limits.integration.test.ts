@@ -21,21 +21,21 @@ import { checkRateLimit } from "./rate-limits";
 const hasDb = !!process.env.DATABASE_URL;
 
 // Stable values so the INSERT is idempotent across multiple local runs.
-// The slug is derived from clerk_org_id to avoid a separate unique conflict.
-const TEST_CLERK_ORG_ID = "org_integration_test_rate_limits_pla412";
+// The slug is derived from the external auth id to avoid a separate unique conflict.
+const TEST_EXTERNAL_AUTH_ORG_ID = "org_integration_test_rate_limits_pla412";
 const TEST_ORG_SLUG = "org-integration-test-rate-limits-pla412";
 
 describe.skipIf(!hasDb)("checkRateLimit — ON CONFLICT atomicity (integration)", () => {
   let testOrgId: string;
 
   beforeAll(async () => {
-    // ON CONFLICT covers both unique constraints: clerk_org_id (primary lookup)
-    // and slug (derived from clerk_org_id so it never conflicts with real orgs,
+    // ON CONFLICT covers both unique constraints: external auth id (primary lookup)
+    // and slug (derived from that id so it never conflicts with real orgs,
     // but a previous failed teardown could leave both columns occupied).
     const rows = await db.execute<{ id: string }>(sql`
       INSERT INTO organizations (clerk_org_id, name, slug)
       VALUES (
-        ${TEST_CLERK_ORG_ID},
+        ${TEST_EXTERNAL_AUTH_ORG_ID},
         'Integration Test — Rate Limits (PLA-412)',
         ${TEST_ORG_SLUG}
       )

@@ -20,8 +20,8 @@ const updateBikeSchema = z.object({
  * Updates a bike's status or notes.
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     if (!["admin", "super_admin"].includes(user.role || "")) {
@@ -65,8 +65,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
  * Removes a bike from fleet inventory.
  */
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     if (!["admin", "super_admin"].includes(user.role || "")) {

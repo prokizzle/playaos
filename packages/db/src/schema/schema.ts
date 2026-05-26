@@ -4326,7 +4326,7 @@ export const bikeFleetAvailability = pgView("bike_fleet_availability", {
 
 export const budgetSummary = pgView("budget_summary", {
   year: integer(),
-  category: budgetCategory(),
+  category: budgetCategory("category"),
   orgId: uuid("org_id"),
   totalEstimated: numeric("total_estimated"),
   totalActual: numeric("total_actual"),

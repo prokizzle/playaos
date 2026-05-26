@@ -18,27 +18,51 @@ import { profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
+type AuthenticatedProfile = typeof profiles.$inferSelect;
+
+export type AuthenticatedUserResult =
+  | { user: AuthenticatedProfile; error: null; status?: never }
+  | { user: null; error: string; status: 400 | 401 };
+
+function getRequestedOrgId(request: NextRequest): string | null {
+  const forwardedOrgId = request.headers.get("x-playaos-org-id")?.trim();
+  if (forwardedOrgId) return forwardedOrgId;
+
+  const mobileOrgId = request.headers.get("x-org-id")?.trim();
+  if (mobileOrgId) return mobileOrgId;
+
+  return null;
+}
+
 /**
  * Validates a Supabase JWT from Authorization header and returns the authenticated profile.
- * Used by API routes that serve the mobile app.
+ * Uses middleware-forwarded org context for web traffic, or x-org-id for mobile clients.
  */
-export async function getAuthenticatedUser(request: NextRequest) {
+export async function getAuthenticatedUser(request: NextRequest): Promise<AuthenticatedUserResult> {
   const token = extractBearerToken(request.headers.get("authorization"));
   if (!token) {
-    return { user: null, error: "Missing or invalid authorization header" };
+    return { user: null, error: "Missing or invalid authorization header", status: 401 };
   }
   if (!looksLikeSupabaseJwt(token)) {
-    return { user: null, error: "Invalid or expired token" };
+    return { user: null, error: "Invalid or expired token", status: 401 };
   }
 
   const supabaseResult = await verifySupabaseJwt(token);
   if (!supabaseResult.ok) {
-    return { user: null, error: "Invalid or expired token" };
+    return { user: null, error: "Invalid or expired token", status: 401 };
   }
 
   const orgContext = supabaseClaimsToOrgContext(supabaseResult.claims);
   if (!orgContext.ok) {
-    return { user: null, error: "Invalid token: missing org context" };
+    return { user: null, error: "Invalid token: missing org context", status: 401 };
+  }
+
+  const requestedOrgId = getRequestedOrgId(request);
+  if (!requestedOrgId) {
+    return { user: null, error: "Org context required", status: 400 };
+  }
+  if (requestedOrgId !== orgContext.context.orgId) {
+    return { user: null, error: "Invalid org context", status: 401 };
   }
 
   const profile = await db.query.profiles.findFirst({
@@ -50,7 +74,7 @@ export async function getAuthenticatedUser(request: NextRequest) {
   });
 
   if (!profile) {
-    return { user: null, error: "Profile not found" };
+    return { user: null, error: "Profile not found", status: 401 };
   }
 
   return { user: profile, error: null };

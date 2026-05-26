@@ -29,8 +29,8 @@ type SortableColumn = (typeof SORTABLE_COLUMNS)[number];
  *   - offset: pagination offset (default 0)
  */
 export async function GET(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     if (!["admin", "super_admin"].includes(user.role || "")) {
@@ -247,8 +247,8 @@ export async function GET(request: NextRequest) {
  * Body: { firstName, lastName, email, phone?, role?, status? }
  */
 export async function POST(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     if (!["admin", "super_admin"].includes(user.role || "")) {
