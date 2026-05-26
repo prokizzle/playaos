@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Pencil, Settings, Trash2 } from "lucide-react";
 
 interface ShiftType {
@@ -113,10 +114,10 @@ export function ManageShiftTypesDialog({
 
   return (
     <>
-      <button type="button" className="btn btn-outline btn-sm gap-2" onClick={openDialog}>
+      <Button variant="outline" size="sm" className="gap-2" onClick={openDialog}>
         <Settings className="h-4 w-4" />
         Manage Types
-      </button>
+      </Button>
 
       <dialog ref={dialogRef} className="modal">
         <div className="modal-box max-w-lg">
@@ -162,12 +163,12 @@ export function ManageShiftTypesDialog({
                     />
                   </label>
                   <div className="mt-2 flex justify-end gap-2">
-                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => setEditingId(null)}>
+                    <Button type="button" variant="ghost" size="xs" onClick={() => setEditingId(null)}>
                       Cancel
-                    </button>
-                    <button type="button" className="btn btn-primary btn-xs" onClick={saveEdit} disabled={saving}>
+                    </Button>
+                    <Button type="button" variant="primary" size="xs" onClick={saveEdit} disabled={saving}>
                       {saving ? "Saving..." : "Save"}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : (
@@ -186,21 +187,25 @@ export function ManageShiftTypesDialog({
                     {type.description && <p className="text-base-content/60 text-xs">{type.description}</p>}
                   </div>
                   <div className="flex gap-1">
-                    <button
+                    <Button
                       type="button"
-                      className="btn btn-ghost btn-xs btn-square"
+                      variant="ghost"
+                      size="xs"
+                      className="btn-square"
                       onClick={() => startEditing(type)}
                     >
                       <Pencil className="h-3 w-3" />
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className="btn btn-ghost btn-xs btn-square text-error"
+                      variant="ghost"
+                      size="xs"
+                      className="btn-square text-error"
                       onClick={() => handleDelete(type.id, type.name)}
                       disabled={saving}
                     >
                       <Trash2 className="h-3 w-3" />
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ),
@@ -232,25 +237,29 @@ export function ManageShiftTypesDialog({
                 <input name="description" className="input input-bordered input-sm w-full" />
               </label>
               <div className="mt-2 flex justify-end gap-2">
-                <button type="button" className="btn btn-ghost btn-xs" onClick={() => setShowAddForm(false)}>
+                <Button type="button" variant="ghost" size="xs" onClick={() => setShowAddForm(false)}>
                   Cancel
-                </button>
-                <button type="submit" className="btn btn-primary btn-xs" disabled={saving}>
+                </Button>
+                <Button type="submit" variant="primary" size="xs" disabled={saving}>
                   {saving ? "Adding..." : "Add Type"}
-                </button>
+                </Button>
               </div>
             </form>
           ) : (
-            <button type="button" className="btn btn-outline btn-sm mt-4 w-full" onClick={() => setShowAddForm(true)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-4 w-full"
+              onClick={() => setShowAddForm(true)}
+            >
               + Add Shift Type
-            </button>
+            </Button>
           )}
 
           <div className="modal-action">
             <form method="dialog">
-              <button type="submit" className="btn">
-                Done
-              </button>
+              <Button type="submit">Done</Button>
             </form>
           </div>
         </div>

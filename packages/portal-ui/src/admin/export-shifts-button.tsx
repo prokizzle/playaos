@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Download } from "lucide-react";
 
 import { getLeadRoleSlugs } from "./export-shifts-utils";
@@ -109,15 +110,10 @@ export function ExportShiftsButton({ shifts, shiftRoles }: ExportShiftsButtonPro
   }
 
   return (
-    <button
-      type="button"
-      className="btn btn-outline gap-1"
-      onClick={exportToCSV}
-      disabled={isExporting || shifts.length === 0}
-    >
+    <Button variant="outline" className="gap-1" onClick={exportToCSV} disabled={isExporting || shifts.length === 0}>
       {isExporting ? <span className="loading loading-spinner loading-sm" /> : <Download className="h-4 w-4" />}
       Export CSV
-    </button>
+    </Button>
   );
 }
 

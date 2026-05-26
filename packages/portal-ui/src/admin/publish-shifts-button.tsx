@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { Bell, Send } from "lucide-react";
 
 interface PublishStats {
@@ -56,10 +57,10 @@ export function PublishShiftsButton({ onPublish }: PublishShiftsButtonProps) {
 
   return (
     <>
-      <button type="button" className="btn btn-primary btn-sm" onClick={handleOpenDialog}>
+      <Button variant="primary" size="sm" onClick={handleOpenDialog}>
         <Bell className="h-4 w-4" />
         Publish & Notify
-      </button>
+      </Button>
 
       {/* Confirmation Modal */}
       <dialog className={`modal ${isOpen ? "modal-open" : ""}`}>
@@ -80,10 +81,10 @@ export function PublishShiftsButton({ onPublish }: PublishShiftsButtonProps) {
               </p>
 
               <div className="modal-action">
-                <button type="button" className="btn btn-ghost" onClick={handleCloseDialog} disabled={isPending}>
+                <Button type="button" variant="ghost" onClick={handleCloseDialog} disabled={isPending}>
                   Cancel
-                </button>
-                <button type="button" className="btn btn-primary" onClick={handleConfirm} disabled={isPending}>
+                </Button>
+                <Button type="button" variant="primary" onClick={handleConfirm} disabled={isPending}>
                   {isPending ? (
                     <>
                       <span className="loading loading-spinner loading-sm" />
@@ -95,7 +96,7 @@ export function PublishShiftsButton({ onPublish }: PublishShiftsButtonProps) {
                       Send Notifications
                     </>
                   )}
-                </button>
+                </Button>
               </div>
             </>
           ) : (
@@ -132,9 +133,9 @@ export function PublishShiftsButton({ onPublish }: PublishShiftsButtonProps) {
               )}
 
               <div className="modal-action">
-                <button type="button" className="btn" onClick={handleCloseDialog}>
+                <Button type="button" onClick={handleCloseDialog}>
                   Close
-                </button>
+                </Button>
               </div>
             </>
           )}

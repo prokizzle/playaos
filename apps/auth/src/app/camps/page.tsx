@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
+
 import { campHostUrl, platformAppUrl } from "@/lib/host-url";
 import { resolveDirectLoginDestination } from "@/lib/post-auth-destination";
 import { getSupabaseUser } from "@/lib/supabase/server";
@@ -39,13 +41,13 @@ export default async function CampsPage() {
               {camps.map((camp) => {
                 const href = campHostUrl(camp.slug, "/");
                 return href ? (
-                  <Link key={camp.orgId} href={href} className="btn btn-outline justify-start">
-                    {camp.name}
-                  </Link>
+                  <Button key={camp.orgId} asChild variant="outline" className="justify-start">
+                    <Link href={href}>{camp.name}</Link>
+                  </Button>
                 ) : (
-                  <button key={camp.orgId} type="button" className="btn btn-disabled justify-start">
+                  <Button key={camp.orgId} variant="outline" className="justify-start" disabled>
                     {camp.name}
-                  </button>
+                  </Button>
                 );
               })}
             </div>

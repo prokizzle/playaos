@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 export interface RecordPaymentDialogActions {
   record: (formData: FormData) => Promise<{ error?: string; success?: boolean }>;
 }
@@ -57,9 +59,9 @@ export function RecordPaymentDialog({ members, actions }: RecordPaymentDialogPro
 
   return (
     <>
-      <button ref={triggerRef} type="button" className="btn btn-primary" onClick={openDialog}>
+      <Button ref={triggerRef} variant="primary" onClick={openDialog}>
         Record Manual Payment
-      </button>
+      </Button>
 
       <dialog ref={dialogRef} className="modal" onClose={handleClose}>
         <div className="modal-box">
@@ -164,9 +166,9 @@ export function RecordPaymentDialog({ members, actions }: RecordPaymentDialogPro
               <input id="notes" name="notes" className="input input-bordered w-full" />
             </fieldset>
 
-            <button type="submit" className="btn btn-primary w-full" disabled={loading}>
+            <Button type="submit" variant="primary" className="w-full" disabled={loading}>
               {loading ? "Recording..." : "Record Payment"}
-            </button>
+            </Button>
           </form>
         </div>
         <form method="dialog" className="modal-backdrop">

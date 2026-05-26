@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import type { OnboardingItem } from "@playa-os/portal-data/onboarding/progress";
+import { Button } from "@playaos/ui-kit";
 import { Check, Circle } from "lucide-react";
 
 interface OnboardingChecklistActions {
@@ -61,9 +62,9 @@ export function OnboardingChecklist({ items, actions }: OnboardingChecklistProps
 
         <div className="mt-2 text-center">
           <form action={actions.dismiss}>
-            <button type="submit" className="btn btn-ghost btn-sm cursor-pointer text-base-content/40">
+            <Button type="submit" variant="ghost" size="sm" className="cursor-pointer text-base-content/40">
               I'll set up later
-            </button>
+            </Button>
           </form>
         </div>
       </div>

@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 export interface CreateShiftDialogActions {
   create: (formData: FormData) => Promise<{ error?: string; success?: boolean }>;
 }
@@ -56,9 +58,9 @@ export function CreateShiftDialog({
 
   return (
     <>
-      <button type="button" className="btn btn-primary" onClick={openDialog}>
+      <Button variant="primary" onClick={openDialog}>
         Add Shift
-      </button>
+      </Button>
 
       <dialog ref={dialogRef} className="modal">
         <div className="modal-box">
@@ -139,13 +141,13 @@ export function CreateShiftDialog({
             </fieldset>
 
             <div className="modal-action">
-              <button type="button" className="btn btn-ghost" onClick={closeDialog}>
+              <Button type="button" variant="ghost" onClick={closeDialog}>
                 Cancel
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={loading}>
+              </Button>
+              <Button type="submit" variant="primary" disabled={loading}>
                 {loading ? <span className="loading loading-spinner loading-sm" /> : null}
                 {loading ? "Creating..." : "Create Shift"}
-              </button>
+              </Button>
             </div>
           </form>
         </div>

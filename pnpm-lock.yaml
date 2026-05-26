@@ -400,6 +400,9 @@ importers:
       '@playa-os/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@playaos/ui-kit':
+        specifier: workspace:*
+        version: link:../../packages/ui-kit
       '@supabase/ssr':
         specifier: ^0.10.3
         version: 0.10.3(@supabase/supabase-js@2.106.1)

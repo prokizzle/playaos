@@ -8,8 +8,8 @@ import {
   type ReactNode,
 } from "react";
 
-export type ButtonVariant = "primary" | "ghost" | "outline" | "error" | "success";
-export type ButtonSize = "xs" | "sm" | "md";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "error" | "warning" | "info" | "success";
+export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Visual variant. Default-layer maps these to DaisyUI btn classes; brand layer overrides. */
