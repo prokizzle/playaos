@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useRealtimePayments } from "@playa-os/portal-infra/realtime/use-realtime-payments";
 import { TransactionsTable } from "@playa-os/portal-ui/admin/transactions-table";
-import { StatCard } from "@playa-os/portal-ui/ui/stat-card";
+import { StatCard } from "@playaos/ui-kit";
 import { DollarSign, Receipt, UserRoundCheck, Users } from "lucide-react";
 
 export interface PaymentTransaction {

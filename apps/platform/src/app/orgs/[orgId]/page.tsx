@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { StatCard } from "@playaos/ui-kit";
+
 // TODO: Fetch org details + stats from API
 // TODO: Show member count, plan, quick actions, portal link
 
@@ -32,28 +34,19 @@ export default async function OrgDashboardPage({ params }: OrgDashboardProps) {
 
       {/* TODO: Replace with real stats from API */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="card bg-base-100 shadow-sm">
-          <div className="card-body">
-            <h2 className="text-base-content/60 text-sm">Members</h2>
-            <p className="font-bold text-3xl">--</p>
-          </div>
-        </div>
-        <div className="card bg-base-100 shadow-sm">
-          <div className="card-body">
-            <h2 className="text-base-content/60 text-sm">Plan</h2>
-            <p className="font-bold text-3xl">--</p>
-          </div>
-        </div>
-        <div className="card bg-base-100 shadow-sm">
-          <div className="card-body">
-            <h2 className="text-base-content/60 text-sm">Portal</h2>
-            {/* TODO: Link to {slug}.playaos.app */}
-            {/* biome-ignore lint/a11y/useValidAnchor: placeholder until portal URL is available */}
+        <StatCard label="Members" value="--" valueClassName="font-bold text-3xl" />
+        <StatCard label="Plan" value="--" valueClassName="font-bold text-3xl" />
+        <StatCard
+          label="Portal"
+          value={
+            // TODO: Link to {slug}.playaos.app
+            // biome-ignore lint/a11y/useValidAnchor: placeholder until portal URL is available
             <a className="link" href="#" target="_blank" rel="noopener noreferrer">
               Open Portal
             </a>
-          </div>
-        </div>
+          }
+          valueClassName="font-normal text-base"
+        />
       </div>
     </div>
   );
