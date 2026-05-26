@@ -2,6 +2,18 @@ import type { ErrorHandler } from "hono";
 
 import { ApiError, TooManyRequestsError } from "../lib/errors.js";
 
+function getStatusCode(err: Error) {
+  return err instanceof ApiError ? err.statusCode : 500;
+}
+
+function getErrorCode(err: Error) {
+  return err instanceof ApiError ? err.code : "UNKNOWN";
+}
+
+function getRequestId(c: Parameters<ErrorHandler>[1]) {
+  return c.req.header("x-request-id") ?? c.req.header("X-Request-Id") ?? undefined;
+}
+
 /**
  * Global error handler for the Hono app.
  *
@@ -9,13 +21,25 @@ import { ApiError, TooManyRequestsError } from "../lib/errors.js";
  * JSON error responses. Unknown errors return 500.
  */
 export const errorHandler: ErrorHandler = (err, c) => {
-  // biome-ignore lint/suspicious/noConsole: intentional server-side logging
-  console.error(`[API Error] ${err.message}`, {
-    name: err.name,
-    stack: err.stack,
-    path: c.req.path,
-    method: c.req.method,
-  });
+  if (process.env.NODE_ENV === "production") {
+    // biome-ignore lint/suspicious/noConsole: intentional server-side logging
+    console.error("[API Error]", {
+      requestId: getRequestId(c),
+      method: c.req.method,
+      path: c.req.path,
+      status: getStatusCode(err),
+      errorCode: getErrorCode(err),
+      errorClass: err.name,
+    });
+  } else {
+    // biome-ignore lint/suspicious/noConsole: intentional server-side logging
+    console.error(`[API Error] ${err.message}`, {
+      name: err.name,
+      stack: err.stack,
+      path: c.req.path,
+      method: c.req.method,
+    });
+  }
 
   if (err instanceof ApiError) {
     if (err instanceof TooManyRequestsError) {
