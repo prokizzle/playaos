@@ -17,8 +17,8 @@ const respondSchema = z.object({
  * Accepts or declines a shelter invitation.
  */
 export async function POST(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     const body = await request.json();

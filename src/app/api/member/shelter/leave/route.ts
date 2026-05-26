@@ -17,8 +17,8 @@ const leaveShelterSchema = z.object({
  * Leaves a shelter. Prevents the owner from leaving.
  */
 export async function POST(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     const body = await request.json();

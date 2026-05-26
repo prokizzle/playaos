@@ -153,6 +153,32 @@ describe("root proxy", () => {
     expect(res.headers.get("x-middleware-request-x-org-host")).toBe("my-camp.playaos.app");
   });
 
+  it("forwards authenticated org context for protected org-host routes", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "supabase-user-1", app_metadata: { org_id: "org-1" } } },
+      error: null,
+    });
+    const req = makeRequest("/payments", "my-camp.playaos.app");
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-middleware-request-x-org-host")).toBe("my-camp.playaos.app");
+    expect(res.headers.get("x-middleware-request-x-playaos-org-id")).toBe("org-1");
+  });
+
+  it("does not forward client-supplied org context for protected org-host routes", async () => {
+    const req = new NextRequest("https://my-camp.playaos.app/payments", {
+      headers: { host: "my-camp.playaos.app", "x-playaos-org-id": "client-org" },
+    });
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("https://my-camp.playaos.app/login?return_to=%2Fpayments");
+    expect(res.headers.get("x-middleware-request-x-playaos-org-id")).toBeNull();
+  });
+
   it("does not set a Supabase cookie domain for custom org hosts", async () => {
     const req = makeRequest("/payments", "camp.example.com");
 

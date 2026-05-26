@@ -89,9 +89,25 @@ function getSupabaseCookieOptions(hostname: string): CookieOptionsWithName {
 
 function orgHostRequestHeaders(request: NextRequest): Headers {
   const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete("x-playaos-org-id");
   const host = request.headers.get("host");
   if (host) requestHeaders.set("x-org-host", host);
   return requestHeaders;
+}
+
+function getSupabaseUserOrgId(
+  user: { app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown> } | null,
+): string | null {
+  const appOrgId = user?.app_metadata?.org_id;
+  if (typeof appOrgId === "string" && appOrgId.trim()) return appOrgId.trim();
+  return null;
+}
+
+function copyResponseCookies(source: NextResponse, target: NextResponse): NextResponse {
+  for (const cookie of source.cookies.getAll()) {
+    target.cookies.set(cookie);
+  }
+  return target;
 }
 
 async function hasVerifiedSupabaseSession(
@@ -119,7 +135,20 @@ async function hasVerifiedSupabaseSession(
     error,
   } = await supabase.auth.getUser();
 
-  return { authenticated: !error && Boolean(user), response };
+  const orgId = getSupabaseUserOrgId(user);
+  if (error || !user) return { authenticated: false, response };
+
+  if (!requestHeaders) return { authenticated: true, response };
+
+  if (orgId) {
+    requestHeaders.set("x-playaos-org-id", orgId);
+    return {
+      authenticated: true,
+      response: copyResponseCookies(response, NextResponse.next({ request: { headers: requestHeaders } })),
+    };
+  }
+
+  return { authenticated: false, response };
 }
 
 function redirectWithCookies(url: URL, cookiesFrom: NextResponse) {

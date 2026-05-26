@@ -15,6 +15,11 @@ vi.mock("@playa-os/auth", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/auth")>("@playa-os/auth");
   return {
     ...actual,
+    extractBearerToken: (value: string | null) => {
+      if (!value?.startsWith("Bearer ")) return null;
+      return value.slice("Bearer ".length).trim() || null;
+    },
+    looksLikeSupabaseJwt: (token: string) => token.split(".").length === 3,
     verifySupabaseJwt: mockVerifySupabaseJwt,
     supabaseClaimsToOrgContext: mockSupabaseClaimsToOrgContext,
   };
@@ -43,9 +48,15 @@ import { type ApiKeyContext, InvalidApiKeyError } from "@playa-os/db";
 
 import { apiError, apiSuccess, authenticateApiKeyRequest, getAuthenticatedUser } from "./auth";
 
-function authRequest(value: string | null): NextRequest {
+function authRequest(value: string | null, headers: Record<string, string> = {}): NextRequest {
   return {
-    headers: { get: (name: string) => (name.toLowerCase() === "authorization" ? value : null) },
+    headers: {
+      get: (name: string) => {
+        const normalized = name.toLowerCase();
+        if (normalized === "authorization") return value;
+        return headers[normalized] ?? null;
+      },
+    },
   } as NextRequest;
 }
 
@@ -77,7 +88,7 @@ describe("getAuthenticatedUser", () => {
 
   it("returns error when Authorization is missing", async () => {
     const r = await getAuthenticatedUser(authRequest(null));
-    expect(r).toEqual({ user: null, error: "Missing or invalid authorization header" });
+    expect(r).toEqual({ user: null, error: "Missing or invalid authorization header", status: 401 });
   });
 
   it("returns error when header is not Bearer", async () => {
@@ -117,7 +128,11 @@ describe("getAuthenticatedUser", () => {
       supabaseUserId: "00000000-0000-4000-8000-000000000001",
     });
 
-    const r = await getAuthenticatedUser(authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`));
+    const r = await getAuthenticatedUser(
+      authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`, {
+        "x-org-id": "00000000-0000-4000-8000-000000000002",
+      }),
+    );
 
     expect(r.error).toBeNull();
     expect(r.user).toMatchObject({ id: "00000000-0000-4000-8000-000000000003" });
@@ -141,8 +156,112 @@ describe("getAuthenticatedUser", () => {
 
     const r = await getAuthenticatedUser(authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`));
 
-    expect(r).toEqual({ user: null, error: "Invalid token: missing org context" });
+    expect(r).toEqual({ user: null, error: "Invalid token: missing org context", status: 401 });
     expect(profileFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("requires an explicit org context header", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        sub: "00000000-0000-4000-8000-000000000001",
+        aud: "authenticated",
+        iss: "https://project.supabase.co/auth/v1",
+        exp: 1,
+        iat: 1,
+        role: "authenticated",
+      },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        supabaseUserId: "00000000-0000-4000-8000-000000000001",
+        orgId: "00000000-0000-4000-8000-000000000002",
+        profileId: "00000000-0000-4000-8000-000000000003",
+        role: "member",
+        email: "member@example.com",
+        clientId: null,
+      },
+    });
+
+    const r = await getAuthenticatedUser(authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`));
+
+    expect(r).toEqual({ user: null, error: "Org context required", status: 400 });
+    expect(profileFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("rejects requests when the explicit org context does not match the token", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        sub: "00000000-0000-4000-8000-000000000001",
+        aud: "authenticated",
+        iss: "https://project.supabase.co/auth/v1",
+        exp: 1,
+        iat: 1,
+        role: "authenticated",
+      },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        supabaseUserId: "00000000-0000-4000-8000-000000000001",
+        orgId: "00000000-0000-4000-8000-000000000002",
+        profileId: "00000000-0000-4000-8000-000000000003",
+        role: "member",
+        email: "member@example.com",
+        clientId: null,
+      },
+    });
+
+    const r = await getAuthenticatedUser(
+      authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`, {
+        "x-org-id": "00000000-0000-4000-8000-000000000999",
+      }),
+    );
+
+    expect(r).toEqual({ user: null, error: "Invalid org context", status: 401 });
+    expect(profileFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("prefers middleware-forwarded org context over mobile org header", async () => {
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        sub: "00000000-0000-4000-8000-000000000001",
+        aud: "authenticated",
+        iss: "https://project.supabase.co/auth/v1",
+        exp: 1,
+        iat: 1,
+        role: "authenticated",
+      },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        supabaseUserId: "00000000-0000-4000-8000-000000000001",
+        orgId: "00000000-0000-4000-8000-000000000002",
+        profileId: "00000000-0000-4000-8000-000000000003",
+        role: "member",
+        email: "member@example.com",
+        clientId: null,
+      },
+    });
+    profileFindFirst.mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000003",
+      orgId: "00000000-0000-4000-8000-000000000002",
+      supabaseUserId: "00000000-0000-4000-8000-000000000001",
+    });
+
+    const r = await getAuthenticatedUser(
+      authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`, {
+        "x-org-id": "00000000-0000-4000-8000-000000000999",
+        "x-playaos-org-id": "00000000-0000-4000-8000-000000000002",
+      }),
+    );
+
+    expect(r.error).toBeNull();
+    expect(profileFindFirst).toHaveBeenCalledTimes(1);
   });
 
   it("returns error when token verification fails", async () => {
@@ -181,8 +300,13 @@ describe("getAuthenticatedUser", () => {
       },
     });
     profileFindFirst.mockResolvedValue(undefined);
-    const r = await getAuthenticatedUser(authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`));
+    const r = await getAuthenticatedUser(
+      authRequest(`Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`, {
+        "x-playaos-org-id": "00000000-0000-4000-8000-000000000002",
+      }),
+    );
     expect(r.error).toBe("Profile not found");
+    expect(r.status).toBe(401);
   });
 });
 
