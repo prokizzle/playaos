@@ -123,6 +123,20 @@ describe("root proxy", () => {
     expect(mockGetUser).not.toHaveBeenCalled();
   });
 
+  it("requires auth for paths that only resemble auth routes", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
+
+    for (const path of ["/signage", "/sign/foo", "/loginhelp"]) {
+      const req = makeRequest(path, "app.playaos.app");
+
+      const res = await proxy(req);
+
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toBe(`https://app.playaos.app/login?return_to=${encodeURIComponent(path)}`);
+    }
+    expect(mockGetUser).toHaveBeenCalledTimes(3);
+  });
+
   it("scopes Supabase cookies to the base domain only for base-domain org hosts", async () => {
     const req = makeRequest("/payments", "my-camp.playaos.app");
 
