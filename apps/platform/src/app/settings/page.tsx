@@ -2,6 +2,8 @@
 // TODO: User account settings (email, password change via Supabase Auth)
 // TODO: Platform admin settings (if user is platform admin)
 
+import { Card } from "@playaos/ui-kit";
+
 export default function PlatformSettingsPage() {
   return (
     <div className="mx-auto max-w-2xl">
@@ -27,13 +29,10 @@ export default function PlatformSettingsPage() {
         </div>
 
         {/* Danger zone */}
-        <div className="card border border-error bg-base-100 shadow-sm">
-          <div className="card-body">
-            <h2 className="card-title text-error">Danger Zone</h2>
-            {/* TODO: Delete account */}
-            <p className="text-base-content/60">Permanently delete your account and all associated data.</p>
-          </div>
-        </div>
+        <Card variant="danger" title="Danger Zone">
+          {/* TODO: Delete account */}
+          <p className="text-base-content/60">Permanently delete your account and all associated data.</p>
+        </Card>
       </div>
     </div>
   );

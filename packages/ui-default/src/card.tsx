@@ -43,10 +43,12 @@ export function Card({
   actionsClassName,
   noPadding,
   headerVariant = "default",
+  variant = "default",
   title,
   subtitle,
   actions,
   children,
+  ...rest
 }: CardProps) {
   // Truthy check — JSX renders `false`/`null`/`undefined` as nothing, so
   // the common conditional pattern `actions={cond && <Button/>}` should
@@ -67,15 +69,17 @@ export function Card({
 
   return (
     <HeadlessCard
-      className={cn("card bg-base-100 shadow", className)}
+      className={cn("card bg-base-100 shadow", variant === "danger" && "border border-error shadow-sm", className)}
       headerClassName={cn(headerLayout, headerClassName)}
       bodyClassName={cn(noPadding ? undefined : "card-body", bodyClassName)}
-      titleClassName={cn("font-semibold text-lg", titleClassName)}
+      titleClassName={cn("font-semibold text-lg", variant === "danger" && "text-error", titleClassName)}
       subtitleClassName={cn("text-base-content/60 text-sm", subtitleClassName)}
       actionsClassName={cn("flex gap-2", actionsClassName)}
+      variant={variant}
       title={title}
       subtitle={subtitle}
       actions={actions}
+      {...rest}
     >
       {children}
     </HeadlessCard>

@@ -1,5 +1,7 @@
 import type { HTMLAttributes, ReactNode } from "react";
 
+export type CardVariant = "default" | "danger";
+
 export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {
   /** Card title rendered in the header band. */
   title?: ReactNode;
@@ -19,6 +21,8 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "title">
   subtitleClassName?: string;
   /** className applied to the header actions wrapper. */
   actionsClassName?: string;
+  /** Semantic surface variant for styled layers. */
+  variant?: CardVariant;
   children: ReactNode;
 }
 
@@ -51,6 +55,7 @@ export function Card({
   titleClassName,
   subtitleClassName,
   actionsClassName,
+  variant = "default",
   children,
   ...rest
 }: CardProps) {
@@ -61,7 +66,7 @@ export function Card({
   // attach arbitrary `data-*`, `aria-*`, `id`, event handlers, etc. on the
   // root without forcing kit changes for every new use case.
   return (
-    <div data-testid="card" {...rest} className={className}>
+    <div data-testid="card" data-variant={variant} {...rest} className={className}>
       {hasHeader && (
         <div className={headerClassName}>
           <div>

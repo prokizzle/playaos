@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { db, organizations, profiles } from "@playa-os/db";
+import { Button, PlanBadge } from "@playaos/ui-kit";
 import { eq, inArray, sql } from "drizzle-orm";
 import { ExternalLink, Plus, Settings } from "lucide-react";
 
@@ -36,10 +37,12 @@ export default async function ConsoleDashboardPage() {
         <p className="mb-8 max-w-md text-base-content/60">
           Create your first camp to get started. Set up membership, shifts, payments, and more.
         </p>
-        <Link href="/orgs/new" className="btn btn-primary cursor-pointer">
-          <Plus className="h-5 w-5" />
-          Create your first camp
-        </Link>
+        <Button asChild className="cursor-pointer">
+          <Link href="/orgs/new">
+            <Plus className="h-5 w-5" />
+            Create your first camp
+          </Link>
+        </Button>
       </div>
     );
   }
@@ -48,10 +51,12 @@ export default async function ConsoleDashboardPage() {
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="font-bold text-2xl">Dashboard</h1>
-        <Link href="/orgs/new" className="btn btn-primary btn-sm cursor-pointer">
-          <Plus className="h-4 w-4" />
-          New Camp
-        </Link>
+        <Button asChild size="sm" className="cursor-pointer">
+          <Link href="/orgs/new">
+            <Plus className="h-4 w-4" />
+            New Camp
+          </Link>
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -65,7 +70,7 @@ export default async function ConsoleDashboardPage() {
                     {org.slug}.{BASE_DOMAIN}
                   </p>
                 </div>
-                <span className="badge badge-ghost badge-sm">{org.plan ?? "free"}</span>
+                <PlanBadge plan={org.plan} />
               </div>
 
               <div className="mt-4 flex gap-4 text-sm">
@@ -76,19 +81,18 @@ export default async function ConsoleDashboardPage() {
               </div>
 
               <div className="card-actions mt-4 justify-end">
-                <Link href={`/orgs/${org.id}/settings`} className="btn btn-ghost btn-sm cursor-pointer">
-                  <Settings className="h-4 w-4" />
-                  Settings
-                </Link>
-                <a
-                  href={`https://${org.slug}.${BASE_DOMAIN}/admin`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-primary btn-sm cursor-pointer"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  Open Portal
-                </a>
+                <Button asChild variant="ghost" size="sm" className="cursor-pointer">
+                  <Link href={`/orgs/${org.id}/settings`}>
+                    <Settings className="h-4 w-4" />
+                    Settings
+                  </Link>
+                </Button>
+                <Button asChild size="sm" className="cursor-pointer">
+                  <a href={`https://${org.slug}.${BASE_DOMAIN}/admin`} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="h-4 w-4" />
+                    Open Portal
+                  </a>
+                </Button>
               </div>
             </div>
           </div>
