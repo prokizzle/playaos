@@ -117,6 +117,42 @@ describe("requireAdminContext", () => {
     expect(result.userId).toBe("user-1");
   });
 
+  it("throws ForbiddenError when adminRoles is the legacy empty-string sentinel", async () => {
+    const { requirePortalAuth } = await import("./portal");
+    vi.mocked(requirePortalAuth).mockResolvedValueOnce({
+      orgId: "org-1",
+      profileId: "user-1",
+      userId: "user-1",
+      supabaseUserId: "supabase-1",
+      clerkUserId: "",
+      clerkOrgId: "",
+      role: "member",
+      email: "member@example.com",
+      ability: {} as never,
+    });
+    mockQueryFindFirst.mockResolvedValueOnce({ adminRoles: [""], isDeveloper: false });
+
+    await expect(requireAdminContext()).rejects.toThrow(ForbiddenError);
+  });
+
+  it("throws ForbiddenError when adminRoles contains only unknown roles", async () => {
+    const { requirePortalAuth } = await import("./portal");
+    vi.mocked(requirePortalAuth).mockResolvedValueOnce({
+      orgId: "org-1",
+      profileId: "user-1",
+      userId: "user-1",
+      supabaseUserId: "supabase-1",
+      clerkUserId: "",
+      clerkOrgId: "",
+      role: "member",
+      email: "member@example.com",
+      ability: {} as never,
+    });
+    mockQueryFindFirst.mockResolvedValueOnce({ adminRoles: ["bogus"], isDeveloper: false });
+
+    await expect(requireAdminContext()).rejects.toThrow(ForbiddenError);
+  });
+
   it("throws ForbiddenError for member without admin access", async () => {
     const { requirePortalAuth } = await import("./portal");
     vi.mocked(requirePortalAuth).mockResolvedValueOnce({
