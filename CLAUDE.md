@@ -282,8 +282,8 @@ The update script runs `pnpm install --frozen-lockfile` and `pnpm build:packages
 ### Running the dev server
 
 - `pnpm dev` starts the root portal app on `localhost:3000`.
-- The app requires `CLERK_SECRET_KEY` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` in the environment. Cursor Cloud injects these as process env secrets; do not copy secret values into `.env.local`. For local development only, copy `.env.example` to `.env.local` and fill values from your own local/dev credentials.
-- Without valid Clerk keys the app renders a "Handshake token verification failed" error — the server is still running correctly; only auth flows are blocked.
+- Auth has migrated from Clerk to Supabase Auth. The middleware (`src/proxy.ts`), `/login`, and other server-side Supabase usage require `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (legacy fallback: `NEXT_PUBLIC_SUPABASE_ANON_KEY`). Without these, affected routes throw at runtime.
+- Copy `.env.example` to `.env.local` to provide missing local-dev vars. In Cursor Cloud, set or adjust injected values such as `DATABASE_URL` through Cursor Cloud secrets; `.env.local` is for local development and does not override already-injected process env vars.
 
 ### Key commands (reference)
 

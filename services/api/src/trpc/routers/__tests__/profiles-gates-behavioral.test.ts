@@ -54,17 +54,20 @@ vi.mock("@playa-os/db", () => ({
 }));
 
 // Stub drizzle-orm builders so eq/and/etc. don't throw on undefined stub columns.
-vi.mock("drizzle-orm", () => ({
-  eq: vi.fn(),
-  and: vi.fn(),
-  or: vi.fn(),
-  ne: vi.fn(),
-  ilike: vi.fn(),
-  desc: vi.fn(),
-  count: vi.fn(),
-  inArray: vi.fn(),
-  sql: vi.fn(),
-}));
+vi.mock("drizzle-orm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("drizzle-orm")>();
+  return {
+    eq: vi.fn(),
+    and: vi.fn(),
+    or: vi.fn(),
+    ne: vi.fn(),
+    ilike: vi.fn(),
+    desc: vi.fn(),
+    count: vi.fn(),
+    inArray: vi.fn(),
+    sql: actual.sql,
+  };
+});
 
 // ── Import after mocks are registered ─────────────────────────────────────
 
@@ -83,6 +86,11 @@ const mockInsertOnConflict = vi.fn();
 
 function makeQueryChain() {
   return {
+    query: {
+      profiles: {
+        findFirst: vi.fn().mockResolvedValue({ role: "admin" }),
+      },
+    },
     select: vi.fn(() => ({
       from: vi.fn(() => ({
         where: vi.fn(() => ({ limit: mockSelectLimit })),
