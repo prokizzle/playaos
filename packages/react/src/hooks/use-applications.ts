@@ -2,7 +2,7 @@ import type { ApiClientError, Application, ApplicationStatus } from "@playaos/ap
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 
 import { usePlayaOSClient } from "../provider.js";
-import { keys } from "../query-keys.js";
+import { keys, normalizeApplicationsParams } from "../query-keys.js";
 
 interface UseApplicationsParams {
   status?: ApplicationStatus;
@@ -11,9 +11,10 @@ interface UseApplicationsParams {
 
 export function useApplications(params?: UseApplicationsParams): UseQueryResult<Application[], ApiClientError> {
   const client = usePlayaOSClient();
+  const requestParams = normalizeApplicationsParams(params);
   return useQuery({
-    queryKey: keys.applications.list(params),
-    queryFn: () => client.applications.list(params),
+    queryKey: keys.applications.list(requestParams),
+    queryFn: () => client.applications.list(requestParams),
     staleTime: 30_000,
     gcTime: 5 * 60_000,
   });

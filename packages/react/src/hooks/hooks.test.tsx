@@ -125,6 +125,17 @@ describe("useMembers", () => {
     await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(2));
     expect(listSpy).toHaveBeenLastCalledWith({ role: "admin" });
   });
+
+  it("normalizes params before fetching", async () => {
+    const client = makeClient();
+    const listSpy = vi.spyOn(client.members, "list").mockResolvedValue([MEMBER]);
+    const qc = makeQC();
+    const params = { role: "admin" as const, ignored: "runtime-extra" };
+
+    renderHook(() => useMembers(params), { wrapper: makeWrapper(client, qc) });
+
+    await waitFor(() => expect(listSpy).toHaveBeenCalledWith({ role: "admin" }));
+  });
 });
 
 describe("useMember", () => {
@@ -173,6 +184,17 @@ describe("useApplications", () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
   });
+
+  it("normalizes params before fetching", async () => {
+    const client = makeClient();
+    const listSpy = vi.spyOn(client.applications, "list").mockResolvedValue([APPLICATION]);
+    const qc = makeQC();
+    const params = { status: "pending" as const, year: 2026, ignored: "runtime-extra" };
+
+    renderHook(() => useApplications(params), { wrapper: makeWrapper(client, qc) });
+
+    await waitFor(() => expect(listSpy).toHaveBeenCalledWith({ status: "pending", year: 2026 }));
+  });
 });
 
 describe("useDues", () => {
@@ -186,6 +208,17 @@ describe("useDues", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual([DUES]);
   });
+
+  it("normalizes params before fetching", async () => {
+    const client = makeClient();
+    const listSpy = vi.spyOn(client.dues, "list").mockResolvedValue([DUES]);
+    const qc = makeQC();
+    const params = { userId: "m1", year: 2026, ignored: "runtime-extra" };
+
+    renderHook(() => useDues(params), { wrapper: makeWrapper(client, qc) });
+
+    await waitFor(() => expect(listSpy).toHaveBeenCalledWith({ userId: "m1", year: 2026 }));
+  });
 });
 
 describe("useShifts", () => {
@@ -198,6 +231,17 @@ describe("useShifts", () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual([SHIFT]);
+  });
+
+  it("normalizes params before fetching", async () => {
+    const client = makeClient();
+    const listSpy = vi.spyOn(client.shifts, "list").mockResolvedValue([SHIFT]);
+    const qc = makeQC();
+    const params = { year: 2026, publishedOnly: true, ignored: "runtime-extra" };
+
+    renderHook(() => useShifts(params), { wrapper: makeWrapper(client, qc) });
+
+    await waitFor(() => expect(listSpy).toHaveBeenCalledWith({ year: 2026, publishedOnly: true }));
   });
 });
 
