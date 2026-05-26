@@ -1,5 +1,6 @@
 import { trpcServer } from "@hono/trpc-server";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 
@@ -37,6 +38,14 @@ app.use(
     exposeHeaders: ["X-Request-Id"],
     credentials: true,
     maxAge: 86400,
+  }),
+);
+
+app.use(
+  "*",
+  bodyLimit({
+    maxSize: 256 * 1024,
+    onError: (c) => c.json({ error: "Payload too large", code: "PAYLOAD_TOO_LARGE" }, 413),
   }),
 );
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { app } from "../index.js";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,5 +13,21 @@ describe("API service app wiring", () => {
 
     expect(source).not.toContain("webhooks/clerk");
     expect(source).not.toContain("/webhooks/clerk");
+  });
+
+  it("rejects oversized request bodies before route handling", async () => {
+    const body = "x".repeat(10 * 1024 * 1024);
+
+    const response = await app.request("/api/v1/org", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    });
+
+    expect(response.status).toBe(413);
+    await expect(response.json()).resolves.toEqual({
+      error: "Payload too large",
+      code: "PAYLOAD_TOO_LARGE",
+    });
   });
 });
