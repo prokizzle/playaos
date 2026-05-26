@@ -1,4 +1,4 @@
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card, PageHeader } from "@playaos/ui-kit";
 
 import { InviteUserForm } from "./add-member-form";
 import { ExportMembersButton } from "./export-members-button";
@@ -17,16 +17,16 @@ export default async function AdminMembersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="font-bold text-3xl">Members</h1>
-          <p className="text-base-content/60">Manage camp members and their roles</p>
-        </div>
-        <div className="flex gap-2">
-          <ExportMembersButton />
-          <ImportMembersModal />
-        </div>
-      </div>
+      <PageHeader
+        title="Members"
+        subtitle="Manage camp members and their roles"
+        actions={
+          <>
+            <ExportMembersButton />
+            <ImportMembersModal />
+          </>
+        }
+      />
 
       {/* Invite Banner for imported members */}
       <InviteBanner
@@ -36,14 +36,14 @@ export default async function AdminMembersPage() {
       />
 
       {/* Invite User Form */}
-      <SectionCard title="Add Member">
+      <Card title="Add Member">
         <InviteUserForm />
-      </SectionCard>
+      </Card>
 
       {/* Members Table (fully client-driven: fetches data via React Query) */}
-      <SectionCard noPadding>
+      <Card noPadding>
         <MembersTable roles={[...ROLES]} statuses={[...MEMBER_STATUSES]} />
-      </SectionCard>
+      </Card>
     </div>
   );
 }
