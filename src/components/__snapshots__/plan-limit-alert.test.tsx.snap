@@ -2,7 +2,7 @@
 
 exports[`PlanLimitAlert snapshots > renders correctly for members limit type 1`] = `
 <div
-  class="alert alert-warning"
+  class="rounded-lg border p-4 text-sm [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4 border-[var(--playaos-color-primary)] bg-[var(--playaos-color-accent)] text-[var(--playaos-color-accent-foreground)] [&_a:hover]:text-[var(--playaos-color-primary-hover)] [&_a]:text-[var(--playaos-color-primary)]"
   role="alert"
 >
   <p>
@@ -23,7 +23,7 @@ exports[`PlanLimitAlert snapshots > renders correctly for members limit type 1`]
 
 exports[`PlanLimitAlert snapshots > renders correctly for regular member role (shows ask org owner text) 1`] = `
 <div
-  class="alert alert-warning"
+  class="rounded-lg border p-4 text-sm [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4 border-[var(--playaos-color-primary)] bg-[var(--playaos-color-accent)] text-[var(--playaos-color-accent-foreground)] [&_a:hover]:text-[var(--playaos-color-primary-hover)] [&_a]:text-[var(--playaos-color-primary)]"
   role="alert"
 >
   <p>
@@ -44,7 +44,7 @@ exports[`PlanLimitAlert snapshots > renders correctly for regular member role (s
 
 exports[`PlanLimitAlert snapshots > renders correctly for super_admin role (includes upgrade link) 1`] = `
 <div
-  class="alert alert-warning"
+  class="rounded-lg border p-4 text-sm [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4 border-[var(--playaos-color-primary)] bg-[var(--playaos-color-accent)] text-[var(--playaos-color-accent-foreground)] [&_a:hover]:text-[var(--playaos-color-primary-hover)] [&_a]:text-[var(--playaos-color-primary)]"
   role="alert"
 >
   <p>
