@@ -1,10 +1,9 @@
 import { type ReactNode, useId } from "react";
 
-import Link from "next/link";
-
 import { User } from "lucide-react";
 
 import { DrawerHamburger } from "./internal/DrawerHamburger";
+import { DrawerLink } from "./internal/DrawerLink";
 
 export interface NavItem {
   href: string;
@@ -100,13 +99,13 @@ export function AdminShellLayout({
   const drawerId = useId();
   const sidebarId = `${drawerId}-sidebar`;
   return (
-    <div className="drawer lg:drawer-open">
+    <div className="drawer md:drawer-open">
       <input id={drawerId} type="checkbox" className="drawer-toggle" />
 
       {/* Main content area */}
       <div className="drawer-content flex flex-col">
         {/* Mobile navbar with hamburger */}
-        <div className="navbar sticky top-0 z-40 w-full bg-base-200 lg:hidden">
+        <div className="navbar sticky top-0 z-40 w-full bg-base-200 md:hidden">
           <div className="flex-none">
             <DrawerHamburger drawerInputId={drawerId} controlledRegionId={sidebarId} />
           </div>
@@ -144,10 +143,10 @@ export function AdminShellLayout({
               <ul className="menu w-full">
                 {navItems?.map((item) => (
                   <li key={item.href}>
-                    <Link href={item.href}>
+                    <DrawerLink drawerInputId={drawerId} href={item.href}>
                       {item.icon}
                       {item.label}
-                    </Link>
+                    </DrawerLink>
                   </li>
                 ))}
               </ul>
@@ -158,10 +157,10 @@ export function AdminShellLayout({
 
           {!hideMemberView && (
             <div className="mt-8 border-t pt-4">
-              <Link href={memberViewHref} className="btn btn-outline w-full">
+              <DrawerLink drawerInputId={drawerId} href={memberViewHref} className="btn btn-outline w-full">
                 <User className="mr-2 h-4 w-4" />
                 {memberViewLabel}
-              </Link>
+              </DrawerLink>
             </div>
           )}
 
