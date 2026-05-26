@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   // adding them would couple platform builds to portal package dependencies.
   transpilePackages: [
     "@playaos/ui",
+    "@playaos/ui-default",
+    "@playaos/ui-kit",
+    "@playaos/sdk",
     "@playa-os/auth",
     "@playa-os/casl",
     "@playa-os/db",
