@@ -104,6 +104,7 @@ export function DuesPaymentWidget({
   // Fetch public tiers on mount. retryCount is a trigger dep — not used in the body.
   // biome-ignore lint/correctness/useExhaustiveDependencies: retryCount triggers re-fetch without being used inside the effect
   useEffect(() => {
+    let cancelled = false;
     const controller = new AbortController();
     setState({ phase: "loading" });
 
@@ -114,6 +115,7 @@ export function DuesPaymentWidget({
         return res.json() as Promise<{ tiers: Tier[]; year: number }>;
       })
       .then(({ tiers, year }) => {
+        if (cancelled) return;
         if (tiers.length === 0) {
           setState({ phase: "error", message: "No dues tiers are configured for this camp." });
         } else {
@@ -121,13 +123,16 @@ export function DuesPaymentWidget({
         }
       })
       .catch((err: unknown) => {
-        if (err instanceof Error && err.name === "AbortError") return;
+        if (cancelled || controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) return;
         const msg = err instanceof Error ? err.message : "Could not load dues tiers.";
         setState({ phase: "error", message: msg });
         onError?.(err instanceof Error ? err : new Error(msg));
       });
 
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [apiKey, baseUrl, onError, retryCount]);
 
   // Load Stripe.js lazily when we transition to the "paying" phase.
