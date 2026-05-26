@@ -18,6 +18,23 @@ export interface GivebutterPaymentWidgetProps {
   readonly className?: string;
 }
 
+const GIVEBUTTER_ALLOWED_ORIGINS = new Set([
+  "https://givebutter.com",
+  "https://www.givebutter.com",
+  "https://sandbox.givebutter.com",
+]);
+
+function getAllowedGivebutterUrl(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:") return null;
+    if (!GIVEBUTTER_ALLOWED_ORIGINS.has(url.origin)) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
 // Givebutter posts this message type from their hosted page on success.
 // The actual event structure is undocumented but follows the pattern:
 // { type: "givebutter:donation:success" } or similar. We match broadly,
@@ -71,17 +88,12 @@ export function GivebutterPaymentWidget({ memberId, onSuccess, onError, classNam
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  // Origin allowlist for postMessage validation. Derived from the fetched
-  // URL so it tracks whatever provider host the backend actually returns
-  // (givebutter.com, sandbox host, custom domain). Falls back to never
-  // matching when the URL hasn't loaded or fails to parse.
+  // Origin allowlist for postMessage validation. The URL was validated before
+  // assignment, and this repeats the same fixed allowlist check so message
+  // trust never comes from the API response alone.
   const expectedOrigin = useMemo(() => {
     if (!paymentUrl) return null;
-    try {
-      return new URL(paymentUrl).origin;
-    } catch {
-      return null;
-    }
+    return getAllowedGivebutterUrl(paymentUrl)?.origin ?? null;
   }, [paymentUrl]);
 
   // Fetch the member-tagged Givebutter URL whenever memberId changes.
@@ -112,7 +124,12 @@ export function GivebutterPaymentWidget({ memberId, onSuccess, onError, classNam
           );
           return;
         }
-        setPaymentUrl(res.url);
+        const allowedUrl = getAllowedGivebutterUrl(res.url);
+        if (!allowedUrl) {
+          setFetchError(new Error("Payment provider returned an unsupported Givebutter checkout URL."));
+          return;
+        }
+        setPaymentUrl(allowedUrl.toString());
       } catch (e) {
         if (controller.signal.aborted) return;
         setFetchError(e instanceof Error ? e : new Error(String(e)));
