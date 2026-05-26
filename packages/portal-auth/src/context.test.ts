@@ -86,6 +86,12 @@ describe("requireAdminContext", () => {
     await expect(requireAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
   });
 
+  it("rejects when adminRoles contains only unknown roles", async () => {
+    mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: ["bogus"], isDeveloper: false });
+    await expect(requireAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
   it("rejects when adminRoles is empty and isDeveloper is false", async () => {
     mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
     mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: false });

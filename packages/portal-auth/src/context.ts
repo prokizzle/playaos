@@ -1,11 +1,10 @@
+import { normalizeAdminRoles } from "@playa-os/auth";
 import { db } from "@playa-os/db/client";
 import { organizations, profiles } from "@playa-os/db/schema";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { asc, eq, sql } from "drizzle-orm";
 
 import { requirePortalAuth } from "./portal";
-
-const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);
 
 /**
  * Get authenticated user's internal DB IDs.
@@ -30,9 +29,7 @@ export async function requireAdminContext() {
     columns: { adminRoles: true, isDeveloper: true },
   });
 
-  const adminRoles = ((profile?.adminRoles as string[] | null) ?? [])
-    .map((r) => r.trim())
-    .filter((r) => KNOWN_ADMIN_ROLES.has(r));
+  const adminRoles = normalizeAdminRoles(profile?.adminRoles);
   if (profile?.isDeveloper === true || adminRoles.length > 0) return ctx;
 
   throw new ForbiddenError();
