@@ -93,6 +93,7 @@ describe("usePlayaOSAuth", () => {
   it("fetch reject → exposes exchange_failed", async () => {
     sessionStorage.setItem("playaos_pkce_verifier", "verifier-abc");
     sessionStorage.setItem("playaos_state", "test-state");
+    sessionStorage.setItem("playaos_redirect_uri", "https://camp.example.com/cb");
     setLocation("?code=auth-code-1&state=test-state");
 
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError("network"));
@@ -100,6 +101,49 @@ describe("usePlayaOSAuth", () => {
     const { result } = renderHook(() => usePlayaOSAuth({ clientId: "pk_oauth_x" }));
 
     await waitFor(() => expect(result.current.error).toBe("exchange_failed"));
+    expect(sessionStorage.getItem("playaos_pkce_verifier")).toBeNull();
+    expect(sessionStorage.getItem("playaos_state")).toBeNull();
+    expect(sessionStorage.getItem("playaos_redirect_uri")).toBeNull();
+  });
+
+  it("clears OAuth state before invoking exchange", async () => {
+    sessionStorage.setItem("playaos_pkce_verifier", "verifier-abc");
+    sessionStorage.setItem("playaos_state", "test-state");
+    sessionStorage.setItem("playaos_redirect_uri", "https://camp.example.com/cb");
+    setLocation("?code=auth-code-1&state=test-state");
+
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      expect(sessionStorage.getItem("playaos_pkce_verifier")).toBeNull();
+      expect(sessionStorage.getItem("playaos_state")).toBeNull();
+      expect(sessionStorage.getItem("playaos_redirect_uri")).toBeNull();
+      return new Response(JSON.stringify({ error: "pkce_mismatch" }), { status: 400 });
+    });
+
+    const { result } = renderHook(() => usePlayaOSAuth({ clientId: "pk_oauth_x" }));
+
+    await waitFor(() => expect(result.current.error).toBe("pkce_mismatch"));
+  });
+
+  it("replaying the callback after a failed exchange returns state_mismatch", async () => {
+    sessionStorage.setItem("playaos_pkce_verifier", "verifier-abc");
+    sessionStorage.setItem("playaos_state", "test-state");
+    sessionStorage.setItem("playaos_redirect_uri", "https://camp.example.com/cb");
+    setLocation("?code=auth-code-1&state=test-state");
+
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("network"));
+
+    const first = renderHook(() => usePlayaOSAuth({ clientId: "pk_oauth_x" }));
+
+    await waitFor(() => expect(first.result.current.error).toBe("exchange_failed"));
+    first.unmount();
+
+    vi.mocked(fetch).mockClear();
+    setLocation("?code=auth-code-1&state=test-state");
+
+    const replay = renderHook(() => usePlayaOSAuth({ clientId: "pk_oauth_x" }));
+
+    await waitFor(() => expect(replay.result.current.error).toBe("state_mismatch"));
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("with non-2xx response lacking error field → exposes exchange_failed", async () => {
