@@ -285,6 +285,34 @@ describe("GivebutterPaymentWidget", () => {
     expect(queryByTitle("Givebutter payment")).not.toBeInTheDocument();
   });
 
+  it("rejects data: payment URLs before rendering an iframe", async () => {
+    mocks.paymentsPage.mockResolvedValue({
+      provider: "givebutter",
+      url: "data:text/html,<script>parent.postMessage({type:'success'}, '*')</script>",
+      modalSupported: true,
+    });
+    const { getByRole, queryByTitle } = render(withProvider(<GivebutterPaymentWidget memberId={MEMBER_ID} />));
+
+    await waitFor(() => expect(getByRole("alert")).toBeInTheDocument());
+
+    expect(getByRole("button", { name: /pay dues/i })).toBeDisabled();
+    expect(queryByTitle("Givebutter payment")).not.toBeInTheDocument();
+  });
+
+  it("rejects http: Givebutter payment URLs before rendering an iframe", async () => {
+    mocks.paymentsPage.mockResolvedValue({
+      provider: "givebutter",
+      url: `http://givebutter.com/c/test?playaos_member=${MEMBER_ID}`,
+      modalSupported: true,
+    });
+    const { getByRole, queryByTitle } = render(withProvider(<GivebutterPaymentWidget memberId={MEMBER_ID} />));
+
+    await waitFor(() => expect(getByRole("alert")).toBeInTheDocument());
+
+    expect(getByRole("button", { name: /pay dues/i })).toBeDisabled();
+    expect(queryByTitle("Givebutter payment")).not.toBeInTheDocument();
+  });
+
   it("sets aria-modal on the dialog", async () => {
     mocks.paymentsPage.mockResolvedValue({ provider: "givebutter", url: PAYMENT_URL, modalSupported: true });
     const { container } = render(withProvider(<GivebutterPaymentWidget memberId={MEMBER_ID} />));
