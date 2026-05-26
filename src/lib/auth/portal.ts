@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 
+import { isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import { AuthError } from "@playa-os/portal-infra/errors/errors";
 import { logInfo } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, isNull } from "drizzle-orm";
@@ -100,7 +101,7 @@ export async function requirePortalAuth() {
             where: eq(profiles.id, newProfileId),
           });
         } catch (err) {
-          if (err instanceof Error && err.message.includes("duplicate key")) {
+          if (isUniqueViolation(err)) {
             // Race condition: another request (or webhook) already created the profile.
             // Re-read by supabaseUserId + orgId to get the winning insert.
             txProfile = await tx.query.profiles.findFirst({
