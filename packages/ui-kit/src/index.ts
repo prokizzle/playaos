@@ -44,6 +44,8 @@ export {
 // PlayaOS brand-themed components
 export type { AlertTileProps } from "./alert-tile.js";
 export { AlertTile } from "./alert-tile.js";
+export type { BadgeProps, BadgeSize, BadgeTone } from "./badge.js";
+export { Badge } from "./badge.js";
 // Block-canvas blocks (PLA-440). Each block ships its render component
 // + Zod schema + defaults. The default `marketingRegistry` aggregates
 // all three for the marketing page pilot (PLA-441).
@@ -84,11 +86,15 @@ export type {
 export { InterviewScheduler } from "./interview-scheduler.js";
 export type { PageHeaderProps } from "./page-header.js";
 export { PageHeader } from "./page-header.js";
+export type { PlanBadgeProps } from "./plan-badge.js";
+export { PlanBadge } from "./plan-badge.js";
 export type { PlanLimitAlertProps } from "./plan-limit-alert.js";
 export { PlanLimitAlert } from "./plan-limit-alert.js";
 export type { SelectProps, SelectSize } from "./select.js";
 export { Select } from "./select.js";
 export type { StatCardProps } from "./stat-card.js";
 export { StatCard } from "./stat-card.js";
+export type { StepIndicatorProps } from "./step-indicator.js";
+export { StepIndicator } from "./step-indicator.js";
 export type { TextareaProps, TextareaSize } from "./textarea.js";
 export { Textarea } from "./textarea.js";

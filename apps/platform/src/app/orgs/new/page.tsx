@@ -4,8 +4,9 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Badge, StepIndicator } from "@playaos/ui-kit";
+
 import { createOrg } from "./actions";
-import { StepIndicator } from "./step-indicator";
 
 const STEP_LABELS = ["Choose Type", "Name Your Camp", "Review"] as const;
 
@@ -125,9 +126,9 @@ export default function NewOrgPage() {
               <p className="mt-1 text-base-content/60 text-sm">{p.description}</p>
               <div className="mt-3 flex flex-wrap gap-1">
                 {p.features.map((f) => (
-                  <span key={f} className="badge badge-neutral badge-sm">
+                  <Badge key={f} tone="neutral" size="sm">
                     {f}
-                  </span>
+                  </Badge>
                 ))}
               </div>
             </button>

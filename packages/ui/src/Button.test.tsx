@@ -47,4 +47,44 @@ describe("Button (headless)", () => {
     fireEvent.click(screen.getByRole("button"));
     expect(handler).not.toHaveBeenCalled();
   });
+
+  it("renders the child element when asChild is true", () => {
+    render(
+      <Button asChild>
+        <a href="/orgs/new">Create organization</a>
+      </Button>,
+    );
+
+    expect(screen.getByRole("link", { name: "Create organization" })).toHaveAttribute("href", "/orgs/new");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("blocks child interaction when asChild is disabled", () => {
+    const handler = vi.fn();
+    render(
+      <Button asChild disabled onClick={handler}>
+        <a href="/orgs/new">Create organization</a>
+      </Button>,
+    );
+
+    const link = screen.getByRole("link", { name: "Create organization" });
+    expect(link).toHaveAttribute("aria-disabled", "true");
+    expect(link).toHaveAttribute("data-disabled", "");
+    expect(link).toHaveAttribute("tabindex", "-1");
+    fireEvent.click(link);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("blocks child interaction while asChild is loading", () => {
+    const handler = vi.fn();
+    render(
+      <Button asChild loading loadingLabel="Saving…" onClick={handler}>
+        <a href="/orgs/new">Create organization</a>
+      </Button>,
+    );
+
+    const link = screen.getByRole("link", { name: "Saving…" });
+    fireEvent.click(link);
+    expect(handler).not.toHaveBeenCalled();
+  });
 });

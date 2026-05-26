@@ -31,5 +31,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   { variant = "primary", size = "md", className, ...rest },
   ref,
 ) {
-  return <HeadlessButton ref={ref} className={cn(VARIANT_CLASS[variant], SIZE_CLASS[size], className)} {...rest} />;
+  return (
+    <HeadlessButton
+      ref={ref}
+      className={cn(VARIANT_CLASS[variant], SIZE_CLASS[size], className)}
+      variant={variant}
+      size={size}
+      {...rest}
+    />
+  );
 });

@@ -4,8 +4,9 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Badge, StepIndicator } from "@playaos/ui-kit";
+
 import { createOrg } from "./actions";
-import { StepIndicator } from "./step-indicator";
 
 const STEP_LABELS = ["Choose Type", "Name Your Camp", "Invite Team"] as const;
 
@@ -141,9 +142,9 @@ export default function NewOrgPage() {
               <p className="mt-1 text-base-content/60 text-sm">{p.description}</p>
               <div className="mt-3 flex flex-wrap gap-1">
                 {p.features.map((f) => (
-                  <span key={f} className="badge badge-neutral badge-sm">
+                  <Badge key={f} tone="neutral" size="sm">
                     {f}
-                  </span>
+                  </Badge>
                 ))}
               </div>
             </button>
@@ -251,9 +252,9 @@ export default function NewOrgPage() {
             <div key={invite.email} className="flex items-center justify-between rounded-lg bg-base-200 px-3 py-2">
               <div>
                 <span className="text-sm">{invite.email}</span>
-                <span className="badge badge-ghost badge-sm ml-2">
+                <Badge tone="ghost" size="sm" className="ml-2">
                   {invite.role === "super_admin" ? "Super Admin" : "Admin"}
-                </span>
+                </Badge>
               </div>
               <button
                 type="button"

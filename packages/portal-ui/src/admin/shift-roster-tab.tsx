@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RosterMember, RosterShelter } from "@playa-os/portal-data/shifts/roster-types";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { useRealtimeShifts } from "@playa-os/portal-infra/realtime/use-realtime-shifts";
+import { Badge } from "@playaos/ui-kit";
 import { CheckSquare, Square, UserPlus, Users } from "lucide-react";
 
 type QuotaFilter = "all" | "needs_service" | "needs_dinner" | "unassigned";
@@ -18,18 +19,20 @@ interface ShiftRosterTabProps {
 function QuotaBadge({ quota }: { quota: RosterMember["quota"] }) {
   return (
     <div className="flex gap-1">
-      <span
-        className={`badge badge-sm ${quota.serviceComplete ? "badge-success" : "badge-error"}`}
+      <Badge
+        tone={quota.serviceComplete ? "success" : "error"}
+        size="sm"
         title={quota.serviceComplete ? "Service shift done" : "Needs service shift"}
       >
         {quota.serviceComplete ? "S ✓" : "S ✗"}
-      </span>
-      <span
-        className={`badge badge-sm ${quota.dinnerComplete ? "badge-success" : "badge-error"}`}
+      </Badge>
+      <Badge
+        tone={quota.dinnerComplete ? "success" : "error"}
+        size="sm"
         title={quota.dinnerComplete ? "Dinner shift done" : "Needs dinner shift"}
       >
         {quota.dinnerComplete ? "D ✓" : "D ✗"}
-      </span>
+      </Badge>
     </div>
   );
 }
@@ -193,7 +196,9 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
                   </button>
                   <Users className="h-4 w-4 text-base-content/40" />
                   <h3 className="font-semibold">{shelter.shelterName ?? "No Shelter"}</h3>
-                  <span className="badge badge-ghost badge-sm">{filteredMembers.length}</span>
+                  <Badge tone="ghost" size="sm">
+                    {filteredMembers.length}
+                  </Badge>
                 </div>
               </div>
 
