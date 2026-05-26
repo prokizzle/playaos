@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockQueryFindFirst, mockDb } = vi.hoisted(() => {
+const { mockQueryFindFirst, mockOrganizationsFindMany, mockDb } = vi.hoisted(() => {
   const mockQueryFindFirst = vi.fn();
+  const mockOrganizationsFindMany = vi.fn();
   const mockDb = {
     query: {
       profiles: { findFirst: mockQueryFindFirst },
-      organizations: { findFirst: vi.fn() },
+      organizations: { findMany: mockOrganizationsFindMany },
     },
   };
-  return { mockQueryFindFirst, mockDb };
+  return { mockQueryFindFirst, mockOrganizationsFindMany, mockDb };
 });
 
 vi.mock("@/lib/drizzle", () => ({ db: mockDb }));
@@ -193,18 +194,41 @@ describe("requireAdminContext", () => {
 describe("getDefaultOrgId", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
   });
 
-  it("returns org id when org exists", async () => {
-    mockDb.query.organizations.findFirst.mockResolvedValueOnce({ id: "org-default" });
+  it("returns DEFAULT_ORG_ID when configured", async () => {
+    vi.stubEnv("DEFAULT_ORG_ID", "org-from-env");
 
     const { getDefaultOrgId } = await import("./clerk");
     const result = await getDefaultOrgId();
+    expect(result).toBe("org-from-env");
+    expect(mockOrganizationsFindMany).not.toHaveBeenCalled();
+  });
+
+  it("returns the only org id using a deterministic ordered lookup", async () => {
+    mockOrganizationsFindMany.mockResolvedValueOnce([{ id: "org-default" }]);
+
+    const { getDefaultOrgId } = await import("./clerk");
+    const result = await getDefaultOrgId();
+
     expect(result).toBe("org-default");
+    expect(mockOrganizationsFindMany).toHaveBeenCalledWith({
+      columns: { id: true },
+      orderBy: expect.any(Array),
+      limit: 2,
+    });
+  });
+
+  it("throws when multiple orgs exist and DEFAULT_ORG_ID is unset", async () => {
+    mockOrganizationsFindMany.mockResolvedValueOnce([{ id: "org-1" }, { id: "org-2" }]);
+
+    const { getDefaultOrgId } = await import("./clerk");
+    await expect(getDefaultOrgId()).rejects.toThrow(/DEFAULT_ORG_ID is required/);
   });
 
   it("throws when no org exists", async () => {
-    mockDb.query.organizations.findFirst.mockResolvedValueOnce(null);
+    mockOrganizationsFindMany.mockResolvedValueOnce([]);
 
     const { getDefaultOrgId } = await import("./clerk");
     await expect(getDefaultOrgId()).rejects.toThrow(/No organization found/);
