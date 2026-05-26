@@ -22,6 +22,7 @@ vi.mock("@playaos/api-client", () => ({
 const MEMBER_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 const PAYMENT_URL = `https://givebutter.com/c/test?utm_source=playaos&playaos_member=${MEMBER_ID}`;
 const PAYMENT_ORIGIN = new URL(PAYMENT_URL).origin;
+const ATTACKER_PAYMENT_URL = `https://attacker.example.com/c/test?playaos_member=${MEMBER_ID}`;
 
 function withProvider(children: ReactNode, appearance?: { elements?: Record<string, string> }) {
   return (
@@ -268,6 +269,20 @@ describe("GivebutterPaymentWidget", () => {
     const { getByRole } = render(withProvider(<GivebutterPaymentWidget memberId={MEMBER_ID} />));
     await waitFor(() => expect(getByRole("alert")).toBeInTheDocument());
     expect(getByRole("button", { name: /pay dues/i })).toBeDisabled();
+  });
+
+  it("rejects non-allowlisted payment URLs before rendering an iframe", async () => {
+    mocks.paymentsPage.mockResolvedValue({
+      provider: "givebutter",
+      url: ATTACKER_PAYMENT_URL,
+      modalSupported: true,
+    });
+    const { getByRole, queryByTitle } = render(withProvider(<GivebutterPaymentWidget memberId={MEMBER_ID} />));
+
+    await waitFor(() => expect(getByRole("alert")).toBeInTheDocument());
+
+    expect(getByRole("button", { name: /pay dues/i })).toBeDisabled();
+    expect(queryByTitle("Givebutter payment")).not.toBeInTheDocument();
   });
 
   it("sets aria-modal on the dialog", async () => {
