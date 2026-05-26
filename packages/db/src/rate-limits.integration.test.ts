@@ -21,7 +21,7 @@ import { checkRateLimit } from "./rate-limits";
 const hasDb = !!process.env.DATABASE_URL;
 
 // Stable values so the INSERT is idempotent across multiple local runs.
-// The slug is derived from the clerk_org_id to avoid a separate unique conflict.
+// The slug is derived from clerk_org_id to avoid a separate unique conflict.
 const TEST_CLERK_ORG_ID = "org_integration_test_rate_limits_pla412";
 const TEST_ORG_SLUG = "org-integration-test-rate-limits-pla412";
 
