@@ -18,6 +18,7 @@ const migratedCopyTargets = [
   "packages/db/src/supabase-auth-hook-migration.test.ts",
   "packages/db/migrations/001-add-organizations-and-org-id.sql",
   "packages/db/migrations/005-profiles-composite-clerk-user-id-index.sql",
+  "packages/db/src/__tests__/rls.integration.test.ts",
   "packages/db/src/rate-limits.integration.test.ts",
   "services/api/src/trpc/context.ts",
   "services/api/src/trpc/routers/__tests__/profiles-gates-behavioral.test.ts",
@@ -28,6 +29,7 @@ const migratedCopyTargets = [
   "src/app/api/embed/v1/applications/route.ts",
   "src/app/api/embed/v1/dues/intent/route.ts",
   "src/app/api/embed/v1/dues/status/route.ts",
+  "src/lib/drizzle/__tests__/dues-views.integration.test.ts",
   "src/lib/applications/submit.ts",
 ] as const;
 
@@ -41,6 +43,8 @@ const staleAuthCopyPatterns = [
   /Clerk login form/,
   /Clerk magic link/,
   /Clerk on the frontend/,
+  /TEST_CLERK_ORG_ID/,
+  /clerk_org_[ab]_/,
   /clerkReady/,
 ] as const;
 
