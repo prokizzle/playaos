@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 
 import { isSignableDocumentType } from "@playa-os/portal-data/documents/document-types";
+import { Button } from "@playaos/ui-kit";
 import { Eye, Pencil } from "lucide-react";
 
 import { DocumentViewerDialog } from "@/components/documents/document-viewer-dialog";
@@ -107,39 +108,37 @@ export function DocumentsTable({ documents, actions }: DocumentsTableProps) {
                 </td>
                 <td>
                   <div className="flex gap-2">
-                    <Link
-                      href={`/admin/documents/${doc.id}`}
-                      className="btn btn-outline btn-sm"
-                      aria-label="Edit document"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Link>
+                    <Button asChild variant="outline" size="sm" aria-label="Edit document">
+                      <Link href={`/admin/documents/${doc.id}`}>
+                        <Pencil className="h-4 w-4" />
+                      </Link>
+                    </Button>
                     {doc.file_path && (
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-sm"
+                      <Button
+                        variant="outline"
+                        size="sm"
                         onClick={() => setViewingDoc(doc)}
                         aria-label="Preview document"
                       >
                         <Eye className="h-4 w-4" />
-                      </button>
+                      </Button>
                     )}
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => handleToggle(doc.id, !doc.is_active)}
                       disabled={loading === doc.id}
                     >
                       {doc.is_active ? "Deactivate" : "Activate"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-error btn-sm"
+                    </Button>
+                    <Button
+                      variant="error"
+                      size="sm"
                       onClick={() => handleDelete(doc.id)}
                       disabled={loading === doc.id}
                     >
                       Delete
-                    </button>
+                    </Button>
                   </div>
                 </td>
               </tr>

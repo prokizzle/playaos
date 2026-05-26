@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { LogIn } from "lucide-react";
 
 export default function RootUnauthorized() {
@@ -18,9 +21,9 @@ export default function RootUnauthorized() {
         </div>
 
         <div className="flex justify-center gap-3">
-          <Link href="/login" className="btn btn-primary">
-            Sign In
-          </Link>
+          <Button asChild variant="primary">
+            <Link href="/login">Sign In</Link>
+          </Button>
         </div>
 
         <div className="text-base-content/40 text-xs italic">

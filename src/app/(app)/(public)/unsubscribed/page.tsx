@@ -1,6 +1,7 @@
 // src/app/(public)/unsubscribed/page.tsx
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { AlertTriangle, MailX } from "lucide-react";
 
 interface UnsubscribedPageProps {
@@ -39,9 +40,9 @@ export default async function UnsubscribedPage({ searchParams }: UnsubscribedPag
           )}
 
           <div className="card-actions mt-4 justify-center">
-            <Link href="/" className="btn btn-primary">
-              Go to Homepage
-            </Link>
+            <Button asChild variant="primary">
+              <Link href="/">Go to Homepage</Link>
+            </Button>
           </div>
         </div>
       </div>

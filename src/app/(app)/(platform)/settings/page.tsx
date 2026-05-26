@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
+
 import { getPlatformUser } from "@/lib/auth/platform";
 
 import { SignOutButton } from "./sign-out-button";
@@ -41,9 +43,9 @@ export default async function ConsoleSettingsPage() {
           <p className="mb-4 text-base-content/60 text-sm">
             Configure the email provider used for platform-level emails.
           </p>
-          <Link href="/settings/integrations" className="btn btn-outline">
-            Manage email provider
-          </Link>
+          <Button asChild variant="outline">
+            <Link href="/settings/integrations">Manage email provider</Link>
+          </Button>
         </div>
       </div>
     </div>

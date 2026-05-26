@@ -6,6 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { getCampFeatures } from "@playa-os/portal-data/config/camp";
+import { Button } from "@playaos/ui-kit";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Metadata } from "next";
 
@@ -167,17 +168,17 @@ function LandingPageFallback({
       </div>
 
       <div className="space-y-3">
-        <Link href="/apply" className="btn btn-primary btn-block">
-          Apply to Join
-        </Link>
+        <Button asChild variant="primary" className="btn-block">
+          <Link href="/apply">Apply to Join</Link>
+        </Button>
         {dashboardHref ? (
-          <Link href={dashboardHref} className="btn btn-outline btn-block">
-            Go to Dashboard
-          </Link>
+          <Button asChild variant="outline" className="btn-block">
+            <Link href={dashboardHref}>Go to Dashboard</Link>
+          </Button>
         ) : (
-          <Link href="/login" className="btn btn-outline btn-block">
-            Member Login
-          </Link>
+          <Button asChild variant="outline" className="btn-block">
+            <Link href="/login">Member Login</Link>
+          </Button>
         )}
       </div>
 

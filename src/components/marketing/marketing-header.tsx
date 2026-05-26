@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+
+import { Button } from "@playaos/ui-kit";
 
 import { PlayaLogo } from "@/components/marketing/playa-logo";
 
@@ -25,27 +29,24 @@ export function MarketingHeader({ appUrl }: MarketingHeaderProps) {
 
         <nav className="hidden items-center gap-1 md:flex">
           {NAV_LINKS.map((link) => (
-            <Link key={link.href} href={link.href} className="btn btn-ghost btn-sm font-medium text-base">
-              {link.label}
-            </Link>
+            <Button asChild variant="ghost" size="sm" key={link.href} className="font-medium text-base">
+              <Link href={link.href}>{link.label}</Link>
+            </Button>
           ))}
-          <a
-            href="https://docs.playaos.app"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-ghost btn-sm font-medium text-base"
-          >
-            Developer Docs
-          </a>
+          <Button asChild variant="ghost" size="sm" className="font-medium text-base">
+            <a href="https://docs.playaos.app" target="_blank" rel="noopener noreferrer">
+              Developer Docs
+            </a>
+          </Button>
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
-          <a href={`${appUrl}/login`} className="btn btn-ghost btn-sm">
-            Log in
-          </a>
-          <a href={`${appUrl}/login`} className="btn btn-primary btn-sm">
-            Get Started
-          </a>
+          <Button asChild variant="ghost" size="sm">
+            <a href={`${appUrl}/login`}>Log in</a>
+          </Button>
+          <Button asChild variant="primary" size="sm">
+            <a href={`${appUrl}/login`}>Get Started</a>
+          </Button>
         </div>
 
         <details className="dropdown dropdown-end md:hidden">

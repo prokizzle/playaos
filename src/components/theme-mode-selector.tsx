@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@playaos/ui-kit";
 import { Monitor, Moon, Sun } from "lucide-react";
 
 import { persistPreference } from "@/lib/preferences/preferences-storage";
@@ -27,16 +28,17 @@ export function ThemeModeSelector() {
         const Icon = ICONS[option.value];
         const isActive = themeMode === option.value;
         return (
-          <button
+          <Button
             key={option.value}
-            type="button"
+            variant={isActive ? "primary" : "ghost"}
+            size="sm"
             aria-pressed={isActive}
             onClick={() => handleChange(option.value)}
-            className={`btn btn-sm gap-2 ${isActive ? "btn-primary" : "btn-ghost"}`}
+            className="gap-2"
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
             {option.label}
-          </button>
+          </Button>
         );
       })}
     </fieldset>

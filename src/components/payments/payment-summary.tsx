@@ -1,3 +1,5 @@
+import { Button } from "@playaos/ui-kit";
+
 interface PaymentSummaryProps {
   member: {
     amount_owed: number;
@@ -55,9 +57,11 @@ export function PaymentSummary({ member, givebutterUrl }: PaymentSummaryProps) {
         )}
 
         {balance > 0 && (
-          <a href={givebutterUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-4 w-full">
-            Pay Now
-          </a>
+          <Button asChild variant="primary" className="mt-4 w-full">
+            <a href={givebutterUrl} target="_blank" rel="noopener noreferrer">
+              Pay Now
+            </a>
+          </Button>
         )}
       </div>
     </div>

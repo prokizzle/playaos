@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
@@ -204,12 +205,12 @@ export default async function ConfirmShelterPage({ params, searchParams }: PageP
         </p>
         <form action={handleShelterAction} className="flex justify-center gap-3">
           <input type="hidden" name="token" value={token} />
-          <button type="submit" name="action" value="confirm" className="btn btn-success">
+          <Button type="submit" variant="success" name="action" value="confirm">
             Confirm
-          </button>
-          <button type="submit" name="action" value="decline" className="btn btn-error btn-outline">
+          </Button>
+          <Button type="submit" variant="outline" className="btn-error" name="action" value="decline">
             Decline
-          </button>
+          </Button>
         </form>
       </div>
     </main>

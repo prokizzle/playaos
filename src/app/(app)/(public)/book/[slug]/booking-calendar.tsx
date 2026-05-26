@@ -9,6 +9,7 @@ import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 
 interface Slot {
   start: string;
@@ -223,21 +224,21 @@ export function BookingCalendar({ slug, duration, applicant }: BookingCalendarPr
                 </div>
               )}
 
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                className="w-full"
                 onClick={handleBook}
-                disabled={booking || !name || !email}
-                className="btn btn-primary w-full"
-              >
-                {booking ? (
+                loading={booking}
+                loadingLabel={
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     Scheduling...
                   </>
-                ) : (
-                  `Confirm ${duration} Minute Interview`
-                )}
-              </button>
+                }
+                disabled={!name || !email}
+              >
+                {`Confirm ${duration} Minute Interview`}
+              </Button>
             </div>
           )}
         </div>

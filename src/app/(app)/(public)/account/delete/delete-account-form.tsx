@@ -4,6 +4,7 @@ import { useActionState, useEffect } from "react";
 
 import { LOGIN_PATH } from "@playa-os/portal-data/contracts/login-redirect";
 import { createBrowserSupabaseClient } from "@playa-os/portal-infra/supabase/browser";
+import { Button } from "@playaos/ui-kit";
 
 import { deleteAccountAction } from "./actions";
 
@@ -44,9 +45,14 @@ export function DeleteAccountForm() {
       </p>
 
       <div className="flex gap-3">
-        <button type="submit" disabled={isPending} className="btn btn-error">
-          {isPending ? <span className="loading loading-spinner loading-sm" /> : "Delete my account"}
-        </button>
+        <Button
+          type="submit"
+          variant="error"
+          loading={isPending}
+          loadingLabel={<span className="loading loading-spinner loading-sm" />}
+        >
+          Delete my account
+        </Button>
       </div>
     </form>
   );

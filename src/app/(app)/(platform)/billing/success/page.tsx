@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { CheckCircle } from "lucide-react";
 
 export default function BillingSuccessPage() {
@@ -10,9 +11,9 @@ export default function BillingSuccessPage() {
       <p className="max-w-sm text-base-content/60">
         Your subscription is active. Your plan will be reflected momentarily.
       </p>
-      <Link href="/billing" className="btn btn-primary mt-2">
-        Back to Billing
-      </Link>
+      <Button asChild variant="primary" className="mt-2">
+        <Link href="/billing">Back to Billing</Link>
+      </Button>
     </div>
   );
 }

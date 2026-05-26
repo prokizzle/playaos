@@ -39,7 +39,7 @@ function DeactivatedAccountMessage() {
           Your account has been deactivated. Contact your camp administrator if you think this is a mistake.
         </p>
         <div className="mt-6">
-          <SignOutButton redirectTo="/login" className="btn btn-primary w-full" />
+          <SignOutButton redirectTo="/login" variant="primary" className="w-full" />
         </div>
       </section>
     </main>

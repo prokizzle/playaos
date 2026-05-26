@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { SignatureType, WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 
 import { SignaturePad } from "./signature-pad";
 import { WaiverRenderer } from "./waiver-renderer";
@@ -132,17 +133,19 @@ export function SignDocumentDialog({ document, signerName, open, onOpenChange, a
           </div>
 
           <div className="flex gap-2">
-            <button type="button" className="btn btn-outline flex-1" onClick={handleClose}>
+            <Button variant="outline" className="flex-1" onClick={handleClose}>
               Cancel
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary flex-1"
+            </Button>
+            <Button
+              variant="primary"
+              className="flex-1"
               onClick={handleSign}
               disabled={!canSign || loading}
+              loading={loading}
+              loadingLabel="Signing..."
             >
-              {loading ? "Signing..." : "Sign Document"}
-            </button>
+              Sign Document
+            </Button>
           </div>
         </div>
       </div>

@@ -1,3 +1,5 @@
+import { Button } from "@playaos/ui-kit";
+
 interface WizardNavigationProps {
   currentStep: number;
   totalSteps: number;
@@ -12,26 +14,25 @@ export function WizardNavigation({ currentStep, totalSteps, onBack, onNext, isSu
   return (
     <div className="flex justify-between pt-6">
       {currentStep > 0 ? (
-        <button type="button" className="btn btn-ghost" onClick={onBack}>
+        <Button variant="ghost" onClick={onBack}>
           Back
-        </button>
+        </Button>
       ) : (
         <div />
       )}
-      <button type="button" className="btn btn-primary" onClick={onNext} disabled={isSubmitting}>
-        {isLastStep ? (
-          isSubmitting ? (
-            <>
-              <span className="loading loading-spinner loading-sm" />
-              Submitting...
-            </>
-          ) : (
-            "Submit Application"
-          )
-        ) : (
-          "Continue"
-        )}
-      </button>
+      <Button
+        variant="primary"
+        onClick={onNext}
+        loading={isLastStep && isSubmitting}
+        loadingLabel={
+          <>
+            <span className="loading loading-spinner loading-sm" />
+            Submitting...
+          </>
+        }
+      >
+        {isLastStep ? "Submit Application" : "Continue"}
+      </Button>
     </div>
   );
 }

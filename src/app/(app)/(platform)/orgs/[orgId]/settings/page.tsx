@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { eq } from "drizzle-orm";
 
 import { requirePlatformUser } from "@/lib/auth/platform";
@@ -51,9 +52,9 @@ export default async function OrgSettingsPage({ params }: { params: Promise<{ or
                 placeholder="portal.yourcamp.com"
               />
             </fieldset>
-            <button type="submit" className="btn btn-primary">
+            <Button type="submit" variant="primary">
               Save domain
-            </button>
+            </Button>
           </form>
 
           {org.customDomain && (
@@ -73,9 +74,9 @@ export default async function OrgSettingsPage({ params }: { params: Promise<{ or
           <p className="mb-4 text-base-content/60 text-sm">
             Connect your own email provider (Resend or SMTP) to send emails from your domain.
           </p>
-          <Link href={`/orgs/${orgId}/integrations`} className="btn btn-outline">
-            Manage integrations
-          </Link>
+          <Button asChild variant="outline">
+            <Link href={`/orgs/${orgId}/integrations`}>Manage integrations</Link>
+          </Button>
         </div>
       </div>
     </div>
