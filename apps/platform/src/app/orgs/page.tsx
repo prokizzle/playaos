@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { db, organizations } from "@playa-os/db";
+import { Button, Card, PageHeader } from "@playaos/ui-kit";
 import { eq } from "drizzle-orm";
 
 import { requirePlatformUser } from "@/lib/platform-auth";
@@ -18,27 +19,30 @@ export default async function OrgsPage() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-y-3">
-        <h1 className="font-bold text-2xl md:text-3xl">Your Organizations</h1>
-        <Link className="btn btn-primary btn-sm md:btn-md" href="/orgs/new">
-          Register a camp
-        </Link>
-      </div>
+      <PageHeader
+        title="Your Organizations"
+        className="mb-6"
+        actions={
+          <Button asChild size="sm">
+            <Link href="/orgs/new">Register a camp</Link>
+          </Button>
+        }
+      />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {orgs.map((org) => (
-          <div key={org.id} className="card bg-base-100 shadow-sm">
-            <div className="card-body">
-              <h2 className="card-title">{org.name}</h2>
-              <p className="text-base-content/60 text-sm">
-                {org.slug}.{BASE_DOMAIN}
-              </p>
-              <div className="card-actions justify-end">
-                <a className="btn btn-sm btn-ghost" href={`https://${org.slug}.${BASE_DOMAIN}/admin`}>
-                  Open portal →
-                </a>
-              </div>
-            </div>
-          </div>
+          <Card
+            key={org.id}
+            className="shadow-sm"
+            title={org.name}
+            subtitle={`${org.slug}.${BASE_DOMAIN}`}
+            actions={
+              <Button asChild size="sm" variant="ghost">
+                <a href={`https://${org.slug}.${BASE_DOMAIN}/admin`}>Open portal →</a>
+              </Button>
+            }
+          >
+            {null}
+          </Card>
         ))}
         {orgs.length === 0 && (
           <div className="col-span-full py-16 text-center text-base-content/60">

@@ -1,7 +1,8 @@
+import { AdminShellLayout, Button } from "@playaos/ui-kit";
+import { Building2, LayoutDashboard, Settings } from "lucide-react";
 import type { Metadata } from "next";
 
 import { signOut } from "@/app/sign-out/actions";
-import { PlatformMobileNav } from "@/components/mobile-nav";
 
 import "./globals.css";
 
@@ -15,12 +16,18 @@ const DARK_MODE_SCRIPT = `(function(){var d=window.matchMedia&&window.matchMedia
 function SignOutButton() {
   return (
     <form action={signOut}>
-      <button type="submit" className="btn btn-ghost">
+      <Button type="submit" variant="ghost">
         Sign out
-      </button>
+      </Button>
     </form>
   );
 }
+
+const NAV_ITEMS = [
+  { href: "/", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" /> },
+  { href: "/orgs", label: "Organizations", icon: <Building2 className="h-4 w-4" /> },
+  { href: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
+];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -30,40 +37,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: DARK_MODE_SCRIPT }} />
       </head>
       <body>
-        <PlatformMobileNav accountSlot={<SignOutButton />} />
-        <div className="flex min-h-screen bg-base-200">
-          <Sidebar />
-          <div className="flex flex-1 flex-col">
-            <header className="hidden h-16 items-center justify-end gap-3 border-base-300 border-b bg-base-100 px-6 md:flex">
-              <SignOutButton />
-            </header>
-            <main id="main-content" className="flex-1 p-4 md:p-6">
-              {children}
-            </main>
-          </div>
-        </div>
+        <AdminShellLayout
+          orgName="Playa OS"
+          profileName="Platform Console"
+          navItems={NAV_ITEMS}
+          hideMemberView
+          sidebarFooter={<SignOutButton />}
+        >
+          {children}
+        </AdminShellLayout>
       </body>
     </html>
-  );
-}
-
-function Sidebar() {
-  return (
-    <aside className="hidden w-64 flex-col border-base-300 border-r bg-base-100 md:flex">
-      <div className="flex h-16 items-center border-base-300 border-b px-6">
-        <span className="font-bold text-lg">Playa OS</span>
-      </div>
-      <nav className="flex-1 space-y-1 p-4">
-        <a href="/" className="btn btn-ghost btn-sm w-full justify-start">
-          Dashboard
-        </a>
-        <a href="/orgs" className="btn btn-ghost btn-sm w-full justify-start">
-          Organizations
-        </a>
-        <a href="/settings" className="btn btn-ghost btn-sm w-full justify-start">
-          Settings
-        </a>
-      </nav>
-    </aside>
   );
 }

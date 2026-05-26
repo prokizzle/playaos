@@ -23,7 +23,7 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "title">
   actionsClassName?: string;
   /** Semantic surface variant for styled layers. */
   variant?: CardVariant;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 // `noPadding` lives only in the styled layers' extended props — the headless
@@ -60,6 +60,7 @@ export function Card({
   ...rest
 }: CardProps) {
   const hasHeader = title != null || subtitle != null || actions != null;
+  const hasBody = children != null && children !== false;
   // `data-testid="card"` is a default that consumers can override (or omit
   // entirely) by passing their own `data-testid` through `...rest`. Listed
   // BEFORE the spread so explicit props win. Spreading also lets consumers
@@ -76,7 +77,7 @@ export function Card({
           {actions != null && <div className={actionsClassName}>{actions}</div>}
         </div>
       )}
-      <div className={bodyClassName}>{children}</div>
+      {hasBody && <div className={bodyClassName}>{children}</div>}
     </div>
   );
 }
