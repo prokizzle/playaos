@@ -19,6 +19,7 @@
     "@playa-os/portal-ui": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@playaos/api-client": "workspace:*",
+    "@playaos/sdk": "workspace:*",
     "@playaos/ui": "workspace:*",
     "@playaos/ui-kit": "workspace:*",
     "@react-email/components": "^1.0.12",
