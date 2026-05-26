@@ -25,7 +25,7 @@ import { duesSummary, memberDuesStatus } from "@/lib/drizzle/schema/schema";
 
 const hasDb = !!process.env.DATABASE_URL;
 
-const TEST_CLERK_ORG_ID = "org_integration_test_dues_views_pla416";
+const TEST_LEGACY_ORG_ID = "org_integration_test_dues_views_pla416";
 const TEST_ORG_SLUG = "org-integration-test-dues-views-pla416";
 // Stable UUID so the profile INSERT is idempotent across re-runs (no dupe rows).
 const TEST_PROFILE_ID = "00000000-0000-0000-0000-000000000416";
@@ -42,7 +42,7 @@ describe.skipIf(!hasDb)("dues_summary + member_dues_status — refund filter (in
     // --- org ---
     const orgRows = await db.execute<{ id: string }>(sql`
       INSERT INTO organizations (clerk_org_id, name, slug)
-      VALUES (${TEST_CLERK_ORG_ID}, 'Integration Test — Dues Views (PLA-416)', ${TEST_ORG_SLUG})
+      VALUES (${TEST_LEGACY_ORG_ID}, 'Integration Test — Dues Views (PLA-416)', ${TEST_ORG_SLUG})
       ON CONFLICT (clerk_org_id) DO UPDATE SET name = EXCLUDED.name, slug = EXCLUDED.slug
       RETURNING id
     `);

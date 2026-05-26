@@ -45,15 +45,16 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
   const supabaseUserB = "22222222-2222-4222-8222-222222222222";
 
   beforeAll(async () => {
-    // Seed two orgs. ON CONFLICT covers re-runs of a failed teardown.
+    // Seed two orgs. ON CONFLICT targets slug so renamed clerk_org_id values
+    // can recover from rows left behind by older local test runs.
     const orgARows = await db.execute<{ id: string }>(sql`
       INSERT INTO organizations (clerk_org_id, name, slug)
       VALUES (
-        ${`clerk_org_a_${SUFFIX}`},
+        ${`legacy_org_a_${SUFFIX}`},
         'RLS Test — Org A (PLA-326)',
         ${`rls-test-org-a-${SUFFIX}`}
       )
-      ON CONFLICT (clerk_org_id) DO UPDATE SET name = EXCLUDED.name
+      ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, clerk_org_id = EXCLUDED.clerk_org_id
       RETURNING id
     `);
     orgAId = orgARows[0].id;
@@ -61,11 +62,11 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
     const orgBRows = await db.execute<{ id: string }>(sql`
       INSERT INTO organizations (clerk_org_id, name, slug)
       VALUES (
-        ${`clerk_org_b_${SUFFIX}`},
+        ${`legacy_org_b_${SUFFIX}`},
         'RLS Test — Org B (PLA-326)',
         ${`rls-test-org-b-${SUFFIX}`}
       )
-      ON CONFLICT (clerk_org_id) DO UPDATE SET name = EXCLUDED.name
+      ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, clerk_org_id = EXCLUDED.clerk_org_id
       RETURNING id
     `);
     orgBId = orgBRows[0].id;
