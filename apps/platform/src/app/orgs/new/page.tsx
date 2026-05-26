@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { Badge, StepIndicator } from "@playaos/ui-kit";
+import { Badge, Button, Card, Field, Input, PageHeader, StepIndicator } from "@playaos/ui-kit";
 
 import { createOrg } from "./actions";
 
@@ -110,15 +110,18 @@ export default function NewOrgPage() {
     return (
       <div className="mx-auto max-w-3xl">
         <StepIndicator steps={STEP_LABELS} currentStep={step} />
-        <h1 className="mb-2 font-bold text-3xl">Register your camp</h1>
-        <p className="mb-8 text-base-content/60">Choose the type that best fits your organization.</p>
+        <PageHeader
+          title="Register your camp"
+          subtitle="Choose the type that best fits your organization."
+          className="mb-8"
+        />
         <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2">
           {PRESETS.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => setPreset(p.id)}
-              className={`card cursor-pointer border-2 bg-base-100 p-4 text-left shadow transition ${
+              className={`rounded-lg border-2 bg-base-100 p-4 text-left shadow transition ${
                 preset === p.id ? "border-primary" : "border-transparent"
               }`}
             >
@@ -134,9 +137,9 @@ export default function NewOrgPage() {
             </button>
           ))}
         </div>
-        <button type="button" className="btn btn-primary cursor-pointer" disabled={!preset} onClick={() => setStep(2)}>
+        <Button className="cursor-pointer" disabled={!preset} onClick={() => setStep(2)}>
           Continue →
-        </button>
+        </Button>
       </div>
     );
 
@@ -145,30 +148,19 @@ export default function NewOrgPage() {
     return (
       <div className="mx-auto max-w-lg">
         <StepIndicator steps={STEP_LABELS} currentStep={step} />
-        <h1 className="mb-8 font-bold text-3xl">Name your camp</h1>
-        <fieldset className="fieldset mb-4">
-          <label className="fieldset-legend" htmlFor="org-name">
-            Camp name
-          </label>
-          <input
+        <PageHeader title="Name your camp" className="mb-8" />
+        <Field htmlFor="org-name" label="Camp name" className="mb-4">
+          <Input
             id="org-name"
-            className="input input-bordered w-full"
+            className="w-full"
             value={name}
             onChange={(e) => handleNameChange(e.target.value)}
             placeholder="My Camp"
           />
-        </fieldset>
-        <fieldset className="fieldset mb-2">
-          <label className="fieldset-legend" htmlFor="org-slug">
-            Subdomain
-          </label>
-          <input
-            id="org-slug"
-            className="input input-bordered w-full"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-          />
-        </fieldset>
+        </Field>
+        <Field htmlFor="org-slug" label="Subdomain" className="mb-2">
+          <Input id="org-slug" className="w-full" value={slug} onChange={(e) => setSlug(e.target.value)} />
+        </Field>
         <p className="mb-8 text-base-content/60 text-sm">
           Your portal:{" "}
           <strong>
@@ -176,17 +168,12 @@ export default function NewOrgPage() {
           </strong>
         </p>
         <div className="flex gap-2">
-          <button type="button" className="btn btn-ghost cursor-pointer" onClick={() => setStep(1)}>
+          <Button variant="ghost" className="cursor-pointer" onClick={() => setStep(1)}>
             ← Back
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary cursor-pointer"
-            disabled={!name || !slug}
-            onClick={() => setStep(3)}
-          >
+          </Button>
+          <Button className="cursor-pointer" disabled={!name || !slug} onClick={() => setStep(3)}>
             Continue →
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -195,11 +182,14 @@ export default function NewOrgPage() {
   return (
     <div className="mx-auto max-w-lg">
       <StepIndicator steps={STEP_LABELS} currentStep={3} />
-      <h1 className="mb-2 font-bold text-3xl">Review your camp</h1>
-      <p className="mb-6 text-base-content/60">Confirm the details before creating your platform organization.</p>
+      <PageHeader
+        title="Review your camp"
+        subtitle="Confirm the details before creating your platform organization."
+        className="mb-6"
+      />
 
       {/* Summary */}
-      <div className="card mb-6 bg-base-200 p-4">
+      <Card className="mb-6 bg-base-200 shadow-none" bodyClassName="p-4">
         <p className="text-sm">
           <strong>Camp:</strong> {name}
         </p>
@@ -209,16 +199,21 @@ export default function NewOrgPage() {
         <p className="text-sm">
           <strong>Type:</strong> {PRESETS.find((p) => p.id === preset)?.label}
         </p>
-      </div>
+      </Card>
 
       {error && <p className="mb-4 text-error">{error}</p>}
       <div className="flex gap-2">
-        <button type="button" className="btn btn-ghost cursor-pointer" onClick={() => setStep(2)}>
+        <Button variant="ghost" className="cursor-pointer" onClick={() => setStep(2)}>
           ← Back
-        </button>
-        <button type="button" className="btn btn-primary cursor-pointer" disabled={loading} onClick={handleSubmit}>
-          {loading ? <span className="loading loading-spinner" /> : "Create my camp →"}
-        </button>
+        </Button>
+        <Button
+          className="cursor-pointer"
+          loading={loading}
+          loadingLabel={<span className="loading loading-spinner" />}
+          onClick={handleSubmit}
+        >
+          Create my camp →
+        </Button>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { AdminShellLayout } from "./AdminShellLayout";
@@ -53,6 +53,31 @@ describe("AdminShellLayout", () => {
       );
 
       expect(screen.getByLabelText("open sidebar")).toBeInTheDocument();
+    });
+
+    it("keeps the persistent sidebar visible from the md breakpoint up", () => {
+      const { container } = render(
+        <AdminShellLayout navItems={NAV_ITEMS} orgName="Camp" profileName="Bob">
+          <div>content</div>
+        </AdminShellLayout>,
+      );
+
+      expect(container.firstElementChild).toHaveClass("drawer", "md:drawer-open");
+      expect(container.querySelector(".navbar")).toHaveClass("md:hidden");
+    });
+
+    it("closes the mobile drawer when a default nav link is clicked", () => {
+      const { container } = render(
+        <AdminShellLayout navItems={NAV_ITEMS} orgName="Camp" profileName="Bob">
+          <div>content</div>
+        </AdminShellLayout>,
+      );
+      const drawerToggle = container.querySelector(".drawer-toggle") as HTMLInputElement;
+      drawerToggle.checked = true;
+
+      fireEvent.click(screen.getByRole("link", { name: "Dashboard" }));
+
+      expect(drawerToggle.checked).toBe(false);
     });
 
     it("renders org name in mobile navbar", () => {

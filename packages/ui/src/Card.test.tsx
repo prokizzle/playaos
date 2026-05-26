@@ -32,4 +32,14 @@ describe("Card (headless)", () => {
     );
     expect(screen.getByRole("button", { name: "Action" })).toBeInTheDocument();
   });
+
+  it("does not render an empty body wrapper when children are null", () => {
+    const { container } = render(
+      <Card title="Camp Dust" subtitle="dust.playaos.app">
+        {null}
+      </Card>,
+    );
+
+    expect(container.querySelector('[data-testid="card"]')?.children).toHaveLength(1);
+  });
 });
