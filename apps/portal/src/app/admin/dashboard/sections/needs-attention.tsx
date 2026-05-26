@@ -1,10 +1,12 @@
+import Link from "next/link";
+
 import { db } from "@playa-os/db/client";
 import { documentSignatures, documents, memberDuesStatus, profiles, shifts } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/document-types";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { AlertTile } from "@playa-os/portal-ui/ui/alert-tile";
+import { AlertTile } from "@playaos/ui-kit";
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, DollarSign, FileText } from "lucide-react";
@@ -108,13 +110,9 @@ export async function NeedsAttention() {
         <h2 className="mb-2 font-semibold text-base-content/70 text-sm uppercase tracking-wider">Needs attention</h2>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           {tiles.map((tile) => (
-            <AlertTile
-              key={tile.title}
-              icon={tile.icon}
-              iconColor={tile.iconColor}
-              title={tile.title}
-              href={tile.href}
-            />
+            <AlertTile key={tile.title} asChild icon={tile.icon} tone={tile.iconColor} title={tile.title}>
+              <Link href={tile.href} />
+            </AlertTile>
           ))}
         </div>
       </div>

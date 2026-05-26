@@ -2,6 +2,8 @@
 
 export type { AdminShellLayoutProps, NavItem } from "./AdminShellLayout";
 export { AdminShellLayout } from "./AdminShellLayout";
+export type { AlertTileProps, AlertTileTone } from "./AlertTile";
+export { AlertTile } from "./AlertTile";
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./Button";
 export { Button } from "./Button";
 export type { CardProps } from "./Card";
