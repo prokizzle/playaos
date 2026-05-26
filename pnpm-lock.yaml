@@ -600,6 +600,9 @@ importers:
       '@playaos/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@playaos/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@playaos/ui':
         specifier: workspace:*
         version: link:../../packages/ui

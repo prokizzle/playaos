@@ -36,8 +36,7 @@
       "@playa-os/portal-infra/*": ["../../packages/portal-infra/src/*"],
       "@playa-os/portal-ui": ["../../packages/portal-ui/src"],
       "@playa-os/portal-ui/*": ["../../packages/portal-ui/src/*"],
-      "@playa-os/shared": ["../../packages/shared/src"],
-      "@playaos/ui": ["../../packages/ui/src"]
+      "@playa-os/shared": ["../../packages/shared/src"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next/dev/types/**/*.ts"],

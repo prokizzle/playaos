@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   output: "standalone",
   transpilePackages: [
     "@playaos/ui",
+    "@playaos/ui-default",
+    "@playaos/ui-kit",
+    "@playaos/sdk",
     "@playa-os/auth",
     "@playaos/api-client",
     "@playa-os/shared",

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { AdminShellLayout, type NavItem } from "@playaos/ui";
+import { AdminShellLayout, type NavItem } from "@playaos/ui-kit";
 
 import { AdminProviders } from "./admin-providers";
 
