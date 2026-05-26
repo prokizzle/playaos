@@ -9,8 +9,7 @@ import {
   menuItems,
 } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
-import { StatCard } from "@playaos/ui-kit";
+import { Button, Card, PageHeader, StatCard } from "@playaos/ui-kit";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { AlertTriangle, Calendar, ChefHat, Sparkles, Utensils } from "lucide-react";
 import type { Metadata } from "next";
@@ -92,20 +91,23 @@ export default async function KitchenPage() {
 
   return (
     <div className="space-y-8">
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h1 className="flex items-center gap-2 font-bold text-2xl">
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2">
             <ChefHat className="h-6 w-6" />
             Kitchen Operations
-          </h1>
-          <p className="mt-1 text-base-content/60">Plan menus, track ingredients, and monitor dietary needs</p>
-        </div>
-        <Link href="/admin/kitchen/briefing" className="btn btn-primary btn-sm gap-2">
-          <Sparkles className="h-4 w-4" />
-          AI Briefing
-        </Link>
-      </div>
+          </span>
+        }
+        subtitle="Plan menus, track ingredients, and monitor dietary needs"
+        actions={
+          <Button asChild size="sm" className="gap-2">
+            <Link href="/admin/kitchen/briefing">
+              <Sparkles className="h-4 w-4" />
+              AI Briefing
+            </Link>
+          </Button>
+        }
+      />
 
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -126,7 +128,7 @@ export default async function KitchenPage() {
       </div>
 
       {/* Allergy Alerts Section */}
-      <SectionCard title="Daily Dietary Alerts">
+      <Card title="Daily Dietary Alerts">
         <DailyAlerts
           alerts={allergyAlertRows.map((a) => ({
             date: a.date,
@@ -145,15 +147,15 @@ export default async function KitchenPage() {
             nut_allergies: h.nutAllergies,
           }))}
         />
-      </SectionCard>
+      </Card>
 
       {/* Menu Builder Section */}
-      <SectionCard title="Menu Builder" noPadding>
+      <Card title="Menu Builder" noPadding>
         <MenuBuilder menuItems={menuItemsWithIngredients} />
-      </SectionCard>
+      </Card>
 
       {/* Ingredient Summary Section */}
-      <SectionCard title="Ingredient Summary">
+      <Card title="Ingredient Summary">
         <IngredientSummary
           menuItems={menuItemsWithIngredients}
           headcounts={headcountRows.map((h) => ({
@@ -161,7 +163,7 @@ export default async function KitchenPage() {
             total_present: h.totalPresent,
           }))}
         />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

@@ -17,7 +17,7 @@ import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
-import { MemberShellLayout } from "@playaos/ui-kit";
+import { Button, MemberShellLayout } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { MemberNav } from "@/components/member-nav";
@@ -274,9 +274,9 @@ export default async function MemberLayout({ children }: { children: React.React
           nav={<MemberNav />}
           sidebarFooter={
             isAdmin && (
-              <Link href="/admin/dashboard" className="btn btn-outline w-full">
-                Admin Panel
-              </Link>
+              <Button asChild variant="outline" className="w-full">
+                <Link href="/admin/dashboard">Admin Panel</Link>
+              </Button>
             )
           }
         >
