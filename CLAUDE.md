@@ -302,6 +302,5 @@ The update script runs `pnpm install --frozen-lockfile` and `pnpm build:packages
 
 ### Gotchas
 
-- The pre-push hook runs CodeRabbit review (optional, skipped if `coderabbit` CLI is not installed).
 - `pnpm build:packages` must be run after a fresh checkout before typecheck or build can resolve workspace package types. The update script handles this.
 - The `packageManager` field enforces `pnpm@10.28.0` via corepack.
