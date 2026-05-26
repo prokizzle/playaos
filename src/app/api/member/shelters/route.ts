@@ -13,10 +13,10 @@ import { shelters } from "@/lib/drizzle/schema/schema";
  * Used by the onboarding wizard's "join a shelter" path.
  */
 export async function GET(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
+    return apiError(error || "Unauthorized", authStatus ?? 401);
   }
 
   const { searchParams } = new URL(request.url);

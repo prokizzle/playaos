@@ -17,10 +17,10 @@ const reserveBikeSchema = z.object({
  * Returns available bike types, user's current rental, and waiver status.
  */
 export async function GET(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
+    return apiError(error || "Unauthorized", authStatus ?? 401);
   }
 
   try {
@@ -105,10 +105,10 @@ export async function GET(request: NextRequest) {
  * Reserves a bike. Validates waiver status and checks for existing active rental.
  */
 export async function POST(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
+    return apiError(error || "Unauthorized", authStatus ?? 401);
   }
 
   try {

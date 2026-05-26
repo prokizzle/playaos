@@ -54,8 +54,8 @@ const deleteShelterSchema = z.object({
  * Returns the current year's shelters and the authenticated member's assignment.
  */
 export async function GET(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     const orgId = user.orgId;
@@ -158,8 +158,8 @@ export async function GET(request: NextRequest) {
  * Creates a new shelter for the authenticated member.
  */
 export async function POST(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     const body = await request.json();
@@ -272,8 +272,8 @@ export async function POST(request: NextRequest) {
  * Updates an existing shelter (owner only).
  */
 export async function PATCH(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     const body = await request.json();
@@ -367,8 +367,8 @@ export async function PATCH(request: NextRequest) {
  * Body: { shelterId: string }
  */
 export async function DELETE(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     const body = await request.json();

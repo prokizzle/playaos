@@ -20,10 +20,10 @@ const signupSchema = z.object({
  *   - date: YYYY-MM-DD (filter shifts on or after this date)
  */
 export async function GET(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
+    return apiError(error || "Unauthorized", authStatus ?? 401);
   }
 
   try {
@@ -191,10 +191,10 @@ export async function GET(request: NextRequest) {
  * Body: { shiftId: string }
  */
 export async function POST(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
+    return apiError(error || "Unauthorized", authStatus ?? 401);
   }
 
   try {
@@ -298,10 +298,10 @@ export async function POST(request: NextRequest) {
  * Cancel a shift signup.
  */
 export async function DELETE(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
 
   if (error || !user) {
-    return apiError(error || "Unauthorized", 401);
+    return apiError(error || "Unauthorized", authStatus ?? 401);
   }
 
   try {

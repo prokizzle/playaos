@@ -23,8 +23,8 @@ const deleteTokenSchema = z.object({
  * Returns the authenticated member's registered device tokens.
  */
 export async function GET(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     const orgId = user.orgId;
@@ -56,8 +56,8 @@ export async function GET(request: NextRequest) {
  * Upserts on (user_id, token) to handle app restarts gracefully.
  */
 export async function POST(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     const body = await request.json();
@@ -97,8 +97,8 @@ export async function POST(request: NextRequest) {
  * Body: { token: string }
  */
 export async function DELETE(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     const body = await request.json();

@@ -48,8 +48,8 @@ const actionSchema = z.discriminatedUnion("action", [
  * Returns full member profile for admin view.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     if (!["admin", "super_admin"].includes(user.role || "")) {
@@ -136,8 +136,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
  * Body must include "action" discriminator.
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     if (!["admin", "super_admin"].includes(user.role || "")) {
@@ -216,8 +216,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
  * Removes a member and their related records.
  */
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     if (!["admin", "super_admin"].includes(user.role || "")) {

@@ -38,8 +38,8 @@ const updatePrefsSchema = z.object({
  * Returns the authenticated member's push notification topic subscriptions.
  */
 export async function GET(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     const profile = await db.query.profiles.findFirst({
@@ -73,8 +73,8 @@ export async function GET(request: NextRequest) {
  * Body: partial map of topic keys to booleans, e.g. { "shift_reminders": false }
  */
 export async function PATCH(request: NextRequest) {
-  const { user, error } = await getAuthenticatedUser(request);
-  if (error || !user) return apiError(error || "Unauthorized", 401);
+  const { user, error, status: authStatus } = await getAuthenticatedUser(request);
+  if (error || !user) return apiError(error || "Unauthorized", authStatus ?? 401);
 
   try {
     const body = await request.json();
