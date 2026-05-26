@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { getDietaryBadges, getShiftCoverageStatus } from "@playa-os/portal-data/shifts/utils";
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { format, parseISO } from "date-fns";
 import {
   AlertTriangle,
@@ -274,14 +275,16 @@ function DayGroupedView({
                             </span>
                           </div>
                           {onDeleteShift && (
-                            <button
+                            <Button
                               type="button"
-                              className="btn btn-ghost btn-xs text-error"
+                              variant="ghost"
+                              size="xs"
+                              className="text-error"
                               onClick={() => onDeleteShift(shift.id)}
                               title="Delete shift"
                             >
                               <Trash2 className="h-3 w-3" />
-                            </button>
+                            </Button>
                           )}
                         </div>
 
@@ -572,22 +575,24 @@ export function ShiftTableView({
 
         <div className="ml-auto flex items-center gap-3">
           <div className="join">
-            <button
+            <Button
               type="button"
-              className={`btn join-item btn-xs ${viewMode === "table" ? "btn-active" : ""}`}
+              size="xs"
+              className={`join-item ${viewMode === "table" ? "btn-active" : ""}`}
               onClick={() => setViewMode("table")}
               title="Table view"
             >
               <List className="h-3 w-3" />
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className={`btn join-item btn-xs ${viewMode === "grouped" ? "btn-active" : ""}`}
+              size="xs"
+              className={`join-item ${viewMode === "grouped" ? "btn-active" : ""}`}
               onClick={() => setViewMode("grouped")}
               title="Grouped by day"
             >
               <LayoutGrid className="h-3 w-3" />
-            </button>
+            </Button>
           </div>
           <div className="flex gap-2 text-base-content/60 text-xs">
             <span>{totalShifts} shifts</span>
@@ -681,9 +686,11 @@ export function ShiftTableView({
                       </td>
                       <td>
                         <div className="flex gap-1">
-                          <button
+                          <Button
                             type="button"
-                            className="btn btn-ghost btn-xs text-error"
+                            variant="ghost"
+                            size="xs"
+                            className="text-error"
                             onClick={(e) => {
                               e.stopPropagation();
                               handleDeleteShift(shift.id);
@@ -691,7 +698,7 @@ export function ShiftTableView({
                             title="Delete shift"
                           >
                             <Trash2 className="h-3 w-3" />
-                          </button>
+                          </Button>
                           <ChevronDown className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
                         </div>
                       </td>
@@ -722,22 +729,26 @@ export function ShiftTableView({
                     </h4>
                     <div className="flex gap-1">
                       {onUpdateShift && editingShiftId !== shift.id && (
-                        <button
+                        <Button
                           type="button"
-                          className="btn btn-ghost btn-sm btn-square"
+                          variant="ghost"
+                          size="sm"
+                          className="btn-square"
                           onClick={() => startEditingShift(shift)}
                           title="Edit shift"
                         >
                           <Pencil className="h-4 w-4" />
-                        </button>
+                        </Button>
                       )}
-                      <button
+                      <Button
                         type="button"
-                        className="btn btn-ghost btn-sm btn-square"
+                        variant="ghost"
+                        size="sm"
+                        className="btn-square"
                         onClick={() => setExpandedShiftId(null)}
                       >
                         <X className="h-4 w-4" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
@@ -782,17 +793,18 @@ export function ShiftTableView({
                         />
                       </label>
                       <div className="col-span-2 flex gap-2 sm:col-span-4">
-                        <button
+                        <Button
                           type="button"
-                          className="btn btn-primary btn-sm"
+                          variant="primary"
+                          size="sm"
                           disabled={isSavingEdit}
                           onClick={() => saveShiftEdit(shift.id)}
                         >
                           {isSavingEdit ? "Saving..." : "Save"}
-                        </button>
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingShiftId(null)}>
+                        </Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setEditingShiftId(null)}>
                           Cancel
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
@@ -853,14 +865,16 @@ export function ShiftTableView({
                                     <span className="badge badge-ghost badge-xs capitalize">{s.status}</span>
                                   </td>
                                   <td>
-                                    <button
+                                    <Button
                                       type="button"
-                                      className="btn btn-ghost btn-xs text-error"
+                                      variant="ghost"
+                                      size="xs"
+                                      className="text-error"
                                       onClick={() => handleRemoveSignup(s.id)}
                                       title="Remove"
                                     >
                                       <X className="h-3 w-3" />
-                                    </button>
+                                    </Button>
                                   </td>
                                 </tr>
                               ))}
@@ -926,34 +940,38 @@ export function ShiftTableView({
                             </div>
                           )}
                         </div>
-                        <button
+                        <Button
                           type="button"
-                          className="btn btn-primary btn-sm"
+                          variant="primary"
+                          size="sm"
                           disabled={!selectedMemberId}
                           onClick={() => handleAddMember(shift.id)}
                         >
                           Add
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
-                          className="btn btn-ghost btn-sm"
+                          variant="ghost"
+                          size="sm"
                           onClick={() => {
                             setAddingToShiftId(null);
                             setAddMemberError(null);
                           }}
                         >
                           Cancel
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
-                    <button
+                    <Button
                       type="button"
-                      className="btn btn-ghost btn-xs mt-2 gap-1 text-primary"
+                      variant="ghost"
+                      size="xs"
+                      className="mt-2 gap-1 text-primary"
                       onClick={() => prepareAddMember(shift)}
                     >
                       + Add Member
-                    </button>
+                    </Button>
                   )}
 
                   <div className="mt-3 flex items-center gap-2 text-base-content/50 text-xs">

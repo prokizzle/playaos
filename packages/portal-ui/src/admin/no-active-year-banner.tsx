@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { AlertTriangle } from "lucide-react";
 
 interface NoActiveYearBannerProps {
@@ -18,12 +19,11 @@ export function NoActiveYearBanner({ hasPlanningYear }: NoActiveYearBannerProps)
             : "No camp year is active or in planning. Go to Bookkeeping to review past years."}
         </p>
       </div>
-      <Link
-        href={hasPlanningYear ? "/admin/bookkeeping/setup" : "/admin/bookkeeping/archive"}
-        className="btn btn-sm btn-warning"
-      >
-        {hasPlanningYear ? "Go to Year Setup" : "View Archive"}
-      </Link>
+      <Button asChild variant="warning" size="sm">
+        <Link href={hasPlanningYear ? "/admin/bookkeeping/setup" : "/admin/bookkeeping/archive"}>
+          {hasPlanningYear ? "Go to Year Setup" : "View Archive"}
+        </Link>
+      </Button>
     </div>
   );
 }

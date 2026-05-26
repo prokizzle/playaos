@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { AlertTriangle, CheckCircle, UserPlus } from "lucide-react";
 
 interface Shift {
@@ -148,9 +149,9 @@ export function BatchAssignModal({ memberIds, shifts, onAssign, onClose, onCompl
             )}
 
             <div className="modal-action">
-              <button type="button" className="btn btn-primary" onClick={handleDone}>
+              <Button type="button" variant="primary" onClick={handleDone}>
                 Done
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
@@ -173,13 +174,13 @@ export function BatchAssignModal({ memberIds, shifts, onAssign, onClose, onCompl
                           const hasEnoughSlots = openSlots >= memberIds.length;
 
                           return (
-                            <button
+                            <Button
                               key={shift.id}
                               type="button"
                               onClick={() => setSelectedShiftId(shift.id)}
-                              className={`btn btn-sm btn-block justify-start gap-2 text-left ${
-                                isSelected ? "btn-primary" : "btn-outline"
-                              }`}
+                              variant={isSelected ? "primary" : "outline"}
+                              size="sm"
+                              className="btn-block justify-start gap-2 text-left"
                             >
                               <span className="flex-1 truncate">
                                 {shift.shift_type_name} ({shift.start_time.slice(0, 5)} - {shift.end_time.slice(0, 5)})
@@ -187,7 +188,7 @@ export function BatchAssignModal({ memberIds, shifts, onAssign, onClose, onCompl
                               <span className={`badge badge-sm ${!hasEnoughSlots ? "badge-warning" : "badge-ghost"}`}>
                                 {openSlots} open
                               </span>
-                            </button>
+                            </Button>
                           );
                         })}
                       </div>
@@ -208,12 +209,13 @@ export function BatchAssignModal({ memberIds, shifts, onAssign, onClose, onCompl
             )}
 
             <div className="modal-action">
-              <button type="button" className="btn" onClick={handleCancel} disabled={isAssigning}>
+              <Button type="button" onClick={handleCancel} disabled={isAssigning}>
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="btn btn-primary gap-1"
+                variant="primary"
+                className="gap-1"
                 onClick={handleAssignAll}
                 disabled={!selectedShiftId || isAssigning}
               >
@@ -223,7 +225,7 @@ export function BatchAssignModal({ memberIds, shifts, onAssign, onClose, onCompl
                   <UserPlus className="h-4 w-4" />
                 )}
                 {isAssigning ? "Assigning..." : "Assign All"}
-              </button>
+              </Button>
             </div>
           </>
         )}

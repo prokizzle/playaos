@@ -1,6 +1,7 @@
 import { defineBlock, Editable, useEditMode } from "@playaos/ui-default";
 import { z } from "zod";
 
+import { Button } from "../button.js";
 import { Card } from "../card.js";
 
 const featureSchema = z.object({
@@ -91,32 +92,33 @@ function FeatureGridBlockRender({
               </p>
               {isEdit && (
                 <div className="mt-2 flex gap-2 text-sm">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs"
+                  <Button
+                    variant="ghost"
+                    size="xs"
                     onClick={() => moveFeature(index, -1)}
                     disabled={index === 0}
                     aria-label={`Move feature ${index + 1} up`}
                   >
                     ↑
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
                     onClick={() => moveFeature(index, 1)}
                     disabled={index === props.features.length - 1}
                     aria-label={`Move feature ${index + 1} down`}
                   >
                     ↓
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs text-error"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="text-error"
                     onClick={() => removeFeature(index)}
                     aria-label={`Remove feature ${index + 1}`}
                   >
                     Remove
-                  </button>
+                  </Button>
                 </div>
               )}
             </Card>
@@ -124,9 +126,9 @@ function FeatureGridBlockRender({
         </div>
         {isEdit && (
           <div className="mt-6 text-center">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={addFeature}>
+            <Button variant="ghost" size="sm" onClick={addFeature}>
               + Add feature
-            </button>
+            </Button>
           </div>
         )}
       </div>

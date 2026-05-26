@@ -1,5 +1,6 @@
 "use no memo";
 
+import { Button } from "@playaos/ui-kit";
 import type { Table } from "@tanstack/react-table";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 
@@ -37,42 +38,50 @@ export function DataTablePagination<TData>({ table }: DataTablePaginationProps<T
           Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}
         </div>
         <div className="ml-auto flex items-center gap-2 lg:ml-0">
-          <button
+          <Button
             type="button"
-            className="btn btn-outline btn-sm hidden h-8 w-8 p-0 lg:flex"
+            variant="outline"
+            size="sm"
+            className="hidden h-8 w-8 p-0 lg:flex"
             onClick={() => table.setPageIndex(0)}
             disabled={!table.getCanPreviousPage()}
           >
             <span className="sr-only">Go to first page</span>
             <ChevronsLeft />
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="btn btn-outline btn-sm btn-square size-8"
+            variant="outline"
+            size="sm"
+            className="btn-square size-8"
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
           >
             <span className="sr-only">Go to previous page</span>
             <ChevronLeft />
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="btn btn-outline btn-sm btn-square size-8"
+            variant="outline"
+            size="sm"
+            className="btn-square size-8"
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
             <span className="sr-only">Go to next page</span>
             <ChevronRight />
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="btn btn-outline btn-sm btn-square hidden size-8 lg:flex"
+            variant="outline"
+            size="sm"
+            className="btn-square hidden size-8 lg:flex"
             onClick={() => table.setPageIndex(table.getPageCount() - 1)}
             disabled={!table.getCanNextPage()}
           >
             <span className="sr-only">Go to last page</span>
             <ChevronsRight />
-          </button>
+          </Button>
         </div>
       </div>
     </div>

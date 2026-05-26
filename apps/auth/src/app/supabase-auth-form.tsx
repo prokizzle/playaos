@@ -5,6 +5,8 @@ import { type FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
+
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 interface SupabaseAuthFormProps {
@@ -168,10 +170,10 @@ export function SupabaseAuthForm({
             />
           </fieldset>
 
-          <button type="submit" className="btn btn-primary w-full" disabled={isSubmitting}>
+          <Button type="submit" variant="primary" className="w-full" disabled={isSubmitting}>
             {isSubmitting ? <span className="loading loading-spinner loading-sm" /> : null}
             {isSignUp ? "Create account" : "Sign in"}
-          </button>
+          </Button>
         </form>
 
         {appleEnabled || googleEnabled ? (
@@ -179,14 +181,14 @@ export function SupabaseAuthForm({
             <div className="divider my-0 text-xs">or</div>
             <div className="grid gap-2">
               {appleEnabled ? (
-                <button type="button" className="btn btn-outline w-full" onClick={() => signInWithProvider("apple")}>
+                <Button variant="outline" className="w-full" onClick={() => signInWithProvider("apple")}>
                   Continue with Apple
-                </button>
+                </Button>
               ) : null}
               {googleEnabled ? (
-                <button type="button" className="btn btn-outline w-full" onClick={() => signInWithProvider("google")}>
+                <Button variant="outline" className="w-full" onClick={() => signInWithProvider("google")}>
                   Continue with Google
-                </button>
+                </Button>
               ) : null}
             </div>
           </>

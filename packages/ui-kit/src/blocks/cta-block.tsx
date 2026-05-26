@@ -1,6 +1,7 @@
 import { defineBlock, Editable } from "@playaos/ui-default";
 import { z } from "zod";
 
+import { Button } from "../button.js";
 import { safeHref } from "../lib/safe-href.js";
 
 const ctaLinkSchema = z.object({
@@ -37,9 +38,9 @@ function CTABlockRender({ id, props }: Readonly<{ id: string; props: CTABlockPro
         )}
         {props.cta.label && props.cta.href.trim() && (
           <div className="mt-6">
-            <a className="btn btn-secondary" href={safeHref(props.cta.href)}>
-              {props.cta.label}
-            </a>
+            <Button asChild variant="secondary">
+              <a href={safeHref(props.cta.href)}>{props.cta.label}</a>
+            </Button>
           </div>
         )}
       </div>

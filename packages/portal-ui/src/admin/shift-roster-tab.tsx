@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RosterMember, RosterShelter } from "@playa-os/portal-data/shifts/roster-types";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { useRealtimeShifts } from "@playa-os/portal-infra/realtime/use-realtime-shifts";
-import { Badge } from "@playaos/ui-kit";
+import { Badge, Button } from "@playaos/ui-kit";
 import { CheckSquare, Square, UserPlus, Users } from "lucide-react";
 
 type QuotaFilter = "all" | "needs_service" | "needs_dinner" | "unassigned";
@@ -135,9 +135,9 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
     return (
       <div className="alert alert-error">
         <span>{error}</span>
-        <button type="button" className="btn btn-sm" onClick={loadRoster}>
+        <Button type="button" size="sm" onClick={loadRoster}>
           Retry
-        </button>
+        </Button>
       </div>
     );
   }
@@ -155,14 +155,15 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
               { value: "unassigned", label: "Unassigned" },
             ] as const
           ).map((f) => (
-            <button
+            <Button
               key={f.value}
               type="button"
-              className={`btn btn-sm join-item ${filter === f.value ? "btn-active" : ""}`}
+              size="sm"
+              className={`join-item ${filter === f.value ? "btn-active" : ""}`}
               onClick={() => setFilter(f.value)}
             >
               {f.label}
-            </button>
+            </Button>
           ))}
         </div>
 
@@ -182,10 +183,12 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
               {/* Shelter header */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="btn-square"
                     onClick={() => toggleShelter(shelter.members)}
-                    className="btn btn-ghost btn-xs btn-square"
                     title={allShelterSelected ? "Deselect shelter" : "Select shelter"}
                   >
                     {allShelterSelected ? (
@@ -193,7 +196,7 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
                     ) : (
                       <Square className="h-4 w-4" />
                     )}
-                  </button>
+                  </Button>
                   <Users className="h-4 w-4 text-base-content/40" />
                   <h3 className="font-semibold">{shelter.shelterName ?? "No Shelter"}</h3>
                   <Badge tone="ghost" size="sm">
@@ -234,17 +237,18 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
             {selectedIds.size} member{selectedIds.size !== 1 ? "s" : ""} selected
           </span>
           <div className="flex gap-2">
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSelectedIds(new Set())}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}>
               Clear
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn btn-sm bg-primary-content text-primary"
+              size="sm"
+              className="bg-primary-content text-primary"
               onClick={() => onAssignSelected(Array.from(selectedIds))}
             >
               <UserPlus className="h-4 w-4" />
               Assign to Shift
-            </button>
+            </Button>
           </div>
         </div>
       )}
