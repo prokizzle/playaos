@@ -19,7 +19,10 @@ import {
   vendorPayments,
   vendors,
 } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getCampFeatures } from "@playa-os/portal-data/config/camp";
+import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 export interface ExportTab {
@@ -33,6 +36,18 @@ export interface ExportTab {
  * Returns an array of tabs, each with headers and rows.
  */
 export async function getYearExportData(orgId: string, year: number): Promise<ExportTab[]> {
+  // "use server" exports are directly RPC-invocable, so this must guard
+  // independently of the API route. Require an authenticated admin with the
+  // finance role, and refuse to export any org other than the caller's
+  // authenticated org (prevents cross-tenant data exfiltration). (PLA-517)
+  const ctx = await requireAdminContext();
+  if (ctx.orgId !== orgId) {
+    throw new ForbiddenError("Cannot export data for another organization");
+  }
+  if (!(await hasAdminRole("finance"))) {
+    throw new ForbiddenError("Finance role required");
+  }
+
   const features = getCampFeatures();
   const tabs: ExportTab[] = [];
 
