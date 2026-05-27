@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Card } from "@playaos/ui-kit";
 import { Calculator, Calendar } from "lucide-react";
 
 interface Ingredient {
@@ -119,12 +120,10 @@ export function IngredientSummary({ menuItems, headcounts }: IngredientSummaryPr
 
       {/* Ingredient List */}
       {sortedIngredients.length === 0 ? (
-        <div className="card bg-base-200">
-          <div className="card-body text-center text-base-content/60">
-            <p>No ingredient quantities defined yet.</p>
-            <p className="text-sm">Add ingredients with quantities to menu items to see aggregated totals.</p>
-          </div>
-        </div>
+        <Card className="bg-base-200" bodyClassName="text-center text-base-content/60">
+          <p>No ingredient quantities defined yet.</p>
+          <p className="text-sm">Add ingredients with quantities to menu items to see aggregated totals.</p>
+        </Card>
       ) : (
         <div className="overflow-x-auto">
           <table className="table-zebra table">

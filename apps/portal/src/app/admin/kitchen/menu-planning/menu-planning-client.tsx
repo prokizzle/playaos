@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 import { format, parseISO } from "date-fns";
 
 import { addIngredient, createMenuItem, deleteMenuItem, removeIngredient } from "../actions";
@@ -113,118 +113,113 @@ export function MenuPlanningClient({
 
       {/* Add Form */}
       {showAddForm && (
-        <div className="card bg-base-200">
-          <div className="card-body">
-            <h3 className="card-title">New Menu Item</h3>
-            <form action={handleCreateItem} className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-3">
-                <fieldset className="fieldset">
-                  <label className="fieldset-legend" htmlFor="menu-date">
-                    Date
-                  </label>
-                  <input
-                    id="menu-date"
-                    type="date"
-                    name="date"
-                    required
-                    className="input input-bordered w-full bg-base-200"
-                  />
-                </fieldset>
-                <fieldset className="fieldset">
-                  <label className="fieldset-legend" htmlFor="menu-meal-type">
-                    Meal
-                  </label>
-                  <select
-                    id="menu-meal-type"
-                    name="meal_type"
-                    className="select select-bordered w-full bg-base-200"
-                    required
-                  >
-                    {mealTypes.map((type) => (
-                      <option key={type} value={type}>
-                        {type.charAt(0).toUpperCase() + type.slice(1)}
-                      </option>
-                    ))}
-                  </select>
-                </fieldset>
-                <fieldset className="fieldset">
-                  <label className="fieldset-legend" htmlFor="menu-station">
-                    Station
-                  </label>
-                  <select
-                    id="menu-station"
-                    name="station_assignment"
-                    className="select select-bordered w-full bg-base-200"
-                  >
-                    <option value="">Not assigned</option>
-                    {kitchenStations.map((s) => (
-                      <option key={s} value={s}>
-                        {s.charAt(0).toUpperCase() + s.slice(1)}
-                      </option>
-                    ))}
-                  </select>
-                </fieldset>
-              </div>
-
+        <Card className="bg-base-200" headerVariant="uniform" title="New Menu Item">
+          <form action={handleCreateItem} className="space-y-4">
+            <div className="grid gap-4 md:grid-cols-3">
               <fieldset className="fieldset">
-                <label className="fieldset-legend" htmlFor="menu-name">
-                  Dish Name
+                <label className="fieldset-legend" htmlFor="menu-date">
+                  Date
                 </label>
                 <input
-                  id="menu-name"
-                  name="name"
-                  placeholder="e.g., Tacos"
+                  id="menu-date"
+                  type="date"
+                  name="date"
                   required
                   className="input input-bordered w-full bg-base-200"
                 />
               </fieldset>
-
               <fieldset className="fieldset">
-                <label className="fieldset-legend" htmlFor="menu-description">
-                  Description
+                <label className="fieldset-legend" htmlFor="menu-meal-type">
+                  Meal
                 </label>
-                <textarea
-                  id="menu-description"
-                  name="description"
-                  placeholder="Brief description..."
-                  rows={2}
-                  className="textarea textarea-bordered w-full bg-base-200"
-                />
+                <select
+                  id="menu-meal-type"
+                  name="meal_type"
+                  className="select select-bordered w-full bg-base-200"
+                  required
+                >
+                  {mealTypes.map((type) => (
+                    <option key={type} value={type}>
+                      {type.charAt(0).toUpperCase() + type.slice(1)}
+                    </option>
+                  ))}
+                </select>
               </fieldset>
-
               <fieldset className="fieldset">
-                <label className="fieldset-legend" htmlFor="prep-notes">
-                  Prep Notes
+                <label className="fieldset-legend" htmlFor="menu-station">
+                  Station
                 </label>
-                <textarea
-                  id="prep-notes"
-                  name="prep_notes"
-                  placeholder="Prep instructions, timing, etc."
-                  rows={2}
-                  className="textarea textarea-bordered w-full bg-base-200"
-                />
+                <select
+                  id="menu-station"
+                  name="station_assignment"
+                  className="select select-bordered w-full bg-base-200"
+                >
+                  <option value="">Not assigned</option>
+                  {kitchenStations.map((s) => (
+                    <option key={s} value={s}>
+                      {s.charAt(0).toUpperCase() + s.slice(1)}
+                    </option>
+                  ))}
+                </select>
               </fieldset>
+            </div>
 
-              <div className="flex gap-2">
-                <Button variant="primary" type="submit" loading={loading}>
-                  Add Item
-                </Button>
-                <Button variant="outline" onClick={() => setShowAddForm(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="menu-name">
+                Dish Name
+              </label>
+              <input
+                id="menu-name"
+                name="name"
+                placeholder="e.g., Tacos"
+                required
+                className="input input-bordered w-full bg-base-200"
+              />
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="menu-description">
+                Description
+              </label>
+              <textarea
+                id="menu-description"
+                name="description"
+                placeholder="Brief description..."
+                rows={2}
+                className="textarea textarea-bordered w-full bg-base-200"
+              />
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <label className="fieldset-legend" htmlFor="prep-notes">
+                Prep Notes
+              </label>
+              <textarea
+                id="prep-notes"
+                name="prep_notes"
+                placeholder="Prep instructions, timing, etc."
+                rows={2}
+                className="textarea textarea-bordered w-full bg-base-200"
+              />
+            </fieldset>
+
+            <div className="flex gap-2">
+              <Button variant="primary" type="submit" loading={loading}>
+                Add Item
+              </Button>
+              <Button variant="outline" onClick={() => setShowAddForm(false)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </Card>
       )}
 
       {/* Day-by-Day View */}
       {sortedDates.length === 0 ? (
-        <div className="card bg-base-200">
-          <div className="card-body text-center text-base-content/60">
-            <p>No menu items or event dates found.</p>
-          </div>
-        </div>
+        <Card className="bg-base-200" bodyClassName="text-center text-base-content/60">
+          <p>No menu items or event dates found.</p>
+        </Card>
       ) : (
         <div className="space-y-8">
           {sortedDates.map((date) => {
@@ -235,7 +230,7 @@ export function MenuPlanningClient({
             const dateObj = parseISO(date);
 
             return (
-              <section key={date} className="card bg-base-100 p-4 shadow">
+              <Card key={date} noPadding className="p-4">
                 {/* Day Header */}
                 <div className="mb-4 flex items-center justify-between border-b pb-3">
                   <div>
@@ -343,7 +338,7 @@ export function MenuPlanningClient({
                     </p>
                   </div>
                 )}
-              </section>
+              </Card>
             );
           })}
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Card } from "@playaos/ui-kit";
 import { AlertTriangle, Syringe, Users } from "lucide-react";
 
 interface AllergyAlert {
@@ -38,12 +39,10 @@ export function DailyAlerts({ alerts, headcounts }: DailyAlertsProps) {
 
   if (sortedDates.length === 0) {
     return (
-      <div className="card bg-base-200">
-        <div className="card-body text-center text-base-content/60">
-          <p>No arrival data available yet.</p>
-          <p className="text-sm">Dietary alerts will appear once members set arrival dates.</p>
-        </div>
-      </div>
+      <Card className="bg-base-200" bodyClassName="text-center text-base-content/60">
+        <p>No arrival data available yet.</p>
+        <p className="text-sm">Dietary alerts will appear once members set arrival dates.</p>
+      </Card>
     );
   }
 

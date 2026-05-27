@@ -6,7 +6,7 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { requireUUID } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { Button, Card } from "@playaos/ui-kit";
+import { Button, Card, StatCard } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 import { Package } from "lucide-react";
 import { z } from "zod";
@@ -185,24 +185,22 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-4">
-        <div className="card bg-base-100 shadow">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl">{items.length}</div>
-            <div className="text-base-content/60 text-sm">Item Types</div>
-          </div>
-        </div>
-        <div className="card border border-primary/30 bg-primary/10">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl text-primary">{totalItems}</div>
-            <div className="text-base-content/60 text-sm">Total Items</div>
-          </div>
-        </div>
-        <div className="card border border-warning/30 bg-warning/10">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl text-warning">{needPurchase}</div>
-            <div className="text-base-content/60 text-sm">Need to Buy</div>
-          </div>
-        </div>
+        <StatCard value={items.length} label="Item Types" bodyClassName="p-4" />
+        <StatCard
+          variant="default"
+          className="border border-primary/30 bg-primary/10"
+          value={totalItems}
+          label="Total Items"
+          valueClassName="text-primary"
+          bodyClassName="p-4"
+        />
+        <StatCard
+          variant="warning"
+          value={needPurchase}
+          label="Need to Buy"
+          valueClassName="text-warning"
+          bodyClassName="p-4"
+        />
       </div>
 
       {/* Filter & Table */}
