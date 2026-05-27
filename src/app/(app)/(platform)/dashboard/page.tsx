@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Button, PlanBadge } from "@playaos/ui-kit";
+import { Button, Card, PlanBadge } from "@playaos/ui-kit";
 import { eq, inArray, sql } from "drizzle-orm";
 import { ExternalLink, Plus, Settings } from "lucide-react";
 
@@ -62,41 +62,35 @@ export default async function ConsoleDashboardPage() {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {orgs.map((org) => (
-          <div key={org.id} className="card border border-base-300 bg-base-100 shadow-sm">
-            <div className="card-body">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h2 className="card-title text-lg">{org.name}</h2>
-                  <p className="text-base-content/60 text-sm">
-                    {org.slug}.{BASE_DOMAIN}
-                  </p>
-                </div>
-                <PlanBadge plan={org.plan} />
-              </div>
-
-              <div className="mt-4 flex gap-4 text-sm">
-                <div>
-                  <span className="font-semibold text-lg">{memberCounts.get(org.id) ?? 0}</span>
-                  <span className="ml-1 text-base-content/60">members</span>
-                </div>
-              </div>
-
-              <div className="card-actions mt-4 justify-end">
-                <Button asChild variant="ghost" size="sm" className="cursor-pointer">
-                  <Link href={`/orgs/${org.id}/settings`}>
-                    <Settings className="h-4 w-4" />
-                    Settings
-                  </Link>
-                </Button>
-                <Button asChild size="sm" className="cursor-pointer">
-                  <a href={`https://${org.slug}.${BASE_DOMAIN}/admin`} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink className="h-4 w-4" />
-                    Open Portal
-                  </a>
-                </Button>
+          <Card
+            key={org.id}
+            className="border border-base-300 shadow-sm"
+            title={org.name}
+            subtitle={`${org.slug}.${BASE_DOMAIN}`}
+            actions={<PlanBadge plan={org.plan} />}
+          >
+            <div className="mt-4 flex gap-4 text-sm">
+              <div>
+                <span className="font-semibold text-lg">{memberCounts.get(org.id) ?? 0}</span>
+                <span className="ml-1 text-base-content/60">members</span>
               </div>
             </div>
-          </div>
+
+            <div className="mt-4 flex justify-end gap-2">
+              <Button asChild variant="ghost" size="sm" className="cursor-pointer">
+                <Link href={`/orgs/${org.id}/settings`}>
+                  <Settings className="h-4 w-4" />
+                  Settings
+                </Link>
+              </Button>
+              <Button asChild size="sm" className="cursor-pointer">
+                <a href={`https://${org.slug}.${BASE_DOMAIN}/admin`} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="h-4 w-4" />
+                  Open Portal
+                </a>
+              </Button>
+            </div>
+          </Card>
         ))}
       </div>
     </div>

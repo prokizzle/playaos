@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 
+import { Card } from "@playaos/ui-kit";
 import { eq, inArray, sql } from "drizzle-orm";
 
 import { PLANS, toPlanId } from "@/config/plans";
@@ -44,35 +45,32 @@ export default async function BillingPage() {
       <h1 className="mb-6 font-bold text-2xl">Billing</h1>
 
       {/* Current plan */}
-      <div className="card mb-8 border border-base-300 bg-base-100 shadow-sm">
-        <div className="card-body">
-          <h2 className="card-title">Current Plan: {plan.name}</h2>
-          <p className="text-base-content/60">{plan.description}</p>
+      <Card title={`Current Plan: ${plan.name}`} className="mb-8 border border-base-300 shadow-sm">
+        <p className="text-base-content/60">{plan.description}</p>
 
-          <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <div>
-              <p className="text-base-content/60 text-sm">Members</p>
-              <p className="font-semibold text-lg">
-                {totalMembers} / {plan.maxMembers === Infinity ? "Unlimited" : plan.maxMembers}
-              </p>
-            </div>
-            <div>
-              <p className="text-base-content/60 text-sm">Camps</p>
-              <p className="font-semibold text-lg">
-                {orgs.length} / {plan.maxCamps}
-              </p>
-            </div>
-            <div>
-              <p className="text-base-content/60 text-sm">Admins</p>
-              <p className="font-semibold text-lg">{plan.maxAdmins === Infinity ? "Unlimited" : plan.maxAdmins}</p>
-            </div>
-            <div>
-              <p className="text-base-content/60 text-sm">Custom Domain</p>
-              <p className="font-semibold text-lg">{plan.customDomain ? "Yes" : "No"}</p>
-            </div>
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div>
+            <p className="text-base-content/60 text-sm">Members</p>
+            <p className="font-semibold text-lg">
+              {totalMembers} / {plan.maxMembers === Infinity ? "Unlimited" : plan.maxMembers}
+            </p>
+          </div>
+          <div>
+            <p className="text-base-content/60 text-sm">Camps</p>
+            <p className="font-semibold text-lg">
+              {orgs.length} / {plan.maxCamps}
+            </p>
+          </div>
+          <div>
+            <p className="text-base-content/60 text-sm">Admins</p>
+            <p className="font-semibold text-lg">{plan.maxAdmins === Infinity ? "Unlimited" : plan.maxAdmins}</p>
+          </div>
+          <div>
+            <p className="text-base-content/60 text-sm">Custom Domain</p>
+            <p className="font-semibold text-lg">{plan.customDomain ? "Yes" : "No"}</p>
           </div>
         </div>
-      </div>
+      </Card>
 
       <h2 className="mb-4 font-semibold text-lg">Compare Plans</h2>
       <BillingPlans currentPlan={currentPlan} orgId={orgId} billingEnabled={billingEnabled} />

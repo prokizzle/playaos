@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { Badge, Button, StepIndicator } from "@playaos/ui-kit";
+import { Badge, Button, Card, StepIndicator } from "@playaos/ui-kit";
 
 import { createOrg } from "./actions";
 
@@ -260,7 +260,7 @@ export default function NewOrgPage() {
       )}
 
       {/* Summary */}
-      <div className="card mb-6 bg-base-200 p-4">
+      <Card className="mb-6 bg-base-200 shadow-none" bodyClassName="p-4">
         <p className="text-sm">
           <strong>Camp:</strong> {name}
         </p>
@@ -275,7 +275,7 @@ export default function NewOrgPage() {
             <strong>Invites:</strong> {invites.length} people
           </p>
         )}
-      </div>
+      </Card>
 
       {error && <p className="mb-4 text-error">{error}</p>}
       <div className="flex gap-2">
