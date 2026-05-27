@@ -2,7 +2,7 @@ import { db } from "@playa-os/db/client";
 import { inventoryItems, memberCampYears, menuItems, shelters, tasks, vendors } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, eq, sql } from "drizzle-orm";
 import { ChefHat, Download, FileDown, Hammer, Package, Sheet, ShoppingCart, Zap } from "lucide-react";
 import type { Metadata } from "next";
@@ -27,9 +27,9 @@ export default async function ExportPage() {
           <FileDown className="h-6 w-6" />
           Ops Binder Export
         </h1>
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable exports.</p>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -85,7 +85,7 @@ export default async function ExportPage() {
       </div>
 
       {/* Export All Button */}
-      <SectionCard title="Export All for Ops Binder">
+      <Card title="Export All for Ops Binder">
         <div className="flex items-center gap-2 font-semibold text-primary">
           <Download className="h-5 w-5" />
           <span>Download all packets as separate CSV files ready for printing</span>
@@ -93,11 +93,11 @@ export default async function ExportPage() {
         <div className="mt-4">
           <ExportButtons type="all" />
         </div>
-      </SectionCard>
+      </Card>
 
       {/* Google Sheets Sync */}
       <div className="grid gap-6 md:grid-cols-2">
-        <SectionCard title="Camper Info Sheet">
+        <Card title="Camper Info Sheet">
           <div className="flex items-center gap-2 text-secondary">
             <Sheet className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">
@@ -114,9 +114,9 @@ export default async function ExportPage() {
           <div className="mt-4">
             <SyncCamperInfoButton />
           </div>
-        </SectionCard>
+        </Card>
 
-        <SectionCard title="Purchase List Sheet">
+        <Card title="Purchase List Sheet">
           <div className="flex items-center gap-2 text-secondary">
             <ShoppingCart className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">
@@ -132,13 +132,13 @@ export default async function ExportPage() {
           <div className="mt-4">
             <SyncPurchaseListButton />
           </div>
-        </SectionCard>
+        </Card>
       </div>
 
       {/* Individual Packets */}
       <div className="grid gap-6 md:grid-cols-2">
         {/* Master Packet */}
-        <SectionCard title="Master Packet">
+        <Card title="Master Packet">
           <div className="flex items-center gap-2 text-info">
             <Package className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">Roster with emergency contacts and vendor contracts</p>
@@ -153,10 +153,10 @@ export default async function ExportPage() {
           <div className="mt-4">
             <ExportButtons type="master" />
           </div>
-        </SectionCard>
+        </Card>
 
         {/* Kitchen Packet */}
-        <SectionCard title="Kitchen Packet">
+        <Card title="Kitchen Packet">
           <div className="flex items-center gap-2 text-warning">
             <ChefHat className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">Daily headcount matrix and dietary reports</p>
@@ -171,10 +171,10 @@ export default async function ExportPage() {
           <div className="mt-4">
             <ExportButtons type="kitchen" />
           </div>
-        </SectionCard>
+        </Card>
 
         {/* Infrastructure Packet */}
-        <SectionCard title="Infrastructure Packet">
+        <Card title="Infrastructure Packet">
           <div className="flex items-center gap-2 text-success">
             <Zap className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">Power grid load sheets and shelter/RV maps</p>
@@ -188,10 +188,10 @@ export default async function ExportPage() {
           <div className="mt-4">
             <ExportButtons type="infrastructure" />
           </div>
-        </SectionCard>
+        </Card>
 
         {/* Build/Strike Packet */}
-        <SectionCard title="Build/Strike Packet">
+        <Card title="Build/Strike Packet">
           <div className="flex items-center gap-2 text-secondary">
             <Hammer className="h-5 w-5" />
             <p className="text-base-content/60 text-sm">Container loading manifests and task lists</p>
@@ -206,7 +206,7 @@ export default async function ExportPage() {
           <div className="mt-4">
             <ExportButtons type="build_strike" />
           </div>
-        </SectionCard>
+        </Card>
       </div>
     </div>
   );

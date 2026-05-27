@@ -5,6 +5,7 @@ import { useState } from "react";
 import { getSignedGoogleAuthUrl } from "@playa-os/portal-data/google/actions";
 import { GOOGLE_CALENDAR_SCOPES } from "@playa-os/portal-data/google/constants";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 import { Loader2 } from "lucide-react";
 
 interface GoogleConnectButtonProps {
@@ -76,7 +77,7 @@ export function GoogleConnectButton({
   if (isConnected) {
     return (
       <div>
-        <button type="button" onClick={handleDisconnect} disabled={loading} className="btn btn-outline btn-error">
+        <Button variant="error" className="btn-outline" loading={loading} onClick={handleDisconnect}>
           {loading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -85,7 +86,7 @@ export function GoogleConnectButton({
           ) : (
             disconnectLabel
           )}
-        </button>
+        </Button>
         {error && <p className="mt-1 text-error text-sm">{error}</p>}
       </div>
     );
@@ -93,7 +94,7 @@ export function GoogleConnectButton({
 
   return (
     <div>
-      <button type="button" onClick={handleConnect} disabled={loading} className="btn btn-primary">
+      <Button variant="primary" loading={loading} onClick={handleConnect}>
         {loading ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -122,7 +123,7 @@ export function GoogleConnectButton({
             {label}
           </>
         )}
-      </button>
+      </Button>
       {error && <p className="mt-1 text-error text-sm">{error}</p>}
     </div>
   );

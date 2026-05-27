@@ -1,7 +1,7 @@
 import { db } from "@playa-os/db/client";
 import { applications, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Users } from "lucide-react";
@@ -66,30 +66,30 @@ export default async function MemberReferralsPage() {
       <h1 className="font-bold text-2xl">Referrals</h1>
 
       {/* How Referrals Work */}
-      <SectionCard title="How Referrals Work">
+      <Card title="How Referrals Work">
         <ul className="list-inside list-disc space-y-1 text-base-content/70">
           <li>Share your unique referral link with friends</li>
           <li>When someone applies through your link, they&apos;re automatically tagged as your referral</li>
           <li>Referred applicants get a boost in the review process</li>
         </ul>
-      </SectionCard>
+      </Card>
 
       {/* Your Referral Link */}
-      <SectionCard title="Your Referral Link">
+      <Card title="Your Referral Link">
         <p className="text-base-content/60">Share this link to invite friends to camp</p>
         <CopyLinkButton link={referralLink} />
-      </SectionCard>
+      </Card>
 
       {/* Your Referrals */}
       {formattedReferrals.length === 0 ? (
-        <SectionCard title={`Your Referrals (${currentYear})`}>
+        <Card title={`Your Referrals (${currentYear})`}>
           <div className="flex items-center gap-2 text-base-content/60">
             <Users className="h-4 w-4" />
             <p>No referrals yet. Share your link to get started!</p>
           </div>
-        </SectionCard>
+        </Card>
       ) : (
-        <SectionCard title={`Your Referrals (${currentYear})`} noPadding>
+        <Card title={`Your Referrals (${currentYear})`} noPadding>
           <div className="overflow-x-auto">
             <table className="table">
               <thead>
@@ -114,7 +114,7 @@ export default async function MemberReferralsPage() {
               </tbody>
             </table>
           </div>
-        </SectionCard>
+        </Card>
       )}
     </div>
   );

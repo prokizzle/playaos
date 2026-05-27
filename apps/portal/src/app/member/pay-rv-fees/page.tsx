@@ -8,7 +8,7 @@ import {
   type WidgetConfig,
 } from "@playa-os/portal-data/contracts";
 import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { BatteryCharging, CheckCircle, Droplet, Info, PlugZap, Waves } from "lucide-react";
 
@@ -127,7 +127,7 @@ export default async function PayRvFeesPage() {
 
       {/* What Your RV Fee Covers */}
       {hasRV && (
-        <SectionCard title="What Your RV Fee Covers">
+        <Card title="What Your RV Fee Covers">
           <p className="text-base-content/60 text-sm">{rvFees.description}</p>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <RvPerkItem icon={<PlugZap className="h-5 w-5" />} label="Electricity Hookup" />
@@ -135,13 +135,13 @@ export default async function PayRvFeesPage() {
             <RvPerkItem icon={<Waves className="h-5 w-5" />} label="Grey/Black Pumping" />
             <RvPerkItem icon={<BatteryCharging className="h-5 w-5" />} label="Cable Routing" />
           </div>
-        </SectionCard>
+        </Card>
       )}
 
       {/* Your RV Setup — amperage card with fee amounts */}
       {hasRV && !hasPaidRvDues && (
         <>
-          <SectionCard title="Your RV Setup">
+          <Card title="Your RV Setup">
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {rvFees.options.map((option) => (
                 <div
@@ -163,7 +163,7 @@ export default async function PayRvFeesPage() {
                 </div>
               ))}
             </div>
-          </SectionCard>
+          </Card>
 
           {/* Amperage warning */}
           <div className="alert alert-warning">
@@ -185,12 +185,12 @@ export default async function PayRvFeesPage() {
           </div>
 
           {/* Split with RV-mates */}
-          <SectionCard title="Split with RV-mates">
+          <Card title="Split with RV-mates">
             <p className="mt-1 text-base-content/60 text-sm">
               This fee is split between all occupants of your RV/trailer. Coordinate with your RV-mates — only one
               payment is needed per RV.
             </p>
-          </SectionCard>
+          </Card>
 
           {/* Checkout Help */}
           <div className="collapse-arrow collapse border border-info/30 bg-info/5">
@@ -211,12 +211,12 @@ export default async function PayRvFeesPage() {
 
           {/* Complete Payment */}
           {rvWidgetId && (
-            <SectionCard title="Complete Payment">
+            <Card title="Complete Payment">
               <p className="mb-4 text-base-content/60 text-sm">
                 Your RV placement fee covers electricity, water, and waste services for the event.
               </p>
               <GivebutterWidget widgetId={rvWidgetId} />
-            </SectionCard>
+            </Card>
           )}
         </>
       )}

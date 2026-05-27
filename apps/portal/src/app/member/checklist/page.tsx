@@ -9,7 +9,7 @@ import {
   profiles,
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 
 import { getLogoProps } from "@/lib/branding/site-images";
@@ -147,9 +147,9 @@ export default async function MemberChecklistPage() {
         </div>
       </div>
 
-      <SectionCard>
+      <Card>
         <Checklist categories={categories} items={allItems} />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 
 import type { TagColor } from "./tag-colors";
@@ -106,15 +107,10 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
           <div className="card-body">
             <div className="flex items-center justify-between">
               <h2 className="card-title">Tags</h2>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => setShowCreateForm(true)}
-                disabled={showCreateForm}
-              >
+              <Button variant="primary" size="sm" disabled={showCreateForm} onClick={() => setShowCreateForm(true)}>
                 <Plus className="h-4 w-4" />
                 New
-              </button>
+              </Button>
             </div>
 
             {error && (
@@ -165,12 +161,12 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                   </select>
                 </fieldset>
                 <div className="flex gap-2">
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={loading === "create"}>
+                  <Button variant="primary" size="sm" type="submit" loading={loading === "create"}>
                     {loading === "create" ? "Creating..." : "Create"}
-                  </button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowCreateForm(false)}>
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setShowCreateForm(false)}>
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               </form>
             )}
@@ -210,17 +206,17 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                       ))}
                     </select>
                     <div className="flex gap-1">
-                      <button type="submit" className="btn btn-primary btn-xs" disabled={loading === tag.id}>
+                      <Button variant="primary" size="xs" type="submit" loading={loading === tag.id}>
                         Save
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-xs"
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="xs"
                         onClick={() => setEditingTagId(null)}
                         aria-label="Cancel editing"
                       >
                         <X className="h-3 w-3" aria-hidden="true" />
-                      </button>
+                      </Button>
                     </div>
                   </form>
                 ) : (
@@ -231,23 +227,24 @@ export function MemberTagsManager({ tags, members, tagColors, actions }: MemberT
                       {tag.description && <p className="mt-1 text-base-content/60 text-xs">{tag.description}</p>}
                     </div>
                     <div className="flex gap-1">
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-xs"
+                      <Button
+                        variant="ghost"
+                        size="xs"
                         onClick={() => setEditingTagId(tag.id)}
                         aria-label={`Edit tag ${tag.name}`}
                       >
                         <Pencil className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-xs text-error"
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="text-error"
+                        loading={loading === tag.id}
                         onClick={() => handleDeleteTag(tag.id)}
-                        disabled={loading === tag.id}
                         aria-label={`Delete tag ${tag.name}`}
                       >
                         <Trash2 className="h-3 w-3" aria-hidden="true" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ),

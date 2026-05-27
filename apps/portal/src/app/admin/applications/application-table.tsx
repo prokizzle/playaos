@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { formatDistanceToNow } from "date-fns";
 import { Check, Eye, MessageSquare, MoreHorizontal, Send, X } from "lucide-react";
 
@@ -120,9 +121,9 @@ export function ApplicationTable({ applications }: { applications: Application[]
                 </td>
                 <td>
                   <div className="dropdown dropdown-end">
-                    <button type="button" tabIndex={0} className="btn btn-ghost btn-sm">
+                    <Button variant="ghost" size="sm" tabIndex={0}>
                       <MoreHorizontal className="h-4 w-4" />
-                    </button>
+                    </Button>
                     <ul className="dropdown-content menu z-[1] w-52 rounded-box bg-base-100 p-2 shadow">
                       <li>
                         <Link href={`/admin/applications/${app.id}`}>
@@ -193,9 +194,9 @@ export function ApplicationTable({ applications }: { applications: Application[]
               rows={4}
               className="textarea textarea-bordered w-full bg-base-200"
             />
-            <button type="button" className="btn btn-primary" onClick={handleAddNote} disabled={!noteText}>
+            <Button variant="primary" disabled={!noteText} onClick={handleAddNote}>
               Add Note
-            </button>
+            </Button>
           </div>
         </div>
         <form method="dialog" className="modal-backdrop">
@@ -215,9 +216,9 @@ export function ApplicationTable({ applications }: { applications: Application[]
               rows={4}
               className="textarea textarea-bordered w-full bg-base-200"
             />
-            <button type="button" className="btn btn-error" onClick={handleReject} disabled={!rejectReason}>
+            <Button variant="error" disabled={!rejectReason} onClick={handleReject}>
               Reject Application
-            </button>
+            </Button>
           </div>
         </div>
         <form method="dialog" className="modal-backdrop">

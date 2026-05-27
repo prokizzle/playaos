@@ -1,5 +1,6 @@
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { fetchAllMemberReadiness, type MemberReadiness } from "@playa-os/portal-data/gates/bulk";
+import { Button } from "@playaos/ui-kit";
 import { AlertTriangle, CheckCircle2, ClipboardList, Filter, Users } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -228,18 +229,12 @@ export default async function ReadinessReportPage({ searchParams }: { searchPara
         <div className="flex items-center gap-2">
           <Filter className="h-4 w-4 text-base-content/60" />
           <div className="flex gap-1">
-            <a
-              href="/admin/reports/readiness"
-              className={`btn btn-xs ${!showOutstandingOnly ? "btn-primary" : "btn-ghost"}`}
-            >
-              All Members
-            </a>
-            <a
-              href="/admin/reports/readiness?filter=outstanding"
-              className={`btn btn-xs ${showOutstandingOnly ? "btn-primary" : "btn-ghost"}`}
-            >
-              Needs Attention
-            </a>
+            <Button asChild variant={!showOutstandingOnly ? "primary" : "ghost"} size="xs">
+              <a href="/admin/reports/readiness">All Members</a>
+            </Button>
+            <Button asChild variant={showOutstandingOnly ? "primary" : "ghost"} size="xs">
+              <a href="/admin/reports/readiness?filter=outstanding">Needs Attention</a>
+            </Button>
           </div>
         </div>
         <p className="text-base-content/50 text-sm">

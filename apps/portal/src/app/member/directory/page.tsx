@@ -4,7 +4,7 @@ import { db } from "@playa-os/db/client";
 import { memberCampYears, memberDuesStatus, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Avatar } from "@playa-os/portal-ui/ui/avatar";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq, ilike, inArray } from "drizzle-orm";
 import { MapPin, Plane } from "lucide-react";
 
@@ -52,7 +52,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
             <h1 className="font-bold text-3xl">Camp Directory</h1>
             <p className="text-base-content/60">Find your fellow campmates</p>
           </div>
-          <SectionCard>
+          <Card>
             <div className="flex flex-col items-center text-center">
               <h2 className="font-semibold text-lg">Pay Your Dues to Access the Directory</h2>
               <p className="mt-2 max-w-md text-base-content/60">
@@ -60,12 +60,12 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
                 your fellow campmates.
               </p>
               <div className="mt-4">
-                <Link href="/member/pay-dues" className="btn btn-primary">
-                  Pay Camp Dues
-                </Link>
+                <Button asChild variant="primary">
+                  <Link href="/member/pay-dues">Pay Camp Dues</Link>
+                </Button>
               </div>
             </div>
-          </SectionCard>
+          </Card>
         </div>
       );
     }

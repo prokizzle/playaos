@@ -2,11 +2,11 @@
 
 import { useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { AlertCircle, CheckCircle, Loader2, Mail, Phone, Trash2, Upload, Users } from "lucide-react";
 
 import type { SyncPreviewMember, SyncResult } from "./actions";
 import { deleteContactGroup, getSyncPreview, syncMembersToContacts } from "./actions";
-
 export function ContactsSyncPanel() {
   const [preview, setPreview] = useState<SyncPreviewMember[] | null>(null);
   const [syncResult, setSyncResult] = useState<SyncResult | null>(null);
@@ -58,7 +58,7 @@ export function ContactsSyncPanel() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={handlePreview} disabled={isPreviewing || isSyncing} className="btn btn-primary">
+        <Button variant="primary" loading={isPreviewing || isSyncing} onClick={handlePreview}>
           {isPreviewing ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -70,9 +70,9 @@ export function ContactsSyncPanel() {
               Preview Members to Sync
             </>
           )}
-        </button>
+        </Button>
 
-        <button type="button" onClick={handleSync} disabled={isSyncing || isPreviewing} className="btn btn-secondary">
+        <Button variant="secondary" loading={isSyncing || isPreviewing} onClick={handleSync}>
           {isSyncing ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -84,14 +84,9 @@ export function ContactsSyncPanel() {
               Sync Members to Google Contacts
             </>
           )}
-        </button>
+        </Button>
 
-        <button
-          type="button"
-          onClick={handleDelete}
-          disabled={isDeleting || isSyncing}
-          className="btn btn-outline btn-error"
-        >
+        <Button variant="error" className="btn-outline" disabled={isSyncing} loading={isDeleting} onClick={handleDelete}>
           {isDeleting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -103,7 +98,7 @@ export function ContactsSyncPanel() {
               Delete Synced Group
             </>
           )}
-        </button>
+        </Button>
       </div>
 
       {error && (

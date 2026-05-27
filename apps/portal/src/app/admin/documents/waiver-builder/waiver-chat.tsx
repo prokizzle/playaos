@@ -8,6 +8,7 @@ import { useChat } from "@ai-sdk/react";
 import type { WaiverContent, WaiverSection } from "@playa-os/portal-data/waivers/types";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { DefaultChatTransport } from "ai";
 import { FileText, Send, Sparkles } from "lucide-react";
 
@@ -182,9 +183,8 @@ export function WaiverChat({ templates, actions }: WaiverChatProps) {
           ))}
         </div>
 
-        <button
-          type="button"
-          className="btn btn-outline"
+        <Button
+          variant="outline"
           onClick={() =>
             setDraft({
               title: "New Waiver",
@@ -194,7 +194,7 @@ export function WaiverChat({ templates, actions }: WaiverChatProps) {
         >
           <Sparkles className="h-4 w-4" />
           Start from scratch
-        </button>
+        </Button>
       </div>
     );
   }
@@ -267,9 +267,15 @@ export function WaiverChat({ templates, actions }: WaiverChatProps) {
             onChange={(e) => setInput(e.target.value)}
             disabled={isLoading}
           />
-          <button type="submit" className="btn btn-primary" disabled={isLoading || !input.trim()}>
+          <Button
+            variant="primary"
+            type="submit"
+            disabled={!input.trim()}
+            loading={isLoading}
+            aria-label="Send message"
+          >
             <Send className="h-4 w-4" />
-          </button>
+          </Button>
         </form>
       </div>
 
@@ -280,14 +286,14 @@ export function WaiverChat({ templates, actions }: WaiverChatProps) {
             <h2 className="font-semibold">Preview</h2>
             <p className="text-base-content/60 text-xs">How members will see this waiver</p>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary sm:btn-sm"
-            onClick={handlePublish}
+          <Button
+            variant="primary"
+            className="sm:btn-sm"
             disabled={!canPublish || isPublishing}
+            onClick={handlePublish}
           >
             {isPublishing ? "Publishing..." : "Publish waiver"}
-          </button>
+          </Button>
         </div>
         {publishError && (
           <div role="alert" className="alert alert-error mx-4 mt-4 text-sm">

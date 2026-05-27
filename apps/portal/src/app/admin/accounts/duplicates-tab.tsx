@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
+
 import type { DuplicateGroup, DuplicateProfile } from "./detect-duplicates";
 import { dismissDuplicate } from "./dismiss-duplicate";
 import { mergeAccounts } from "./merge-accounts";
@@ -93,10 +95,10 @@ function DuplicateGroupCard({ group }: { group: DuplicateGroup }) {
         <div className="flex gap-2">
           {canDismissAll && <MergeWizard profiles={group.profiles} actions={{ mergeAccounts }} />}
           {canDismissAll && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={handleDismissAll} disabled={dismissing}>
+            <Button variant="ghost" size="sm" loading={dismissing} onClick={handleDismissAll}>
               {dismissing ? <span className="loading loading-spinner loading-xs" /> : null}
               Not duplicates
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -127,15 +129,15 @@ function DuplicateGroupCard({ group }: { group: DuplicateGroup }) {
                   </span>
                   <div className="flex gap-2">
                     <MergeWizard profiles={[profileA, profileB]} actions={{ mergeAccounts }} />
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      loading={dismissingPair === pairKey}
                       onClick={() => handleDismissPair(profileA, profileB)}
-                      disabled={dismissingPair === pairKey}
                     >
                       {dismissingPair === pairKey ? <span className="loading loading-spinner loading-xs" /> : null}
                       Not duplicates
-                    </button>
+                    </Button>
                   </div>
                 </div>
               );

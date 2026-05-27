@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
+
 import type { BrandingInput } from "./actions";
 
 interface BrandingFormProps {
@@ -121,10 +123,10 @@ export function BrandingForm({ initialValues, actions }: BrandingFormProps) {
       </fieldset>
 
       <div className="flex justify-end">
-        <button type="submit" className="btn btn-primary" disabled={isPending}>
+        <Button variant="primary" type="submit" loading={isPending}>
           {isPending ? <span className="loading loading-spinner loading-sm" /> : null}
           {isPending ? "Saving..." : "Save Changes"}
-        </button>
+        </Button>
       </div>
     </form>
   );

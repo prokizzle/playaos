@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Download, Eye, Trash2 } from "lucide-react";
-
 export interface SignaturesTableActions {
   deleteSignature: (id: string) => Promise<{ error?: string; success?: boolean }>;
 }
@@ -166,11 +166,11 @@ export function SignaturesTable({ signatures, actions }: SignaturesTableProps) {
                           </span>
                         ) : (
                           <>
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
-                              onClick={() => handleView(sig)}
+                            <Button
+                              variant="outline"
+                              size="sm"
                               disabled={viewing === sig.id}
+                              onClick={() => handleView(sig)}
                               title="View signed PDF"
                             >
                               {viewing === sig.id ? (
@@ -178,12 +178,12 @@ export function SignaturesTable({ signatures, actions }: SignaturesTableProps) {
                               ) : (
                                 <Eye className="h-4 w-4" />
                               )}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
-                              onClick={() => handleDownload(sig)}
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
                               disabled={downloading === sig.id}
+                              onClick={() => handleDownload(sig)}
                               title="Download signed PDF"
                             >
                               {downloading === sig.id ? (
@@ -191,14 +191,15 @@ export function SignaturesTable({ signatures, actions }: SignaturesTableProps) {
                               ) : (
                                 <Download className="h-4 w-4" />
                               )}
-                            </button>
+                            </Button>
                           </>
                         ))}
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-error btn-sm"
-                        onClick={() => handleDelete(sig)}
+                      <Button
+                        variant="error"
+                        size="sm"
+                        className="btn-outline"
                         disabled={deleting === sig.id}
+                        onClick={() => handleDelete(sig)}
                         title="Delete signature (member must re-sign)"
                       >
                         {deleting === sig.id ? (
@@ -206,7 +207,7 @@ export function SignaturesTable({ signatures, actions }: SignaturesTableProps) {
                         ) : (
                           <Trash2 className="h-4 w-4" />
                         )}
-                      </button>
+                      </Button>
                     </div>
                   </td>
                 </tr>

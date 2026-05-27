@@ -4,10 +4,10 @@ import { db } from "@playa-os/db/client";
 import { feeTiers } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { Button } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 
 import { createFeeTier, updateFeeTier } from "./actions";
-
 export default async function AdminFeesPage() {
   const hasFinance = await hasAdminRole("finance");
   if (!hasFinance) {
@@ -94,9 +94,9 @@ export default async function AdminFeesPage() {
                       className="textarea textarea-bordered w-full bg-base-200"
                     />
                   </fieldset>
-                  <button type="submit" className="btn btn-primary btn-sm">
+                  <Button variant="primary" size="sm" type="submit">
                     Save
-                  </button>
+                  </Button>
                 </form>
               </div>
             </div>
@@ -173,9 +173,9 @@ export default async function AdminFeesPage() {
                 className="textarea textarea-bordered w-full bg-base-200"
               />
             </fieldset>
-            <button type="submit" className="btn btn-primary btn-sm">
+            <Button variant="primary" size="sm" type="submit">
               Add tier
-            </button>
+            </Button>
           </form>
         </div>
       </div>

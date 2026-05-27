@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Key } from "lucide-react";
 
 interface ActionResult {
@@ -132,10 +133,10 @@ export function PasswordSection({ hasPassword, actions }: PasswordSectionProps) 
             </div>
           )}
 
-          <button type="submit" className="btn btn-primary" disabled={loading}>
+          <Button type="submit" variant="primary" loading={loading}>
             {loading ? <span className="loading loading-spinner loading-sm" /> : null}
             {hasPassword ? "Change Password" : "Set Password"}
-          </button>
+          </Button>
         </form>
       </div>
     </div>

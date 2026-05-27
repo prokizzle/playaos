@@ -9,7 +9,7 @@ import {
   toBadgeColorMap,
   toLabelMap,
 } from "@playa-os/portal-data/tasks/categories";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, count, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -26,7 +26,6 @@ import { TaskForm } from "./task-form";
 import type { ScheduleTask } from "./task-schedule-grid";
 import { TaskScheduleGrid } from "./task-schedule-grid";
 import { TaskTable } from "./task-table";
-
 export default async function AdminTasksPage(props: {
   searchParams: Promise<{ phase?: string; status?: string; team?: string; view?: string }>;
 }) {
@@ -155,18 +154,14 @@ export default async function AdminTasksPage(props: {
           <p className="text-base-content/60">Manage camp tasks for {currentYear}</p>
         </div>
         <div className="join">
-          <a
-            href={`/admin/tasks?${new URLSearchParams({ ...searchParams, view: "list" }).toString()}`}
-            className={`join-item btn btn-sm ${!isScheduleView ? "btn-active" : ""}`}
-          >
-            List
-          </a>
-          <a
-            href={`/admin/tasks?${new URLSearchParams({ ...searchParams, view: "schedule" }).toString()}`}
-            className={`join-item btn btn-sm ${isScheduleView ? "btn-active" : ""}`}
-          >
-            Schedule
-          </a>
+          <Button asChild size="sm" className={`join-item ${!isScheduleView ? "btn-active" : ""}`}>
+            <a href={`/admin/tasks?${new URLSearchParams({ ...searchParams, view: "list" }).toString()}`}>List</a>
+          </Button>
+          <Button asChild size="sm" className={`join-item ${isScheduleView ? "btn-active" : ""}`}>
+            <a href={`/admin/tasks?${new URLSearchParams({ ...searchParams, view: "schedule" }).toString()}`}>
+              Schedule
+            </a>
+          </Button>
         </div>
       </div>
 
@@ -219,7 +214,7 @@ export default async function AdminTasksPage(props: {
       )}
 
       {!isScheduleView && (
-        <SectionCard noPadding>
+        <Card noPadding>
           <div className="border-base-300 border-b bg-base-200/50 p-4">
             <form className="flex flex-wrap gap-4">
               <fieldset className="fieldset">
@@ -276,12 +271,12 @@ export default async function AdminTasksPage(props: {
                   ))}
                 </select>
               </fieldset>
-              <button type="submit" className="btn btn-sm btn-primary">
+              <Button variant="primary" size="sm" type="submit">
                 Filter
-              </button>
-              <a href="/admin/tasks" className="btn btn-sm btn-outline">
-                Clear
-              </a>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <a href="/admin/tasks">Clear</a>
+              </Button>
             </form>
           </div>
 
@@ -304,7 +299,7 @@ export default async function AdminTasksPage(props: {
             updateAssigneeAction={updateTaskAssignee}
             deleteTaskAction={deleteTask}
           />
-        </SectionCard>
+        </Card>
       )}
 
       <TaskForm

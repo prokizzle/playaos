@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { Download, Loader2 } from "lucide-react";
 
 interface MonarchExportButtonActions {
@@ -72,9 +73,8 @@ export function MonarchExportButton({ actions }: MonarchExportButtonProps) {
 
   return (
     <>
-      <button
-        type="button"
-        className="btn btn-outline"
+      <Button
+        variant="outline"
         onClick={() => {
           setExportError(null);
           dialogRef.current?.showModal();
@@ -82,7 +82,7 @@ export function MonarchExportButton({ actions }: MonarchExportButtonProps) {
       >
         <Download className="mr-2 h-4 w-4" />
         Export for Monarch
-      </button>
+      </Button>
 
       {/* Export Dialog */}
       <dialog ref={dialogRef} className="modal">
@@ -131,10 +131,10 @@ export function MonarchExportButton({ actions }: MonarchExportButtonProps) {
           </div>
 
           <div className="modal-action">
-            <button type="button" className="btn btn-outline" onClick={() => dialogRef.current?.close()}>
+            <Button variant="outline" onClick={() => dialogRef.current?.close()}>
               Cancel
-            </button>
-            <button type="button" className="btn btn-primary" onClick={handleExport} disabled={isExporting}>
+            </Button>
+            <Button variant="primary" loading={isExporting} onClick={handleExport}>
               {isExporting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -146,7 +146,7 @@ export function MonarchExportButton({ actions }: MonarchExportButtonProps) {
                   Download CSV
                 </>
               )}
-            </button>
+            </Button>
           </div>
         </div>
         <form method="dialog" className="modal-backdrop">

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { mockRequireAdminContext } = vi.hoisted(() => ({
@@ -6,8 +8,11 @@ const { mockRequireAdminContext } = vi.hoisted(() => ({
 
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: mockRequireAdminContext }));
 
-vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
-  SectionCard: ({ children }: { children: React.ReactNode }) => children,
+vi.mock("@playaos/ui-kit", () => ({
+  Button: ({ children }: { children?: ReactNode }) => children ?? null,
+  Card: ({ children }: { children?: ReactNode }) => children ?? null,
+  PageHeader: () => null,
+  StatCard: () => null,
 }));
 
 const { default: AdminEmailPage } = await import("./page");

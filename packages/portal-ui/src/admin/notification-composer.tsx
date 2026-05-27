@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 
 import type { NotificationLogEntry } from "@playa-os/portal-data/notifications/log-types";
 import type { Result } from "@playa-os/portal-infra/errors/result";
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 
 export interface NotificationComposerActions {
   sendPushNotification: (input: {
@@ -85,83 +85,79 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
   return (
     <div className="space-y-6">
       {/* Composer */}
-      <div className="card bg-base-100 shadow-sm">
-        <div className="card-body">
-          <h2 className="card-title">Compose Push Notification</h2>
+      <Card title="Compose Push Notification" className="shadow-sm">
+        <div className="space-y-4">
+          <fieldset className="fieldset">
+            <label htmlFor="segment" className="fieldset-legend">
+              Audience Segment
+            </label>
+            <select
+              id="segment"
+              className="select select-bordered w-full"
+              value={segment}
+              onChange={(e) => setSegment(e.target.value)}
+            >
+              {SEGMENTS.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-base-content/60 text-xs">{SEGMENTS.find((s) => s.value === segment)?.description}</p>
+          </fieldset>
 
-          <div className="space-y-4">
-            <fieldset className="fieldset">
-              <label htmlFor="segment" className="fieldset-legend">
-                Audience Segment
-              </label>
-              <select
-                id="segment"
-                className="select select-bordered w-full"
-                value={segment}
-                onChange={(e) => setSegment(e.target.value)}
-              >
-                {SEGMENTS.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-              <p className="text-base-content/60 text-xs">{SEGMENTS.find((s) => s.value === segment)?.description}</p>
-            </fieldset>
+          <fieldset className="fieldset">
+            <label htmlFor="title" className="fieldset-legend">
+              Title
+            </label>
+            <input
+              id="title"
+              className="input input-bordered w-full"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={100}
+              placeholder="Notification title"
+            />
+            <p className="text-right text-base-content/40 text-xs">{title.length}/100</p>
+          </fieldset>
 
-            <fieldset className="fieldset">
-              <label htmlFor="title" className="fieldset-legend">
-                Title
-              </label>
-              <input
-                id="title"
-                className="input input-bordered w-full"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                maxLength={100}
-                placeholder="Notification title"
-              />
-              <p className="text-right text-base-content/40 text-xs">{title.length}/100</p>
-            </fieldset>
+          <fieldset className="fieldset">
+            <label htmlFor="body" className="fieldset-legend">
+              Message
+            </label>
+            <textarea
+              id="body"
+              className="textarea textarea-bordered min-h-[120px] w-full"
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              maxLength={500}
+              placeholder="Notification message"
+            />
+            <p className="text-right text-base-content/40 text-xs">{body.length}/500</p>
+          </fieldset>
 
-            <fieldset className="fieldset">
-              <label htmlFor="body" className="fieldset-legend">
-                Message
-              </label>
-              <textarea
-                id="body"
-                className="textarea textarea-bordered min-h-[120px] w-full"
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                maxLength={500}
-                placeholder="Notification message"
-              />
-              <p className="text-right text-base-content/40 text-xs">{body.length}/500</p>
-            </fieldset>
+          {result && (
+            <div
+              className={`rounded p-3 ${
+                result.type === "success" ? "bg-success/10 text-success" : "bg-error/10 text-error"
+              }`}
+            >
+              {result.message}
+            </div>
+          )}
 
-            {result && (
-              <div
-                className={`rounded p-3 ${
-                  result.type === "success" ? "bg-success/10 text-success" : "bg-error/10 text-error"
-                }`}
-              >
-                {result.message}
-              </div>
+          <Button type="button" variant="primary" disabled={sending} onClick={handleSendClick}>
+            {sending ? (
+              <>
+                <span className="loading loading-spinner loading-sm" />
+                Sending...
+              </>
+            ) : (
+              "Send Notification"
             )}
-
-            <Button type="button" variant="primary" disabled={sending} onClick={handleSendClick}>
-              {sending ? (
-                <>
-                  <span className="loading loading-spinner loading-sm" />
-                  Sending...
-                </>
-              ) : (
-                "Send Notification"
-              )}
-            </Button>
-          </div>
+          </Button>
         </div>
-      </div>
+      </Card>
 
       {/* Confirmation modal */}
       <dialog ref={confirmRef} className="modal">
@@ -190,54 +186,51 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
 
       {/* History */}
       {history.length > 0 && (
-        <div className="card bg-base-100 shadow-sm">
-          <div className="card-body">
-            <h2 className="card-title">Recent Notifications</h2>
-            <div className="overflow-x-auto">
-              <table className="table-sm table">
-                <thead>
-                  <tr>
-                    <th>Title</th>
-                    <th>Segment</th>
-                    <th>Status</th>
-                    <th>Sent</th>
+        <Card title="Recent Notifications" className="shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="table-sm table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Segment</th>
+                  <th>Status</th>
+                  <th>Sent</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((entry) => (
+                  <tr key={entry.id}>
+                    <td>
+                      <div className="font-medium">{entry.title}</div>
+                      <div className="max-w-xs truncate text-base-content/60 text-xs">{entry.body}</div>
+                    </td>
+                    <td className="text-sm">
+                      {(entry.data as { segments?: string[] })?.segments?.join(", ") || entry.category}
+                    </td>
+                    <td>
+                      <span
+                        className={`badge badge-sm ${
+                          entry.status === "sent"
+                            ? "badge-success"
+                            : entry.status === "failed"
+                              ? "badge-error"
+                              : "badge-warning"
+                        }`}
+                      >
+                        {entry.status}
+                      </span>
+                    </td>
+                    <td className="text-sm">
+                      {entry.sent_at
+                        ? new Date(entry.sent_at).toLocaleDateString()
+                        : new Date(entry.created_at).toLocaleDateString()}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {history.map((entry) => (
-                    <tr key={entry.id}>
-                      <td>
-                        <div className="font-medium">{entry.title}</div>
-                        <div className="max-w-xs truncate text-base-content/60 text-xs">{entry.body}</div>
-                      </td>
-                      <td className="text-sm">
-                        {(entry.data as { segments?: string[] })?.segments?.join(", ") || entry.category}
-                      </td>
-                      <td>
-                        <span
-                          className={`badge badge-sm ${
-                            entry.status === "sent"
-                              ? "badge-success"
-                              : entry.status === "failed"
-                                ? "badge-error"
-                                : "badge-warning"
-                          }`}
-                        >
-                          {entry.status}
-                        </span>
-                      </td>
-                      <td className="text-sm">
-                        {entry.sent_at
-                          ? new Date(entry.sent_at).toLocaleDateString()
-                          : new Date(entry.created_at).toLocaleDateString()}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

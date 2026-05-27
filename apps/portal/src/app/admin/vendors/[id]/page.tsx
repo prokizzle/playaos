@@ -5,7 +5,7 @@ import { db } from "@playa-os/db/client";
 import { vendorPayments, vendorQuotes, vendors } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { StatCard } from "@playaos/ui-kit";
+import { Button, StatCard } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 import { ArrowLeft, CircleDollarSign, FileText, ReceiptText, Wallet } from "lucide-react";
 
@@ -139,10 +139,12 @@ export default async function VendorDetailPage(props: { params: Promise<{ id: st
 
   return (
     <div className="space-y-6">
-      <Link href="/admin/vendors" className="btn btn-ghost btn-sm gap-2">
-        <ArrowLeft className="h-4 w-4" />
-        Back to Vendors
-      </Link>
+      <Button asChild variant="ghost" size="sm" className="gap-2">
+        <Link href="/admin/vendors">
+          <ArrowLeft className="h-4 w-4" />
+          Back to Vendors
+        </Link>
+      </Button>
 
       {/* Summary stats */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">

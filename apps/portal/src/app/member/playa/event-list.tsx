@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Calendar, Clock, ExternalLink, MapPin, Search, Users } from "lucide-react";
 
 import type { PlayaEvent } from "./actions";
@@ -91,9 +92,11 @@ export function EventList({ events }: EventListProps) {
                   {event.event_type && <span className="badge badge-sm badge-outline">{event.event_type}</span>}
                 </div>
                 {event.url && (
-                  <a href={event.url} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm">
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
+                  <Button asChild variant="ghost" size="sm">
+                    <a href={event.url} target="_blank" rel="noopener noreferrer">
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                  </Button>
                 )}
               </div>
 

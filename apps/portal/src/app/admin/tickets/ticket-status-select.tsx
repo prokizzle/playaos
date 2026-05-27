@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 interface TicketStatusSelectProps {
   userId: string;
   currentStatus: string;
@@ -39,9 +41,9 @@ export function TicketStatusSelect({
 
   return (
     <div className="dropdown dropdown-end">
-      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setIsOpen(!isOpen)}>
+      <Button variant="ghost" size="sm" onClick={() => setIsOpen(!isOpen)}>
         Edit
-      </button>
+      </Button>
 
       {isOpen && (
         <div className="dropdown-content menu z-10 w-72 rounded-box bg-base-100 p-4 shadow">
@@ -86,12 +88,12 @@ export function TicketStatusSelect({
             </fieldset>
 
             <div className="flex gap-2">
-              <button type="submit" className="btn btn-primary btn-sm flex-1" disabled={isPending}>
+              <Button variant="primary" size="sm" className="flex-1" type="submit" loading={isPending}>
                 {isPending ? "Saving..." : "Save"}
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIsOpen(false)}>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setIsOpen(false)}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         </div>

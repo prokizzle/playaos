@@ -5,6 +5,7 @@ import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getCampYear, getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
+import { Button } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
@@ -65,10 +66,12 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       {/* Back link */}
-      <Link href="/member/directory" className="btn btn-ghost btn-sm gap-2">
-        <ArrowLeft className="h-4 w-4" />
-        Back to Directory
-      </Link>
+      <Button asChild variant="ghost" size="sm" className="gap-2">
+        <Link href="/member/directory">
+          <ArrowLeft className="h-4 w-4" />
+          Back to Directory
+        </Link>
+      </Button>
 
       <DirectoryProfileCard
         name={displayName}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { format, parseISO } from "date-fns";
 
 interface Member {
@@ -47,9 +48,9 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
 
   if (!isExpanded) {
     return (
-      <button type="button" className="btn btn-primary" onClick={() => setIsExpanded(true)}>
+      <Button variant="primary" onClick={() => setIsExpanded(true)}>
         + Assign SAP
-      </button>
+      </Button>
     );
   }
 
@@ -147,12 +148,12 @@ export function SapAssignmentForm({ members, year, createAction, availableDays }
           </fieldset>
 
           <div className="flex gap-2">
-            <button type="submit" className="btn btn-primary" disabled={isPending}>
+            <Button variant="primary" type="submit" loading={isPending}>
               {isPending ? "Assigning..." : "Assign SAP"}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setIsExpanded(false)}>
+            </Button>
+            <Button variant="ghost" onClick={() => setIsExpanded(false)}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       </div>

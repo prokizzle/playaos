@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { LogIn } from "lucide-react";
 
 import { checkIn } from "./actions";
@@ -128,9 +129,9 @@ export function CheckinForm({ members, presentUserIds, onCheckedIn }: CheckinFor
             <div className="font-medium">{selectedMember.name}</div>
             <div className="text-base-content/60 text-sm">{selectedMember.email}</div>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelectedMember(null)}>
+          <Button variant="ghost" size="sm" onClick={() => setSelectedMember(null)}>
             Change
-          </button>
+          </Button>
         </div>
       )}
 
@@ -139,14 +140,14 @@ export function CheckinForm({ members, presentUserIds, onCheckedIn }: CheckinFor
         <>
           <div className="grid grid-cols-2 gap-2">
             {(Object.entries(CHECKIN_TYPE_LABELS) as [CheckinType, string][]).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={`btn btn-sm ${type === value ? "btn-primary" : "btn-outline"}`}
+              <Button
+                variant={type === value ? "primary" : "outline"}
+                size="sm"
                 onClick={() => setType(value)}
+                key={value}
               >
                 {label}
-              </button>
+              </Button>
             ))}
           </div>
 
@@ -162,15 +163,10 @@ export function CheckinForm({ members, presentUserIds, onCheckedIn }: CheckinFor
             className="input input-bordered w-full bg-base-200"
           />
 
-          <button
-            type="button"
-            className="btn btn-primary btn-lg w-full gap-2"
-            onClick={handleSubmit}
-            disabled={isPending}
-          >
+          <Button variant="primary" size="lg" className="w-full gap-2" loading={isPending} onClick={handleSubmit}>
             {isPending ? <span className="loading loading-spinner" /> : <LogIn className="h-5 w-5" />}
             Check In {selectedMember.name.split(" ")[0]}
-          </button>
+          </Button>
         </>
       )}
     </div>

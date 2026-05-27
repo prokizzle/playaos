@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { ArrowLeft } from "lucide-react";
 
 import { getReferrerById } from "@/app/member/profile/actions";
@@ -9,7 +10,6 @@ import { getProfileById, getProfileEditHistory } from "../actions";
 import { RoleBadge, StatusBadge } from "../member-status";
 import { AdminProfileEditor } from "./admin-profile-editor";
 import { ProfileEditHistory } from "./profile-edit-history";
-
 export default async function AdminMemberDetailPage(props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
   const profile = await getProfileById(id);
@@ -32,10 +32,12 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
 
   return (
     <div className="container max-w-2xl py-8">
-      <Link href="/admin/members" className="btn btn-ghost btn-sm mb-4 gap-2">
-        <ArrowLeft className="h-4 w-4" />
-        Back to Members
-      </Link>
+      <Button asChild variant="ghost" size="sm" className="mb-4 gap-2">
+        <Link href="/admin/members">
+          <ArrowLeft className="h-4 w-4" />
+          Back to Members
+        </Link>
+      </Button>
 
       <div className="mb-8 flex items-center gap-4">
         <div>

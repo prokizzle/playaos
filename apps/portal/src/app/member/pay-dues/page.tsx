@@ -10,7 +10,7 @@ import {
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import type { WidgetConfig } from "@playa-os/portal-data/contracts";
 import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   BatteryCharging,
@@ -216,7 +216,7 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
         </div>
       )}
 
-      <SectionCard title={duesCoverTitle}>
+      <Card title={duesCoverTitle}>
         <RichText html={duesCoverIntroHtml} className="text-base-content/60 text-sm" />
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
@@ -237,7 +237,7 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
             return <DuesCoverItem key={label || `icon-${i}`} icon={icon} label={label} />;
           })}
         </div>
-      </SectionCard>
+      </Card>
 
       {hasPaidBaseDues ? (
         <div className="alert alert-success">
@@ -272,14 +272,14 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
       )}
 
       {hasRV && (
-        <SectionCard title={rvTitle}>
+        <Card title={rvTitle}>
           <RichText html={rvBodyHtml} className="mt-1 text-base-content/60 text-sm" />
-        </SectionCard>
+        </Card>
       )}
 
-      <SectionCard title={partnerTitle}>
+      <Card title={partnerTitle}>
         <RichText html={partnerBodyHtml} className="mt-1 text-base-content/60 text-sm" />
-      </SectionCard>
+      </Card>
 
       <div className="collapse-arrow collapse border border-info/30 bg-info/5">
         <input type="checkbox" />

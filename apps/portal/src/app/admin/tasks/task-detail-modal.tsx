@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { getAllowedTaskStatuses } from "@playa-os/portal-data/contracts/tasks";
+import { Button } from "@playaos/ui-kit";
 
 interface Admin {
   id: string;
@@ -260,12 +261,12 @@ export function TaskDetailModal({
             )}
 
             <div className="modal-action">
-              <button type="button" className="btn btn-ghost" onClick={() => setIsEditing(false)} disabled={isPending}>
+              <Button variant="ghost" disabled={isPending} onClick={() => setIsEditing(false)}>
                 Cancel
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={isPending}>
+              </Button>
+              <Button variant="primary" type="submit" loading={isPending}>
                 {isPending ? "Saving..." : "Save Changes"}
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
@@ -316,12 +317,12 @@ export function TaskDetailModal({
             </div>
 
             <div className="modal-action">
-              <button type="button" className="btn btn-ghost" onClick={onClose}>
+              <Button variant="ghost" onClick={onClose}>
                 Close
-              </button>
-              <button type="button" className="btn btn-primary" onClick={() => setIsEditing(true)}>
+              </Button>
+              <Button variant="primary" onClick={() => setIsEditing(true)}>
                 Edit
-              </button>
+              </Button>
             </div>
           </>
         )}

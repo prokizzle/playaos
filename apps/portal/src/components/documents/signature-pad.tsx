@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@playa-os/portal-ui/lib/utils";
+import { Button } from "@playaos/ui-kit";
 import { Eraser, Pen, Type } from "lucide-react";
 import SignaturePadLib from "signature_pad";
 
@@ -101,22 +102,14 @@ export function SignaturePad({ onSignatureChange, signerName }: SignaturePadProp
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
-        <button
-          type="button"
-          className={cn("btn btn-sm", mode === "draw" ? "btn-primary" : "btn-ghost")}
-          onClick={() => handleModeSwitch("draw")}
-        >
+        <Button variant={mode === "draw" ? "primary" : "ghost"} size="sm" onClick={() => handleModeSwitch("draw")}>
           <Pen className="h-4 w-4" />
           Draw
-        </button>
-        <button
-          type="button"
-          className={cn("btn btn-sm", mode === "type" ? "btn-primary" : "btn-ghost")}
-          onClick={() => handleModeSwitch("type")}
-        >
+        </Button>
+        <Button variant={mode === "type" ? "primary" : "ghost"} size="sm" onClick={() => handleModeSwitch("type")}>
           <Type className="h-4 w-4" />
           Type
-        </button>
+        </Button>
       </div>
 
       <div className="rounded-lg border-2 border-base-300 bg-white">
@@ -134,10 +127,10 @@ export function SignaturePad({ onSignatureChange, signerName }: SignaturePadProp
         />
       )}
 
-      <button type="button" className="btn btn-ghost btn-sm" onClick={handleClear} disabled={isEmpty}>
+      <Button variant="ghost" size="sm" onClick={handleClear} disabled={isEmpty}>
         <Eraser className="h-4 w-4" />
         Clear
-      </button>
+      </Button>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { ArrowLeft } from "lucide-react";
 
 import { getDocumentById, updateDocument } from "../actions";
@@ -24,17 +24,19 @@ export default async function DocumentDetailPage({ params }: PageProps) {
   return (
     <div className="container space-y-6 py-6">
       <div className="flex flex-wrap items-center gap-4">
-        <a href="/admin/documents" className="btn btn-ghost btn-sm">
-          <ArrowLeft className="h-4 w-4" />
-          Back to Documents
-        </a>
+        <Button asChild variant="ghost" size="sm">
+          <a href="/admin/documents">
+            <ArrowLeft className="h-4 w-4" />
+            Back to Documents
+          </a>
+        </Button>
       </div>
 
       <h1 className="font-bold text-2xl">Edit Document</h1>
 
-      <SectionCard className="max-w-2xl">
+      <Card className="max-w-2xl">
         <DocumentEditForm document={document} updateAction={updateAction} />
-      </SectionCard>
+      </Card>
     </div>
   );
 }
@@ -88,12 +90,12 @@ async function DocumentEditForm({ document, updateAction }: DocumentEditFormProp
       </fieldset>
 
       <div className="flex flex-col gap-2 border-base-300 border-t pt-4 sm:flex-row">
-        <button type="submit" className="btn btn-primary w-full sm:w-auto">
+        <Button variant="primary" className="w-full sm:w-auto" type="submit">
           Save Changes
-        </button>
-        <a href="/admin/documents" className="btn btn-ghost w-full sm:w-auto">
-          Cancel
-        </a>
+        </Button>
+        <Button asChild variant="ghost" className="w-full sm:w-auto">
+          <a href="/admin/documents">Cancel</a>
+        </Button>
       </div>
     </form>
   );

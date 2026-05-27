@@ -64,6 +64,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     const childProps = child.props;
     const { onClick, ...slotRest } = rest;
     const parentOnClick = onClick as ((event: MouseEvent<HTMLElement>) => void) | undefined;
+    // Only attach an onClick when there's actually behavior to wire: a handler
+    // from either side, or a disabled state we must intercept. Injecting a
+    // function unconditionally breaks `asChild` in Server Components — a
+    // server-rendered Link/anchor would carry a non-serializable onClick and
+    // throw at the RSC boundary. A plain navigational child stays untouched.
+    const needsClickHandler = isDisabled || parentOnClick != null || childProps.onClick != null;
     const mergedOnClick = (event: MouseEvent<HTMLElement>) => {
       if (isDisabled) {
         event.preventDefault();
@@ -84,7 +90,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       "aria-busy": loading || undefined,
       "aria-disabled": isDisabled || undefined,
       "data-disabled": isDisabled ? "" : undefined,
-      onClick: mergedOnClick,
+      ...(needsClickHandler ? { onClick: mergedOnClick } : {}),
       tabIndex: isDisabled ? -1 : childProps.tabIndex,
       children: loading && loadingLabel !== undefined ? loadingLabel : childProps.children,
     });

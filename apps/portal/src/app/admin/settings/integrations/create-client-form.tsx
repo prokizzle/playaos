@@ -4,6 +4,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState, useTransition
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { Check, Copy, Loader2 } from "lucide-react";
 
 import type { CreateOAuthClientInput, CreateOAuthClientResult } from "./oauth-clients-actions";
@@ -204,9 +205,9 @@ export function CreateClientForm({ createAction }: CreateClientFormProps) {
           </label>
         </fieldset>
 
-        <button type="submit" className="btn btn-primary" disabled={submitting}>
+        <Button variant="primary" type="submit" loading={submitting}>
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create OAuth Client"}
-        </button>
+        </Button>
       </form>
 
       {secret && (
@@ -227,9 +228,9 @@ export function CreateClientForm({ createAction }: CreateClientFormProps) {
             </p>
             <div className="my-3 flex items-center gap-2 rounded bg-base-200 p-3">
               <code className="flex-1 break-all text-xs">{secret}</code>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(secret);
@@ -242,12 +243,12 @@ export function CreateClientForm({ createAction }: CreateClientFormProps) {
                 aria-label={secretCopied ? "Copied" : "Copy"}
               >
                 {secretCopied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
-              </button>
+              </Button>
             </div>
             <div className="modal-action">
-              <button type="button" ref={dismissButtonRef} className="btn btn-primary" onClick={dismissSecretModal}>
+              <Button variant="primary" ref={dismissButtonRef} onClick={dismissSecretModal}>
                 I've saved it
-              </button>
+              </Button>
             </div>
           </div>
         </dialog>

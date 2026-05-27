@@ -3,8 +3,8 @@
 import { useRef, useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { Pencil, Trash2, X } from "lucide-react";
-
 export interface SapTableAssignment {
   id: string;
   userId: string;
@@ -130,25 +130,26 @@ export function SapAssignmentsTable({ assignments, year, updateAction, deleteAct
                     </td>
                     <td>
                       <div className="flex gap-1">
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           onClick={() => openEdit(assignment.id)}
                           title="Edit"
                           aria-label={`Edit SAP assignment for ${assignment.memberName}`}
                         >
                           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm text-error"
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-error"
+                          disabled={pendingDeleteId === assignment.id}
                           onClick={() => handleDelete(assignment.id)}
                           title="Remove"
                           aria-label={`Remove SAP assignment for ${assignment.memberName}`}
-                          disabled={pendingDeleteId === assignment.id}
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -164,14 +165,9 @@ export function SapAssignmentsTable({ assignments, year, updateAction, deleteAct
         <div className="modal-box">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-lg">Edit SAP Assignment</h3>
-            <button
-              type="button"
-              onClick={closeEdit}
-              className="btn btn-ghost btn-sm btn-square"
-              aria-label="Close edit dialog"
-            >
+            <Button variant="ghost" size="sm" className="btn-square" onClick={closeEdit} aria-label="Close edit dialog">
               <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+            </Button>
           </div>
 
           {editingAssignment && (
@@ -267,12 +263,12 @@ export function SapAssignmentsTable({ assignments, year, updateAction, deleteAct
               </fieldset>
 
               <div className="modal-action">
-                <button type="button" className="btn btn-ghost" onClick={closeEdit}>
+                <Button variant="ghost" onClick={closeEdit}>
                   Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={isPending}>
+                </Button>
+                <Button variant="primary" type="submit" loading={isPending}>
                   {isPending ? "Saving..." : "Save Changes"}
-                </button>
+                </Button>
               </div>
             </form>
           )}

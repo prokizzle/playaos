@@ -7,6 +7,7 @@ import Link from "next/link";
 
 import type { EmailTemplateContent } from "@playa-os/portal-data/email/email-content";
 import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";
+import { Button } from "@playaos/ui-kit";
 
 import type { CmsPreviewResult } from "../../actions";
 
@@ -39,9 +40,9 @@ export function PreviewClient({ templateId, meta, preview, variables }: PreviewC
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <div className="mb-2 flex items-center gap-2">
-            <Link href="/admin/email/templates" className="btn btn-ghost btn-sm">
-              &larr; All Templates
-            </Link>
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin/email/templates">&larr; All Templates</Link>
+            </Button>
             <span className="badge badge-ghost">{meta.category}</span>
             {preview.cmsAvailable ? (
               <span className="badge badge-success badge-sm">CMS Connected</span>
@@ -52,9 +53,9 @@ export function PreviewClient({ templateId, meta, preview, variables }: PreviewC
           <h1 className="font-bold text-2xl">{meta.name}</h1>
           <p className="text-base-content/70">{meta.description}</p>
         </div>
-        <button type="button" className="btn btn-outline btn-sm" onClick={() => setShowCmsPanel(!showCmsPanel)}>
+        <Button variant="outline" size="sm" onClick={() => setShowCmsPanel(!showCmsPanel)}>
           {showCmsPanel ? "Hide" : "Show"} CMS Fields
-        </button>
+        </Button>
       </div>
 
       <div className={`grid gap-6 ${showCmsPanel ? "lg:grid-cols-3" : "lg:grid-cols-1"}`}>

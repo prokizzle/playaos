@@ -6,9 +6,9 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 import { Download, Mail } from "lucide-react";
-
 export async function WelcomeBanner() {
   try {
     const { orgId, profileId } = await requireOrgContext();
@@ -45,14 +45,18 @@ export async function WelcomeBanner() {
             </p>
           </div>
           <div className="hidden gap-2 sm:flex">
-            <Link href="/admin/reports" className="btn btn-outline btn-sm gap-1">
-              <Download className="h-4 w-4" />
-              Export
-            </Link>
-            <Link href="/admin/email" className="btn btn-primary btn-sm gap-1">
-              <Mail className="h-4 w-4" />
-              Send broadcast
-            </Link>
+            <Button asChild variant="outline" size="sm" className="gap-1">
+              <Link href="/admin/reports">
+                <Download className="h-4 w-4" />
+                Export
+              </Link>
+            </Button>
+            <Button asChild variant="primary" size="sm" className="gap-1">
+              <Link href="/admin/email">
+                <Mail className="h-4 w-4" />
+                Send broadcast
+              </Link>
+            </Button>
           </div>
         </div>
       </div>

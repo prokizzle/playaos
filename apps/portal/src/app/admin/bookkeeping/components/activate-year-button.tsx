@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { ArrowRight, Loader2 } from "lucide-react";
 
 import { activateYear } from "../actions";
@@ -43,10 +44,10 @@ export function ActivateYearButton({ year }: ActivateYearButtonProps) {
           <span>{error}</span>
         </div>
       )}
-      <button type="button" className="btn btn-primary" onClick={handleActivate} disabled={isLoading}>
+      <Button variant="primary" loading={isLoading} onClick={handleActivate}>
         {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
         Activate {year}
-      </button>
+      </Button>
     </div>
   );
 }

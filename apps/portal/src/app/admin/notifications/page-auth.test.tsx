@@ -23,9 +23,12 @@ vi.mock("./actions", () => ({
 const COMPOSER_TAG = Symbol("composer");
 const CARD_TAG = Symbol("section-card");
 
-vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
-  // SectionCard rendered as a fragment-like passthrough; tag it for traversal.
-  SectionCard: Object.assign(({ children }: { children: ReactNode }) => children, { __tag: CARD_TAG }),
+vi.mock("@playaos/ui-kit", () => ({
+  Button: ({ children }: { children?: ReactNode }) => children ?? null,
+  // Card rendered as a fragment-like passthrough; tag it for traversal.
+  Card: Object.assign(({ children }: { children?: ReactNode }) => children ?? null, { __tag: CARD_TAG }),
+  PageHeader: () => null,
+  StatCard: () => null,
 }));
 
 vi.mock("@playa-os/portal-ui/admin/notification-composer", () => ({

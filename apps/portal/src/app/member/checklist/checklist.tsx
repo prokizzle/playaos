@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -146,14 +147,15 @@ export function Checklist({ categories, items }: ChecklistProps) {
                     {category.completedCount}/{category.totalCount}
                   </span>
                 </button>
-                <button
+                <Button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setShowAddForm(showAddForm === category.id ? null : category.id)}
                 >
                   <Plus className="h-4 w-4" />
                   Add
-                </button>
+                </Button>
               </div>
 
               {/* Category Progress Bar */}
@@ -175,12 +177,12 @@ export function Checklist({ categories, items }: ChecklistProps) {
                       required
                       className="input input-bordered input-sm flex-1"
                     />
-                    <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
+                    <Button type="submit" variant="primary" size="sm" disabled={isPending}>
                       Add
-                    </button>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAddForm(null)}>
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setShowAddForm(null)}>
                       Cancel
-                    </button>
+                    </Button>
                   </div>
                 </form>
               )}
@@ -229,14 +231,17 @@ export function Checklist({ categories, items }: ChecklistProps) {
 
                         {/* Delete for custom items */}
                         {item.isCustom && (
-                          <button
+                          <Button
                             type="button"
-                            className="btn btn-ghost btn-xs text-error"
+                            variant="ghost"
+                            size="xs"
+                            className="text-error"
                             onClick={() => handleDeleteCustomItem(item.id)}
+                            aria-label="Delete item"
                             title="Delete"
                           >
                             <Trash2 className="h-3 w-3" />
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </div>

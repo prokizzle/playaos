@@ -2,6 +2,7 @@
 
 import { useRef, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Plus } from "lucide-react";
 
 import { createTeam } from "./actions";
@@ -66,10 +67,10 @@ export function TeamForm({ year }: TeamFormProps) {
         </fieldset>
         <input type="hidden" name="year" value={year} />
         <div className="card-actions justify-end">
-          <button type="submit" className="btn btn-primary btn-sm gap-1" disabled={isPending}>
+          <Button variant="primary" size="sm" className="gap-1" type="submit" loading={isPending}>
             {isPending ? <span className="loading loading-spinner loading-xs" /> : <Plus className="h-4 w-4" />}
             Create Team
-          </button>
+          </Button>
         </div>
       </div>
     </form>

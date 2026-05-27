@@ -8,7 +8,7 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { createVendor } from "./actions";
@@ -207,13 +207,13 @@ export default async function AdminVendorsPage({
       </div>
 
       {/* Table */}
-      <SectionCard noPadding>
+      <Card noPadding>
         {rows.length > 0 ? (
           <VendorsTable vendors={rows} />
         ) : (
           <div className="py-8 text-center text-base-content/60">No vendors found. Add a vendor to get started.</div>
         )}
-      </SectionCard>
+      </Card>
     </div>
   );
 }

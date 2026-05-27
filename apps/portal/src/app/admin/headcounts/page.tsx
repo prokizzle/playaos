@@ -3,13 +3,12 @@ import Link from "next/link";
 import { db } from "@playa-os/db/client";
 import { buildWeekHeadcount, dailyHeadcount, strikeCrewHeadcount, tshirtSizeTotals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { Users } from "lucide-react";
 import type { Metadata } from "next";
 
 import { MealsSection } from "./meals-section";
-
 export const metadata: Metadata = {
   title: "Headcounts | Admin",
   description: "Meals, build week, event week, and strike headcounts",
@@ -72,13 +71,13 @@ export default async function HeadcountsPage() {
       </div>
 
       {/* Meals (with day selector) */}
-      <SectionCard title="Meals">
+      <Card title="Meals">
         <p className="mb-4 text-base-content/60 text-sm">Headcount and dietary breakdown by selected day</p>
         <MealsSection days={dailyHeadcountData} />
-      </SectionCard>
+      </Card>
 
       {/* Build week */}
-      <SectionCard title="Build Week">
+      <Card title="Build Week">
         <p className="mb-4 text-base-content/60 text-sm">Early arrival / SAP headcount</p>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-lg border bg-warning/5 p-4">
@@ -94,10 +93,10 @@ export default async function HeadcountsPage() {
             <p className="font-mono font-semibold text-2xl">{buildWeek?.hasBuildArrival ?? 0}</p>
           </div>
         </div>
-      </SectionCard>
+      </Card>
 
       {/* Event week daily census */}
-      <SectionCard title="Event Week">
+      <Card title="Event Week">
         <p className="mb-4 text-base-content/60 text-sm">
           Daily census {formatDate(eventStart)} – {formatDate(eventEnd)}
         </p>
@@ -129,9 +128,9 @@ export default async function HeadcountsPage() {
                   </td>
                   <td className="text-right font-mono">{d.totalPresent ?? 0}</td>
                   <td className="text-right">
-                    <Link href={`/admin/headcounts/${d.dateValue}`} className="btn btn-ghost btn-xs">
-                      View
-                    </Link>
+                    <Button asChild variant="ghost" size="xs">
+                      <Link href={`/admin/headcounts/${d.dateValue}`}>View</Link>
+                    </Button>
                   </td>
                 </tr>
               ))}
@@ -141,10 +140,10 @@ export default async function HeadcountsPage() {
         {eventDays.length === 0 && (
           <p className="text-base-content/60 text-sm">No daily headcount data for event week.</p>
         )}
-      </SectionCard>
+      </Card>
 
       {/* Strike */}
-      <SectionCard title="Strike">
+      <Card title="Strike">
         <p className="mb-4 text-base-content/60 text-sm">
           Strike crew headcount (staying after event or marked strike)
         </p>
@@ -155,15 +154,15 @@ export default async function HeadcountsPage() {
           </div>
           <p className="mt-1 font-mono font-semibold text-2xl">{strikeCrew?.strikeCrewCount ?? 0}</p>
         </div>
-      </SectionCard>
+      </Card>
 
       {/* T-Shirts */}
-      <SectionCard
+      <Card
         title="T-Shirts"
         actions={
-          <Link href="/admin/headcounts/tshirts" className="btn btn-ghost btn-sm">
-            View details
-          </Link>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/admin/headcounts/tshirts">View details</Link>
+          </Button>
         }
       >
         <p className="mb-4 text-base-content/60 text-sm">Size breakdown for swag ordering</p>
@@ -182,7 +181,7 @@ export default async function HeadcountsPage() {
               </div>
             ))}
         </div>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

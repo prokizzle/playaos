@@ -5,7 +5,7 @@ import { type FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
@@ -126,104 +126,101 @@ export function SupabaseAuthForm({
   const isSignUp = view === "sign-up";
 
   return (
-    <div className="card mx-auto mt-12 w-full max-w-md bg-base-100 shadow-xl">
-      <div className="card-body gap-5">
-        <div>
-          <h1 className="card-title text-2xl">{isSignUp ? signUpTitle : title}</h1>
-          <p className="mt-1 text-base-content/60 text-sm">
-            {isSignUp ? "Create your PlayaOS account." : "Use your PlayaOS account to continue."}
-          </p>
-        </div>
+    <Card
+      title={isSignUp ? signUpTitle : title}
+      titleClassName="font-semibold text-2xl"
+      subtitle={isSignUp ? "Create your PlayaOS account." : "Use your PlayaOS account to continue."}
+      className="mx-auto mt-12 w-full max-w-md shadow-xl"
+      bodyClassName="gap-5"
+    >
+      {error ? <div className="alert alert-error text-sm">{error}</div> : null}
+      {notice ? <div className="alert alert-info text-sm">{notice}</div> : null}
 
-        {error ? <div className="alert alert-error text-sm">{error}</div> : null}
-        {notice ? <div className="alert alert-info text-sm">{notice}</div> : null}
+      <form className="flex flex-col gap-4" onSubmit={isSignUp ? submitSignUp : submitSignIn}>
+        <fieldset className="fieldset">
+          <label className="fieldset-legend" htmlFor="email">
+            Email
+          </label>
+          <input
+            id="email"
+            className="input w-full"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+          />
+        </fieldset>
 
-        <form className="flex flex-col gap-4" onSubmit={isSignUp ? submitSignUp : submitSignIn}>
-          <fieldset className="fieldset">
-            <label className="fieldset-legend" htmlFor="email">
-              Email
-            </label>
-            <input
-              id="email"
-              className="input w-full"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-          </fieldset>
+        <fieldset className="fieldset">
+          <label className="fieldset-legend" htmlFor="password">
+            Password
+          </label>
+          <input
+            id="password"
+            className="input w-full"
+            type="password"
+            autoComplete={isSignUp ? "new-password" : "current-password"}
+            minLength={8}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+          />
+        </fieldset>
 
-          <fieldset className="fieldset">
-            <label className="fieldset-legend" htmlFor="password">
-              Password
-            </label>
-            <input
-              id="password"
-              className="input w-full"
-              type="password"
-              autoComplete={isSignUp ? "new-password" : "current-password"}
-              minLength={8}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
-          </fieldset>
+        <Button type="submit" variant="primary" className="w-full" disabled={isSubmitting}>
+          {isSubmitting ? <span className="loading loading-spinner loading-sm" /> : null}
+          {isSignUp ? "Create account" : "Sign in"}
+        </Button>
+      </form>
 
-          <Button type="submit" variant="primary" className="w-full" disabled={isSubmitting}>
-            {isSubmitting ? <span className="loading loading-spinner loading-sm" /> : null}
-            {isSignUp ? "Create account" : "Sign in"}
-          </Button>
-        </form>
+      {appleEnabled || googleEnabled ? (
+        <>
+          <div className="divider my-0 text-xs">or</div>
+          <div className="grid gap-2">
+            {appleEnabled ? (
+              <Button variant="outline" className="w-full" onClick={() => signInWithProvider("apple")}>
+                Continue with Apple
+              </Button>
+            ) : null}
+            {googleEnabled ? (
+              <Button variant="outline" className="w-full" onClick={() => signInWithProvider("google")}>
+                Continue with Google
+              </Button>
+            ) : null}
+          </div>
+        </>
+      ) : null}
 
-        {appleEnabled || googleEnabled ? (
-          <>
-            <div className="divider my-0 text-xs">or</div>
-            <div className="grid gap-2">
-              {appleEnabled ? (
-                <Button variant="outline" className="w-full" onClick={() => signInWithProvider("apple")}>
-                  Continue with Apple
-                </Button>
-              ) : null}
-              {googleEnabled ? (
-                <Button variant="outline" className="w-full" onClick={() => signInWithProvider("google")}>
-                  Continue with Google
-                </Button>
-              ) : null}
-            </div>
-          </>
-        ) : null}
-
-        <div className="text-center text-sm">
-          {isSignUp ? (
-            <Link
-              className="link"
-              href={signInHref}
-              onClick={(event) => {
-                if (signInHref === "#") {
-                  event.preventDefault();
-                  setView("sign-in");
-                }
-              }}
-            >
-              Already have an account? Sign in
-            </Link>
-          ) : (
-            <Link
-              className="link"
-              href={signUpHref}
-              onClick={(event) => {
-                if (signUpHref === "#") {
-                  event.preventDefault();
-                  setView("sign-up");
-                }
-              }}
-            >
-              Need an account? Sign up
-            </Link>
-          )}
-        </div>
+      <div className="text-center text-sm">
+        {isSignUp ? (
+          <Link
+            className="link"
+            href={signInHref}
+            onClick={(event) => {
+              if (signInHref === "#") {
+                event.preventDefault();
+                setView("sign-in");
+              }
+            }}
+          >
+            Already have an account? Sign in
+          </Link>
+        ) : (
+          <Link
+            className="link"
+            href={signUpHref}
+            onClick={(event) => {
+              if (signUpHref === "#") {
+                event.preventDefault();
+                setView("sign-up");
+              }
+            }}
+          >
+            Need an account? Sign up
+          </Link>
+        )}
       </div>
-    </div>
+    </Card>
   );
 }

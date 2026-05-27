@@ -3,8 +3,8 @@
 import { useState } from "react";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 import { Loader2, Mail } from "lucide-react";
-
 export interface ResendContactSyncPanelActions {
   setupContactSync: () => Promise<
     | { success: true; data: { segmentIds: Record<string, string>; failedSegments: string[] } }
@@ -119,12 +119,7 @@ export function ResendContactSyncPanel({ actions }: ResendContactSyncPanelProps)
         )}
 
         <div className="card-actions mt-1 flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={handleSetup}
-            disabled={setupLoading || syncLoading}
-            className="btn btn-outline btn-sm"
-          >
+          <Button variant="outline" size="sm" disabled={setupLoading || syncLoading} onClick={handleSetup}>
             {setupLoading ? (
               <>
                 <Loader2 className="size-3.5 animate-spin" />
@@ -133,13 +128,8 @@ export function ResendContactSyncPanel({ actions }: ResendContactSyncPanelProps)
             ) : (
               "One-time setup"
             )}
-          </button>
-          <button
-            type="button"
-            onClick={handleSync}
-            disabled={setupLoading || syncLoading}
-            className="btn btn-primary btn-sm"
-          >
+          </Button>
+          <Button variant="primary" size="sm" disabled={setupLoading || syncLoading} onClick={handleSync}>
             {syncLoading ? (
               <>
                 <Loader2 className="size-3.5 animate-spin" />
@@ -148,7 +138,7 @@ export function ResendContactSyncPanel({ actions }: ResendContactSyncPanelProps)
             ) : (
               "Sync all contacts"
             )}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

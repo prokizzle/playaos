@@ -1,6 +1,6 @@
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { NotificationComposer } from "@playa-os/portal-ui/admin/notification-composer";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 
 import { getNotificationHistory, sendPushNotification } from "./actions";
 
@@ -17,9 +17,9 @@ export default async function AdminNotificationsPage() {
   return (
     <div className="container space-y-6 py-6">
       <h1 className="font-bold text-2xl">Push Notifications</h1>
-      <SectionCard noPadding>
+      <Card noPadding>
         <NotificationComposer actions={{ sendPushNotification }} history={history} />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

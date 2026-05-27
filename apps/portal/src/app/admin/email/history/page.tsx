@@ -4,10 +4,9 @@ import { db } from "@playa-os/db/client";
 import { emailBroadcastStats, emailBroadcasts, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, BarChart3, Eye, MousePointer, Send } from "lucide-react";
-
 export default async function EmailHistoryPage() {
   // V2: admin entry-gate (was no auth at all — emailBroadcastStats + sender
   // names are admin-only data; previously any signed-in user could view).
@@ -19,14 +18,16 @@ export default async function EmailHistoryPage() {
     return (
       <div className="space-y-6">
         <div className="flex items-center gap-4">
-          <Link href="/admin/email" className="btn btn-ghost btn-sm" aria-label="Back to email">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          </Link>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/admin/email" aria-label="Back to email">
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </Button>
           <h1 className="font-bold text-2xl">Email Broadcast History</h1>
         </div>
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to see broadcast history.</p>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -55,9 +56,11 @@ export default async function EmailHistoryPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/admin/email" className="btn btn-ghost btn-sm" aria-label="Back to email">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        </Link>
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/admin/email" aria-label="Back to email">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </Button>
         <h1 className="font-bold text-2xl">Email Broadcast History</h1>
       </div>
 
@@ -90,7 +93,7 @@ export default async function EmailHistoryPage() {
         </div>
       </div>
 
-      <SectionCard noPadding>
+      <Card noPadding>
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -155,7 +158,7 @@ export default async function EmailHistoryPage() {
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

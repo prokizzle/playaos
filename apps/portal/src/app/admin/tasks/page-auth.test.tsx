@@ -29,8 +29,11 @@ vi.mock("./actions", () => ({
   updateTaskStatus: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
-  SectionCard: ({ children }: { children: ReactNode }) => children,
+vi.mock("@playaos/ui-kit", () => ({
+  Button: ({ children }: { children?: ReactNode }) => children ?? null,
+  Card: ({ children }: { children?: ReactNode }) => children ?? null,
+  PageHeader: () => null,
+  StatCard: () => null,
 }));
 
 vi.mock("./my-tasks", () => ({ MyTasks: () => null }));

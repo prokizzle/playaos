@@ -9,6 +9,7 @@ import {
   GOOGLE_DRIVE_SCOPES,
 } from "@playa-os/portal-data/google/constants";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 import { CheckCircle, Loader2, XCircle } from "lucide-react";
 
 interface ServiceConfig {
@@ -125,11 +126,12 @@ export function GoogleServicesPanel({ grantedScopes }: GoogleServicesPanelProps)
 
               <div className="card-actions mt-auto">
                 {connected ? (
-                  <button
-                    type="button"
+                  <Button
+                    variant="error"
+                    size="sm"
+                    className="btn-outline"
+                    loading={isDisconnecting}
                     onClick={() => handleDisconnect(service)}
-                    disabled={isDisconnecting}
-                    className="btn btn-outline btn-error btn-sm"
                   >
                     {isDisconnecting ? (
                       <>
@@ -139,14 +141,9 @@ export function GoogleServicesPanel({ grantedScopes }: GoogleServicesPanelProps)
                     ) : (
                       "Disconnect"
                     )}
-                  </button>
+                  </Button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => handleConnect(service)}
-                    disabled={isConnecting}
-                    className="btn btn-primary btn-sm"
-                  >
+                  <Button variant="primary" size="sm" loading={isConnecting} onClick={() => handleConnect(service)}>
                     {isConnecting ? (
                       <>
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -155,7 +152,7 @@ export function GoogleServicesPanel({ grantedScopes }: GoogleServicesPanelProps)
                     ) : (
                       "Connect"
                     )}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>

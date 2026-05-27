@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { Check, Copy, Loader2 } from "lucide-react";
 
 import type { OAuthClientListItem } from "./oauth-clients-actions";
@@ -21,9 +22,9 @@ interface OAuthClientsTableProps {
 function CopyButton({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <button
-      type="button"
-      className="btn btn-ghost btn-xs"
+    <Button
+      variant="ghost"
+      size="xs"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);
@@ -38,7 +39,7 @@ function CopyButton({ value }: { value: string }) {
       aria-label={copied ? "Copied" : "Copy"}
     >
       {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
-    </button>
+    </Button>
   );
 }
 
@@ -147,14 +148,14 @@ export function OAuthClientsTable({ clients, revokeAction }: OAuthClientsTablePr
                   <td className="text-base-content/70 text-xs">{formatDate(c.createdAt)}</td>
                   <td className="text-base-content/70 text-xs">{formatDate(c.lastUsedAt)}</td>
                   <td>
-                    <button
-                      type="button"
-                      className="btn btn-error btn-xs"
-                      onClick={() => handleRevoke(c.clientId)}
+                    <Button
+                      variant="error"
+                      size="xs"
                       disabled={revokingId === c.clientId || isPending}
+                      onClick={() => handleRevoke(c.clientId)}
                     >
                       {revokingId === c.clientId ? <Loader2 className="h-3 w-3 animate-spin" /> : "Revoke"}
-                    </button>
+                    </Button>
                   </td>
                 </tr>
               );

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Mail } from "lucide-react";
 
 interface ActionResult {
@@ -83,10 +84,10 @@ export function EmailSection({ currentEmail, actions }: EmailSectionProps) {
             </div>
           )}
 
-          <button type="submit" className="btn btn-primary" disabled={loading}>
+          <Button type="submit" variant="primary" loading={loading}>
             {loading ? <span className="loading loading-spinner loading-sm" /> : null}
             Change Email
-          </button>
+          </Button>
         </form>
       </div>
     </div>

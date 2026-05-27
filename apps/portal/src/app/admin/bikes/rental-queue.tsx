@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 import { checkoutBike } from "./actions";
 
 interface Rental {
@@ -119,14 +121,15 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
                   {availableBikes.length === 0 && <p className="mt-1 text-error text-xs">No bikes available</p>}
                 </td>
                 <td>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm whitespace-nowrap"
-                    onClick={() => handleCheckout(rental.id)}
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="whitespace-nowrap"
                     disabled={!selectedBikes[rental.id] || loading === rental.id}
+                    onClick={() => handleCheckout(rental.id)}
                   >
                     {loading === rental.id ? "..." : "Check Out"}
-                  </button>
+                  </Button>
                 </td>
               </tr>
             );

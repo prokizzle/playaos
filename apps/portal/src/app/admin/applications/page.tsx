@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 
 import { checkCapacity, getApplications } from "./actions";
 import { ApplicationFilters } from "./application-filters";
@@ -94,7 +94,7 @@ async function ApplicationsContent({ searchParams }: { searchParams: SearchParam
         )}
       </div>
 
-      <SectionCard>
+      <Card>
         <div className="flex items-center justify-between">
           <div className="flex flex-wrap gap-2">
             {STATUS_CONFIG.map((s) => {
@@ -113,7 +113,7 @@ async function ApplicationsContent({ searchParams }: { searchParams: SearchParam
             currentStatus="all"
           />
         </div>
-      </SectionCard>
+      </Card>
 
       <div className="space-y-8">
         {groupedApplications.map((group) => (
@@ -128,11 +128,11 @@ async function ApplicationsContent({ searchParams }: { searchParams: SearchParam
             </div>
 
             {group.applications.length > 0 ? (
-              <SectionCard noPadding>
+              <Card noPadding>
                 <ApplicationTable
                   applications={group.applications as Parameters<typeof ApplicationTable>[0]["applications"]}
                 />
-              </SectionCard>
+              </Card>
             ) : (
               <div className="rounded-lg border border-base-300 bg-base-200/50 py-8 text-center text-base-content/60">
                 No {group.label.toLowerCase()} applications

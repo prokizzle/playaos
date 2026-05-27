@@ -2,6 +2,8 @@
 
 import { useRef, useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 import type { InventoryItem, InventoryLocationRow } from "./inventory.types";
 
 interface InventoryEditModalProps {
@@ -79,16 +81,22 @@ export function InventoryEditModal({
 
   return (
     <>
-      <button type="button" className="btn btn-ghost btn-xs" onClick={open}>
+      <Button variant="ghost" size="xs" onClick={open}>
         Edit
-      </button>
+      </Button>
 
       <dialog ref={dialogRef} className="modal">
         <div className="modal-box w-11/12 max-w-2xl">
           <form method="dialog">
-            <button type="submit" aria-label="Close" className="btn btn-sm btn-circle btn-ghost absolute top-2 right-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="btn-circle absolute top-2 right-2"
+              type="submit"
+              aria-label="Close"
+            >
               ✕
-            </button>
+            </Button>
           </form>
 
           <h3 className="font-bold text-lg">Edit Inventory Item</h3>
@@ -247,31 +255,27 @@ export function InventoryEditModal({
                 {showDeleteConfirm ? (
                   <div className="flex items-center gap-2">
                     <span className="text-error text-sm">Delete this item?</span>
-                    <button type="button" className="btn btn-error btn-xs" onClick={handleDelete} disabled={isDeleting}>
+                    <Button variant="error" size="xs" loading={isDeleting} onClick={handleDelete}>
                       {isDeleting ? "Deleting..." : "Confirm"}
-                    </button>
-                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => setShowDeleteConfirm(false)}>
+                    </Button>
+                    <Button variant="ghost" size="xs" onClick={() => setShowDeleteConfirm(false)}>
                       Cancel
-                    </button>
+                    </Button>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs text-error"
-                    onClick={() => setShowDeleteConfirm(true)}
-                  >
+                  <Button variant="ghost" size="xs" className="text-error" onClick={() => setShowDeleteConfirm(true)}>
                     Delete
-                  </button>
+                  </Button>
                 )}
               </div>
 
               <div className="flex gap-2">
-                <button type="button" className="btn btn-ghost" onClick={close}>
+                <Button variant="ghost" onClick={close}>
                   Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={isPending}>
+                </Button>
+                <Button variant="primary" type="submit" loading={isPending}>
                   {isPending ? "Saving..." : "Save Changes"}
-                </button>
+                </Button>
               </div>
             </div>
           </form>

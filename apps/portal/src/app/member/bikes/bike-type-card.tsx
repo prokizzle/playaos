@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Bike } from "lucide-react";
 
 import { reserveBike } from "./actions";
@@ -55,14 +56,15 @@ export function BikeTypeCard({ bikeType, hasSignedWaiver }: BikeTypeCardProps) {
         </div>
 
         <div className="card-actions mt-4">
-          <button
+          <Button
             type="button"
-            className="btn btn-primary w-full"
+            variant="primary"
+            className="w-full"
             onClick={handleReserve}
             disabled={loading || !hasSignedWaiver}
           >
             {loading ? "Reserving..." : hasSignedWaiver ? "Reserve Bike" : "Sign Waiver First"}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

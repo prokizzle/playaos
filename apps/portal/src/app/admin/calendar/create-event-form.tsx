@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Plus } from "lucide-react";
 
 import { createEvent } from "./actions";
@@ -145,7 +146,13 @@ export function CreateEventForm({ calendarId, onCreated }: CreateEventFormProps)
           </fieldset>
         </div>
 
-        <button type="submit" disabled={isPending} className="btn btn-primary btn-sm w-full sm:w-auto sm:self-start">
+        <Button
+          variant="primary"
+          size="sm"
+          className="w-full sm:w-auto sm:self-start"
+          type="submit"
+          loading={isPending}
+        >
           {isPending ? (
             "Creating..."
           ) : (
@@ -154,7 +161,7 @@ export function CreateEventForm({ calendarId, onCreated }: CreateEventFormProps)
               Create Event
             </>
           )}
-        </button>
+        </Button>
       </div>
     </form>
   );

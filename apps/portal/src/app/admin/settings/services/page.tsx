@@ -3,12 +3,11 @@ import { redirect } from "next/navigation";
 
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getCampServices } from "@playa-os/portal-data/camp-services";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { Settings } from "lucide-react";
 
 import { createCampService, deleteCampService, updateCampService } from "./actions";
 import { ManageCampServicesClient } from "./manage-services-client";
-
 export default async function CampServicesSettingsPage() {
   const hasAccess = await hasAdminRole("operations");
   if (!hasAccess) {
@@ -28,10 +27,12 @@ export default async function CampServicesSettingsPage() {
             pages.
           </p>
         </div>
-        <Link href="/admin/settings" className="btn btn-ghost btn-sm gap-1 text-base-content/60">
-          <Settings className="h-4 w-4" />
-          Back to Settings
-        </Link>
+        <Button asChild variant="ghost" size="sm" className="gap-1 text-base-content/60">
+          <Link href="/admin/settings">
+            <Settings className="h-4 w-4" />
+            Back to Settings
+          </Link>
+        </Button>
       </div>
 
       <ManageCampServicesClient
@@ -41,7 +42,7 @@ export default async function CampServicesSettingsPage() {
         onDelete={deleteCampService}
       />
 
-      <SectionCard title="Where to link services">
+      <Card title="Where to link services">
         <ul className="list-inside list-disc space-y-1 text-base-content/70 text-sm">
           <li>
             <Link href="/admin/shifts" className="link-hover link text-primary">
@@ -62,7 +63,7 @@ export default async function CampServicesSettingsPage() {
             — Edit tasks → assign a &quot;Service&quot; (when supported in the form).
           </li>
         </ul>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

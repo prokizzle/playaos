@@ -4,10 +4,10 @@ import { useState, useTransition } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { Check, Copy, Eye, EyeOff, KeyRound, Trash2 } from "lucide-react";
 
 import type { CreateApiKeyResult, RevokeApiKeyResult } from "./actions";
-
 /** Plain serializable row for client → server boundary. */
 export interface ApiKeyRow {
   id: string;
@@ -150,22 +150,18 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
                 <code className="flex-1 overflow-x-auto rounded bg-base-200 px-3 py-2 font-mono text-sm">
                   {showNewKey ? newKey.rawKey : "•".repeat(56)}
                 </code>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setShowNewKey((v) => !v)}
                   aria-label={showNewKey ? "Hide key" : "Show key"}
                 >
                   {showNewKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => copyToClipboard(newKey.rawKey, "key")}
-                >
+                </Button>
+                <Button variant="primary" size="sm" onClick={() => copyToClipboard(newKey.rawKey, "key")}>
                   {copied === "key" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   {copied === "key" ? "Copied" : "Copy"}
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -178,21 +174,17 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
                 <pre className="flex-1 overflow-x-auto rounded bg-base-200 px-3 py-2 font-mono text-xs">
                   {mcpConfigSnippet}
                 </pre>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => copyToClipboard(mcpConfigSnippet, "config")}
-                >
+                <Button variant="primary" size="sm" onClick={() => copyToClipboard(mcpConfigSnippet, "config")}>
                   {copied === "config" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   {copied === "config" ? "Copied" : "Copy"}
-                </button>
+                </Button>
               </div>
             </div>
 
             <div className="card-actions mt-2 justify-end">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNewKey(null)}>
+              <Button variant="ghost" size="sm" onClick={() => setNewKey(null)}>
                 Done
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -259,15 +251,14 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
           </div>
 
           <div className="card-actions justify-end">
-            <button
-              type="button"
-              className="btn btn-primary"
+            <Button
+              variant="primary"
+              loading={isPending || !name.trim() || selectedScopes.length === 0}
               onClick={handleCreate}
-              disabled={isPending || !name.trim() || selectedScopes.length === 0}
             >
               {isPending ? <span className="loading loading-spinner loading-sm" /> : null}
               Create key
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -308,15 +299,16 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
                       <td className="text-sm">{formatDate(k.lastUsedAt)}</td>
                       <td className="text-sm">{formatDate(k.expiresAt)}</td>
                       <td>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm text-error"
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-error"
+                          loading={isPending}
                           onClick={() => handleRevoke(k.id, k.name)}
-                          disabled={isPending}
                           aria-label={`Revoke key ${k.name}`}
                         >
                           <Trash2 className="h-4 w-4" />
-                        </button>
+                        </Button>
                       </td>
                     </tr>
                   ))}

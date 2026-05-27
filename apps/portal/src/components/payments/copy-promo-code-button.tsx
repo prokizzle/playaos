@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 import { Check, Copy } from "lucide-react";
 
 interface CopyPromoCodeButtonProps {
@@ -23,12 +24,7 @@ export function CopyPromoCodeButton({ code }: CopyPromoCodeButtonProps) {
   };
 
   return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      className="btn btn-ghost btn-sm"
-      aria-label={copied ? "Copied!" : "Copy promo code"}
-    >
+    <Button variant="ghost" size="sm" onClick={handleCopy} aria-label={copied ? "Copied!" : "Copy promo code"}>
       {copied ? (
         <>
           <Check className="h-4 w-4" />
@@ -40,6 +36,6 @@ export function CopyPromoCodeButton({ code }: CopyPromoCodeButtonProps) {
           Copy
         </>
       )}
-    </button>
+    </Button>
   );
 }
