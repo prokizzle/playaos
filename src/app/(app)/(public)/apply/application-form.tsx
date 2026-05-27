@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { XMarkIcon } from "@heroicons/react/20/solid";
-import { Button, Card } from "@playaos/ui-kit";
+import { Button, Card, Field, Input, Textarea } from "@playaos/ui-kit";
 import { useForm } from "@tanstack/react-form";
 import { useStore } from "@tanstack/react-store";
 
@@ -139,80 +139,64 @@ export function ApplicationForm() {
       {/* Name Section */}
       <Card className="shadow-sm" title="Name">
         <div className="grid gap-4 md:grid-cols-2">
-          <fieldset className="fieldset">
-            <label htmlFor="first_name" className="fieldset-legend">
-              First Name *
-            </label>
+          <Field htmlFor="first_name" label="First Name *">
             <form.Field name="first_name">
               {({ state, handleChange, handleBlur }) => (
-                <input
+                <Input
                   id="first_name"
                   type="text"
-                  className="input input-bordered w-full"
                   value={state.value}
                   onChange={(e) => handleChange(e.target.value)}
                   onBlur={handleBlur}
                 />
               )}
             </form.Field>
-          </fieldset>
-          <fieldset className="fieldset">
-            <label htmlFor="last_name" className="fieldset-legend">
-              Last Name *
-            </label>
+          </Field>
+          <Field htmlFor="last_name" label="Last Name *">
             <form.Field name="last_name">
               {({ state, handleChange, handleBlur }) => (
-                <input
+                <Input
                   id="last_name"
                   type="text"
-                  className="input input-bordered w-full"
                   value={state.value}
                   onChange={(e) => handleChange(e.target.value)}
                   onBlur={handleBlur}
                 />
               )}
             </form.Field>
-          </fieldset>
+          </Field>
         </div>
       </Card>
 
       {/* Contact Section */}
       <Card className="shadow-sm" title="Contact Information">
         <div className="space-y-4">
-          <fieldset className="fieldset">
-            <label htmlFor="email" className="fieldset-legend">
-              Email *
-            </label>
+          <Field htmlFor="email" label="Email *">
             <form.Field name="email">
               {({ state, handleChange, handleBlur }) => (
-                <input
+                <Input
                   id="email"
                   type="email"
-                  className="input input-bordered w-full"
                   value={state.value}
                   onChange={(e) => handleChange(e.target.value)}
                   onBlur={handleBlur}
                 />
               )}
             </form.Field>
-          </fieldset>
-          <fieldset className="fieldset">
-            <label htmlFor="phone" className="fieldset-legend">
-              Phone *
-            </label>
+          </Field>
+          <Field htmlFor="phone" label="Phone *">
             <form.Field name="phone">
               {({ state, handleChange, handleBlur }) => (
-                <input
+                <Input
                   id="phone"
                   type="tel"
-                  className="input input-bordered w-full"
                   value={state.value}
                   onChange={(e) => handleChange(e.target.value)}
                   onBlur={handleBlur}
                 />
               )}
             </form.Field>
-          </fieldset>
+          </Field>
         </div>
       </Card>
 
@@ -225,11 +209,10 @@ export function ApplicationForm() {
         <div className="space-y-4">
           <form.Field name="how_heard">
             {({ state, handleChange, handleBlur }) => (
-              <textarea
+              <Textarea
                 id="how_heard"
                 rows={3}
                 placeholder="Tell us how you found out about the camp..."
-                className="textarea textarea-bordered w-full"
                 value={state.value}
                 onChange={(e) => handleChange(e.target.value)}
                 onBlur={handleBlur}
@@ -307,11 +290,10 @@ export function ApplicationForm() {
         <p className="text-base-content/60 text-sm">Who will be joining you in your shelter?</p>
         <form.Field name="shelter_mates">
           {({ state, handleChange, handleBlur }) => (
-            <textarea
+            <Textarea
               id="shelter_mates"
               rows={3}
               placeholder="List the names of people sharing your shelter..."
-              className="textarea textarea-bordered w-full"
               value={state.value}
               onChange={(e) => handleChange(e.target.value)}
               onBlur={handleBlur}
@@ -348,11 +330,10 @@ export function ApplicationForm() {
         <p className="text-base-content/60 text-sm">What skills can you contribute to build week?</p>
         <form.Field name="build_skills">
           {({ state, handleChange, handleBlur }) => (
-            <textarea
+            <Textarea
               id="build_skills"
               rows={3}
               placeholder="e.g., I'm good with power tools, cooking, organizing..."
-              className="textarea textarea-bordered w-full"
               value={state.value}
               onChange={(e) => handleChange(e.target.value)}
               onBlur={handleBlur}
@@ -366,11 +347,10 @@ export function ApplicationForm() {
         <p className="text-base-content/60 text-sm">How can you help with strike/cleanup?</p>
         <form.Field name="strike_help">
           {({ state, handleChange, handleBlur }) => (
-            <textarea
+            <Textarea
               id="strike_help"
               rows={3}
               placeholder="e.g., I'm good at packing, cleaning, heavy lifting..."
-              className="textarea textarea-bordered w-full"
               value={state.value}
               onChange={(e) => handleChange(e.target.value)}
               onBlur={handleBlur}
@@ -384,11 +364,10 @@ export function ApplicationForm() {
         <div className="space-y-2">
           <form.Field name="about_yourself">
             {({ state, handleChange, handleBlur }) => (
-              <textarea
+              <Textarea
                 id="about_yourself"
                 rows={5}
                 placeholder="What brings you to Burning Man? What are you excited about? What do you hope to contribute to our camp?"
-                className="textarea textarea-bordered w-full"
                 value={state.value}
                 onChange={(e) => handleChange(e.target.value)}
                 onBlur={handleBlur}
