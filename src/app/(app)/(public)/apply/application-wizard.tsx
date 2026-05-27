@@ -5,6 +5,15 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import {
+  type ApplicationFormData,
+  step0Schema,
+  step1Schema,
+  step2Schema,
+  step3Schema,
+  step4Schema,
+  step5Schema,
+} from "@playaos/api-client/schemas";
 import { useForm } from "@tanstack/react-form";
 
 import { getCurrentUserApplication, getReferrerByCode, saveDraft, submitApplication } from "./actions";
@@ -18,15 +27,6 @@ import {
   WizardNavigation,
   WizardProgress,
 } from "./components";
-import {
-  type ApplicationFormData,
-  step0Schema,
-  step1Schema,
-  step2Schema,
-  step3Schema,
-  step4Schema,
-  step5Schema,
-} from "./schemas";
 
 const TOTAL_STEPS = 6;
 

@@ -1,6 +1,7 @@
 "use server";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import type { ApplicationFormData } from "@playaos/api-client/schemas";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { EVENTS, track } from "@/lib/analytics";
@@ -9,8 +10,6 @@ import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { getPlatformUser } from "@/lib/auth/platform";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";
-
-import type { ApplicationFormData } from "./schemas";
 
 export async function submitApplication(data: ApplicationFormData) {
   const orgId = await getDefaultOrgId();

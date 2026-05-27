@@ -87,8 +87,11 @@ export interface PaymentPageResponse {
   modalSupported: boolean;
 }
 
-// Mirror of applicationSchema in src/app/(app)/(public)/apply/schemas.ts.
-// Kept in sync manually because the portal schemas live outside the package.
+// Zod-free wire mirror of `applicationSchema` (./applications-schema.ts). This
+// interface keeps the root entrypoint free of zod imports and runtime validation;
+// consumers that need runtime validation import the schema from the
+// `@playaos/api-client/schemas` subpath (zod is an optional peer dependency).
+// The two are locked together by a compile-time guard in applications-schema.test.ts.
 export interface ApplicationCreatePayload {
   acknowledged_expectations: true;
   first_name: string;
