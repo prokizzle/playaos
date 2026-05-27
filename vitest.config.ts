@@ -41,6 +41,8 @@ export default defineConfig({
       "@/lib/auth-admin-client": path.resolve(__dirname, "./apps/platform/src/lib/auth-admin-client.ts"),
       "@/lib/platform-auth": path.resolve(__dirname, "./apps/platform/src/lib/platform-auth.ts"),
       "@": path.resolve(__dirname, "./src"),
+      // More-specific subpath first: string aliases are prefix-matched in order.
+      "@playaos/api-client/schemas": path.resolve(__dirname, "./packages/api-client/src/applications-schema.ts"),
       "@playaos/api-client": path.resolve(__dirname, "./packages/api-client/src/index.ts"),
       "@playaos/sdk": path.resolve(__dirname, "./packages/sdk/src/index.ts"),
       // Route @playa-os/casl through its source so vi.mock() intercepts work.

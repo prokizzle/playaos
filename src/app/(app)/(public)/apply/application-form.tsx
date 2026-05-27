@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { XMarkIcon } from "@heroicons/react/20/solid";
+import type { ApplicationFormData } from "@playaos/api-client/schemas";
 import { Button, Card, Field, Input, Textarea } from "@playaos/ui-kit";
 import { useForm } from "@tanstack/react-form";
 import { useStore } from "@tanstack/react-store";
 
 import { getReferrerByCode, submitApplication } from "./actions";
-import type { ApplicationFormData } from "./schemas";
 
 const shelterTypes = [
   { value: "joining_rv", label: "I'm joining an existing RV/Trailer" },

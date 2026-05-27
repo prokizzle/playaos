@@ -3,8 +3,8 @@ import type { NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@playa-os/portal-infra/api/auth";
 import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
 import { embedApiHeaders } from "@playa-os/portal-infra/embed/security";
+import { applicationSchema } from "@playaos/api-client/schemas";
 
-import { applicationSchema } from "@/app/(app)/(public)/apply/schemas";
 import { submitApplicationForOrg } from "@/lib/applications/submit";
 
 export const dynamic = "force-dynamic";

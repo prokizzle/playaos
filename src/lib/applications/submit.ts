@@ -4,9 +4,9 @@ import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
+import { type ApplicationFormData, applicationSchema } from "@playaos/api-client/schemas";
 import { and, eq, or } from "drizzle-orm";
 
-import { type ApplicationFormData, applicationSchema } from "@/app/(app)/(public)/apply/schemas";
 import { EVENTS, track } from "@/lib/analytics";
 import { db } from "@/lib/drizzle";
 import { applications, profiles } from "@/lib/drizzle/schema/schema";

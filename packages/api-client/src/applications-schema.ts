@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+// Single source of truth for the apply-wizard form shape.
+// The portal apply flow and the @playaos/react <ApplicationForm> SDK both import
+// from here so the validation contract can never drift between them (PLA-483).
+// `ApplicationCreatePayload` in ./types.ts is the zod-free wire mirror; a type
+// equivalence test (applications-schema.test.ts) keeps the two locked together.
+
 // Per-step validation schemas
 export const step0Schema = z.object({
   acknowledged_expectations: z.literal(true, {
