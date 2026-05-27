@@ -5,7 +5,7 @@ import { type FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { Button, Card } from "@playaos/ui-kit";
+import { Button } from "@playaos/ui-kit";
 
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
@@ -124,78 +124,94 @@ export function SupabaseAuthForm({
   }
 
   const isSignUp = view === "sign-up";
+  const hasOauth = appleEnabled || googleEnabled;
 
   return (
-    <Card
-      title={isSignUp ? signUpTitle : title}
-      titleClassName="font-semibold text-2xl"
-      subtitle={isSignUp ? "Create your PlayaOS account." : "Use your PlayaOS account to continue."}
-      className="mx-auto mt-12 w-full max-w-md shadow-xl"
-      bodyClassName="gap-5"
-    >
-      {error ? <div className="alert alert-error text-sm">{error}</div> : null}
-      {notice ? <div className="alert alert-info text-sm">{notice}</div> : null}
+    <section className="auth-card auth-stagger mx-auto w-full max-w-md">
+      <header>
+        <h1 className="auth-title">{isSignUp ? signUpTitle : title}</h1>
+        <p className="auth-sub">
+          {isSignUp ? "A few details and you're on the playa." : "Welcome back — sign in to continue."}
+        </p>
+      </header>
+
+      {error || notice ? (
+        <div className="flex flex-col gap-2">
+          {error ? (
+            <div role="alert" className="alert alert-error py-2.5 text-sm">
+              {error}
+            </div>
+          ) : null}
+          {notice ? (
+            <div role="status" className="alert alert-info py-2.5 text-sm">
+              {notice}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <form className="flex flex-col gap-4" onSubmit={isSignUp ? submitSignUp : submitSignIn}>
-        <fieldset className="fieldset">
-          <label className="fieldset-legend" htmlFor="email">
+        <div>
+          <label className="auth-label" htmlFor="email">
             Email
           </label>
           <input
             id="email"
-            className="input w-full"
+            className="auth-input"
             type="email"
             autoComplete="email"
+            placeholder="you@camp.org"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             required
           />
-        </fieldset>
+        </div>
 
-        <fieldset className="fieldset">
-          <label className="fieldset-legend" htmlFor="password">
+        <div>
+          <label className="auth-label" htmlFor="password">
             Password
           </label>
           <input
             id="password"
-            className="input w-full"
+            className="auth-input"
             type="password"
             autoComplete={isSignUp ? "new-password" : "current-password"}
+            placeholder={isSignUp ? "At least 8 characters" : "••••••••"}
             minLength={8}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             required
           />
-        </fieldset>
+        </div>
 
-        <Button type="submit" variant="primary" className="w-full" disabled={isSubmitting}>
+        <Button type="submit" variant="primary" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
           {isSubmitting ? <span className="loading loading-spinner loading-sm" /> : null}
           {isSignUp ? "Create account" : "Sign in"}
         </Button>
       </form>
 
-      {appleEnabled || googleEnabled ? (
-        <>
-          <div className="divider my-0 text-xs">or</div>
-          <div className="grid gap-2">
+      {hasOauth ? (
+        <div>
+          <div className="divider my-0 text-base-content/40 text-xs">or</div>
+          <div className="mt-3 grid gap-2">
             {appleEnabled ? (
-              <Button variant="outline" className="w-full" onClick={() => signInWithProvider("apple")}>
+              <Button variant="outline" size="lg" className="w-full" onClick={() => signInWithProvider("apple")}>
                 Continue with Apple
               </Button>
             ) : null}
             {googleEnabled ? (
-              <Button variant="outline" className="w-full" onClick={() => signInWithProvider("google")}>
+              <Button variant="outline" size="lg" className="w-full" onClick={() => signInWithProvider("google")}>
                 Continue with Google
               </Button>
             ) : null}
           </div>
-        </>
+        </div>
       ) : null}
 
-      <div className="text-center text-sm">
+      <div className="text-center text-base-content/70 text-sm">
         {isSignUp ? (
           <Link
-            className="link"
+            className="link link-hover font-medium"
             href={signInHref}
             onClick={(event) => {
               if (signInHref === "#") {
@@ -204,11 +220,11 @@ export function SupabaseAuthForm({
               }
             }}
           >
-            Already have an account? Sign in
+            Already have an account? <span className="text-primary">Sign in</span>
           </Link>
         ) : (
           <Link
-            className="link"
+            className="link link-hover font-medium"
             href={signUpHref}
             onClick={(event) => {
               if (signUpHref === "#") {
@@ -217,10 +233,10 @@ export function SupabaseAuthForm({
               }
             }}
           >
-            Need an account? Sign up
+            Need an account? <span className="text-primary">Sign up</span>
           </Link>
         )}
       </div>
-    </Card>
+    </section>
   );
 }
