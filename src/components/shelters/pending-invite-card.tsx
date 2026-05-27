@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors";
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 import { Check, X } from "lucide-react";
 
 interface PendingInviteCardProps {
@@ -51,8 +51,8 @@ export function PendingInviteCard({
   if (responded) return null;
 
   return (
-    <div className="card bg-base-100 shadow-sm">
-      <div className="card-body flex-row items-center justify-between py-4">
+    <Card className="shadow-sm">
+      <div className="flex items-center justify-between py-2">
         <div>
           <p className="font-medium">
             {shelterName}
@@ -78,7 +78,7 @@ export function PendingInviteCard({
           </Button>
         </div>
       </div>
-      {error && <p className="px-4 pb-3 text-error text-sm">{error}</p>}
-    </div>
+      {error && <p className="text-error text-sm">{error}</p>}
+    </Card>
   );
 }

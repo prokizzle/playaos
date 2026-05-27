@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Card } from "@playaos/ui-kit";
 
 export type AdminNotificationPrefs = {
   applications: boolean;
@@ -61,35 +62,34 @@ export function AdminNotificationPreferences({ prefs, onUpdate }: AdminNotificat
   }
 
   return (
-    <div className="card border border-base-300 bg-base-100 shadow-sm">
-      <div className="card-body">
-        <h3 className="card-title text-lg">Admin Notifications</h3>
-        <p className="text-base-content/60 text-sm">Choose which admin emails you receive</p>
-
-        {error && (
-          <div className="alert alert-error text-sm">
-            <span>{error}</span>
-          </div>
-        )}
-
-        <div className="mt-4 space-y-3">
-          {NOTIFICATION_TYPES.map(({ key, label, description }) => (
-            <label key={key} className="flex cursor-pointer items-center justify-between">
-              <div>
-                <p className="font-medium">{label}</p>
-                <p className="text-base-content/60 text-sm">{description}</p>
-              </div>
-              <input
-                type="checkbox"
-                className={`toggle toggle-primary ${loading === key ? "opacity-50" : ""}`}
-                checked={localPrefs[key]}
-                onChange={() => handleToggle(key)}
-                disabled={loading !== null}
-              />
-            </label>
-          ))}
+    <Card
+      title="Admin Notifications"
+      subtitle="Choose which admin emails you receive"
+      className="border border-base-300 shadow-sm"
+    >
+      {error && (
+        <div className="alert alert-error text-sm">
+          <span>{error}</span>
         </div>
+      )}
+
+      <div className="mt-4 space-y-3">
+        {NOTIFICATION_TYPES.map(({ key, label, description }) => (
+          <label key={key} className="flex cursor-pointer items-center justify-between">
+            <div>
+              <p className="font-medium">{label}</p>
+              <p className="text-base-content/60 text-sm">{description}</p>
+            </div>
+            <input
+              type="checkbox"
+              className={`toggle toggle-primary ${loading === key ? "opacity-50" : ""}`}
+              checked={localPrefs[key]}
+              onChange={() => handleToggle(key)}
+              disabled={loading !== null}
+            />
+          </label>
+        ))}
       </div>
-    </div>
+    </Card>
   );
 }
