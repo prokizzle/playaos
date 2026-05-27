@@ -1,7 +1,7 @@
 "use client";
 
 import { XMarkIcon } from "@heroicons/react/20/solid";
-import { Button } from "@playaos/ui-kit";
+import { Button, Field, Input, Textarea } from "@playaos/ui-kit";
 import { ClipboardList } from "lucide-react";
 
 import type { ApplicationWizardForm } from "../application-wizard";
@@ -25,76 +25,59 @@ export function Step1Contact({ form, referrer, onClearReferrer, errors }: Step1C
 
       {/* Name fields - side by side on desktop */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <fieldset className="fieldset">
-          <label htmlFor="first_name" className="fieldset-legend text-base-content">
-            First Name
-          </label>
+        <Field htmlFor="first_name" label="First Name" legendClassName="text-base-content" error={errors.first_name}>
           <form.Field name="first_name">
             {({ state, handleChange, handleBlur }) => (
-              <input
+              <Input
                 id="first_name"
                 type="text"
-                className={`input input-bordered w-full border-base-300 ${errors.first_name ? "input-error" : ""}`}
+                className={`border-base-300 ${errors.first_name ? "input-error" : ""}`}
                 value={state.value}
                 onChange={(e) => handleChange(e.target.value)}
                 onBlur={handleBlur}
               />
             )}
           </form.Field>
-          {errors.first_name && <p className="label text-error text-sm">{errors.first_name}</p>}
-        </fieldset>
+        </Field>
 
-        <fieldset className="fieldset">
-          <label htmlFor="last_name" className="fieldset-legend text-base-content">
-            Last Name
-          </label>
+        <Field htmlFor="last_name" label="Last Name" legendClassName="text-base-content" error={errors.last_name}>
           <form.Field name="last_name">
             {({ state, handleChange, handleBlur }) => (
-              <input
+              <Input
                 id="last_name"
                 type="text"
-                className={`input input-bordered w-full border-base-300 ${errors.last_name ? "input-error" : ""}`}
+                className={`border-base-300 ${errors.last_name ? "input-error" : ""}`}
                 value={state.value}
                 onChange={(e) => handleChange(e.target.value)}
                 onBlur={handleBlur}
               />
             )}
           </form.Field>
-          {errors.last_name && <p className="label text-error text-sm">{errors.last_name}</p>}
-        </fieldset>
+        </Field>
       </div>
 
       {/* Email field */}
-      <fieldset className="fieldset">
-        <label htmlFor="email" className="fieldset-legend text-base-content">
-          Email
-        </label>
+      <Field
+        htmlFor="email"
+        label="Email"
+        legendClassName="text-base-content"
+        helper="This is the email you used to sign in"
+      >
         <form.Field name="email">
           {({ state }) => (
-            <input
-              id="email"
-              type="email"
-              className="input input-bordered w-full border-base-300"
-              disabled
-              value={state.value}
-              readOnly
-            />
+            <Input id="email" type="email" className="border-base-300" disabled value={state.value} readOnly />
           )}
         </form.Field>
-        <p className="label text-base-content/60">This is the email you used to sign in</p>
-      </fieldset>
+      </Field>
 
       {/* Phone field */}
-      <fieldset className="fieldset">
-        <label htmlFor="phone" className="fieldset-legend text-base-content">
-          Phone
-        </label>
+      <Field htmlFor="phone" label="Phone" legendClassName="text-base-content" error={errors.phone}>
         <form.Field name="phone">
           {({ state, handleChange, handleBlur }) => (
-            <input
+            <Input
               id="phone"
               type="tel"
-              className={`input input-bordered w-full border-base-300 ${errors.phone ? "input-error" : ""}`}
+              className={`border-base-300 ${errors.phone ? "input-error" : ""}`}
               placeholder="(555) 123-4567"
               value={state.value}
               onChange={(e) => handleChange(e.target.value)}
@@ -102,44 +85,43 @@ export function Step1Contact({ form, referrer, onClearReferrer, errors }: Step1C
             />
           )}
         </form.Field>
-        {errors.phone && <p className="label text-error text-sm">{errors.phone}</p>}
-      </fieldset>
+      </Field>
 
       {/* Birthday and Hometown - side by side */}
       <div className="grid gap-4 sm:grid-cols-2">
-        <fieldset className="fieldset">
-          <label htmlFor="birthday" className="fieldset-legend text-base-content">
-            Birthday
-          </label>
+        <Field
+          htmlFor="birthday"
+          label="Birthday"
+          legendClassName="text-base-content"
+          error={errors.birthday}
+          helper="So we can give you a birthday shout-out!"
+        >
           <form.Field name="birthday">
             {({ state, handleChange, handleBlur }) => (
-              <input
+              <Input
                 id="birthday"
                 type="date"
-                className={`input input-bordered w-full border-base-300 ${errors.birthday ? "input-error" : ""}`}
+                className={`border-base-300 ${errors.birthday ? "input-error" : ""}`}
                 value={state.value}
                 onChange={(e) => handleChange(e.target.value)}
                 onBlur={handleBlur}
               />
             )}
           </form.Field>
-          {errors.birthday ? (
-            <p className="label text-error text-sm">{errors.birthday}</p>
-          ) : (
-            <p className="label text-base-content/60 text-xs">So we can give you a birthday shout-out!</p>
-          )}
-        </fieldset>
+        </Field>
 
-        <fieldset className="fieldset">
-          <label htmlFor="hometown" className="fieldset-legend text-base-content">
-            Where are you from?
-          </label>
+        <Field
+          htmlFor="hometown"
+          label="Where are you from?"
+          legendClassName="text-base-content"
+          error={errors.hometown}
+        >
           <form.Field name="hometown">
             {({ state, handleChange, handleBlur }) => (
-              <input
+              <Input
                 id="hometown"
                 type="text"
-                className={`input input-bordered w-full border-base-300 ${errors.hometown ? "input-error" : ""}`}
+                className={`border-base-300 ${errors.hometown ? "input-error" : ""}`}
                 placeholder="e.g., Los Angeles, CA"
                 value={state.value}
                 onChange={(e) => handleChange(e.target.value)}
@@ -147,21 +129,25 @@ export function Step1Contact({ form, referrer, onClearReferrer, errors }: Step1C
               />
             )}
           </form.Field>
-          {errors.hometown && <p className="label text-error text-sm">{errors.hometown}</p>}
-        </fieldset>
+        </Field>
       </div>
 
       {/* Social Media (optional) */}
-      <fieldset className="fieldset">
-        <label htmlFor="socials" className="fieldset-legend text-base-content">
-          Social Media <span className="font-normal text-base-content/60">(optional)</span>
-        </label>
+      <Field
+        htmlFor="socials"
+        label={
+          <>
+            Social Media <span className="font-normal text-base-content/60">(optional)</span>
+          </>
+        }
+        legendClassName="text-base-content"
+      >
         <form.Field name="socials">
           {({ state, handleChange, handleBlur }) => (
-            <textarea
+            <Textarea
               id="socials"
               rows={2}
-              className="textarea textarea-bordered w-full border-base-300"
+              className="border-base-300"
               placeholder="Instagram, Twitter/X, TikTok, etc."
               value={state.value}
               onChange={(e) => handleChange(e.target.value)}
@@ -169,7 +155,7 @@ export function Step1Contact({ form, referrer, onClearReferrer, errors }: Step1C
             />
           )}
         </form.Field>
-      </fieldset>
+      </Field>
 
       {/* Referrer badge */}
       {referrer && (

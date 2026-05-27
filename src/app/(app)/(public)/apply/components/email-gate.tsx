@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Field, Input } from "@playaos/ui-kit";
 import { Mail } from "lucide-react";
 
 import { useApplyAuth } from "../hooks/use-apply-auth";
@@ -45,20 +45,20 @@ export function EmailGate() {
             </div>
           )}
 
-          <fieldset className="fieldset">
-            <legend className="fieldset-legend text-base-content text-sm">Verification Code</legend>
-            <input
+          <Field htmlFor="gate-code" label="Verification Code">
+            <Input
+              id="gate-code"
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
               placeholder="Enter 6-digit code"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="input input-bordered w-full text-center font-mono tracking-widest"
+              className="text-center font-mono tracking-widest"
               maxLength={6}
               required
             />
-          </fieldset>
+          </Field>
 
           <Button
             type="submit"
@@ -117,11 +117,8 @@ export function EmailGate() {
         )}
 
         <div className="grid grid-cols-2 gap-3">
-          <fieldset className="fieldset">
-            <label htmlFor="gate-first-name" className="fieldset-legend text-base-content text-sm">
-              First Name
-            </label>
-            <input
+          <Field htmlFor="gate-first-name" label="First Name">
+            <Input
               id="gate-first-name"
               type="text"
               placeholder="First"
@@ -129,15 +126,12 @@ export function EmailGate() {
               onChange={(e) => setFirstName(e.target.value)}
               required
               disabled={isLoading}
-              className="input input-bordered w-full border-base-300"
+              className="border-base-300"
               autoComplete="given-name"
             />
-          </fieldset>
-          <fieldset className="fieldset">
-            <label htmlFor="gate-last-name" className="fieldset-legend text-base-content text-sm">
-              Last Name
-            </label>
-            <input
+          </Field>
+          <Field htmlFor="gate-last-name" label="Last Name">
+            <Input
               id="gate-last-name"
               type="text"
               placeholder="Last"
@@ -145,15 +139,14 @@ export function EmailGate() {
               onChange={(e) => setLastName(e.target.value)}
               required
               disabled={isLoading}
-              className="input input-bordered w-full border-base-300"
+              className="border-base-300"
               autoComplete="family-name"
             />
-          </fieldset>
+          </Field>
         </div>
 
-        <fieldset className="fieldset">
-          <legend className="fieldset-legend text-base-content text-sm">Email Address</legend>
-          <input
+        <Field htmlFor="email" label="Email Address">
+          <Input
             id="email"
             type="email"
             placeholder="you@example.com"
@@ -161,10 +154,10 @@ export function EmailGate() {
             onChange={(e) => setEmail(e.target.value)}
             required
             disabled={isLoading}
-            className="input input-bordered w-full border-base-300"
+            className="border-base-300"
             autoComplete="email"
           />
-        </fieldset>
+        </Field>
 
         <label className="flex cursor-pointer items-start gap-3">
           <input

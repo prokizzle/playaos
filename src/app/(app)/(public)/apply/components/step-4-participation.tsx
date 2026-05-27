@@ -1,5 +1,6 @@
 "use client";
 
+import { Field, Textarea } from "@playaos/ui-kit";
 import { useStore } from "@tanstack/react-store";
 import { Wrench } from "lucide-react";
 
@@ -24,8 +25,7 @@ export function Step4Participation({ form, errors }: Step4ParticipationProps) {
       </div>
 
       {/* Build section */}
-      <fieldset className="fieldset">
-        <legend className="fieldset-legend text-base-content">Can you help with build week?</legend>
+      <Field htmlFor="build_available" label="Can you help with build week?" legendClassName="text-base-content">
         <p className="mb-2 text-base-content/60 text-sm">If yes, we'll ask about your skills</p>
         <form.Field name="build_available">
           {({ state, handleChange }) => (
@@ -33,6 +33,7 @@ export function Step4Participation({ form, errors }: Step4ParticipationProps) {
               <label className="label cursor-pointer gap-2">
                 <input
                   type="radio"
+                  id="build_available"
                   name="build_available"
                   className="radio radio-primary"
                   checked={state.value === true}
@@ -53,17 +54,22 @@ export function Step4Participation({ form, errors }: Step4ParticipationProps) {
             </div>
           )}
         </form.Field>
-      </fieldset>
+      </Field>
 
       {/* Build details - conditional */}
       {buildAvailable && (
         <div className="space-y-4 border-primary/20 border-l-4 pl-4">
-          <fieldset className="fieldset">
-            <legend className="fieldset-legend text-base-content">What skills can you contribute?</legend>
+          <Field
+            htmlFor="build_skills"
+            label="What skills can you contribute?"
+            legendClassName="text-base-content"
+            error={errors.build_skills}
+          >
             <form.Field name="build_skills">
               {({ state, handleChange, handleBlur }) => (
-                <textarea
-                  className={`textarea textarea-bordered w-full border-base-300 ${errors.build_skills ? "textarea-error" : ""}`}
+                <Textarea
+                  id="build_skills"
+                  className={`border-base-300 ${errors.build_skills ? "textarea-error" : ""}`}
                   rows={2}
                   placeholder="e.g., I'm good with power tools, cooking, organizing..."
                   value={state.value}
@@ -72,14 +78,12 @@ export function Step4Participation({ form, errors }: Step4ParticipationProps) {
                 />
               )}
             </form.Field>
-            {errors.build_skills && <p className="label text-error text-sm">{errors.build_skills}</p>}
-          </fieldset>
+          </Field>
         </div>
       )}
 
       {/* Strike section */}
-      <fieldset className="fieldset">
-        <legend className="fieldset-legend text-base-content">Can you help with strike/cleanup?</legend>
+      <Field htmlFor="strike_available" label="Can you help with strike/cleanup?" legendClassName="text-base-content">
         <p className="mb-2 text-base-content/60 text-sm">If yes, we'll ask how you can help</p>
         <form.Field name="strike_available">
           {({ state, handleChange }) => (
@@ -87,6 +91,7 @@ export function Step4Participation({ form, errors }: Step4ParticipationProps) {
               <label className="label cursor-pointer gap-2">
                 <input
                   type="radio"
+                  id="strike_available"
                   name="strike_available"
                   className="radio radio-primary"
                   checked={state.value === true}
@@ -107,17 +112,22 @@ export function Step4Participation({ form, errors }: Step4ParticipationProps) {
             </div>
           )}
         </form.Field>
-      </fieldset>
+      </Field>
 
       {/* Strike details - conditional */}
       {strikeAvailable && (
         <div className="space-y-4 border-primary/20 border-l-4 pl-4">
-          <fieldset className="fieldset">
-            <legend className="fieldset-legend text-base-content">How can you help with cleanup?</legend>
+          <Field
+            htmlFor="strike_help"
+            label="How can you help with cleanup?"
+            legendClassName="text-base-content"
+            error={errors.strike_help}
+          >
             <form.Field name="strike_help">
               {({ state, handleChange, handleBlur }) => (
-                <textarea
-                  className={`textarea textarea-bordered w-full border-base-300 ${errors.strike_help ? "textarea-error" : ""}`}
+                <Textarea
+                  id="strike_help"
+                  className={`border-base-300 ${errors.strike_help ? "textarea-error" : ""}`}
                   rows={2}
                   placeholder="e.g., I'm good at packing, cleaning, heavy lifting..."
                   value={state.value}
@@ -126,8 +136,7 @@ export function Step4Participation({ form, errors }: Step4ParticipationProps) {
                 />
               )}
             </form.Field>
-            {errors.strike_help && <p className="label text-error text-sm">{errors.strike_help}</p>}
-          </fieldset>
+          </Field>
         </div>
       )}
     </div>

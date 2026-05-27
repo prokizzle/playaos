@@ -1,5 +1,6 @@
 "use client";
 
+import { Field, Input, Textarea } from "@playaos/ui-kit";
 import { useStore } from "@tanstack/react-store";
 import { Link2 } from "lucide-react";
 
@@ -23,15 +24,17 @@ export function Step2Connection({ form, errors }: Step2ConnectionProps) {
       </div>
 
       {/* How heard textarea */}
-      <fieldset className="fieldset">
-        <label htmlFor="how_heard" className="fieldset-legend text-base-content">
-          How did you hear about us?
-        </label>
+      <Field
+        htmlFor="how_heard"
+        label="How did you hear about us?"
+        legendClassName="text-base-content"
+        error={errors.how_heard}
+      >
         <form.Field name="how_heard">
           {({ state, handleChange, handleBlur }) => (
-            <textarea
+            <Textarea
               id="how_heard"
-              className={`textarea textarea-bordered w-full border-base-300 ${errors.how_heard ? "textarea-error" : ""}`}
+              className={`border-base-300 ${errors.how_heard ? "textarea-error" : ""}`}
               rows={3}
               placeholder="Tell us how you found out about the camp..."
               value={state.value}
@@ -40,17 +43,21 @@ export function Step2Connection({ form, errors }: Step2ConnectionProps) {
             />
           )}
         </form.Field>
-        {errors.how_heard && <p className="label text-error text-sm">{errors.how_heard}</p>}
-      </fieldset>
+      </Field>
 
       {/* Burning Man before radio */}
-      <fieldset className="fieldset">
-        <legend className="fieldset-legend text-base-content">Have you been to Burning Man before?</legend>
+      <Field
+        htmlFor="burning_man_before_yes"
+        label="Have you been to Burning Man before?"
+        legendClassName="text-base-content"
+        error={errors.burning_man_before}
+      >
         <form.Field name="burning_man_before">
           {({ state, handleChange }) => (
             <div className="flex gap-4">
               <label className="label cursor-pointer gap-2">
                 <input
+                  id="burning_man_before_yes"
                   type="radio"
                   name="burning_man_before"
                   className="radio radio-primary"
@@ -72,18 +79,22 @@ export function Step2Connection({ form, errors }: Step2ConnectionProps) {
             </div>
           )}
         </form.Field>
-        {errors.burning_man_before && <p className="label text-error text-sm">{errors.burning_man_before}</p>}
-      </fieldset>
+      </Field>
 
       {/* Which years - conditional */}
       {burningManBefore === "yes" && (
-        <fieldset className="fieldset border-primary/20 border-l-4 pl-4">
-          <legend className="fieldset-legend text-base-content">Which years have you attended?</legend>
+        <Field
+          htmlFor="burning_man_years"
+          label="Which years have you attended?"
+          legendClassName="text-base-content"
+          className="border-primary/20 border-l-4 pl-4"
+        >
           <form.Field name="burning_man_years">
             {({ state, handleChange, handleBlur }) => (
-              <input
+              <Input
+                id="burning_man_years"
                 type="text"
-                className="input input-bordered w-full border-base-300"
+                className="border-base-300"
                 placeholder="e.g., 2019, 2022, 2023"
                 value={state.value}
                 onChange={(e) => handleChange(e.target.value)}
@@ -91,7 +102,7 @@ export function Step2Connection({ form, errors }: Step2ConnectionProps) {
               />
             )}
           </form.Field>
-        </fieldset>
+        </Field>
       )}
 
       {/* First-timer alert */}

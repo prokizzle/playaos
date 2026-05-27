@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Field, Input, Textarea } from "@playaos/ui-kit";
 
 import { submitDeleteRequest } from "./actions";
 
@@ -38,47 +38,17 @@ export function DeleteAccountForm() {
         </div>
       )}
 
-      <fieldset className="fieldset">
-        <label className="fieldset-legend" htmlFor="name">
-          Full Name
-        </label>
-        <input
-          id="name"
-          name="name"
-          type="text"
-          required
-          className="input input-bordered w-full"
-          placeholder="Your full name"
-        />
-      </fieldset>
+      <Field htmlFor="name" label="Full Name">
+        <Input id="name" name="name" type="text" required placeholder="Your full name" />
+      </Field>
 
-      <fieldset className="fieldset">
-        <label className="fieldset-legend" htmlFor="email">
-          Email Address
-        </label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          required
-          className="input input-bordered w-full"
-          placeholder="you@example.com"
-        />
-        <p className="fieldset-label">The email associated with your account</p>
-      </fieldset>
+      <Field htmlFor="email" label="Email Address" helper="The email associated with your account">
+        <Input id="email" name="email" type="email" required placeholder="you@example.com" />
+      </Field>
 
-      <fieldset className="fieldset">
-        <label className="fieldset-legend" htmlFor="reason">
-          Reason (optional)
-        </label>
-        <textarea
-          id="reason"
-          name="reason"
-          className="textarea textarea-bordered w-full"
-          rows={3}
-          placeholder="Let us know why you'd like your data deleted"
-        />
-      </fieldset>
+      <Field htmlFor="reason" label="Reason (optional)">
+        <Textarea id="reason" name="reason" rows={3} placeholder="Let us know why you'd like your data deleted" />
+      </Field>
 
       <Button
         type="submit"
