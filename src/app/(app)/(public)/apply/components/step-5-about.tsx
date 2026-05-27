@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Field, Textarea } from "@playaos/ui-kit";
 import { Sparkles } from "lucide-react";
 
 import type { ApplicationWizardForm } from "../application-wizard";
@@ -49,32 +50,32 @@ export function Step5About({ form, errors }: Step5AboutProps) {
       </div>
 
       {/* Why Burning Man */}
-      <fieldset className="fieldset">
-        <legend className="fieldset-legend text-base-content">Why Burning Man?</legend>
+      <Field htmlFor="about_why_burning_man" label="Why Burning Man?">
         <p className="mb-2 text-base-content/60 text-sm">
           What draws you to the playa? First-timer excitement or veteran perspective welcome.
         </p>
-        <textarea
-          className={`textarea textarea-bordered w-full border-base-300 ${errors.about_yourself ? "textarea-error" : ""}`}
+        <Textarea
+          id="about_why_burning_man"
+          className={errors.about_yourself ? "textarea-error" : ""}
           rows={3}
           placeholder="e.g., I've always wanted to experience the art and community..."
           value={whyBurningMan}
           onChange={(e) => setWhyBurningMan(e.target.value)}
         />
-      </fieldset>
+      </Field>
 
       {/* What you'll bring */}
-      <fieldset className="fieldset">
-        <legend className="fieldset-legend text-base-content">What will you bring to the camp?</legend>
+      <Field htmlFor="about_what_youll_bring" label="What will you bring to the camp?">
         <p className="mb-2 text-base-content/60 text-sm">Skills, energy, ideas—whatever makes you you.</p>
-        <textarea
-          className={`textarea textarea-bordered w-full border-base-300 ${errors.about_yourself ? "textarea-error" : ""}`}
+        <Textarea
+          id="about_what_youll_bring"
+          className={errors.about_yourself ? "textarea-error" : ""}
           rows={3}
           placeholder="e.g., I'm a great cook, love meeting new people, and can DJ..."
           value={whatYoullBring}
           onChange={(e) => setWhatYoullBring(e.target.value)}
         />
-      </fieldset>
+      </Field>
 
       {errors.about_yourself && (
         <div role="alert" className="alert alert-error">

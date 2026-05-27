@@ -1,5 +1,6 @@
 "use client";
 
+import { Field, Textarea } from "@playaos/ui-kit";
 import { useStore } from "@tanstack/react-store";
 import { Tent } from "lucide-react";
 
@@ -40,15 +41,20 @@ export function Step3Logistics({ form, errors }: Step3LogisticsProps) {
       </div>
 
       {/* Shelter type radio group */}
-      <fieldset className="fieldset">
-        <legend className="fieldset-legend text-base-content">Shelter Type</legend>
+      <Field
+        htmlFor="shelter_type"
+        label="Shelter Type"
+        legendClassName="text-base-content"
+        error={errors.shelter_type}
+      >
         <form.Field name="shelter_type">
           {({ handleChange }) => (
             <div className="space-y-2">
-              {shelterTypes.map((type) => (
+              {shelterTypes.map((type, index) => (
                 <label key={type.value} className="label cursor-pointer justify-start gap-3">
                   <input
                     type="radio"
+                    id={index === 0 ? "shelter_type" : undefined}
                     name="shelter_type"
                     className="radio radio-primary"
                     checked={shelterType === type.value}
@@ -60,17 +66,21 @@ export function Step3Logistics({ form, errors }: Step3LogisticsProps) {
             </div>
           )}
         </form.Field>
-        {errors.shelter_type && <p className="label text-error text-sm">{errors.shelter_type}</p>}
-      </fieldset>
+      </Field>
 
       {/* Shelter mates - conditional */}
       {showShelterMates && (
-        <fieldset className="fieldset border-primary/20 border-l-4 pl-4">
-          <legend className="fieldset-legend text-base-content">Who's sharing your shelter?</legend>
+        <Field
+          htmlFor="shelter_mates"
+          label="Who's sharing your shelter?"
+          legendClassName="text-base-content"
+          className="border-primary/20 border-l-4 pl-4"
+        >
           <form.Field name="shelter_mates">
             {({ state, handleChange, handleBlur }) => (
-              <textarea
-                className="textarea textarea-bordered w-full border-base-300"
+              <Textarea
+                id="shelter_mates"
+                className="border-base-300"
                 rows={2}
                 placeholder="List the names of people sharing your shelter..."
                 value={state.value}
@@ -79,19 +89,24 @@ export function Step3Logistics({ form, errors }: Step3LogisticsProps) {
               />
             )}
           </form.Field>
-        </fieldset>
+        </Field>
       )}
 
       {/* Ticket status radio group */}
-      <fieldset className="fieldset">
-        <legend className="fieldset-legend text-base-content">Ticket Status</legend>
+      <Field
+        htmlFor="ticket_status"
+        label="Ticket Status"
+        legendClassName="text-base-content"
+        error={errors.ticket_status}
+      >
         <form.Field name="ticket_status">
           {({ handleChange }) => (
             <div className="space-y-2">
-              {ticketOptions.map((option) => (
+              {ticketOptions.map((option, index) => (
                 <label key={option.value} className="label cursor-pointer justify-start gap-3">
                   <input
                     type="radio"
+                    id={index === 0 ? "ticket_status" : undefined}
                     name="ticket_status"
                     className="radio radio-primary"
                     checked={ticketStatus === option.value}
@@ -103,8 +118,7 @@ export function Step3Logistics({ form, errors }: Step3LogisticsProps) {
             </div>
           )}
         </form.Field>
-        {errors.ticket_status && <p className="label text-error text-sm">{errors.ticket_status}</p>}
-      </fieldset>
+      </Field>
 
       {/* Looking for ticket alert */}
       {ticketStatus === "looking" && (
