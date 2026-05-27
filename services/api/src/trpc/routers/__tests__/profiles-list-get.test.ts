@@ -48,7 +48,7 @@ function withAdminRoleQuery(db: unknown): TRPCContext["db"] {
         findFirst: vi.fn().mockResolvedValue({ role: "admin" }),
       },
     },
-  } as TRPCContext["db"];
+  } as unknown as TRPCContext["db"];
 }
 
 function makeAdminCtx(db: unknown): TRPCContext {
