@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 import { Check, Minus } from "lucide-react";
 
 import { useToast } from "@/components/ui/toast";
@@ -88,85 +88,80 @@ export function BillingPlans({ currentPlan, orgId, billingEnabled }: BillingPlan
           const canUpgrade = billingEnabled && orgId && PAID_PLANS.has(p.id) && p.id !== currentPlan;
 
           return (
-            <div
+            <Card
               key={p.id}
-              className={cn(
-                "card border bg-base-100 shadow-sm",
-                p.id === currentPlan ? "border-primary" : "border-base-300",
-              )}
+              title={p.name}
+              subtitle={p.description}
+              className={cn("border shadow-sm", p.id === currentPlan ? "border-primary" : "border-base-300")}
             >
-              <div className="card-body">
-                <h3 className="card-title">{p.name}</h3>
-                <p className="text-base-content/60 text-sm">{p.description}</p>
-                <p className="mt-1 font-bold text-xl">
-                  {price === 0 ? (
-                    "Free"
-                  ) : billing === "annual" ? (
-                    <>
-                      ${price}
-                      <span className="ml-1 font-normal text-base-content/50 text-sm">/yr</span>
-                    </>
+              <p className="mt-1 font-bold text-xl">
+                {price === 0 ? (
+                  "Free"
+                ) : billing === "annual" ? (
+                  <>
+                    ${price}
+                    <span className="ml-1 font-normal text-base-content/50 text-sm">/yr</span>
+                  </>
+                ) : (
+                  <>
+                    ${price}
+                    <span className="ml-1 font-normal text-base-content/50 text-sm">/mo</span>
+                  </>
+                )}
+              </p>
+
+              <ul className="mt-4 space-y-2 text-sm">
+                <li className="flex items-center gap-2">
+                  {p.memberPortal ? (
+                    <Check className="h-4 w-4 text-success" />
                   ) : (
-                    <>
-                      ${price}
-                      <span className="ml-1 font-normal text-base-content/50 text-sm">/mo</span>
-                    </>
+                    <Minus className="h-4 w-4 text-base-content/30" />
                   )}
-                </p>
+                  Member portal
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-success" />
+                  {p.maxMembers === Infinity ? "Unlimited" : p.maxMembers} members
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-success" />
+                  {p.maxAdmins === Infinity ? "Unlimited" : p.maxAdmins} admins
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-success" />
+                  {p.maxCamps} {p.maxCamps === 1 ? "camp" : "camps"}
+                </li>
+                <li className="flex items-center gap-2">
+                  {p.customDomain ? (
+                    <Check className="h-4 w-4 text-success" />
+                  ) : (
+                    <Minus className="h-4 w-4 text-base-content/30" />
+                  )}
+                  Custom domain
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-success" />
+                  {p.support} support
+                </li>
+              </ul>
 
-                <ul className="mt-4 space-y-2 text-sm">
-                  <li className="flex items-center gap-2">
-                    {p.memberPortal ? (
-                      <Check className="h-4 w-4 text-success" />
-                    ) : (
-                      <Minus className="h-4 w-4 text-base-content/30" />
-                    )}
-                    Member portal
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-success" />
-                    {p.maxMembers === Infinity ? "Unlimited" : p.maxMembers} members
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-success" />
-                    {p.maxAdmins === Infinity ? "Unlimited" : p.maxAdmins} admins
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-success" />
-                    {p.maxCamps} {p.maxCamps === 1 ? "camp" : "camps"}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    {p.customDomain ? (
-                      <Check className="h-4 w-4 text-success" />
-                    ) : (
-                      <Minus className="h-4 w-4 text-base-content/30" />
-                    )}
-                    Custom domain
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-success" />
-                    {p.support} support
-                  </li>
-                </ul>
-
-                <div className="card-actions mt-4">
-                  {p.id === currentPlan ? (
-                    <span className="badge badge-primary">Current plan</span>
-                  ) : canUpgrade ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleUpgrade(p.id)}
-                      disabled={loading !== null}
-                      loading={loading === p.id}
-                      loadingLabel={<span className="loading loading-spinner loading-xs" />}
-                    >
-                      {isUpgrade ? "Upgrade" : "Downgrade"}
-                    </Button>
-                  ) : null}
-                </div>
+              <div className="mt-4 flex gap-2">
+                {p.id === currentPlan ? (
+                  <span className="badge badge-primary">Current plan</span>
+                ) : canUpgrade ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleUpgrade(p.id)}
+                    disabled={loading !== null}
+                    loading={loading === p.id}
+                    loadingLabel={<span className="loading loading-spinner loading-xs" />}
+                  >
+                    {isUpgrade ? "Upgrade" : "Downgrade"}
+                  </Button>
+                ) : null}
               </div>
-            </div>
+            </Card>
           );
         })}
       </div>

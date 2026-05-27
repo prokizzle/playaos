@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, isNull } from "drizzle-orm";
 import { ArrowLeft, Check, Mail, Server } from "lucide-react";
 
@@ -52,142 +52,146 @@ export default async function PlatformIntegrationsPage() {
 
       <div className="grid gap-4 md:grid-cols-2">
         {/* Resend Card */}
-        <div className="card bg-base-100 shadow-sm">
-          <div className="card-body">
-            <div className="flex items-center gap-2">
+        <Card
+          className="shadow-sm"
+          title={
+            <span className="flex items-center gap-2">
               <Mail className="h-5 w-5" />
-              <h3 className="card-title text-lg">Resend</h3>
+              Resend
               {resendIntegration?.isActive && (
                 <span className="badge badge-success gap-1">
                   <Check className="h-3 w-3" /> Active
                 </span>
               )}
-            </div>
-            <p className="mb-4 text-base-content/60 text-sm">Use a Resend API key for platform email delivery</p>
+            </span>
+          }
+        >
+          <p className="mb-4 text-base-content/60 text-sm">Use a Resend API key for platform email delivery</p>
 
-            {!resendIntegration?.isActive && (
-              <form
-                action={async (fd: FormData) => {
-                  "use server";
-                  await savePlatformResend(fd);
-                }}
-              >
-                <fieldset className="fieldset mb-2">
-                  <label className="fieldset-legend" htmlFor="platform-resend-key">
-                    Resend API Key
-                  </label>
-                  <input
-                    id="platform-resend-key"
-                    name="apiKey"
-                    className="input input-bordered w-full"
-                    placeholder="re_..."
-                  />
-                </fieldset>
-                <Button type="submit" variant="primary" size="sm">
-                  Connect
-                </Button>
-              </form>
-            )}
+          {!resendIntegration?.isActive && (
+            <form
+              action={async (fd: FormData) => {
+                "use server";
+                await savePlatformResend(fd);
+              }}
+            >
+              <fieldset className="fieldset mb-2">
+                <label className="fieldset-legend" htmlFor="platform-resend-key">
+                  Resend API Key
+                </label>
+                <input
+                  id="platform-resend-key"
+                  name="apiKey"
+                  className="input input-bordered w-full"
+                  placeholder="re_..."
+                />
+              </fieldset>
+              <Button type="submit" variant="primary" size="sm">
+                Connect
+              </Button>
+            </form>
+          )}
 
-            {resendIntegration?.isActive && (
-              <form
-                action={async () => {
-                  "use server";
-                  await disconnectPlatformIntegration("resend");
-                }}
-              >
-                <Button type="submit" variant="outline" size="sm" className="btn-error">
-                  Disconnect
-                </Button>
-              </form>
-            )}
-          </div>
-        </div>
+          {resendIntegration?.isActive && (
+            <form
+              action={async () => {
+                "use server";
+                await disconnectPlatformIntegration("resend");
+              }}
+            >
+              <Button type="submit" variant="outline" size="sm" className="btn-error">
+                Disconnect
+              </Button>
+            </form>
+          )}
+        </Card>
 
         {/* SMTP Card */}
-        <div className="card bg-base-100 shadow-sm">
-          <div className="card-body">
-            <div className="flex items-center gap-2">
+        <Card
+          className="shadow-sm"
+          title={
+            <span className="flex items-center gap-2">
               <Server className="h-5 w-5" />
-              <h3 className="card-title text-lg">SMTP</h3>
+              SMTP
               {smtpIntegration?.isActive && (
                 <span className="badge badge-success gap-1">
                   <Check className="h-3 w-3" /> Active
                 </span>
               )}
-            </div>
-            <p className="mb-4 text-base-content/60 text-sm">Connect any SMTP server (SES, Postmark, SendGrid, etc.)</p>
+            </span>
+          }
+        >
+          <p className="mb-4 text-base-content/60 text-sm">Connect any SMTP server (SES, Postmark, SendGrid, etc.)</p>
 
-            {!smtpIntegration?.isActive && (
-              <form
-                action={async (fd: FormData) => {
-                  "use server";
-                  await savePlatformSmtp(fd);
-                }}
-              >
-                <fieldset className="fieldset mb-2">
-                  <label className="fieldset-legend" htmlFor="platform-smtp-host">
-                    Host
+          {!smtpIntegration?.isActive && (
+            <form
+              action={async (fd: FormData) => {
+                "use server";
+                await savePlatformSmtp(fd);
+              }}
+            >
+              <fieldset className="fieldset mb-2">
+                <label className="fieldset-legend" htmlFor="platform-smtp-host">
+                  Host
+                </label>
+                <input
+                  id="platform-smtp-host"
+                  name="host"
+                  className="input input-bordered w-full"
+                  placeholder="smtp.example.com"
+                />
+              </fieldset>
+              <div className="mb-2 flex gap-2">
+                <fieldset className="fieldset flex-1">
+                  <label className="fieldset-legend" htmlFor="platform-smtp-port">
+                    Port
                   </label>
                   <input
-                    id="platform-smtp-host"
-                    name="host"
+                    id="platform-smtp-port"
+                    name="port"
+                    type="number"
                     className="input input-bordered w-full"
-                    placeholder="smtp.example.com"
+                    defaultValue="587"
                   />
                 </fieldset>
-                <div className="mb-2 flex gap-2">
-                  <fieldset className="fieldset flex-1">
-                    <label className="fieldset-legend" htmlFor="platform-smtp-port">
-                      Port
-                    </label>
-                    <input
-                      id="platform-smtp-port"
-                      name="port"
-                      type="number"
-                      className="input input-bordered w-full"
-                      defaultValue="587"
-                    />
-                  </fieldset>
-                  <fieldset className="fieldset">
-                    <label className="fieldset-legend" htmlFor="platform-smtp-secure">
-                      TLS
-                    </label>
-                    <input id="platform-smtp-secure" name="secure" type="checkbox" className="checkbox" />
-                  </fieldset>
-                </div>
-                <fieldset className="fieldset mb-2">
-                  <label className="fieldset-legend" htmlFor="platform-smtp-user">
-                    Username
+                <fieldset className="fieldset">
+                  <label className="fieldset-legend" htmlFor="platform-smtp-secure">
+                    TLS
                   </label>
-                  <input id="platform-smtp-user" name="user" className="input input-bordered w-full" />
+                  <input id="platform-smtp-secure" name="secure" type="checkbox" className="checkbox" />
                 </fieldset>
-                <fieldset className="fieldset mb-2">
-                  <label className="fieldset-legend" htmlFor="platform-smtp-pass">
-                    Password
-                  </label>
-                  <input id="platform-smtp-pass" name="pass" type="password" className="input input-bordered w-full" />
-                </fieldset>
-                <Button type="submit" variant="primary" size="sm">
-                  Connect
-                </Button>
-              </form>
-            )}
+              </div>
+              <fieldset className="fieldset mb-2">
+                <label className="fieldset-legend" htmlFor="platform-smtp-user">
+                  Username
+                </label>
+                <input id="platform-smtp-user" name="user" className="input input-bordered w-full" />
+              </fieldset>
+              <fieldset className="fieldset mb-2">
+                <label className="fieldset-legend" htmlFor="platform-smtp-pass">
+                  Password
+                </label>
+                <input id="platform-smtp-pass" name="pass" type="password" className="input input-bordered w-full" />
+              </fieldset>
+              <Button type="submit" variant="primary" size="sm">
+                Connect
+              </Button>
+            </form>
+          )}
 
-            {smtpIntegration?.isActive && (
-              <form
-                action={async () => {
-                  "use server";
-                  await disconnectPlatformIntegration("smtp");
-                }}
-              >
-                <Button type="submit" variant="outline" size="sm" className="btn-error">
-                  Disconnect
-                </Button>
-              </form>
-            )}
-          </div>
-        </div>
+          {smtpIntegration?.isActive && (
+            <form
+              action={async () => {
+                "use server";
+                await disconnectPlatformIntegration("smtp");
+              }}
+            >
+              <Button type="submit" variant="outline" size="sm" className="btn-error">
+                Disconnect
+              </Button>
+            </form>
+          )}
+        </Card>
       </div>
     </div>
   );

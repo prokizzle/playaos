@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 import { eq } from "drizzle-orm";
 
 import { getPlatformUser } from "@/lib/auth/platform";
@@ -28,19 +28,13 @@ export default async function OrgsPage() {
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {orgs.map((org) => (
-          <div key={org.id} className="card bg-base-100 shadow-sm">
-            <div className="card-body">
-              <h2 className="card-title">{org.name}</h2>
-              <p className="text-base-content/60 text-sm">
-                {org.slug}.{BASE_DOMAIN}
-              </p>
-              <div className="card-actions justify-end">
-                <Button asChild variant="ghost" size="sm">
-                  <a href={`https://${org.slug}.${BASE_DOMAIN}/admin`}>Open portal →</a>
-                </Button>
-              </div>
+          <Card key={org.id} className="shadow-sm" title={org.name} subtitle={`${org.slug}.${BASE_DOMAIN}`}>
+            <div className="flex justify-end gap-2">
+              <Button asChild variant="ghost" size="sm">
+                <a href={`https://${org.slug}.${BASE_DOMAIN}/admin`}>Open portal →</a>
+              </Button>
             </div>
-          </div>
+          </Card>
         ))}
         {orgs.length === 0 && (
           <div className="col-span-full py-16 text-center text-base-content/60">
