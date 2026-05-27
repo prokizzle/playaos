@@ -8,7 +8,7 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
-import { Card } from "@playaos/ui-kit";
+import { Card, StatCard } from "@playaos/ui-kit";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { createVendor } from "./actions";
@@ -167,30 +167,28 @@ export default async function AdminVendorsPage({
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="card bg-base-100 shadow">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl">{stats.totalVendors}</div>
-            <div className="text-base-content/60 text-sm">Vendors</div>
-          </div>
-        </div>
-        <div className="card border border-info/30 bg-info/10">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl text-info">${stats.totalQuoted.toLocaleString()}</div>
-            <div className="text-base-content/60 text-sm">Quoted</div>
-          </div>
-        </div>
-        <div className="card border border-success/30 bg-success/10">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl text-success">${stats.totalPaid.toLocaleString()}</div>
-            <div className="text-base-content/60 text-sm">Paid</div>
-          </div>
-        </div>
-        <div className="card border border-warning/30 bg-warning/10">
-          <div className="card-body p-4">
-            <div className="font-bold text-2xl text-warning">${stats.totalDue.toLocaleString()}</div>
-            <div className="text-base-content/60 text-sm">Balance Due</div>
-          </div>
-        </div>
+        <StatCard value={stats.totalVendors} label="Vendors" bodyClassName="p-4" />
+        <StatCard
+          variant="info"
+          value={`$${stats.totalQuoted.toLocaleString()}`}
+          label="Quoted"
+          valueClassName="text-info"
+          bodyClassName="p-4"
+        />
+        <StatCard
+          variant="success"
+          value={`$${stats.totalPaid.toLocaleString()}`}
+          label="Paid"
+          valueClassName="text-success"
+          bodyClassName="p-4"
+        />
+        <StatCard
+          variant="warning"
+          value={`$${stats.totalDue.toLocaleString()}`}
+          label="Balance Due"
+          valueClassName="text-warning"
+          bodyClassName="p-4"
+        />
       </div>
 
       {/* Filters + Add Vendor */}

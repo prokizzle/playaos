@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 import { Pencil } from "lucide-react";
 
 import { VENDOR_TYPES, vendorTypeLabels } from "./types";
@@ -57,7 +57,7 @@ export function VendorCard({
   const isOnPlaya = vendor.vendor_type === "on_playa";
 
   return (
-    <div className="card bg-base-100 shadow">
+    <Card noPadding>
       <div className="flex items-start justify-between border-base-300 border-b px-6 py-4">
         {isEditing ? (
           <form action={handleUpdate} className="w-full space-y-4">
@@ -295,6 +295,6 @@ export function VendorCard({
       </div>
 
       {children}
-    </div>
+    </Card>
   );
 }
