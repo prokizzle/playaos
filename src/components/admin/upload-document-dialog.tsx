@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Field, Input, Select, Textarea } from "@playaos/ui-kit";
 
 import { type FileWithPreview, useR2Upload } from "@/hooks/use-r2-upload";
 
@@ -132,49 +132,36 @@ export function UploadDocumentDialog({ actions }: UploadDocumentDialogProps) {
           <h3 className="font-bold text-lg">Upload Document</h3>
 
           <form ref={formRef} onSubmit={handleSubmit} className="mt-4 space-y-4">
-            <fieldset className="fieldset">
-              <label htmlFor="name" className="fieldset-legend">
-                Document Name
-              </label>
-              <input id="name" name="name" className="input input-bordered w-full" required />
-            </fieldset>
+            <Field htmlFor="name" label="Document Name">
+              <Input id="name" name="name" required />
+            </Field>
 
-            <fieldset className="fieldset">
-              <label htmlFor="description" className="fieldset-legend">
-                Description
-              </label>
-              <textarea id="description" name="description" className="textarea textarea-bordered w-full" rows={2} />
-            </fieldset>
+            <Field htmlFor="description" label="Description">
+              <Textarea id="description" name="description" rows={2} />
+            </Field>
 
-            <fieldset className="fieldset">
-              <label htmlFor="document_type" className="fieldset-legend">
-                Document Type
-              </label>
-              <select
+            <Field htmlFor="document_type" label="Document Type">
+              <Select
                 id="document_type"
                 name="document_type"
-                className="select select-bordered w-full"
                 value={documentType}
                 onChange={(e) => setDocumentType(e.target.value as "required" | "resource")}
               >
                 <option value="resource">Informational Resource</option>
                 <option value="required">Needs Signature</option>
-              </select>
-            </fieldset>
+              </Select>
+            </Field>
 
             {documentType === "required" && (
               <>
-                <fieldset className="fieldset">
-                  <label htmlFor="deadline" className="fieldset-legend">
-                    Deadline
-                  </label>
-                  <input id="deadline" name="deadline" type="date" className="input input-bordered w-full" />
-                </fieldset>
+                <Field htmlFor="deadline" label="Deadline">
+                  <Input id="deadline" name="deadline" type="date" />
+                </Field>
 
-                <fieldset className="fieldset">
-                  <span className="fieldset-legend">Signature Type</span>
+                <Field htmlFor="requires_esignature" label="Signature Type">
                   <label className="flex cursor-pointer items-center gap-3">
                     <input
+                      id="requires_esignature"
                       type="checkbox"
                       className="toggle toggle-primary"
                       checked={requiresEsignature}
@@ -196,22 +183,23 @@ export function UploadDocumentDialog({ actions }: UploadDocumentDialogProps) {
                       PDF files only — signatures are overlaid onto the PDF.
                     </p>
                   )}
-                </fieldset>
+                </Field>
               </>
             )}
 
-            <fieldset className="fieldset">
-              {/* biome-ignore lint/a11y/noLabelWithoutControl: DaisyUI fieldset-legend pattern, input is inside dropzone below */}
-              <label className="fieldset-legend">
-                {documentType === "required" && requiresEsignature ? "File (PDF required)" : "File (PDF recommended)"}
-              </label>
+            <Field
+              htmlFor="file-upload"
+              label={
+                documentType === "required" && requiresEsignature ? "File (PDF required)" : "File (PDF recommended)"
+              }
+            >
               <div
                 {...getRootProps()}
                 className={`cursor-pointer rounded-lg border-2 border-dashed p-6 text-center transition-colors ${
                   isDragActive ? "border-primary bg-primary/10" : "border-base-300 hover:border-primary"
                 }`}
               >
-                <input {...getInputProps()} />
+                <input {...getInputProps({ id: "file-upload" })} />
                 {upload.files.length === 0 ? (
                   <div className="text-base-content/60">
                     <p className="mb-1">Drag & drop a file here, or click to select</p>
@@ -242,7 +230,7 @@ export function UploadDocumentDialog({ actions }: UploadDocumentDialogProps) {
                   </div>
                 )}
               </div>
-            </fieldset>
+            </Field>
 
             {(error || upload.errors.length > 0) && (
               <div className="alert alert-error">
