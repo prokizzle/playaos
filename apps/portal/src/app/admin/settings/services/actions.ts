@@ -1,8 +1,10 @@
 "use server";
 
 import { db } from "@playa-os/db/client";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { invalidate } from "@playa-os/portal-infra/cache/invalidate";
-import { ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { ForbiddenError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { sql } from "drizzle-orm";
 
@@ -30,6 +32,10 @@ function slugFromName(name: string): string {
 export async function createCampService(formData: FormData) {
   return withErrorHandling(
     async () => {
+      await requireAdminContext();
+      if (!(await hasAdminRole("operations"))) {
+        throw new ForbiddenError("Operations role required to manage camp services.");
+      }
       const name = (formData.get("name") as string)?.trim();
       if (!name) throw new ValidationError("Name is required");
 
@@ -55,6 +61,10 @@ export async function createCampService(formData: FormData) {
 export async function updateCampService(id: string, updates: CampServiceUpdate) {
   return withErrorHandling(
     async () => {
+      await requireAdminContext();
+      if (!(await hasAdminRole("operations"))) {
+        throw new ForbiddenError("Operations role required to manage camp services.");
+      }
       // Build update using sql template to safely handle dynamic fields
       const parts: ReturnType<typeof sql>[] = [];
 
@@ -83,6 +93,10 @@ export async function updateCampService(id: string, updates: CampServiceUpdate) 
 export async function deleteCampService(id: string) {
   return withErrorHandling(
     async () => {
+      await requireAdminContext();
+      if (!(await hasAdminRole("operations"))) {
+        throw new ForbiddenError("Operations role required to manage camp services.");
+      }
       await db.execute(sql`DELETE FROM camp_services WHERE id = ${id}`);
       invalidate.settingsServices();
     },
