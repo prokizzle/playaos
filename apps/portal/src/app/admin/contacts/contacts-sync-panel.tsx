@@ -86,7 +86,13 @@ export function ContactsSyncPanel() {
           )}
         </Button>
 
-        <Button variant="error" className="btn-outline" disabled={isSyncing} loading={isDeleting} onClick={handleDelete}>
+        <Button
+          variant="error"
+          className="btn-outline"
+          disabled={isSyncing}
+          loading={isDeleting}
+          onClick={handleDelete}
+        >
           {isDeleting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
