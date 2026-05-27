@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { applicationSchema, step4Schema, step5Schema } from "./schemas";
+import { type ApplicationFormData, applicationSchema, step4Schema, step5Schema } from "./applications-schema.js";
+import type { ApplicationCreatePayload } from "./types.js";
+
+// Compile-time single-source-of-truth guard (PLA-483): the zod-inferred form type
+// and the zod-free wire payload must stay mutually assignable. tsc fails here on drift,
+// replacing the old "kept in sync manually" comment with an enforced contract.
+type AssertExtends<A, B> = A extends B ? true : never;
+const _formMatchesPayload: AssertExtends<ApplicationFormData, ApplicationCreatePayload> = true;
+const _payloadMatchesForm: AssertExtends<ApplicationCreatePayload, ApplicationFormData> = true;
+void _formMatchesPayload;
+void _payloadMatchesForm;
 
 describe("apply schemas", () => {
   describe("step4Schema", () => {

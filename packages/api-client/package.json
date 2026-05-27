@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./schemas": {
+      "types": "./dist/applications-schema.d.ts",
+      "import": "./dist/applications-schema.js"
     }
   },
   "files": ["dist", "README.md"],
@@ -20,10 +24,18 @@
   },
   "keywords": ["playaos", "burning-man", "camp-management", "api-client"],
   "license": "MIT",
-  "dependencies": {},
+  "peerDependencies": {
+    "zod": "^4.4.3"
+  },
+  "peerDependenciesMeta": {
+    "zod": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.5"
+    "vitest": "^4.1.5",
+    "zod": "^4.4.3"
   }
 }
