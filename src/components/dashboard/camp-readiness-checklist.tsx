@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 import { CheckCircle2, Circle, Clock, PartyPopper } from "lucide-react";
 
 import type { GateRequirement, GateResult } from "@/lib/gates";
@@ -94,32 +94,30 @@ export function CampReadinessChecklist({ gates }: CampReadinessChecklistProps) {
   const hasAdminRequirements = admin.requirements.length > 0;
 
   return (
-    <div className="card bg-base-100 shadow-sm">
-      <div className="card-body">
-        <div className="flex items-center justify-between pb-3">
-          <h2 className="card-title text-lg">Camp Readiness</h2>
-          <span className="font-bold text-2xl">{overallReadiness}%</span>
-        </div>
-        <div className="w-full">
-          <progress className={`progress ${getProgressColor()} w-full`} value={overallReadiness} max="100" />
-        </div>
-
-        <div className="mt-4 space-y-6">
-          <GateSection title="Account Status" gate={active} />
-          <GateSection title="Profile Completion" gate={gates.profile} />
-          <GateSection title="Shift Eligibility" gate={shift} />
-          <GateSection title="Shelter Placement" gate={shelter} />
-          {hasAdminRequirements && <GateSection title="Admin Setup" gate={admin} />}
-
-          {overallReadiness === 100 && (
-            <div className="py-4 text-center">
-              <div className="flex items-center justify-center gap-2 font-medium text-lg text-success">
-                <PartyPopper className="h-5 w-5" /> You&apos;re all set for camp!
-              </div>
-            </div>
-          )}
-        </div>
+    <Card
+      className="shadow-sm"
+      title="Camp Readiness"
+      actions={<span className="font-bold text-2xl">{overallReadiness}%</span>}
+    >
+      <div className="w-full">
+        <progress className={`progress ${getProgressColor()} w-full`} value={overallReadiness} max="100" />
       </div>
-    </div>
+
+      <div className="mt-4 space-y-6">
+        <GateSection title="Account Status" gate={active} />
+        <GateSection title="Profile Completion" gate={gates.profile} />
+        <GateSection title="Shift Eligibility" gate={shift} />
+        <GateSection title="Shelter Placement" gate={shelter} />
+        {hasAdminRequirements && <GateSection title="Admin Setup" gate={admin} />}
+
+        {overallReadiness === 100 && (
+          <div className="py-4 text-center">
+            <div className="flex items-center justify-center gap-2 font-medium text-lg text-success">
+              <PartyPopper className="h-5 w-5" /> You&apos;re all set for camp!
+            </div>
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }
