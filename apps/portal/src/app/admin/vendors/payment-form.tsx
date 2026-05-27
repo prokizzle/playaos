@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 interface PaymentFormProps {
   vendorId: string;
   createAction: (formData: FormData) => Promise<void>;
@@ -23,9 +25,9 @@ export function PaymentForm({ vendorId, createAction }: PaymentFormProps) {
 
   if (!isExpanded) {
     return (
-      <button type="button" className="btn btn-sm btn-outline" onClick={() => setIsExpanded(true)}>
+      <Button variant="outline" size="sm" onClick={() => setIsExpanded(true)}>
         + Add Payment
-      </button>
+      </Button>
     );
   }
 
@@ -69,12 +71,12 @@ export function PaymentForm({ vendorId, createAction }: PaymentFormProps) {
         <input id="payment-due-date" type="date" name="dueDate" className="input input-bordered input-sm bg-base-200" />
       </fieldset>
 
-      <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
+      <Button variant="primary" size="sm" type="submit" loading={isPending}>
         {isPending ? "Adding..." : "Add"}
-      </button>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIsExpanded(false)}>
+      </Button>
+      <Button variant="ghost" size="sm" onClick={() => setIsExpanded(false)}>
         Cancel
-      </button>
+      </Button>
     </form>
   );
 }

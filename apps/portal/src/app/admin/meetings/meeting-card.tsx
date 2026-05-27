@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Calendar, ChevronDown, ChevronUp, MapPin, Trash2, Users } from "lucide-react";
 
 import { deleteMeeting } from "./actions";
@@ -66,10 +67,10 @@ export function MeetingCard({ meeting }: { meeting: Meeting }) {
               <Users className="h-4 w-4" />
               <span className="text-sm">{totalRsvps} RSVPs</span>
             </div>
-            <button
-              type="button"
+            <Button
+              variant={confirming ? "error" : "ghost"}
+              size="sm"
               onClick={handleDelete}
-              className={`btn btn-ghost btn-sm ${confirming ? "btn-error" : ""}`}
               onBlur={() => setConfirming(false)}
               aria-label={
                 confirming ? `Confirm delete meeting "${meeting.title}"` : `Delete meeting "${meeting.title}"`
@@ -77,7 +78,7 @@ export function MeetingCard({ meeting }: { meeting: Meeting }) {
             >
               <Trash2 className="h-4 w-4" />
               {confirming && "Confirm"}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -124,10 +125,10 @@ export function MeetingCard({ meeting }: { meeting: Meeting }) {
         {/* Expandable RSVP details */}
         {totalRsvps > 0 && (
           <div className="mt-2">
-            <button type="button" onClick={() => setExpanded(!expanded)} className="btn btn-ghost btn-xs gap-1">
+            <Button variant="ghost" size="xs" className="gap-1" onClick={() => setExpanded(!expanded)}>
               {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
               {expanded ? "Hide" : "Show"} RSVP Details
-            </button>
+            </Button>
 
             {expanded && (
               <div className="mt-2 space-y-2">

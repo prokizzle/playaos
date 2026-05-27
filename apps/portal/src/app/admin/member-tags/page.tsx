@@ -1,7 +1,7 @@
 import { db } from "@playa-os/db/client";
 import { memberTagAssignments, memberTags, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, count, eq } from "drizzle-orm";
 
 import { assignTag, createTag, deleteTag, removeTag, updateTag } from "./actions";
@@ -106,7 +106,7 @@ export default async function AdminMemberTagsPage() {
         <p className="text-base-content/60">Create and assign labels to members</p>
       </div>
 
-      <SectionCard>
+      <Card>
         <MemberTagsManager
           tags={transformedTags}
           members={transformedMembers}
@@ -119,7 +119,7 @@ export default async function AdminMemberTagsPage() {
             removeTag,
           }}
         />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

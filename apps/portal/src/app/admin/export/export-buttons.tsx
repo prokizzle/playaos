@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { CheckCircle, Download, Loader2, Sheet, XCircle } from "lucide-react";
 
 import {
@@ -75,11 +76,11 @@ export function ExportButtons({ type }: ExportButtonsProps) {
   }
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="primary"
+      className={`${type === "all" ? "w-full" : ""}`}
+      loading={isLoading}
       onClick={handleExport}
-      disabled={isLoading}
-      className={`btn btn-primary ${type === "all" ? "w-full" : ""}`}
     >
       {isLoading ? (
         <>
@@ -92,7 +93,7 @@ export function ExportButtons({ type }: ExportButtonsProps) {
           {type === "all" ? "Download All Packets" : "Download CSV"}
         </>
       )}
-    </button>
+    </Button>
   );
 }
 
@@ -131,7 +132,7 @@ export function SyncToSheetsButton({ syncAction, label, itemLabel = "rows" }: Sy
 
   return (
     <div className="space-y-3">
-      <button type="button" onClick={handleSync} disabled={isLoading} className="btn btn-secondary w-full">
+      <Button variant="secondary" className="w-full" loading={isLoading} onClick={handleSync}>
         {isLoading ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -143,7 +144,7 @@ export function SyncToSheetsButton({ syncAction, label, itemLabel = "rows" }: Sy
             {label}
           </>
         )}
-      </button>
+      </Button>
 
       {status && (
         <div className={`alert ${status.type === "success" ? "alert-success" : "alert-error"} text-sm`}>

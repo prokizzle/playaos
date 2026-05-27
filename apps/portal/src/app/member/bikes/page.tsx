@@ -1,7 +1,7 @@
 import { db } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, notInArray } from "drizzle-orm";
 import { AlertTriangle, Bike, CheckCircle, Clock } from "lucide-react";
 
@@ -94,7 +94,7 @@ export default async function MemberBikesPage() {
 
       {/* Current Rental Status */}
       {currentRental && (
-        <SectionCard
+        <Card
           title="Your Rental"
           actions={
             <span className={`badge ${statusColors[currentRental.status] || ""}`}>
@@ -119,14 +119,15 @@ export default async function MemberBikesPage() {
                   <span>Complete payment to reserve your bike</span>
                 </div>
                 {process.env.NEXT_PUBLIC_GIVEBUTTER_BIKE_URL && (
-                  <a
-                    href={`${process.env.NEXT_PUBLIC_GIVEBUTTER_BIKE_URL}?amount=${currentRental.depositAmount}&custom_rental_id=${currentRental.id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-primary btn-block"
-                  >
-                    Pay ${Number(currentRental.depositAmount ?? 0).toFixed(2)} Deposit
-                  </a>
+                  <Button asChild variant="primary" className="btn-block">
+                    <a
+                      href={`${process.env.NEXT_PUBLIC_GIVEBUTTER_BIKE_URL}?amount=${currentRental.depositAmount}&custom_rental_id=${currentRental.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Pay ${Number(currentRental.depositAmount ?? 0).toFixed(2)} Deposit
+                    </a>
+                  </Button>
                 )}
               </div>
             )}
@@ -153,7 +154,7 @@ export default async function MemberBikesPage() {
               </p>
             )}
           </div>
-        </SectionCard>
+        </Card>
       )}
 
       {/* Waiver Warning */}
@@ -204,7 +205,7 @@ export default async function MemberBikesPage() {
       )}
 
       {/* Info */}
-      <SectionCard title="How Bike Rentals Work">
+      <Card title="How Bike Rentals Work">
         <ol className="list-inside list-decimal space-y-2 text-base-content/60 text-sm">
           <li>Sign the bike liability waiver (required)</li>
           <li>Select your bike type and pay the refundable deposit</li>
@@ -215,7 +216,7 @@ export default async function MemberBikesPage() {
           <strong>Note:</strong> Deposits are refundable if the bike is returned in good condition. Damage or loss may
           result in deposit forfeiture.
         </p>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

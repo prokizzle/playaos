@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { db } from "@playa-os/db/client";
 import { dailyHeadcount, memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { ArrowLeft, Moon, Sun, Sunrise } from "lucide-react";
 
@@ -126,10 +126,12 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
 
   return (
     <div className="space-y-6">
-      <Link href="/admin/headcounts" className="btn btn-ghost btn-sm gap-2">
-        <ArrowLeft className="h-4 w-4" />
-        Back to Headcounts
-      </Link>
+      <Button asChild variant="ghost" size="sm" className="gap-2">
+        <Link href="/admin/headcounts">
+          <ArrowLeft className="h-4 w-4" />
+          Back to Headcounts
+        </Link>
+      </Button>
 
       <div>
         <h1 className="font-bold text-3xl">{formatDate(date)}</h1>
@@ -139,7 +141,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
       </div>
 
       {/* Meal cards */}
-      <SectionCard title="Meals">
+      <Card title="Meals">
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-lg border p-4">
             <div className="flex items-center gap-2 text-base-content/60 text-sm">
@@ -163,10 +165,10 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
             <p className="mt-1 font-mono font-semibold text-2xl">{dailyData?.totalPresent ?? presentMembers.length}</p>
           </div>
         </div>
-      </SectionCard>
+      </Card>
 
       {/* Dietary summary */}
-      <SectionCard title="Dietary Restrictions">
+      <Card title="Dietary Restrictions">
         <div className="flex flex-wrap gap-2">
           {dietaryCounts.vegan > 0 && <span className="badge badge-success">{dietaryCounts.vegan} vegan</span>}
           {dietaryCounts.vegetarian > 0 && (
@@ -225,10 +227,10 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
             </div>
           </div>
         )}
-      </SectionCard>
+      </Card>
 
       {/* All members present */}
-      <SectionCard title={`All Members Present (${presentMembers.length})`} noPadding>
+      <Card title={`All Members Present (${presentMembers.length})`} noPadding>
         <div className="overflow-x-auto">
           <table className="table-sm table">
             <thead>
@@ -281,7 +283,7 @@ export default async function HeadcountDetailPage({ params }: { params: Promise<
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

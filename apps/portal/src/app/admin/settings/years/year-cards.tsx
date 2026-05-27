@@ -2,6 +2,8 @@
 
 import { useCallback, useRef, useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 import { beginNewYear, finalizeYear, saveLessonsLearned } from "./actions";
 
 interface YearData {
@@ -98,14 +100,14 @@ function YearCard({ year }: { year: YearData }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {canFinalize && (
-            <button type="button" className="btn btn-warning btn-sm" onClick={() => setConfirmAction("finalize")}>
+            <Button variant="warning" size="sm" onClick={() => setConfirmAction("finalize")}>
               Finalize {year.year}
-            </button>
+            </Button>
           )}
           {canBeginNext && (
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setConfirmAction("begin")}>
+            <Button variant="primary" size="sm" onClick={() => setConfirmAction("begin")}>
               Begin {year.year + 1}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -176,23 +178,17 @@ function YearCard({ year }: { year: YearData }) {
               </>
             )}
             <div className="modal-action">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={isPending}
-                onClick={() => setConfirmAction(null)}
-              >
+              <Button variant="ghost" disabled={isPending} onClick={() => setConfirmAction(null)}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className={`btn ${confirmAction === "finalize" ? "btn-warning" : "btn-primary"}`}
-                disabled={isPending}
+              </Button>
+              <Button
+                variant={confirmAction === "finalize" ? "warning" : "primary"}
+                loading={isPending}
                 onClick={confirmAction === "finalize" ? handleFinalize : handleBeginNext}
               >
                 {isPending ? <span className="loading loading-spinner loading-sm" /> : null}
                 {confirmAction === "finalize" ? `Finalize ${year.year}` : `Begin ${year.year + 1}`}
-              </button>
+              </Button>
             </div>
           </div>
           <form method="dialog" className="modal-backdrop">

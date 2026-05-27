@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 
 import { campHostUrl, platformAppUrl } from "@/lib/host-url";
 import { resolveDirectLoginDestination } from "@/lib/post-auth-destination";
@@ -27,33 +27,28 @@ export default async function CampsPage() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-4 py-12">
-      <div className="card bg-base-100 shadow-xl">
-        <div className="card-body gap-4">
-          <div>
-            <h1 className="card-title text-2xl">Choose a camp</h1>
-            <p className="mt-1 text-base-content/60 text-sm">Select the camp portal you want to open.</p>
+      <Card className="shadow-xl" bodyClassName="gap-4">
+        <h1 className="font-semibold text-2xl">Choose a camp</h1>
+        <p className="text-base-content/60 text-sm">Select the camp portal you want to open.</p>
+        {camps.length === 0 ? (
+          <div className="alert alert-info text-sm">No camp accounts are linked to this PlayaOS account yet.</div>
+        ) : (
+          <div className="grid gap-2">
+            {camps.map((camp) => {
+              const href = campHostUrl(camp.slug, "/");
+              return href ? (
+                <Button key={camp.orgId} asChild variant="outline" className="justify-start">
+                  <Link href={href}>{camp.name}</Link>
+                </Button>
+              ) : (
+                <Button key={camp.orgId} variant="outline" className="justify-start" disabled>
+                  {camp.name}
+                </Button>
+              );
+            })}
           </div>
-
-          {camps.length === 0 ? (
-            <div className="alert alert-info text-sm">No camp accounts are linked to this PlayaOS account yet.</div>
-          ) : (
-            <div className="grid gap-2">
-              {camps.map((camp) => {
-                const href = campHostUrl(camp.slug, "/");
-                return href ? (
-                  <Button key={camp.orgId} asChild variant="outline" className="justify-start">
-                    <Link href={href}>{camp.name}</Link>
-                  </Button>
-                ) : (
-                  <Button key={camp.orgId} variant="outline" className="justify-start" disabled>
-                    {camp.name}
-                  </Button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
+        )}
+      </Card>
     </main>
   );
 }

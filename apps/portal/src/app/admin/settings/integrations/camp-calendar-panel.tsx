@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { GoogleCalendar } from "@playa-os/portal-data/google/calendar";
+import { Button } from "@playaos/ui-kit";
 import { Calendar, Check, Loader2, Plus } from "lucide-react";
-
 export interface CampCalendarPanelActions {
   getCampCalendarConfig: () => Promise<{ id: string; name: string } | null>;
   saveCampCalendar: (calendarId: string, calendarName: string) => Promise<{ success: boolean; error?: string }>;
@@ -124,16 +124,16 @@ export function CampCalendarPanel({ actions, isSuperAdmin, initialConfig }: Camp
             <p className="text-base-content/60 text-sm">Camp calendar is configured</p>
           </div>
         </div>
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => {
             setChanging(true);
             loadCalendars();
           }}
         >
           Change
-        </button>
+        </Button>
       </div>
     );
   }
@@ -178,14 +178,9 @@ export function CampCalendarPanel({ actions, isSuperAdmin, initialConfig }: Camp
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={!selectedCalId || saving}
-            onClick={handleSaveExisting}
-          >
+          <Button variant="primary" size="sm" disabled={!selectedCalId || saving} onClick={handleSaveExisting}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
-          </button>
+          </Button>
         </div>
       </fieldset>
 
@@ -206,12 +201,7 @@ export function CampCalendarPanel({ actions, isSuperAdmin, initialConfig }: Camp
             onChange={(e) => setNewCalendarName(e.target.value)}
             disabled={saving}
           />
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={!newCalendarName.trim() || saving}
-            onClick={handleCreateNew}
-          >
+          <Button variant="secondary" size="sm" disabled={!newCalendarName.trim() || saving} onClick={handleCreateNew}>
             {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
@@ -219,14 +209,14 @@ export function CampCalendarPanel({ actions, isSuperAdmin, initialConfig }: Camp
                 <Plus className="h-4 w-4" /> Create
               </>
             )}
-          </button>
+          </Button>
         </div>
       </fieldset>
 
       {changing && (
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChanging(false)} disabled={saving}>
+        <Button variant="ghost" size="sm" loading={saving} onClick={() => setChanging(false)}>
           Cancel
-        </button>
+        </Button>
       )}
     </div>
   );

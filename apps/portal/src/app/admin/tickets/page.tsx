@@ -5,7 +5,7 @@ import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
 import { TicketStatusSelect } from "./ticket-status-select";
@@ -90,11 +90,11 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
           <h1 className="font-bold text-3xl">Ticket Tracking</h1>
           <p className="text-base-content/60">Track member ticket status for Burning Man entry</p>
         </div>
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60">
             No active camp year — set one in Bookkeeping to enable ticket tracking.
           </p>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -243,7 +243,7 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
         </div>
       )}
 
-      <SectionCard title="Filters">
+      <Card title="Filters">
         <form className="flex flex-wrap gap-4">
           <fieldset className="fieldset">
             <label className="fieldset-legend sr-only" htmlFor="search">
@@ -277,16 +277,16 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
               ))}
             </select>
           </fieldset>
-          <button type="submit" className="btn btn-primary">
+          <Button variant="primary" type="submit">
             Filter
-          </button>
-          <a href="/admin/tickets" className="btn btn-outline">
-            Clear
-          </a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href="/admin/tickets">Clear</a>
+          </Button>
         </form>
-      </SectionCard>
+      </Card>
 
-      <SectionCard noPadding>
+      <Card noPadding>
         <table className="table">
           <thead>
             <tr>
@@ -331,7 +331,7 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
             )}
           </tbody>
         </table>
-      </SectionCard>
+      </Card>
 
       <p className="text-base-content/60 text-sm">Total: {members.length} members</p>
     </div>

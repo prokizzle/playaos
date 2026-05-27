@@ -3,9 +3,9 @@
 import { useRef, useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { format, parseISO } from "date-fns";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
-
 export interface DayAllocation {
   id: string;
   accessDate: string;
@@ -116,10 +116,10 @@ export function SapDayAllocations({
             <h2 className="font-semibold text-lg">SAP Distribution by Day</h2>
             <p className="mt-1 text-base-content/60 text-sm">Define how many SAPs are available for each access date</p>
           </div>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowAddForm(!showAddForm)}>
+          <Button variant="primary" size="sm" onClick={() => setShowAddForm(!showAddForm)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Add Day
-          </button>
+          </Button>
         </div>
 
         <div className="p-6">
@@ -171,12 +171,12 @@ export function SapDayAllocations({
                     className="input input-bordered input-sm w-full bg-base-200"
                   />
                 </fieldset>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
+                <Button variant="primary" size="sm" type="submit" loading={isPending}>
                   {isPending ? "Adding..." : "Add"}
-                </button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAddForm(false)}>
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setShowAddForm(false)}>
                   Cancel
-                </button>
+                </Button>
               </div>
             </form>
           )}
@@ -218,25 +218,26 @@ export function SapDayAllocations({
                         </td>
                         <td>
                           <div className="flex gap-1">
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-xs"
+                            <Button
+                              variant="ghost"
+                              size="xs"
                               onClick={() => openEdit(da.id)}
                               title="Edit"
                               aria-label={`Edit day allocation for ${format(parseISO(da.accessDate), "EEE, MMM d")}`}
                             >
                               <Pencil className="h-3 w-3" aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-xs text-error"
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              className="text-error"
+                              disabled={da.assignedCount > 0 || pendingDeleteId === da.id}
                               onClick={() => handleDelete(da.id)}
                               title="Remove"
                               aria-label={`Remove day allocation for ${format(parseISO(da.accessDate), "EEE, MMM d")}`}
-                              disabled={da.assignedCount > 0 || pendingDeleteId === da.id}
                             >
                               <Trash2 className="h-3 w-3" aria-hidden="true" />
-                            </button>
+                            </Button>
                           </div>
                         </td>
                       </tr>
@@ -267,14 +268,9 @@ export function SapDayAllocations({
         <div className="modal-box max-w-sm">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-lg">Edit Day Allocation</h3>
-            <button
-              type="button"
-              onClick={closeEdit}
-              className="btn btn-ghost btn-sm btn-square"
-              aria-label="Close edit dialog"
-            >
+            <Button variant="ghost" size="sm" className="btn-square" onClick={closeEdit} aria-label="Close edit dialog">
               <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+            </Button>
           </div>
 
           {editingAllocation && (
@@ -319,12 +315,12 @@ export function SapDayAllocations({
               </fieldset>
 
               <div className="modal-action">
-                <button type="button" className="btn btn-ghost" onClick={closeEdit}>
+                <Button variant="ghost" onClick={closeEdit}>
                   Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={isPending}>
+                </Button>
+                <Button variant="primary" type="submit" loading={isPending}>
                   {isPending ? "Saving..." : "Save"}
-                </button>
+                </Button>
               </div>
             </form>
           )}

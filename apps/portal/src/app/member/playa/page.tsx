@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 import { Calendar, ExternalLink, Flame, Palette } from "lucide-react";
 
@@ -111,14 +111,14 @@ export default async function PlayaResourcesPage() {
         <p className="text-base-content/60">Guides, tips, and tools for your Burning Man experience</p>
       </div>
 
-      <SectionCard title="Resources">
+      <Card title="Resources">
         <Suspense fallback={<div className="skeleton h-16 w-full" />}>
           <ResourceLinks isFirstTimer={isFirstTimer} />
         </Suspense>
-      </SectionCard>
+      </Card>
 
       {apiKey ? (
-        <SectionCard noPadding>
+        <Card noPadding>
           <div role="tablist" className="tabs tabs-bordered">
             <input type="radio" name="playa_tabs" role="tab" className="tab" aria-label="Events" defaultChecked />
             <div role="tabpanel" className="tab-content p-4">
@@ -142,7 +142,7 @@ export default async function PlayaResourcesPage() {
               </Suspense>
             </div>
           </div>
-        </SectionCard>
+        </Card>
       ) : (
         <div className="alert alert-warning">
           <div>

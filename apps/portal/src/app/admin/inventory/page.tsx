@@ -6,7 +6,7 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { requireUUID } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 import { Sparkles } from "lucide-react";
 import { z } from "zod";
@@ -198,10 +198,12 @@ export default async function AdminInventoryPage(props: {
           <h1 className="font-bold text-3xl">Inventory</h1>
           <p className="text-base-content/60">Track camp assets and equipment</p>
         </div>
-        <Link href="/admin/inventory/smart-list" className="btn btn-primary btn-sm gap-2">
-          <Sparkles className="h-4 w-4" />
-          Smart Shopping List
-        </Link>
+        <Button asChild variant="primary" size="sm" className="gap-2">
+          <Link href="/admin/inventory/smart-list">
+            <Sparkles className="h-4 w-4" />
+            Smart Shopping List
+          </Link>
+        </Button>
       </div>
 
       {/* Add Item Form - at top so no scrolling to add */}
@@ -243,7 +245,7 @@ export default async function AdminInventoryPage(props: {
       </div>
 
       {/* View Toggle & Filters */}
-      <SectionCard noPadding>
+      <Card noPadding>
         <div className="border-base-300 border-b p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="font-semibold text-lg">{isShoppingView ? "Shopping List" : "Inventory"}</h2>
@@ -256,15 +258,12 @@ export default async function AdminInventoryPage(props: {
                   createAction={createItem}
                 />
               )}
-              <a href="/admin/inventory" className={`btn btn-sm ${!isShoppingView ? "btn-primary" : "btn-outline"}`}>
-                All Items
-              </a>
-              <a
-                href="/admin/inventory?view=shopping"
-                className={`btn btn-sm ${isShoppingView ? "btn-primary" : "btn-outline"}`}
-              >
-                Shopping List
-              </a>
+              <Button asChild variant={!isShoppingView ? "primary" : "outline"} size="sm">
+                <a href="/admin/inventory">All Items</a>
+              </Button>
+              <Button asChild variant={isShoppingView ? "primary" : "outline"} size="sm">
+                <a href="/admin/inventory?view=shopping">Shopping List</a>
+              </Button>
             </div>
           </div>
         </div>
@@ -308,12 +307,12 @@ export default async function AdminInventoryPage(props: {
                   ))}
                 </select>
               </fieldset>
-              <button type="submit" className="btn btn-sm btn-primary">
+              <Button variant="primary" size="sm" type="submit">
                 Filter
-              </button>
-              <a href="/admin/inventory" className="btn btn-sm btn-outline">
-                Clear
-              </a>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <a href="/admin/inventory">Clear</a>
+              </Button>
             </form>
           </div>
         )}
@@ -401,7 +400,7 @@ export default async function AdminInventoryPage(props: {
             </table>
           )}
         </div>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

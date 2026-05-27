@@ -3,12 +3,12 @@ import { redirect } from "next/navigation";
 import { db } from "@playa-os/db/client";
 import { adminTeamMembers, adminTeams, campYears, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { Button } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
 import { TeamCard } from "./team-card";
 import { TeamForm } from "./team-form";
-
 export const metadata: Metadata = {
   title: "Admin Teams | Admin Settings",
 };
@@ -117,9 +117,9 @@ export default async function TeamsSettingsPage({ searchParams }: { searchParams
               </option>
             ))}
           </select>
-          <button type="submit" className="btn btn-sm">
+          <Button variant="outline" size="sm" type="submit">
             Apply
-          </button>
+          </Button>
         </form>
       </div>
 

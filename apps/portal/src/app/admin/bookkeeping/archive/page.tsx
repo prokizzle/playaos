@@ -6,9 +6,9 @@ import { campYears } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getYearFinancialSummaries } from "@playa-os/portal-data/queries/year-financial-summary";
+import { Button } from "@playaos/ui-kit";
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
-
 export const metadata: Metadata = {
   title: "Year Archive | Bookkeeping",
 };
@@ -81,9 +81,9 @@ export default async function YearArchivePage() {
                       : "—"}
                   </td>
                   <td>
-                    <Link href={`/admin/bookkeeping/archive/${ys.year}`} className="btn btn-ghost btn-sm">
-                      View
-                    </Link>
+                    <Button asChild variant="ghost" size="sm">
+                      <Link href={`/admin/bookkeeping/archive/${ys.year}`}>View</Link>
+                    </Button>
                   </td>
                 </tr>
               ))}

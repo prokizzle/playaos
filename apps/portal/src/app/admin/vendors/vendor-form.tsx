@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 import { VENDOR_TYPES, vendorTypeLabels } from "./types";
 
 interface VendorFormProps {
@@ -28,9 +30,9 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, year, createAction
 
   if (!isExpanded) {
     return (
-      <button type="button" className="btn btn-primary" onClick={() => setIsExpanded(true)}>
+      <Button variant="primary" onClick={() => setIsExpanded(true)}>
         + Add Vendor
-      </button>
+      </Button>
     );
   }
 
@@ -191,12 +193,12 @@ export function VendorForm({ serviceTypes, serviceTypeLabels, year, createAction
           </fieldset>
 
           <div className="flex gap-2">
-            <button type="submit" className="btn btn-primary" disabled={isPending}>
+            <Button variant="primary" type="submit" loading={isPending}>
               {isPending ? "Adding..." : "Add Vendor"}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setIsExpanded(false)}>
+            </Button>
+            <Button variant="ghost" onClick={() => setIsExpanded(false)}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       </div>

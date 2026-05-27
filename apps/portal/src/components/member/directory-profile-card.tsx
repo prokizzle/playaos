@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 
+import { Button } from "@playaos/ui-kit";
 import { Calendar, Link2, MapPin, Plane } from "lucide-react";
 
 export interface DirectoryProfileCardProps {
@@ -119,57 +120,61 @@ export function DirectoryProfileCard({
                 (() => {
                   const handle = socialMedia.instagram.trim().replace(/^@/, "");
                   return (
-                    <a
-                      href={`https://instagram.com/${handle}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Open Instagram profile for @${handle}`}
-                      className="btn btn-outline btn-sm gap-2"
-                    >
-                      <Link2 className="h-4 w-4" />
-                      Instagram · @{handle}
-                    </a>
+                    <Button asChild variant="outline" size="sm" className="gap-2">
+                      <a
+                        href={`https://instagram.com/${handle}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Open Instagram profile for @${handle}`}
+                      >
+                        <Link2 className="h-4 w-4" />
+                        Instagram · @{handle}
+                      </a>
+                    </Button>
                   );
                 })()}
               {socialMedia?.twitter?.trim() &&
                 (() => {
                   const handle = socialMedia.twitter.trim().replace(/^@/, "");
                   return (
-                    <a
-                      href={`https://x.com/${handle}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Open X / Twitter profile for @${handle}`}
-                      className="btn btn-outline btn-sm gap-2"
-                    >
-                      <Link2 className="h-4 w-4" />X / Twitter · @{handle}
-                    </a>
+                    <Button asChild variant="outline" size="sm" className="gap-2">
+                      <a
+                        href={`https://x.com/${handle}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Open X / Twitter profile for @${handle}`}
+                      >
+                        <Link2 className="h-4 w-4" />X / Twitter · @{handle}
+                      </a>
+                    </Button>
                   );
                 })()}
               {socialMedia?.tiktok?.trim() && (
-                <a
-                  href={`https://tiktok.com/@${socialMedia.tiktok.replace(/^@/, "")}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-outline btn-sm gap-2"
-                >
-                  TikTok
-                </a>
+                <Button asChild variant="outline" size="sm" className="gap-2">
+                  <a
+                    href={`https://tiktok.com/@${socialMedia.tiktok.replace(/^@/, "")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    TikTok
+                  </a>
+                </Button>
               )}
               {socialMedia?.facebook?.trim() && (
-                <a
-                  href={
-                    socialMedia.facebook.startsWith("http")
-                      ? socialMedia.facebook
-                      : `https://facebook.com/${socialMedia.facebook}`
-                  }
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-outline btn-sm gap-2"
-                >
-                  <Link2 className="h-4 w-4" />
-                  Facebook
-                </a>
+                <Button asChild variant="outline" size="sm" className="gap-2">
+                  <a
+                    href={
+                      socialMedia.facebook.startsWith("http")
+                        ? socialMedia.facebook
+                        : `https://facebook.com/${socialMedia.facebook}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Link2 className="h-4 w-4" />
+                    Facebook
+                  </a>
+                </Button>
               )}
             </div>
           </div>

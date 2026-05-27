@@ -2,7 +2,7 @@ import { db } from "@playa-os/db/client";
 import { meetingDateOptions, meetingRsvps, meetings, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { Calendar, CalendarCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
@@ -28,9 +28,9 @@ export default async function AdminMeetingsPage() {
           <Calendar className="h-6 w-6 text-primary" />
           Meetings
         </h1>
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable meetings.</p>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -168,11 +168,11 @@ export default async function AdminMeetingsPage() {
         </div>
       </div>
 
-      <SectionCard title="Create Meeting">
+      <Card title="Create Meeting">
         <MeetingForm />
-      </SectionCard>
+      </Card>
 
-      <SectionCard title="Scheduled Meetings">
+      <Card title="Scheduled Meetings">
         {meetingsList.length > 0 ? (
           <div className="space-y-4">
             {meetingsList.map((meeting) => (
@@ -186,7 +186,7 @@ export default async function AdminMeetingsPage() {
             <p className="text-sm">Use the form above to create one.</p>
           </div>
         )}
-      </SectionCard>
+      </Card>
     </div>
   );
 }

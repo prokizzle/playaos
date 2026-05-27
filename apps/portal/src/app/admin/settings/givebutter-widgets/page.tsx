@@ -11,6 +11,7 @@ import {
   RV_ADDON_TIER_KEYS,
   type WidgetCategory,
 } from "@playa-os/portal-data/contracts";
+import { Button } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 
 import { deleteWidget, toggleWidget, upsertWidget } from "./actions";
@@ -151,9 +152,9 @@ export default async function AdminGivebutterWidgetsPage() {
                                   await toggleWidget(w.id, !w.is_active);
                                 }}
                               >
-                                <button type="submit" className="btn btn-outline btn-sm">
+                                <Button variant="outline" size="sm" type="submit">
                                   {w.is_active ? "Deactivate" : "Activate"}
-                                </button>
+                                </Button>
                               </form>
                               <form
                                 action={async () => {
@@ -161,9 +162,9 @@ export default async function AdminGivebutterWidgetsPage() {
                                   await deleteWidget(w.id);
                                 }}
                               >
-                                <button type="submit" className="btn btn-outline btn-error btn-sm">
+                                <Button variant="error" size="sm" className="btn-outline" type="submit">
                                   Delete
-                                </button>
+                                </Button>
                               </form>
                             </div>
                           </td>
@@ -231,9 +232,9 @@ export default async function AdminGivebutterWidgetsPage() {
                     />
                   </fieldset>
                   <div className="flex items-end">
-                    <button type="submit" className="btn btn-primary w-full lg:w-auto">
+                    <Button variant="primary" className="w-full lg:w-auto" type="submit">
                       Save
-                    </button>
+                    </Button>
                   </div>
                 </form>
               </div>

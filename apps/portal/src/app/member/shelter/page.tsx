@@ -6,7 +6,7 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { checkShelterGate } from "@playa-os/portal-data/gates";
 import { fetchGateCheckInput } from "@playa-os/portal-data/gates/server";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { AlertTriangle, Mail } from "lucide-react";
@@ -210,7 +210,7 @@ export default async function MemberShelterPage() {
 
       {/* Pending Invitations */}
       {pendingInvitesRaw.length > 0 && (
-        <SectionCard title="Shelter Invitations" actions={<Mail className="h-5 w-5" />}>
+        <Card title="Shelter Invitations" actions={<Mail className="h-5 w-5" />}>
           <div className="space-y-3">
             {pendingInvitesRaw.map((invite) => (
               <PendingInviteCard
@@ -223,24 +223,24 @@ export default async function MemberShelterPage() {
               />
             ))}
           </div>
-        </SectionCard>
+        </Card>
       )}
 
       {myAssignmentShelterTransformed ? (
-        <SectionCard title="Your Shelter">
+        <Card title="Your Shelter">
           <ShelterCard
             shelter={myAssignmentShelterTransformed}
             currentMemberId={profileId}
             mode="view"
             actions={shelterActions}
           />
-        </SectionCard>
+        </Card>
       ) : (
         <div className="grid gap-6 md:grid-cols-2">
-          <SectionCard title="Create Your Own Shelter">
+          <Card title="Create Your Own Shelter">
             <CreateShelterForm actions={createShelterActions} />
-          </SectionCard>
-          <SectionCard title="Or Join an Existing Shelter">
+          </Card>
+          <Card title="Or Join an Existing Shelter">
             <div className="space-y-4">
               {availableSheltersRaw.map((s) => (
                 <ShelterCard
@@ -253,7 +253,7 @@ export default async function MemberShelterPage() {
               ))}
               {!availableSheltersRaw.length && <p className="text-base-content/60">No shelters available yet.</p>}
             </div>
-          </SectionCard>
+          </Card>
         </div>
       )}
     </div>

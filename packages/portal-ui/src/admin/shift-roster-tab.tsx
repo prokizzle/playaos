@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RosterMember, RosterShelter } from "@playa-os/portal-data/shifts/roster-types";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { useRealtimeShifts } from "@playa-os/portal-infra/realtime/use-realtime-shifts";
-import { Badge, Button } from "@playaos/ui-kit";
+import { Badge, Button, Card } from "@playaos/ui-kit";
 import { CheckSquare, Square, UserPlus, Users } from "lucide-react";
 
 type QuotaFilter = "all" | "needs_service" | "needs_dinner" | "unassigned";
@@ -178,55 +178,53 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
         const allShelterSelected = filteredMembers.every((m) => selectedIds.has(m.id));
 
         return (
-          <div key={shelter.shelterId ?? "no-shelter"} className="card bg-base-100 shadow-sm">
-            <div className="card-body p-4">
-              {/* Shelter header */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    className="btn-square"
-                    onClick={() => toggleShelter(shelter.members)}
-                    title={allShelterSelected ? "Deselect shelter" : "Select shelter"}
-                  >
-                    {allShelterSelected ? (
-                      <CheckSquare className="h-4 w-4 text-primary" />
-                    ) : (
-                      <Square className="h-4 w-4" />
-                    )}
-                  </Button>
-                  <Users className="h-4 w-4 text-base-content/40" />
-                  <h3 className="font-semibold">{shelter.shelterName ?? "No Shelter"}</h3>
-                  <Badge tone="ghost" size="sm">
-                    {filteredMembers.length}
-                  </Badge>
-                </div>
+          <Card key={shelter.shelterId ?? "no-shelter"} className="shadow-sm" bodyClassName="p-4">
+            {/* Shelter header */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="btn-square"
+                  onClick={() => toggleShelter(shelter.members)}
+                  title={allShelterSelected ? "Deselect shelter" : "Select shelter"}
+                >
+                  {allShelterSelected ? (
+                    <CheckSquare className="h-4 w-4 text-primary" />
+                  ) : (
+                    <Square className="h-4 w-4" />
+                  )}
+                </Button>
+                <Users className="h-4 w-4 text-base-content/40" />
+                <h3 className="font-semibold">{shelter.shelterName ?? "No Shelter"}</h3>
+                <Badge tone="ghost" size="sm">
+                  {filteredMembers.length}
+                </Badge>
               </div>
-
-              {/* Members */}
-              <ul className="mt-2 space-y-1">
-                {filteredMembers.map((member) => (
-                  <li key={member.id} className="flex items-center gap-3 rounded px-2 py-1 hover:bg-base-200">
-                    <input
-                      type="checkbox"
-                      className="checkbox checkbox-sm checkbox-primary"
-                      checked={selectedIds.has(member.id)}
-                      onChange={() => toggleMember(member.id)}
-                    />
-                    <span className="flex-1 text-sm">{member.name}</span>
-                    <QuotaBadge quota={member.quota} />
-                    {member.arrival_date && member.departure_date && (
-                      <span className="hidden text-base-content/40 text-xs sm:inline">
-                        {member.arrival_date} → {member.departure_date}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
             </div>
-          </div>
+
+            {/* Members */}
+            <ul className="mt-2 space-y-1">
+              {filteredMembers.map((member) => (
+                <li key={member.id} className="flex items-center gap-3 rounded px-2 py-1 hover:bg-base-200">
+                  <input
+                    type="checkbox"
+                    className="checkbox checkbox-sm checkbox-primary"
+                    checked={selectedIds.has(member.id)}
+                    onChange={() => toggleMember(member.id)}
+                  />
+                  <span className="flex-1 text-sm">{member.name}</span>
+                  <QuotaBadge quota={member.quota} />
+                  {member.arrival_date && member.departure_date && (
+                    <span className="hidden text-base-content/40 text-xs sm:inline">
+                      {member.arrival_date} → {member.departure_date}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Card>
         );
       })}
 

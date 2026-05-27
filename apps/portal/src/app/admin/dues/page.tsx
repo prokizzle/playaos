@@ -7,8 +7,7 @@ import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import { UnpaidMembers } from "@playa-os/portal-ui/admin/unpaid-members";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
-import { StatCard } from "@playaos/ui-kit";
+import { Card, StatCard } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 import { Caravan, DollarSign, HeartHandshake, Receipt } from "lucide-react";
 
@@ -132,7 +131,7 @@ export default async function AdminDuesPage() {
         />
       </div>
 
-      <SectionCard title="Revenue by Dues Type" noPadding>
+      <Card title="Revenue by Dues Type" noPadding>
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -164,7 +163,7 @@ export default async function AdminDuesPage() {
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </Card>
 
       <UnpaidMembers
         members={unpaidBase.map((m) => ({

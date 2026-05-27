@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { useQueryClient } from "@tanstack/react-query";
 import { Eye, Mail, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 
@@ -153,10 +154,10 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
 
       {/* Dropdown Menu */}
       <div className="dropdown dropdown-end">
-        <button type="button" tabIndex={0} className="btn btn-ghost btn-sm btn-square">
+        <Button variant="ghost" size="sm" className="btn-square" tabIndex={0}>
           <MoreHorizontal className="h-4 w-4" />
           <span className="sr-only">Actions</span>
-        </button>
+        </Button>
         <ul className="dropdown-content menu z-[60] w-40 rounded-box bg-base-100 p-2 shadow">
           <li>
             <Link href={`/admin/members/${member.id}`}>
@@ -291,13 +292,11 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
             )}
           </div>
           <div className="modal-action">
-            <button type="button" onClick={handleSaveProfile} disabled={loading} className="btn btn-primary">
+            <Button variant="primary" loading={loading} onClick={handleSaveProfile}>
               {loading ? "Saving..." : "Save profile"}
-            </button>
+            </Button>
             <form method="dialog">
-              <button type="submit" className="btn">
-                Close
-              </button>
+              <Button type="submit">Close</Button>
             </form>
           </div>
         </div>
@@ -316,13 +315,13 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
           </p>
           <div className="modal-action">
             <form method="dialog">
-              <button type="submit" className="btn btn-ghost">
+              <Button variant="ghost" type="submit">
                 Cancel
-              </button>
+              </Button>
             </form>
-            <button type="button" onClick={handleDelete} disabled={loading} className="btn btn-error">
+            <Button variant="error" loading={loading} onClick={handleDelete}>
               {loading ? "Deleting..." : "Delete"}
-            </button>
+            </Button>
           </div>
         </div>
         <form method="dialog" className="modal-backdrop">

@@ -3,6 +3,7 @@
 import { type JSX, useState, useTransition } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 
 type ReturnBikeAction = (rentalId: string, depositStatus: "refunded" | "forfeited") => Promise<Result<void>>;
 
@@ -35,9 +36,9 @@ export function ReturnBikeButton({ rentalId, actions }: ReturnBikeButtonProps): 
 
   return (
     <div className="dropdown dropdown-end">
-      <button tabIndex={0} type="button" className="btn btn-sm btn-outline" disabled={isPending}>
+      <Button variant="outline" size="sm" loading={isPending} tabIndex={0}>
         {isPending ? "Returning…" : "Return"}
-      </button>
+      </Button>
       <ul className="dropdown-content menu z-10 w-44 rounded-box border border-base-300 bg-base-100 p-1 shadow">
         <li>
           <button type="button" onClick={() => handleReturn("refunded")} disabled={isPending}>
@@ -45,14 +46,15 @@ export function ReturnBikeButton({ rentalId, actions }: ReturnBikeButtonProps): 
           </button>
         </li>
         <li>
-          <button
-            type="button"
+          <Button
+            variant="error"
+            size="sm"
+            className="w-full justify-start"
+            loading={isPending}
             onClick={() => handleReturn("forfeited")}
-            disabled={isPending}
-            className="btn btn-error btn-ghost btn-sm w-full justify-start"
           >
             Forfeit deposit
-          </button>
+          </Button>
         </li>
       </ul>
       {error && <p className="mt-1 text-error text-xs">{error}</p>}

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 export type SapStatus = "allocated" | "needs" | "not_needed";
 
 export interface SapGridMember {
@@ -70,27 +71,30 @@ export function SapArrivalGrid({ members, dates }: SapArrivalGridProps) {
       <div className="flex flex-wrap items-center gap-3">
         <span className="font-medium text-sm">Filter:</span>
         <div className="join">
-          <button
-            type="button"
-            className={`btn join-item btn-sm ${filter === "all" ? "btn-active" : ""}`}
+          <Button
+            variant="ghost"
+            size="sm"
+            className={`join-item ${filter === "all" ? "btn-active" : ""}`}
             onClick={() => setFilter("all")}
           >
             All ({members.length})
-          </button>
-          <button
-            type="button"
-            className={`btn join-item btn-sm ${filter === "allocated" ? "btn-active" : ""}`}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={`join-item ${filter === "allocated" ? "btn-active" : ""}`}
             onClick={() => setFilter("allocated")}
           >
             SAP Holders ({allocatedCount})
-          </button>
-          <button
-            type="button"
-            className={`btn join-item btn-sm ${filter === "needs" ? "btn-active" : ""}`}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={`join-item ${filter === "needs" ? "btn-active" : ""}`}
             onClick={() => setFilter("needs")}
           >
             Needs SAP ({needsCount})
-          </button>
+          </Button>
         </div>
       </div>
 

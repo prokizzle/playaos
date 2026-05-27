@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 import { Check, Copy, Loader2, Sparkles } from "lucide-react";
 
 import { generateBriefingAction } from "./actions";
@@ -110,12 +111,7 @@ export function BriefingGenerator({ dates, menuByDate, headcountByDate }: Briefi
           </select>
         </fieldset>
 
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={handleGenerate}
-          disabled={isLoading || !selectedDate}
-        >
+        <Button variant="primary" loading={isLoading} disabled={!selectedDate} onClick={handleGenerate}>
           {isLoading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -127,7 +123,7 @@ export function BriefingGenerator({ dates, menuByDate, headcountByDate }: Briefi
               Generate Briefing
             </>
           )}
-        </button>
+        </Button>
       </div>
 
       {/* Preview current data */}
@@ -170,9 +166,9 @@ export function BriefingGenerator({ dates, menuByDate, headcountByDate }: Briefi
       {briefing && (
         <div className="relative">
           <div className="absolute top-2 right-2">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={handleCopy}>
+            <Button variant="ghost" size="sm" onClick={handleCopy}>
               {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
-            </button>
+            </Button>
           </div>
           <div className="prose prose-sm max-w-none rounded-lg bg-base-200 p-6">
             <pre className="whitespace-pre-wrap font-sans">{briefing}</pre>

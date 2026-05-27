@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { Mail, Send } from "lucide-react";
 
 import { sendBulkDateNudges, sendDateNudge } from "./actions";
@@ -107,10 +108,10 @@ export function UnsureDatesList({ members }: UnsureDatesListProps) {
 
       {/* Bulk action */}
       <div className="flex justify-end">
-        <button type="button" className="btn btn-primary gap-2" onClick={handleSendAll} disabled={isPending}>
+        <Button variant="primary" className="gap-2" loading={isPending} onClick={handleSendAll}>
           {sendingAll ? <span className="loading loading-spinner loading-sm" /> : <Send className="h-4 w-4" />}
           Nudge All ({members.length})
-        </button>
+        </Button>
       </div>
 
       {/* Member list */}
@@ -145,11 +146,12 @@ export function UnsureDatesList({ members }: UnsureDatesListProps) {
                   )}
                 </td>
                 <td className="text-right">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm gap-1"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="gap-1"
+                    loading={isPending}
                     onClick={() => handleSendNudge(member.id)}
-                    disabled={isPending}
                   >
                     {isPending && sendingId === member.id ? (
                       <span className="loading loading-spinner loading-xs" />
@@ -157,7 +159,7 @@ export function UnsureDatesList({ members }: UnsureDatesListProps) {
                       <Mail className="h-4 w-4" />
                     )}
                     Nudge
-                  </button>
+                  </Button>
                 </td>
               </tr>
             ))}

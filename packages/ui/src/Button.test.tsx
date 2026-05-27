@@ -1,3 +1,5 @@
+import { forwardRef } from "react";
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -92,5 +94,37 @@ describe("Button (headless)", () => {
     render(<Button variant="outline">Cancel</Button>);
 
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
+
+  it("forwards onClick on an asChild child when not blocked", () => {
+    const handler = vi.fn();
+    render(
+      <Button asChild onClick={handler}>
+        <a href="/orgs/new">Go</a>
+      </Button>,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Go" }));
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not inject an onClick on a plain asChild child (keeps it RSC-serializable)", () => {
+    // No consumer onClick and not disabled/loading → Button must NOT attach
+    // its own onClick, so a static Server Component link stays serializable.
+    let received: Record<string, unknown> = {};
+    const Probe = forwardRef<HTMLAnchorElement, Record<string, unknown>>((props, ref) => {
+      received = props;
+      return (
+        <a ref={ref} href="/orgs/new">
+          Go
+        </a>
+      );
+    });
+    Probe.displayName = "Probe";
+    render(
+      <Button asChild>
+        <Probe />
+      </Button>,
+    );
+    expect("onClick" in received).toBe(false);
   });
 });

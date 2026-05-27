@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { format, parseISO } from "date-fns";
 
 import { addIngredient, createMenuItem, deleteMenuItem, removeIngredient } from "../actions";
@@ -105,9 +106,9 @@ export function MenuPlanningClient({
           <h1 className="font-bold text-2xl">Menu Planning</h1>
           <p className="text-base-content/60">Plan meals, ingredients, prep work, and assignments</p>
         </div>
-        <button type="button" onClick={() => setShowAddForm(!showAddForm)} className="btn btn-primary">
+        <Button variant="primary" onClick={() => setShowAddForm(!showAddForm)}>
           Add Menu Item
-        </button>
+        </Button>
       </div>
 
       {/* Add Form */}
@@ -205,12 +206,12 @@ export function MenuPlanningClient({
               </fieldset>
 
               <div className="flex gap-2">
-                <button type="submit" className="btn btn-primary" disabled={loading}>
+                <Button variant="primary" type="submit" loading={loading}>
                   Add Item
-                </button>
-                <button type="button" className="btn btn-outline" onClick={() => setShowAddForm(false)}>
+                </Button>
+                <Button variant="outline" onClick={() => setShowAddForm(false)}>
                   Cancel
-                </button>
+                </Button>
               </div>
             </form>
           </div>

@@ -4,6 +4,7 @@ import { useCallback, useState, useTransition } from "react";
 
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { Filter, Flame, Search, Users, X } from "lucide-react";
 
 interface ApplicationFiltersProps {
@@ -96,15 +97,16 @@ export function ApplicationFilters({
         </form>
 
         {/* Filter toggle */}
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
+          className={`gap-1 ${hasActiveFilters ? "text-primary" : ""}`}
           onClick={() => setShowFilters(!showFilters)}
-          className={`btn btn-sm btn-ghost gap-1 ${hasActiveFilters ? "text-primary" : ""}`}
         >
           <Filter className="h-4 w-4" />
           Filters
           {hasActiveFilters && <span className="badge badge-primary badge-sm">!</span>}
-        </button>
+        </Button>
 
         {isPending && <span className="loading loading-spinner loading-xs" />}
       </div>
@@ -112,26 +114,18 @@ export function ApplicationFilters({
       {/* Filter chips */}
       {showFilters && (
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleVirginBurner}
-            className={`btn btn-xs ${initialVirginBurner ? "btn-primary" : "btn-outline"}`}
-          >
+          <Button variant={initialVirginBurner ? "primary" : "outline"} size="xs" onClick={toggleVirginBurner}>
             <Flame className="h-3.5 w-3.5" /> Virgin Burners
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            onClick={toggleHasReferral}
-            className={`btn btn-xs ${initialHasReferral ? "btn-primary" : "btn-outline"}`}
-          >
+          <Button variant={initialHasReferral ? "primary" : "outline"} size="xs" onClick={toggleHasReferral}>
             <Users className="h-3.5 w-3.5" /> Has Referral
-          </button>
+          </Button>
 
           {hasActiveFilters && (
-            <button type="button" onClick={clearAllFilters} className="btn btn-xs btn-ghost text-error">
+            <Button variant="ghost" size="xs" className="text-error" onClick={clearAllFilters}>
               Clear all
-            </button>
+            </Button>
           )}
         </div>
       )}

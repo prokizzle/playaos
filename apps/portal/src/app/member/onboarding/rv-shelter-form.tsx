@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { ChevronLeft } from "lucide-react";
 
 import type { RvShelterData } from "./actions";
@@ -107,10 +108,10 @@ export function RvShelterForm({
   if (step === "dues_payer") {
     return (
       <div className="w-full max-w-lg space-y-5">
-        <button type="button" onClick={onBack} disabled={isSubmitting} className="btn btn-ghost btn-sm gap-1">
+        <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={onBack} disabled={isSubmitting}>
           <ChevronLeft className="h-4 w-4" />
           Back
-        </button>
+        </Button>
 
         <div>
           <h2 className="font-bold text-xl">Who is paying the RV placement fees?</h2>
@@ -126,32 +127,36 @@ export function RvShelterForm({
         )}
 
         <div className="space-y-3">
-          <button
+          <Button
             type="button"
+            variant={duesPayerChoice === "me" ? "primary" : "outline"}
+            size="lg"
+            className="w-full justify-start gap-3"
             onClick={() => {
               setDuesPayerChoice("me");
               setSelectedDuesPayer(null);
             }}
-            className={`btn btn-lg w-full justify-start gap-3 ${duesPayerChoice === "me" ? "btn-primary" : "btn-outline"}`}
           >
             <span className="text-xl">💳</span>
             <span className="flex flex-col items-start text-left">
               <span className="font-semibold">I am</span>
               <span className="font-normal text-xs opacity-60">I'll pay the RV placement fees</span>
             </span>
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant={duesPayerChoice === "someone_else" ? "primary" : "outline"}
+            size="lg"
+            className="w-full justify-start gap-3"
             onClick={() => setDuesPayerChoice("someone_else")}
-            className={`btn btn-lg w-full justify-start gap-3 ${duesPayerChoice === "someone_else" ? "btn-primary" : "btn-outline"}`}
           >
             <span className="text-xl">👤</span>
             <span className="flex flex-col items-start text-left">
               <span className="font-semibold">Someone else</span>
               <span className="font-normal text-xs opacity-60">Another camper is paying the fees</span>
             </span>
-          </button>
+          </Button>
         </div>
 
         {duesPayerChoice === "someone_else" && (
@@ -173,9 +178,9 @@ export function RvShelterForm({
           </fieldset>
         )}
 
-        <button type="button" onClick={handleDuesPayerNext} className="btn btn-primary btn-lg w-full">
+        <Button type="button" variant="primary" size="lg" className="w-full" onClick={handleDuesPayerNext}>
           Next
-        </button>
+        </Button>
       </div>
     );
   }
@@ -183,18 +188,20 @@ export function RvShelterForm({
   // step === "details"
   return (
     <form onSubmit={handleSubmit} className="w-full max-w-lg space-y-5">
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
+        className="gap-1"
         onClick={() => {
           setError(null);
           setStep("dues_payer");
         }}
         disabled={isSubmitting}
-        className="btn btn-ghost btn-sm gap-1"
       >
         <ChevronLeft className="h-4 w-4" />
         Back
-      </button>
+      </Button>
 
       <div>
         <h2 className="font-bold text-xl">Tell us about your RV</h2>
@@ -266,15 +273,16 @@ export function RvShelterForm({
         <span className="fieldset-legend">Amperage</span>
         <div className="flex gap-3">
           {AMPERAGE_OPTIONS.map((opt) => (
-            <button
+            <Button
               key={opt.value}
               type="button"
+              variant={rvAmperage === opt.value ? "primary" : "outline"}
+              className="flex-1"
               onClick={() => setRvAmperage(opt.value)}
               disabled={isSubmitting}
-              className={`btn flex-1 ${rvAmperage === opt.value ? "btn-primary" : "btn-outline"}`}
             >
               {opt.label}
-            </button>
+            </Button>
           ))}
         </div>
       </fieldset>
@@ -313,9 +321,9 @@ export function RvShelterForm({
         <p className="text-base-content/50 text-xs">Added campmates are confirmed immediately.</p>
       </fieldset>
 
-      <button type="submit" disabled={isSubmitting} className="btn btn-primary btn-lg w-full">
+      <Button type="submit" variant="primary" size="lg" className="w-full" loading={isSubmitting}>
         {isSubmitting ? <span className="loading loading-spinner" /> : "Save my RV"}
-      </button>
+      </Button>
     </form>
   );
 }

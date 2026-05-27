@@ -1,7 +1,7 @@
 import { db } from "@playa-os/db/client";
 import { budgetTotals, inventoryShoppingList } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 import { ShoppingCart, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
@@ -71,7 +71,7 @@ export default async function SmartShoppingListPage() {
       </div>
 
       {/* Shopping List Generator */}
-      <SectionCard title="Generate Smart List">
+      <Card title="Generate Smart List">
         <p className="text-base-content/60 text-sm">
           Let AI organize your shopping list by vendor, priority, and budget constraints
         </p>
@@ -97,10 +97,10 @@ export default async function SmartShoppingListPage() {
             );
           })()
         }
-      </SectionCard>
+      </Card>
 
       {/* Current Shopping Items */}
-      <SectionCard title="Items Needed" noPadding>
+      <Card title="Items Needed" noPadding>
         <div className="px-6 pt-2 pb-2">
           <p className="text-base-content/60 text-sm">Raw shopping list from inventory needs</p>
         </div>
@@ -139,7 +139,7 @@ export default async function SmartShoppingListPage() {
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { describe, expect, it, vi } from "vitest";
 
 const { mockRequireAdminContext } = vi.hoisted(() => ({
@@ -26,7 +28,12 @@ vi.mock("@playa-os/db/schema", () => ({
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { adminInventory: vi.fn() } }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 vi.mock("@playa-os/portal-data/contracts", () => ({ requireUUID: vi.fn() }));
-vi.mock("@playa-os/portal-ui/ui/section-card", () => ({ SectionCard: () => null }));
+vi.mock("@playaos/ui-kit", () => ({
+  Button: ({ children }: { children?: ReactNode }) => children ?? null,
+  Card: ({ children }: { children?: ReactNode }) => children ?? null,
+  PageHeader: () => null,
+  StatCard: () => null,
+}));
 vi.mock("./inventory-item-form", () => ({ InventoryItemForm: () => null }));
 vi.mock("./inventory-table-row", () => ({ InventoryTableRow: () => null }));
 

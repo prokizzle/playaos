@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Calendar, Check, MapPin, X } from "lucide-react";
 
 import { cancelRsvp, rsvpToMeeting } from "./actions";
@@ -120,20 +121,28 @@ export function MeetingRsvpCard({ meeting, currentRsvpOptionId }: MeetingRsvpCar
 
         {/* Action buttons */}
         <div className="mt-3 flex gap-2">
-          <button
+          <Button
             type="button"
+            variant="primary"
+            size="sm"
             onClick={handleRsvp}
             disabled={!selectedOption || selectedOption === currentRsvpOptionId || submitting}
-            className="btn btn-primary btn-sm"
           >
             {submitting ? "Saving..." : hasRsvped ? "Change RSVP" : "RSVP"}
-          </button>
+          </Button>
 
           {hasRsvped && (
-            <button type="button" onClick={handleCancel} disabled={submitting} className="btn btn-ghost btn-sm gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="gap-1"
+              onClick={handleCancel}
+              disabled={submitting}
+            >
               <X className="h-3 w-3" />
               Cancel RSVP
-            </button>
+            </Button>
           )}
         </div>
       </div>

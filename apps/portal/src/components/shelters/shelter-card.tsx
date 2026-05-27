@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { DIMENSIONED_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
 import type { Result } from "@playa-os/portal-infra/errors";
+import { Button } from "@playaos/ui-kit";
 import { Pencil, Trash2, UserPlus, X } from "lucide-react";
 
 import { InviteMemberForm, type InviteMemberFormActions } from "./invite-member-form";
@@ -159,9 +160,9 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="card-title text-lg">Edit Shelter</h2>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIsEditing(false)}>
+              <Button variant="ghost" size="sm" onClick={() => setIsEditing(false)} aria-label="Close edit mode">
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
 
             <fieldset className="fieldset">
@@ -345,12 +346,12 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
             {error && <p className="text-error text-sm">{error}</p>}
 
             <div className="flex gap-2">
-              <button type="button" className="btn btn-primary" onClick={handleUpdate} disabled={loading}>
-                {loading ? "Saving..." : "Save Changes"}
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={() => setIsEditing(false)} disabled={loading}>
+              <Button variant="primary" onClick={handleUpdate} loading={loading} loadingLabel="Saving...">
+                Save Changes
+              </Button>
+              <Button variant="ghost" onClick={() => setIsEditing(false)} loading={loading}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
@@ -362,18 +363,20 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
                 <span className="badge badge-outline">{shelterTypeLabels[shelter.shelter_type]}</span>
                 {shelter.pod && <span className="badge badge-secondary">{shelter.pod.name}</span>}
                 {isOwner && actions.update && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIsEditing(true)}>
+                  <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)} aria-label="Edit shelter">
                     <Pencil className="h-4 w-4" />
-                  </button>
+                  </Button>
                 )}
                 {isOwner && actions.delete && !confirmingDelete && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm text-error"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-error"
                     onClick={() => setConfirmingDelete(true)}
+                    aria-label="Delete shelter"
                   >
                     <Trash2 className="h-4 w-4" />
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -420,17 +423,22 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
               {isOwner && actions.invite && !isFull && (
                 <div className="space-y-2">
                   {!showInvite ? (
-                    <button type="button" className="btn btn-outline btn-sm gap-1" onClick={() => setShowInvite(true)}>
+                    <Button variant="outline" size="sm" className="gap-1" onClick={() => setShowInvite(true)}>
                       <UserPlus className="h-3.5 w-3.5" />
                       Invite Member
-                    </button>
+                    </Button>
                   ) : (
                     <div className="rounded-lg border border-base-300 p-3">
                       <div className="mb-2 flex items-center justify-between">
                         <p className="font-medium text-sm">Invite a Member</p>
-                        <button type="button" className="btn btn-ghost btn-xs" onClick={() => setShowInvite(false)}>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => setShowInvite(false)}
+                          aria-label="Close invite form"
+                        >
                           <X className="h-3 w-3" />
-                        </button>
+                        </Button>
                       </div>
                       <InviteMemberForm
                         shelterId={shelter.id}
@@ -445,30 +453,25 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
               {isOwner && confirmingDelete && (
                 <div className="flex items-center gap-2 rounded-lg border border-error/30 bg-error/10 p-3">
                   <p className="flex-1 text-error text-sm">Delete this shelter? This cannot be undone.</p>
-                  <button type="button" className="btn btn-error btn-sm" onClick={handleDelete} disabled={loading}>
-                    {loading ? "Deleting..." : "Confirm Delete"}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setConfirmingDelete(false)}
-                    disabled={loading}
-                  >
+                  <Button variant="error" size="sm" onClick={handleDelete} loading={loading} loadingLabel="Deleting...">
+                    Confirm Delete
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmingDelete(false)} loading={loading}>
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               )}
 
               {mode === "join" && !isMember && !isFull && (
-                <button type="button" className="btn btn-primary btn-sm" onClick={handleJoin} disabled={loading}>
-                  {loading ? "Joining..." : "Request to Join"}
-                </button>
+                <Button variant="primary" size="sm" onClick={handleJoin} loading={loading} loadingLabel="Joining...">
+                  Request to Join
+                </Button>
               )}
 
               {isMember && !isOwner && (
-                <button type="button" className="btn btn-outline btn-sm" onClick={handleLeave} disabled={loading}>
-                  {loading ? "Leaving..." : "Leave Shelter"}
-                </button>
+                <Button variant="outline" size="sm" onClick={handleLeave} loading={loading} loadingLabel="Leaving...">
+                  Leave Shelter
+                </Button>
               )}
 
               {isFull && !isMember && <p className="text-base-content/60 text-sm">Shelter is full</p>}

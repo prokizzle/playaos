@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { CheckCircle, Upload } from "lucide-react";
 
 import type { SyncResult } from "./actions";
@@ -54,7 +55,7 @@ export function SyncStatus({ preview, totalCount }: SyncStatusProps) {
       )}
 
       <div className="flex items-center gap-4">
-        <button type="button" onClick={handleSync} disabled={isPending || totalCount === 0} className="btn btn-primary">
+        <Button variant="primary" disabled={totalCount === 0} loading={isPending} onClick={handleSync}>
           {isPending ? (
             "Syncing..."
           ) : (
@@ -63,7 +64,7 @@ export function SyncStatus({ preview, totalCount }: SyncStatusProps) {
               Sync {totalCount} Members to Google Contacts
             </>
           )}
-        </button>
+        </Button>
       </div>
 
       <div className="overflow-x-auto rounded-lg border">

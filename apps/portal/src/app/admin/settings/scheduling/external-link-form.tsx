@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 import { updateSchedulingType } from "./actions";
 
 interface ExternalLinkFormProps {
@@ -61,10 +63,10 @@ export function ExternalLinkForm({ initialUrl, isActive }: ExternalLinkFormProps
         </div>
       )}
 
-      <button type="submit" disabled={isPending || !url} className="btn btn-primary">
+      <Button variant="primary" type="submit" disabled={!url} loading={isPending}>
         {isPending ? <span className="loading loading-spinner loading-sm" /> : null}
         {isActive ? "Update Link" : "Save Link"}
-      </button>
+      </Button>
     </form>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Check, Copy } from "lucide-react";
 
 export function CopyLinkButton({ link }: { link: string }) {
@@ -30,14 +31,15 @@ export function CopyLinkButton({ link }: { link: string }) {
   return (
     <div className="flex gap-2">
       <code className="flex-1 overflow-hidden text-ellipsis rounded bg-base-200 px-3 py-2 text-sm">{link}</code>
-      <button
+      <Button
         type="button"
-        className={`btn btn-outline btn-square ${copied ? "btn-success" : ""}`}
+        variant={copied ? "success" : "outline"}
+        className="btn-square"
         onClick={handleCopy}
         aria-label={copied ? "Copied!" : "Copy referral link"}
       >
         {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-      </button>
+      </Button>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { Move, Printer, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 
 import { clearShelterPlacement, updateShelterPlacement } from "../actions";
@@ -385,14 +386,9 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
       {actionError && (
         <div role="alert" className="alert alert-error">
           <span>{actionError}</span>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => setActionError(null)}
-            aria-label="Dismiss error"
-          >
+          <Button variant="ghost" size="sm" onClick={() => setActionError(null)} aria-label="Dismiss error">
             Dismiss
-          </button>
+          </Button>
         </div>
       )}
       <div className="flex gap-6">
@@ -452,28 +448,28 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
           {/* Controls */}
           <div className="mb-4 flex items-center gap-4 print:hidden">
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => zoomTo(zoom - 0.5, viewportWidth, viewportHeight)}
                 aria-label="Zoom out"
               >
                 <ZoomOut className="h-4 w-4" aria-hidden="true" />
-              </button>
+              </Button>
               <span className="w-16 text-center text-sm">{zoom}x</span>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => zoomTo(zoom + 0.5, viewportWidth, viewportHeight)}
                 aria-label="Zoom in"
               >
                 <ZoomIn className="h-4 w-4" aria-hidden="true" />
-              </button>
+              </Button>
             </div>
-            <button type="button" className="btn btn-sm btn-outline" onClick={handlePrint} aria-label="Print map">
+            <Button variant="outline" size="sm" onClick={handlePrint} aria-label="Print map">
               <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
               Print Map
-            </button>
+            </Button>
             <div className="text-base-content/60 text-sm">
               {CAMP_WIDTH_FT}' x {CAMP_HEIGHT_FT}' | Grid: {GRID_SIZE_FT}' squares
             </div>

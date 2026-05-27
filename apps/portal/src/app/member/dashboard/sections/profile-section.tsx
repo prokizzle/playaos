@@ -7,6 +7,7 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 
 import { ProfileCard } from "@/components/dashboard/profile-card";
@@ -62,13 +63,13 @@ export async function ProfileSection() {
             )}
             <div className="mt-3 flex gap-2">
               {!hasPaidDues && (
-                <Link href="/member/pay-dues" className="btn btn-primary btn-sm">
-                  Pay Dues
-                </Link>
+                <Button asChild variant="primary" size="sm">
+                  <Link href="/member/pay-dues">Pay Dues</Link>
+                </Button>
               )}
-              <Link href="/member/shifts" className="btn btn-outline btn-sm">
-                View Shifts
-              </Link>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/member/shifts">View Shifts</Link>
+              </Button>
             </div>
           </div>
         </div>

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
+
 import type { OrphanProfile } from "./get-orphans";
 
 interface OrphansTabActions {
@@ -88,15 +90,10 @@ export function OrphansTab({ orphans, actions }: OrphansTabProps) {
           {orphans.length} orphaned {orphans.length === 1 ? "profile" : "profiles"} — never signed in
         </span>
         {someSelected && (
-          <button
-            type="button"
-            className="btn btn-error btn-sm"
-            onClick={() => confirmRef.current?.showModal()}
-            disabled={deleting}
-          >
+          <Button variant="error" size="sm" disabled={deleting} onClick={() => confirmRef.current?.showModal()}>
             {deleting ? <span className="loading loading-spinner loading-xs" /> : null}
             Delete {validSelected.size}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -178,13 +175,13 @@ export function OrphansTab({ orphans, actions }: OrphansTabProps) {
           </p>
           <div className="modal-action">
             <form method="dialog">
-              <button type="submit" className="btn btn-ghost btn-sm">
+              <Button variant="ghost" size="sm" type="submit">
                 Cancel
-              </button>
+              </Button>
             </form>
-            <button type="button" className="btn btn-error btn-sm" onClick={handleDelete}>
+            <Button variant="error" size="sm" onClick={handleDelete}>
               Delete permanently
-            </button>
+            </Button>
           </div>
         </div>
         <form method="dialog" className="modal-backdrop">
@@ -227,9 +224,9 @@ function InviteSingleButton({
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <button type="button" className="btn btn-ghost btn-xs" onClick={handleInvite} disabled={inviting || isInvited}>
+      <Button variant="ghost" size="xs" loading={inviting || isInvited} onClick={handleInvite}>
         {inviting ? <span className="loading loading-spinner loading-xs" /> : isInvited ? "Invited" : "Send invite"}
-      </button>
+      </Button>
       {inviteError && <div className="text-error text-xs">{inviteError}</div>}
     </div>
   );
@@ -265,27 +262,28 @@ function DeleteSingleButton({
   return (
     <>
       {deleteError && <div className="alert alert-error mt-1 text-xs">{deleteError}</div>}
-      <button
-        type="button"
-        className="btn btn-ghost btn-xs text-error"
-        onClick={() => confirmRef.current?.showModal()}
+      <Button
+        variant="ghost"
+        size="xs"
+        className="text-error"
         disabled={deleting}
+        onClick={() => confirmRef.current?.showModal()}
       >
         {deleting ? <span className="loading loading-spinner loading-xs" /> : "Delete"}
-      </button>
+      </Button>
       <dialog ref={confirmRef} className="modal" aria-modal="true" aria-label="Confirm delete profile">
         <div className="modal-box">
           <h3 className="mb-2 font-bold text-lg">Delete this profile?</h3>
           <p className="text-base-content/70 text-sm">This action is permanent and cannot be undone.</p>
           <div className="modal-action">
             <form method="dialog">
-              <button type="submit" className="btn btn-ghost btn-sm">
+              <Button variant="ghost" size="sm" type="submit">
                 Cancel
-              </button>
+              </Button>
             </form>
-            <button type="button" className="btn btn-error btn-sm" onClick={handleDelete}>
+            <Button variant="error" size="sm" onClick={handleDelete}>
               Delete permanently
-            </button>
+            </Button>
           </div>
         </div>
         <form method="dialog" className="modal-backdrop">

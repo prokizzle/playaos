@@ -6,7 +6,7 @@ import {
   packingListItems,
 } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 
 import { PackingList } from "./packing-list";
@@ -137,9 +137,9 @@ export default async function MemberPackingPage() {
         <p className="text-base-content/60">Track your Burning Man packing progress</p>
       </div>
 
-      <SectionCard>
+      <Card>
         <PackingList categories={categories} items={allItems} />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

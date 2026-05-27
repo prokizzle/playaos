@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 
 import type { MemberSearchResult } from "./member-search-input";
 import { MemberSearchInput, SelectedMemberTag } from "./member-search-input";
@@ -121,17 +122,18 @@ export function JoinShelterForm({ actions, onBack }: Props) {
         )}
 
         <div className="flex gap-3">
-          <button
+          <Button
             type="button"
-            className="btn btn-ghost flex-1"
+            variant="ghost"
+            className="flex-1"
             onClick={() => setStep("search")}
             disabled={isSubmitting}
           >
             Back
-          </button>
-          <button type="button" className="btn btn-primary flex-1" onClick={handleConfirm} disabled={isSubmitting}>
+          </Button>
+          <Button type="button" variant="primary" className="flex-1" onClick={handleConfirm} disabled={isSubmitting}>
             {isSubmitting ? <span className="loading loading-spinner" /> : "Send request"}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -207,12 +209,12 @@ export function JoinShelterForm({ actions, onBack }: Props) {
       )}
 
       <div className="flex gap-3">
-        <button type="button" className="btn btn-ghost flex-1" onClick={onBack}>
+        <Button type="button" variant="ghost" className="flex-1" onClick={onBack}>
           Back
-        </button>
-        <button type="button" className="btn btn-primary flex-1" disabled={!selectedShelter} onClick={handleSubmit}>
+        </Button>
+        <Button type="button" variant="primary" className="flex-1" disabled={!selectedShelter} onClick={handleSubmit}>
           Request to join
-        </button>
+        </Button>
       </div>
     </div>
   );

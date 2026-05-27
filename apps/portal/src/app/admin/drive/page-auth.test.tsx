@@ -27,8 +27,11 @@ vi.mock("./drive-browser", () => ({
   DriveBrowser: Object.assign(() => null, { __tag: BROWSER_TAG }),
 }));
 
-vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
-  SectionCard: ({ children }: { children: ReactNode }) => children,
+vi.mock("@playaos/ui-kit", () => ({
+  Button: ({ children }: { children?: ReactNode }) => children ?? null,
+  Card: ({ children }: { children?: ReactNode }) => children ?? null,
+  PageHeader: () => null,
+  StatCard: () => null,
 }));
 
 const { default: AdminDrivePage } = await import("./page");

@@ -9,12 +9,12 @@ import { invalidate } from "@playa-os/portal-infra/cache";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 
-const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);
-
 import { BudgetItemForm } from "./budget-item-form";
+
+const KNOWN_ADMIN_ROLES = new Set(["finance", "operations", "membership", "scholarship"]);
 
 const BUDGET_CATEGORIES = [
   "infrastructure",
@@ -253,7 +253,7 @@ export default async function AdminBudgetPage() {
         </div>
       </div>
 
-      <SectionCard title="Budget by Category" noPadding>
+      <Card title="Budget by Category" noPadding>
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -289,7 +289,7 @@ export default async function AdminBudgetPage() {
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </Card>
 
       <BudgetItemForm
         categories={BUDGET_CATEGORIES}
@@ -298,7 +298,7 @@ export default async function AdminBudgetPage() {
         createAction={createBudgetItem}
       />
 
-      <SectionCard title="Line Items" noPadding>
+      <Card title="Line Items" noPadding>
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -332,17 +332,17 @@ export default async function AdminBudgetPage() {
                         className="input input-bordered input-xs w-20 bg-base-200 font-mono"
                         step="0.01"
                       />
-                      <button type="submit" className="btn btn-xs btn-ghost">
+                      <Button variant="ghost" size="xs" type="submit">
                         Save
-                      </button>
+                      </Button>
                     </form>
                   </td>
                   <td>
                     <form action={deleteBudgetItem}>
                       <input type="hidden" name="itemId" value={item.id} />
-                      <button type="submit" className="btn btn-ghost btn-xs text-error">
+                      <Button variant="ghost" size="xs" className="text-error" type="submit">
                         Delete
-                      </button>
+                      </Button>
                     </form>
                   </td>
                 </tr>
@@ -357,7 +357,7 @@ export default async function AdminBudgetPage() {
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

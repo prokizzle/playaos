@@ -5,7 +5,7 @@ import { db } from "@playa-os/db/client";
 import { adminGoogleTokens } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { GOOGLE_CALENDAR_SCOPES } from "@playa-os/portal-data/google/constants";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
@@ -82,15 +82,15 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
         <p className="mt-1 text-base-content/70">Manage Google services and Resend contact sync.</p>
       </div>
 
-      <SectionCard title="Google Services">
+      <Card title="Google Services">
         <p className="mb-4 text-base-content/70 text-sm">
           Connect Google services to enable calendar scheduling, document management, and contact sync.
         </p>
         <GoogleServicesPanel grantedScopes={grantedScopes} />
-      </SectionCard>
+      </Card>
 
       {calendarConnected && (
-        <SectionCard title="Camp Calendar">
+        <Card title="Camp Calendar">
           <p className="mb-4 text-base-content/70 text-sm">
             Configure the shared camp calendar. All calendar features (events, sync) will use this calendar.
           </p>
@@ -99,10 +99,10 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
             isSuperAdmin={role === "super_admin"}
             initialConfig={campCalendarConfig}
           />
-        </SectionCard>
+        </Card>
       )}
 
-      <SectionCard title="OAuth Clients (third-party camp sites)">
+      <Card title="OAuth Clients (third-party camp sites)">
         <p className="mb-4 text-base-content/70 text-sm">
           Register client IDs for external sites (e.g. your camp's marketing site) that use the PlayaOS Login SDK to
           sign members in. Confidential clients also receive a server-side secret — shown once.
@@ -120,15 +120,15 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
             <p>Failed to load OAuth clients: {oauthClientsResult.error}</p>
           </div>
         )}
-      </SectionCard>
+      </Card>
 
-      <SectionCard title="Resend (email broadcasts)">
+      <Card title="Resend (email broadcasts)">
         <p className="mb-4 text-base-content/70 text-sm">
           One-time setup creates contact properties and segments in Resend. Sync pushes member data so you can send
           segment-based broadcasts (e.g. Unpaid Dues, Admins). Requires super_admin.
         </p>
         <ResendContactSyncPanel actions={{ setupContactSync, triggerContactSync }} />
-      </SectionCard>
+      </Card>
 
       <div className="border-base-300 border-t pt-6">
         <Link href="/admin/settings/scheduling" className="text-primary text-sm hover:underline">

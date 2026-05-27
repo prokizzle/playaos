@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 import { Download, Loader2 } from "lucide-react";
 
 interface ExportButtonProps {
@@ -36,9 +37,9 @@ export function ExportButton({ year }: ExportButtonProps) {
   }
 
   return (
-    <button type="button" className="btn btn-outline btn-sm" onClick={handleExport} disabled={isExporting}>
+    <Button variant="outline" size="sm" loading={isExporting} onClick={handleExport}>
       {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
       Export
-    </button>
+    </Button>
   );
 }

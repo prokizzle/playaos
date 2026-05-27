@@ -3,14 +3,13 @@ import Link from "next/link";
 import { db } from "@playa-os/db/client";
 import { documents, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { FileSignature, Sparkles } from "lucide-react";
 
 import { createDocument, deleteDocument, getDocumentDownloadUrl, toggleDocumentActive } from "./actions";
 import { DocumentsTable, type DocumentsTableActions } from "./documents-table";
 import { UploadDocumentDialog, type UploadDocumentDialogActions } from "./upload-document-dialog";
-
 export default async function AdminDocumentsPage() {
   const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
@@ -66,21 +65,25 @@ export default async function AdminDocumentsPage() {
       <div className="flex items-center justify-between">
         <h1 className="font-bold text-2xl">Documents</h1>
         <div className="flex gap-2">
-          <Link href="/admin/documents/waiver-builder" className="btn btn-outline">
-            <Sparkles className="h-4 w-4" />
-            Waiver Builder
-          </Link>
-          <Link href="/admin/documents/signatures" className="btn btn-outline">
-            <FileSignature className="h-4 w-4" />
-            Signed Documents
-          </Link>
+          <Button asChild variant="outline">
+            <Link href="/admin/documents/waiver-builder">
+              <Sparkles className="h-4 w-4" />
+              Waiver Builder
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/admin/documents/signatures">
+              <FileSignature className="h-4 w-4" />
+              Signed Documents
+            </Link>
+          </Button>
           <UploadDocumentDialog actions={uploadActions} />
         </div>
       </div>
 
-      <SectionCard noPadding>
+      <Card noPadding>
         <DocumentsTable documents={transformedDocuments} actions={tableActions} />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

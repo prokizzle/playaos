@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Pencil, Shield, Star, Trash2, UserMinus, UserPlus, X } from "lucide-react";
 
 import { addTeamMember, deleteTeam, removeTeamMember, updateTeam, updateTeamMemberRole } from "./actions";
@@ -129,12 +130,12 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
               />
             </fieldset>
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
+              <Button variant="primary" size="sm" type="submit" loading={isPending}>
                 {isPending ? <span className="loading loading-spinner loading-xs" /> : "Save"}
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIsEditing(false)}>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setIsEditing(false)}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
@@ -145,23 +146,25 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
                 {team.description && <p className="mt-1 text-base-content/70 text-sm">{team.description}</p>}
               </div>
               <div className="flex shrink-0 gap-1">
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm btn-square"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="btn-square"
                   onClick={() => setIsEditing(true)}
                   title="Edit team"
                 >
                   <Pencil className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm btn-square text-error"
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="btn-square text-error"
+                  loading={isPending}
                   onClick={handleDelete}
                   title="Delete team"
-                  disabled={isPending}
                 >
                   <Trash2 className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -180,14 +183,10 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
         <div className="mt-4 border-t pt-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium text-sm">Members ({team.members.length})</span>
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs gap-1"
-              onClick={() => setIsAddingMember(!isAddingMember)}
-            >
+            <Button variant="ghost" size="xs" className="gap-1" onClick={() => setIsAddingMember(!isAddingMember)}>
               {isAddingMember ? <X className="h-3 w-3" /> : <UserPlus className="h-3 w-3" />}
               {isAddingMember ? "Cancel" : "Add"}
-            </button>
+            </Button>
           </div>
 
           {/* Add member search */}
@@ -215,22 +214,22 @@ export function TeamCard({ team, activeMembers }: TeamCardProps) {
                           <div className="text-base-content/60 text-xs">{member.email}</div>
                         </div>
                         <div className="flex flex-wrap gap-1">
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-xs"
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            loading={isPending}
                             onClick={() => handleAddMember(member.id, "member")}
-                            disabled={isPending}
                           >
                             Member
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-xs"
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="xs"
+                            loading={isPending}
                             onClick={() => handleAddMember(member.id, "lead")}
-                            disabled={isPending}
                           >
                             Lead
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ))
@@ -307,24 +306,26 @@ function MemberRow({
         </div>
       </div>
       <div className="flex shrink-0 gap-0.5">
-        <button
-          type="button"
-          className="btn btn-ghost btn-xs btn-square"
+        <Button
+          variant="ghost"
+          size="xs"
+          className="btn-square"
+          loading={isPending}
           onClick={() => onToggleRole(member.id, member.role)}
-          disabled={isPending}
           title={member.role === "lead" ? "Demote to member" : "Promote to lead"}
         >
           <Shield className="h-3 w-3" />
-        </button>
-        <button
-          type="button"
-          className="btn btn-ghost btn-xs btn-square text-error"
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
+          className="btn-square text-error"
+          loading={isPending}
           onClick={() => onRemove(member.id)}
-          disabled={isPending}
           title="Remove from team"
         >
           <UserMinus className="h-3 w-3" />
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { useToast } from "@playa-os/portal-ui/ui/toast";
 import {
+  Button,
   InterviewScheduler,
   type InterviewSchedulerExistingBooking,
   type InterviewSchedulerInterviewer,
@@ -92,17 +93,18 @@ export function ApplicationActions({
                 No active interviewers — add one in Settings before sending invites.
               </p>
             )}
-            <button
-              type="button"
-              className="btn btn-primary w-full"
+            <Button
+              variant="primary"
+              className="w-full"
+              loading={isLoading}
+              disabled={!canSendInvite || isLoading}
               onClick={() =>
                 run(() => sendInterviewInvite(application.id), "Invite sent successfully", "Failed to send invite")
               }
-              disabled={isLoading || !canSendInvite}
             >
               <Send className="mr-2 h-4 w-4" />
               Send Interview Invite
-            </button>
+            </Button>
           </div>
         )}
 
@@ -139,15 +141,15 @@ export function ApplicationActions({
         {["invite_sent", "interview_scheduled"].includes(status) && interviewers.length > 0 && (
           <div className="space-y-2">
             {!isSchedulerOpen ? (
-              <button
-                type="button"
-                className="btn btn-outline btn-secondary w-full"
+              <Button
+                variant="secondary"
+                className="w-full"
+                loading={isLoading}
                 onClick={() => setIsSchedulerOpen(true)}
-                disabled={isLoading}
               >
                 <CalendarClock className="mr-2 h-4 w-4" />
                 {existingBooking ? "Reschedule Manually" : "Schedule Manually"}
-              </button>
+              </Button>
             ) : (
               <InterviewScheduler
                 interviewers={interviewers}
@@ -170,9 +172,10 @@ export function ApplicationActions({
         )}
 
         {["invite_sent", "interview_scheduled"].includes(status) && (
-          <button
-            type="button"
-            className="btn btn-outline btn-info w-full"
+          <Button
+            variant="info"
+            className="w-full"
+            loading={isLoading}
             onClick={() =>
               run(
                 () => markInterviewComplete(application.id),
@@ -180,27 +183,26 @@ export function ApplicationActions({
                 "Failed to mark interview complete",
               )
             }
-            disabled={isLoading}
           >
             <CheckCircle className="mr-2 h-4 w-4" />
             Mark Interview Complete
-          </button>
+          </Button>
         )}
 
         {status === "waitlisted" && (
           <div className="border-base-300 border-t pt-4">
             <h3 className="mb-3 font-medium text-base-content">Waitlisted</h3>
-            <button
-              type="button"
-              className="btn btn-success w-full"
+            <Button
+              variant="success"
+              className="w-full"
+              loading={isLoading}
               onClick={() =>
                 run(() => approveApplication(application.id), "Application approved", "Failed to approve application")
               }
-              disabled={isLoading}
             >
               <Check className="mr-2 h-4 w-4" />
               Promote to Approved
-            </button>
+            </Button>
           </div>
         )}
 
@@ -208,21 +210,22 @@ export function ApplicationActions({
           <div className="border-base-300 border-t pt-4">
             <h3 className="mb-3 font-medium text-base-content">Decision</h3>
             <div className="space-y-2">
-              <button
-                type="button"
-                className="btn btn-success w-full"
+              <Button
+                variant="success"
+                className="w-full"
+                loading={isLoading}
                 onClick={() =>
                   run(() => approveApplication(application.id), "Application approved", "Failed to approve application")
                 }
-                disabled={isLoading}
               >
                 <Check className="mr-2 h-4 w-4" />
                 Approve Application
-              </button>
+              </Button>
 
-              <button
-                type="button"
-                className="btn btn-outline btn-warning w-full"
+              <Button
+                variant="warning"
+                className="w-full"
+                loading={isLoading}
                 onClick={() =>
                   run(
                     () => waitlistApplication(application.id),
@@ -230,22 +233,16 @@ export function ApplicationActions({
                     "Failed to waitlist application",
                   )
                 }
-                disabled={isLoading}
               >
                 <Clock className="mr-2 h-4 w-4" />
                 Add to Waitlist
-              </button>
+              </Button>
 
               {!isRejectOpen ? (
-                <button
-                  type="button"
-                  className="btn btn-outline btn-error w-full"
-                  onClick={() => setIsRejectOpen(true)}
-                  disabled={isLoading}
-                >
+                <Button variant="error" className="w-full" loading={isLoading} onClick={() => setIsRejectOpen(true)}>
                   <X className="mr-2 h-4 w-4" />
                   Reject Application
-                </button>
+                </Button>
               ) : (
                 <div className="space-y-2">
                   <label htmlFor="reject-reason" className="sr-only">
@@ -260,9 +257,11 @@ export function ApplicationActions({
                     rows={3}
                   />
                   <div className="flex gap-2">
-                    <button
-                      type="button"
-                      className="btn btn-error flex-1"
+                    <Button
+                      variant="error"
+                      className="flex-1"
+                      loading={isLoading}
+                      disabled={!rejectReason || isLoading}
                       onClick={() => {
                         if (!rejectReason) return;
                         const reason = rejectReason;
@@ -274,21 +273,19 @@ export function ApplicationActions({
                           "Failed to reject application",
                         );
                       }}
-                      disabled={isLoading || !rejectReason}
                     >
                       Confirm Reject
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      loading={isLoading}
                       onClick={() => {
                         setIsRejectOpen(false);
                         setRejectReason("");
                       }}
-                      disabled={isLoading}
                     >
                       Cancel
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
@@ -317,15 +314,16 @@ export function ApplicationActions({
             )}
 
             {!isRedFlagOpen ? (
-              <button
-                type="button"
-                className="btn btn-outline btn-warning btn-sm w-full"
+              <Button
+                variant="warning"
+                size="sm"
+                className="w-full"
+                loading={isLoading}
                 onClick={() => setIsRedFlagOpen(true)}
-                disabled={isLoading}
               >
                 <AlertTriangle className="mr-2 h-4 w-4" />
                 Log Red Flag
-              </button>
+              </Button>
             ) : (
               <div className="space-y-2">
                 <textarea
@@ -336,9 +334,12 @@ export function ApplicationActions({
                   rows={2}
                 />
                 <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-warning btn-sm flex-1"
+                  <Button
+                    variant="warning"
+                    size="sm"
+                    className="flex-1"
+                    loading={isLoading}
+                    disabled={!redFlagText || isLoading}
                     onClick={() => {
                       if (!redFlagText) return;
                       const flag = redFlagText;
@@ -346,21 +347,20 @@ export function ApplicationActions({
                       setIsRedFlagOpen(false);
                       run(() => addRedFlag(application.id, flag), "Red flag logged", "Failed to log red flag");
                     }}
-                    disabled={isLoading || !redFlagText}
                   >
                     Log Flag
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    loading={isLoading}
                     onClick={() => {
                       setIsRedFlagOpen(false);
                       setRedFlagText("");
                     }}
-                    disabled={isLoading}
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -379,19 +379,20 @@ export function ApplicationActions({
             onChange={(e) => setNoteText(e.target.value)}
             rows={3}
           />
-          <button
-            type="button"
-            className="btn btn-outline mt-2 w-full"
+          <Button
+            variant="outline"
+            className="mt-2 w-full"
+            loading={isLoading}
+            disabled={!noteText || isLoading}
             onClick={() => {
               if (!noteText) return;
               const note = noteText;
               setNoteText("");
               run(() => addInterviewNote(application.id, note), "Note added", "Failed to add note");
             }}
-            disabled={isLoading || !noteText}
           >
             Add Note
-          </button>
+          </Button>
         </div>
       </div>
     </div>

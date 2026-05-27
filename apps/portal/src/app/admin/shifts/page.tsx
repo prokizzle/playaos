@@ -20,7 +20,7 @@ import { ManageShiftTypesDialog } from "@playa-os/portal-ui/admin/manage-shift-t
 import { PublishShiftsButton } from "@playa-os/portal-ui/admin/publish-shifts-button";
 import { ShiftDayPlannerView } from "@playa-os/portal-ui/admin/shift-day-planner-view";
 import { ShiftSpreadsheetView } from "@playa-os/portal-ui/admin/shift-spreadsheet-view";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 import {
@@ -53,9 +53,9 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
     return (
       <div className="container space-y-6 py-6">
         <h1 className="font-bold text-2xl">Shift Calendar</h1>
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to manage shifts.</p>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -232,9 +232,9 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
       </div>
 
       <div className="dropdown dropdown-end md:hidden">
-        <button type="button" tabIndex={0} className="btn btn-outline btn-sm">
+        <Button variant="outline" size="sm" tabIndex={0}>
           Actions
-        </button>
+        </Button>
         <div className="dropdown-content z-10 mt-1 flex flex-col gap-1 rounded-box bg-base-100 p-2 shadow">
           <PublishShiftsButton onPublish={publishShiftAssignments} />
           <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
@@ -285,7 +285,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
         </a>
       </div>
 
-      <SectionCard noPadding>
+      <Card noPadding>
         {view === "planner" ? (
           <ShiftDayPlannerView
             shifts={transformedShifts}
@@ -320,7 +320,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
             currentUserId={userId}
           />
         )}
-      </SectionCard>
+      </Card>
     </div>
   );
 }

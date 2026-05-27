@@ -4,7 +4,7 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { isSignableDocumentType } from "@playa-os/portal-data/documents/document-types";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, desc, eq, lt } from "drizzle-orm";
 import { ExternalLink } from "lucide-react";
 
@@ -109,7 +109,7 @@ export default async function MemberDocumentsPage() {
       />
 
       {/* External Resources */}
-      <SectionCard title="External Resources">
+      <Card title="External Resources">
         <div className="space-y-2">
           <a
             href="https://docs.google.com/spreadsheets/u/0/d/1t2KvCRFsTvoLiFeo9ewsCgPUFzfgo0Re3AgDq05AdlU/pub"
@@ -121,7 +121,7 @@ export default async function MemberDocumentsPage() {
             Burning Man Packing List
           </a>
         </div>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

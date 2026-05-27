@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 interface Admin {
   id: string;
   name: string;
@@ -43,9 +45,9 @@ export function TaskForm({
 
   if (!isExpanded) {
     return (
-      <button type="button" className="btn btn-primary" onClick={() => setIsExpanded(true)}>
+      <Button variant="primary" onClick={() => setIsExpanded(true)}>
         + Add Task
-      </button>
+      </Button>
     );
   }
 
@@ -172,12 +174,12 @@ export function TaskForm({
           </fieldset>
 
           <div className="flex gap-2">
-            <button type="submit" className="btn btn-primary" disabled={isPending}>
+            <Button variant="primary" type="submit" loading={isPending}>
               {isPending ? "Adding..." : "Add Task"}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setIsExpanded(false)}>
+            </Button>
+            <Button variant="ghost" onClick={() => setIsExpanded(false)}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       </div>

@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import Image from "next/image";
 
+import { Button } from "@playaos/ui-kit";
 import { ExternalLink, MapPin, Palette, Search, User } from "lucide-react";
 
 import type { PlayaArt } from "./actions";
@@ -80,9 +81,11 @@ export function ArtGrid({ art }: ArtGridProps) {
               <div className="flex items-start justify-between gap-2">
                 <h3 className="line-clamp-1 font-semibold">{piece.name}</h3>
                 {piece.url && (
-                  <a href={piece.url} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-xs">
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
+                  <Button asChild variant="ghost" size="xs">
+                    <a href={piece.url} target="_blank" rel="noopener noreferrer">
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </Button>
                 )}
               </div>
 

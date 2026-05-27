@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { KeyRound } from "lucide-react";
 
 export interface PasswordGateActions {
@@ -126,10 +127,12 @@ export function PasswordGate({
             />
           </fieldset>
 
-          <button
+          <Button
             type="submit"
+            variant="primary"
+            size="lg"
+            className="w-full"
             disabled={isSubmitting || !password || !confirmPassword}
-            className="btn btn-primary btn-lg w-full"
           >
             {isSubmitting ? (
               <span className="loading loading-spinner" />
@@ -139,13 +142,20 @@ export function PasswordGate({
                 Set password
               </>
             )}
-          </button>
+          </Button>
         </form>
 
         <div>
-          <button type="button" onClick={handleSkip} disabled={isSubmitting} className="btn btn-ghost btn-lg w-full">
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            className="w-full"
+            onClick={handleSkip}
+            disabled={isSubmitting}
+          >
             Skip — I'll keep using email codes
-          </button>
+          </Button>
         </div>
 
         <p className="text-base-content/40 text-xs">You can always set a password later in your account settings.</p>

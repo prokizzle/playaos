@@ -3,13 +3,12 @@ import Link from "next/link";
 import { db } from "@playa-os/db/client";
 import { documentSignatures, documents, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, desc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
 import { deleteSignature } from "../actions";
 import { SignaturesTable } from "./signatures-table";
-
 export default async function AdminSignaturesPage() {
   const { orgId } = await requireAdminContext();
 
@@ -45,9 +44,11 @@ export default async function AdminSignaturesPage() {
   return (
     <div className="container space-y-6 py-6">
       <div className="flex items-center gap-4">
-        <Link href="/admin/documents" className="btn btn-ghost btn-sm">
-          <ArrowLeft className="h-4 w-4" />
-        </Link>
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/admin/documents">
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+        </Button>
         <h1 className="font-bold text-2xl">Signed Documents</h1>
       </div>
 
@@ -55,9 +56,9 @@ export default async function AdminSignaturesPage() {
         All member signatures across documents. E-signature documents include a downloadable signed PDF.
       </p>
 
-      <SectionCard noPadding>
+      <Card noPadding>
         <SignaturesTable signatures={transformedSignatures} actions={{ deleteSignature }} />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

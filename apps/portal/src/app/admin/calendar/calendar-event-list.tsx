@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 
 import type { GoogleCalendarEvent } from "@playa-os/portal-data/google/calendar";
+import { Button } from "@playaos/ui-kit";
 import { format, parseISO } from "date-fns";
 import { Calendar, ExternalLink, MapPin, Trash2 } from "lucide-react";
 
@@ -54,9 +55,9 @@ export function CalendarEventList({ calendarId, initialEvents }: CalendarEventLi
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-base-content/60 text-sm">{events.length} events</p>
-        <button type="button" onClick={handleRefresh} disabled={isPending} className="btn btn-ghost btn-xs">
+        <Button variant="ghost" size="xs" loading={isPending} onClick={handleRefresh}>
           {isPending ? "Refreshing..." : "Refresh"}
-        </button>
+        </Button>
       </div>
 
       {events.map((event) => {
@@ -82,27 +83,29 @@ export function CalendarEventList({ calendarId, initialEvents }: CalendarEventLi
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {event.htmlLink && (
-                    <a
-                      href={event.htmlLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-ghost btn-xs"
-                      title="Open in Google Calendar"
-                      aria-label={`Open ${event.summary} in Google Calendar`}
-                    >
-                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    </a>
+                    <Button asChild variant="ghost" size="xs" title="Open in Google Calendar">
+                      <a
+                        href={event.htmlLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open in Google Calendar"
+                        aria-label={`Open ${event.summary} in Google Calendar`}
+                      >
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </a>
+                    </Button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(event.id)}
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="text-error"
                     disabled={deletingId === event.id}
-                    className="btn btn-ghost btn-xs text-error"
+                    onClick={() => handleDelete(event.id)}
                     title="Delete event"
                     aria-label={`Delete ${event.summary}`}
                   >
                     <Trash2 className="h-3 w-3" />
-                  </button>
+                  </Button>
                 </div>
               </div>
 
