@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 import { CheckCircle, ChevronDown, Eye, FileText, Video } from "lucide-react";
 
 import { DocumentViewerDialog } from "./document-viewer-dialog";
@@ -90,49 +90,45 @@ export function DocumentList({
         ) : (
           <div className="grid gap-4">
             {requiredDocuments.map((doc) => (
-              <div key={doc.id} className="card bg-base-100 shadow-sm">
-                <div className="card-body flex-row items-center justify-between p-4">
-                  <div className="flex items-center gap-4">
-                    {doc.is_signed ? (
-                      <CheckCircle className="h-8 w-8 text-success" />
-                    ) : (
-                      <DocumentIcon name={doc.name} className="h-8 w-8 text-base-content/60" />
-                    )}
-                    <div>
-                      <p className="font-medium">{doc.name}</p>
-                      {doc.description && <p className="text-base-content/60 text-sm">{doc.description}</p>}
-                      {doc.deadline && (
-                        <p className="text-base-content/60 text-xs">
-                          Due: {new Date(doc.deadline).toLocaleDateString()}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {doc.file_path && (
-                      <Button variant="outline" size="sm" onClick={() => setViewingDoc(doc)}>
-                        <Eye className="mr-1 h-4 w-4" />
-                        View
-                      </Button>
-                    )}
-
-                    {doc.is_signed ? (
-                      doc.requires_esignature && doc.signed_pdf_path === null ? (
-                        <span className="badge badge-warning" title="Your signed PDF is being generated">
-                          Generating PDF...
-                        </span>
-                      ) : (
-                        <span className="badge badge-primary">Signed</span>
-                      )
-                    ) : (
-                      <Button variant="primary" size="sm" onClick={() => setSigningDoc(doc)}>
-                        Sign Now
-                      </Button>
+              <Card key={doc.id} className="shadow-sm" bodyClassName="flex-row items-center justify-between p-4">
+                <div className="flex items-center gap-4">
+                  {doc.is_signed ? (
+                    <CheckCircle className="h-8 w-8 text-success" />
+                  ) : (
+                    <DocumentIcon name={doc.name} className="h-8 w-8 text-base-content/60" />
+                  )}
+                  <div>
+                    <p className="font-medium">{doc.name}</p>
+                    {doc.description && <p className="text-base-content/60 text-sm">{doc.description}</p>}
+                    {doc.deadline && (
+                      <p className="text-base-content/60 text-xs">Due: {new Date(doc.deadline).toLocaleDateString()}</p>
                     )}
                   </div>
                 </div>
-              </div>
+
+                <div className="flex items-center gap-2">
+                  {doc.file_path && (
+                    <Button variant="outline" size="sm" onClick={() => setViewingDoc(doc)}>
+                      <Eye className="mr-1 h-4 w-4" />
+                      View
+                    </Button>
+                  )}
+
+                  {doc.is_signed ? (
+                    doc.requires_esignature && doc.signed_pdf_path === null ? (
+                      <span className="badge badge-warning" title="Your signed PDF is being generated">
+                        Generating PDF...
+                      </span>
+                    ) : (
+                      <span className="badge badge-primary">Signed</span>
+                    )
+                  ) : (
+                    <Button variant="primary" size="sm" onClick={() => setSigningDoc(doc)}>
+                      Sign Now
+                    </Button>
+                  )}
+                </div>
+              </Card>
             ))}
           </div>
         )}
@@ -151,24 +147,22 @@ export function DocumentList({
         ) : (
           <div className="grid gap-4">
             {resourceDocuments.map((doc) => (
-              <div key={doc.id} className="card bg-base-100 shadow-sm">
-                <div className="card-body flex-row items-center justify-between p-4">
-                  <div className="flex items-center gap-4">
-                    <DocumentIcon name={doc.name} className="h-8 w-8 text-base-content/60" />
-                    <div>
-                      <p className="font-medium">{doc.name}</p>
-                      {doc.description && <p className="text-base-content/60 text-sm">{doc.description}</p>}
-                    </div>
+              <Card key={doc.id} className="shadow-sm" bodyClassName="flex-row items-center justify-between p-4">
+                <div className="flex items-center gap-4">
+                  <DocumentIcon name={doc.name} className="h-8 w-8 text-base-content/60" />
+                  <div>
+                    <p className="font-medium">{doc.name}</p>
+                    {doc.description && <p className="text-base-content/60 text-sm">{doc.description}</p>}
                   </div>
-
-                  {doc.file_path && (
-                    <Button variant="outline" size="sm" onClick={() => setViewingDoc(doc)}>
-                      <Eye className="mr-1 h-4 w-4" />
-                      View
-                    </Button>
-                  )}
                 </div>
-              </div>
+
+                {doc.file_path && (
+                  <Button variant="outline" size="sm" onClick={() => setViewingDoc(doc)}>
+                    <Eye className="mr-1 h-4 w-4" />
+                    View
+                  </Button>
+                )}
+              </Card>
             ))}
           </div>
         )}
@@ -191,35 +185,37 @@ export function DocumentList({
                 <h3 className="mb-2 font-medium text-base-content/50 text-sm">{group.year}</h3>
                 <div className="grid gap-2">
                   {group.documents.map((doc) => (
-                    <div key={doc.id} className="card border border-base-200 bg-base-100/50">
-                      <div className="card-body flex-row items-center justify-between p-3">
-                        <div className="flex items-center gap-3">
-                          <DocumentIcon name={doc.name} className="h-6 w-6 text-base-content/40" />
-                          <div>
-                            <p className="text-base-content/70 text-sm">{doc.name}</p>
-                            {doc.description && <p className="text-base-content/40 text-xs">{doc.description}</p>}
-                          </div>
+                    <Card
+                      key={doc.id}
+                      className="border border-base-200 bg-base-100/50 shadow-none"
+                      bodyClassName="flex-row items-center justify-between p-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        <DocumentIcon name={doc.name} className="h-6 w-6 text-base-content/40" />
+                        <div>
+                          <p className="text-base-content/70 text-sm">{doc.name}</p>
+                          {doc.description && <p className="text-base-content/40 text-xs">{doc.description}</p>}
                         </div>
-                        {doc.file_path && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              setViewingDoc({
-                                ...doc,
-                                document_type: "resource",
-                                deadline: null,
-                                is_signed: false,
-                                signed_at: null,
-                              })
-                            }
-                          >
-                            <Eye className="mr-1 h-4 w-4" />
-                            View
-                          </Button>
-                        )}
                       </div>
-                    </div>
+                      {doc.file_path && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            setViewingDoc({
+                              ...doc,
+                              document_type: "resource",
+                              deadline: null,
+                              is_signed: false,
+                              signed_at: null,
+                            })
+                          }
+                        >
+                          <Eye className="mr-1 h-4 w-4" />
+                          View
+                        </Button>
+                      )}
+                    </Card>
                   ))}
                 </div>
               </div>

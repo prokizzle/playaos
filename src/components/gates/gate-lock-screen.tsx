@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 import { ArrowRight, Lock } from "lucide-react";
 
 import type { GateRequirement, GateResult } from "@/lib/gates";
@@ -55,27 +55,27 @@ export function GateLockScreen({ gate, title, description }: GateLockScreenProps
 
   return (
     <div className="container flex items-center justify-center py-12">
-      <div className="card w-full max-w-lg bg-base-100 shadow">
-        <div className="card-body text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-warning/20">
-            <Lock className="h-8 w-8 text-warning" />
-          </div>
-          <h2 className="card-title justify-center text-xl">{title || defaultTitles[gate.gate] || "Access Locked"}</h2>
-          <p className="text-base-content/60">{description || defaultDescriptions[gate.gate] || gate.message}</p>
+      <Card className="w-full max-w-lg" bodyClassName="text-center">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-warning/20">
+          <Lock className="h-8 w-8 text-warning" />
+        </div>
+        <h2 className="flex justify-center font-semibold text-xl">
+          {title || defaultTitles[gate.gate] || "Access Locked"}
+        </h2>
+        <p className="text-base-content/60">{description || defaultDescriptions[gate.gate] || gate.message}</p>
 
-          <div className="mt-4 space-y-3">
-            {gate.requirements.map((req) => (
-              <RequirementRow key={req.id} requirement={req} />
-            ))}
+        <div className="mt-4 space-y-3">
+          {gate.requirements.map((req) => (
+            <RequirementRow key={req.id} requirement={req} />
+          ))}
 
-            <div className="pt-4 text-center">
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/member/dashboard">← Back to Dashboard</Link>
-              </Button>
-            </div>
+          <div className="pt-4 text-center">
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/member/dashboard">← Back to Dashboard</Link>
+            </Button>
           </div>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

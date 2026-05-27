@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Card } from "@playaos/ui-kit";
 import { CheckCircle2, Circle, ExternalLink } from "lucide-react";
 
 export interface OnboardingStatus {
@@ -184,46 +184,45 @@ export function GettingStartedChecklist({
   }
 
   return (
-    <div className="card bg-base-100 shadow-sm">
-      <div className="card-body">
-        <div className="flex items-center justify-between">
-          <h2 className="card-title text-lg">Getting Started</h2>
-          <span className="text-base-content/60 text-sm">
-            {completedCount}/{totalRequired} complete
-          </span>
-        </div>
+    <Card
+      className="shadow-sm"
+      title="Getting Started"
+      actions={
+        <span className="text-base-content/60 text-sm">
+          {completedCount}/{totalRequired} complete
+        </span>
+      }
+    >
+      <ul className="divide-y divide-base-200">
+        {requiredItems.map((item) => (
+          <RequiredItem
+            key={item.id}
+            title={item.title}
+            description={item.description}
+            complete={item.complete}
+            actionUrl={item.actionUrl}
+            actionLabel={item.actionLabel}
+          />
+        ))}
+      </ul>
 
-        <ul className="divide-y divide-base-200">
-          {requiredItems.map((item) => (
-            <RequiredItem
-              key={item.id}
-              title={item.title}
-              description={item.description}
-              complete={item.complete}
-              actionUrl={item.actionUrl}
-              actionLabel={item.actionLabel}
-            />
-          ))}
-        </ul>
-
-        {suggestionItems.length > 0 && (
-          <>
-            <div className="divider text-base-content/40 text-sm before:bg-border after:bg-border">Suggestions</div>
-            <ul className="divide-y divide-base-200">
-              {suggestionItems.map((item) => (
-                <SuggestionItem
-                  key={item.id}
-                  title={item.title}
-                  description={item.description}
-                  actionUrl={item.actionUrl}
-                  actionLabel={item.actionLabel}
-                  isExternal={item.isExternal}
-                />
-              ))}
-            </ul>
-          </>
-        )}
-      </div>
-    </div>
+      {suggestionItems.length > 0 && (
+        <>
+          <div className="divider text-base-content/40 text-sm before:bg-border after:bg-border">Suggestions</div>
+          <ul className="divide-y divide-base-200">
+            {suggestionItems.map((item) => (
+              <SuggestionItem
+                key={item.id}
+                title={item.title}
+                description={item.description}
+                actionUrl={item.actionUrl}
+                actionLabel={item.actionLabel}
+                isExternal={item.isExternal}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
   );
 }
