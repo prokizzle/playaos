@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Button, Card } from "@playaos/ui-kit";
+import { Button, Card, Field, Input } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 import { ArrowLeft, Check, Mail, Server } from "lucide-react";
 
@@ -95,12 +95,9 @@ export default async function OrgIntegrationsPage({ params }: { params: Promise<
                       await saveResendIntegration(orgId, fd);
                     }}
                   >
-                    <fieldset className="fieldset mb-2">
-                      <label className="fieldset-legend" htmlFor="apiKey">
-                        Resend API Key
-                      </label>
-                      <input id="apiKey" name="apiKey" className="input input-bordered w-full" placeholder="re_..." />
-                    </fieldset>
+                    <Field htmlFor="apiKey" label="Resend API Key" className="mb-2">
+                      <Input id="apiKey" name="apiKey" placeholder="re_..." />
+                    </Field>
                     <Button type="submit" variant="primary" size="sm">
                       Connect
                     </Button>
@@ -117,17 +114,9 @@ export default async function OrgIntegrationsPage({ params }: { params: Promise<
                       await registerResendDomain(orgId, fd);
                     }}
                   >
-                    <fieldset className="fieldset mb-2">
-                      <label className="fieldset-legend" htmlFor="domain">
-                        Domain
-                      </label>
-                      <input
-                        id="domain"
-                        name="domain"
-                        className="input input-bordered w-full"
-                        placeholder="yourcamp.com"
-                      />
-                    </fieldset>
+                    <Field htmlFor="domain" label="Domain" className="mb-2">
+                      <Input id="domain" name="domain" placeholder="yourcamp.com" />
+                    </Field>
                     <Button type="submit" variant="primary" size="sm">
                       Register Domain
                     </Button>
@@ -176,44 +165,23 @@ export default async function OrgIntegrationsPage({ params }: { params: Promise<
                 await saveSmtpIntegration(orgId, fd);
               }}
             >
-              <fieldset className="fieldset mb-2">
-                <label className="fieldset-legend" htmlFor="host">
-                  Host
-                </label>
-                <input id="host" name="host" className="input input-bordered w-full" placeholder="smtp.example.com" />
-              </fieldset>
+              <Field htmlFor="host" label="Host" className="mb-2">
+                <Input id="host" name="host" placeholder="smtp.example.com" />
+              </Field>
               <div className="mb-2 flex gap-2">
-                <fieldset className="fieldset flex-1">
-                  <label className="fieldset-legend" htmlFor="port">
-                    Port
-                  </label>
-                  <input
-                    id="port"
-                    name="port"
-                    type="number"
-                    className="input input-bordered w-full"
-                    defaultValue="587"
-                  />
-                </fieldset>
-                <fieldset className="fieldset">
-                  <label className="fieldset-legend" htmlFor="secure">
-                    TLS
-                  </label>
+                <Field htmlFor="port" label="Port" className="flex-1">
+                  <Input id="port" name="port" type="number" defaultValue="587" />
+                </Field>
+                <Field htmlFor="secure" label="TLS">
                   <input id="secure" name="secure" type="checkbox" className="checkbox" />
-                </fieldset>
+                </Field>
               </div>
-              <fieldset className="fieldset mb-2">
-                <label className="fieldset-legend" htmlFor="user">
-                  Username
-                </label>
-                <input id="user" name="user" className="input input-bordered w-full" />
-              </fieldset>
-              <fieldset className="fieldset mb-2">
-                <label className="fieldset-legend" htmlFor="pass">
-                  Password
-                </label>
-                <input id="pass" name="pass" type="password" className="input input-bordered w-full" />
-              </fieldset>
+              <Field htmlFor="user" label="Username" className="mb-2">
+                <Input id="user" name="user" />
+              </Field>
+              <Field htmlFor="pass" label="Password" className="mb-2">
+                <Input id="pass" name="pass" type="password" />
+              </Field>
               <Button type="submit" variant="primary" size="sm">
                 Connect
               </Button>

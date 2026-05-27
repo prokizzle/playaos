@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Button, Card } from "@playaos/ui-kit";
+import { Button, Card, Field, Input } from "@playaos/ui-kit";
 import { eq } from "drizzle-orm";
 
 import { requirePlatformUser } from "@/lib/auth/platform";
@@ -38,18 +38,14 @@ export default async function OrgSettingsPage({ params }: { params: Promise<{ or
             await saveCustomDomain(fd);
           }}
         >
-          <fieldset className="fieldset mb-4">
-            <label className="fieldset-legend" htmlFor="customDomain">
-              Custom domain
-            </label>
-            <input
+          <Field htmlFor="customDomain" label="Custom domain" className="mb-4">
+            <Input
               id="customDomain"
               name="customDomain"
-              className="input input-bordered w-full"
               defaultValue={org.customDomain ?? ""}
               placeholder="portal.yourcamp.com"
             />
-          </fieldset>
+          </Field>
           <Button type="submit" variant="primary">
             Save domain
           </Button>
