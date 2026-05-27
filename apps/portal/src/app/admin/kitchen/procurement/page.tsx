@@ -13,9 +13,9 @@ export default async function KitchenProcurementPage() {
       </div>
 
       <Card>
-        <div className="card-body text-center">
+        <div className="text-center">
           <Building2 className="mx-auto h-12 w-12 text-base-content/40" />
-          <h2 className="card-title justify-center">Coming Soon</h2>
+          <h2 className="font-semibold text-lg">Coming Soon</h2>
           <p className="text-base-content/60">
             This section will include food vendor management, purchase orders, and delivery scheduling.
           </p>

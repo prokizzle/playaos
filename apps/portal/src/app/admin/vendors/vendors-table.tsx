@@ -6,6 +6,7 @@ import { DataTable } from "@playa-os/portal-ui/data-table/data-table";
 import { DataTableColumnHeader } from "@playa-os/portal-ui/data-table/data-table-column-header";
 import { DataTablePagination } from "@playa-os/portal-ui/data-table/data-table-pagination";
 import { useDataTableInstance } from "@playa-os/portal-ui/hooks/use-data-table-instance";
+import { Card } from "@playaos/ui-kit";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import type { VendorTableRow } from "./types";
@@ -97,9 +98,9 @@ export function VendorsTable({ vendors }: VendorsTableProps) {
 
   return (
     <div className="space-y-4">
-      <div className="card overflow-hidden bg-base-100 shadow">
+      <Card noPadding className="overflow-hidden">
         <DataTable table={table} columns={columns} />
-      </div>
+      </Card>
       <DataTablePagination table={table} />
     </div>
   );
