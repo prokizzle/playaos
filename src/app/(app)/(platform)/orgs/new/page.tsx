@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { Badge, Button, Card, StepIndicator } from "@playaos/ui-kit";
+import { Badge, Button, Card, Field, Input, StepIndicator } from "@playaos/ui-kit";
 
 import { createOrg } from "./actions";
 
@@ -162,29 +162,12 @@ export default function NewOrgPage() {
       <div className="mx-auto max-w-lg">
         <StepIndicator steps={STEP_LABELS} currentStep={step} />
         <h1 className="mb-8 font-bold text-3xl">Name your camp</h1>
-        <fieldset className="fieldset mb-4">
-          <label className="fieldset-legend" htmlFor="org-name">
-            Camp name
-          </label>
-          <input
-            id="org-name"
-            className="input input-bordered w-full"
-            value={name}
-            onChange={(e) => handleNameChange(e.target.value)}
-            placeholder="My Camp"
-          />
-        </fieldset>
-        <fieldset className="fieldset mb-2">
-          <label className="fieldset-legend" htmlFor="org-slug">
-            Subdomain
-          </label>
-          <input
-            id="org-slug"
-            className="input input-bordered w-full"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-          />
-        </fieldset>
+        <Field htmlFor="org-name" label="Camp name" className="mb-4">
+          <Input id="org-name" value={name} onChange={(e) => handleNameChange(e.target.value)} placeholder="My Camp" />
+        </Field>
+        <Field htmlFor="org-slug" label="Subdomain" className="mb-2">
+          <Input id="org-slug" value={slug} onChange={(e) => setSlug(e.target.value)} />
+        </Field>
         <p className="mb-8 text-base-content/60 text-sm">
           Your portal:{" "}
           <strong>

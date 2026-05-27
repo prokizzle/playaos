@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Button, Card } from "@playaos/ui-kit";
+import { Button, Card, Field, Input } from "@playaos/ui-kit";
 import { and, eq, isNull } from "drizzle-orm";
 import { ArrowLeft, Check, Mail, Server } from "lucide-react";
 
@@ -75,17 +75,9 @@ export default async function PlatformIntegrationsPage() {
                 await savePlatformResend(fd);
               }}
             >
-              <fieldset className="fieldset mb-2">
-                <label className="fieldset-legend" htmlFor="platform-resend-key">
-                  Resend API Key
-                </label>
-                <input
-                  id="platform-resend-key"
-                  name="apiKey"
-                  className="input input-bordered w-full"
-                  placeholder="re_..."
-                />
-              </fieldset>
+              <Field htmlFor="platform-resend-key" label="Resend API Key" className="mb-2">
+                <Input id="platform-resend-key" name="apiKey" placeholder="re_..." />
+              </Field>
               <Button type="submit" variant="primary" size="sm">
                 Connect
               </Button>
@@ -130,49 +122,23 @@ export default async function PlatformIntegrationsPage() {
                 await savePlatformSmtp(fd);
               }}
             >
-              <fieldset className="fieldset mb-2">
-                <label className="fieldset-legend" htmlFor="platform-smtp-host">
-                  Host
-                </label>
-                <input
-                  id="platform-smtp-host"
-                  name="host"
-                  className="input input-bordered w-full"
-                  placeholder="smtp.example.com"
-                />
-              </fieldset>
+              <Field htmlFor="platform-smtp-host" label="Host" className="mb-2">
+                <Input id="platform-smtp-host" name="host" placeholder="smtp.example.com" />
+              </Field>
               <div className="mb-2 flex gap-2">
-                <fieldset className="fieldset flex-1">
-                  <label className="fieldset-legend" htmlFor="platform-smtp-port">
-                    Port
-                  </label>
-                  <input
-                    id="platform-smtp-port"
-                    name="port"
-                    type="number"
-                    className="input input-bordered w-full"
-                    defaultValue="587"
-                  />
-                </fieldset>
-                <fieldset className="fieldset">
-                  <label className="fieldset-legend" htmlFor="platform-smtp-secure">
-                    TLS
-                  </label>
+                <Field htmlFor="platform-smtp-port" label="Port" className="flex-1">
+                  <Input id="platform-smtp-port" name="port" type="number" defaultValue="587" />
+                </Field>
+                <Field htmlFor="platform-smtp-secure" label="TLS">
                   <input id="platform-smtp-secure" name="secure" type="checkbox" className="checkbox" />
-                </fieldset>
+                </Field>
               </div>
-              <fieldset className="fieldset mb-2">
-                <label className="fieldset-legend" htmlFor="platform-smtp-user">
-                  Username
-                </label>
-                <input id="platform-smtp-user" name="user" className="input input-bordered w-full" />
-              </fieldset>
-              <fieldset className="fieldset mb-2">
-                <label className="fieldset-legend" htmlFor="platform-smtp-pass">
-                  Password
-                </label>
-                <input id="platform-smtp-pass" name="pass" type="password" className="input input-bordered w-full" />
-              </fieldset>
+              <Field htmlFor="platform-smtp-user" label="Username" className="mb-2">
+                <Input id="platform-smtp-user" name="user" />
+              </Field>
+              <Field htmlFor="platform-smtp-pass" label="Password" className="mb-2">
+                <Input id="platform-smtp-pass" name="pass" type="password" />
+              </Field>
               <Button type="submit" variant="primary" size="sm">
                 Connect
               </Button>
