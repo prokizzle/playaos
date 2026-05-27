@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { DIMENSIONED_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
 import type { Result } from "@playa-os/portal-infra/errors";
-import { Button, Card } from "@playaos/ui-kit";
+import { Button, Card, Field, Input } from "@playaos/ui-kit";
 import { Pencil, Trash2, UserPlus, X } from "lucide-react";
 
 import { InviteMemberForm, type InviteMemberFormActions } from "./invite-member-form";
@@ -164,44 +164,32 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
             </Button>
           </div>
 
-          <fieldset className="fieldset">
-            <label className="fieldset-legend" htmlFor="shelter-name">
-              Shelter Name
-            </label>
-            <input
+          <Field htmlFor="shelter-name" label="Shelter Name">
+            <Input
               id="shelter-name"
               type="text"
-              className="input input-bordered w-full"
               placeholder="e.g., Shiftpod 1, Blue Hexayurt"
               value={editForm.name}
               onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
             />
-          </fieldset>
+          </Field>
 
-          <fieldset className="fieldset">
-            <label className="fieldset-legend" htmlFor="max-occupants">
-              Max Occupants
-            </label>
-            <input
+          <Field htmlFor="max-occupants" label="Max Occupants">
+            <Input
               id="max-occupants"
               type="number"
               min="1"
-              className="input input-bordered w-full"
               value={editForm.max_occupants}
               onChange={(e) => setEditForm((f) => ({ ...f, max_occupants: parseInt(e.target.value, 10) || 1 }))}
             />
-          </fieldset>
+          </Field>
 
           {(shelter.shelter_type === "rv" || shelter.shelter_type === "trailer") && (
             <div className="grid grid-cols-2 gap-4">
-              <fieldset className="fieldset">
-                <label className="fieldset-legend" htmlFor="rv-length">
-                  RV/Trailer Length (ft)
-                </label>
-                <input
+              <Field htmlFor="rv-length" label="RV/Trailer Length (ft)">
+                <Input
                   id="rv-length"
                   type="number"
-                  className="input input-bordered w-full"
                   value={editForm.rv_length_ft ?? ""}
                   onChange={(e) =>
                     setEditForm((f) => ({
@@ -210,15 +198,11 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
                     }))
                   }
                 />
-              </fieldset>
-              <fieldset className="fieldset">
-                <label className="fieldset-legend" htmlFor="rv-amperage">
-                  Amperage
-                </label>
-                <input
+              </Field>
+              <Field htmlFor="rv-amperage" label="Amperage">
+                <Input
                   id="rv-amperage"
                   type="number"
-                  className="input input-bordered w-full"
                   value={editForm.rv_amperage ?? ""}
                   onChange={(e) =>
                     setEditForm((f) => ({
@@ -227,7 +211,7 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
                     }))
                   }
                 />
-              </fieldset>
+              </Field>
             </div>
           )}
 
@@ -242,14 +226,10 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
                 </p>
               </div>
               <div className="grid grid-cols-3 gap-4">
-                <fieldset className="fieldset">
-                  <label className="fieldset-legend" htmlFor="shelter-length">
-                    Length (ft)
-                  </label>
-                  <input
+                <Field htmlFor="shelter-length" label="Length (ft)">
+                  <Input
                     id="shelter-length"
                     type="number"
-                    className="input input-bordered w-full"
                     min="1"
                     max="100"
                     value={editForm.shelter_length_ft ?? ""}
@@ -260,15 +240,11 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
                       }))
                     }
                   />
-                </fieldset>
-                <fieldset className="fieldset">
-                  <label className="fieldset-legend" htmlFor="shelter-width">
-                    Width (ft)
-                  </label>
-                  <input
+                </Field>
+                <Field htmlFor="shelter-width" label="Width (ft)">
+                  <Input
                     id="shelter-width"
                     type="number"
-                    className="input input-bordered w-full"
                     min="1"
                     max="100"
                     value={editForm.shelter_width_ft ?? ""}
@@ -279,15 +255,11 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
                       }))
                     }
                   />
-                </fieldset>
-                <fieldset className="fieldset">
-                  <label className="fieldset-legend" htmlFor="shelter-height">
-                    Height (ft)
-                  </label>
-                  <input
+                </Field>
+                <Field htmlFor="shelter-height" label="Height (ft)">
+                  <Input
                     id="shelter-height"
                     type="number"
-                    className="input input-bordered w-full"
                     min="1"
                     max="100"
                     value={editForm.shelter_height_ft ?? ""}
@@ -298,7 +270,7 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
                       }))
                     }
                   />
-                </fieldset>
+                </Field>
               </div>
             </>
           )}
@@ -327,19 +299,15 @@ export function ShelterCard({ shelter, currentMemberId, mode, actions }: Shelter
           )}
 
           {shelter.shelter_type === "other" && (
-            <fieldset className="fieldset">
-              <label className="fieldset-legend" htmlFor="shelter-description">
-                Describe your shelter
-              </label>
-              <input
+            <Field htmlFor="shelter-description" label="Describe your shelter">
+              <Input
                 id="shelter-description"
                 type="text"
-                className="input input-bordered w-full"
                 placeholder="e.g., Geodesic dome, Yurt, Custom build..."
                 value={editForm.shelter_description}
                 onChange={(e) => setEditForm((f) => ({ ...f, shelter_description: e.target.value }))}
               />
-            </fieldset>
+            </Field>
           )}
 
           {error && <p className="text-error text-sm">{error}</p>}
