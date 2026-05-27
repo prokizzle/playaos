@@ -14,11 +14,11 @@ pnpm workspace with three package groups:
 
 | Directory | Packages | Purpose |
 |-----------|----------|---------|
-| `apps/` | `docs`, `platform`, `portal`, `auth` | Deployable Next.js apps (portal is the main app in `src/`) |
+| `apps/` | `docs`, `platform`, `portal`, `auth` | Deployable Next.js apps — `apps/portal` is the live camp portal |
 | `packages/` | `api-client`, `auth`, `db`, `mcp`, `react`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
 | `services/` | `ai`, `api`, `workers` | Backend services |
 
-The root `src/` directory **is** the portal app — the primary codebase. `apps/platform` and `apps/portal` are separate deployables being extracted. Most development happens in root `src/`.
+The root `src/` hosts the **marketing/public** site (`playaos.app`), the **platform** console routes, and `(auth)`/`(embed)`/`(external)` route groups plus shared libs. The **portal was extracted to `apps/portal`** — the root `(portal)` route tree was deleted (T66/T67, PR #491). **Portal admin/member work happens in `apps/portal`, NOT root `src/components`** — much of `src/components/{admin,dashboard,member,shelters,…}` is now dead/removed; verify a root component is still imported by a live route before touching it. `apps/auth` (pnpm package `@playa-os/auth-app`) is the Supabase-Auth sign-in app.
 
 **Namespace gotcha:** UI kit packages use `@playaos/*` (no hyphen) — `@playaos/ui`, `@playaos/ui-default`, `@playaos/ui-kit`. Database / shared packages use `@playa-os/*` (hyphen) — `@playa-os/db`, `@playa-os/api-client`. Easy to mix up at import time.
 
@@ -54,6 +54,8 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 | `apps/platform/` | `playa-os-platform` |
 | `apps/auth/` | `playa-os-auth` |
 | `services/api/` | `playa-os-api` |
+
+**App-URL env (gotcha):** `getAppUrl()` / `getMarketingAppUrl()` silently fall back to `VERCEL_URL` (the internal `*.vercel.app`) when `NEXT_PUBLIC_APP_URL` is unset — leaking internal URLs into links/redirects. Each prod project needs `NEXT_PUBLIC_BASE_DOMAIN=playaos.app`; the marketing project (`playa-os`) also needs `NEXT_PUBLIC_APP_URL=https://app.playaos.app` + `NEXT_PUBLIC_SITE_URL=https://playaos.app`. `NEXT_PUBLIC_*` are inlined at **build time** → redeploy after changing them.
 
 Workspace packages must be built before consumer typechecks resolve their types — run `pnpm build:packages` once per fresh checkout, then iterate.
 
@@ -99,6 +101,15 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 
 - **No Co-Authored-By lines** in commit messages. Do not add Claude attribution to commits.
 - **Before pushing**, use `sequential-thinking` MCP to verify ALL of these pass: `npx biome check src/` (0 errors), `pnpm run build` (TypeScript + Next.js), `pnpm test -- --run --pool=forks` (all tests). Fix any failures before pushing. No whack-a-mole — fix all issues across the entire codebase at once, not one file at a time.
+
+## Graphite (stacked PRs)
+
+`/graphite-workflow` is the active workflow. Use `gt`, not raw git, for stack ops:
+
+- New slice: `gt create -a -m "msg"` → `gt submit --stack --no-interactive`. After any merge: `gt sync` (rebases the stack + prunes merged branches).
+- **Stacking on an existing/untracked/diverged branch:** run `gt track <branch> --parent <parent>` FIRST to adopt it, then `gt create`/`gt submit`. Do **not** fake a stack with `gh pr create --base <branch>` — it leaves the PR outside Graphite's stack model (no auto-restack/cascade).
+- **Fixing a tracked PR:** `gt checkout <branch>` → edit → `gt modify -a` (auto-restacks descendants) → `gt submit --stack`. Raw `git commit`/`git push` on a tracked branch marks it "diverged".
+- Standalone branches off `main` (not part of a stack) are fine with either `gt create` or plain git.
 
 ## Code Style
 
