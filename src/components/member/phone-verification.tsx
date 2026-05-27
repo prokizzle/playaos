@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Button } from "@playaos/ui-kit";
+import { Button, Field, Input } from "@playaos/ui-kit";
 
 import { requestPhoneVerification, verifyPhoneOTP } from "./phone-actions";
 
@@ -62,21 +62,16 @@ export function PhoneVerification({ userId, existingPhone }: PhoneVerificationPr
   if (step === "phone") {
     return (
       <form onSubmit={handleRequestOTP} className="space-y-4">
-        <fieldset className="fieldset">
-          <label htmlFor="phone-input" className="fieldset-legend">
-            Phone Number
-          </label>
-          <input
+        <Field htmlFor="phone-input" label="Phone Number" helper="We'll send a verification code to this number.">
+          <Input
             id="phone-input"
             type="tel"
-            className="input input-bordered w-full"
             placeholder="+1 (555) 123-4567"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             required
           />
-          <p className="mt-1 text-base-content/60 text-xs">We&apos;ll send a verification code to this number.</p>
-        </fieldset>
+        </Field>
 
         {error && <div className="text-error text-sm">{error}</div>}
 
@@ -93,21 +88,17 @@ export function PhoneVerification({ userId, existingPhone }: PhoneVerificationPr
         We sent a verification code to <strong>{phone}</strong>
       </p>
 
-      <fieldset className="fieldset">
-        <label htmlFor="otp-input" className="fieldset-legend">
-          Verification Code
-        </label>
-        <input
+      <Field htmlFor="otp-input" label="Verification Code">
+        <Input
           id="otp-input"
           type="text"
-          className="input input-bordered w-full"
           placeholder="123456"
           value={otp}
           onChange={(e) => setOtp(e.target.value)}
           maxLength={6}
           required
         />
-      </fieldset>
+      </Field>
 
       {error && <div className="text-error text-sm">{error}</div>}
 

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { DIMENSIONED_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
 import { createCampListShelterListing } from "@playa-os/portal-data/camp-list/client";
 import type { Result } from "@playa-os/portal-infra/errors";
-import { Button, Card } from "@playaos/ui-kit";
+import { Button, Card, Field, Input, Select } from "@playaos/ui-kit";
 import { useFormStatus } from "react-dom";
 
 export interface CreateShelterFormActions {
@@ -72,21 +72,14 @@ export function CreateShelterForm({ actions }: CreateShelterFormProps) {
       <form action={handleSubmit} className="mt-4 space-y-4">
         {error && <div className="rounded bg-error/10 p-3 text-error text-sm">{error}</div>}
 
-        <fieldset className="fieldset">
-          <label htmlFor="name" className="fieldset-legend">
-            Shelter Name (optional)
-          </label>
-          <input id="name" name="name" className="input input-bordered w-full" placeholder="e.g., Camp Kitchen" />
-        </fieldset>
+        <Field htmlFor="name" label="Shelter Name (optional)">
+          <Input id="name" name="name" placeholder="e.g., Camp Kitchen" />
+        </Field>
 
-        <fieldset className="fieldset">
-          <label htmlFor="shelter_type" className="fieldset-legend">
-            Shelter Type
-          </label>
-          <select
+        <Field htmlFor="shelter_type" label="Shelter Type">
+          <Select
             id="shelter_type"
             name="shelter_type"
-            className="select select-bordered w-full"
             value={shelterType}
             onChange={(e) => {
               setShelterType(e.target.value);
@@ -106,36 +99,22 @@ export function CreateShelterForm({ actions }: CreateShelterFormProps) {
             <option value="truck">Truck</option>
             <option value="van">Van</option>
             <option value="other">Other</option>
-          </select>
-        </fieldset>
+          </Select>
+        </Field>
 
         {isRV && (
           <>
-            <fieldset className="fieldset">
-              <label htmlFor="rv_length_ft" className="fieldset-legend">
-                RV/Trailer Length (feet)
-              </label>
-              <input
-                id="rv_length_ft"
-                name="rv_length_ft"
-                type="number"
-                className="input input-bordered w-full"
-                min="10"
-                max="45"
-                required={isRV}
-              />
-            </fieldset>
+            <Field htmlFor="rv_length_ft" label="RV/Trailer Length (feet)">
+              <Input id="rv_length_ft" name="rv_length_ft" type="number" min="10" max="45" required={isRV} />
+            </Field>
 
-            <fieldset className="fieldset">
-              <label htmlFor="rv_amperage" className="fieldset-legend">
-                Amperage Required
-              </label>
-              <select id="rv_amperage" name="rv_amperage" className="select select-bordered w-full" required={isRV}>
+            <Field htmlFor="rv_amperage" label="Amperage Required">
+              <Select id="rv_amperage" name="rv_amperage" required={isRV}>
                 <option value="">Select amperage</option>
                 <option value="30">30 Amp (+$505)</option>
                 <option value="50">50 Amp (+$805)</option>
-              </select>
-            </fieldset>
+              </Select>
+            </Field>
           </>
         )}
 
@@ -150,48 +129,15 @@ export function CreateShelterForm({ actions }: CreateShelterFormProps) {
               </p>
             </div>
             <div className="grid grid-cols-3 gap-4">
-              <fieldset className="fieldset">
-                <label htmlFor="shelter_length_ft" className="fieldset-legend">
-                  Length (ft)
-                </label>
-                <input
-                  id="shelter_length_ft"
-                  name="shelter_length_ft"
-                  type="number"
-                  className="input input-bordered w-full"
-                  min="1"
-                  max="100"
-                  required
-                />
-              </fieldset>
-              <fieldset className="fieldset">
-                <label htmlFor="shelter_width_ft" className="fieldset-legend">
-                  Width (ft)
-                </label>
-                <input
-                  id="shelter_width_ft"
-                  name="shelter_width_ft"
-                  type="number"
-                  className="input input-bordered w-full"
-                  min="1"
-                  max="100"
-                  required
-                />
-              </fieldset>
-              <fieldset className="fieldset">
-                <label htmlFor="shelter_height_ft" className="fieldset-legend">
-                  Height (ft)
-                </label>
-                <input
-                  id="shelter_height_ft"
-                  name="shelter_height_ft"
-                  type="number"
-                  className="input input-bordered w-full"
-                  min="1"
-                  max="100"
-                  required
-                />
-              </fieldset>
+              <Field htmlFor="shelter_length_ft" label="Length (ft)">
+                <Input id="shelter_length_ft" name="shelter_length_ft" type="number" min="1" max="100" required />
+              </Field>
+              <Field htmlFor="shelter_width_ft" label="Width (ft)">
+                <Input id="shelter_width_ft" name="shelter_width_ft" type="number" min="1" max="100" required />
+              </Field>
+              <Field htmlFor="shelter_height_ft" label="Height (ft)">
+                <Input id="shelter_height_ft" name="shelter_height_ft" type="number" min="1" max="100" required />
+              </Field>
             </div>
           </>
         )}
@@ -210,35 +156,20 @@ export function CreateShelterForm({ actions }: CreateShelterFormProps) {
         )}
 
         {shelterType === "other" && (
-          <fieldset className="fieldset">
-            <label htmlFor="shelter_description" className="fieldset-legend">
-              Describe your shelter
-            </label>
-            <input
+          <Field htmlFor="shelter_description" label="Describe your shelter">
+            <Input
               id="shelter_description"
               name="shelter_description"
               type="text"
-              className="input input-bordered w-full"
               placeholder="e.g., Geodesic dome, Yurt, Custom build..."
               required
             />
-          </fieldset>
+          </Field>
         )}
 
-        <fieldset className="fieldset">
-          <label htmlFor="max_occupants" className="fieldset-legend">
-            Maximum Occupants
-          </label>
-          <input
-            id="max_occupants"
-            name="max_occupants"
-            type="number"
-            className="input input-bordered w-full"
-            min="1"
-            max="8"
-            defaultValue="1"
-          />
-        </fieldset>
+        <Field htmlFor="max_occupants" label="Maximum Occupants">
+          <Input id="max_occupants" name="max_occupants" type="number" min="1" max="8" defaultValue="1" />
+        </Field>
 
         {/* Camp List: list space for RV (with optional asking price) */}
         {isRV && (
@@ -256,20 +187,16 @@ export function CreateShelterForm({ actions }: CreateShelterFormProps) {
               <span className="label-text font-medium">I have space available — list on Camp List</span>
             </label>
             {listSpace && (
-              <fieldset className="fieldset">
-                <label htmlFor="camp_list_asking_price" className="fieldset-legend">
-                  Asking Price (optional, USD)
-                </label>
-                <input
+              <Field htmlFor="camp_list_asking_price" label="Asking Price (optional, USD)">
+                <Input
                   id="camp_list_asking_price"
                   type="number"
-                  className="input input-bordered w-full"
                   placeholder="e.g., 500"
                   min="0"
                   value={askingPrice}
                   onChange={(e) => setAskingPrice(e.target.value)}
                 />
-              </fieldset>
+              </Field>
             )}
           </div>
         )}
