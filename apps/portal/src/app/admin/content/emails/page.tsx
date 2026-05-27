@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 
 import { RichTextEditor } from "@/components/content-editor/rich-text-editor";
 
@@ -34,7 +34,7 @@ export default function EmailTemplatesPage() {
     <div className="space-y-6">
       <h1 className="font-bold text-3xl">Email Templates</h1>
 
-      <SectionCard title="Template">
+      <Card title="Template">
         <div className="space-y-4">
           <div>
             <label className="fieldset-legend mb-2 block" htmlFor="template-select">
@@ -65,9 +65,9 @@ export default function EmailTemplatesPage() {
             </div>
           </div>
         </div>
-      </SectionCard>
+      </Card>
 
-      <SectionCard title="Compose">
+      <Card title="Compose">
         <div className="space-y-4">
           <fieldset className="fieldset">
             <label className="fieldset-legend" htmlFor="subject-input">
@@ -89,16 +89,17 @@ export default function EmailTemplatesPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-primary w-full sm:w-auto"
-            disabled={saving || !subject}
+          <Button
+            variant="primary"
+            className="w-full sm:w-auto"
+            disabled={!subject}
+            loading={saving}
             onClick={handleSave}
           >
             {saving ? <span className="loading loading-spinner" /> : saved ? "Saved" : "Save template"}
-          </button>
+          </Button>
         </div>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

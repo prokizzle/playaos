@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { type DriveFile, isFolder } from "@playa-os/portal-data/google/drive";
+import { Button } from "@playaos/ui-kit";
 import { format, parseISO } from "date-fns";
 import { ExternalLink, File, Folder } from "lucide-react";
 
@@ -61,15 +62,16 @@ export function FileCard({ file }: FileCardProps) {
           </div>
 
           {!folder && file.webViewLink && (
-            <a
-              href={file.webViewLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-ghost btn-xs"
-              aria-label={`Open ${file.name} in Google Drive`}
-            >
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            </a>
+            <Button asChild variant="ghost" size="xs">
+              <a
+                href={file.webViewLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open ${file.name} in Google Drive`}
+              >
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            </Button>
           )}
         </div>
       </div>

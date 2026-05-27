@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { ChevronLeft } from "lucide-react";
 
 import type { TentShelterData, TentShelterType } from "./actions";
@@ -54,10 +55,10 @@ export function TentShelterForm({ actions, onBack }: { actions: TentShelterFormA
 
   return (
     <form onSubmit={handleSubmit} className="w-full max-w-lg space-y-5">
-      <button type="button" onClick={onBack} disabled={isSubmitting} className="btn btn-ghost btn-sm gap-1">
+      <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={onBack} disabled={isSubmitting}>
         <ChevronLeft className="h-4 w-4" />
         Back
-      </button>
+      </Button>
 
       <div>
         <h2 className="font-bold text-xl">Tell us about your shelter</h2>
@@ -139,9 +140,9 @@ export function TentShelterForm({ actions, onBack }: { actions: TentShelterFormA
         </fieldset>
       )}
 
-      <button type="submit" disabled={isSubmitting} className="btn btn-primary btn-lg w-full">
+      <Button type="submit" variant="primary" size="lg" className="w-full" loading={isSubmitting}>
         {isSubmitting ? <span className="loading loading-spinner" /> : "Save my shelter"}
-      </button>
+      </Button>
     </form>
   );
 }

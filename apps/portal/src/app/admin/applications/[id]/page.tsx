@@ -6,7 +6,7 @@ import { applications, interviewBookings, interviewers, profiles } from "@playa-
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import type { InterviewBookingStatus } from "@playa-os/portal-data/contracts/interview-booking";
 import { InterviewInstructionsPanel } from "@playa-os/portal-ui/admin/interview-instructions-panel";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { formatDistanceToNow } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { and, desc, eq } from "drizzle-orm";
@@ -138,10 +138,12 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <Link href="/admin/applications" className="btn btn-ghost btn-sm">
-            <ArrowLeft className="h-4 w-4" />
-            Back
-          </Link>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/admin/applications">
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </Link>
+          </Button>
           <div>
             <h1 className="font-bold text-2xl text-base-content">{profile?.name || "Unknown Applicant"}</h1>
             <p className="text-base-content/60 text-sm">
@@ -170,7 +172,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         {/* Main content */}
         <div className="space-y-6 lg:col-span-2">
           {/* Application Answers — grouped by wizard step */}
-          <SectionCard title="Application Answers">
+          <Card title="Application Answers">
             <div className="space-y-8">
               <AnswerSection title="Contact">
                 <AnswerRow label="How did you hear about us?" value={application.howHeard} />
@@ -253,10 +255,10 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                 )}
               </AnswerSection>
             </div>
-          </SectionCard>
+          </Card>
 
           {/* Interviewer Notes */}
-          <SectionCard title="Interviewer Notes">
+          <Card title="Interviewer Notes">
             {notes.length > 0 ? (
               <div className="space-y-4">
                 {notes.map((note) => (
@@ -271,7 +273,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
             ) : (
               <p className="text-base-content/60">No notes yet.</p>
             )}
-          </SectionCard>
+          </Card>
 
           {/* Activity Feed */}
           <ActivityFeedWrapper initialActivity={activity} applicationId={id} />
@@ -283,7 +285,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
 
           {/* Interview Booking */}
           {booking ? (
-            <SectionCard title="Interview">
+            <Card title="Interview">
               <div className="space-y-3">
                 <div className="flex items-start gap-3">
                   <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-base-content/60" />
@@ -324,17 +326,17 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                   </span>
                 </div>
               </div>
-            </SectionCard>
+            </Card>
           ) : (
             application.status === "invite_sent" && (
-              <SectionCard title="Interview">
+              <Card title="Interview">
                 <p className="text-base-content/60 text-sm">Interview invite sent — awaiting booking.</p>
-              </SectionCard>
+              </Card>
             )
           )}
 
           {/* Contact Info */}
-          <SectionCard title="Contact Info">
+          <Card title="Contact Info">
             <div className="space-y-4">
               <div className="flex items-center gap-3">
                 <User className="h-4 w-4 text-base-content/60" />
@@ -361,7 +363,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                 </div>
               )}
             </div>
-          </SectionCard>
+          </Card>
 
           {/* Actions */}
           <ApplicationActions

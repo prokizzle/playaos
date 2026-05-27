@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 
 import { createCategory, createItem, deleteCategory, deleteItem, updateCategory, updateItem } from "./actions";
@@ -156,10 +157,10 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
 
       {/* Add Category Button */}
       <div className="flex justify-end">
-        <button type="button" className="btn btn-primary" onClick={() => setShowCategoryForm(true)}>
+        <Button variant="primary" onClick={() => setShowCategoryForm(true)}>
           <Plus className="h-4 w-4" />
           Add Category
-        </button>
+        </Button>
       </div>
 
       {/* Add Category Form */}
@@ -182,12 +183,12 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                 defaultValue={categories.length + 1}
                 className="input input-bordered w-24 bg-base-200"
               />
-              <button type="submit" className="btn btn-primary" disabled={isPending}>
+              <Button variant="primary" type="submit" loading={isPending}>
                 Add
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={() => setShowCategoryForm(false)}>
+              </Button>
+              <Button variant="ghost" onClick={() => setShowCategoryForm(false)}>
                 Cancel
-              </button>
+              </Button>
             </form>
           </div>
         </div>
@@ -214,12 +215,12 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                   defaultValue={category.sort_order}
                   className="input input-bordered w-24 bg-base-200"
                 />
-                <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
+                <Button variant="primary" size="sm" type="submit" loading={isPending}>
                   Save
-                </button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingCategory(null)}>
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setEditingCategory(null)}>
                   Cancel
-                </button>
+                </Button>
               </form>
             ) : (
               <div className="flex items-center justify-between">
@@ -228,32 +229,33 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                   <span className="badge badge-ghost">{category.items.length} items</span>
                 </h3>
                 <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => setShowItemForm(showItemForm === category.id ? null : category.id)}
                   >
                     <Plus className="h-4 w-4" />
                     Add Item
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Edit ${category.name}`}
-                    title="Edit category"
-                    className="btn btn-ghost btn-sm"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => setEditingCategory(category)}
+                    title="Edit category"
+                    aria-label={`Edit ${category.name}`}
                   >
                     <Pencil className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete ${category.name}`}
-                    title="Delete category"
-                    className="btn btn-ghost btn-sm text-error"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-error"
                     onClick={() => handleDeleteCategory(category.id)}
+                    title="Delete category"
+                    aria-label={`Delete ${category.name}`}
                   >
                     <Trash2 className="h-4 w-4" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -294,12 +296,12 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                   />
                 </div>
                 <div className="mt-3 flex gap-2">
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
+                  <Button variant="primary" size="sm" type="submit" loading={isPending}>
                     Add Item
-                  </button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowItemForm(null)}>
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setShowItemForm(null)}>
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               </form>
             )}
@@ -359,16 +361,12 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                                 className="input input-bordered input-sm w-full bg-base-200"
                               />
                               <div className="flex gap-2">
-                                <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
+                                <Button variant="primary" size="sm" type="submit" loading={isPending}>
                                   Save
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-ghost btn-sm"
-                                  onClick={() => setEditingItem(null)}
-                                >
+                                </Button>
+                                <Button variant="ghost" size="sm" onClick={() => setEditingItem(null)}>
                                   Cancel
-                                </button>
+                                </Button>
                               </div>
                             </form>
                           </td>
@@ -397,24 +395,25 @@ export function PackingListAdmin({ categories, items }: PackingListAdminProps) {
                           </td>
                           <td>
                             <div className="flex gap-1">
-                              <button
-                                type="button"
-                                aria-label={`Edit ${item.name}`}
-                                title="Edit item"
-                                className="btn btn-ghost btn-xs"
+                              <Button
+                                variant="ghost"
+                                size="xs"
                                 onClick={() => setEditingItem(item)}
+                                title="Edit item"
+                                aria-label={`Edit ${item.name}`}
                               >
                                 <Pencil className="h-3 w-3" />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`Delete ${item.name}`}
-                                title="Delete item"
-                                className="btn btn-ghost btn-xs text-error"
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                className="text-error"
                                 onClick={() => handleDeleteItem(item.id, item.usage_count)}
+                                title="Delete item"
+                                aria-label={`Delete ${item.name}`}
                               >
                                 <Trash2 className="h-3 w-3" />
-                              </button>
+                              </Button>
                             </div>
                           </td>
                         </tr>

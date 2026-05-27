@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useRealtimeCheckin } from "@playa-os/portal-infra/realtime/use-realtime-checkin";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { Users } from "lucide-react";
 
 import { CheckinForm } from "./checkin-form";
@@ -79,20 +79,20 @@ export function CheckinWrapper({ initialPresence, members, history, orgId }: Che
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Check-in form */}
-        <SectionCard title="Check In">
+        <Card title="Check In">
           <CheckinForm members={members} presentUserIds={presentUserIds} onCheckedIn={addCheckin} />
-        </SectionCard>
+        </Card>
 
         {/* Presence list */}
-        <SectionCard title={`In Camp (${presence.length})`} noPadding>
+        <Card title={`In Camp (${presence.length})`} noPadding>
           <PresenceList members={presence} onCheckedOut={removeCheckin} />
-        </SectionCard>
+        </Card>
       </div>
 
       {/* History */}
-      <SectionCard title="Recent Activity" noPadding>
+      <Card title="Recent Activity" noPadding>
         <CheckinHistory entries={history} />
-      </SectionCard>
+      </Card>
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { db } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { Calendar } from "lucide-react";
 
@@ -119,33 +119,33 @@ export default async function MemberImportantDatesPage() {
       ) : (
         <>
           {active.length > 0 && (
-            <SectionCard title="Happening Now">
+            <Card title="Happening Now">
               <div className="grid gap-3 sm:grid-cols-2">
                 {active.map((d) => (
                   <DateCard key={d.id} date={d} />
                 ))}
               </div>
-            </SectionCard>
+            </Card>
           )}
 
           {upcoming.length > 0 && (
-            <SectionCard title="Upcoming">
+            <Card title="Upcoming">
               <div className="grid gap-3 sm:grid-cols-2">
                 {upcoming.map((d) => (
                   <DateCard key={d.id} date={d} />
                 ))}
               </div>
-            </SectionCard>
+            </Card>
           )}
 
           {past.length > 0 && (
-            <SectionCard title="Past">
+            <Card title="Past">
               <div className="grid gap-3 opacity-60 sm:grid-cols-2">
                 {past.map((d) => (
                   <DateCard key={d.id} date={d} />
                 ))}
               </div>
-            </SectionCard>
+            </Card>
           )}
         </>
       )}

@@ -2,7 +2,7 @@ import { db } from "@playa-os/db/client";
 import { emailLogs, webhookLogs } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { AuditTimeline } from "@playa-os/portal-ui/admin/audit-timeline";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { desc, eq } from "drizzle-orm";
 import { History, Mail, Webhook } from "lucide-react";
 import type { Metadata } from "next";
@@ -123,11 +123,11 @@ export default async function AuditPage() {
       </div>
 
       {/* Timeline */}
-      <SectionCard title="Activity Timeline" noPadding>
+      <Card title="Activity Timeline" noPadding>
         <div className="p-6">
           <AuditTimeline emailLogs={mappedEmailLogs} webhookLogs={mappedWebhookLogs} />
         </div>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

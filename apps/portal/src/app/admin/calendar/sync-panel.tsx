@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Calendar, Car } from "lucide-react";
 
 import { syncBirthdays, syncTravelDates } from "./actions";
@@ -60,11 +61,12 @@ export function SyncPanel({ calendarId }: SyncPanelProps) {
         )}
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full sm:w-auto"
+            loading={isPending}
             onClick={handleSyncBirthdays}
-            disabled={isPending}
-            className="btn btn-outline btn-sm w-full sm:w-auto"
           >
             {activeSync === "birthdays" ? (
               "Syncing..."
@@ -74,13 +76,14 @@ export function SyncPanel({ calendarId }: SyncPanelProps) {
                 Sync Birthdays
               </>
             )}
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full sm:w-auto"
+            loading={isPending}
             onClick={handleSyncTravel}
-            disabled={isPending}
-            className="btn btn-outline btn-sm w-full sm:w-auto"
           >
             {activeSync === "travel" ? (
               "Syncing..."
@@ -90,7 +93,7 @@ export function SyncPanel({ calendarId }: SyncPanelProps) {
                 Sync Travel Dates
               </>
             )}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

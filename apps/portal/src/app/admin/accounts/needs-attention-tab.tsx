@@ -4,6 +4,8 @@ import { useId, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
+
 import type { AttentionProfile } from "./get-needs-attention";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -86,18 +88,18 @@ export function NeedsAttentionTab({ profiles, actions }: NeedsAttentionTabProps)
       <div className="mb-3 flex items-center gap-3">
         <span className="text-base-content/60 text-sm">{profiles.length} profiles need attention</span>
         {someSelected && (
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
+          <Button
+            variant="primary"
+            size="sm"
+            loading={promoting}
             onClick={() => {
               setPromoteError(null);
               confirmRef.current?.showModal();
             }}
-            disabled={promoting}
           >
             {promoting ? <span className="loading loading-spinner loading-xs" /> : null}
             Promote {selected.size} to active
-          </button>
+          </Button>
         )}
       </div>
 
@@ -184,18 +186,13 @@ export function NeedsAttentionTab({ profiles, actions }: NeedsAttentionTabProps)
           )}
 
           <div className="modal-action">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => confirmRef.current?.close()}
-              disabled={promoting}
-            >
+            <Button variant="ghost" size="sm" loading={promoting} onClick={() => confirmRef.current?.close()}>
               Cancel
-            </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={handlePromote} disabled={promoting}>
+            </Button>
+            <Button variant="primary" size="sm" loading={promoting} onClick={handlePromote}>
               {promoting ? <span className="loading loading-spinner loading-xs" /> : null}
               Confirm promote
-            </button>
+            </Button>
           </div>
         </div>
         <form method="dialog" className="modal-backdrop">

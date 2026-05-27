@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { Mail, Users, X } from "lucide-react";
-
 export interface InviteBannerActions {
   getUninvitedMembers: () => Promise<{ id: string; name: string; email: string }[]>;
   sendInviteBroadcast: () => Promise<{ sent: number; failed: number; error?: string }>;
@@ -165,20 +165,10 @@ export function InviteBanner({ count, actions, storageScope }: InviteBannerProps
         <div className="flex gap-2">
           {count > 0 && (
             <>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                onClick={handlePreview}
-                disabled={loadingPreview || sending}
-              >
+              <Button variant="ghost" size="sm" loading={loadingPreview || sending} onClick={handlePreview}>
                 {loadingPreview ? <span className="loading loading-spinner loading-xs" /> : "Preview"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                onClick={handleConfirmSendAll}
-                disabled={sending}
-              >
+              </Button>
+              <Button variant="primary" size="sm" disabled={sending} onClick={handleConfirmSendAll}>
                 {sending ? (
                   <>
                     <span className="loading loading-spinner loading-xs" />
@@ -190,18 +180,19 @@ export function InviteBanner({ count, actions, storageScope }: InviteBannerProps
                     Send All Invites
                   </>
                 )}
-              </button>
+              </Button>
             </>
           )}
-          <button
-            type="button"
-            className="btn btn-square btn-ghost btn-sm"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="btn-square"
             onClick={handleDismiss}
             aria-label="Dismiss invite banner"
             title="Dismiss invite banner"
           >
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -227,18 +218,18 @@ export function InviteBanner({ count, actions, storageScope }: InviteBannerProps
                       <td>{m.name}</td>
                       <td className="text-base-content/60 text-sm">{m.email}</td>
                       <td>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-xs"
-                          onClick={() => handleSendIndividual(m.id)}
+                        <Button
+                          variant="ghost"
+                          size="xs"
                           disabled={sendingId === m.id}
+                          onClick={() => handleSendIndividual(m.id)}
                         >
                           {sendingId === m.id ? (
                             <span className="loading loading-spinner loading-xs" />
                           ) : (
                             <Mail className="h-3 w-3" />
                           )}
-                        </button>
+                        </Button>
                       </td>
                     </tr>
                   ))}
@@ -248,15 +239,13 @@ export function InviteBanner({ count, actions, storageScope }: InviteBannerProps
           </div>
           <div className="modal-action">
             {members.length > 0 && (
-              <button type="button" className="btn btn-primary" onClick={handleConfirmSendAll}>
+              <Button variant="primary" onClick={handleConfirmSendAll}>
                 <Mail className="h-4 w-4" />
                 Send All ({members.length})
-              </button>
+              </Button>
             )}
             <form method="dialog">
-              <button type="submit" className="btn">
-                Close
-              </button>
+              <Button type="submit">Close</Button>
             </form>
           </div>
         </div>
@@ -275,14 +264,14 @@ export function InviteBanner({ count, actions, storageScope }: InviteBannerProps
           </p>
           <div className="modal-action">
             <form method="dialog">
-              <button type="submit" className="btn btn-ghost">
+              <Button variant="ghost" type="submit">
                 Cancel
-              </button>
+              </Button>
             </form>
-            <button type="button" onClick={handleSendAll} className="btn btn-primary">
+            <Button variant="primary" onClick={handleSendAll}>
               <Mail className="h-4 w-4" />
               Send {count} Invite{count !== 1 ? "s" : ""}
-            </button>
+            </Button>
           </div>
         </div>
         <form method="dialog" className="modal-backdrop">

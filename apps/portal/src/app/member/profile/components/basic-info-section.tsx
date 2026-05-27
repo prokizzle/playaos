@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { ChevronDown, Search, X } from "lucide-react";
 
 import { searchMembers } from "../actions";
@@ -236,16 +237,18 @@ export function BasicInfoSection({ form, member, isAdmin, initialReferrer }: Bas
             {referrer ? (
               <div className="flex items-center gap-2">
                 <span className="badge badge-neutral badge-lg">Referred by {referrer.displayName}</span>
-                <button
+                <Button
                   type="button"
-                  className="btn btn-ghost btn-xs btn-circle"
+                  variant="ghost"
+                  size="xs"
+                  className="btn-circle"
                   onClick={() => {
                     setReferrer(null);
                     form.setFieldValue("referred_by_user_id", null);
                   }}
                 >
                   <X className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
             ) : (
               <div className="space-y-2">

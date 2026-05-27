@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { PartyPopper } from "lucide-react";
 
 export interface AttendanceGateActions {
@@ -67,11 +68,13 @@ export function AttendanceGate({
         )}
 
         <div className="space-y-3">
-          <button
+          <Button
             type="button"
+            variant="primary"
+            size="lg"
+            className="w-full"
             onClick={() => handleResponse("attending")}
             disabled={isSubmitting}
-            className="btn btn-primary btn-lg w-full"
           >
             {isSubmitting ? (
               <span className="loading loading-spinner" />
@@ -81,25 +84,29 @@ export function AttendanceGate({
                 Yes, I'm attending!
               </>
             )}
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="lg"
+            className="w-full"
             onClick={() => handleResponse("not_attending")}
             disabled={isSubmitting}
-            className="btn btn-outline btn-lg w-full"
           >
             Not this year
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="lg"
+            className="w-full"
             onClick={() => handleResponse("undecided")}
             disabled={isSubmitting}
-            className="btn btn-ghost btn-lg w-full"
           >
             I'm not sure yet
-          </button>
+          </Button>
         </div>
 
         <p className="text-base-content/40 text-xs">You can update this later in your profile settings.</p>

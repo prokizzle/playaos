@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { Home, Search, User, Users } from "lucide-react";
 
 import { getLogoProps } from "@/lib/branding/site-images";
@@ -35,25 +36,31 @@ export default function MemberNotFound() {
               placeholder="Search campers..."
               className="input input-ghost w-full pr-12 focus:bg-transparent"
             />
-            <button type="submit" className="btn btn-primary btn-sm absolute top-1 right-1 h-9 w-9 p-0">
+            <Button type="submit" variant="primary" size="sm" className="absolute top-1 right-1 h-9 w-9 p-0">
               <Search className="h-4 w-4" />
-            </button>
+            </Button>
           </form>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Link href="/member/dashboard" className="btn btn-outline gap-2">
-            <Home className="h-4 w-4" />
-            Dashboard
-          </Link>
-          <Link href="/member/directory" className="btn btn-outline gap-2">
-            <Users className="h-4 w-4" />
-            Directory
-          </Link>
-          <Link href="/member/profile" className="btn btn-outline gap-2">
-            <User className="h-4 w-4" />
-            Profile
-          </Link>
+          <Button asChild variant="outline" className="gap-2">
+            <Link href="/member/dashboard">
+              <Home className="h-4 w-4" />
+              Dashboard
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="gap-2">
+            <Link href="/member/directory">
+              <Users className="h-4 w-4" />
+              Directory
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="gap-2">
+            <Link href="/member/profile">
+              <User className="h-4 w-4" />
+              Profile
+            </Link>
+          </Button>
         </div>
 
         <div className="text-base-content/40 text-xs italic">

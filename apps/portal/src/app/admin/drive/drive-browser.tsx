@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 
 import type { DriveFile } from "@playa-os/portal-data/google/drive";
+import { Button } from "@playaos/ui-kit";
 import { Search } from "lucide-react";
 
 import { listDriveFiles } from "./actions";
@@ -70,13 +71,13 @@ export function DriveBrowser({ initialFiles, folderId }: DriveBrowserProps) {
             className="input input-bordered w-full bg-base-200 pl-9"
           />
         </div>
-        <button type="submit" disabled={isPending} className="btn btn-primary">
+        <Button variant="primary" type="submit" loading={isPending}>
           {isPending ? "Searching..." : "Search"}
-        </button>
+        </Button>
         {isSearching && (
-          <button type="button" onClick={handleClearSearch} className="btn btn-ghost">
+          <Button variant="ghost" onClick={handleClearSearch}>
             Clear
-          </button>
+          </Button>
         )}
       </form>
 

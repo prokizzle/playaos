@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { format, parse } from "date-fns";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 
@@ -187,10 +188,10 @@ export function AvailabilityEditor({ interviewerId, initialPatterns, initialOver
               onChange={(e) => setNewEnd(e.target.value)}
               className="input input-bordered input-sm bg-base-200"
             />
-            <button type="button" onClick={handleAddPattern} disabled={isPending} className="btn btn-primary btn-sm">
+            <Button variant="primary" size="sm" loading={isPending} onClick={handleAddPattern}>
               {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               Add
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -224,14 +225,15 @@ export function AvailabilityEditor({ interviewerId, initialPatterns, initialOver
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-error"
+                  loading={isPending}
                   onClick={() => handleDeleteOverride(override.id)}
-                  disabled={isPending}
-                  className="btn btn-ghost btn-sm text-error"
                 >
                   <Trash2 className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
             ))}
           </div>
@@ -273,15 +275,16 @@ export function AvailabilityEditor({ interviewerId, initialPatterns, initialOver
                 />
               </>
             )}
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!overrideDate}
+              loading={isPending}
               onClick={handleAddOverride}
-              disabled={isPending || !overrideDate}
-              className="btn btn-primary btn-sm"
             >
               {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               Add Override
-            </button>
+            </Button>
           </div>
         </div>
       </div>

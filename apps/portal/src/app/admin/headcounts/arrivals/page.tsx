@@ -3,11 +3,10 @@ import Link from "next/link";
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import type { Metadata } from "next";
-
 export const metadata: Metadata = {
   title: "Arrival & Departure Headcount | Admin",
   description: "Member arrival and departure date distribution",
@@ -116,10 +115,12 @@ export default async function ArrivalsHeadcountPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/admin/headcounts" className="btn btn-ghost btn-sm">
-          <ArrowLeft className="h-4 w-4" />
-          Headcounts
-        </Link>
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/admin/headcounts">
+            <ArrowLeft className="h-4 w-4" />
+            Headcounts
+          </Link>
+        </Button>
       </div>
 
       <div>
@@ -131,7 +132,7 @@ export default async function ArrivalsHeadcountPage() {
       </div>
 
       {/* Arrival Dates */}
-      <SectionCard title="Arrival Dates" noPadding>
+      <Card title="Arrival Dates" noPadding>
         {arrivalDates.length === 0 ? (
           <p className="px-6 py-4 text-center text-base-content/60">No arrival dates set yet.</p>
         ) : (
@@ -183,10 +184,10 @@ export default async function ArrivalsHeadcountPage() {
             </table>
           </div>
         )}
-      </SectionCard>
+      </Card>
 
       {/* Departure Dates */}
-      <SectionCard title="Departure Dates" noPadding>
+      <Card title="Departure Dates" noPadding>
         {departureDates.length === 0 ? (
           <p className="px-6 py-4 text-center text-base-content/60">No departure dates set yet.</p>
         ) : (
@@ -234,11 +235,11 @@ export default async function ArrivalsHeadcountPage() {
             </table>
           </div>
         )}
-      </SectionCard>
+      </Card>
 
       {/* Build Week Arrivals */}
       {buildDates.length > 0 && (
-        <SectionCard title="Build Week Arrivals" noPadding>
+        <Card title="Build Week Arrivals" noPadding>
           <div className="overflow-x-auto">
             <table className="table">
               <thead>
@@ -275,7 +276,7 @@ export default async function ArrivalsHeadcountPage() {
               </tfoot>
             </table>
           </div>
-        </SectionCard>
+        </Card>
       )}
     </div>
   );

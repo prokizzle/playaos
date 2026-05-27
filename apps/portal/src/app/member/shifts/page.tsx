@@ -4,7 +4,7 @@ import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { checkShiftGate } from "@playa-os/portal-data/gates";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { Users } from "lucide-react";
 
@@ -117,7 +117,7 @@ export default async function MemberShiftsPage() {
       </div>
 
       {/* Upcoming Shifts */}
-      <SectionCard title="Upcoming Shifts">
+      <Card title="Upcoming Shifts">
         {upcomingShifts.length === 0 ? (
           <p className="text-base-content/60">No upcoming shifts assigned.</p>
         ) : (
@@ -155,11 +155,11 @@ export default async function MemberShiftsPage() {
             ))}
           </div>
         )}
-      </SectionCard>
+      </Card>
 
       {/* Past Shifts */}
       {pastShifts.length > 0 && (
-        <SectionCard title="Past Shifts">
+        <Card title="Past Shifts">
           <div className="space-y-2">
             {pastShifts.slice(0, 10).map((shift) => (
               <div key={shift.signup_id} className="rounded bg-base-200/50 p-3">
@@ -178,7 +178,7 @@ export default async function MemberShiftsPage() {
               </div>
             ))}
           </div>
-        </SectionCard>
+        </Card>
       )}
 
       {myShifts.length === 0 && (

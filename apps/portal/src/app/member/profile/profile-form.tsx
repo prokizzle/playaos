@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 import { useForm } from "@tanstack/react-form";
 import { useStore } from "@tanstack/react-store";
 import { ChevronDown, Eye, Link2, X } from "lucide-react";
@@ -97,19 +98,25 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
   return (
     <div className="space-y-6">
       {/* Directory Preview */}
-      <button type="button" className="btn btn-outline btn-sm gap-2" onClick={() => dialogRef.current?.showModal()}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="gap-2"
+        onClick={() => dialogRef.current?.showModal()}
+      >
         <Eye className="h-4 w-4" />
         Preview Directory Profile
-      </button>
+      </Button>
 
       <dialog ref={dialogRef} className="modal">
         <div className="modal-box max-w-lg">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="font-bold text-lg">Directory Preview</h3>
             <form method="dialog">
-              <button type="submit" className="btn btn-circle btn-ghost btn-sm">
+              <Button type="submit" variant="ghost" size="sm" className="btn-circle" aria-label="Close preview">
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </form>
           </div>
           <p className="mb-4 text-base-content/60 text-sm">
@@ -178,33 +185,32 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
                     portal.
                   </p>
                   <div className="grid gap-3 md:grid-cols-3">
-                    <button
+                    <Button
                       type="button"
-                      className={`btn btn-outline justify-start text-left text-sm ${
-                        state.value === "attending" ? "btn-success" : ""
-                      }`}
+                      variant={state.value === "attending" ? "success" : "outline"}
+                      className="justify-start text-left text-sm"
                       onClick={() => handleChange("attending")}
                     >
                       <span className="font-medium">Yes, I'm attending!</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className={`btn btn-outline justify-start text-left text-sm ${
-                        state.value === "not_attending" ? "btn-error" : ""
-                      }`}
+                      variant={state.value === "not_attending" ? "error" : "outline"}
+                      className="justify-start text-left text-sm"
                       onClick={() => handleChange("not_attending")}
                     >
                       <span className="font-medium">Not this year</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className={`btn btn-outline justify-start text-left text-sm ${
+                      variant="outline"
+                      className={`justify-start text-left text-sm ${
                         state.value === "undecided" || !state.value ? "btn-neutral" : ""
                       }`}
                       onClick={() => handleChange("undecided")}
                     >
                       <span className="font-medium">I'm not sure yet</span>
-                    </button>
+                    </Button>
                   </div>
                 </fieldset>
               )}
@@ -572,9 +578,9 @@ export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSav
               {error && <p className="truncate text-error text-sm">{error}</p>}
               {success && <p className="text-sm text-success">Profile updated!</p>}
             </div>
-            <button type="submit" className="btn btn-primary shrink-0" disabled={isSubmitting}>
+            <Button type="submit" variant="primary" className="shrink-0" disabled={isSubmitting}>
               {isSubmitting ? "Saving..." : "Save Profile"}
-            </button>
+            </Button>
           </div>
         </div>
       </form>

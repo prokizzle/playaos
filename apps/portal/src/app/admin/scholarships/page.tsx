@@ -5,7 +5,7 @@ import { duesPayments, profiles, scholarships } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -37,9 +37,9 @@ export default async function AdminScholarshipsPage() {
     return (
       <div className="container space-y-6 py-6">
         <h1 className="font-bold text-2xl">Scholarships</h1>
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable scholarships.</p>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -141,7 +141,7 @@ export default async function AdminScholarshipsPage() {
         </div>
       </div>
 
-      <SectionCard title="Assign Scholarship">
+      <Card title="Assign Scholarship">
         <form action={createScholarshipFromForm} className="grid gap-4 md:grid-cols-5">
           <fieldset className="fieldset md:col-span-2">
             <label className="fieldset-legend" htmlFor="user_id">
@@ -195,14 +195,14 @@ export default async function AdminScholarshipsPage() {
             />
           </fieldset>
           <div className="flex items-end md:col-span-5">
-            <button type="submit" className="btn btn-primary">
+            <Button variant="primary" type="submit">
               Assign Scholarship
-            </button>
+            </Button>
           </div>
         </form>
-      </SectionCard>
+      </Card>
 
-      <SectionCard title={`Scholarships (${year})`} noPadding>
+      <Card title={`Scholarships (${year})`} noPadding>
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -249,21 +249,21 @@ export default async function AdminScholarshipsPage() {
                       {scholarship.status === "assigned" && (
                         <>
                           <form action={markScholarshipUsed.bind(null, scholarship.id)}>
-                            <button type="submit" className="btn btn-ghost btn-xs">
+                            <Button variant="ghost" size="xs" type="submit">
                               Mark Used
-                            </button>
+                            </Button>
                           </form>
                           <form action={markScholarshipExpired.bind(null, scholarship.id)}>
-                            <button type="submit" className="btn btn-ghost btn-xs text-warning">
+                            <Button variant="ghost" size="xs" className="text-warning" type="submit">
                               Expire
-                            </button>
+                            </Button>
                           </form>
                         </>
                       )}
                       <form action={deleteScholarshipFromForm.bind(null, scholarship.id)}>
-                        <button type="submit" className="btn btn-ghost btn-xs text-error">
+                        <Button variant="ghost" size="xs" className="text-error" type="submit">
                           Delete
-                        </button>
+                        </Button>
                       </form>
                     </div>
                   </td>
@@ -279,9 +279,9 @@ export default async function AdminScholarshipsPage() {
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </Card>
 
-      <SectionCard title={`Discounts Applied (${year})`} noPadding>
+      <Card title={`Discounts Applied (${year})`} noPadding>
         <p className="px-6 py-3 text-base-content/60 text-sm">
           Discounts recorded from Givebutter payments (from dues_payments where discount &gt; 0)
         </p>
@@ -316,7 +316,7 @@ export default async function AdminScholarshipsPage() {
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

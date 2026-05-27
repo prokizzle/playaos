@@ -2,6 +2,7 @@
 
 import { useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { LogOut } from "lucide-react";
 
 import { checkOut } from "./actions";
@@ -44,15 +45,10 @@ function PresenceRow({ member, onCheckedOut }: { member: PresenceMember; onCheck
           )}
         </div>
       </div>
-      <button
-        type="button"
-        className="btn btn-outline btn-error btn-sm gap-1"
-        onClick={handleCheckOut}
-        disabled={isPending}
-      >
+      <Button variant="error" size="sm" className="btn-outline gap-1" loading={isPending} onClick={handleCheckOut}>
         {isPending ? <span className="loading loading-spinner loading-xs" /> : <LogOut className="h-4 w-4" />}
         Out
-      </button>
+      </Button>
     </div>
   );
 }

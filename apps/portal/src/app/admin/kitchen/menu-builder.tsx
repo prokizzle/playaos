@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Leaf, Plus, Trash2, Wheat } from "lucide-react";
 
 import { addIngredient, createMenuItem, deleteMenuItem, removeIngredient } from "./actions";
@@ -76,10 +77,10 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
   return (
     <div className="space-y-6">
       {/* Add New Item Button */}
-      <button type="button" onClick={() => setShowAddForm(!showAddForm)} className="btn btn-primary gap-2">
+      <Button variant="primary" className="gap-2" onClick={() => setShowAddForm(!showAddForm)}>
         <Plus className="h-4 w-4" />
         Add Menu Item
-      </button>
+      </Button>
 
       {/* Add Form */}
       {showAddForm && (
@@ -164,12 +165,12 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
               </div>
 
               <div className="flex gap-2">
-                <button type="submit" className="btn btn-primary" disabled={loading}>
+                <Button variant="primary" type="submit" loading={loading}>
                   {loading ? "Adding..." : "Add Item"}
-                </button>
-                <button type="button" className="btn btn-outline" onClick={() => setShowAddForm(false)}>
+                </Button>
+                <Button variant="outline" onClick={() => setShowAddForm(false)}>
                   Cancel
-                </button>
+                </Button>
               </div>
             </form>
           </div>
@@ -225,16 +226,17 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
                             <span className="badge badge-ghost badge-sm mb-1">{item.meal_type}</span>
                             <h4 className="font-medium">{item.name}</h4>
                           </div>
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            className="text-error"
                             onClick={(e) => {
                               e.stopPropagation();
                               handleDeleteItem(item.id);
                             }}
-                            className="btn btn-ghost btn-xs text-error"
                           >
                             <Trash2 className="h-3 w-3" />
-                          </button>
+                          </Button>
                         </div>
 
                         {item.description && <p className="text-base-content/60 text-sm">{item.description}</p>}
@@ -307,14 +309,15 @@ export function MenuBuilder({ menuItems }: MenuBuilderProps) {
                                 aria-label="Unit of measurement"
                                 className="input input-bordered input-sm w-16 bg-base-200"
                               />
-                              <button
+                              <Button
+                                variant="primary"
+                                size="sm"
                                 type="submit"
-                                className="btn btn-primary btn-sm"
-                                disabled={loading}
+                                loading={loading}
                                 aria-label="Add ingredient"
                               >
                                 <Plus className="h-3 w-3" />
-                              </button>
+                              </Button>
                             </form>
                           </div>
                         )}

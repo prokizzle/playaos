@@ -7,7 +7,7 @@ import { listEvents } from "@playa-os/portal-data/google/calendar";
 import { GOOGLE_CALENDAR_SCOPES } from "@playa-os/portal-data/google/constants";
 import { hasAllScopes } from "@playa-os/portal-data/google/scopes";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { addDays } from "date-fns";
 import { eq } from "drizzle-orm";
 import { Calendar, ExternalLink, Settings } from "lucide-react";
@@ -17,7 +17,6 @@ import { CalendarEventList } from "./calendar-event-list";
 import { CreateEventForm } from "./create-event-form";
 import { getCalendarEventKind } from "./event-kinds";
 import { SyncPanel } from "./sync-panel";
-
 export const metadata: Metadata = {
   title: "Calendar | Admin",
   description: "Manage camp events on Google Calendar",
@@ -51,16 +50,18 @@ export default async function AdminCalendarPage() {
           <p className="mt-1 text-base-content/60">Manage camp events on Google Calendar</p>
         </div>
 
-        <SectionCard>
+        <Card>
           <div className="py-8 text-center">
             <Calendar className="mx-auto mb-4 h-12 w-12 text-base-content/30" aria-hidden="true" />
             <p className="text-base-content/60">Google Calendar is not connected.</p>
-            <Link href="/admin/settings/integrations" className="btn btn-primary btn-sm mt-4">
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              Connect in Settings
-            </Link>
+            <Button asChild variant="primary" size="sm" className="mt-4">
+              <Link href="/admin/settings/integrations">
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                Connect in Settings
+              </Link>
+            </Button>
           </div>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -79,19 +80,21 @@ export default async function AdminCalendarPage() {
           <p className="mt-1 text-base-content/60">Manage camp events on Google Calendar</p>
         </div>
 
-        <SectionCard>
+        <Card>
           <div className="py-8 text-center">
             <Calendar className="mx-auto mb-4 h-12 w-12 text-base-content/30" aria-hidden="true" />
             <p className="font-medium text-base-content/70">No camp calendar configured</p>
             <p className="mt-1 text-base-content/50 text-sm">
               A super admin needs to configure the camp calendar in Settings before events can be managed.
             </p>
-            <Link href="/admin/settings/integrations" className="btn btn-primary btn-sm mt-4">
-              <Settings className="h-4 w-4" aria-hidden="true" />
-              Configure in Settings
-            </Link>
+            <Button asChild variant="primary" size="sm" className="mt-4">
+              <Link href="/admin/settings/integrations">
+                <Settings className="h-4 w-4" aria-hidden="true" />
+                Configure in Settings
+              </Link>
+            </Button>
           </div>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -139,17 +142,17 @@ export default async function AdminCalendarPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <SectionCard title="Create Event">
+        <Card title="Create Event">
           <CreateEventForm calendarId={calendarId} />
-        </SectionCard>
-        <SectionCard title="Sync">
+        </Card>
+        <Card title="Sync">
           <SyncPanel calendarId={calendarId} />
-        </SectionCard>
+        </Card>
       </div>
 
-      <SectionCard title="Upcoming Events (30 days)">
+      <Card title="Upcoming Events (30 days)">
         <CalendarEventList calendarId={calendarId} initialEvents={events} />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

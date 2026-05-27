@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Pencil } from "lucide-react";
 
 import { VENDOR_TYPES, vendorTypeLabels } from "./types";
@@ -211,19 +212,19 @@ export function VendorCard({
             </fieldset>
 
             <div className="flex gap-2">
-              <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
+              <Button variant="primary" size="sm" type="submit" loading={isPending}>
                 {isPending ? "Saving..." : "Save Changes"}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setVendorType(initialVendorType);
                   setIsEditing(false);
                 }}
               >
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
@@ -271,9 +272,9 @@ export function VendorCard({
               {vendor.notes && <p className="mt-1 text-base-content/60 text-sm italic">{vendor.notes}</p>}
             </div>
             <div className="flex gap-2">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setVendorType(initialVendorType);
                   setIsEditing(true);
@@ -281,12 +282,12 @@ export function VendorCard({
               >
                 <Pencil className="h-4 w-4" />
                 Edit
-              </button>
+              </Button>
               <form action={deleteAction}>
                 <input type="hidden" name="vendorId" value={vendor.id} />
-                <button type="submit" className="btn btn-ghost btn-sm text-error">
+                <Button variant="ghost" size="sm" className="text-error" type="submit">
                   Delete
-                </button>
+                </Button>
               </form>
             </div>
           </>

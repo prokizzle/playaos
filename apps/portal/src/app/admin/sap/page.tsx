@@ -2,7 +2,7 @@ import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, sapAllocations, sapAssignments, sapDayAllocations } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -19,7 +19,6 @@ import { SapArrivalGrid, type SapGridMember } from "./sap-arrival-grid";
 import { SapAssignmentForm } from "./sap-assignment-form";
 import { SapAssignmentsTable } from "./sap-assignments-table";
 import { SapDayAllocations } from "./sap-day-allocations";
-
 export default async function AdminSapPage() {
   // V2: admin entry-gate (was requireOrgContext).
   const { orgId } = await requireAdminContext();
@@ -30,9 +29,9 @@ export default async function AdminSapPage() {
     return (
       <div className="space-y-6">
         <h1 className="font-bold text-3xl">Early Arrival Passes</h1>
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable SAPs.</p>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -298,7 +297,7 @@ export default async function AdminSapPage() {
       />
 
       {!hasDayAllocations && (
-        <SectionCard title="Overall Allocation">
+        <Card title="Overall Allocation">
           <p className="mb-4 text-base-content/60 text-sm">
             Set a total SAP count, or use the day-level distribution above for per-day control.
           </p>
@@ -336,18 +335,18 @@ export default async function AdminSapPage() {
                 className="input input-bordered w-full bg-base-200"
               />
             </fieldset>
-            <button type="submit" className="btn btn-primary">
+            <Button variant="primary" type="submit">
               Update Allocation
-            </button>
+            </Button>
           </form>
-        </SectionCard>
+        </Card>
       )}
 
       {gridMembers.length > 0 && (
-        <SectionCard title="Build Week Arrival Grid">
+        <Card title="Build Week Arrival Grid">
           <p className="mb-4 text-base-content/60 text-sm">Who arrives when during build week, and their SAP status</p>
           <SapArrivalGrid members={gridMembers} dates={gridDates} />
-        </SectionCard>
+        </Card>
       )}
 
       {canAssign && (

@@ -22,8 +22,11 @@ vi.mock("./contacts-sync-panel", () => ({
   ContactsSyncPanel: Object.assign(() => null, { __tag: PANEL_TAG }),
 }));
 
-vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
-  SectionCard: ({ children }: { children: ReactNode }) => children,
+vi.mock("@playaos/ui-kit", () => ({
+  Button: ({ children }: { children?: ReactNode }) => children ?? null,
+  Card: ({ children }: { children?: ReactNode }) => children ?? null,
+  PageHeader: () => null,
+  StatCard: () => null,
 }));
 
 const { default: AdminContactsPage } = await import("./page");

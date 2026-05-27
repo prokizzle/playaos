@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Send } from "lucide-react";
 
 interface MessageComposerProps {
@@ -84,10 +85,12 @@ export function MessageComposer({ applicationId, sendMessageAction, onMessageSen
           />
         </fieldset>
 
-        <button
+        <Button
+          variant="primary"
+          className="w-full"
           type="submit"
-          className="btn btn-primary w-full"
-          disabled={isPending || !subject.trim() || !body.trim()}
+          disabled={!subject.trim() || !body.trim()}
+          loading={isPending}
         >
           {isPending ? (
             <span className="loading loading-spinner loading-sm" />
@@ -97,7 +100,7 @@ export function MessageComposer({ applicationId, sendMessageAction, onMessageSen
               Send Message
             </>
           )}
-        </button>
+        </Button>
 
         <p className="text-center text-base-content/60 text-xs">The applicant can reply directly to this email.</p>
       </form>

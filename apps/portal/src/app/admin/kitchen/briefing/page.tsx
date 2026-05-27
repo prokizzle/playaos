@@ -1,7 +1,7 @@
 import { db } from "@playa-os/db/client";
 import { dailyHeadcount, menuItems } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, asc, eq, gte } from "drizzle-orm";
 import { ChefHat, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
@@ -94,7 +94,7 @@ export default async function KitchenBriefingPage() {
       </div>
 
       {/* Briefing Generator */}
-      <SectionCard title="Generate Briefing">
+      <Card title="Generate Briefing">
         <p className="text-base-content/60 text-sm">Select a date to generate an AI-powered kitchen prep briefing</p>
         <BriefingGenerator
           dates={dates}
@@ -106,7 +106,7 @@ export default async function KitchenBriefingPage() {
           }
           headcountByDate={headcountByDate}
         />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

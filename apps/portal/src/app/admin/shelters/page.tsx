@@ -5,13 +5,12 @@ import { memberDuesStatus, profiles, shelterAssignments, shelters } from "@playa
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { SheltersTable } from "@playa-os/portal-ui/admin/shelters-table";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Map as MapIcon } from "lucide-react";
 
 import { adminDeleteShelter, approveShelterAssignment, removeShelterAssignment, updateShelter } from "./actions";
-
 export default async function AdminSheltersPage() {
   // V2: admin entry-gate (was requireOrgContext).
   const { orgId } = await requireAdminContext();
@@ -22,9 +21,9 @@ export default async function AdminSheltersPage() {
     return (
       <div className="space-y-6">
         <h1 className="font-bold text-2xl">Shelters</h1>
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable shelters.</p>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -132,12 +131,14 @@ export default async function AdminSheltersPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="font-bold text-2xl">Shelters</h1>
-        <Link href="/admin/shelters/map" className="btn btn-primary btn-sm">
-          <MapIcon className="mr-2 h-4 w-4" aria-hidden="true" />
-          Placement Map
-        </Link>
+        <Button asChild variant="primary" size="sm">
+          <Link href="/admin/shelters/map">
+            <MapIcon className="mr-2 h-4 w-4" aria-hidden="true" />
+            Placement Map
+          </Link>
+        </Button>
       </div>
-      <SectionCard noPadding>
+      <Card noPadding>
         <SheltersTable
           shelters={transformedShelters}
           actions={{
@@ -147,7 +148,7 @@ export default async function AdminSheltersPage() {
             adminDeleteShelter,
           }}
         />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

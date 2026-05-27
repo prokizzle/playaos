@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import type { CampService } from "@playa-os/portal-data/camp-services";
+import { Button } from "@playaos/ui-kit";
 import { Calendar, CheckSquare, ClipboardList, Package, Pencil, Plus, Trash2 } from "lucide-react";
 
 import type { CampServiceUpdate } from "./actions";
@@ -195,12 +196,12 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
                   </label>
                 </div>
                 <div className="flex justify-end gap-2">
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingId(null)}>
+                  <Button variant="ghost" size="sm" onClick={() => setEditingId(null)}>
                     Cancel
-                  </button>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={saveEdit} disabled={saving}>
+                  </Button>
+                  <Button variant="primary" size="sm" loading={saving} onClick={saveEdit}>
                     {saving ? "Saving..." : "Save"}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -243,23 +244,25 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
                   </div>
                 </div>
                 <div className="flex gap-1">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm btn-square"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="btn-square"
                     onClick={() => startEdit(s)}
                     aria-label="Edit"
                   >
                     <Pencil className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm btn-square text-error"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="btn-square text-error"
+                    loading={saving}
                     onClick={() => handleDelete(s.id, s.name)}
-                    disabled={saving}
                     aria-label="Delete"
                   >
                     <Trash2 className="h-4 w-4" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -327,20 +330,20 @@ export function ManageCampServicesClient({ services, onCreate, onUpdate, onDelet
               </label>
             </div>
             <div className="flex justify-end gap-2">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAdd(false)}>
+              <Button variant="ghost" size="sm" onClick={() => setShowAdd(false)}>
                 Cancel
-              </button>
-              <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
+              </Button>
+              <Button variant="primary" size="sm" type="submit" loading={saving}>
                 {saving ? "Adding..." : "Add service"}
-              </button>
+              </Button>
             </div>
           </div>
         </form>
       ) : (
-        <button type="button" className="btn btn-outline btn-sm gap-2" onClick={() => setShowAdd(true)}>
+        <Button variant="outline" size="sm" className="gap-2" onClick={() => setShowAdd(true)}>
           <Plus className="h-4 w-4" />
           Add service
-        </button>
+        </Button>
       )}
     </div>
   );

@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 
 import type { Result } from "@playa-os/portal-infra/errors/result";
+import { Button } from "@playaos/ui-kit";
 
 import type { RvShelterData, TentShelterData } from "./actions";
 import { JoinShelterForm } from "./join-shelter-form";
@@ -164,12 +165,14 @@ export function ShelterWizard({
 
         <div className="space-y-3 text-left">
           {PATHS.map((path) => (
-            <button
+            <Button
               key={path.value}
               type="button"
+              variant={path.primary ? "outline" : "ghost"}
+              size="lg"
+              className="w-full justify-start gap-3"
               onClick={() => handleSelect(path.value)}
               disabled={isSubmitting}
-              className={`btn btn-lg w-full justify-start gap-3 ${path.primary ? "btn-outline" : "btn-ghost"}`}
             >
               {isSubmitting ? (
                 <span className="loading loading-spinner" />
@@ -182,7 +185,7 @@ export function ShelterWizard({
                   </span>
                 </>
               )}
-            </button>
+            </Button>
           ))}
         </div>
       </div>

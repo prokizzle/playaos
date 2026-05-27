@@ -30,8 +30,11 @@ vi.mock("@playa-os/db/client", () => ({
 
 vi.mock("@playa-os/db/schema", () => ({ appConfig: {} }));
 
-vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
-  SectionCard: ({ children }: { children: ReactNode }) => children,
+vi.mock("@playaos/ui-kit", () => ({
+  Button: ({ children }: { children?: ReactNode }) => children ?? null,
+  Card: ({ children }: { children?: ReactNode }) => children ?? null,
+  PageHeader: () => null,
+  StatCard: () => null,
 }));
 
 vi.mock("./calendar-event-list", () => ({ CalendarEventList: () => null }));

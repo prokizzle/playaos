@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { Button, type ButtonVariant } from "@playaos/ui-kit";
 import { Check, ExternalLink, Plus, Trash2 } from "lucide-react";
 
 import { addCustomItem, deleteCustomItem, type PackingStatus, updateItemStatus } from "./actions";
@@ -28,12 +29,12 @@ interface PackingListProps {
   items: PackingItem[];
 }
 
-const STATUS_OPTIONS: { value: PackingStatus; label: string; color: string }[] = [
-  { value: "review", label: "Review", color: "btn-ghost" },
-  { value: "camp_has", label: "Camp Has", color: "btn-info" },
-  { value: "have", label: "Have", color: "btn-success" },
-  { value: "need", label: "Need", color: "btn-warning" },
-  { value: "packed", label: "Packed", color: "btn-primary" },
+const STATUS_OPTIONS: { value: PackingStatus; label: string; variant: ButtonVariant }[] = [
+  { value: "review", label: "Review", variant: "ghost" },
+  { value: "camp_has", label: "Camp Has", variant: "info" },
+  { value: "have", label: "Have", variant: "success" },
+  { value: "need", label: "Need", variant: "warning" },
+  { value: "packed", label: "Packed", variant: "primary" },
 ];
 
 const PRIORITY_LABELS: Record<string, { label: string; class: string }> = {
@@ -140,14 +141,15 @@ export function PackingList({ categories, items }: PackingListProps) {
             <div className="card-body">
               <div className="flex items-center justify-between">
                 <h3 className="card-title">{category.name}</h3>
-                <button
+                <Button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setShowAddForm(showAddForm === category.id ? null : category.id)}
                 >
                   <Plus className="h-4 w-4" />
                   Add Item
-                </button>
+                </Button>
               </div>
 
               {/* Add Custom Item Form */}
@@ -171,12 +173,12 @@ export function PackingList({ categories, items }: PackingListProps) {
                     </select>
                   </div>
                   <div className="mt-2 flex gap-2">
-                    <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
+                    <Button type="submit" variant="primary" size="sm" disabled={isPending}>
                       Add
-                    </button>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAddForm(null)}>
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setShowAddForm(null)}>
                       Cancel
-                    </button>
+                    </Button>
                   </div>
                 </form>
               )}
@@ -200,14 +202,17 @@ export function PackingList({ categories, items }: PackingListProps) {
                             {item.status === "packed" && <Check className="h-4 w-4 text-success" />}
                             <span className={item.status === "packed" ? "line-through" : ""}>{item.name}</span>
                             {item.isCustom && (
-                              <button
+                              <Button
                                 type="button"
-                                className="btn btn-ghost btn-xs text-error"
+                                variant="ghost"
+                                size="xs"
+                                className="text-error"
                                 onClick={() => handleDeleteCustomItem(item.id)}
+                                aria-label="Delete custom item"
                                 title="Delete custom item"
                               >
                                 <Trash2 className="h-3 w-3" />
-                              </button>
+                              </Button>
                             )}
                           </div>
                         </td>
@@ -224,15 +229,16 @@ export function PackingList({ categories, items }: PackingListProps) {
                         <td>
                           <div className="flex flex-wrap gap-1">
                             {STATUS_OPTIONS.map((opt) => (
-                              <button
+                              <Button
                                 key={opt.value}
                                 type="button"
-                                className={`btn btn-xs ${item.status === opt.value ? opt.color : "btn-ghost"}`}
+                                variant={item.status === opt.value ? opt.variant : "ghost"}
+                                size="xs"
                                 onClick={() => handleStatusChange(item.id, opt.value, item.isCustom)}
                                 disabled={pendingItems.has(item.id)}
                               >
                                 {opt.label}
-                              </button>
+                              </Button>
                             ))}
                           </div>
                         </td>

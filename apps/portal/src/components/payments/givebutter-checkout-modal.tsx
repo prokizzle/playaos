@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { X } from "lucide-react";
 
 import type { DuesTierInfo } from "@/lib/content";
@@ -34,17 +35,17 @@ export function GivebutterCheckoutModal({ widgetId, selectedTier, buttonLabel }:
 
   return (
     <>
-      <button type="button" className="btn btn-primary btn-lg w-full" onClick={open} disabled={!widgetId}>
+      <Button variant="primary" size="lg" className="w-full" onClick={open} disabled={!widgetId}>
         {label}
-      </button>
+      </Button>
 
       <dialog ref={dialogRef} className="modal">
         <div className="modal-box max-w-lg p-0">
           <div className="flex items-center justify-between border-base-300 border-b px-4 py-3">
             <h3 className="font-semibold text-lg">Complete Payment</h3>
-            <button type="button" className="btn btn-circle btn-ghost btn-sm" onClick={close} aria-label="Close">
+            <Button variant="ghost" size="sm" className="btn-circle" onClick={close} aria-label="Close">
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
           <div className="py-4">{mounted && <GivebutterWidget key={widgetId} widgetId={widgetId} />}</div>
         </div>

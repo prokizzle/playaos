@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
 import { Pencil } from "lucide-react";
 
 interface VendorQuote {
@@ -130,12 +131,12 @@ export function QuoteEditor({ vendorId, year, quote, upsertAction }: QuoteEditor
             </fieldset>
 
             <div className="flex gap-2">
-              <button type="submit" className="btn btn-primary btn-sm" disabled={isPending}>
+              <Button variant="primary" size="sm" type="submit" loading={isPending}>
                 {isPending ? "Saving..." : "Save Quote"}
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIsEditing(false)}>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setIsEditing(false)}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         </div>
@@ -149,10 +150,10 @@ export function QuoteEditor({ vendorId, year, quote, upsertAction }: QuoteEditor
       <div className="card-body">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold text-lg">Quote for {year}</h3>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIsEditing(true)}>
+          <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)}>
             <Pencil className="h-4 w-4" />
             {quote ? "Edit" : "Add Quote"}
-          </button>
+          </Button>
         </div>
 
         {quote ? (

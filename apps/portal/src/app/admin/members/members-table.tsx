@@ -8,6 +8,7 @@ import { DataTable } from "@playa-os/portal-ui/data-table/data-table";
 import { DataTableColumnHeader } from "@playa-os/portal-ui/data-table/data-table-column-header";
 import { DataTablePagination } from "@playa-os/portal-ui/data-table/data-table-pagination";
 import { useDataTableInstance } from "@playa-os/portal-ui/hooks/use-data-table-instance";
+import { Button } from "@playaos/ui-kit";
 import type { ColumnDef, SortingState } from "@tanstack/react-table";
 
 import { MemberActions } from "./member-actions";
@@ -260,9 +261,9 @@ export function MembersTable({ roles, statuses }: MembersTableProps) {
               </select>
             </fieldset>
             {hasActiveFilters && (
-              <button type="button" className="btn btn-outline" onClick={resetFilters}>
+              <Button variant="outline" onClick={resetFilters}>
                 Clear
-              </button>
+              </Button>
             )}
           </div>
         </div>

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
 import { AlertTriangle, Loader2 } from "lucide-react";
 
 import { closeYear } from "../actions";
@@ -40,16 +41,16 @@ export function CloseYearButton({ year }: CloseYearButtonProps) {
 
   return (
     <>
-      <button
-        type="button"
-        className="btn btn-error btn-sm"
+      <Button
+        variant="error"
+        size="sm"
         onClick={() => {
           setError(null);
           dialogRef.current?.showModal();
         }}
       >
         Close Year
-      </button>
+      </Button>
 
       <dialog
         ref={dialogRef}
@@ -82,14 +83,14 @@ export function CloseYearButton({ year }: CloseYearButtonProps) {
           </div>
           <div className="modal-action">
             <form method="dialog">
-              <button type="submit" className="btn btn-ghost" disabled={isLoading}>
+              <Button variant="ghost" type="submit" disabled={isLoading}>
                 Cancel
-              </button>
+              </Button>
             </form>
-            <button type="button" className="btn btn-error" onClick={handleClose} disabled={isLoading}>
+            <Button variant="error" loading={isLoading} onClick={handleClose}>
               {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               Close {year}
-            </button>
+            </Button>
           </div>
         </div>
         <form method="dialog" className="modal-backdrop">

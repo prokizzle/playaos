@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Button } from "@playaos/ui-kit";
 import { CheckCircle2, Circle, ExternalLink } from "lucide-react";
 
 export interface OnboardingStatus {
@@ -50,9 +51,9 @@ function RequiredItem({ title, description, complete, actionUrl, actionLabel }: 
         <p className={`mt-0.5 text-sm ${complete ? "text-base-content/40" : "text-base-content/60"}`}>{description}</p>
       </div>
       {!complete && actionUrl && (
-        <Link href={actionUrl} className="btn btn-primary btn-sm">
-          {actionLabel}
-        </Link>
+        <Button asChild variant="primary" size="sm">
+          <Link href={actionUrl}>{actionLabel}</Link>
+        </Button>
       )}
     </li>
   );
@@ -75,14 +76,16 @@ function SuggestionItem({ title, description, actionUrl, actionLabel, isExternal
       </div>
       {actionUrl &&
         (isExternal ? (
-          <a href={actionUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm gap-1">
-            {actionLabel}
-            <ExternalLink className="h-3 w-3" />
-          </a>
+          <Button asChild variant="outline" size="sm" className="gap-1">
+            <a href={actionUrl} target="_blank" rel="noopener noreferrer">
+              {actionLabel}
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </Button>
         ) : (
-          <Link href={actionUrl} className="btn btn-outline btn-sm">
-            {actionLabel}
-          </Link>
+          <Button asChild variant="outline" size="sm">
+            <Link href={actionUrl}>{actionLabel}</Link>
+          </Button>
         ))}
     </li>
   );

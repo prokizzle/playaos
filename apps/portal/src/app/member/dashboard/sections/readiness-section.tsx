@@ -17,6 +17,7 @@ import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { CardSection } from "@playa-os/portal-ui/ui/card-section";
 import { CopyButton } from "@playa-os/portal-ui/ui/copy-button";
+import { Button } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { UtensilsCrossed } from "lucide-react";
 
@@ -150,9 +151,9 @@ export async function ReadinessSection() {
               You have {unsignedDocsCount} document
               {unsignedDocsCount > 1 ? "s" : ""} that need your attention.
             </p>
-            <Link href="/member/documents" className="btn btn-primary">
-              View Documents
-            </Link>
+            <Button asChild variant="primary">
+              <Link href="/member/documents">View Documents</Link>
+            </Button>
           </CardSection>
         )}
       </>

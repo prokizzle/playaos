@@ -13,8 +13,7 @@ import {
 } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
-import { StatCard } from "@playaos/ui-kit";
+import { Card, StatCard } from "@playaos/ui-kit";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { CalendarX, Home, Truck, Users, Wrench } from "lucide-react";
 
@@ -28,9 +27,9 @@ export default async function LogisticsPage() {
     return (
       <div className="space-y-6">
         <h1 className="font-bold text-3xl">Logistics Dashboard</h1>
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable logistics.</p>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -139,7 +138,7 @@ export default async function LogisticsPage() {
       </div>
 
       {/* Daily Headcount Table */}
-      <SectionCard title="Daily Census & Dietary Breakdown" noPadding>
+      <Card title="Daily Census & Dietary Breakdown" noPadding>
         <div className="overflow-x-auto">
           <table className="table-sm table">
             <thead>
@@ -176,11 +175,11 @@ export default async function LogisticsPage() {
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* RV Amperage */}
-        <SectionCard title="RV Amperage Totals">
+        <Card title="RV Amperage Totals">
           <div className="space-y-3">
             {rvAmperage.map((rv) => (
               <div key={rv.amperage} className="flex items-center justify-between rounded-lg bg-base-200 p-3">
@@ -193,10 +192,10 @@ export default async function LogisticsPage() {
             ))}
             {rvAmperage.length === 0 && <p className="text-base-content/60">No RVs registered</p>}
           </div>
-        </SectionCard>
+        </Card>
 
         {/* Shelter Types */}
-        <SectionCard title="Shelter Distribution">
+        <Card title="Shelter Distribution">
           <div className="space-y-3">
             {shelterTypes.map((shelter) => (
               <div key={shelter.shelterType} className="flex items-center justify-between rounded-lg bg-base-200 p-3">
@@ -211,10 +210,10 @@ export default async function LogisticsPage() {
             ))}
             {shelterTypes.length === 0 && <p className="text-base-content/60">No shelters registered</p>}
           </div>
-        </SectionCard>
+        </Card>
 
         {/* T-Shirt Sizes */}
-        <SectionCard title="T-Shirt Order">
+        <Card title="T-Shirt Order">
           <div className="grid grid-cols-2 gap-2">
             {tshirtSizes.map((size) => (
               <div key={size.size} className="flex items-center justify-between rounded bg-base-200 p-2">
@@ -224,10 +223,10 @@ export default async function LogisticsPage() {
             ))}
             {tshirtSizes.length === 0 && <p className="col-span-2 text-base-content/60">No sizes recorded</p>}
           </div>
-        </SectionCard>
+        </Card>
 
         {/* Meal Planning Summary */}
-        <SectionCard title="Dietary Summary">
+        <Card title="Dietary Summary">
           <div className="space-y-2">
             <div className="flex justify-between">
               <span>Peak Vegans:</span>
@@ -280,7 +279,7 @@ export default async function LogisticsPage() {
               </span>
             </div>
           </div>
-        </SectionCard>
+        </Card>
       </div>
     </div>
   );

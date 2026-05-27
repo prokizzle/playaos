@@ -6,12 +6,12 @@ import { feeTiers, pricingWindows } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getPlanningYear } from "@playa-os/portal-data/queries/active-year";
+import { Button } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 import { Settings } from "lucide-react";
 import type { Metadata } from "next";
 
 import { ActivateYearButton } from "../components/activate-year-button";
-
 export const metadata: Metadata = {
   title: "Year Setup | Bookkeeping",
 };
@@ -58,10 +58,12 @@ export default async function YearSetupPage() {
         <div className="card-body">
           <div className="flex items-center justify-between">
             <h2 className="card-title text-lg">Fee Tiers</h2>
-            <Link href={`/admin/settings/fees?year=${year}`} className="btn btn-ghost btn-sm">
-              <Settings className="h-4 w-4" />
-              Edit in Settings
-            </Link>
+            <Button asChild variant="ghost" size="sm">
+              <Link href={`/admin/settings/fees?year=${year}`}>
+                <Settings className="h-4 w-4" />
+                Edit in Settings
+              </Link>
+            </Button>
           </div>
 
           {tiers.length === 0 ? (

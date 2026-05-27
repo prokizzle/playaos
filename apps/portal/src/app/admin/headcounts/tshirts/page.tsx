@@ -3,11 +3,10 @@ import Link from "next/link";
 import { db } from "@playa-os/db/client";
 import { tshirtSizeTotals } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { eq } from "drizzle-orm";
 import { ArrowLeft, Shirt } from "lucide-react";
 import type { Metadata } from "next";
-
 export const metadata: Metadata = {
   title: "T-Shirt Headcount | Admin",
   description: "T-shirt size breakdown for swag ordering",
@@ -23,10 +22,12 @@ export default async function TshirtHeadcountPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/admin/headcounts" className="btn btn-ghost btn-sm">
-          <ArrowLeft className="h-4 w-4" />
-          Headcounts
-        </Link>
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/admin/headcounts">
+            <ArrowLeft className="h-4 w-4" />
+            Headcounts
+          </Link>
+        </Button>
       </div>
 
       <div>
@@ -38,15 +39,15 @@ export default async function TshirtHeadcountPage() {
       </div>
 
       {/* Summary stat */}
-      <SectionCard title="Summary">
+      <Card title="Summary">
         <div className="inline-block rounded-lg border border-base-300 p-4">
           <div className="font-bold text-2xl">{total}</div>
           <div className="text-base-content/60 text-sm">Total shirts needed</div>
         </div>
-      </SectionCard>
+      </Card>
 
       {/* Size table */}
-      <SectionCard title="Size Breakdown" noPadding>
+      <Card title="Size Breakdown" noPadding>
         {rows.length === 0 ? (
           <p className="px-6 py-8 text-center text-base-content/60">
             No t-shirt size data available. Members may not have selected sizes yet.
@@ -97,7 +98,7 @@ export default async function TshirtHeadcountPage() {
             </table>
           </div>
         )}
-      </SectionCard>
+      </Card>
     </div>
   );
 }

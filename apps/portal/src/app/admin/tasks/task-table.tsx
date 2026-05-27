@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 import { TaskAssigneeSelect } from "./task-assignee-select";
 import { TaskCheckbox } from "./task-checkbox";
 import type { TaskData } from "./task-detail-modal";
@@ -163,9 +165,9 @@ export function TaskTable({
                 </td>
                 <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                   <div className="flex gap-1">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
+                    <Button
+                      variant="ghost"
+                      size="xs"
                       onClick={() => openTask(task)}
                       aria-label="Edit task"
                       title="Edit task"
@@ -179,16 +181,18 @@ export function TaskTable({
                       >
                         <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
                       </svg>
-                    </button>
+                    </Button>
                     <form
                       action={async (formData) => {
                         await deleteTaskAction(formData);
                       }}
                     >
                       <input type="hidden" name="taskId" value={task.id} />
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="text-error"
                         type="submit"
-                        className="btn btn-ghost btn-xs text-error"
                         aria-label="Delete task"
                         title="Delete task"
                       >
@@ -205,7 +209,7 @@ export function TaskTable({
                             clipRule="evenodd"
                           />
                         </svg>
-                      </button>
+                      </Button>
                     </form>
                   </div>
                 </td>

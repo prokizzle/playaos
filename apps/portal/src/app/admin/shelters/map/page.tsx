@@ -4,12 +4,11 @@ import { db } from "@playa-os/db/client";
 import { profiles, shelters } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 
 import { ShelterMap } from "./shelter-map";
-
 export default async function ShelterMapPage() {
   // V2: admin entry-gate (was requireOrgContext).
   const { orgId } = await requireAdminContext();
@@ -20,14 +19,16 @@ export default async function ShelterMapPage() {
     return (
       <div className="space-y-6">
         <div className="flex items-center gap-4">
-          <Link href="/admin/shelters" className="btn btn-ghost btn-sm" aria-label="Back to shelters">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          </Link>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/admin/shelters" aria-label="Back to shelters">
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </Button>
           <h1 className="font-bold text-3xl">Shelter Placement Map</h1>
         </div>
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable the map.</p>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -62,18 +63,20 @@ export default async function ShelterMapPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/admin/shelters" className="btn btn-ghost btn-sm print:hidden" aria-label="Back to shelters">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        </Link>
+        <Button asChild variant="ghost" size="sm" className="print:hidden">
+          <Link href="/admin/shelters" aria-label="Back to shelters">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </Button>
         <div>
           <h1 className="font-bold text-3xl">Shelter Placement Map</h1>
           <p className="text-base-content/60">Drag shelters onto the grid to plan camp layout for {year}</p>
         </div>
       </div>
 
-      <SectionCard noPadding>
+      <Card noPadding>
         <ShelterMap shelters={transformedShelters} />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

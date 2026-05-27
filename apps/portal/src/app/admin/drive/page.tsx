@@ -5,12 +5,11 @@ import { GOOGLE_DRIVE_SCOPES } from "@playa-os/portal-data/google/constants";
 import { getFilePath, listFiles } from "@playa-os/portal-data/google/drive";
 import { hasAllScopes } from "@playa-os/portal-data/google/scopes";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { ChevronRight, ExternalLink, Eye, FileText, Home } from "lucide-react";
 import type { Metadata } from "next";
 
 import { DriveBrowser } from "./drive-browser";
-
 export const metadata: Metadata = {
   title: "Google Drive | Admin",
   description: "Browse Google Drive files",
@@ -38,16 +37,18 @@ export default async function AdminDrivePage({ searchParams }: PageProps) {
           <p className="mt-1 text-base-content/60">Browse your Google Drive files</p>
         </div>
 
-        <SectionCard>
+        <Card>
           <div className="py-8 text-center">
             <FileText className="mx-auto mb-4 h-12 w-12 text-base-content/30" />
             <p className="text-base-content/60">Google Drive is not connected.</p>
-            <Link href="/admin/settings/integrations" className="btn btn-primary btn-sm mt-4">
-              <ExternalLink className="h-4 w-4" />
-              Connect in Settings
-            </Link>
+            <Button asChild variant="primary" size="sm" className="mt-4">
+              <Link href="/admin/settings/integrations">
+                <ExternalLink className="h-4 w-4" />
+                Connect in Settings
+              </Link>
+            </Button>
           </div>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -100,9 +101,9 @@ export default async function AdminDrivePage({ searchParams }: PageProps) {
         })}
       </nav>
 
-      <SectionCard noPadding>
+      <Card noPadding>
         <DriveBrowser initialFiles={files} folderId={folderId} />
-      </SectionCard>
+      </Card>
     </div>
   );
 }

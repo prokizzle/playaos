@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { describe, expect, it, vi } from "vitest";
 
 const { mockRequireAdminContext } = vi.hoisted(() => ({
@@ -39,7 +41,12 @@ vi.mock("@playa-os/portal-data/camp-services", () => ({
   getCampServices: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock("@playa-os/portal-ui/ui/section-card", () => ({ SectionCard: () => null }));
+vi.mock("@playaos/ui-kit", () => ({
+  Button: ({ children }: { children?: ReactNode }) => children ?? null,
+  Card: ({ children }: { children?: ReactNode }) => children ?? null,
+  PageHeader: () => null,
+  StatCard: () => null,
+}));
 vi.mock("@playa-os/portal-ui/admin/bulk-create-shifts-dialog", () => ({ BulkCreateShiftsDialog: () => null }));
 vi.mock("@playa-os/portal-ui/admin/bulk-edit-shifts-dialog", () => ({ BulkEditShiftsDialog: () => null }));
 vi.mock("@playa-os/portal-ui/admin/create-shift-dialog", () => ({ CreateShiftDialog: () => null }));

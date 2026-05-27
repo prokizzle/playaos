@@ -5,6 +5,8 @@ import { type FormEvent, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
+
 import type { RequiredProfileFields } from "./actions";
 
 const dietaryOptions = [
@@ -292,9 +294,20 @@ export function ProfileGate({ profile, actions, logoSrc }: ProfileGateProps) {
             </div>
           )}
 
-          <button type="submit" disabled={isSubmitting} className="btn btn-primary w-full">
-            {isSubmitting ? <span className="loading loading-spinner" /> : "Save & Continue"}
-          </button>
+          <Button
+            type="submit"
+            variant="primary"
+            className="w-full"
+            loading={isSubmitting}
+            loadingLabel={
+              <>
+                <span className="loading loading-spinner" />
+                Saving…
+              </>
+            }
+          >
+            Save & Continue
+          </Button>
         </form>
       </div>
     </div>

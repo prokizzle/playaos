@@ -6,7 +6,7 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { requireUUID } from "@playa-os/portal-data/contracts";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 import { Package } from "lucide-react";
 import { z } from "zod";
@@ -206,7 +206,7 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
       </div>
 
       {/* Filter & Table */}
-      <SectionCard noPadding>
+      <Card noPadding>
         <div className="border-base-300 border-b bg-base-200/50 p-4">
           <form className="flex flex-wrap gap-4">
             <fieldset className="fieldset">
@@ -227,12 +227,12 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
                 ))}
               </select>
             </fieldset>
-            <button type="submit" className="btn btn-sm btn-primary">
+            <Button variant="primary" size="sm" type="submit">
               Filter
-            </button>
-            <a href="/admin/kitchen/inventory" className="btn btn-sm btn-outline">
-              Clear
-            </a>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <a href="/admin/kitchen/inventory">Clear</a>
+            </Button>
           </form>
         </div>
 
@@ -270,7 +270,7 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </Card>
 
       {/* Add Item Form - category locked to kitchen */}
       {hasLocations ? (
@@ -281,14 +281,14 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
           createAction={createKitchenItem}
         />
       ) : (
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60 text-sm">
             Add an inventory location before creating kitchen items.{" "}
             <a href="/admin/inventory" className="link link-primary">
               Go to Inventory settings
             </a>
           </p>
-        </SectionCard>
+        </Card>
       )}
     </div>
   );

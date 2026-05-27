@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
+import { Button } from "@playaos/ui-kit";
 import { CheckCircle } from "lucide-react";
 
 import { SignDocumentDialog, type SignDocumentDialogActions } from "@/components/documents/sign-document-dialog";
@@ -85,13 +86,15 @@ export function DocumentSigningGate({ documents, signerName, actions, logoSrc }:
                   {isSigned ? (
                     <CheckCircle className="ml-4 h-6 w-6 shrink-0 text-success" />
                   ) : (
-                    <button
+                    <Button
                       type="button"
-                      className="btn btn-primary btn-sm ml-4 shrink-0"
+                      variant="primary"
+                      size="sm"
+                      className="ml-4 shrink-0"
                       onClick={() => setSigningDoc(doc)}
                     >
                       Sign
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>

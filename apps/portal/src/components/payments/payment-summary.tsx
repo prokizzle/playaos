@@ -1,3 +1,5 @@
+import { Button, Card } from "@playaos/ui-kit";
+
 interface PaymentSummaryProps {
   member: {
     amount_owed: number;
@@ -21,45 +23,46 @@ export function PaymentSummary({ member, givebutterUrl }: PaymentSummaryProps) {
   };
 
   return (
-    <div className="card bg-base-100 shadow-sm">
-      <div className="card-body">
-        <div className="flex items-center justify-between">
-          <h2 className="card-title">Payment Summary</h2>
-          <span className={`badge ${statusColors[member.payment_status] || "badge-outline"}`}>
-            {member.payment_status.charAt(0).toUpperCase() + member.payment_status.slice(1)}
-          </span>
+    <Card
+      title="Payment Summary"
+      actions={
+        <span className={`badge ${statusColors[member.payment_status] || "badge-outline"}`}>
+          {member.payment_status.charAt(0).toUpperCase() + member.payment_status.slice(1)}
+        </span>
+      }
+    >
+      <p className="text-base-content/60 text-sm">
+        {member.fee_tier_name} • {member.pricing_window}
+      </p>
+
+      <div className="mt-4 grid grid-cols-3 gap-4 text-center">
+        <div>
+          <p className="font-bold text-2xl">${member.amount_owed.toFixed(2)}</p>
+          <p className="text-base-content/60 text-sm">Total Due</p>
         </div>
-        <p className="text-base-content/60 text-sm">
-          {member.fee_tier_name} • {member.pricing_window}
+        <div>
+          <p className="font-bold text-2xl text-success">${member.amount_paid.toFixed(2)}</p>
+          <p className="text-base-content/60 text-sm">Paid</p>
+        </div>
+        <div>
+          <p className={`font-bold text-2xl ${balance > 0 ? "text-error" : "text-success"}`}>${balance.toFixed(2)}</p>
+          <p className="text-base-content/60 text-sm">Balance</p>
+        </div>
+      </div>
+
+      {member.discount_applied > 0 && (
+        <p className="text-center text-base-content/60 text-sm">
+          Includes ${member.discount_applied.toFixed(2)} discount
         </p>
+      )}
 
-        <div className="mt-4 grid grid-cols-3 gap-4 text-center">
-          <div>
-            <p className="font-bold text-2xl">${member.amount_owed.toFixed(2)}</p>
-            <p className="text-base-content/60 text-sm">Total Due</p>
-          </div>
-          <div>
-            <p className="font-bold text-2xl text-success">${member.amount_paid.toFixed(2)}</p>
-            <p className="text-base-content/60 text-sm">Paid</p>
-          </div>
-          <div>
-            <p className={`font-bold text-2xl ${balance > 0 ? "text-error" : "text-success"}`}>${balance.toFixed(2)}</p>
-            <p className="text-base-content/60 text-sm">Balance</p>
-          </div>
-        </div>
-
-        {member.discount_applied > 0 && (
-          <p className="text-center text-base-content/60 text-sm">
-            Includes ${member.discount_applied.toFixed(2)} discount
-          </p>
-        )}
-
-        {balance > 0 && (
-          <a href={givebutterUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-4 w-full">
+      {balance > 0 && (
+        <Button asChild variant="primary" className="mt-4 w-full">
+          <a href={givebutterUrl} target="_blank" rel="noopener noreferrer">
             Pay Now
           </a>
-        )}
-      </div>
-    </div>
+        </Button>
+      )}
+    </Card>
   );
 }

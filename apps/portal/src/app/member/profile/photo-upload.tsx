@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import Image from "next/image";
 
+import { Button } from "@playaos/ui-kit";
 import { Camera, Loader2 } from "lucide-react";
 
 import { uploadPhoto } from "./actions";
@@ -71,15 +72,16 @@ export function PhotoUpload({ currentPhotoUrl, gravatarUrl, name }: PhotoUploadP
 
       <input ref={inputRef} type="file" accept="image/*" onChange={handleUpload} className="hidden" />
 
-      <button
+      <Button
         type="button"
-        className="btn btn-outline btn-sm"
+        variant="outline"
+        size="sm"
         onClick={() => inputRef.current?.click()}
         disabled={isUploading}
       >
         <Camera className="mr-2 h-4 w-4" />
         {photoUrl ? "Change Photo" : "Upload Photo"}
-      </button>
+      </Button>
 
       {error && <p className="text-error text-sm">{error}</p>}
 

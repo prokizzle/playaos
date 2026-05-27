@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import { mapColumns, parseCSV, type ValidationResult, validateRows } from "@playa-os/portal-infra/csv/parse";
+import { Button } from "@playaos/ui-kit";
 import { AlertCircle, CheckCircle, Download, Upload, X } from "lucide-react";
 
 import { bulkCreateUsers, sendWelcomeBroadcast, validateImportEmails } from "./import-actions";
@@ -160,19 +161,19 @@ export function ImportMembersModal() {
 
   return (
     <>
-      <button type="button" onClick={open} className="btn btn-secondary">
+      <Button variant="secondary" onClick={open}>
         <Upload className="h-4 w-4" />
         Import Members
-      </button>
+      </Button>
 
       <dialog ref={dialogRef} className="modal">
         <div className="modal-box max-w-4xl">
           {/* Header */}
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-lg">Import Members</h3>
-            <button type="button" onClick={close} className="btn btn-ghost btn-sm btn-square">
+            <Button variant="ghost" size="sm" className="btn-square" onClick={close}>
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
 
           {/* Steps indicator */}
@@ -199,10 +200,10 @@ export function ImportMembersModal() {
                 <br />
                 Optional columns: phone, playa_name, year_joined, role, status.
               </p>
-              <button type="button" onClick={downloadTemplate} className="btn btn-outline btn-sm">
+              <Button variant="outline" size="sm" onClick={downloadTemplate}>
                 <Download className="h-4 w-4" />
                 Download Template CSV
-              </button>
+              </Button>
               <input
                 type="file"
                 accept=".csv"
@@ -262,14 +263,9 @@ export function ImportMembersModal() {
                           )}
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            onClick={() => removeRow(row.rowIndex)}
-                            className="btn btn-ghost btn-xs"
-                            title="Remove row"
-                          >
+                          <Button variant="ghost" size="xs" onClick={() => removeRow(row.rowIndex)} title="Remove row">
                             <X className="h-3 w-3" />
-                          </button>
+                          </Button>
                         </td>
                       </tr>
                     ))}
@@ -288,12 +284,10 @@ export function ImportMembersModal() {
                   <span className="label-text">Send welcome email</span>
                 </label>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setState((s) => ({ ...s, step: "upload" }))} className="btn">
-                    Back
-                  </button>
-                  <button type="button" onClick={handleImport} disabled={validCount === 0} className="btn btn-primary">
+                  <Button onClick={() => setState((s) => ({ ...s, step: "upload" }))}>Back</Button>
+                  <Button variant="primary" disabled={validCount === 0} onClick={handleImport}>
                     Import {validCount} Members
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -339,9 +333,9 @@ export function ImportMembersModal() {
                     </div>
                   )}
                   <div className="modal-action">
-                    <button type="button" onClick={close} className="btn btn-primary">
+                    <Button variant="primary" onClick={close}>
                       Done
-                    </button>
+                    </Button>
                   </div>
                 </>
               ) : null}

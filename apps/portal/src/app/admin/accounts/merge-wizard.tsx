@@ -4,6 +4,8 @@ import { useId, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { Button } from "@playaos/ui-kit";
+
 import type { DuplicateProfile } from "./detect-duplicates";
 import type { MergeResult } from "./merge-accounts";
 
@@ -84,9 +86,9 @@ export function MergeWizard({ profiles, actions }: MergeWizardProps) {
 
   return (
     <>
-      <button ref={triggerRef} type="button" className="btn btn-primary btn-sm" onClick={open}>
+      <Button variant="primary" size="sm" ref={triggerRef} onClick={open}>
         Merge
-      </button>
+      </Button>
 
       <dialog
         ref={dialogRef}
@@ -220,12 +222,12 @@ function SelectStep({
       </div>
 
       <div className="modal-action">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
+        <Button variant="ghost" size="sm" onClick={onCancel}>
           Cancel
-        </button>
-        <button type="button" className="btn btn-primary btn-sm" onClick={onNext}>
+        </Button>
+        <Button variant="primary" size="sm" onClick={onNext}>
           Next →
-        </button>
+        </Button>
       </div>
     </>
   );
@@ -284,13 +286,13 @@ function ReviewStep({ primary, duplicate, titleId, merging, error, onBack, onCon
       {error && <div className="alert alert-error mt-4 text-sm">{error}</div>}
 
       <div className="modal-action">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onBack} disabled={merging}>
+        <Button variant="ghost" size="sm" loading={merging} onClick={onBack}>
           ← Back
-        </button>
-        <button type="button" className="btn btn-error btn-sm" onClick={onConfirm} disabled={merging}>
+        </Button>
+        <Button variant="error" size="sm" loading={merging} onClick={onConfirm}>
           {merging ? <span className="loading loading-spinner loading-xs" /> : null}
           Confirm merge
-        </button>
+        </Button>
       </div>
     </>
   );
@@ -324,9 +326,9 @@ function ResultStep({ result, primary, titleId, onClose }: ResultStepProps) {
       </div>
 
       <div className="modal-action">
-        <button type="button" className="btn btn-primary btn-sm" onClick={onClose}>
+        <Button variant="primary" size="sm" onClick={onClose}>
           Done
-        </button>
+        </Button>
       </div>
     </>
   );

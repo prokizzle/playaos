@@ -4,11 +4,10 @@ import { db } from "@playa-os/db/client";
 import { discountCodes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, desc, eq } from "drizzle-orm";
 
 import { createDiscountCode, toggleDiscountCode } from "./actions";
-
 export default async function AdminDiscountsPage() {
   const hasFinance = await hasAdminRole("finance");
   if (!hasFinance) {
@@ -102,15 +101,15 @@ export default async function AdminDiscountsPage() {
               />
             </fieldset>
             <div className="flex items-end">
-              <button type="submit" className="btn btn-primary">
+              <Button variant="primary" type="submit">
                 Create
-              </button>
+              </Button>
             </div>
           </form>
         </div>
       </div>
 
-      <SectionCard title="Active Codes" noPadding>
+      <Card title="Active Codes" noPadding>
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -148,9 +147,9 @@ export default async function AdminDiscountsPage() {
                         await toggleDiscountCode(code.id, !code.isActive);
                       }}
                     >
-                      <button type="submit" className="btn btn-outline btn-sm">
+                      <Button variant="outline" size="sm" type="submit">
                         {code.isActive ? "Deactivate" : "Activate"}
-                      </button>
+                      </Button>
                     </form>
                   </td>
                 </tr>
@@ -158,7 +157,7 @@ export default async function AdminDiscountsPage() {
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </Card>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { db } from "@playa-os/db/client";
 import { memberDuesStatus, payments } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, desc, eq } from "drizzle-orm";
 
 import { PaymentHistory } from "@/components/payments/payment-history";
@@ -62,7 +62,7 @@ export default async function MemberPaymentsPage() {
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Dues Status */}
-        <SectionCard title="Dues Status">
+        <Card title="Dues Status">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span>Base Dues</span>
@@ -87,18 +87,18 @@ export default async function MemberPaymentsPage() {
           {(!duesStatus.has_paid_base_dues || (duesStatus.owns_rv_shelter && !duesStatus.has_paid_rv_dues)) && (
             <div className="mt-4 flex flex-wrap gap-2">
               {!duesStatus.has_paid_base_dues && (
-                <a href="/member/pay-dues" className="btn btn-primary">
-                  Pay Dues
-                </a>
+                <Button asChild variant="primary">
+                  <a href="/member/pay-dues">Pay Dues</a>
+                </Button>
               )}
               {duesStatus.owns_rv_shelter && !duesStatus.has_paid_rv_dues && (
-                <a href="/member/pay-rv-fees" className="btn btn-secondary">
-                  Pay RV Fee
-                </a>
+                <Button asChild variant="secondary">
+                  <a href="/member/pay-rv-fees">Pay RV Fee</a>
+                </Button>
               )}
             </div>
           )}
-        </SectionCard>
+        </Card>
 
         {/* Payment History */}
         <PaymentHistory

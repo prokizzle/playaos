@@ -3,11 +3,10 @@ import Link from "next/link";
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import { ArrowLeft, UtensilsCrossed } from "lucide-react";
 import type { Metadata } from "next";
-
 export const metadata: Metadata = {
   title: "Dietary Restrictions Headcount | Admin",
   description: "Dietary restriction breakdown for meal planning",
@@ -104,10 +103,12 @@ export default async function DietaryHeadcountPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link href="/admin/headcounts" className="btn btn-ghost btn-sm">
-          <ArrowLeft className="h-4 w-4" />
-          Headcounts
-        </Link>
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/admin/headcounts">
+            <ArrowLeft className="h-4 w-4" />
+            Headcounts
+          </Link>
+        </Button>
       </div>
 
       <div>
@@ -119,7 +120,7 @@ export default async function DietaryHeadcountPage() {
       </div>
 
       {/* Summary stats */}
-      <SectionCard title="Summary">
+      <Card title="Summary">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div className="card bg-base-200 p-4">
             <div className="font-bold text-2xl">{membersWithRestrictions.length}</div>
@@ -134,10 +135,10 @@ export default async function DietaryHeadcountPage() {
             <div className="text-base-content/60 text-sm">Distinct restriction types</div>
           </div>
         </div>
-      </SectionCard>
+      </Card>
 
       {/* Restriction breakdown */}
-      <SectionCard title="Restriction Breakdown" noPadding>
+      <Card title="Restriction Breakdown" noPadding>
         {restrictions.length === 0 ? (
           <p className="px-6 py-4 text-center text-base-content/60">No dietary restrictions recorded.</p>
         ) : (
@@ -171,11 +172,11 @@ export default async function DietaryHeadcountPage() {
             </table>
           </div>
         )}
-      </SectionCard>
+      </Card>
 
       {/* Members with restrictions */}
       {membersWithRestrictions.length > 0 && (
-        <SectionCard title={`Members with Dietary Needs (${membersWithRestrictions.length})`} noPadding>
+        <Card title={`Members with Dietary Needs (${membersWithRestrictions.length})`} noPadding>
           <div className="overflow-x-auto">
             <table className="table">
               <thead>
@@ -208,7 +209,7 @@ export default async function DietaryHeadcountPage() {
               </tbody>
             </table>
           </div>
-        </SectionCard>
+        </Card>
       )}
     </div>
   );

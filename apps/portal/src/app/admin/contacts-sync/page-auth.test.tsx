@@ -27,8 +27,11 @@ vi.mock("./sync-status", () => ({
   SyncStatus: Object.assign(() => null, { __tag: STATUS_TAG }),
 }));
 
-vi.mock("@playa-os/portal-ui/ui/section-card", () => ({
-  SectionCard: ({ children }: { children: ReactNode }) => children,
+vi.mock("@playaos/ui-kit", () => ({
+  Button: ({ children }: { children?: ReactNode }) => children ?? null,
+  Card: ({ children }: { children?: ReactNode }) => children ?? null,
+  PageHeader: () => null,
+  StatCard: () => null,
 }));
 
 const { default: AdminContactsSyncPage } = await import("./page");

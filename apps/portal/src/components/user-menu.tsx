@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { Avatar } from "@playa-os/portal-ui/ui/avatar";
+import { Button } from "@playaos/ui-kit";
 import { LogOut, Settings, User } from "lucide-react";
 
 import { createBrowserSupabaseClient } from "@/lib/supabase-browser";
@@ -26,10 +27,10 @@ export function UserMenu({ name, profilePhotoPath, gravatarUrl }: UserMenuProps)
 
   return (
     <div className="dropdown dropdown-end">
-      <button type="button" tabIndex={0} className="btn btn-ghost gap-2 px-2">
+      <Button variant="ghost" tabIndex={0} className="gap-2 px-2">
         <Avatar name={name} photoUrl={profilePhotoPath} gravatarUrl={gravatarUrl} size="sm" />
         <span className="hidden text-sm sm:inline">{name?.split(" ")[0] ?? "Menu"}</span>
-      </button>
+      </Button>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: DaisyUI dropdown pattern requires tabIndex on ul */}
       <ul tabIndex={0} className="menu dropdown-content z-50 w-52 rounded-box bg-base-100 p-2 shadow-lg">
         <li>

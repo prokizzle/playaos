@@ -3,10 +3,10 @@
 import { useState } from "react";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
+import { Button } from "@playaos/ui-kit";
 import { Download, Loader2 } from "lucide-react";
 
 import { exportMembersForResend } from "./export-actions";
-
 export function ExportMembersButton() {
   const [isExporting, setIsExporting] = useState(false);
 
@@ -38,7 +38,7 @@ export function ExportMembersButton() {
   }
 
   return (
-    <button type="button" className="btn btn-outline" onClick={handleExport} disabled={isExporting}>
+    <Button variant="outline" loading={isExporting} onClick={handleExport}>
       {isExporting ? (
         <>
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -50,6 +50,6 @@ export function ExportMembersButton() {
           Export for Resend
         </>
       )}
-    </button>
+    </Button>
   );
 }

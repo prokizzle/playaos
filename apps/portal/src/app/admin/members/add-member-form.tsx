@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { Button } from "@playaos/ui-kit";
+
 import { inviteUser } from "./actions";
 import { ASSIGNABLE_STATUSES, getRoleLabel, getStatusLabel } from "./member-status";
 
@@ -113,9 +115,9 @@ export function InviteUserForm() {
               <span className="label-text">Send invite email</span>
             </label>
           </fieldset>
-          <button type="submit" className="btn btn-primary" disabled={loading}>
+          <Button variant="primary" type="submit" loading={loading}>
             {loading ? "Adding..." : "Add Member"}
-          </button>
+          </Button>
         </form>
         {error && <p className="mt-2 text-error text-sm">{error}</p>}
       </div>

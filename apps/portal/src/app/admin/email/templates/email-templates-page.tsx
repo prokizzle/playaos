@@ -9,7 +9,7 @@ import { isEmailType } from "@playa-os/portal-data/contracts/emails";
 import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";
 import { EMAIL_PREVIEW_METADATA } from "@playa-os/portal-data/email/preview-metadata";
 import { REACT_ONLY_TYPES } from "@playa-os/portal-data/email/template-variables";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Button, Card } from "@playaos/ui-kit";
 
 import { getEmailPreviewHtml, syncEmailTemplates } from "../actions";
 
@@ -92,46 +92,42 @@ export function EmailTemplatesPage(): JSX.Element {
           <h1 className="font-bold text-2xl">Email Templates</h1>
           <p className="text-base-content/70">Preview rendered email templates as they would appear when sent</p>
         </div>
-        <button type="button" onClick={handleSync} disabled={syncing} className="btn btn-outline btn-sm">
+        <Button variant="outline" size="sm" loading={syncing} onClick={handleSync}>
           {syncing ? <span className="loading loading-spinner loading-xs" /> : null}
           Sync to Resend
-        </button>
+        </Button>
       </div>
 
       {syncResult && (
         <div className={`alert mb-6 ${syncResult.startsWith("Error") ? "alert-error" : "alert-info"}`}>
           <span>{syncResult}</span>
-          <button type="button" onClick={() => setSyncResult(null)} className="btn btn-ghost btn-xs">
+          <Button variant="ghost" size="xs" onClick={() => setSyncResult(null)}>
             Dismiss
-          </button>
+          </Button>
         </div>
       )}
 
       <div className="mb-6 flex flex-wrap gap-2">
-        <button
-          type="button"
-          className={`btn btn-sm ${!selectedCategory ? "btn-primary" : "btn-outline"}`}
-          onClick={() => setSelectedCategory(null)}
-        >
+        <Button variant={!selectedCategory ? "primary" : "outline"} size="sm" onClick={() => setSelectedCategory(null)}>
           All ({EMAIL_PREVIEW_METADATA.length})
-        </button>
+        </Button>
         {CATEGORIES.map((category) => {
           const count = EMAIL_PREVIEW_METADATA.filter((t) => t.category === category).length;
           return (
-            <button
-              key={category}
-              type="button"
-              className={`btn btn-sm ${selectedCategory === category ? "btn-primary" : "btn-outline"}`}
+            <Button
+              variant={selectedCategory === category ? "primary" : "outline"}
+              size="sm"
               onClick={() => setSelectedCategory(category)}
+              key={category}
             >
               {category} ({count})
-            </button>
+            </Button>
           );
         })}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <SectionCard title="Templates" noPadding>
+        <Card title="Templates" noPadding>
           <div className="divide-y divide-base-200">
             {filteredTemplates.map((template) => (
               <div
@@ -167,23 +163,20 @@ export function EmailTemplatesPage(): JSX.Element {
               </div>
             ))}
           </div>
-        </SectionCard>
+        </Card>
 
         <div className="space-y-2">
           <h2 className="font-semibold text-lg">Preview</h2>
           {currentTemplate ? (
-            <SectionCard
+            <Card
               noPadding
               actions={
                 !isReactOnlyTemplate(currentTemplate.id) ? (
-                  <a
-                    href="https://resend.com/templates"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-ghost btn-xs text-primary"
-                  >
-                    Edit in Resend &rarr;
-                  </a>
+                  <Button asChild variant="ghost" size="xs" className="text-primary">
+                    <a href="https://resend.com/templates" target="_blank" rel="noopener noreferrer">
+                      Edit in Resend &rarr;
+                    </a>
+                  </Button>
                 ) : undefined
               }
               title={currentTemplate.name}
@@ -207,7 +200,7 @@ export function EmailTemplatesPage(): JSX.Element {
                   </div>
                 )}
               </div>
-            </SectionCard>
+            </Card>
           ) : (
             <div className="flex h-64 items-center justify-center rounded-lg border border-base-300 border-dashed bg-base-100">
               <p className="text-base-content/50">Select a template to preview</p>

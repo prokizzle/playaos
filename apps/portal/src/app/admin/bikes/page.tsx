@@ -2,7 +2,7 @@ import { db } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { SectionCard } from "@playa-os/portal-ui/ui/section-card";
+import { Card } from "@playaos/ui-kit";
 import { and, asc, eq, notInArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Bike, CheckCircle, Package, Users } from "lucide-react";
@@ -22,9 +22,9 @@ export default async function AdminBikesPage() {
     return (
       <div className="space-y-6">
         <h1 className="font-bold text-3xl">Bike Fleet Management</h1>
-        <SectionCard>
+        <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable bike rentals.</p>
-        </SectionCard>
+        </Card>
       </div>
     );
   }
@@ -140,7 +140,7 @@ export default async function AdminBikesPage() {
 
       {/* Rental Queue - Pending Checkouts */}
       {rentals.filter((r) => r.status === "reserved").length > 0 && (
-        <SectionCard title="Pending Check-outs">
+        <Card title="Pending Check-outs">
           <RentalQueue
             rentals={rentals
               .filter((r) => r.status === "reserved")
@@ -158,11 +158,11 @@ export default async function AdminBikesPage() {
               bikeType: b.bikeType ?? null,
             }))}
           />
-        </SectionCard>
+        </Card>
       )}
 
       {/* Bike Inventory Table */}
-      <SectionCard noPadding title="Bike Inventory">
+      <Card noPadding title="Bike Inventory">
         <BikeInventoryTable
           inventory={inventory.map((b) => ({
             id: b.id,
@@ -173,11 +173,11 @@ export default async function AdminBikesPage() {
             currentRenter: b.profile_currentRenterId ?? null,
           }))}
         />
-      </SectionCard>
+      </Card>
 
       {/* Currently Rented */}
       {rentals.filter((r) => r.status === "checked_out").length > 0 && (
-        <SectionCard noPadding title="Currently Rented">
+        <Card noPadding title="Currently Rented">
           <div className="overflow-x-auto">
             <table className="table-sm table">
               <thead>
@@ -210,7 +210,7 @@ export default async function AdminBikesPage() {
               </tbody>
             </table>
           </div>
-        </SectionCard>
+        </Card>
       )}
     </div>
   );
