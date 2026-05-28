@@ -13,6 +13,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      // More-specific subpath first: string aliases are prefix-matched in order.
+      "@playaos/api-client/schemas": path.resolve(__dirname, "../api-client/src/applications-schema.ts"),
       "@playaos/api-client": path.resolve(__dirname, "../api-client/src/index.ts"),
     },
   },
