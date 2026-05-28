@@ -12,10 +12,6 @@ vi.mock("@sentry/nextjs", () => ({
   captureMessage: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/clerk", () => ({
-  getDefaultOrgId: vi.fn().mockResolvedValue("default-org-id"),
-}));
-
 // Mock email
 vi.mock("@/lib/email/client", () => ({
   sendEmail: vi.fn().mockResolvedValue(undefined),
@@ -441,7 +437,7 @@ describe("processGivebutterTicket", () => {
   it("creates a new dues_payment record for a new ticket", async () => {
     setupTicketQueues();
     const payload = makeTicketPayload();
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledTimes(1);
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
@@ -457,7 +453,7 @@ describe("processGivebutterTicket", () => {
   it("skips duplicate ticket by givebutter_ticket_id", async () => {
     setupTicketQueues({ existingByTicketId: [{ id: "dp-1" }] });
     const payload = makeTicketPayload();
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).not.toHaveBeenCalled();
   });
@@ -474,7 +470,7 @@ describe("processGivebutterTicket", () => {
       first_name: "Bob",
       last_name: "Attendee",
     });
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).not.toHaveBeenCalled();
     expect(mockCalls.duesPaymentsUpdate).toHaveBeenCalledWith(
@@ -489,7 +485,7 @@ describe("processGivebutterTicket", () => {
   it("creates a new payment record when none exists for the transaction", async () => {
     setupTicketQueues();
     const payload = makeTicketPayload();
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.paymentsInsert).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -511,7 +507,7 @@ describe("processGivebutterTicket", () => {
       first_name: "Bob",
       last_name: "Attendee",
     });
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.profilesUpdate).toHaveBeenCalledWith({ status: "active" });
   });
@@ -528,7 +524,7 @@ describe("processGivebutterPayment", () => {
   it("creates placeholder when no tickets have arrived yet", async () => {
     setupPaymentQueues();
     const payload = makeTransactionPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -543,7 +539,7 @@ describe("processGivebutterPayment", () => {
   it("updates pricing on existing dues_payments from ticket.created", async () => {
     setupPaymentQueues({ existingDues: [{ id: "dp-1" }, { id: "dp-2" }] });
     const payload = makeTransactionPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).not.toHaveBeenCalled();
     expect(mockCalls.duesPaymentsUpdate).toHaveBeenCalledWith(
@@ -565,7 +561,7 @@ describe("processGivebutterPayment", () => {
       ],
     });
     const payload = makeTransactionPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsUpdate).toHaveBeenCalledWith(expect.objectContaining({ paidByUserId: PAYER.id }));
   });
@@ -584,7 +580,7 @@ describe("processGivebutterPayment", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
       expect.objectContaining({ userId: PAYER.id, quantity: 1, total: "100" }),
@@ -594,7 +590,7 @@ describe("processGivebutterPayment", () => {
   it("creates payment record with payer as user_id", async () => {
     setupPaymentQueues();
     const payload = makeTransactionPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.paymentsInsert).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -619,7 +615,7 @@ describe("multi-ticket event ordering: tickets first, then transaction", () => {
     // Step 1: ticket for payer
     setupTicketQueues();
     const ticket1 = makeTicketPayload({ id: "ticket-A", email: "alice@example.com" });
-    await processGivebutterTicket(ticket1, JSON.stringify(ticket1));
+    await processGivebutterTicket(ticket1, JSON.stringify(ticket1), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledTimes(1);
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
@@ -636,7 +632,7 @@ describe("multi-ticket event ordering: tickets first, then transaction", () => {
       first_name: "Bob",
       last_name: "Attendee",
     });
-    await processGivebutterTicket(ticket2, JSON.stringify(ticket2));
+    await processGivebutterTicket(ticket2, JSON.stringify(ticket2), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledTimes(1);
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
@@ -657,7 +653,7 @@ describe("multi-ticket event ordering: tickets first, then transaction", () => {
       ],
     });
     const txn = makeTransactionPayload();
-    await processGivebutterPayment(txn, JSON.stringify(txn));
+    await processGivebutterPayment(txn, JSON.stringify(txn), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).not.toHaveBeenCalled();
   });
@@ -675,7 +671,7 @@ describe("multi-ticket event ordering: transaction first, then tickets", () => {
     // Step 1: transaction creates placeholder
     setupPaymentQueues();
     const txn = makeTransactionPayload();
-    await processGivebutterPayment(txn, JSON.stringify(txn));
+    await processGivebutterPayment(txn, JSON.stringify(txn), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledTimes(1);
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
@@ -687,7 +683,7 @@ describe("multi-ticket event ordering: transaction first, then tickets", () => {
     resetDrizzleMock();
     setupTicketQueues({ unlinkedPlaceholder: [{ id: "dp-placeholder" }] });
     const ticket1 = makeTicketPayload({ id: "ticket-A", email: "alice@example.com" });
-    await processGivebutterTicket(ticket1, JSON.stringify(ticket1));
+    await processGivebutterTicket(ticket1, JSON.stringify(ticket1), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).not.toHaveBeenCalled();
     expect(mockCalls.duesPaymentsUpdate).toHaveBeenCalledWith(
@@ -704,7 +700,7 @@ describe("multi-ticket event ordering: transaction first, then tickets", () => {
       first_name: "Bob",
       last_name: "Attendee",
     });
-    await processGivebutterTicket(ticket2, JSON.stringify(ticket2));
+    await processGivebutterTicket(ticket2, JSON.stringify(ticket2), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
       expect.objectContaining({ userId: ATTENDEE.id, givebutterTicketId: "ticket-B", quantity: 1 }),
@@ -741,7 +737,7 @@ describe("processGivebutterPayment — scholarship auto-mark", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.scholarshipsUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: "used" }));
   });
@@ -759,7 +755,7 @@ describe("processGivebutterPayment — scholarship auto-mark", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.scholarshipsUpdate).not.toHaveBeenCalled();
   });
@@ -785,7 +781,7 @@ describe("processGivebutterPayment — auto-activate recipients and emails", () 
       ],
     });
     const payload = makeTransactionPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(sendEmail).toHaveBeenCalledTimes(2);
     expect(sendEmail).toHaveBeenCalledWith(
@@ -810,7 +806,7 @@ describe("processGivebutterPayment — auto-activate recipients and emails", () 
       ],
     });
     const payload = makeTransactionPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.profilesUpdate).toHaveBeenCalledWith({ status: "active" });
     expect(mockCalls.profilesUpdate).toHaveBeenCalledTimes(2);
@@ -822,7 +818,7 @@ describe("processGivebutterPayment — auto-activate recipients and emails", () 
       hasPaidBaseDues: true,
     });
     const payload = makeTransactionPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.profilesUpdate).not.toHaveBeenCalledWith({ status: "active" });
   });
@@ -854,7 +850,7 @@ describe("processGivebutterPayment — auto-activate recipients and emails", () 
       [{ hasPaidBaseDues: false }], // payer email dues
     );
     const payload = makeTransactionPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: PAYER.email }));
   });
@@ -879,7 +875,7 @@ describe("processGivebutterPayment — auto-activate recipients and emails", () 
       [{ hasPaidBaseDues: false }],
     );
     const payload = makeTransactionPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(sendEmail).toHaveBeenCalledTimes(2);
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: PAYER.email }));
@@ -901,7 +897,7 @@ describe("processGivebutterPayment — bike rental deposit", () => {
       custom_rental_id: "rental-1",
       transactions: [{ id: "txn-123", amount: 50, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.bikeRentalsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -918,7 +914,7 @@ describe("processGivebutterPayment — bike rental deposit", () => {
       custom_fields: { rental_id: "rental-2" },
       transactions: [{ id: "txn-123", amount: 50, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.bikeRentalsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -944,7 +940,9 @@ describe("processGivebutterPayment — error catch block", () => {
     mockTransaction().mockRejectedValueOnce(new Error("db connection lost"));
 
     const payload = makeTransactionPayload();
-    await expect(processGivebutterPayment(payload, JSON.stringify(payload))).rejects.toThrow("db connection lost");
+    await expect(processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id")).rejects.toThrow(
+      "db connection lost",
+    );
 
     expect(mockCalls.webhookLogsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -960,7 +958,7 @@ describe("processGivebutterPayment — error catch block", () => {
     drizzleSelectQueue.push([]); // no payer found
 
     const payload = makeTransactionPayload({ email: "nobody@example.com" });
-    await expect(processGivebutterPayment(payload, JSON.stringify(payload))).rejects.toThrow(
+    await expect(processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id")).rejects.toThrow(
       "Profile not found for payer: nobody@example.com",
     );
 
@@ -986,7 +984,7 @@ describe("processGivebutterTicket — error branches", () => {
     drizzleSelectQueue.push([]); // no profile
     const payload = makeTicketPayload({ email: "nobody@example.com" });
 
-    await expect(processGivebutterTicket(payload, JSON.stringify(payload))).rejects.toThrow(
+    await expect(processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id")).rejects.toThrow(
       "Profile not found for attendee: nobody@example.com",
     );
   });
@@ -996,7 +994,7 @@ describe("processGivebutterTicket — error branches", () => {
     drizzleSelectQueue.push([]); // no profile
     const payload = makeTicketPayload({ email: "nobody@example.com" });
 
-    await expect(processGivebutterTicket(payload, JSON.stringify(payload))).rejects.toThrow(
+    await expect(processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id")).rejects.toThrow(
       "Profile not found for attendee: nobody@example.com",
     );
 
@@ -1011,7 +1009,7 @@ describe("processGivebutterTicket — error branches", () => {
   it("logs info when duplicate ticket is found by givebutter_ticket_id", async () => {
     setupTicketQueues({ existingByTicketId: [{ id: "dp-1" }] });
     const payload = makeTicketPayload();
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
 
     expect(logInfo).toHaveBeenCalledWith(
       expect.stringContaining("Dues payment already recorded for ticket ticket-A"),
@@ -1025,7 +1023,7 @@ describe("processGivebutterTicket — error branches", () => {
       hasPaidBaseDues: true,
     });
     const payload = makeTicketPayload();
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.profilesUpdate).not.toHaveBeenCalledWith({ status: "active" });
   });
@@ -1033,7 +1031,7 @@ describe("processGivebutterTicket — error branches", () => {
   it("does not auto-activate when dues are not paid", async () => {
     setupTicketQueues({ hasPaidBaseDues: false });
     const payload = makeTicketPayload();
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.profilesUpdate).not.toHaveBeenCalledWith({ status: "active" });
   });
@@ -1052,7 +1050,7 @@ describe("processGivebutterPayment — payer not found", () => {
     drizzleSelectQueue.push([]); // no payer
     const payload = makeTransactionPayload({ email: "unknown@example.com" });
 
-    await expect(processGivebutterPayment(payload, JSON.stringify(payload))).rejects.toThrow(
+    await expect(processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id")).rejects.toThrow(
       "Profile not found for payer: unknown@example.com",
     );
   });
@@ -1062,7 +1060,7 @@ describe("processGivebutterPayment — payer not found", () => {
     drizzleSelectQueue.push([]); // no payer
     const payload = makeTransactionPayload({ email: "unknown@example.com" });
 
-    await expect(processGivebutterPayment(payload, JSON.stringify(payload))).rejects.toThrow(
+    await expect(processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id")).rejects.toThrow(
       "Profile not found for payer: unknown@example.com",
     );
 
@@ -1088,7 +1086,9 @@ describe("processGivebutterPayment — payment insert error", () => {
     mockTransaction().mockRejectedValueOnce(new Error("payment insert failed"));
 
     const payload = makeTransactionPayload();
-    await expect(processGivebutterPayment(payload, JSON.stringify(payload))).rejects.toThrow("payment insert failed");
+    await expect(processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id")).rejects.toThrow(
+      "payment insert failed",
+    );
   });
 });
 
@@ -1103,7 +1103,7 @@ describe("processGivebutterPayment — no line items", () => {
   it("handles transaction with no transactions array", async () => {
     setupPaymentQueues({ hasLineItems: false });
     const payload = makeTransactionPayload({ transactions: undefined });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).not.toHaveBeenCalled();
   });
@@ -1113,7 +1113,7 @@ describe("processGivebutterPayment — no line items", () => {
     const payload = makeTransactionPayload({
       transactions: [{ id: "txn-123", amount: 50, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).not.toHaveBeenCalled();
   });
@@ -1148,7 +1148,7 @@ describe("processGivebutterPayment — line item subtype", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ itemType: "premium_ticket" }));
   });
@@ -1166,7 +1166,7 @@ describe("processGivebutterPayment — line item subtype", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ itemType: "ticket" }));
   });
@@ -1193,7 +1193,7 @@ describe("categorizeLineItem — all branches", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
       expect.objectContaining({ category: "rv_dues", description: "RV 30 Amp Hookup" }),
     );
@@ -1212,7 +1212,7 @@ describe("categorizeLineItem — all branches", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ category: "rv_dues" }));
   });
 
@@ -1236,7 +1236,7 @@ describe("categorizeLineItem — all branches", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ category: "donation" }));
   });
 
@@ -1253,7 +1253,7 @@ describe("categorizeLineItem — all branches", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ category: "donation" }));
   });
 
@@ -1270,7 +1270,7 @@ describe("categorizeLineItem — all branches", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ category: "other" }));
   });
 });
@@ -1298,62 +1298,62 @@ describe("determineDuesType — all branches", () => {
 
   it("determines rv_50amp for 50 amp RV ticket", async () => {
     const payload = makePaymentWithDescription("RV 50 Amp Hookup", 200);
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "rv_50amp" }));
   });
 
   it("determines rv_30amp for 30 amp RV ticket", async () => {
     const payload = makePaymentWithDescription("RV 30 Amp Hookup", 150);
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "rv_30amp" }));
   });
 
   it("defaults to rv_30amp for generic RV ticket without amp specification", async () => {
     const payload = makePaymentWithDescription("RV Spot Monthly", 120);
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "rv_30amp" }));
   });
 
   it("defaults to rv_30amp for trailer ticket", async () => {
     const payload = makePaymentWithDescription("Trailer Spot Fee");
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "rv_30amp" }));
   });
 
   it("determines donation for donation ticket", async () => {
     const payload = makePaymentWithDescription("Donation to Camp", 50);
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "donation" }));
   });
 
   it("determines donation for gift ticket", async () => {
     const payload = makePaymentWithDescription("Gift for community", 25);
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "donation" }));
   });
 
   it("determines other for unrecognized ticket", async () => {
     const payload = makePaymentWithDescription("Workshop Registration", 10);
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "other" }));
   });
 
   it("determines rv_50amp when title has 50 and rv but not amp", async () => {
     const payload = makePaymentWithDescription("50 RV Hookup Spot", 200);
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "rv_50amp" }));
   });
 
   it("determines rv_30amp when title has 30 and rv but not amp", async () => {
     const payload = makePaymentWithDescription("30 RV Hookup Spot", 150);
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "rv_30amp" }));
   });
 
   it("determines base_dues via processGivebutterTicket", async () => {
     setupTicketQueues();
     const payload = makeTicketPayload({ title: "Base Dues 2026" });
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
       expect.objectContaining({ duesType: "base_dues", category: "base_dues" }),
     );
@@ -1362,21 +1362,21 @@ describe("determineDuesType — all branches", () => {
   it("determines rv_50amp via processGivebutterTicket for 50 amp title", async () => {
     setupTicketQueues();
     const payload = makeTicketPayload({ title: "50 Amp RV Hookup" });
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "rv_50amp" }));
   });
 
   it("determines rv_30amp via processGivebutterTicket for 30 amp title", async () => {
     setupTicketQueues();
     const payload = makeTicketPayload({ title: "30 Amp RV Hookup" });
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "rv_30amp" }));
   });
 
   it("determines donation via processGivebutterTicket for donation title", async () => {
     setupTicketQueues();
     const payload = makeTicketPayload({ title: "Donation to Community" });
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
       expect.objectContaining({ duesType: "donation", category: "donation" }),
     );
@@ -1385,7 +1385,7 @@ describe("determineDuesType — all branches", () => {
   it("determines other via processGivebutterTicket for unrecognized title", async () => {
     setupTicketQueues();
     const payload = makeTicketPayload({ title: "Workshop Registration" });
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(
       expect.objectContaining({ duesType: "other", category: "other" }),
     );
@@ -1405,7 +1405,7 @@ describe("processGivebutterPayment — email subject line variations", () => {
     const payload = makeTransactionPayload({
       transactions: [{ id: "txn-123", amount: 50, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: "Payment received - Camp" }));
   });
@@ -1415,7 +1415,7 @@ describe("processGivebutterPayment — email subject line variations", () => {
     const payload = makeTransactionPayload({
       transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({ subject: expect.stringContaining("You're on the roster!") }),
@@ -1430,7 +1430,7 @@ describe("processGivebutterPayment — email subject line variations", () => {
     const payload = makeTransactionPayload({
       transactions: [{ id: "txn-123", amount: 50, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(sendEmail).toHaveBeenCalled();
   });
@@ -1470,7 +1470,7 @@ describe("processGivebutterTicket — webhook log insert error", () => {
     });
 
     const payload = makeTicketPayload();
-    await expect(processGivebutterTicket(payload, JSON.stringify(payload))).rejects.toThrow(
+    await expect(processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id")).rejects.toThrow(
       "webhook log insert failed",
     );
   });
@@ -1509,7 +1509,7 @@ describe("processGivebutterPayment — webhook log insert error", () => {
     });
 
     const payload = makeTransactionPayload();
-    await expect(processGivebutterPayment(payload, JSON.stringify(payload))).rejects.toThrow(
+    await expect(processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id")).rejects.toThrow(
       "webhook log insert failed",
     );
   });
@@ -1539,7 +1539,7 @@ describe("processGivebutterPayment — recipient dedup edge cases", () => {
     const payload = makeTransactionPayload({
       transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(sendEmail).toHaveBeenCalledTimes(1);
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: PAYER.email }));
@@ -1560,7 +1560,7 @@ describe("processGivebutterPayment — recipient dedup edge cases", () => {
     const payload = makeTransactionPayload({
       transactions: [{ id: "txn-123", amount: 200, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
@@ -1581,7 +1581,7 @@ describe("processGivebutterPayment — no rental ID", () => {
       custom_fields: undefined,
       transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.bikeRentalsUpdate).not.toHaveBeenCalled();
   });
@@ -1599,7 +1599,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("updates payment status to refunded", async () => {
     setupRefundQueues();
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.paymentsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ paymentStatus: "refunded", refundedAt: "2026-02-01T00:00:00Z" }),
@@ -1609,7 +1609,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("marks dues_payments as refunded", async () => {
     setupRefundQueues();
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsUpdate).toHaveBeenCalledWith(expect.objectContaining({ refunded: true }));
   });
@@ -1617,7 +1617,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("deactivates member when they no longer have paid base dues", async () => {
     setupRefundQueues({ hasPaidBaseDues: false });
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.profilesUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: "approved" }));
   });
@@ -1625,7 +1625,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("does not deactivate member if they still have paid base dues", async () => {
     setupRefundQueues({ hasPaidBaseDues: true });
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.profilesUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ status: "approved" }));
   });
@@ -1633,7 +1633,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("notifies admins about the refund", async () => {
     setupRefundQueues();
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1647,7 +1647,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("is idempotent — skips if already refunded", async () => {
     setupRefundQueues({ paymentStatus: "refunded" });
     const payload = makeRefundPayload();
-    const result = await processGivebutterPayment(payload, JSON.stringify(payload));
+    const result = await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(result).toEqual(expect.objectContaining({ success: true, refund: true, skipped: true }));
     expect(mockCalls.paymentsUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ paymentStatus: "refunded" }));
@@ -1657,7 +1657,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("reverses bike rental deposit on refund", async () => {
     setupRefundQueues({ bikeRental: [{ id: "rental-1", status: "reserved" }] });
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.bikeRentalsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ status: "pending_payment", depositPaid: false }),
@@ -1667,7 +1667,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("does not reverse bike rental if not in reserved status", async () => {
     setupRefundQueues({ bikeRental: [{ id: "rental-1", status: "checked_out" }] });
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.bikeRentalsUpdate).not.toHaveBeenCalledWith(
       expect.objectContaining({ status: "pending_payment" }),
@@ -1677,7 +1677,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("reverses scholarship usage on refund", async () => {
     setupRefundQueues({ scholarship: [{ id: "scholarship-1", discountCodeId: "dc-1" }] });
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.scholarshipsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ status: "assigned", usedAt: null }),
@@ -1698,7 +1698,7 @@ describe("processGivebutterPayment — refund processing", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.paymentsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ paymentStatus: "refunded", refundedAt: expect.any(String) }),
@@ -1708,7 +1708,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("marks webhook log as processed after refund", async () => {
     setupRefundQueues();
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.webhookLogsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ processingStatus: "processed" }),
@@ -1722,7 +1722,7 @@ describe("processGivebutterPayment — refund processing", () => {
       [{ id: PAYER.id }], // payer profile for fallback
     );
     const payload = makeRefundPayload();
-    const result = await processGivebutterPayment(payload, JSON.stringify(payload));
+    const result = await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(result).toEqual(expect.objectContaining({ success: true, refund: true, userId: PAYER.id }));
     expect(mockCalls.paymentsInsert).toHaveBeenCalledWith(
@@ -1740,7 +1740,7 @@ describe("processGivebutterPayment — refund processing", () => {
       [], // no payer found
     );
     const payload = makeRefundPayload();
-    const result = await processGivebutterPayment(payload, JSON.stringify(payload));
+    const result = await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(result).toEqual(expect.objectContaining({ success: true, refund: true, userId: null }));
   });
@@ -1768,7 +1768,7 @@ describe("processGivebutterPayment — refund processing", () => {
     );
 
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: PAYER.email }));
   });
@@ -1776,7 +1776,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("reverses scholarship without discount code on refund", async () => {
     setupRefundQueues({ scholarship: [{ id: "scholarship-1", discountCodeId: null }] });
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.scholarshipsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ status: "assigned", usedAt: null }),
@@ -1787,7 +1787,7 @@ describe("processGivebutterPayment — refund processing", () => {
   it("does not deactivate non-active member on refund", async () => {
     setupRefundQueues({ hasPaidBaseDues: false, payerStatus: "approved" });
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     // Profile status is "approved", not "active", so no deactivation update
     expect(mockCalls.profilesUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ status: "approved" }));
@@ -1815,7 +1815,7 @@ describe("determineDuesType — tier dues branches", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "patron_dues" }));
   });
 
@@ -1832,7 +1832,7 @@ describe("determineDuesType — tier dues branches", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "supporter_dues" }));
   });
 
@@ -1849,7 +1849,7 @@ describe("determineDuesType — tier dues branches", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "standard_dues" }));
   });
 });
@@ -1875,7 +1875,7 @@ describe("resolveTierDues — fee tier resolution", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     // duesType stays "standard_dues" (not "tier_dues") so dues_summary and
     // member_dues_status views can match the canonical enum filters; the
     // fee_tier_id pointer is the only added piece.
@@ -1897,7 +1897,7 @@ describe("resolveTierDues — fee tier resolution", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "standard_dues" }));
   });
 
@@ -1914,7 +1914,7 @@ describe("resolveTierDues — fee tier resolution", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ duesType: "donation" }));
   });
 });
@@ -1942,7 +1942,7 @@ describe("processGivebutterPayment — scholarship without discountCodeId", () =
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.scholarshipsUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: "used" }));
     expect(mockCalls.discountCodesUpdate).not.toHaveBeenCalled();
@@ -1965,7 +1965,7 @@ describe("processGivebutterPayment — scholarship without discountCodeId", () =
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.scholarshipsUpdate).not.toHaveBeenCalled();
   });
@@ -1992,7 +1992,7 @@ describe("processGivebutterPayment — donation-only email path", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ emailType: "donation_thanks" }));
   });
@@ -2019,7 +2019,7 @@ describe("processGivebutterPayment — side effect error handling", () => {
     const payload = makeTransactionPayload({
       transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(sendEmail).not.toHaveBeenCalled();
   });
@@ -2038,7 +2038,9 @@ describe("processGivebutterPayment — non-Error thrown in catch", () => {
     mockTransaction().mockRejectedValueOnce("string error");
 
     const payload = makeTransactionPayload();
-    await expect(processGivebutterPayment(payload, JSON.stringify(payload))).rejects.toBe("string error");
+    await expect(processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id")).rejects.toBe(
+      "string error",
+    );
 
     expect(mockCalls.webhookLogsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2062,7 +2064,9 @@ describe("processGivebutterTicket — non-Error thrown in catch", () => {
     mockTransaction().mockRejectedValueOnce("string error");
 
     const payload = makeTicketPayload();
-    await expect(processGivebutterTicket(payload, JSON.stringify(payload))).rejects.toBe("string error");
+    await expect(processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id")).rejects.toBe(
+      "string error",
+    );
 
     expect(mockCalls.webhookLogsUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2091,7 +2095,7 @@ describe("processGivebutterTicket — duesStatus edge cases", () => {
     drizzleExecuteQueue.push([], []); // ticket check, unlinked check
 
     const payload = makeTicketPayload();
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.profilesUpdate).not.toHaveBeenCalledWith({ status: "active" });
   });
@@ -2107,7 +2111,7 @@ describe("processGivebutterTicket — duesStatus edge cases", () => {
     drizzleExecuteQueue.push([], []); // ticket check, unlinked check
 
     const payload = makeTicketPayload();
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.profilesUpdate).toHaveBeenCalledWith({ status: "active" });
   });
@@ -2136,7 +2140,7 @@ describe("processGivebutterPayment — activation app status edge cases", () => 
     const payload = makeTransactionPayload({
       transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.profilesUpdate).toHaveBeenCalledWith({ status: "active" });
   });
@@ -2163,7 +2167,7 @@ describe("categorizeLineItem — amp-only branch", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ category: "rv_dues" }));
   });
 });
@@ -2184,7 +2188,7 @@ describe("processGivebutterPayment — refund payer not found for existing payme
     );
     const payload = makeRefundPayload();
 
-    await expect(processGivebutterPayment(payload, JSON.stringify(payload))).rejects.toThrow(
+    await expect(processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id")).rejects.toThrow(
       "Profile not found for payer: alice@example.com",
     );
   });
@@ -2204,7 +2208,7 @@ describe("processGivebutterPayment — inner side-effect error catch", () => {
     const payload = makeTransactionPayload({
       transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
     });
-    const result = await processGivebutterPayment(payload, JSON.stringify(payload));
+    const result = await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(result).toEqual(expect.objectContaining({ success: true }));
     expect(logError).toHaveBeenCalledWith(
@@ -2244,7 +2248,7 @@ describe("processGivebutterPayment — refund payer not in affectedUserIds", () 
     );
 
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     // Both should be deactivated
     expect(mockCalls.profilesUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: "approved" }));
@@ -2269,7 +2273,7 @@ describe("processGivebutterPayment — refund with no-existing-payment continued
     const payload = makeRefundPayload({
       transactions: [{ id: "txn-refund-1", amount: 200, line_items: [], refunded: true, refunded_at: null }],
     });
-    const result = await processGivebutterPayment(payload, JSON.stringify(payload));
+    const result = await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(result).toEqual(expect.objectContaining({ success: true, refund: true }));
     expect(mockCalls.paymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ refundedAt: expect.any(String) }));
@@ -2292,7 +2296,7 @@ describe("processGivebutterPayment — outer side-effect error catch", () => {
     const payload = makeTransactionPayload({
       transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
     });
-    const result = await processGivebutterPayment(payload, JSON.stringify(payload));
+    const result = await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(result).toEqual(expect.objectContaining({ success: true }));
     expect(logError).toHaveBeenCalledWith(
@@ -2327,7 +2331,7 @@ describe("processGivebutterPayment — recipient not found in activation loop", 
     const payload = makeTransactionPayload({
       transactions: [{ id: "txn-123", amount: 100, line_items: [] }],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     // Only payer should get email, ghost-user was skipped
     expect(sendEmail).toHaveBeenCalledTimes(1);
@@ -2361,7 +2365,7 @@ describe("processGivebutterPayment — refund with empty dues types", () => {
     );
 
     const payload = makeRefundPayload();
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2391,7 +2395,7 @@ describe("year derivation — timestamp from payload, not server clock", () => {
   it("processGivebutterTicket writes year 2025 when ticket created_at is in December 2025", async () => {
     setupTicketQueues();
     const payload = makeTicketPayload({ created_at: "2025-12-31T23:59:59Z" });
-    await processGivebutterTicket(payload, JSON.stringify(payload));
+    await processGivebutterTicket(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ year: 2025 }));
   });
@@ -2399,7 +2403,7 @@ describe("year derivation — timestamp from payload, not server clock", () => {
   it("processGivebutterPayment writes year 2025 when transaction created_at is in December 2025", async () => {
     setupPaymentQueues();
     const payload = makeTransactionPayload({ created_at: "2025-12-31T23:59:59Z" });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     expect(mockCalls.duesPaymentsInsert).toHaveBeenCalledWith(expect.objectContaining({ year: 2025 }));
   });
@@ -2420,7 +2424,7 @@ describe("year derivation — timestamp from payload, not server clock", () => {
         },
       ],
     });
-    await processGivebutterPayment(payload, JSON.stringify(payload));
+    await processGivebutterPayment(payload, JSON.stringify(payload), "default-org-id");
 
     // scholarshipsUpdate confirms the 2025 scholarship was found; wrong year (2026) would find nothing.
     expect(mockCalls.scholarshipsUpdate).toHaveBeenCalledWith(
