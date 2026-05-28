@@ -33,9 +33,10 @@ describe("isQueueEnabled", () => {
 });
 
 describe("QUEUE_CONFIG", () => {
-  it("has config for all 5 queues", () => {
-    expect(Object.keys(QUEUE_CONFIG)).toHaveLength(5);
+  it("has config for all 6 queues", () => {
+    expect(Object.keys(QUEUE_CONFIG)).toHaveLength(6);
     expect(QUEUE_CONFIG.email.maxRetries).toBe(3);
     expect(QUEUE_CONFIG.webhook_side_effects.maxRetries).toBe(5);
+    expect(QUEUE_CONFIG.outbound_webhook.maxRetries).toBe(5);
   });
 });

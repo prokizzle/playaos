@@ -30,6 +30,7 @@ import { syncMembersToContacts } from "@playa-os/portal-data/crowded/sync";
 import { runWithCapGate } from "@playa-os/portal-data/gates/plan-limits";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { cancelInterviewBooking, createInterviewBooking } from "@playa-os/portal-data/scheduling/booking";
+import { emitApplicationStatusChanged } from "@playa-os/portal-data/webhooks/emit";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -159,6 +160,7 @@ export async function sendInterviewInvite(applicationId: string) {
     bookingUrl: string | null;
     isManualScheduling: boolean;
     emailReplyTo: string | null;
+    previousStatus: string;
   };
   try {
     txResult = await db.transaction(async (tx) => {
@@ -263,6 +265,7 @@ export async function sendInterviewInvite(applicationId: string) {
         bookingUrl,
         isManualScheduling,
         emailReplyTo,
+        previousStatus: currentStatus,
       };
     });
   } catch (err) {
@@ -302,6 +305,20 @@ export async function sendInterviewInvite(applicationId: string) {
     }).catch(pushNoop);
   }
 
+  // Outbound webhook (ADR-025 / PLA-651): notify external integrations.
+  void emitApplicationStatusChanged({
+    orgId,
+    applicationId,
+    userId: txResult.userId,
+    status: "invite_sent",
+    previousStatus: txResult.previousStatus,
+  }).catch((err) =>
+    logError(err, {
+      action: "sendInterviewInvite.emitWebhook",
+      extra: { applicationId, orgId, userId: txResult.userId },
+    }),
+  );
+
   invalidate.adminApplications();
   invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.INTERVIEW_INVITE_SENT, { applicationId });
@@ -314,7 +331,7 @@ export async function approveApplication(applicationId: string) {
   const currentYear = new Date().getFullYear();
 
   // All reads + mutations in a single transaction to prevent TOCTOU races
-  let txResult: { userId: string; profileName: string | null; profileEmail: string | null };
+  let txResult: { userId: string; profileName: string | null; profileEmail: string | null; previousStatus: string };
   try {
     txResult = await runWithCapGate(orgId, "members", async (tx) => {
       // Read application inside tx to prevent stale state
@@ -399,7 +416,12 @@ export async function approveApplication(applicationId: string) {
         .from(profiles)
         .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
 
-      return { userId: application.userId, profileName: profile?.name ?? null, profileEmail: profile?.email ?? null };
+      return {
+        userId: application.userId,
+        profileName: profile?.name ?? null,
+        profileEmail: profile?.email ?? null,
+        previousStatus: currentStatus,
+      };
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
@@ -450,6 +472,20 @@ export async function approveApplication(applicationId: string) {
     }
   }
 
+  // Outbound webhook (ADR-025 / PLA-651): notify external integrations.
+  void emitApplicationStatusChanged({
+    orgId,
+    applicationId,
+    userId: txResult.userId,
+    status: "approved",
+    previousStatus: txResult.previousStatus,
+  }).catch((err) =>
+    logError(err, {
+      action: "approveApplication.emitWebhook",
+      extra: { applicationId, orgId, userId: txResult.userId },
+    }),
+  );
+
   invalidate.adminApplications();
   invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.APPLICATION_APPROVED, { applicationId });
@@ -459,7 +495,7 @@ export async function approveApplication(applicationId: string) {
 export async function rejectApplication(applicationId: string, reason: string) {
   const { orgId, userId: actorUserId } = await requireOrgContext();
 
-  let txResult: { userId: string; profileName: string | null; profileEmail: string | null };
+  let txResult: { userId: string; profileName: string | null; profileEmail: string | null; previousStatus: string };
   try {
     txResult = await db.transaction(async (tx) => {
       const [application] = await tx
@@ -510,7 +546,12 @@ export async function rejectApplication(applicationId: string, reason: string) {
         .from(profiles)
         .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
 
-      return { userId: application.userId, profileName: profile?.name ?? null, profileEmail: profile?.email ?? null };
+      return {
+        userId: application.userId,
+        profileName: profile?.name ?? null,
+        profileEmail: profile?.email ?? null,
+        previousStatus: currentStatus,
+      };
     });
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Unknown error" };
@@ -539,6 +580,20 @@ export async function rejectApplication(applicationId: string, reason: string) {
     }).catch(pushNoop);
   }
 
+  // Outbound webhook (ADR-025 / PLA-651): notify external integrations.
+  void emitApplicationStatusChanged({
+    orgId,
+    applicationId,
+    userId: txResult.userId,
+    status: "rejected",
+    previousStatus: txResult.previousStatus,
+  }).catch((err) =>
+    logError(err, {
+      action: "rejectApplication.emitWebhook",
+      extra: { applicationId, orgId, userId: txResult.userId },
+    }),
+  );
+
   invalidate.adminApplications();
   invalidate.adminApplicationDetail(applicationId);
   track(actorUserId, EVENTS.APPLICATION_REJECTED, { applicationId });
@@ -548,7 +603,7 @@ export async function rejectApplication(applicationId: string, reason: string) {
 export async function waitlistApplication(applicationId: string, reason?: string) {
   const { orgId, userId: actorUserId } = await requireOrgContext();
 
-  let txResult: { userId: string; profileName: string | null; profileEmail: string | null };
+  let txResult: { userId: string; profileName: string | null; profileEmail: string | null; previousStatus: string };
   try {
     txResult = await db.transaction(async (tx) => {
       const [application] = await tx
@@ -598,7 +653,12 @@ export async function waitlistApplication(applicationId: string, reason?: string
         .from(profiles)
         .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
 
-      return { userId: application.userId, profileName: profile?.name ?? null, profileEmail: profile?.email ?? null };
+      return {
+        userId: application.userId,
+        profileName: profile?.name ?? null,
+        profileEmail: profile?.email ?? null,
+        previousStatus: currentStatus,
+      };
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
@@ -627,6 +687,20 @@ export async function waitlistApplication(applicationId: string, reason?: string
       data: { type: "application", id: applicationId },
     }).catch(pushNoop);
   }
+
+  // Outbound webhook (ADR-025 / PLA-651): notify external integrations.
+  void emitApplicationStatusChanged({
+    orgId,
+    applicationId,
+    userId: txResult.userId,
+    status: "waitlisted",
+    previousStatus: txResult.previousStatus,
+  }).catch((err) =>
+    logError(err, {
+      action: "waitlistApplication.emitWebhook",
+      extra: { applicationId, orgId, userId: txResult.userId },
+    }),
+  );
 
   invalidate.adminApplications();
   invalidate.adminApplicationDetail(applicationId);

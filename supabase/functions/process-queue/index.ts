@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { processAdminNotifMessage } from "./consumers/admin-notif.ts";
 import { processDocumentSigningMessage } from "./consumers/document-signing.ts";
 import { processEmailMessage } from "./consumers/email.ts";
+import { processOutboundWebhookMessage } from "./consumers/outbound-webhook.ts";
 import { processPushMessage } from "./consumers/push.ts";
 import { processWebhookFxMessage } from "./consumers/webhook-fx.ts";
 
@@ -12,6 +13,7 @@ const QUEUE_MAP: Record<string, string> = {
   webhook_side_effects: "playaos_webhook_side_effects_queue",
   admin_notification: "playaos_admin_notification_queue",
   document_signing: "playaos_document_signing_queue",
+  outbound_webhook: "playaos_outbound_webhook_queue",
 };
 
 const DLQ_MAP: Record<string, string> = {
@@ -20,6 +22,7 @@ const DLQ_MAP: Record<string, string> = {
   webhook_side_effects: "playaos_webhook_side_effects_dlq",
   admin_notification: "playaos_admin_notification_dlq",
   document_signing: "playaos_document_signing_dlq",
+  outbound_webhook: "playaos_outbound_webhook_dlq",
 };
 
 const MAX_RETRIES: Record<string, number> = {
@@ -28,6 +31,7 @@ const MAX_RETRIES: Record<string, number> = {
   webhook_side_effects: 5,
   admin_notification: 3,
   document_signing: 3,
+  outbound_webhook: 5,
 };
 
 interface PgmqMessage {
@@ -99,6 +103,9 @@ Deno.serve(async (req) => {
             break;
           case "document_signing":
             await processDocumentSigningMessage(msg.message);
+            break;
+          case "outbound_webhook":
+            await processOutboundWebhookMessage(msg.message);
             break;
           default:
             throw new Error(`No consumer implemented for queue: ${queue}`);
