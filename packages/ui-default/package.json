@@ -23,7 +23,7 @@
   "keywords": ["playaos", "react", "tailwind", "ui"],
   "license": "MIT",
   "peerDependencies": {
-    "@playaos/ui": ">=0.0.0",
+    "@playaos/ui": ">=0.1.0",
     "react": ">=19.0.0"
   },
   "devDependencies": {

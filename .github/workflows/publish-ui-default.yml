@@ -1,0 +1,73 @@
+name: Publish @playaos/ui-default
+
+on:
+  push:
+    tags:
+      - "ui-default-v*"
+
+concurrency:
+  group: publish-ui-default-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "20"
+  PNPM_VERSION: "10.28.0"
+
+jobs:
+  publish:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "pnpm"
+          registry-url: "https://registry.npmjs.org"
+
+      # OIDC trusted publishing needs npm >= 11.5.1; Node 20 ships npm 10.x.
+      - name: Upgrade npm for trusted publishing
+        run: npm install --global npm@latest
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # @playaos/ui-default's tsup build (dts: true) needs @playaos/ui's
+      # types, whose dist/ is gitignored. Build it first so a fresh checkout
+      # resolves it. Scoped to @playaos/ui so this publish isn't coupled to
+      # unrelated packages building.
+      - name: Build @playaos/ui (ui-default's workspace dependency)
+        run: pnpm --filter @playaos/ui build
+
+      - name: Typecheck @playaos/ui-default
+        run: pnpm --filter @playaos/ui-default typecheck
+
+      - name: Build @playaos/ui-default
+        run: pnpm --filter @playaos/ui-default build
+
+      - name: Validate tag version matches package.json
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#ui-default-v}"
+          PKG_VERSION="$(node -p "require('./packages/ui-default/package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)"
+            exit 1
+          fi
+
+      # Auth via OIDC trusted publishing (configured on npmjs.com for this
+      # package + workflow). No NPM_TOKEN — the id-token: write permission
+      # above lets npm exchange a short-lived OIDC token at publish time.
+      - name: Publish to npm
+        working-directory: packages/ui-default
+        run: npm publish --access public --provenance
