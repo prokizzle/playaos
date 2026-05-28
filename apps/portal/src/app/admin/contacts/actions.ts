@@ -2,7 +2,7 @@
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/context";
 import {
   addContactsToGroup,
   createContact,
@@ -13,7 +13,6 @@ import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 const CONTACT_GROUP_NAME = "Camp Members";
@@ -71,9 +70,9 @@ export async function getSyncPreview() {
 export async function syncMembersToContacts() {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
+      const user = await requireOrgContext();
       const { orgId } = await requireAdminContext();
-      const accessToken = await getValidGoogleAccessToken(user.id);
+      const accessToken = await getValidGoogleAccessToken(user.profileId);
 
       // V3: derive year from the camp's active year, not the server clock.
       const activeYear = await getActiveYear(orgId);
@@ -158,8 +157,8 @@ export async function deleteContactGroup() {
       // the read/sync actions in the same file. requireAdminContext throws
       // ForbiddenError on a non-admin caller.
       await requireAdminContext();
-      const user = await requireAuth();
-      const accessToken = await getValidGoogleAccessToken(user.id);
+      const user = await requireOrgContext();
+      const accessToken = await getValidGoogleAccessToken(user.profileId);
 
       const listResponse = await fetch("https://people.googleapis.com/v1/contactGroups?pageSize=100", {
         headers: { Authorization: `Bearer ${accessToken}` },

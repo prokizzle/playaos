@@ -1,11 +1,6 @@
 import { headers } from "next/headers";
 
-import {
-  extractBearerToken,
-  looksLikeSupabaseJwt,
-  supabaseClaimsToOrgContext,
-  verifySupabaseJwt,
-} from "@playa-os/auth";
+import { extractBearerToken, looksLikeSupabaseJwt, verifySupabaseJwt } from "@playa-os/auth";
 import { buildOrgAbility, isPlainFeaturesObject } from "@playa-os/casl";
 import { db } from "@playa-os/db/client";
 import { orgAbilities, profiles } from "@playa-os/db/schema";
@@ -15,8 +10,6 @@ import { and, eq } from "drizzle-orm";
 import { resolveOrgFromHost } from "./org-context";
 
 interface SupabaseHeaderContext {
-  orgId: string;
-  profileId: string;
   supabaseUserId: string;
 }
 
@@ -42,12 +35,7 @@ export async function requirePortalAuth() {
     const supabaseResult = await verifySupabaseJwt(token);
     if (!supabaseResult.ok) throw new AuthError("Invalid Supabase token");
 
-    const orgContext = supabaseClaimsToOrgContext(supabaseResult.claims);
-    if (!orgContext.ok || orgContext.context.orgId !== org.id) {
-      throw new AuthError("Invalid organization context");
-    }
-
-    return buildSupabasePortalContext(org, orgContext.context);
+    return buildSupabasePortalContext(org, { supabaseUserId: supabaseResult.claims.sub });
   }
 
   throw new AuthError();
@@ -56,26 +44,26 @@ export async function requirePortalAuth() {
 function readForwardedSupabaseContext(headersList: Pick<Headers, "get">): SupabaseHeaderContext | null {
   if (headersList.get("x-playaos-auth-provider") !== "supabase") return null;
 
-  const orgId = headersList.get("x-playaos-org-id");
-  const profileId = headersList.get("x-playaos-profile-id");
+  // Only the verified Supabase user id is required — the org is resolved from the
+  // host and the profile from (orgId, supabaseUserId). Org/profile headers, when
+  // present, are just a claims fast-path the middleware forwards opportunistically.
   const supabaseUserId = headersList.get("x-playaos-supabase-user-id");
-  if (!orgId || !profileId || !supabaseUserId) throw new AuthError("Invalid Supabase auth context");
+  if (!supabaseUserId) throw new AuthError("Invalid Supabase auth context");
 
-  return { orgId, profileId, supabaseUserId };
+  return { supabaseUserId };
 }
 
 async function buildSupabasePortalContext(
   org: NonNullable<Awaited<ReturnType<typeof resolveOrgFromHost>>>,
   context: SupabaseHeaderContext,
 ) {
-  if (context.orgId !== org.id) throw new AuthError("Invalid organization context");
-
+  // The org is authoritative from the host; the profile is the unique
+  // (orgId, supabaseUserId) row (profiles_supabase_user_id_org_id_key). The
+  // session does not need to carry an org_id claim — this is what fixes the
+  // direct-login redirect loop (PLA-647). A signed-in user with no profile in
+  // this camp resolves to null → AuthError (handled), not a loop.
   const profile = await db.query.profiles.findFirst({
-    where: and(
-      eq(profiles.id, context.profileId),
-      eq(profiles.orgId, org.id),
-      eq(profiles.supabaseUserId, context.supabaseUserId),
-    ),
+    where: and(eq(profiles.orgId, org.id), eq(profiles.supabaseUserId, context.supabaseUserId)),
   });
   if (!profile) throw new AuthError("Profile not found");
 

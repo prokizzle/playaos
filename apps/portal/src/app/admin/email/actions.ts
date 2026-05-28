@@ -2,14 +2,13 @@
 
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/context";
 import { requires } from "@playa-os/portal-data/contracts";
 import { EMAIL_PREVIEW_TEMPLATES } from "@playa-os/portal-data/email/preview-config";
 import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";
 import { setupResendContactSync, syncAllContacts } from "@playa-os/portal-data/email/resend-contacts";
 import { syncTemplatesToResend } from "@playa-os/portal-data/email/sync-templates";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { render } from "@react-email/components";
 import { eq } from "drizzle-orm";
 
@@ -19,10 +18,10 @@ import { eq } from "drizzle-orm";
 export async function triggerContactSync() {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
+      const user = await requireOrgContext();
 
       const profile = await db.query.profiles.findFirst({
-        where: eq(profiles.id, user.id),
+        where: eq(profiles.id, user.profileId),
         columns: { role: true },
       });
       requires(profile?.role === "super_admin", "Super admin access required");
@@ -39,10 +38,10 @@ export async function triggerContactSync() {
 export async function setupContactSync() {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
+      const user = await requireOrgContext();
 
       const profile = await db.query.profiles.findFirst({
-        where: eq(profiles.id, user.id),
+        where: eq(profiles.id, user.profileId),
         columns: { role: true },
       });
       requires(profile?.role === "super_admin", "Super admin access required");
@@ -106,10 +105,10 @@ export async function getEmailCmsPreview(templateId: EmailPreviewId): Promise<Cm
 export async function syncEmailTemplates() {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
+      const user = await requireOrgContext();
 
       const profile = await db.query.profiles.findFirst({
-        where: eq(profiles.id, user.id),
+        where: eq(profiles.id, user.profileId),
         columns: { role: true },
       });
       requires(profile?.role === "super_admin", "Super admin access required");
