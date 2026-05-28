@@ -12,11 +12,11 @@ import { AuthSignInToggles } from "./auth-sign-in-toggles";
  * Enable or disable Google/Apple Sign-In on the login page. Disabled by default.
  */
 export default async function AuthSettingsPage() {
-  const { role } = await requireOrgContext();
+  const { role, orgId } = await requireOrgContext();
 
   if (role !== "super_admin") redirect("/admin/dashboard");
 
-  const settings = await getAuthSignInSettings();
+  const settings = await getAuthSignInSettings(orgId);
 
   return (
     <div className="space-y-6">
