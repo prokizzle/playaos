@@ -108,8 +108,8 @@
   "dependencies": {
     "@playa-os/auth": "workspace:*",
     "@playa-os/db": "workspace:*",
-    "@sentry/nextjs": "^10.53.1",
-    "@supabase/supabase-js": "^2.106.1",
+    "@sentry/nextjs": "^10.54.0",
+    "@supabase/supabase-js": "^2.106.2",
     "drizzle-orm": "^0.45.2",
     "next-axiom": "^1.10.0",
     "server-only": "^0.0.1"
@@ -124,7 +124,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.19.17",
-    "typescript": "^5.9.3",
+    "typescript": "^6.0.3",
     "vitest": "^4.1.7"
   }
 }

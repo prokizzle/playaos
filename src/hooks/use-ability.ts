@@ -2,9 +2,15 @@
 
 import { createContext, useContext } from "react";
 
-import { AppAbility, type OrgAction, type OrgFeature, type OrgSubject } from "@/lib/casl/abilities";
+import {
+  type AppAbility,
+  createAppAbility,
+  type OrgAction,
+  type OrgFeature,
+  type OrgSubject,
+} from "@/lib/casl/abilities";
 
-const AbilityContext = createContext<AppAbility>(new AppAbility());
+const AbilityContext = createContext<AppAbility>(createAppAbility());
 
 export const AbilityProvider = AbilityContext.Provider;
 

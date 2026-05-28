@@ -1,7 +1,7 @@
 {
   "name": "@playaos/api-client",
   "version": "0.1.0",
-  "description": "Typed API client for PlayaOS — manage camp members, dues, shifts, and applications",
+  "description": "Typed API client for PlayaOS \u2014 manage camp members, dues, shifts, and applications",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "tsup": "^8.5.1",
-    "typescript": "^5.9.3",
+    "typescript": "^6.0.3",
     "vitest": "^4.1.7",
     "zod": "^4.4.3"
   }
