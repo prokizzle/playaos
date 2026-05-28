@@ -1,0 +1,23 @@
+/**
+ * @playaos/ui-kit/style.css build input — precompiled component stylesheet.
+ *
+ * Built to ../style.css by `pnpm style:build` and shipped for consumers OUTSIDE
+ * this monorepo (external camps embedding the SDK) who can't point Tailwind's
+ * @source at our package sources. Internal PlayaOS apps instead scan these
+ * package sources directly (see each app's globals.css @source) and layer the
+ * branded "blackrock" theme there, so they do not import this file.
+ *
+ * Emits the daisyui component + Tailwind utility classes the kit's components
+ * use across all three tiers, the default daisyui themes (so the kit is styled
+ * out of the box), and the PlayaOS --playaos-* design tokens.
+ */
+@import "tailwindcss";
+@import "./tokens.css";
+
+@plugin "daisyui";
+
+/* node_modules is not auto-scanned; point at every kit tier's source so daisyui
+   tree-shaking keeps exactly the component classes these components reference. */
+@source "../../ui/src";
+@source "../../ui-default/src";
+@source "./";

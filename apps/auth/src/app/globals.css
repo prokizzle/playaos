@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Tailwind v4 does not auto-scan node_modules, so the daisyui component +
+   utility classes used *inside* the shared kit packages (sidebar, buttons,
+   tables…) are never emitted unless we point @source at their sources.
+   Without this, @playaos/ui / ui-default / ui-kit render unstyled. (PLA-648) */
+@source "../../../../packages/ui/src";
+@source "../../../../packages/ui-default/src";
+@source "../../../../packages/ui-kit/src";
+
 /* PlayaOS "Black Rock" palette — light */
 @plugin "daisyui/theme" {
   name: "blackrock";

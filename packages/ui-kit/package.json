@@ -19,7 +19,7 @@
     "build": "tsup && pnpm style:build",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
-    "style:build": "postcss src/tokens.css -o style.css"
+    "style:build": "tailwindcss -i src/styles.css -o style.css --minify"
   },
   "keywords": ["playaos", "react", "ui", "design-system"],
   "license": "MIT",
@@ -29,10 +29,10 @@
   },
   "devDependencies": {
     "@playaos/ui": "workspace:*",
+    "@tailwindcss/cli": "^4.3.0",
     "@types/react": "^19.2.15",
-    "autoprefixer": "^10.5.0",
-    "postcss": "^8.5.14",
-    "postcss-cli": "^11.0.1",
+    "daisyui": "^5.5.20",
+    "tailwindcss": "^4.3.0",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3"
   },
