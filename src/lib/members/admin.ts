@@ -1,0 +1,221 @@
+import {
+  assertValidProfileStatus,
+  assertValidProfileTransition,
+  ContractError,
+  type ProfileStatus,
+} from "@playa-os/portal-data/contracts";
+import {
+  checkPlanLimit,
+  PlanLimitError,
+  statusCountsAgainstAdminCap,
+  statusCountsAgainstMemberCap,
+} from "@playa-os/portal-data/gates/plan-limits";
+import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
+import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
+import { and, eq } from "drizzle-orm";
+
+import { EVENTS, track } from "@/lib/analytics";
+import { db } from "@/lib/drizzle";
+import { profiles } from "@/lib/drizzle/schema/schema";
+
+const ASSIGNABLE_MEMBER_ROLES = ["member", "admin", "super_admin"] as const;
+type AssignableRole = (typeof ASSIGNABLE_MEMBER_ROLES)[number];
+
+export type MemberWriteErrorCode = "validation" | "not_found" | "conflict" | "plan_limit" | "internal";
+
+export type MemberWriteResult<T> = { ok: true; value: T } | { ok: false; code: MemberWriteErrorCode; error: string };
+
+export interface CreateMemberInput {
+  orgId: string;
+  actorProfileId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string | null;
+  role?: AssignableRole;
+  status?: string;
+}
+
+export interface UpdateMemberInput {
+  orgId: string;
+  actorProfileId: string;
+  profileId: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string | null;
+}
+
+async function createSupabaseUser(email: string, firstName: string, lastName: string): Promise<string> {
+  const supabase = createServiceClient();
+  const { data, error } = await supabase.auth.admin.createUser({
+    email,
+    email_confirm: true,
+    user_metadata: buildSupabaseUserMetadata(firstName, lastName),
+  });
+  if (error) {
+    if (isDuplicateSupabaseUserError(error)) {
+      throw new MemberConflict("A user with this email already exists");
+    }
+    throw new Error(error.message || "Failed to create user");
+  }
+  if (!data.user?.id) throw new Error("Failed to create user");
+  return data.user.id;
+}
+
+async function deleteSupabaseUser(supabaseUserId: string): Promise<void> {
+  const supabase = createServiceClient();
+  const { error } = await supabase.auth.admin.deleteUser(supabaseUserId);
+  if (error) {
+    const message = error.message?.toLowerCase() ?? "";
+    if (message.includes("not found") || message.includes("does not exist")) return;
+    throw new Error(error.message || "Failed to delete user");
+  }
+}
+
+class MemberConflict extends Error {}
+
+/**
+ * Create a member (PLA-489). Parameterized by `orgId` so it can be invoked from
+ * the admin embed API at src/app/api/embed/v1/admin/members/route.ts. Mirrors
+ * the internal `inviteUser` admin action (apps/portal/.../members/actions.ts):
+ * gates against the org's plan caps before any external auth write, provisions
+ * a Supabase auth user, inserts the org-scoped profile, and compensates the
+ * auth user on DB failure. There is no hard-delete counterpart.
+ */
+export async function createMemberForOrg(input: CreateMemberInput): Promise<MemberWriteResult<{ profileId: string }>> {
+  const { orgId, actorProfileId } = input;
+  const role: AssignableRole = input.role ?? "member";
+  const status = input.status ?? "active";
+
+  if (!ASSIGNABLE_MEMBER_ROLES.includes(role)) {
+    return {
+      ok: false,
+      code: "validation",
+      error: `Invalid role. Must be one of: ${ASSIGNABLE_MEMBER_ROLES.join(", ")}`,
+    };
+  }
+  try {
+    assertValidProfileStatus(status);
+  } catch {
+    return { ok: false, code: "validation", error: `Invalid status: ${status}` };
+  }
+
+  try {
+    // Fail-closed against plan caps before any external auth write.
+    if (statusCountsAgainstMemberCap(status)) {
+      await checkPlanLimit(orgId, "members");
+    }
+    if ((role === "admin" || role === "super_admin") && statusCountsAgainstAdminCap(status)) {
+      await checkPlanLimit(orgId, "admins");
+    }
+
+    const supabaseUserId = await createSupabaseUser(input.email, input.firstName, input.lastName);
+
+    const profileId = crypto.randomUUID();
+    try {
+      const [inserted] = await db
+        .insert(profiles)
+        .values({
+          id: profileId,
+          supabaseUserId,
+          email: input.email,
+          firstName: input.firstName,
+          lastName: input.lastName,
+          phone: input.phone ?? null,
+          role,
+          status,
+          orgId,
+          referralCode: crypto.randomUUID().slice(0, 8),
+        })
+        .onConflictDoNothing()
+        .returning({ id: profiles.id });
+      if (!inserted) {
+        throw new MemberConflict("A profile with this email or referral code already exists");
+      }
+    } catch (dbError) {
+      try {
+        await deleteSupabaseUser(supabaseUserId);
+      } catch {
+        // Compensation failed — surface the original error below.
+      }
+      throw dbError;
+    }
+
+    track(actorProfileId, EVENTS.USER_INVITED, { email: input.email });
+    return { ok: true, value: { profileId } };
+  } catch (err) {
+    if (err instanceof PlanLimitError) return { ok: false, code: "plan_limit", error: err.message };
+    if (err instanceof MemberConflict) return { ok: false, code: "conflict", error: err.message };
+    return { ok: false, code: "internal", error: err instanceof Error ? err.message : "Failed to create member" };
+  }
+}
+
+/**
+ * Partial update of a member's editable profile fields (PLA-489). Mirrors the
+ * internal `updateProfile` admin action; scoped to `orgId`.
+ */
+export async function updateMemberForOrg(input: UpdateMemberInput): Promise<MemberWriteResult<{ profileId: string }>> {
+  const { orgId, actorProfileId, profileId } = input;
+
+  const updates: Partial<typeof profiles.$inferInsert> = {};
+  if (input.firstName !== undefined) updates.firstName = input.firstName;
+  if (input.lastName !== undefined) updates.lastName = input.lastName;
+  if (input.phone !== undefined) updates.phone = input.phone;
+
+  try {
+    const existing = await db.query.profiles.findFirst({
+      columns: { id: true },
+      where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    });
+    if (!existing) return { ok: false, code: "not_found", error: "Member not found" };
+
+    if (Object.keys(updates).length > 0) {
+      await db
+        .update(profiles)
+        .set(updates)
+        .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+      track(actorProfileId, EVENTS.PROFILE_UPDATED_ADMIN, { profileId });
+    }
+
+    return { ok: true, value: { profileId } };
+  } catch (err) {
+    return { ok: false, code: "internal", error: err instanceof Error ? err.message : "Failed to update member" };
+  }
+}
+
+/**
+ * Soft-deactivate a member by transitioning their profile status to `inactive`
+ * (PLA-489). No hard-delete — the profile + auth user are preserved. Validates
+ * the profile state-machine transition; scoped to `orgId`.
+ */
+export async function deactivateMemberForOrg(input: {
+  orgId: string;
+  actorProfileId: string;
+  profileId: string;
+}): Promise<MemberWriteResult<{ profileId: string; status: "inactive" }>> {
+  const { orgId, actorProfileId, profileId } = input;
+
+  try {
+    const existing = await db.query.profiles.findFirst({
+      columns: { status: true },
+      where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    });
+    if (!existing) return { ok: false, code: "not_found", error: "Member not found" };
+
+    assertValidProfileTransition((existing.status ?? null) as ProfileStatus | null, "inactive");
+
+    await db
+      .update(profiles)
+      .set({ status: "inactive" })
+      .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
+
+    track(actorProfileId, EVENTS.PROFILE_STATUS_UPDATED, { profileId, status: "inactive" });
+    return { ok: true, value: { profileId, status: "inactive" } };
+  } catch (err) {
+    // assertValidProfileTransition throws ContractError for an illegal transition.
+    if (err instanceof ContractError) {
+      return { ok: false, code: "validation", error: err.message };
+    }
+    return { ok: false, code: "internal", error: err instanceof Error ? err.message : "Failed to deactivate member" };
+  }
+}

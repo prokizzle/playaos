@@ -126,6 +126,92 @@ export async function authenticateAnonymousEmbedRequest(request: NextRequest): P
   return { orgId, ip, error: null };
 }
 
+export type EmbedAdminAuthResult =
+  | { orgId: string; profileId: string; supabaseUserId: string; role: "admin" | "super_admin"; error: null }
+  | {
+      orgId: null;
+      profileId: null;
+      supabaseUserId: null;
+      role: null;
+      error: string;
+      status: 401 | 403;
+    };
+
+/**
+ * Authenticate an embed API request that performs an ADMIN WRITE (PLA-489).
+ *
+ * Unlike {@link authenticateEmbedRequest}, this does not require an X-Camp-Key —
+ * the org boundary comes entirely from the verified Supabase JWT claims (the
+ * same mechanism the mobile/REST `getAuthenticatedUser` path uses). The bearer
+ * token is the sole source of `orgId`; callers MUST scope every DB query and
+ * mutation to the returned `orgId`.
+ *
+ * Validates:
+ * 1. Bearer token present + looks like a Supabase JWT → else 401
+ * 2. Supabase JWT signature/iss/aud verify → else 401
+ * 3. JWT carries org context claims (org_id, profile_id, profile_role) → else 401
+ * 4. `profile_role` ∈ {admin, super_admin} → else 403 (the only authorization gate)
+ * 5. Profile row still exists in the resolved org (defense-in-depth: token could
+ *    predate a deletion) → else 401
+ *
+ * Returns the resolved orgId + profileId + supabaseUserId + role on success.
+ */
+export async function authenticateEmbedAdminRequest(request: NextRequest): Promise<EmbedAdminAuthResult> {
+  const failure = (error: string, status: 401 | 403): EmbedAdminAuthResult => ({
+    orgId: null,
+    profileId: null,
+    supabaseUserId: null,
+    role: null,
+    error,
+    status,
+  });
+
+  const token = extractBearerToken(request.headers.get("authorization"));
+  if (!token) {
+    return failure("Authorization header is required", 401);
+  }
+  if (!looksLikeSupabaseJwt(token)) {
+    return failure("Invalid or expired token", 401);
+  }
+
+  const supabaseResult = await verifySupabaseJwt(token);
+  if (!supabaseResult.ok) {
+    return failure("Invalid or expired token", 401);
+  }
+
+  const orgContext = supabaseClaimsToOrgContext(supabaseResult.claims);
+  if (!orgContext.ok) {
+    return failure("Invalid or expired token", 401);
+  }
+
+  // The single authorization gate: only camp admins may perform admin writes.
+  if (orgContext.context.role !== "admin" && orgContext.context.role !== "super_admin") {
+    return failure("Admin access required", 403);
+  }
+
+  const orgId = orgContext.context.orgId;
+  const profile = await db.query.profiles.findFirst({
+    columns: { id: true },
+    where: and(
+      eq(profiles.id, orgContext.context.profileId),
+      eq(profiles.orgId, orgId),
+      eq(profiles.supabaseUserId, orgContext.context.supabaseUserId),
+    ),
+  });
+
+  if (!profile) {
+    return failure("Member not found in this organization", 401);
+  }
+
+  return {
+    orgId,
+    profileId: profile.id,
+    supabaseUserId: orgContext.context.supabaseUserId,
+    role: orgContext.context.role,
+    error: null,
+  };
+}
+
 export type EmbedSubmissionAuthResult =
   | { orgId: string; profileId: string | null; ip: string; error: null }
   | { orgId: null; profileId: null; ip: null; error: string; status: 400 | 401 | 429 };

@@ -4,9 +4,16 @@ import type {
   ApplicationCreatePayload,
   ApplicationCreateResponse,
   ApplicationStatus,
+  ApplicationTransitionPayload,
+  ApplicationTransitionResponse,
   DuesStatus,
   Member,
+  MemberCreatePayload,
+  MemberCreateResponse,
+  MemberDeactivateResponse,
   MemberRole,
+  MemberUpdatePayload,
+  MemberUpdateResponse,
   OrgConfig,
   PaymentPageResponse,
   Shift,
@@ -79,6 +86,29 @@ async function postEmbed<T>(
   return res.json() as Promise<T>;
 }
 
+/**
+ * Admin write helper for /api/embed/v1/admin/* (PLA-489). Bearer-only: the
+ * admin token is the sole credential (no X-Camp-Key — orgId comes from the JWT
+ * claims server-side). `method` is POST for create, PATCH for transition/update/
+ * deactivate.
+ */
+async function adminEmbed<T>(
+  method: "POST" | "PATCH",
+  url: string,
+  accessToken: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) throw await parseError(res);
+  return res.json() as Promise<T>;
+}
+
 export class PlayaOSClient {
   private readonly baseUrl: string;
   private readonly apiKey: string;
@@ -138,6 +168,58 @@ export class PlayaOSClient {
       opts?: { signal?: AbortSignal },
     ): Promise<PaymentPageResponse> =>
       post(buildUrl(this.baseUrl, "/payments/page"), this.apiKey, { memberId, duesCollectionId }, opts?.signal),
+  };
+
+  // Admin write APIs (PLA-489). Each method requires `accessToken` — a Supabase
+  // JWT for a camp admin/super_admin. The org boundary is enforced server-side
+  // from the JWT claims; these endpoints do not use the X-Camp-Key.
+  readonly admin = {
+    applications: {
+      transition: (
+        id: string,
+        payload: ApplicationTransitionPayload,
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<ApplicationTransitionResponse> =>
+        adminEmbed(
+          "PATCH",
+          buildEmbedUrl(this.baseUrl, `/admin/applications/${encodeURIComponent(id)}`),
+          opts.accessToken,
+          payload,
+          opts.signal,
+        ),
+    },
+    members: {
+      create: (
+        payload: MemberCreatePayload,
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<MemberCreateResponse> =>
+        adminEmbed("POST", buildEmbedUrl(this.baseUrl, "/admin/members"), opts.accessToken, payload, opts.signal),
+
+      update: (
+        id: string,
+        patch: MemberUpdatePayload,
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<MemberUpdateResponse> =>
+        adminEmbed(
+          "PATCH",
+          buildEmbedUrl(this.baseUrl, `/admin/members/${encodeURIComponent(id)}`),
+          opts.accessToken,
+          patch,
+          opts.signal,
+        ),
+
+      deactivate: (
+        id: string,
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<MemberDeactivateResponse> =>
+        adminEmbed(
+          "PATCH",
+          buildEmbedUrl(this.baseUrl, `/admin/members/${encodeURIComponent(id)}`),
+          opts.accessToken,
+          { status: "inactive" },
+          opts.signal,
+        ),
+    },
   };
 }
 
