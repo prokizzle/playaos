@@ -1,0 +1,69 @@
+name: Publish @playaos/react
+
+on:
+  push:
+    tags:
+      - "react-v*"
+
+concurrency:
+  group: publish-react-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "20"
+  PNPM_VERSION: "10.28.0"
+
+jobs:
+  publish:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "pnpm"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # @playaos/react imports from @playaos/api-client (its only workspace
+      # dependency), whose dist/ is gitignored. Build it first so tsc/tsup
+      # can resolve it on a fresh checkout — otherwise this workflow fails
+      # every run. Scoped to api-client (not `build:packages`) so react's
+      # publish isn't coupled to unrelated packages building.
+      - name: Build @playaos/api-client (react's workspace dependency)
+        run: pnpm --filter @playaos/api-client build
+
+      - name: Typecheck @playaos/react
+        run: pnpm --filter @playaos/react typecheck
+
+      - name: Build @playaos/react
+        run: pnpm --filter @playaos/react build
+
+      - name: Validate tag version matches package.json
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#react-v}"
+          PKG_VERSION="$(node -p "require('./packages/react/package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)"
+            exit 1
+          fi
+
+      - name: Publish to npm
+        working-directory: packages/react
+        run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
