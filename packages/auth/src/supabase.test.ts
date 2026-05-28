@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { exportJWK, generateKeyPair, type KeyLike, SignJWT } from "jose";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -18,9 +18,10 @@ const USER_ID = "00000000-0000-4000-8000-000000000001";
 const ORG_ID = "00000000-0000-4000-8000-000000000002";
 const PROFILE_ID = "00000000-0000-4000-8000-000000000003";
 
-let privateKey: KeyLike;
+type JoseKey = Awaited<ReturnType<typeof generateKeyPair>>["privateKey"];
+let privateKey: JoseKey;
 let publicJwk: object;
-let rotatedPrivateKey: KeyLike;
+let rotatedPrivateKey: JoseKey;
 let rotatedPublicJwk: object;
 
 beforeAll(async () => {
@@ -55,7 +56,7 @@ afterEach(() => {
 
 async function signSupabaseToken(
   payload: object = {},
-  options: { iss?: string; aud?: string; exp?: number; kid?: string; signingKey?: KeyLike } = {},
+  options: { iss?: string; aud?: string; exp?: number; kid?: string; signingKey?: JoseKey } = {},
 ) {
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({

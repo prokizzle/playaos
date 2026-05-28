@@ -1,6 +1,6 @@
-import { AbilityBuilder } from "@casl/ability";
+import { AbilityBuilder, createMongoAbility } from "@casl/ability";
 
-import { AppAbility } from "./abilities";
+import type { AppAbility } from "./abilities";
 
 type AbilityRule = {
   action: string;
@@ -14,7 +14,7 @@ type AbilityRule = {
  * Used server-side in requireOrgContext() and passed to client via serialized rules.
  */
 export function buildOrgAbility(_role: string, rules: AbilityRule[]): AppAbility {
-  const { can, cannot, build } = new AbilityBuilder(AppAbility);
+  const { can, cannot, build } = new AbilityBuilder<AppAbility>(createMongoAbility);
 
   // Process inverted (cannot) rules first so that allowing (can) rules take precedence.
   // CASL uses last-rule-wins priority, so cannot rules must be registered before can rules.

@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { exportJWK, generateKeyPair, type KeyLike, SignJWT } from "jose";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 // vi.mock() MUST be at module top level — Vitest's static analysis hoists it above
@@ -17,7 +17,8 @@ const ISSUER = "https://auth.playaos.app";
 const AUD = "org-1";
 const KID = "test-kid";
 
-let privateKey: KeyLike;
+type JoseKey = Awaited<ReturnType<typeof generateKeyPair>>["privateKey"];
+let privateKey: JoseKey;
 let publicJwk: object;
 
 beforeAll(async () => {
