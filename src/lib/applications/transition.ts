@@ -227,6 +227,11 @@ export async function transitionApplicationForOrg(input: {
 
   await dispatchTransitionSideEffects({ orgId, applicationId, notify });
 
+  // TODO(PLA-651 follow-up): emit from embed admin transition too. The
+  // apps/portal admin actions fire emitApplicationStatusChanged() here; this
+  // embed-API path should do the same once userId/previousStatus are plumbed
+  // through PostTxNotify so the outbound webhook covers SDK-driven transitions.
+
   // No server-side cache invalidation here: the embed API is force-dynamic and
   // serves an external deployment. SDK consumers invalidate their own react-query
   // keys in the Slice 2 hooks (per the AC), matching useApplicationSubmit.
