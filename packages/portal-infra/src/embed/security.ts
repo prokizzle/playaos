@@ -65,6 +65,19 @@ export function embedApiHeaders(): Record<string, string> {
 }
 
 /**
+ * CORS + security headers for the admin embed write API (PLA-489). Identical to
+ * {@link embedApiHeaders} but advertises PATCH in Access-Control-Allow-Methods
+ * so cross-origin admin-dashboard PATCH requests pass browser preflight. The
+ * public (GET/POST) embed routes keep the narrower method set.
+ */
+export function embedAdminApiHeaders(): Record<string, string> {
+  return {
+    ...embedApiHeaders(),
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+  };
+}
+
+/**
  * Return CSP + security headers for an embed page response.
  * Applied via next.config.mjs for the /checkout route; also available
  * for inline use in route handlers.

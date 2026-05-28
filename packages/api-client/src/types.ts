@@ -120,3 +120,46 @@ export interface ApplicationCreateResponse {
   applicationId: string;
   status: string;
 }
+
+// --- Admin write APIs (PLA-489) -------------------------------------------
+// Bearer-authenticated admin endpoints under /api/embed/v1/admin/*. The admin
+// token is a Supabase JWT (profile_role admin/super_admin), passed as
+// `accessToken` — the same mechanism as `applications.create`.
+
+export interface ApplicationTransitionPayload {
+  to: ApplicationStatus;
+  rejectionReason?: string;
+}
+
+export interface ApplicationTransitionResponse {
+  applicationId: string;
+  status: ApplicationStatus;
+}
+
+export interface MemberCreatePayload {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string | null;
+  role?: "member" | "admin" | "super_admin";
+  status?: string;
+}
+
+export interface MemberCreateResponse {
+  profileId: string;
+}
+
+export interface MemberUpdatePayload {
+  firstName?: string;
+  lastName?: string;
+  phone?: string | null;
+}
+
+export interface MemberUpdateResponse {
+  profileId: string;
+}
+
+export interface MemberDeactivateResponse {
+  profileId: string;
+  status: "inactive";
+}
