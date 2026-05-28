@@ -4,14 +4,19 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM"],
+    "types": ["node"],
     "outDir": "./dist",
+    // services/api imports @playa-os/db via relative SOURCE path
+    // (../../packages/db/src/...), so the program's common source dir is the
+    // repo root. TS6 hard-errors (TS5011) unless rootDir is explicit. Vercel's
+    // `hono` framework deploys the api/[[...route]].ts function entry, not this
+    // tsc dist, so the mirrored layout is inert for the deploy.
+    "rootDir": "../..",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "declaration": true,
-    "declarationMap": true,
     "sourceMap": true
   },
   "include": ["src/**/*.ts", "api/**/*.ts"],

@@ -1,6 +1,6 @@
-import { AbilityBuilder } from "@casl/ability";
+import { AbilityBuilder, createMongoAbility } from "@casl/ability";
 
-import { AppAbility } from "./abilities";
+import type { AppAbility } from "./abilities";
 
 export type OrgPreset =
   | "theme_camp"
@@ -18,7 +18,7 @@ export type OrgPreset =
  * Stored as JSONB in organizations.features at registration time.
  */
 export function buildPresetFeatures(preset: OrgPreset) {
-  const { can, cannot, build } = new AbilityBuilder(AppAbility);
+  const { can, cannot, build } = new AbilityBuilder<AppAbility>(createMongoAbility);
 
   // All presets get these base features
   can("access", "ShiftScheduling");

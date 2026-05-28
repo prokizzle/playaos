@@ -15,12 +15,12 @@ describe("<PlayaOSLogin>", () => {
       writable: true,
     });
     // Deterministic crypto for PKCE generation.
-    vi.spyOn(crypto, "getRandomValues").mockImplementation((arr: ArrayBufferView | null) => {
+    vi.spyOn(crypto, "getRandomValues").mockImplementation(<T extends ArrayBufferView | null>(arr: T): T => {
       if (arr && "length" in arr) {
         const view = arr as Uint8Array;
         for (let i = 0; i < view.length; i++) view[i] = i;
       }
-      return arr as ArrayBufferView;
+      return arr;
     });
     vi.spyOn(crypto, "randomUUID").mockReturnValue("fixed-state-uuid-0000-0000-0000-000000000000");
     vi.spyOn(crypto.subtle, "digest").mockResolvedValue(new Uint8Array(32).fill(7).buffer as ArrayBuffer);
