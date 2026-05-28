@@ -242,6 +242,38 @@ export const outboundWebhookDeliveries = pgTable(
   ],
 );
 
+export const givebutterIntegrations = pgTable(
+  "givebutter_integrations",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    apiKey: text("api_key").notNull(),
+    webhookSecret: text("webhook_secret").notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "givebutter_integrations_org_id_fkey",
+    }).onDelete("cascade"),
+    pgPolicy("givebutter_integrations_write_admin", {
+      as: "permissive",
+      for: "all",
+      to: ["authenticated"],
+      using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = givebutter_integrations.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+      withCheck: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = givebutter_integrations.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+    }),
+    unique("givebutter_integrations_org_id_key").on(table.orgId),
+  ],
+);
+
 export const exchangeCodes = pgTable(
   "exchange_codes",
   {
