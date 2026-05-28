@@ -10,11 +10,11 @@ export async function updateAuthSignInSettings(
 ): Promise<{ success: boolean; error?: string }> {
   const result = await withErrorHandling(
     async () => {
-      const { role } = await requireOrgContext();
+      const { role, orgId } = await requireOrgContext();
       if (role !== "super_admin") {
         throw new Error("Only super admins can change sign-in options");
       }
-      const setResult = await setAuthSignInSettings(settings);
+      const setResult = await setAuthSignInSettings(orgId, settings);
       if (setResult.error) throw new Error(setResult.error);
       invalidate.settingsAuth();
     },
