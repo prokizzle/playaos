@@ -1028,7 +1028,7 @@ export const budgetItems = pgTable(
 export const campSettings = pgTable(
   "camp_settings",
   {
-    key: text().primaryKey().notNull(),
+    key: text().notNull(),
     value: text().notNull(),
     description: text(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
@@ -1036,6 +1036,7 @@ export const campSettings = pgTable(
     orgId: uuid("org_id").notNull(),
   },
   (table) => [
+    primaryKey({ columns: [table.orgId, table.key], name: "camp_settings_pkey" }),
     index("idx_camp_settings_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
     foreignKey({
       columns: [table.orgId],

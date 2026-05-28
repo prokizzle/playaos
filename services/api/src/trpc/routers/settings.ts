@@ -587,7 +587,7 @@ const cronRouter = router({
           value,
         })
         .onConflictDoUpdate({
-          target: campSettings.key,
+          target: [campSettings.orgId, campSettings.key],
           set: { value },
         });
     }),
@@ -867,7 +867,7 @@ const authRouter = router({
             value: input.googleEnabled ? "true" : "false",
           })
           .onConflictDoUpdate({
-            target: campSettings.key,
+            target: [campSettings.orgId, campSettings.key],
             set: { value: input.googleEnabled ? "true" : "false" },
           }),
         ctx.db
@@ -878,7 +878,7 @@ const authRouter = router({
             value: input.appleEnabled ? "true" : "false",
           })
           .onConflictDoUpdate({
-            target: campSettings.key,
+            target: [campSettings.orgId, campSettings.key],
             set: { value: input.appleEnabled ? "true" : "false" },
           }),
       ]);

@@ -1,13 +1,12 @@
 /**
- * Google/Apple Sign-In toggles: read/write camp_settings.
- * Disabled by default. Super admins enable in Admin → Settings → Sign-in options.
+ * Google/Apple/passkey sign-in toggles: read/write camp_settings, scoped per org.
+ * Disabled by default. Super admins enable in the platform org settings.
  */
 
 import { db } from "@playa-os/db/client";
 import { campSettings } from "@playa-os/db/schema";
-import { getDefaultOrgId } from "@playa-os/portal-auth/context";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 const KEY_GOOGLE = "auth_google_sign_in_enabled";
 const KEY_APPLE = "auth_apple_sign_in_enabled";
@@ -21,15 +20,15 @@ export interface AuthSignInSettings {
 }
 
 /**
- * Read sign-in provider toggles. No auth required so login page can read.
+ * Read sign-in provider toggles for an org. No auth required so the login page can read.
  * Missing key = disabled (default).
  */
-export async function getAuthSignInSettings(): Promise<AuthSignInSettings> {
+export async function getAuthSignInSettings(orgId: string): Promise<AuthSignInSettings> {
   try {
     const rows = await db
       .select({ key: campSettings.key, value: campSettings.value })
       .from(campSettings)
-      .where(inArray(campSettings.key, [KEY_GOOGLE, KEY_APPLE, KEY_PASSKEYS]));
+      .where(and(eq(campSettings.orgId, orgId), inArray(campSettings.key, [KEY_GOOGLE, KEY_APPLE, KEY_PASSKEYS])));
 
     const map = new Map(rows.map((r) => [r.key, r.value]));
     return {
@@ -44,38 +43,28 @@ export async function getAuthSignInSettings(): Promise<AuthSignInSettings> {
 }
 
 /**
- * Update sign-in provider toggles. Call from super_admin-only server action.
+ * Update sign-in provider toggles for an org. Call from a super_admin-only path.
+ * Conflict target is the composite PK (org_id, key) so each org has its own row.
  */
-export async function setAuthSignInSettings(settings: AuthSignInSettings): Promise<{ error?: string }> {
+export async function setAuthSignInSettings(orgId: string, settings: AuthSignInSettings): Promise<{ error?: string }> {
   try {
-    const orgId = await getDefaultOrgId();
-    // Upsert each setting individually — Drizzle's onConflictDoUpdate set
-    // clause applies the same value to all rows in a batch insert, so we
-    // run them separately to ensure each key gets its own value.
+    const target = [campSettings.orgId, campSettings.key];
+    // Upsert each setting individually — Drizzle's onConflictDoUpdate set clause applies the
+    // same value to all rows in a batch insert, so we run them separately.
     await Promise.all([
       db
         .insert(campSettings)
         .values({ orgId, key: KEY_GOOGLE, value: settings.googleEnabled ? "true" : "false" })
-        .onConflictDoUpdate({
-          target: campSettings.key,
-          set: { value: settings.googleEnabled ? "true" : "false" },
-        }),
+        .onConflictDoUpdate({ target, set: { value: settings.googleEnabled ? "true" : "false" } }),
       db
         .insert(campSettings)
         .values({ orgId, key: KEY_APPLE, value: settings.appleEnabled ? "true" : "false" })
-        .onConflictDoUpdate({
-          target: campSettings.key,
-          set: { value: settings.appleEnabled ? "true" : "false" },
-        }),
+        .onConflictDoUpdate({ target, set: { value: settings.appleEnabled ? "true" : "false" } }),
       db
         .insert(campSettings)
         .values({ orgId, key: KEY_PASSKEYS, value: settings.passkeysEnabled ? "true" : "false" })
-        .onConflictDoUpdate({
-          target: campSettings.key,
-          set: { value: settings.passkeysEnabled ? "true" : "false" },
-        }),
+        .onConflictDoUpdate({ target, set: { value: settings.passkeysEnabled ? "true" : "false" } }),
     ]);
-
     return {};
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Unknown error" };
