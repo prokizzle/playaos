@@ -134,6 +134,30 @@ via the `theme` prop or your own CSS:
 Tokens: `primary`, `primaryContrast`, `fg`, `muted`, `bg`, `surface`, `border`,
 `error`, `radius`, `fontFamily`.
 
+## `<GivebutterDonateButton>` — donation popup
+
+Opens the camp's Givebutter donation flow in a new window, tagged with the donor's
+PlayaOS profile so the payment is attributed automatically on the inbound webhook.
+Dependency-free — no Givebutter embed script required.
+
+```tsx
+import { GivebutterDonateButton } from "@playaos/react";
+
+<GivebutterDonateButton campaignUrl="https://givebutter.com/your-campaign" profileId={member.id}>
+  Donate
+</GivebutterDonateButton>;
+```
+
+| Prop | Type | Notes |
+| --- | --- | --- |
+| `campaignUrl` | `string` | The camp's Givebutter campaign / donate page URL. |
+| `profileId` | `string?` | Donor's PlayaOS profile id; attributed to the payment when present. |
+| `onOpen` | `(url: string) => void` | Called with the resolved donate URL when the flow is launched. |
+| `children` | `ReactNode` | Button label. Defaults to `"Donate"`. |
+
+`buildGivebutterDonateUrl(campaignUrl, profileId?)` is also exported for building the
+tagged URL directly (appends `utm_source=playaos` + `playaos_member`).
+
 ## Bundle size
 
 **Budget: < 150 kB gzipped.** `react`, `@tanstack/react-query`, `@playaos/api-client`
