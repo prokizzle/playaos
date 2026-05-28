@@ -19,6 +19,13 @@ import {
 } from "./camp-calendar-actions";
 import { CampCalendarPanel } from "./camp-calendar-panel";
 import { CreateClientForm } from "./create-client-form";
+import {
+  disconnectGivebutter,
+  getGivebutterIntegration,
+  saveGivebutterIntegration,
+  setGivebutterActive,
+} from "./givebutter-actions";
+import { GivebutterPanel } from "./givebutter-panel";
 import { GoogleServicesPanel } from "./google-services-panel";
 import { createOAuthClient, listOAuthClients, revokeOAuthClient } from "./oauth-clients-actions";
 import { OAuthClientsTable } from "./oauth-clients-table";
@@ -54,6 +61,7 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
   // the secret itself is only ever shown once at creation time via the modal in
   // CreateClientForm. Revoke is a soft-delete (stamps revokedAt).
   const oauthClientsResult = await listOAuthClients();
+  const givebutterResult = await getGivebutterIntegration();
 
   return (
     <div className="space-y-8">
@@ -128,6 +136,26 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
           segment-based broadcasts (e.g. Unpaid Dues, Admins). Requires super_admin.
         </p>
         <ResendContactSyncPanel actions={{ setupContactSync, triggerContactSync }} />
+      </Card>
+
+      <Card title="Givebutter (donations & dues)">
+        <p className="mb-4 text-base-content/70 text-sm">
+          Connect your camp's Givebutter account to receive donations and dues payments directly, without Zapier.
+        </p>
+        {givebutterResult.success ? (
+          <GivebutterPanel
+            actions={{
+              save: saveGivebutterIntegration,
+              setActive: setGivebutterActive,
+              disconnect: disconnectGivebutter,
+            }}
+            initial={givebutterResult.data}
+          />
+        ) : (
+          <div className="alert alert-error" role="alert">
+            <p>Failed to load Givebutter integration: {givebutterResult.error}</p>
+          </div>
+        )}
       </Card>
 
       <div className="border-base-300 border-t pt-6 space-x-6">
