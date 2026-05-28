@@ -10,7 +10,6 @@ import { and, eq, ne, sql } from "drizzle-orm";
 
 import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
 import { getAppUrl } from "@/lib/app-url";
-import { getDefaultOrgId } from "@/lib/auth/clerk";
 import { db } from "@/lib/drizzle";
 import {
   applications,
@@ -168,9 +167,7 @@ function determineDuesType(title: string): DuesType {
   return "other";
 }
 
-export async function processGivebutterTicket(payload: GivebutterTicketPayload, rawPayload: string) {
-  const orgId = await getDefaultOrgId();
-
+export async function processGivebutterTicket(payload: GivebutterTicketPayload, rawPayload: string, orgId: string) {
   // 1. Log the raw webhook OUTSIDE transaction — persists even on rollback
   const [log] = await db
     .insert(webhookLogs)
@@ -376,8 +373,7 @@ async function enqueueWebhookSideEffects(
   await enqueue("webhook_side_effects", payload);
 }
 
-export async function processGivebutterPayment(payload: GivebutterPayload, rawPayload: string) {
-  const orgId = await getDefaultOrgId();
+export async function processGivebutterPayment(payload: GivebutterPayload, rawPayload: string, orgId: string) {
   // Derive year from the transaction timestamp so retried/delayed webhooks write to the correct
   // dues-year bucket even when they arrive after a calendar year boundary.
   const currentYear = new Date(payload.data.created_at).getUTCFullYear();
