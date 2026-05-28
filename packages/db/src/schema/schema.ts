@@ -181,6 +181,17 @@ export const outboundWebhookEndpoints = pgTable(
       foreignColumns: [organizations.id],
       name: "outbound_webhook_endpoints_org_id_fkey",
     }).onDelete("cascade"),
+    pgPolicy("outbound_webhook_endpoints_write_admin", {
+      as: "permissive",
+      for: "all",
+      to: ["authenticated"],
+      using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = outbound_webhook_endpoints.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+      withCheck: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = outbound_webhook_endpoints.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+    }),
     check("outbound_webhook_endpoints_url_https_check", sql`url ~~ 'https://%'::text`),
     check("outbound_webhook_endpoints_failures_nonneg_check", sql`consecutive_failures >= 0`),
   ],
@@ -214,6 +225,14 @@ export const outboundWebhookDeliveries = pgTable(
       foreignColumns: [organizations.id],
       name: "outbound_webhook_deliveries_org_id_fkey",
     }).onDelete("cascade"),
+    pgPolicy("outbound_webhook_deliveries_read_admin", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = outbound_webhook_deliveries.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+    }),
     check(
       "outbound_webhook_deliveries_status_check",
       sql`status = ANY (ARRAY['pending'::text, 'delivered'::text, 'failed'::text, 'circuit_broken'::text])`,
