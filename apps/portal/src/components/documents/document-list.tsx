@@ -7,6 +7,7 @@ import { Button } from "@playaos/ui-kit";
 import { CheckCircle, ChevronDown, Eye, FileText, Video } from "lucide-react";
 
 import { DocumentViewerDialog } from "./document-viewer-dialog";
+import { PreviewDocumentDialog } from "./preview-document-dialog";
 import { SignDocumentDialog, type SignDocumentDialogActions } from "./sign-document-dialog";
 
 export interface DocumentListActions {
@@ -61,6 +62,7 @@ export function DocumentList({
 }: DocumentListProps) {
   const [signingDoc, setSigningDoc] = useState<Document | null>(null);
   const [viewingDoc, setViewingDoc] = useState<Document | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<Document | null>(null);
   const [pastYearOpen, setPastYearOpen] = useState(false);
 
   // Actions for the sign dialog
@@ -117,6 +119,13 @@ export function DocumentList({
                       </Button>
                     )}
 
+                    {doc.content && !doc.file_path && (
+                      <Button variant="outline" size="sm" onClick={() => setPreviewDoc(doc)}>
+                        <Eye className="mr-1 h-4 w-4" />
+                        View
+                      </Button>
+                    )}
+
                     {doc.is_signed ? (
                       doc.requires_esignature && doc.signed_pdf_path === null ? (
                         <span className="badge badge-warning" title="Your signed PDF is being generated">
@@ -163,6 +172,13 @@ export function DocumentList({
 
                   {doc.file_path && (
                     <Button variant="outline" size="sm" onClick={() => setViewingDoc(doc)}>
+                      <Eye className="mr-1 h-4 w-4" />
+                      View
+                    </Button>
+                  )}
+
+                  {doc.content && !doc.file_path && (
+                    <Button variant="outline" size="sm" onClick={() => setPreviewDoc(doc)}>
                       <Eye className="mr-1 h-4 w-4" />
                       View
                     </Button>
@@ -245,6 +261,15 @@ export function DocumentList({
           onOpenChange={(open) => !open && setViewingDoc(null)}
           getDownloadUrl={actions.getDownloadUrl}
           signedDocumentId={viewingDoc.is_signed && viewingDoc.id ? viewingDoc.id : null}
+        />
+      )}
+
+      {previewDoc?.content && (
+        <PreviewDocumentDialog
+          name={previewDoc.name}
+          content={previewDoc.content}
+          open={!!previewDoc}
+          onOpenChange={(open) => !open && setPreviewDoc(null)}
         />
       )}
     </div>
