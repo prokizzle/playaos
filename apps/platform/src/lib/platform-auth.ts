@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 
+import { db, organizations, profiles } from "@playa-os/db";
 import type { User } from "@supabase/supabase-js";
+import { and, eq } from "drizzle-orm";
 
 import { createServerSupabaseClient } from "./supabase-server";
 
@@ -45,4 +47,29 @@ function toPlatformUser(user: User): PlatformUser {
 
 function isMissingSessionError(error: Error): boolean {
   return error.name === "AuthSessionMissingError" || error.message.toLowerCase().includes("auth session missing");
+}
+
+export interface OrgAccess {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export async function requireOrgAccess(orgId: string, userId: string): Promise<OrgAccess | null> {
+  const org = await db.query.organizations.findFirst({
+    columns: { id: true, name: true, slug: true, ownerSupabaseUserId: true },
+    where: eq(organizations.id, orgId),
+  });
+  if (!org) return null;
+  const orgAccess: OrgAccess = { id: org.id, name: org.name, slug: org.slug };
+  if (org.ownerSupabaseUserId === userId) return orgAccess;
+  const profile = await db.query.profiles.findFirst({
+    columns: { role: true, status: true },
+    where: and(eq(profiles.orgId, orgId), eq(profiles.supabaseUserId, userId)),
+  });
+  // Require an ACTIVE/approved super_admin: a pending (invite_sent), rejected, or
+  // deactivated profile must not grant org access just because the role column says so.
+  const isActiveSuperAdmin =
+    profile?.role === "super_admin" && (profile.status === "active" || profile.status === "approved");
+  return isActiveSuperAdmin ? orgAccess : null;
 }
