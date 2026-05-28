@@ -159,6 +159,70 @@ export const oauthClients = pgTable(
   ],
 );
 
+export const outboundWebhookEndpoints = pgTable(
+  "outbound_webhook_endpoints",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    url: text().notNull(),
+    secret: text().notNull(),
+    eventFilters: text("event_filters").array().notNull().default([]),
+    isActive: boolean("is_active").default(true).notNull(),
+    consecutiveFailures: integer("consecutive_failures").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    lastDeliveryAt: timestamp("last_delivery_at", { withTimezone: true, mode: "string" }),
+    lastFailureAt: timestamp("last_failure_at", { withTimezone: true, mode: "string" }),
+  },
+  (table) => [
+    index("outbound_webhook_endpoints_org_id_idx").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "outbound_webhook_endpoints_org_id_fkey",
+    }).onDelete("cascade"),
+    check("outbound_webhook_endpoints_url_https_check", sql`url ~~ 'https://%'::text`),
+    check("outbound_webhook_endpoints_failures_nonneg_check", sql`consecutive_failures >= 0`),
+  ],
+);
+
+export const outboundWebhookDeliveries = pgTable(
+  "outbound_webhook_deliveries",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    endpointId: uuid("endpoint_id").notNull(),
+    eventId: text("event_id").notNull(),
+    eventType: text("event_type").notNull(),
+    status: text().default("pending").notNull(),
+    attempts: integer().default(0).notNull(),
+    lastError: text("last_error"),
+    payloadHash: text("payload_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true, mode: "string" }),
+  },
+  (table) => [
+    index("outbound_webhook_deliveries_org_id_idx").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    foreignKey({
+      columns: [table.endpointId],
+      foreignColumns: [outboundWebhookEndpoints.id],
+      name: "outbound_webhook_deliveries_endpoint_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "outbound_webhook_deliveries_org_id_fkey",
+    }).onDelete("cascade"),
+    check(
+      "outbound_webhook_deliveries_status_check",
+      sql`status = ANY (ARRAY['pending'::text, 'delivered'::text, 'failed'::text, 'circuit_broken'::text])`,
+    ),
+    check("outbound_webhook_deliveries_attempts_nonneg_check", sql`attempts >= 0`),
+    unique("outbound_webhook_deliveries_endpoint_event_key").on(table.endpointId, table.eventId),
+  ],
+);
+
 export const exchangeCodes = pgTable(
   "exchange_codes",
   {
