@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NODE_VERSION: "20"
+  NODE_VERSION: "22"
   PNPM_VERSION: "10.28.0"
 
 jobs:
@@ -35,6 +35,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: "pnpm"
           registry-url: "https://registry.npmjs.org"
+
+      # OIDC trusted publishing needs npm >= 11.5.1; Node 22 ships npm 10.x.
+      - name: Upgrade npm for trusted publishing
+        run: npm install --global npm@^11.5.1
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -62,8 +66,16 @@ jobs:
             exit 1
           fi
 
+      # actions/setup-node wrote `_authToken=${NODE_AUTH_TOKEN}` into its npmrc;
+      # with NODE_AUTH_TOKEN unset that empty token makes npm treat auth as
+      # already configured and SKIP the OIDC exchange (fails with ENEEDAUTH).
+      # Strip it so trusted-publishing performs the OIDC token exchange.
+      - name: Remove placeholder npm auth (enable OIDC token exchange)
+        run: sed -i '/_authToken=/d' "${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+
+      # Auth via OIDC trusted publishing (configured on npmjs.com for this
+      # package + workflow). No NPM_TOKEN — the id-token: write permission
+      # above lets npm exchange a short-lived OIDC token at publish time.
       - name: Publish to npm
         working-directory: packages/react
         run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
