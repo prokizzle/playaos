@@ -7,5 +7,8 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   target: "es2022",
-  external: ["react", "@tanstack/react-query", "@playaos/api-client"],
+  // Inject the scoped <ApplicationForm> stylesheet at runtime so consumers need
+  // no CSS import and no Tailwind config — true drop-in.
+  injectStyle: true,
+  external: ["react", "@tanstack/react-query", "@playaos/api-client", "@playaos/api-client/schemas"],
 });
