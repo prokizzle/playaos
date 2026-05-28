@@ -1,4 +1,11 @@
-export const QUEUE_NAMES = ["email", "push", "webhook_side_effects", "admin_notification", "analytics"] as const;
+export const QUEUE_NAMES = [
+  "email",
+  "push",
+  "webhook_side_effects",
+  "admin_notification",
+  "analytics",
+  "outbound_webhook",
+] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];
 
@@ -75,9 +82,26 @@ export interface AnalyticsPayload {
   retryCount: number;
 }
 
+export interface OutboundWebhookQueuePayload {
+  type: "outbound_webhook";
+  /** outbound_webhook_deliveries.id — the pending delivery row to fulfill */
+  deliveryId: string;
+  /** outbound_webhook_endpoints.id — the destination */
+  endpointId: string;
+  orgId: string;
+  /** dotted event type, e.g. "application.status_changed" */
+  eventType: string;
+  /** stable idempotency key for this (endpoint, event) delivery */
+  eventId: string;
+  /** serialized event JSON body that is HMAC-signed and POSTed verbatim */
+  body: string;
+  retryCount: number;
+}
+
 export type QueuePayload =
   | EmailQueuePayload
   | PushQueuePayload
   | WebhookSideEffectsPayload
   | AdminNotificationPayload
-  | AnalyticsPayload;
+  | AnalyticsPayload
+  | OutboundWebhookQueuePayload;
