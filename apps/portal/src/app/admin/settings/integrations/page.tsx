@@ -130,9 +130,12 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
         <ResendContactSyncPanel actions={{ setupContactSync, triggerContactSync }} />
       </Card>
 
-      <div className="border-base-300 border-t pt-6">
+      <div className="border-base-300 border-t pt-6 space-x-6">
         <Link href="/admin/settings/scheduling" className="text-primary text-sm hover:underline">
           Interview scheduling settings &rarr;
+        </Link>
+        <Link href="/admin/settings/integrations/webhooks" className="text-primary text-sm hover:underline">
+          Outbound webhooks &rarr;
         </Link>
       </div>
     </div>
