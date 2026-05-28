@@ -220,6 +220,81 @@ describe("requirePortalAuth", () => {
     await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
   });
 
+  it("resolves profile from host + supabaseUserId when the session carries no org claims (PLA-647)", async () => {
+    // Direct (session-mode) logins have no org_id/profile_id claims. Middleware
+    // forwards only the verified supabaseUserId; org comes from the host. This is
+    // the path whose absence caused the redirect loop.
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        "x-playaos-auth-provider": "supabase",
+        "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockProfilesFindFirst.mockResolvedValueOnce({
+      id: "profile-1",
+      email: "test@example.com",
+      role: "member",
+      supabaseUserId: "00000000-0000-4000-8000-000000000001",
+    });
+
+    const result = await requirePortalAuth();
+
+    expect(result.orgId).toBe("org-1");
+    expect(result.profileId).toBe("profile-1");
+    expect(result.supabaseUserId).toBe("00000000-0000-4000-8000-000000000001");
+    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
+  });
+
+  it("throws AuthError when a verified session has no profile in the host's org (no loop)", async () => {
+    // Signed-in user with no profile in this camp → AuthError, not a redirect loop.
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        "x-playaos-auth-provider": "supabase",
+        "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000099",
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockProfilesFindFirst.mockResolvedValueOnce(undefined);
+
+    await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+  });
+
+  it("resolves a session-mode bearer token (no org claims) by supabaseUserId + host", async () => {
+    mockHeaders.mockResolvedValue(
+      new Headers({
+        "x-org-host": "waffles.playaos.app",
+        authorization: `Bearer ${jwtWithIssuer("https://project.supabase.co/auth/v1")}`,
+      }),
+    );
+    mockResolveOrgFromHost.mockResolvedValue(ORG);
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        sub: "00000000-0000-4000-8000-000000000001",
+        aud: "authenticated",
+        iss: "https://project.supabase.co/auth/v1",
+        exp: 1,
+        iat: 1,
+        role: "authenticated",
+      },
+    });
+    mockProfilesFindFirst.mockResolvedValueOnce({
+      id: "profile-1",
+      email: "test@example.com",
+      role: "member",
+      supabaseUserId: "00000000-0000-4000-8000-000000000001",
+    });
+
+    const result = await requirePortalAuth();
+
+    expect(result.orgId).toBe("org-1");
+    expect(result.profileId).toBe("profile-1");
+    expect(mockVerifySupabaseJwt).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects invalid Supabase bearer tokens without falling back to another provider", async () => {
     mockHeaders.mockResolvedValue(
       new Headers({

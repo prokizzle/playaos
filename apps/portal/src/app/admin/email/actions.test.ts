@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockFindFirst = vi.hoisted(() => vi.fn());
-const mockRequireAuth = vi.hoisted(() => vi.fn());
+const mockRequireOrgContext = vi.hoisted(() => vi.fn());
 const mockRequireAdminContext = vi.hoisted(() => vi.fn());
 const mockSyncAllContacts = vi.hoisted(() => vi.fn());
 const mockSetupResendContactSync = vi.hoisted(() => vi.fn());
@@ -25,12 +25,9 @@ vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   }),
 }));
 
-vi.mock("@playa-os/portal-infra/errors/helpers", () => ({
-  requireAuth: mockRequireAuth,
-}));
-
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
+  requireOrgContext: mockRequireOrgContext,
 }));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
@@ -94,7 +91,12 @@ import {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockRequireAuth.mockResolvedValue({ id: "admin-1", email: "admin@example.com", role: "super_admin" });
+  mockRequireOrgContext.mockResolvedValue({
+    orgId: "org-1",
+    profileId: "admin-1",
+    email: "admin@example.com",
+    role: "super_admin",
+  });
   mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
   mockFindFirst.mockResolvedValue({ id: "admin-1", role: "super_admin" });
   mockSyncAllContacts.mockResolvedValue({ synced: 10, failed: 0 });
@@ -126,8 +128,8 @@ describe("triggerContactSync", () => {
     expect(mockSyncAllContacts).not.toHaveBeenCalled();
   });
 
-  it("fails when requireAuth throws", async () => {
-    mockRequireAuth.mockRejectedValue(new Error("Not authenticated"));
+  it("fails when auth throws", async () => {
+    mockRequireOrgContext.mockRejectedValue(new Error("Not authenticated"));
     const result = await triggerContactSync();
     expect(result).toEqual({ success: false, error: "Not authenticated" });
   });
@@ -154,8 +156,8 @@ describe("setupContactSync", () => {
     expect(mockSetupResendContactSync).not.toHaveBeenCalled();
   });
 
-  it("fails when requireAuth throws", async () => {
-    mockRequireAuth.mockRejectedValue(new Error("Not authenticated"));
+  it("fails when auth throws", async () => {
+    mockRequireOrgContext.mockRejectedValue(new Error("Not authenticated"));
     const result = await setupContactSync();
     expect(result).toEqual({ success: false, error: "Not authenticated" });
   });
@@ -182,8 +184,8 @@ describe("syncEmailTemplates", () => {
     expect(mockSyncTemplatesToResend).not.toHaveBeenCalled();
   });
 
-  it("fails when requireAuth throws", async () => {
-    mockRequireAuth.mockRejectedValue(new Error("Not authenticated"));
+  it("fails when auth throws", async () => {
+    mockRequireOrgContext.mockRejectedValue(new Error("Not authenticated"));
     const result = await syncEmailTemplates();
     expect(result).toEqual({ success: false, error: "Not authenticated" });
   });

@@ -67,14 +67,21 @@ async function forwardVerifiedSupabaseToken(token: string | null, requestHeaders
   const verified = await verifySupabaseJwt(token);
   if (!verified.ok) return false;
 
-  const orgContext = supabaseClaimsToOrgContext(verified.claims);
-  if (!orgContext.ok) return false;
-
+  // Authenticate on a verified session identity. A camp's org is a function of
+  // the request host, not the global Supabase session, so `requirePortalAuth`
+  // resolves the profile downstream by (supabaseUserId, org-from-host). Org/profile
+  // JWT claims are therefore an optional fast-path — not a requirement. Direct
+  // (session-mode) logins carry no org claims; demanding them here caused the
+  // portal-doesn't-recognize-the-session redirect loop (PLA-647).
   requestHeaders.set("x-playaos-auth-provider", "supabase");
-  requestHeaders.set("x-playaos-org-id", orgContext.context.orgId);
-  requestHeaders.set("x-playaos-profile-id", orgContext.context.profileId);
-  requestHeaders.set("x-playaos-supabase-user-id", orgContext.context.supabaseUserId);
+  requestHeaders.set("x-playaos-supabase-user-id", verified.claims.sub);
   requestHeaders.set("x-playaos-supabase-token", token);
+
+  const orgContext = supabaseClaimsToOrgContext(verified.claims);
+  if (orgContext.ok) {
+    requestHeaders.set("x-playaos-org-id", orgContext.context.orgId);
+    requestHeaders.set("x-playaos-profile-id", orgContext.context.profileId);
+  }
   return true;
 }
 

@@ -2,10 +2,9 @@
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, memberDuesStatus, profiles, shelters } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/context";
 import { AuthError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { requireAuth } from "@playa-os/portal-infra/errors/helpers";
 import { and, eq, inArray } from "drizzle-orm";
 
 const CSV_HEADERS = [
@@ -37,12 +36,12 @@ function csvEscape(value: string): string {
 export async function exportMembersForResend() {
   return withErrorHandling(
     async () => {
-      const user = await requireAuth();
+      const user = await requireOrgContext();
       const { orgId } = await requireAdminContext();
 
       // Verify admin role
       const adminProfile = await db.query.profiles.findFirst({
-        where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+        where: and(eq(profiles.id, user.profileId), eq(profiles.orgId, orgId)),
         columns: { role: true },
       });
 

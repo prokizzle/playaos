@@ -115,6 +115,37 @@ describe("portal middleware", () => {
     expect(res.headers.get("x-middleware-request-x-playaos-profile-id")).toBe("00000000-0000-4000-8000-000000000003");
   });
 
+  it("authenticates a verified session that has no org claims, without redirecting (PLA-647)", async () => {
+    // Direct (session-mode) login: JWT verifies (valid sub) but carries no
+    // org_id/profile_id claims. Middleware must authenticate on the verified
+    // identity — demanding org claims here was the redirect-loop cause.
+    mockVerifySupabaseJwt.mockResolvedValue({
+      ok: true,
+      claims: {
+        sub: "00000000-0000-4000-8000-000000000001",
+        aud: "authenticated",
+        iss: "https://project.supabase.co/auth/v1",
+        exp: 1,
+        iat: 1,
+        role: "authenticated",
+      },
+    });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({ ok: false, reason: "missing_org_claims" });
+    mockGetSession.mockResolvedValue({ data: { session: { access_token: "supabase-token" } }, error: null });
+    const req = makeRequest("/member/dashboard", "my-camp.playaos.app");
+
+    const res = await middleware(req);
+
+    expect(res.status).not.toBe(307);
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("x-middleware-request-x-playaos-auth-provider")).toBe("supabase");
+    expect(res.headers.get("x-middleware-request-x-playaos-supabase-user-id")).toBe(
+      "00000000-0000-4000-8000-000000000001",
+    );
+    // No org claims → no org/profile fast-path headers; resolved downstream from host.
+    expect(res.headers.get("x-middleware-request-x-playaos-org-id")).toBeNull();
+  });
+
   it("redirects protected routes when Supabase session verification fails", async () => {
     mockGetSession.mockResolvedValue({
       data: { session: { access_token: "supabase-token" } },
