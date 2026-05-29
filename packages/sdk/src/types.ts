@@ -18,9 +18,12 @@ export interface PlayaOSAppearance {
 
 export interface PlayaOSProviderProps {
   /**
-   * Per-camp API key (format `pk_live_*`). Read from your environment
-   * (e.g. `process.env.NEXT_PUBLIC_PLAYAOS_API_KEY`). Each camp issues
-   * its own key from the PlayaOS portal.
+   * Browser-safe / publishable per-camp API key. This value ships to the
+   * client, so it must NOT be the server-only secret (`PLAYAOS_API_KEY`,
+   * format `pk_live_*`). Pass a publishable key issued for client use — if
+   * you read it from a `NEXT_PUBLIC_`-prefixed env var, that var must hold a
+   * publishable key, never the server secret. For authenticated data, prefer
+   * fetching server-side with `@playaos/api-client` instead.
    */
   apiKey: string;
   /**
@@ -37,6 +40,19 @@ export interface PlayaOSProviderProps {
   baseUrl?: string;
   /** Visual customization for descendant drop-in components. */
   appearance?: PlayaOSAppearance;
+  /**
+   * Optional OAuth client id for the org's PlayaOS auth client. Passed
+   * through to descendants that initiate auth flows.
+   */
+  clientId?: string;
+  /** Optional PlayaOS org id (UUID). Passed through to descendants. */
+  orgId?: string;
+  /**
+   * Optional override for the auth base URL. Useful for staging, local
+   * dev, or self-hosted deployments. When omitted, defaults to
+   * `https://auth.playaos.app`.
+   */
+  authBaseUrl?: string;
   children: ReactNode;
 }
 
@@ -50,10 +66,16 @@ export interface PlayaOSContextValue {
   client: PlayaOSClient;
   /** Camp slug as passed to the Provider. */
   organization: string;
-  /** Camp API key (pk_live_* / pk_test_*). Used by embed components to authenticate embed API requests. */
+  /** Browser-safe / publishable camp API key (never the server secret). Used by embed components to authenticate embed API requests. */
   apiKey: string;
   /** Resolved base URL of the PlayaOS portal (e.g. https://your-camp.playaos.app). */
   baseUrl: string;
   /** Always-present appearance object — defaults to `{}` if unset. */
   appearance: PlayaOSAppearance;
+  /** OAuth client id for the org's PlayaOS auth client, if provided. */
+  clientId: string | undefined;
+  /** PlayaOS org id (UUID), if provided. */
+  orgId: string | undefined;
+  /** Resolved auth base URL — defaults to `https://auth.playaos.app`. */
+  authBaseUrl: string;
 }

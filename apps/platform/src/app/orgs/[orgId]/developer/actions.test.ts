@@ -8,6 +8,7 @@ const mockListApiKeys = vi.hoisted(() => vi.fn());
 const mockGetOrgConfig = vi.hoisted(() => vi.fn());
 const mockGetProfileIdBySupabaseUser = vi.hoisted(() => vi.fn());
 const mockRevalidatePath = vi.hoisted(() => vi.fn());
+const mockFindManyOauthClients = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/platform-auth", () => ({
   getPlatformUser: mockGetPlatformUser,
@@ -19,6 +20,7 @@ vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
     ...actual,
+    db: { query: { oauthClients: { findMany: (...args: unknown[]) => mockFindManyOauthClients(...args) } } },
     createApiKey: (...args: unknown[]) => mockCreateApiKey(...args),
     revokeApiKey: (...args: unknown[]) => mockRevokeApiKey(...args),
     listApiKeys: (...args: unknown[]) => mockListApiKeys(...args),
@@ -29,7 +31,7 @@ vi.mock("@playa-os/db", async () => {
 
 vi.mock("next/cache", () => ({ revalidatePath: mockRevalidatePath }));
 
-import { createApiKeyAction, loadDeveloperPageData, revokeApiKeyAction } from "./actions";
+import { createApiKeyAction, loadDeveloperPageData, loadSdkConfig, revokeApiKeyAction } from "./actions";
 
 const ORG_ID = "00000000-0000-4000-8000-000000000010";
 const USER = { id: "00000000-0000-4000-8000-000000000020", email: "owner@example.com" };
@@ -256,5 +258,89 @@ describe("loadDeveloperPageData", () => {
     expect(data?.keys).toEqual([
       { id: "k1", name: "Test", scopes: ["members:read"], lastUsedAt: null, expiresAt: null, createdAt },
     ]);
+  });
+});
+
+describe("loadSdkConfig", () => {
+  const ORIGINAL_BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetPlatformUser.mockResolvedValue(USER);
+    mockRequireOrgAccess.mockResolvedValue({ id: ORG_ID, name: "Camp", slug: "camp" });
+    mockGetProfileIdBySupabaseUser.mockResolvedValue(PROFILE_ID);
+    mockGetOrgConfig.mockResolvedValue({ id: ORG_ID, slug: "test-camp", customDomain: null });
+    mockFindManyOauthClients.mockResolvedValue([
+      { name: "Camp portal", supabaseClientId: "sb-client-123", clientId: "raw-client-123", revokedAt: null },
+    ]);
+    delete process.env.NEXT_PUBLIC_BASE_DOMAIN;
+  });
+
+  afterEach(() => {
+    if (ORIGINAL_BASE_DOMAIN !== undefined) process.env.NEXT_PUBLIC_BASE_DOMAIN = ORIGINAL_BASE_DOMAIN;
+    else delete process.env.NEXT_PUBLIC_BASE_DOMAIN;
+  });
+
+  it("resolves all six connection fields for an authorized admin with a Camp portal client", async () => {
+    const config = await loadSdkConfig(ORG_ID);
+    expect(config).toEqual({
+      orgId: ORG_ID,
+      orgSlug: "test-camp",
+      clientId: "sb-client-123",
+      apiBaseUrl: "https://test-camp.playaos.app",
+      authBaseUrl: "https://auth.playaos.app",
+      skillUrl: "https://playaos.app/skills/playaos-sdk-setup.md",
+    });
+  });
+
+  it("falls back to the raw clientId when the Camp portal client has no supabaseClientId", async () => {
+    mockFindManyOauthClients.mockResolvedValueOnce([
+      { name: "Camp portal", supabaseClientId: null, clientId: "raw-client-123", revokedAt: null },
+    ]);
+    const config = await loadSdkConfig(ORG_ID);
+    expect(config?.clientId).toBe("raw-client-123");
+  });
+
+  it("prefers customDomain over slug-based URL for apiBaseUrl", async () => {
+    mockGetOrgConfig.mockResolvedValueOnce({ id: ORG_ID, slug: "test-camp", customDomain: "camp.example.com" });
+    const config = await loadSdkConfig(ORG_ID);
+    expect(config?.apiBaseUrl).toBe("https://camp.example.com");
+  });
+
+  it("uses http:// for local dev hosts in apiBaseUrl", async () => {
+    mockGetOrgConfig.mockResolvedValueOnce({ id: ORG_ID, slug: "test-camp", customDomain: "localhost:3000" });
+    const config = await loadSdkConfig(ORG_ID);
+    expect(config?.apiBaseUrl).toBe("http://localhost:3000");
+  });
+
+  it("flows NEXT_PUBLIC_BASE_DOMAIN into apiBaseUrl host, authBaseUrl, and skillUrl", async () => {
+    process.env.NEXT_PUBLIC_BASE_DOMAIN = "staging.example.com";
+    const config = await loadSdkConfig(ORG_ID);
+    expect(config?.apiBaseUrl).toBe("https://test-camp.staging.example.com");
+    expect(config?.authBaseUrl).toBe("https://auth.staging.example.com");
+    expect(config?.skillUrl).toBe("https://staging.example.com/skills/playaos-sdk-setup.md");
+  });
+
+  it("returns null clientId when no active Camp portal client exists, other fields still resolve", async () => {
+    mockFindManyOauthClients.mockResolvedValueOnce([
+      {
+        name: "Camp portal",
+        supabaseClientId: "sb-revoked",
+        clientId: "raw-revoked",
+        revokedAt: "2026-01-01T00:00:00Z",
+      },
+      { name: "Some other client", supabaseClientId: "sb-other", clientId: "raw-other", revokedAt: null },
+    ]);
+    const config = await loadSdkConfig(ORG_ID);
+    expect(config?.clientId).toBeNull();
+    expect(config?.orgSlug).toBe("test-camp");
+    expect(config?.apiBaseUrl).toBe("https://test-camp.playaos.app");
+  });
+
+  it("returns null when the caller is not super_admin of the org", async () => {
+    mockRequireOrgAccess.mockResolvedValueOnce(null);
+    const config = await loadSdkConfig(ORG_ID);
+    expect(config).toBeNull();
+    expect(mockFindManyOauthClients).not.toHaveBeenCalled();
   });
 });

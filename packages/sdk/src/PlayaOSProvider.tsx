@@ -33,7 +33,16 @@ const ORGANIZATION_SLUG = /^[a-z0-9-]+$/;
  * in-flight requests therefore see a stable identity across unrelated
  * parent re-renders.
  */
-export function PlayaOSProvider({ apiKey, organization, baseUrl, appearance, children }: PlayaOSProviderProps) {
+export function PlayaOSProvider({
+  apiKey,
+  organization,
+  baseUrl,
+  appearance,
+  clientId,
+  orgId,
+  authBaseUrl,
+  children,
+}: PlayaOSProviderProps) {
   if (!baseUrl && !ORGANIZATION_SLUG.test(organization)) {
     throw new Error(
       `Invalid \`organization\` value: ${JSON.stringify(organization)}. Expected a camp slug — lowercase letters, digits, and hyphens only. If you need a custom host, pass \`baseUrl\` explicitly.`,
@@ -41,12 +50,22 @@ export function PlayaOSProvider({ apiKey, organization, baseUrl, appearance, chi
   }
 
   const resolvedBaseUrl = (baseUrl ?? `https://${organization}.playaos.app`).replace(/\/+$/, "");
+  const resolvedAuthBaseUrl = (authBaseUrl ?? "https://auth.playaos.app").replace(/\/+$/, "");
 
   const client = useMemo(() => createClient({ apiKey, baseUrl: resolvedBaseUrl }), [apiKey, resolvedBaseUrl]);
 
   const value = useMemo(
-    () => ({ client, organization, apiKey, baseUrl: resolvedBaseUrl, appearance: appearance ?? EMPTY_APPEARANCE }),
-    [client, organization, apiKey, resolvedBaseUrl, appearance],
+    () => ({
+      client,
+      organization,
+      apiKey,
+      baseUrl: resolvedBaseUrl,
+      appearance: appearance ?? EMPTY_APPEARANCE,
+      clientId,
+      orgId,
+      authBaseUrl: resolvedAuthBaseUrl,
+    }),
+    [client, organization, apiKey, resolvedBaseUrl, appearance, clientId, orgId, resolvedAuthBaseUrl],
   );
 
   // The Provider only emits a wrapper element when there are CSS variables
