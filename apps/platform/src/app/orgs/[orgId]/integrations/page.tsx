@@ -21,6 +21,7 @@ import {
 import { disconnectOrgGoogle, listOrgWritableCalendars, pickOrgCampCalendar } from "./google-calendar-actions";
 import { GoogleCampCalendarPanel } from "./google-camp-calendar-panel";
 import { CrowdedPanelSection, GivebutterPanelSection, WebhooksPanelSection } from "./panel-sections";
+import { ProvisionClientButton } from "./provision-client-button";
 import {
   createWebhookAction,
   deleteWebhookAction,
@@ -89,11 +90,7 @@ export default async function OrgIntegrationsPage({ params }: OrgIntegrationsPro
                 {activePortalClient ? "Provisioned" : "Not configured"}
               </Badge>
               {!activePortalClient ? (
-                <form action={provisionPortalOAuthClientFormAction.bind(null, org.id)}>
-                  <Button type="submit" size="sm">
-                    Provision client
-                  </Button>
-                </form>
+                <ProvisionClientButton action={provisionPortalOAuthClientFormAction.bind(null, org.id)} />
               ) : null}
             </div>
           }

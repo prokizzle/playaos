@@ -42,6 +42,9 @@ export default defineConfig({
       "@/lib/auth-app-client": path.resolve(__dirname, "./apps/platform/src/lib/auth-app-client.ts"),
       "@/lib/platform-auth": path.resolve(__dirname, "./apps/platform/src/lib/platform-auth.ts"),
       "@/lib/google-oauth-state": path.resolve(__dirname, "./apps/platform/src/lib/google-oauth-state.ts"),
+      // apps/portal's `@/config/camp` re-exports the portal-data config; route it to source
+      // so portal unit tests (e.g. lib/branding/site-images) resolve under the root runner.
+      "@/config/camp": path.resolve(__dirname, "./packages/portal-data/src/config/camp.ts"),
       "@": path.resolve(__dirname, "./src"),
       // More-specific subpath first: string aliases are prefix-matched in order.
       "@playaos/api-client/schemas": path.resolve(__dirname, "./packages/api-client/src/applications-schema.ts"),

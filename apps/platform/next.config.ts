@@ -3,9 +3,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // Platform app serves app.playaos.app — no portal routes, no marketing routes.
-  // Portal packages (@playa-os/portal-data, /portal-ui, /portal-infra) are
-  // intentionally excluded here — the platform app doesn't import them and
-  // adding them would couple platform builds to portal package dependencies.
+  // @playa-os/portal-infra is included only for its /storage helper (branding
+  // image uploads); @playa-os/portal-data and /portal-ui remain excluded.
   transpilePackages: [
     "@playaos/ui",
     "@playaos/ui-default",
@@ -14,6 +13,7 @@ const nextConfig: NextConfig = {
     "@playa-os/auth",
     "@playa-os/casl",
     "@playa-os/db",
+    "@playa-os/portal-infra",
     "@playaos/api-client",
     "@playa-os/shared",
   ],
