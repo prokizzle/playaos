@@ -2,36 +2,30 @@
 
 import { useState, useTransition } from "react";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@playaos/ui-kit";
 import { Check, Copy, Eye, EyeOff, KeyRound, Trash2 } from "lucide-react";
 
-import type { CreateApiKeyResult, RevokeApiKeyResult } from "./actions";
-/** Plain serializable row for client → server boundary. */
-export interface ApiKeyRow {
-  id: string;
-  name: string;
-  scopes: string[];
-  lastUsedAt: string | null;
-  expiresAt: string | null;
-  createdAt: string | null;
-}
+import type { ApiKeyRow, CreateApiKeyResult, RevokeApiKeyResult } from "./actions";
 
 interface ApiKeysPanelActions {
-  createKey: (input: { name: string; scopes: string[]; expiresAt: string | null }) => Promise<CreateApiKeyResult>;
-  revokeKey: (keyId: string) => Promise<RevokeApiKeyResult>;
+  createKey: (input: {
+    orgId: string;
+    name: string;
+    scopes: string[];
+    expiresAt: string | null;
+  }) => Promise<CreateApiKeyResult>;
+  revokeKey: (input: { orgId: string; keyId: string }) => Promise<RevokeApiKeyResult>;
 }
 
 interface ApiKeysPanelProps {
+  orgId: string;
+  oauthClientsHref: string;
   keys: ApiKeyRow[];
   mcpUrl: string;
-  /**
-   * Available scope strings to render checkboxes for. Passed in from the
-   * server (loadDeveloperPageData) rather than imported from @playa-os/db
-   * directly — importing the DB package into a client component pulls the
-   * `postgres` driver into the client bundle, which breaks the build.
-   */
+  /** Scope strings passed from the server (not imported from @playa-os/db — that pulls `postgres` into the client bundle). */
   availableScopes: readonly string[];
   actions: ApiKeysPanelActions;
 }
@@ -41,7 +35,7 @@ function formatDate(iso: string | null): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeysPanelProps) {
+export function ApiKeysPanel({ orgId, oauthClientsHref, keys, mcpUrl, availableScopes, actions }: ApiKeysPanelProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [createError, setCreateError] = useState<string | null>(null);
@@ -54,14 +48,10 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
 
   const handleCreate = () => {
     setCreateError(null);
-    // `datetime-local` produces a timezone-less string ("2026-04-26T10:30").
-    // Interpret it in the user's local timezone here, then send an ISO
-    // string with a UTC offset so the server doesn't re-interpret it in
-    // its own local timezone (which can shift the expiration or even make
-    // a "future" time appear in the past for users in other timezones).
     const expiresAtIso = expiresAt ? new Date(expiresAt).toISOString() : null;
     startTransition(async () => {
       const result = await actions.createKey({
+        orgId,
         name: name.trim(),
         scopes: selectedScopes,
         expiresAt: expiresAtIso,
@@ -82,12 +72,9 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
   const handleRevoke = (keyId: string, keyName: string) => {
     if (!confirm(`Revoke API key "${keyName}"? This cannot be undone.`)) return;
     startTransition(async () => {
-      const result = await actions.revokeKey(keyId);
-      if (result.success) {
-        router.refresh();
-      } else {
-        alert(result.error ?? "Failed to revoke key");
-      }
+      const result = await actions.revokeKey({ orgId, keyId });
+      if (result.success) router.refresh();
+      else alert(result.error ?? "Failed to revoke key");
     });
   };
 
@@ -96,10 +83,6 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
   };
 
   const copyToClipboard = async (text: string, kind: "key" | "config") => {
-    // navigator.clipboard.writeText can fail on insecure contexts (HTTP),
-    // browsers without permissions, or when the document loses focus.
-    // Fall back to surfacing the error in the create-error banner so the
-    // user can still copy manually rather than seeing nothing happen.
     try {
       await navigator.clipboard.writeText(text);
       setCopied(kind);
@@ -116,10 +99,7 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
             playaos: {
               command: "npx",
               args: ["@playaos/mcp"],
-              env: {
-                PLAYAOS_API_KEY: newKey.rawKey,
-                PLAYAOS_API_URL: mcpUrl,
-              },
+              env: { PLAYAOS_API_KEY: newKey.rawKey, PLAYAOS_API_URL: mcpUrl },
             },
           },
         },
@@ -130,7 +110,6 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
 
   return (
     <div className="space-y-6">
-      {/* New key reveal — show once after creation */}
       {newKey && mcpConfigSnippet && (
         <div className="card border-2 border-success bg-success/5">
           <div className="card-body">
@@ -190,7 +169,6 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
         </div>
       )}
 
-      {/* Create form */}
       <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">Create new key</h2>
@@ -214,6 +192,7 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
               onChange={(e) => setName(e.target.value)}
               maxLength={100}
               disabled={isPending}
+              aria-label="Name"
             />
           </div>
 
@@ -253,7 +232,8 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
           <div className="card-actions justify-end">
             <Button
               variant="primary"
-              loading={isPending || !name.trim() || selectedScopes.length === 0}
+              loading={isPending}
+              disabled={isPending || !name.trim() || selectedScopes.length === 0}
               onClick={handleCreate}
             >
               {isPending ? <span className="loading loading-spinner loading-sm" /> : null}
@@ -263,7 +243,6 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
         </div>
       </div>
 
-      {/* Active keys list */}
       <div className="card bg-base-100 shadow">
         <div className="card-body">
           <h2 className="card-title">Active keys</h2>
@@ -316,6 +295,11 @@ export function ApiKeysPanel({ keys, mcpUrl, availableScopes, actions }: ApiKeys
               </table>
             </div>
           )}
+          <div className="mt-2">
+            <Link href={oauthClientsHref} className="text-primary text-sm hover:underline">
+              View OAuth clients &rarr;
+            </Link>
+          </div>
         </div>
       </div>
     </div>

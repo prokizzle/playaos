@@ -134,7 +134,6 @@ export const invalidate = {
     revalidatePath("/admin/settings/branding");
     revalidatePath("/");
   },
-  settingsDeveloper: () => revalidatePath("/admin/settings/developer"),
 
   // Editor route only — the marketing site is rebuilt via publishPage's deploy hook.
   marketingPagesEdit: (pageId: string) => revalidatePath(`/marketing/pages/${pageId}/edit`),

@@ -32,6 +32,9 @@ export default async function OrgDashboardPage({ params }: OrgDashboardProps) {
             <Button asChild variant="ghost" size="sm">
               <Link href={`/orgs/${orgId}/integrations`}>Integrations</Link>
             </Button>
+            <Button asChild variant="ghost" size="sm">
+              <Link href={`/orgs/${orgId}/developer`}>Developer</Link>
+            </Button>
           </>
         }
       />
