@@ -19,7 +19,13 @@ vi.mock("../client", () => ({
   },
 }));
 
-import { countProfilesByRoleAndStatus, getProfileByEmail, getProfileById, listProfiles } from "./profiles";
+import {
+  countProfilesByRoleAndStatus,
+  getProfileByEmail,
+  getProfileById,
+  getProfileIdBySupabaseUser,
+  listProfiles,
+} from "./profiles";
 
 describe("profile queries", () => {
   beforeEach(() => {
@@ -43,6 +49,19 @@ describe("profile queries", () => {
     mockFindFirst.mockResolvedValue({ email: "a@b.co" });
     const r = await getProfileByEmail("a@b.co", "org-1");
     expect(r?.email).toBe("a@b.co");
+  });
+
+  it("getProfileIdBySupabaseUser returns the profile id when a row is found", async () => {
+    mockFindFirst.mockResolvedValue({ id: "p1" });
+    const r = await getProfileIdBySupabaseUser("supabase-user-1", "org-1");
+    expect(r).toBe("p1");
+    expect(mockFindFirst).toHaveBeenCalled();
+  });
+
+  it("getProfileIdBySupabaseUser returns null when no row is found", async () => {
+    mockFindFirst.mockResolvedValue(undefined);
+    const r = await getProfileIdBySupabaseUser("supabase-user-1", "org-1");
+    expect(r).toBeNull();
   });
 
   it("listProfiles applies role filter", async () => {

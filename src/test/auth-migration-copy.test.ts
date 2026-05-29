@@ -8,7 +8,6 @@ const root = process.cwd();
 const migratedCopyTargets = [
   "apps/docs/embed-openapi.json",
   "apps/platform/src/app/settings/page.tsx",
-  "apps/portal/src/app/admin/settings/developer/actions.ts",
   "e2e/apply.public.spec.ts",
   "e2e/pages/login.page.ts",
   "e2e/smoke/public.public.spec.ts",

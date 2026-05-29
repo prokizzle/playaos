@@ -306,12 +306,6 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledWith("/");
       expect(revalidatePath).toHaveBeenCalledTimes(2);
     });
-
-    it("settingsDeveloper invalidates developer settings page", () => {
-      invalidate.settingsDeveloper();
-      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/developer");
-      expect(revalidatePath).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe("block-canvas editor", () => {

@@ -38,6 +38,22 @@ export async function getProfileByIdRls(id: string, ctx: { supabaseUserId: strin
 }
 
 /**
+ * Resolve the profile row id (`profiles.id`) for a Supabase auth user within a
+ * given org. Returns `null` when the user has no profile in that org (e.g. a
+ * pure org owner who was never provisioned a profile row).
+ *
+ * Used to record `api_keys.created_by_user_id`, which FKs `profiles.id` — not
+ * the Supabase auth user id.
+ */
+export async function getProfileIdBySupabaseUser(supabaseUserId: string, orgId: string): Promise<string | null> {
+  const profile = await db.query.profiles.findFirst({
+    columns: { id: true },
+    where: and(eq(profiles.supabaseUserId, supabaseUserId), eq(profiles.orgId, orgId)),
+  });
+  return profile?.id ?? null;
+}
+
+/**
  * Get a profile by email address.
  */
 export async function getProfileByEmail(email: string, orgId: string) {
