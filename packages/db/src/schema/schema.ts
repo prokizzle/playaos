@@ -423,6 +423,43 @@ export const adminGoogleTokens = pgTable(
   ],
 );
 
+export const orgGoogleConnections = pgTable(
+  "org_google_connections",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    accessToken: text("access_token").notNull(),
+    refreshToken: text("refresh_token").notNull(),
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true, mode: "string" }).notNull(),
+    grantedScopes: text("granted_scopes").array().default([]).notNull(),
+    connectedByUserId: uuid("connected_by_user_id"),
+    calendarId: text("calendar_id"),
+    calendarName: text("calendar_name"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("org_google_connections_org_id_idx").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "org_google_connections_org_id_organizations_id_fk",
+    }).onDelete("cascade"),
+    unique("org_google_connections_org_id_key").on(table.orgId),
+    pgPolicy("org_google_connections_all_admin", {
+      as: "permissive",
+      for: "all",
+      to: ["authenticated"],
+      using: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = org_google_connections.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+      withCheck: sql`((org_id = current_org_id()) AND (EXISTS ( SELECT 1
+   FROM profiles p
+  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = org_google_connections.org_id) AND (p.role = ANY (ARRAY['admin'::text, 'super_admin'::text]))))))`,
+    }),
+  ],
+);
+
 export const adminTeamMembers = pgTable(
   "admin_team_members",
   {

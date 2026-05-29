@@ -2,10 +2,10 @@
 // Reads/writes from admin_google_tokens table (decoupled from interviewers)
 
 import { db } from "@playa-os/db/client";
-import { adminGoogleTokens } from "@playa-os/db/schema";
+import { adminGoogleTokens, orgGoogleConnections } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { addMinutes, parseISO } from "date-fns";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { refreshAccessToken } from "./config";
 import { GoogleAuthError } from "./errors";
@@ -154,4 +154,146 @@ export async function getValidGoogleAccessToken(userId: string): Promise<string>
   }
 
   return tokens.access_token;
+}
+
+export interface OrgGoogleConnectionRecord extends GoogleTokenRecord {
+  calendar_id: string | null;
+  calendar_name: string | null;
+}
+
+/** Fetch the org camp-calendar Google tokens. Null if the org has not connected. */
+export async function getOrgGoogleTokens(orgId: string): Promise<GoogleTokenRecord | null> {
+  const row = await db.query.orgGoogleConnections.findFirst({
+    where: eq(orgGoogleConnections.orgId, orgId),
+    columns: { accessToken: true, refreshToken: true, tokenExpiresAt: true, grantedScopes: true },
+  });
+  if (!row) return null;
+  return {
+    access_token: row.accessToken,
+    refresh_token: row.refreshToken,
+    token_expires_at: row.tokenExpiresAt,
+    granted_scopes: row.grantedScopes,
+  };
+}
+
+/**
+ * Fetch ONLY the org's chosen camp calendar — no token columns. Used by the
+ * selection resolver so reading which calendar to use never pulls access/refresh
+ * tokens or scopes into memory (narrows the blast radius for accidental
+ * logging/serialization). Null if the org has not connected.
+ */
+export async function getOrgGoogleCalendar(
+  orgId: string,
+): Promise<{ calendarId: string | null; calendarName: string | null } | null> {
+  const row = await db.query.orgGoogleConnections.findFirst({
+    where: eq(orgGoogleConnections.orgId, orgId),
+    columns: { calendarId: true, calendarName: true },
+  });
+  if (!row) return null;
+  return { calendarId: row.calendarId, calendarName: row.calendarName };
+}
+
+/** Fetch the full org connection incl. chosen calendar. Null if not connected. */
+export async function getOrgGoogleConnection(orgId: string): Promise<OrgGoogleConnectionRecord | null> {
+  const row = await db.query.orgGoogleConnections.findFirst({
+    where: eq(orgGoogleConnections.orgId, orgId),
+    columns: {
+      accessToken: true,
+      refreshToken: true,
+      tokenExpiresAt: true,
+      grantedScopes: true,
+      calendarId: true,
+      calendarName: true,
+    },
+  });
+  if (!row) return null;
+  return {
+    access_token: row.accessToken,
+    refresh_token: row.refreshToken,
+    token_expires_at: row.tokenExpiresAt,
+    granted_scopes: row.grantedScopes,
+    calendar_id: row.calendarId,
+    calendar_name: row.calendarName,
+  };
+}
+
+/** Upsert the org camp-calendar connection (one per org). Preserves calendar_id/name. */
+export async function upsertOrgGoogleConnection(
+  orgId: string,
+  tokens: { access_token: string; refresh_token: string; token_expires_at: Date; granted_scopes: string[] },
+  connectedByUserId: string | null,
+): Promise<void> {
+  const now = new Date().toISOString();
+  await db
+    .insert(orgGoogleConnections)
+    .values({
+      orgId,
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token,
+      tokenExpiresAt: tokens.token_expires_at.toISOString(),
+      grantedScopes: tokens.granted_scopes,
+      connectedByUserId,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: orgGoogleConnections.orgId,
+      set: {
+        accessToken: tokens.access_token,
+        // Preserve the live refresh token atomically: Google omits a refresh_token on
+        // silent re-consent, so callers pass "" in that case. NULLIF('','') → NULL, and
+        // COALESCE then falls back to the existing column value. Doing this in the
+        // conflict-set (not app-level read-modify-write) closes the clobber race where two
+        // concurrent connects could overwrite a fresh token with a stale one.
+        refreshToken: sql`COALESCE(NULLIF(EXCLUDED.refresh_token, ''), ${orgGoogleConnections.refreshToken})`,
+        tokenExpiresAt: tokens.token_expires_at.toISOString(),
+        grantedScopes: tokens.granted_scopes,
+        connectedByUserId,
+        updatedAt: now,
+      },
+    });
+}
+
+/** Disconnect: delete the org connection row. */
+export async function deleteOrgGoogleConnection(orgId: string): Promise<void> {
+  await db.delete(orgGoogleConnections).where(eq(orgGoogleConnections.orgId, orgId));
+}
+
+/**
+ * Get a valid org access token, refreshing if expired. Throws NOT_CONNECTED if the org
+ * has no connection. On INVALID_GRANT, deletes the stale connection so the UI shows
+ * disconnected (spec §Error handling: mark disconnected, prompt re-connect).
+ */
+export async function getValidOrgGoogleAccessToken(orgId: string): Promise<string> {
+  const tokens = await getOrgGoogleTokens(orgId);
+  if (!tokens) {
+    throw new GoogleAuthError("Org has not connected Google", "NOT_CONNECTED");
+  }
+
+  const expiresAt = parseISO(tokens.token_expires_at);
+  const isExpired = expiresAt < addMinutes(new Date(), 5);
+  if (!isExpired) return tokens.access_token;
+
+  try {
+    const refreshed = await refreshAccessToken(tokens.refresh_token);
+    const newExpiresAt = addMinutes(new Date(), Math.floor(refreshed.expires_in / 60));
+    const updatePayload: { accessToken: string; tokenExpiresAt: string; updatedAt: string; refreshToken?: string } = {
+      accessToken: refreshed.access_token,
+      tokenExpiresAt: newExpiresAt.toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    if (refreshed.refresh_token) {
+      updatePayload.refreshToken = refreshed.refresh_token;
+    }
+    await db.update(orgGoogleConnections).set(updatePayload).where(eq(orgGoogleConnections.orgId, orgId));
+    return refreshed.access_token;
+  } catch (err) {
+    if (err instanceof GoogleAuthError && err.code === "INVALID_GRANT") {
+      logError(err, {
+        action: "getValidOrgGoogleAccessToken",
+        extra: { detail: "Refresh token revoked, deleting stale org connection", orgId },
+      });
+      await deleteOrgGoogleConnection(orgId);
+    }
+    throw err;
+  }
 }

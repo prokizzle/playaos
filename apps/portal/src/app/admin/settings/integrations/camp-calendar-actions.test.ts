@@ -42,11 +42,20 @@ vi.mock("@playa-os/portal-data/google/calendar", () => ({
   ]),
 }));
 
+const resolveCampCalendarSelection = vi.fn();
+vi.mock("@playa-os/portal-data/google/camp-calendar", () => ({
+  resolveCampCalendarSelection: (...a: unknown[]) => resolveCampCalendarSelection(...a),
+}));
+
 describe("getCampCalendarConfig", () => {
-  it("returns config when configured", async () => {
-    mockFindFirst.mockResolvedValueOnce({
-      campGoogleCalendarId: "cal-123",
-      campGoogleCalendarName: "Camp Calendar",
+  beforeEach(() => {
+    resolveCampCalendarSelection.mockReset();
+  });
+
+  it("returns config when configured (no token dependency)", async () => {
+    resolveCampCalendarSelection.mockResolvedValueOnce({
+      source: "legacy",
+      calendar: { id: "cal-123", name: "Camp Calendar" },
     });
 
     const result = await getCampCalendarConfig();
@@ -55,33 +64,40 @@ describe("getCampCalendarConfig", () => {
   });
 
   it("returns null when not configured", async () => {
-    mockFindFirst.mockResolvedValueOnce(null);
+    resolveCampCalendarSelection.mockResolvedValueOnce(null);
 
     const result = await getCampCalendarConfig();
 
     expect(result).toBeNull();
   });
 
-  it("returns null when calendar ID is empty", async () => {
-    mockFindFirst.mockResolvedValueOnce({
-      campGoogleCalendarId: null,
-      campGoogleCalendarName: null,
-    });
+  it("resolves the selection by orgId without a token / userId", async () => {
+    resolveCampCalendarSelection.mockResolvedValueOnce(null);
 
-    const result = await getCampCalendarConfig();
+    await getCampCalendarConfig();
 
-    expect(result).toBeNull();
+    expect(resolveCampCalendarSelection).toHaveBeenCalledWith("org-1");
+  });
+});
+
+describe("getCampCalendarConfig (org-preferring)", () => {
+  beforeEach(() => {
+    resolveCampCalendarSelection.mockReset();
   });
 
-  it("defaults name to 'Camp Calendar' when name is null", async () => {
-    mockFindFirst.mockResolvedValueOnce({
-      campGoogleCalendarId: "cal-123",
-      campGoogleCalendarName: null,
+  it("returns the org connection's calendar when present", async () => {
+    resolveCampCalendarSelection.mockResolvedValue({
+      source: "org",
+      calendar: { id: "org-cal", name: "Org Cal" },
     });
+    const { getCampCalendarConfig } = await import("./camp-calendar-actions");
+    expect(await getCampCalendarConfig()).toEqual({ id: "org-cal", name: "Org Cal" });
+  });
 
-    const result = await getCampCalendarConfig();
-
-    expect(result).toEqual({ id: "cal-123", name: "Camp Calendar" });
+  it("returns null when nothing is configured", async () => {
+    resolveCampCalendarSelection.mockResolvedValue(null);
+    const { getCampCalendarConfig } = await import("./camp-calendar-actions");
+    expect(await getCampCalendarConfig()).toBeNull();
   });
 });
 
