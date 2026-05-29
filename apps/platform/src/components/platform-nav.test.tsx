@@ -1,8 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mockPathname = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ usePathname: () => mockPathname() }));
+
+const mockGetOrgName = vi.hoisted(() => vi.fn().mockResolvedValue("Acme Camp"));
+vi.mock("./platform-nav-actions", () => ({ getPlatformOrgName: (...a: unknown[]) => mockGetOrgName(...a) }));
 
 import { PlatformNav } from "./platform-nav";
 
@@ -51,6 +54,36 @@ describe("PlatformNav", () => {
     mockPathname.mockReturnValue(`/orgs/${ORG}`);
     render(<PlatformNav />);
     expect(screen.getByRole("link", { name: "Dashboard" })).toHaveClass("bg-primary");
+  });
+
+  it("fetches and shows the active org's name in the header", async () => {
+    mockGetOrgName.mockResolvedValueOnce("Acme Camp");
+    mockPathname.mockReturnValue(`/orgs/${ORG}/integrations`);
+    render(<PlatformNav />);
+    await waitFor(() => expect(mockGetOrgName).toHaveBeenCalledWith(ORG));
+    expect(await screen.findByText("Acme Camp")).toBeInTheDocument();
+  });
+
+  it("falls back to a generic label before the name loads / when unavailable", async () => {
+    mockGetOrgName.mockResolvedValueOnce(null);
+    mockPathname.mockReturnValue(`/orgs/${ORG}`);
+    render(<PlatformNav />);
+    expect(screen.getByText("Organization")).toBeInTheDocument();
+  });
+
+  it("does not show the previous org's name while switching to another org", async () => {
+    mockGetOrgName.mockResolvedValueOnce("Acme Camp");
+    mockPathname.mockReturnValue(`/orgs/${ORG}/integrations`);
+    const { rerender } = render(<PlatformNav />);
+    expect(await screen.findByText("Acme Camp")).toBeInTheDocument();
+
+    // Switch to a different org whose name fetch is still in flight (never resolves this tick).
+    mockGetOrgName.mockReturnValueOnce(new Promise<string>(() => undefined));
+    mockPathname.mockReturnValue("/orgs/22222222-2222-4222-8222-222222222222/integrations");
+    rerender(<PlatformNav />);
+
+    expect(screen.queryByText("Acme Camp")).not.toBeInTheDocument();
+    expect(screen.getByText("Organization")).toBeInTheDocument();
   });
 
   describe("mobile drawer close", () => {

@@ -1,10 +1,14 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { closeMobileDrawer, SidebarNav, type SidebarNavSection } from "@playaos/ui-kit";
 import { ArrowLeft, Building2, KeyRound, LayoutDashboard, Plug, ScrollText, Settings, Users } from "lucide-react";
+
+import { getPlatformOrgName } from "./platform-nav-actions";
 
 const GLOBAL_SECTIONS: SidebarNavSection[] = [
   {
@@ -48,6 +52,27 @@ function activeOrgId(pathname: string): string | null {
 export function PlatformNav() {
   const pathname = usePathname();
   const orgId = activeOrgId(pathname);
+  const [orgName, setOrgName] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Reset first so switching orgs shows the generic fallback, not the previous org's
+    // name, while the new fetch is in flight.
+    setOrgName(null);
+    if (!orgId) {
+      return;
+    }
+    let cancelled = false;
+    getPlatformOrgName(orgId)
+      .then((name) => {
+        if (!cancelled) setOrgName(name);
+      })
+      .catch(() => {
+        if (!cancelled) setOrgName(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId]);
 
   if (!orgId) {
     return (
@@ -77,8 +102,11 @@ export function PlatformNav() {
             <ArrowLeft className="h-4 w-4" />
             All organizations
           </Link>
-          <div className="mb-1 px-3 py-1 font-medium text-base-content/40 text-xs uppercase tracking-wider">
-            Organization
+          <div
+            className="mb-1 truncate px-3 py-1 font-semibold text-base-content/70 text-sm"
+            title={orgName ?? undefined}
+          >
+            {orgName ?? "Organization"}
           </div>
         </>
       }
