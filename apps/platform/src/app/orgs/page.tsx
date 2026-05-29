@@ -3,6 +3,7 @@ import Link from "next/link";
 import { db, organizations } from "@playa-os/db";
 import { Button, Card, PageHeader } from "@playaos/ui-kit";
 import { eq } from "drizzle-orm";
+import { Settings } from "lucide-react";
 
 import { requirePlatformUser } from "@/lib/platform-auth";
 
@@ -36,9 +37,17 @@ export default async function OrgsPage() {
             title={org.name}
             subtitle={`${org.slug}.${BASE_DOMAIN}`}
             actions={
-              <Button asChild size="sm" variant="ghost">
-                <a href={`https://${org.slug}.${BASE_DOMAIN}/admin`}>Open portal →</a>
-              </Button>
+              <>
+                <Button asChild variant="ghost" size="sm">
+                  <Link href={`/orgs/${org.id}/settings`}>
+                    <Settings className="h-4 w-4" />
+                    Settings
+                  </Link>
+                </Button>
+                <Button asChild size="sm" variant="ghost">
+                  <a href={`https://${org.slug}.${BASE_DOMAIN}/admin`}>Open portal →</a>
+                </Button>
+              </>
             }
           >
             {null}

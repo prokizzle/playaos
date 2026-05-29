@@ -26,7 +26,7 @@ export interface OrgSettings {
 }
 
 export interface UpdateOrgSettingsFields {
-  name: string;
+  name?: string;
   description?: string | null;
   tagline?: string | null;
   logoUrl?: string | null;
@@ -62,23 +62,24 @@ export async function getOrgSettings(orgId: string): Promise<OrgSettings | null>
   return org ?? null;
 }
 
-/** Persist identity + branding fields. Hex/url validation lives in the action layer (Zod). */
+/**
+ * Persist identity + branding fields. Only keys present in `fields` are written
+ * (`undefined` = leave unchanged; `null` = clear). This lets the image actions
+ * update a single column without clobbering the others. Hex/url validation
+ * lives in the action layer (Zod).
+ */
 export async function updateOrgSettings(orgId: string, fields: UpdateOrgSettingsFields): Promise<void> {
-  await db
-    .update(organizations)
-    .set({
-      name: fields.name,
-      description: fields.description ?? null,
-      tagline: fields.tagline ?? null,
-      logoUrl: fields.logoUrl ?? null,
-      heroUrl: fields.heroUrl ?? null,
-      authLogoUrl: fields.authLogoUrl ?? null,
-      authPrimaryColor: fields.authPrimaryColor ?? null,
-      authLegalCopy: fields.authLegalCopy ?? null,
-      ...(fields.authShowPoweredBy === undefined ? {} : { authShowPoweredBy: fields.authShowPoweredBy }),
-      updatedAt: new Date().toISOString(),
-    })
-    .where(eq(organizations.id, orgId));
+  const updates: Partial<typeof organizations.$inferInsert> = { updatedAt: new Date().toISOString() };
+  if (fields.name !== undefined) updates.name = fields.name;
+  if (fields.description !== undefined) updates.description = fields.description;
+  if (fields.tagline !== undefined) updates.tagline = fields.tagline;
+  if (fields.logoUrl !== undefined) updates.logoUrl = fields.logoUrl;
+  if (fields.heroUrl !== undefined) updates.heroUrl = fields.heroUrl;
+  if (fields.authLogoUrl !== undefined) updates.authLogoUrl = fields.authLogoUrl;
+  if (fields.authPrimaryColor !== undefined) updates.authPrimaryColor = fields.authPrimaryColor;
+  if (fields.authLegalCopy !== undefined) updates.authLegalCopy = fields.authLegalCopy;
+  if (fields.authShowPoweredBy !== undefined) updates.authShowPoweredBy = fields.authShowPoweredBy;
+  await db.update(organizations).set(updates).where(eq(organizations.id, orgId));
 }
 
 export async function saveCustomDomain(

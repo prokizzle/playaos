@@ -57,7 +57,7 @@ vi.mock("@/lib/auth-admin-client", () => ({
   provisionOAuthClient: mockProvisionOAuthClient,
 }));
 
-const { provisionPortalOAuthClient } = await import("./actions");
+const { provisionPortalOAuthClient, provisionPortalOAuthClientFormAction } = await import("./actions");
 
 describe("provisionPortalOAuthClient", () => {
   beforeEach(() => {
@@ -117,16 +117,70 @@ describe("provisionPortalOAuthClient", () => {
     expect(mockProvisionOAuthClient).not.toHaveBeenCalled();
   });
 
-  it("returns a stable failure when auth app provisioning fails", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {
-      // silence expected ops log
-    });
+  it("surfaces the real error message when auth app provisioning fails", async () => {
     mockProvisionOAuthClient.mockRejectedValueOnce(new Error("auth app down"));
 
     const result = await provisionPortalOAuthClient("00000000-0000-4000-8000-000000000001");
 
-    expect(result).toEqual({ success: false, error: "provision_failed" });
-    expect(consoleError).toHaveBeenCalledWith("[platform][oauth-client-provisioning]", expect.any(Error));
-    consoleError.mockRestore();
+    expect(result).toEqual({ success: false, error: "auth app down" });
+  });
+
+  it("logs a tagged ops signal (without token values) when provisioning fails", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {
+      // swallow output during the test
+    });
+    mockProvisionOAuthClient.mockRejectedValueOnce(new Error("AUTH_ADMIN_API_TOKEN is required"));
+
+    await provisionPortalOAuthClient("00000000-0000-4000-8000-000000000001");
+
+    expect(consoleSpy).toHaveBeenCalledWith(
+      "[platform][oauth-provision]",
+      expect.objectContaining({
+        orgId: "00000000-0000-4000-8000-000000000001",
+        userId: "00000000-0000-4000-8000-000000000010",
+        error: "AUTH_ADMIN_API_TOKEN is required",
+      }),
+    );
+    // Sanity: payload doesn't leak any token value field.
+    const payload = consoleSpy.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty("token");
+    expect(payload).not.toHaveProperty("clientSecret");
+    consoleSpy.mockRestore();
+  });
+});
+
+describe("provisionPortalOAuthClientFormAction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "playaos.app");
+    mockGetPlatformUser.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010", email: "owner@example.com" });
+    mockRequireOrgAccess.mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000001",
+      name: "Waffles",
+      slug: "waffles",
+    });
+    mockFindOAuthClient.mockResolvedValue(null);
+  });
+
+  it("returns the real error message when the auth-admin client throws", async () => {
+    mockProvisionOAuthClient.mockRejectedValueOnce(new Error("AUTH_ADMIN_API_TOKEN is required"));
+
+    const result = await provisionPortalOAuthClientFormAction(
+      "00000000-0000-4000-8000-000000000001",
+      { ok: false, error: "" },
+      new FormData(),
+    );
+
+    expect(result).toEqual({ ok: false, error: "AUTH_ADMIN_API_TOKEN is required" });
+  });
+
+  it("returns { ok: true } when provisioning succeeds", async () => {
+    const result = await provisionPortalOAuthClientFormAction(
+      "00000000-0000-4000-8000-000000000001",
+      { ok: false, error: "" },
+      new FormData(),
+    );
+
+    expect(result).toEqual({ ok: true });
   });
 });

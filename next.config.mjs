@@ -2,6 +2,22 @@ import { withSentryConfig } from "@sentry/nextjs";
 import createWithVercelToolbar from "@vercel/toolbar/plugins/next";
 import { withAxiom } from "next-axiom";
 
+// Pin next/image to THIS Supabase project's public storage path so the
+// optimizer can't be abused as an open image proxy for arbitrary Supabase
+// projects. Falls back to no Supabase pattern when the env var is unset.
+const supabaseHost = (() => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!url) return undefined;
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return undefined;
+  }
+})();
+const supabaseRemotePattern = supabaseHost
+  ? [{ hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }]
+  : [];
+
 // CSP for embed pages — keep in sync with src/lib/embed/security.ts.
 // Duplication is unavoidable: next.config.mjs is plain ESM and cannot import TS files.
 // A test in src/lib/embed/security.test.ts asserts both strings match.
@@ -48,7 +64,7 @@ const nextConfig = {
     remotePatterns: [
       { hostname: "www.gravatar.com" },
       { hostname: "*.public.blob.vercel-storage.com" },
-      { hostname: "*.supabase.co" },
+      ...supabaseRemotePattern,
     ],
   },
   async headers() {

@@ -2,7 +2,14 @@ import { Card, PageHeader } from "@playaos/ui-kit";
 
 import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 
-import { saveCustomDomain, saveSignInOptions, updateBranding, updateGeneral } from "./actions";
+import {
+  removeBrandingImage,
+  saveCustomDomain,
+  saveSignInOptions,
+  updateBranding,
+  updateGeneral,
+  uploadBrandingImage,
+} from "./actions";
 import { BrandingForm } from "./branding-form";
 import { CustomDomainForm } from "./custom-domain-form";
 import { getOrgSettings, getSignInOptions } from "./data";
@@ -61,12 +68,26 @@ export default async function OrgSettingsPage({ params }: OrgSettingsProps) {
         <Card title="Branding" className="shadow-sm">
           <BrandingForm
             initialValues={{
-              logoUrl: settings.logoUrl,
-              heroUrl: settings.heroUrl,
-              authLogoUrl: settings.authLogoUrl,
               authPrimaryColor: settings.authPrimaryColor,
               authLegalCopy: settings.authLegalCopy,
               authShowPoweredBy: settings.authShowPoweredBy,
+            }}
+            imageFields={{
+              logo: {
+                currentUrl: settings.logoUrl,
+                uploadAction: uploadBrandingImage.bind(null, orgId, "logo"),
+                removeAction: removeBrandingImage.bind(null, orgId, "logo"),
+              },
+              hero: {
+                currentUrl: settings.heroUrl,
+                uploadAction: uploadBrandingImage.bind(null, orgId, "hero"),
+                removeAction: removeBrandingImage.bind(null, orgId, "hero"),
+              },
+              authLogo: {
+                currentUrl: settings.authLogoUrl,
+                uploadAction: uploadBrandingImage.bind(null, orgId, "authLogo"),
+                removeAction: removeBrandingImage.bind(null, orgId, "authLogo"),
+              },
             }}
             actions={{ updateBranding: updateBranding.bind(null, orgId) }}
           />

@@ -7,29 +7,28 @@ import { BrandingForm } from "./branding-form";
 
 describe("BrandingForm", () => {
   const initialValues = {
-    logoUrl: "https://x/logo.png",
-    heroUrl: null,
-    authLogoUrl: null,
     authPrimaryColor: "#ff0000",
     authLegalCopy: null,
     authShowPoweredBy: true,
   };
 
-  it("submits all branding fields via the injected action", async () => {
-    const updateBranding = vi.fn().mockResolvedValue({ success: true });
-    render(<BrandingForm initialValues={initialValues} actions={{ updateBranding }} />);
+  const imageFields = {
+    logo: { currentUrl: "https://x/logo.png", uploadAction: vi.fn(), removeAction: vi.fn() },
+    hero: { currentUrl: null, uploadAction: vi.fn(), removeAction: vi.fn() },
+    authLogo: { currentUrl: null, uploadAction: vi.fn(), removeAction: vi.fn() },
+  };
 
-    fireEvent.change(screen.getByRole("textbox", { name: /hero image url/i }), {
-      target: { value: "https://x/hero.jpg" },
-    });
+  it("submits the auth branding fields via the injected action", async () => {
+    const updateBranding = vi.fn().mockResolvedValue({ success: true });
+    render(<BrandingForm initialValues={initialValues} imageFields={imageFields} actions={{ updateBranding }} />);
+
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
 
     await waitFor(() =>
       expect(updateBranding).toHaveBeenCalledWith(
         expect.objectContaining({
-          logoUrl: "https://x/logo.png",
-          heroUrl: "https://x/hero.jpg",
           authPrimaryColor: "#ff0000",
+          authShowPoweredBy: true,
         }),
       ),
     );
@@ -37,11 +36,19 @@ describe("BrandingForm", () => {
 
   it("toggles authShowPoweredBy", async () => {
     const updateBranding = vi.fn().mockResolvedValue({ success: true });
-    render(<BrandingForm initialValues={initialValues} actions={{ updateBranding }} />);
+    render(<BrandingForm initialValues={initialValues} imageFields={imageFields} actions={{ updateBranding }} />);
     fireEvent.click(screen.getByRole("checkbox", { name: /powered by/i }));
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
     await waitFor(() =>
       expect(updateBranding).toHaveBeenCalledWith(expect.objectContaining({ authShowPoweredBy: false })),
     );
+  });
+
+  it("renders an upload field per branding image", () => {
+    const updateBranding = vi.fn().mockResolvedValue({ success: true });
+    render(<BrandingForm initialValues={initialValues} imageFields={imageFields} actions={{ updateBranding }} />);
+    expect(screen.getByLabelText(/^logo file/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/hero image file/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/auth logo file/i)).toBeInTheDocument();
   });
 });
