@@ -1,37 +1,46 @@
 import type { ReactNode } from "react";
 
-import { AdminShellLayout, type NavItem } from "@playaos/ui-kit";
+import { normalizeAdminRoles } from "@playa-os/auth";
+import { db } from "@playa-os/db/client";
+import { profiles } from "@playa-os/db/schema";
+import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { AdminShellLayout } from "@playaos/ui-kit";
+import { and, eq } from "drizzle-orm";
+
+import { AdminNav } from "@/components/admin-nav";
 
 import { AdminProviders } from "./admin-providers";
 
 /**
  * Admin layout — sidebar navigation for camp administrators.
  *
- * TODO: Integrate @playa-os/auth for session/role validation
- * TODO: Fetch profile and org data from API
- * TODO: Implement role-based nav (admin roles: finance, operations, membership)
+ * `requireAdminContext()` enforces admin-level access (throws ForbiddenError for
+ * non-admin org members) so a child route that forgets its own gate can't render
+ * the admin shell. It returns `role`; we still load `name`/`adminRoles`/
+ * `isDeveloper` (not part of its return shape) to drive the nav: full admins
+ * (super_admin / admin / isDeveloper) see every item; role-limited users see
+ * ungated items plus those matching their `adminRoles` sub-roles. The
+ * serializable role props are handed to the client `<AdminNav>` which renders
+ * the kit `SidebarNav`.
  */
+export default async function AdminLayout({ children }: { children: ReactNode }) {
+  const { profileId, orgId, role } = await requireAdminContext();
 
-const NAV_ITEMS: NavItem[] = [
-  { href: "/admin", label: "Dashboard" },
-  { href: "/admin/members", label: "Members" },
-  { href: "/admin/applications", label: "Applications" },
-  { href: "/admin/shelters", label: "Shelters" },
-  { href: "/admin/shifts", label: "Shifts" },
-  { href: "/admin/payments", label: "Payments" },
-  { href: "/admin/kitchen", label: "Kitchen" },
-  { href: "/admin/documents", label: "Documents" },
-  { href: "/admin/email", label: "Email" },
-  { href: "/admin/calendar", label: "Calendar" },
-  { href: "/admin/settings", label: "Settings" },
-];
+  const profile = await db.query.profiles.findFirst({
+    where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
+    columns: { name: true, adminRoles: true, isDeveloper: true },
+  });
 
-export default function AdminLayout({ children }: { children: ReactNode }) {
-  // TODO: Validate admin role via @playa-os/auth
-  // TODO: Fetch org name and profile from API
+  const isFullAdmin = role === "admin" || role === "super_admin" || profile?.isDeveloper === true;
+  const adminRoles = normalizeAdminRoles(profile?.adminRoles);
+
   return (
     <AdminProviders>
-      <AdminShellLayout navItems={NAV_ITEMS} orgName="Camp Admin" profileName="Admin User">
+      <AdminShellLayout
+        navSlot={<AdminNav adminRoles={adminRoles} isFullAdmin={isFullAdmin} />}
+        orgName="Camp Admin"
+        profileName={profile?.name ?? "Admin"}
+      >
         {children}
       </AdminShellLayout>
     </AdminProviders>

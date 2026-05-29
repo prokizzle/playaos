@@ -13,6 +13,7 @@ export {
   type BlockRegistry,
   Canvas,
   type CanvasProps,
+  closeMobileDrawer,
   DraggableRow,
   defineBlock,
   defineRegistry,
@@ -32,6 +33,10 @@ export {
   type MemberShellLayoutProps,
   type NavItem,
   type Path,
+  SidebarNav,
+  type SidebarNavItem,
+  type SidebarNavProps,
+  type SidebarNavSection,
   useEditMode,
 } from "@playaos/ui";
 
