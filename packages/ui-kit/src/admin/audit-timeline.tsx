@@ -3,7 +3,7 @@
 import { formatDistanceToNow } from "date-fns";
 import { AlertCircle, CheckCircle, Clock, Mail, Webhook, XCircle } from "lucide-react";
 
-interface EmailLogEntry {
+export interface EmailLogEntry {
   id: string;
   email_type: string;
   subject: string;
@@ -13,7 +13,7 @@ interface EmailLogEntry {
   user?: { name: string } | null;
 }
 
-interface WebhookLogEntry {
+export interface WebhookLogEntry {
   id: string;
   provider: string;
   event_type: string;
@@ -26,7 +26,7 @@ type AuditEvent =
   | { type: "email"; data: EmailLogEntry; timestamp: string }
   | { type: "webhook"; data: WebhookLogEntry; timestamp: string };
 
-interface AuditTimelineProps {
+export interface AuditTimelineProps {
   emailLogs: EmailLogEntry[];
   webhookLogs: WebhookLogEntry[];
   limit?: number;

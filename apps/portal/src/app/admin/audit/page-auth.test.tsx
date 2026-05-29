@@ -26,9 +26,6 @@ vi.mock("@playaos/ui-kit", () => ({
   Card: ({ children }: { children?: ReactNode }) => children ?? null,
   PageHeader: () => null,
   StatCard: () => null,
-}));
-
-vi.mock("@playa-os/portal-ui/admin/audit-timeline", () => ({
   AuditTimeline: () => null,
 }));
 

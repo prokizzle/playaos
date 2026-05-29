@@ -1,8 +1,7 @@
 import { db } from "@playa-os/db/client";
 import { emailLogs, webhookLogs } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { AuditTimeline } from "@playa-os/portal-ui/admin/audit-timeline";
-import { Card } from "@playaos/ui-kit";
+import { AuditTimeline, Card } from "@playaos/ui-kit";
 import { desc, eq } from "drizzle-orm";
 import { History, Mail, Webhook } from "lucide-react";
 import type { Metadata } from "next";

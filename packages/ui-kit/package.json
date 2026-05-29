@@ -19,6 +19,7 @@
     "build": "tsup && pnpm style:build",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "style:build": "tailwindcss -i src/styles.css -o style.css --minify"
   },
   "keywords": ["playaos", "react", "ui", "design-system"],
@@ -30,15 +31,22 @@
   "devDependencies": {
     "@playaos/ui": "workspace:*",
     "@tailwindcss/cli": "^4.3.0",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.0",
     "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.2",
     "daisyui": "^5.5.20",
     "tailwindcss": "^4.3.0",
     "tsup": "^8.5.1",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.7"
   },
   "dependencies": {
     "@playaos/ui-default": "workspace:*",
     "clsx": "^2.1.1",
+    "date-fns": "^4.3.0",
+    "lucide-react": "^1.16.0",
     "tailwind-merge": "^3.6.0",
     "zod": "^4.4.3"
   }
