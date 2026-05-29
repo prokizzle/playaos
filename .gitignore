@@ -147,6 +147,8 @@ WaffleCamp_-_CLI_Quickstart-oauth-credentials.txt
 .windsurf/
 .zencoder/
 skills/
+# But the public marketing skills directory is a shipped web asset, not an agent working dir.
+!public/skills/
 .premium/
 .worktrees/
 .superpowers/

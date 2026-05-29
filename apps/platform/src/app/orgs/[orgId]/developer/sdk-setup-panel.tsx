@@ -1,0 +1,145 @@
+"use client";
+
+import { useState } from "react";
+
+import Link from "next/link";
+
+import { Button, Card } from "@playaos/ui-kit";
+import { Check, Copy } from "lucide-react";
+
+import type { SdkConfig } from "./actions";
+
+const API_KEY_PLACEHOLDER = "<create a key on the Developer page>";
+const CLIENT_ID_PLACEHOLDER = "<provision the Camp portal OAuth client first>";
+
+interface SdkSetupPanelProps {
+  config: SdkConfig;
+}
+
+/** The value to render for the client id — the resolved id, or a placeholder when unprovisioned. */
+function clientIdValue(clientId: string | null): string {
+  return clientId ?? CLIENT_ID_PLACEHOLDER;
+}
+
+/** Build the full `.env` block (all six lines, both groups) as copyable text. */
+function buildEnvBlock(config: SdkConfig): string {
+  return [
+    `PLAYAOS_API_KEY=${API_KEY_PLACEHOLDER}`,
+    `PLAYAOS_API_BASE_URL=${config.apiBaseUrl}`,
+    `PLAYAOS_ORG_ID=${config.orgId}`,
+    `NEXT_PUBLIC_PLAYAOS_CLIENT_ID=${clientIdValue(config.clientId)}`,
+    `NEXT_PUBLIC_PLAYAOS_ORG_SLUG=${config.orgSlug}`,
+    `NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=${config.authBaseUrl}`,
+  ].join("\n");
+}
+
+/** Build the AI-agent copy-paste prompt block. */
+function buildAiBlock(config: SdkConfig): string {
+  return [
+    `Set up the PlayaOS developer SDK (@playaos/sdk) in this app. Full instructions: ${config.skillUrl}`,
+    "",
+    "Config (create PLAYAOS_API_KEY on the PlayaOS Developer page):",
+    `PLAYAOS_API_BASE_URL=${config.apiBaseUrl}`,
+    `PLAYAOS_ORG_ID=${config.orgId}`,
+    `NEXT_PUBLIC_PLAYAOS_CLIENT_ID=${clientIdValue(config.clientId)}`,
+    `NEXT_PUBLIC_PLAYAOS_ORG_SLUG=${config.orgSlug}`,
+    `NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=${config.authBaseUrl}`,
+  ].join("\n");
+}
+
+export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
+  const [copied, setCopied] = useState<"env" | "ai" | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
+
+  const envBlock = buildEnvBlock(config);
+  const aiBlock = buildAiBlock(config);
+  const missingClient = config.clientId === null;
+
+  const copyToClipboard = async (text: string, kind: "env" | "ai") => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyError(null);
+      setCopied(kind);
+      setTimeout(() => setCopied(null), 2000);
+    } catch (_err) {
+      setCopyError("Couldn't copy to clipboard. Select the text and copy manually.");
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {missingClient && (
+        <div role="alert" className="alert alert-warning text-sm">
+          <span>
+            No <strong>Camp portal</strong> OAuth client is provisioned for this org, so the public client id is a
+            placeholder.{" "}
+            <Link href={`/orgs/${config.orgId}/integrations`} className="link font-medium">
+              Provision the Camp portal OAuth client
+            </Link>{" "}
+            to fill it in.
+          </span>
+        </div>
+      )}
+
+      {copyError && (
+        <div role="alert" className="alert alert-error text-sm">
+          <span>{copyError}</span>
+        </div>
+      )}
+
+      <Card
+        title="Environment variables"
+        subtitle="Add these to your app's .env file."
+        className="shadow-sm"
+        actions={
+          <Button variant="primary" size="sm" onClick={() => copyToClipboard(envBlock, "env")}>
+            {copied === "env" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            Copy .env
+          </Button>
+        }
+      >
+        <div className="space-y-4">
+          <div>
+            <div className="font-medium text-sm">Server-side (never expose to the browser)</div>
+            <pre className="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 font-mono text-xs">
+              <code>
+                {`PLAYAOS_API_KEY=${API_KEY_PLACEHOLDER}\n`}
+                {`PLAYAOS_API_BASE_URL=${config.apiBaseUrl}\n`}
+                {`PLAYAOS_ORG_ID=${config.orgId}`}
+              </code>
+            </pre>
+          </div>
+          <div>
+            <div className="font-medium text-sm">Public (safe to expose)</div>
+            <pre className="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 font-mono text-xs">
+              <code>
+                {`NEXT_PUBLIC_PLAYAOS_CLIENT_ID=${clientIdValue(config.clientId)}\n`}
+                {`NEXT_PUBLIC_PLAYAOS_ORG_SLUG=${config.orgSlug}\n`}
+                {`NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=${config.authBaseUrl}`}
+              </code>
+            </pre>
+          </div>
+        </div>
+      </Card>
+
+      <Card
+        title="Set up with an AI agent"
+        subtitle="Paste this into Claude Code (or any coding agent) to wire up the SDK."
+        className="shadow-sm"
+        actions={
+          <Button variant="primary" size="sm" onClick={() => copyToClipboard(aiBlock, "ai")}>
+            {copied === "ai" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            Copy prompt
+          </Button>
+        }
+      >
+        <pre
+          data-testid="sdk-ai-block"
+          className="overflow-x-auto whitespace-pre-wrap rounded bg-base-200 px-3 py-2 font-mono text-xs"
+        >
+          <code>{aiBlock}</code>
+        </pre>
+      </Card>
+    </div>
+  );
+}
