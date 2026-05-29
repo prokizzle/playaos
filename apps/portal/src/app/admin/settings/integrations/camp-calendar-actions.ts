@@ -4,26 +4,21 @@ import { db } from "@playa-os/db/client";
 import { appConfig } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { createCalendar, listCalendars } from "@playa-os/portal-data/google/calendar";
+import { resolveCampCalendarSelection } from "@playa-os/portal-data/google/camp-calendar";
 import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { AuthError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { eq } from "drizzle-orm";
 
 export async function getCampCalendarConfig() {
   const { orgId } = await requireOrgContext();
 
-  const config = await db.query.appConfig.findFirst({
-    where: eq(appConfig.orgId, orgId),
-    columns: { campGoogleCalendarId: true, campGoogleCalendarName: true },
-  });
+  // Read-only config fetch — only needs {id, name}; must NOT fetch/refresh a token
+  // (the legacy fallback user may have no Google token, which previously threw).
+  const selection = await resolveCampCalendarSelection(orgId);
+  if (!selection) return null;
 
-  if (!config?.campGoogleCalendarId) return null;
-
-  return {
-    id: config.campGoogleCalendarId,
-    name: config.campGoogleCalendarName ?? "Camp Calendar",
-  };
+  return { id: selection.calendar.id, name: selection.calendar.name };
 }
 
 export async function saveCampCalendar(calendarId: string, calendarName: string) {

@@ -1,16 +1,12 @@
 import Link from "next/link";
 
-import { db } from "@playa-os/db/client";
-import { appConfig } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { listEvents } from "@playa-os/portal-data/google/calendar";
-import { GOOGLE_CALENDAR_SCOPES } from "@playa-os/portal-data/google/constants";
-import { hasAllScopes } from "@playa-os/portal-data/google/scopes";
-import { getValidGoogleAccessToken } from "@playa-os/portal-data/google/tokens";
+import { resolveCampCalendarAccess } from "@playa-os/portal-data/google/camp-calendar";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button, Card } from "@playaos/ui-kit";
 import { addDays } from "date-fns";
-import { eq } from "drizzle-orm";
-import { Calendar, ExternalLink, Settings } from "lucide-react";
+import { Calendar, Settings } from "lucide-react";
 import type { Metadata } from "next";
 
 import { CalendarEventList } from "./calendar-event-list";
@@ -22,54 +18,29 @@ export const metadata: Metadata = {
   description: "Manage camp events on Google Calendar",
 };
 
-// Inline helper — admin/settings/integrations is not yet extracted to apps/portal.
-// When that slice extracts, lift this into @playa-os/portal-data/queries/camp-calendar.
-async function getCampCalendarConfig(orgId: string) {
-  const config = await db.query.appConfig.findFirst({
-    where: eq(appConfig.orgId, orgId),
-    columns: { campGoogleCalendarId: true, campGoogleCalendarName: true },
-  });
-  if (!config?.campGoogleCalendarId) return null;
-  return { id: config.campGoogleCalendarId, name: config.campGoogleCalendarName ?? "Camp Calendar" };
-}
-
 export default async function AdminCalendarPage() {
   // V2: admin entry-gate (was requireOrgContext).
   const { orgId, userId } = await requireAdminContext();
 
-  const connected = await hasAllScopes(userId, GOOGLE_CALENDAR_SCOPES);
-
-  if (!connected) {
-    return (
-      <div className="space-y-8">
-        <div>
-          <h1 className="flex items-center gap-2 font-bold text-2xl">
-            <Calendar className="h-6 w-6 text-primary" />
-            Calendar
-          </h1>
-          <p className="mt-1 text-base-content/60">Manage camp events on Google Calendar</p>
-        </div>
-
-        <Card>
-          <div className="py-8 text-center">
-            <Calendar className="mx-auto mb-4 h-12 w-12 text-base-content/30" aria-hidden="true" />
-            <p className="text-base-content/60">Google Calendar is not connected.</p>
-            <Button asChild variant="primary" size="sm" className="mt-4">
-              <Link href="/admin/settings/integrations">
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                Connect in Settings
-              </Link>
-            </Button>
-          </div>
-        </Card>
-      </div>
-    );
+  // Gate the camp-calendar UI on whether camp-calendar ACCESS resolves — not on the
+  // viewing admin's personal Google scopes. With dual-auth (ADR-027) the camp calendar
+  // can come from the ORG connection, whose token is valid regardless of whether this
+  // admin connected their personal Google. resolveCampCalendarAccess only returns:
+  //   - org access when the org token is valid, and
+  //   - legacy access when the admin's personal token (+ scopes) is usable.
+  // So `access` presence already implies a usable token+scopes for whichever source —
+  // no separate personal-scope gate needed.
+  // Fetching a valid token can throw GoogleAuthError (token revoked / not connected /
+  // missing admin token) — degrade to the "no camp calendar configured" empty state
+  // below instead of crashing the page.
+  let access: Awaited<ReturnType<typeof resolveCampCalendarAccess>> = null;
+  try {
+    access = await resolveCampCalendarAccess(orgId, userId);
+  } catch (err) {
+    logError(err, { action: "admin-calendar-resolve-camp-calendar", extra: { orgId } });
   }
 
-  // V1: scope query to orgId (was already via root helper; explicit here now).
-  const campCalendar = await getCampCalendarConfig(orgId);
-
-  if (!campCalendar) {
+  if (!access) {
     return (
       <div className="space-y-8">
         <div>
@@ -99,8 +70,9 @@ export default async function AdminCalendarPage() {
     );
   }
 
-  const calendarId = campCalendar.id;
-  const accessToken = await getValidGoogleAccessToken(userId);
+  const campCalendar = access.calendar;
+  const calendarId = access.calendar.id;
+  const accessToken = access.accessToken;
 
   let events: Awaited<ReturnType<typeof listEvents>> = [];
   try {

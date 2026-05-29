@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { db, oauthClients } from "@playa-os/db";
+import { db, oauthClients, orgGoogleConnections } from "@playa-os/db";
 import { Badge, Button, Card, PageHeader } from "@playaos/ui-kit";
 import { desc, eq } from "drizzle-orm";
 
@@ -18,6 +18,8 @@ import {
   saveGivebutterAction,
   setGivebutterActiveAction,
 } from "./givebutter-actions";
+import { disconnectOrgGoogle, listOrgWritableCalendars, pickOrgCampCalendar } from "./google-calendar-actions";
+import { GoogleCampCalendarPanel } from "./google-camp-calendar-panel";
 import { CrowdedPanelSection, GivebutterPanelSection, WebhooksPanelSection } from "./panel-sections";
 import {
   createWebhookAction,
@@ -58,6 +60,10 @@ export default async function OrgIntegrationsPage({ params }: OrgIntegrationsPro
   const givebutterStatus = await getGivebutterStatusAction(org.id);
   const webhooksResult = await listWebhooksAction(org.id);
   const crowdedResult = await getCrowdedStatusAction(org.id);
+  const googleConnection = await db.query.orgGoogleConnections.findFirst({
+    where: eq(orgGoogleConnections.orgId, org.id),
+    columns: { calendarName: true },
+  });
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -98,6 +104,13 @@ export default async function OrgIntegrationsPage({ params }: OrgIntegrationsPro
             </p>
           ) : null}
         </Card>
+
+        <GoogleCampCalendarPanel
+          orgId={org.id}
+          connected={!!googleConnection}
+          calendarName={googleConnection?.calendarName ?? null}
+          actions={{ pickOrgCampCalendar, disconnectOrgGoogle, listOrgWritableCalendars }}
+        />
 
         <Card title="OAuth clients" className="shadow-sm">
           {clients.length > 0 ? (
