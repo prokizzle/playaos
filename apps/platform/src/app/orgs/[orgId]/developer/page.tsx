@@ -1,4 +1,6 @@
-import { PageHeader } from "@playaos/ui-kit";
+import Link from "next/link";
+
+import { Button, PageHeader } from "@playaos/ui-kit";
 
 import { requirePlatformUser } from "@/lib/platform-auth";
 
@@ -40,6 +42,11 @@ export default async function OrgDeveloperPage({ params }: OrgDeveloperProps) {
         title="Developer"
         subtitle="API keys for the PlayaOS MCP server and REST API. Keys are shown once on creation — store them somewhere safe."
         className="mb-6"
+        actions={
+          <Button asChild variant="ghost" size="sm">
+            <Link href={`/orgs/${orgId}/developer/setup`}>SDK setup</Link>
+          </Button>
+        }
       />
 
       <ApiKeysPanel

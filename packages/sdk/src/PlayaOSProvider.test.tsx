@@ -203,4 +203,56 @@ describe("PlayaOSProvider", () => {
     );
     expect(captured?.appearance).toBe(appearance);
   });
+
+  it("exposes clientId, orgId, and authBaseUrl to descendants when passed", () => {
+    let captured: PlayaOSContextValue | undefined;
+    function Probe() {
+      captured = usePlayaOSContext();
+      return null;
+    }
+    render(
+      <PlayaOSProvider
+        apiKey="pk_test_abc"
+        organization="demo-camp"
+        clientId="client_123"
+        orgId="org_456"
+        authBaseUrl="https://auth.example.com"
+      >
+        <Probe />
+      </PlayaOSProvider>,
+    );
+    expect(captured?.clientId).toBe("client_123");
+    expect(captured?.orgId).toBe("org_456");
+    expect(captured?.authBaseUrl).toBe("https://auth.example.com");
+  });
+
+  it("defaults authBaseUrl to https://auth.playaos.app when omitted", () => {
+    let captured: PlayaOSContextValue | undefined;
+    function Probe() {
+      captured = usePlayaOSContext();
+      return null;
+    }
+    render(
+      <PlayaOSProvider apiKey="pk_test_abc" organization="demo-camp">
+        <Probe />
+      </PlayaOSProvider>,
+    );
+    expect(captured?.authBaseUrl).toBe("https://auth.playaos.app");
+    expect(captured?.clientId).toBeUndefined();
+    expect(captured?.orgId).toBeUndefined();
+  });
+
+  it("strips a trailing slash from authBaseUrl", () => {
+    let captured: PlayaOSContextValue | undefined;
+    function Probe() {
+      captured = usePlayaOSContext();
+      return null;
+    }
+    render(
+      <PlayaOSProvider apiKey="pk_test_abc" organization="demo-camp" authBaseUrl="https://auth.example.com/">
+        <Probe />
+      </PlayaOSProvider>,
+    );
+    expect(captured?.authBaseUrl).toBe("https://auth.example.com");
+  });
 });

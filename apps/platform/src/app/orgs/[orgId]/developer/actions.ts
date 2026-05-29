@@ -19,11 +19,14 @@ import {
   API_KEY_SCOPES,
   type ApiKeyScope,
   createApiKey,
+  db,
   getOrgConfig,
   getProfileIdBySupabaseUser,
   listApiKeys,
+  oauthClients,
   revokeApiKey,
 } from "@playa-os/db";
+import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { getPlatformUser, requireOrgAccess } from "@/lib/platform-auth";
@@ -73,6 +76,29 @@ export interface DeveloperPageData {
   keys: ApiKeyRow[];
   mcpUrl: string;
   availableScopes: readonly string[];
+}
+
+export interface SdkConfig {
+  orgId: string;
+  orgSlug: string;
+  clientId: string | null;
+  apiBaseUrl: string;
+  authBaseUrl: string;
+  skillUrl: string;
+}
+
+function baseDomain(): string {
+  return process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
+}
+
+/** The org's public host: its custom domain, otherwise `{slug}.{BASE_DOMAIN}`. */
+function orgHost(org: { slug: string | null; customDomain: string | null } | null | undefined): string {
+  return org?.customDomain ?? `${org?.slug ?? "your-camp"}.${baseDomain()}`;
+}
+
+/** Scheme-aware URL for a host: `http://` for local dev hosts, `https://` otherwise. */
+function hostUrl(host: string): string {
+  return host.startsWith("localhost") || host.includes("local.") ? `http://${host}` : `https://${host}`;
 }
 
 /**
@@ -171,9 +197,7 @@ export async function loadDeveloperPageData(orgId: string): Promise<DeveloperPag
 
   const [keys, org] = await Promise.all([listApiKeys(orgId), getOrgConfig(orgId)]);
 
-  const baseDomain = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
-  const host = org?.customDomain ?? `${org?.slug ?? "your-camp"}.${baseDomain}`;
-  const mcpUrl = host.startsWith("localhost") || host.includes("local.") ? `http://${host}` : `https://${host}`;
+  const mcpUrl = hostUrl(orgHost(org));
 
   return {
     keys: keys.map((k) => ({
@@ -186,5 +210,36 @@ export async function loadDeveloperPageData(orgId: string): Promise<DeveloperPag
     })),
     mcpUrl,
     availableScopes: API_KEY_SCOPES,
+  };
+}
+
+/**
+ * Resolve the six connection values a camp's app needs to wire up `@playaos/sdk`.
+ * Gated identically to `loadDeveloperPageData`: returns `null` when the caller is
+ * not a super_admin of the org (or the org is not found).
+ */
+export async function loadSdkConfig(orgId: string): Promise<SdkConfig | null> {
+  try {
+    await authorize(orgId);
+  } catch {
+    return null;
+  }
+
+  const org = await getOrgConfig(orgId);
+  if (!org) return null;
+
+  const clients = await db.query.oauthClients.findMany({
+    where: eq(oauthClients.orgId, orgId),
+    orderBy: [desc(oauthClients.createdAt)],
+  });
+  const activePortalClient = clients.find((client) => client.name === "Camp portal" && !client.revokedAt);
+
+  return {
+    orgId: org.id,
+    orgSlug: org.slug,
+    clientId: activePortalClient ? (activePortalClient.supabaseClientId ?? activePortalClient.clientId) : null,
+    apiBaseUrl: hostUrl(orgHost(org)),
+    authBaseUrl: `https://auth.${baseDomain()}`,
+    skillUrl: `https://${baseDomain()}/skills/playaos-sdk-setup.md`,
   };
 }
