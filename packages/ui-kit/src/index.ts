@@ -41,6 +41,8 @@ export {
   useEditMode,
 } from "@playaos/ui-default";
 
+export type { AuditTimelineProps, EmailLogEntry, WebhookLogEntry } from "./admin/audit-timeline.js";
+export { AuditTimeline } from "./admin/audit-timeline.js";
 // PlayaOS brand-themed components
 export type { AlertTileProps } from "./alert-tile.js";
 export { AlertTile } from "./alert-tile.js";
