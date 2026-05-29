@@ -24,7 +24,10 @@ export interface OrgBranding {
  * Relative paths (starting with /) are always allowed (same-origin).
  */
 const ALLOWED_IMAGE_HOSTS = ["www.gravatar.com"];
-const ALLOWED_IMAGE_SUFFIXES = [".public.blob.vercel-storage.com"];
+// `.supabase.co` covers the Supabase Storage public URL host
+// (e.g. {project}.supabase.co) where uploaded branding images live.
+// Only `*.supabase.co` is configured in next.config.mjs remotePatterns.
+const ALLOWED_IMAGE_SUFFIXES = [".public.blob.vercel-storage.com", ".supabase.co"];
 
 function isAllowedImageSrc(url: string | null | undefined): url is string {
   if (!url) return false;

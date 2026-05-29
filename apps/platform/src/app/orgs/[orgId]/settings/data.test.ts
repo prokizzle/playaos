@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const orgRow = vi.fn();
 const updateSet = vi.fn();
@@ -31,6 +31,11 @@ import { getOrgSettings, getSignInOptions, updateOrgSettings } from "./data";
 
 const ORG = "44444444-4444-4444-8444-444444444444";
 
+beforeEach(() => {
+  orgRow.mockReset();
+  updateSet.mockReset();
+});
+
 describe("getOrgSettings", () => {
   it("returns identity/branding/plan/domain fields for the org", async () => {
     orgRow.mockResolvedValue([{ name: "Camp Foo", slug: "camp-foo", plan: "free", customDomain: "foo.example" }]);
@@ -47,6 +52,25 @@ describe("updateOrgSettings", () => {
   it("persists identity + branding fields to the org", async () => {
     await updateOrgSettings(ORG, { name: "New Name", authShowPoweredBy: false });
     expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({ name: "New Name", authShowPoweredBy: false }));
+  });
+
+  it("writes only the provided identity field plus updatedAt (no image/color clobber)", async () => {
+    await updateOrgSettings(ORG, { name: "X" });
+    const payload = updateSet.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload).toHaveProperty("name", "X");
+    expect(payload).toHaveProperty("updatedAt");
+    expect(Object.keys(payload).sort()).toEqual(["name", "updatedAt"]);
+    for (const key of ["logoUrl", "heroUrl", "authLogoUrl", "authPrimaryColor"]) {
+      expect(payload).not.toHaveProperty(key);
+    }
+  });
+
+  it("writes a null image column when explicitly cleared, and nothing else", async () => {
+    await updateOrgSettings(ORG, { logoUrl: null });
+    const payload = updateSet.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload).toHaveProperty("logoUrl", null);
+    expect(payload).toHaveProperty("updatedAt");
+    expect(Object.keys(payload).sort()).toEqual(["logoUrl", "updatedAt"]);
   });
 });
 

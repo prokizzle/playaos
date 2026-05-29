@@ -1,6 +1,20 @@
 import { withSentryConfig } from "@sentry/nextjs";
 import type { NextConfig } from "next";
 
+// Pin next/image to THIS Supabase project's public storage path. A bare
+// `*.supabase.co` wildcard would let the optimizer be abused as an open
+// image proxy for any Supabase project. Falls back to no Supabase pattern
+// when the env var is unset (test/dev) — branding then renders the default.
+const supabaseHost = (() => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!url) return undefined;
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return undefined;
+  }
+})();
+
 const nextConfig: NextConfig = {
   output: "standalone",
   transpilePackages: [
@@ -16,6 +30,13 @@ const nextConfig: NextConfig = {
     "@playa-os/portal-infra",
     "@playa-os/portal-auth",
   ],
+  // Portal sanitizer allowlists *.supabase.co (Supabase Storage); next/image
+  // is pinned to this project's host + public storage path (see supabaseHost).
+  images: {
+    remotePatterns: supabaseHost
+      ? [{ protocol: "https" as const, hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }]
+      : [],
+  },
 };
 
 const hasSentryAuthToken = Boolean(process.env.SENTRY_AUTH_TOKEN);

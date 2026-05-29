@@ -17,6 +17,12 @@ describe("getLogoProps", () => {
     expect(result.src).toBe("/uploads/logo.png");
   });
 
+  it("returns org logo from a Supabase Storage public URL", () => {
+    const url = "https://exampleprojectrefaaa.supabase.co/storage/v1/object/public/branding/org/logo-1.png";
+    const result = getLogoProps({ logoUrl: url, name: "Demo" });
+    expect(result.src).toBe(url);
+  });
+
   it("falls back to default for disallowed host", () => {
     const result = getLogoProps({ logoUrl: "https://evil.com/logo.png", name: "Demo" });
     expect(result.src).toBe("/logo-nav.png");

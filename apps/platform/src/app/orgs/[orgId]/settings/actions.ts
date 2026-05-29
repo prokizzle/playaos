@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { deleteFile, extractStorageKey, getPublicUrl, uploadFile } from "@playa-os/portal-infra/storage";
 import { z } from "zod";
 
 import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
@@ -10,8 +11,26 @@ import {
   getOrgSettings,
   saveCustomDomain as saveCustomDomainData,
   saveSignInOptions as saveSignInOptionsData,
+  type UpdateOrgSettingsFields,
   updateOrgSettings,
 } from "./data";
+
+const BRANDING_BUCKET = "branding";
+const IMAGE_KINDS = {
+  logo: "logoUrl",
+  hero: "heroUrl",
+  authLogo: "authLogoUrl",
+} as const satisfies Record<string, keyof UpdateOrgSettingsFields>;
+export type BrandingImageKind = keyof typeof IMAGE_KINDS;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+// SVG is intentionally excluded: it can carry embedded scripts and the branding
+// bucket is public same-origin, making SVG uploads a stored-XSS vector.
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+};
 
 export interface GeneralInput {
   name: string;
@@ -20,9 +39,6 @@ export interface GeneralInput {
 }
 
 export interface BrandingInput {
-  logoUrl: string | null;
-  heroUrl: string | null;
-  authLogoUrl: string | null;
   authPrimaryColor: string | null;
   authLegalCopy: string | null;
   authShowPoweredBy: boolean;
@@ -40,12 +56,12 @@ export interface SignInInput {
 }
 
 export type ActionResult = { success: true } | { success: false; error: string };
+export type UploadResult = { success: true; data: { url: string } } | { success: false; error: string };
 
 const hexColor = z
   .string()
   .regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Must be a hex color (e.g. #ff0000)")
   .nullable();
-const httpUrl = z.string().url().nullable();
 const legalCopy = z.string().max(2000).nullable();
 const hostname = z
   .string()
@@ -59,7 +75,9 @@ function firstIssue(error: z.ZodError): string {
   return error.issues[0]?.message ?? "Invalid input";
 }
 
-async function authorize(orgId: string): Promise<{ ok: true } | { ok: false; result: ActionResult }> {
+async function authorize(
+  orgId: string,
+): Promise<{ ok: true } | { ok: false; result: { success: false; error: string } }> {
   const user = await requirePlatformUser();
   const org = await requireOrgAccess(orgId, user.id);
   if (!org) return { ok: false, result: { success: false, error: "You don't have access to this organization." } };
@@ -81,22 +99,13 @@ export async function updateGeneral(orgId: string, input: GeneralInput): Promise
   if (!gate.ok) return gate.result;
   const name = z.string().min(2).max(80).safeParse(input.name);
   if (!name.success) return { success: false, error: firstIssue(name.error) };
-  // Merge with a re-read so saving one section never blanks the others. authorize already
-  // confirmed the org exists, so a null here is a transient read failure — fail rather than
-  // overwrite the other sections with nulls.
-  const current = await getOrgSettings(orgId);
-  if (!current) return { success: false, error: "Could not load current settings. Please try again." };
+  // Partial update: only the identity fields this section owns. updateOrgSettings leaves
+  // image/color columns untouched, so a concurrent branding upload can't be clobbered.
   return toResult(
     updateOrgSettings(orgId, {
       name: name.data,
       description: input.description,
       tagline: input.tagline,
-      logoUrl: current.logoUrl,
-      heroUrl: current.heroUrl,
-      authLogoUrl: current.authLogoUrl,
-      authPrimaryColor: current.authPrimaryColor,
-      authLegalCopy: current.authLegalCopy,
-      authShowPoweredBy: current.authShowPoweredBy,
     }),
     orgId,
   );
@@ -107,38 +116,117 @@ export async function updateBranding(orgId: string, input: BrandingInput): Promi
   if (!gate.ok) return gate.result;
   const validated = z
     .object({
-      logoUrl: httpUrl,
-      heroUrl: httpUrl,
-      authLogoUrl: httpUrl,
       authPrimaryColor: hexColor,
       authLegalCopy: legalCopy,
       authShowPoweredBy: z.boolean(),
     })
     .safeParse({
-      logoUrl: input.logoUrl,
-      heroUrl: input.heroUrl,
-      authLogoUrl: input.authLogoUrl,
       authPrimaryColor: input.authPrimaryColor,
       authLegalCopy: input.authLegalCopy,
       authShowPoweredBy: input.authShowPoweredBy,
     });
   if (!validated.success) return { success: false, error: firstIssue(validated.error) };
-  const current = await getOrgSettings(orgId);
-  if (!current) return { success: false, error: "Could not load current settings. Please try again." };
+  // Image URLs are managed by uploadBrandingImage/removeBrandingImage; partial
+  // update leaves logo/hero/auth-logo columns untouched here.
   return toResult(
     updateOrgSettings(orgId, {
-      name: current.name,
-      description: current.description,
-      tagline: current.tagline,
-      logoUrl: input.logoUrl,
-      heroUrl: input.heroUrl,
-      authLogoUrl: input.authLogoUrl,
       authPrimaryColor: input.authPrimaryColor,
       authLegalCopy: input.authLegalCopy,
       authShowPoweredBy: input.authShowPoweredBy,
     }),
     orgId,
   );
+}
+
+/** Upload a branding image to the public `branding` bucket and store its URL. */
+export async function uploadBrandingImage(
+  orgId: string,
+  kind: BrandingImageKind,
+  formData: FormData,
+): Promise<UploadResult> {
+  const gate = await authorize(orgId);
+  if (!gate.ok) return gate.result;
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    return { success: false, error: "Please choose a file to upload." };
+  }
+  if (!file.type.startsWith("image/")) {
+    return { success: false, error: "Only image files are allowed." };
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return { success: false, error: "Image must be 5MB or smaller." };
+  }
+  const ext = IMAGE_EXTENSIONS[file.type];
+  if (!ext) {
+    return { success: false, error: "Unsupported image type. Use PNG, JPEG, WEBP, or GIF." };
+  }
+
+  const path = `${orgId}/${kind}-${Date.now()}-${crypto.randomUUID()}.${ext}`;
+  let uploaded = false;
+  try {
+    // Capture the prior object so we can clean it up after the column write succeeds.
+    const previous = await getOrgSettings(orgId);
+    const previousUrl = previous?.[IMAGE_KINDS[kind]] ?? null;
+
+    await uploadFile(BRANDING_BUCKET, path, file, file.type);
+    uploaded = true;
+    const url = getPublicUrl(BRANDING_BUCKET, path);
+    await updateOrgSettings(orgId, { [IMAGE_KINDS[kind]]: url });
+
+    if (previousUrl && previousUrl !== url) await bestEffortDeleteBrandingObject(orgId, previousUrl);
+
+    revalidatePath(`/orgs/${orgId}/settings`);
+    return { success: true, data: { url } };
+  } catch (error) {
+    // The upload landed but a later step failed — delete the orphaned new object (best-effort).
+    if (uploaded) {
+      await deleteFile(BRANDING_BUCKET, path).catch((cleanupError) => {
+        // biome-ignore lint/suspicious/noConsole: tagged server-side orphan-cleanup observability (Vercel runtime logs).
+        console.error("[platform][branding-orphan-cleanup]", {
+          bucket: BRANDING_BUCKET,
+          key: path,
+          error: cleanupError,
+        });
+      });
+    }
+    return { success: false, error: error instanceof Error ? error.message : "Upload failed" };
+  }
+}
+
+/**
+ * Best-effort removal of a stored branding object. Never throws — orphan cleanup must not fail the action.
+ * Refuses to delete keys outside the caller org's namespace: the column was previously a free-form URL
+ * input, so a crafted/legacy value pointing at another org's object must not cause a cross-tenant delete.
+ */
+async function bestEffortDeleteBrandingObject(orgId: string, url: string): Promise<void> {
+  const key = extractStorageKey(url, BRANDING_BUCKET);
+  if (!key) return;
+  if (!key.startsWith(`${orgId}/`)) return;
+  // Orphan cleanup is best-effort; a missing object must not fail the action.
+  await deleteFile(BRANDING_BUCKET, key).catch((error) => {
+    // biome-ignore lint/suspicious/noConsole: tagged server-side orphan-cleanup observability (Vercel runtime logs).
+    console.error("[platform][branding-orphan-cleanup]", { bucket: BRANDING_BUCKET, key, error });
+  });
+}
+
+/** Clear a branding image URL and best-effort delete the stored object. */
+export async function removeBrandingImage(orgId: string, kind: BrandingImageKind): Promise<ActionResult> {
+  const gate = await authorize(orgId);
+  if (!gate.ok) return gate.result;
+  // Read the current URL first so we can clean up the stored object after clearing the
+  // column. A failed read is surfaced as an error rather than silently clearing the column
+  // without orphan cleanup (which would leak the stored file).
+  let currentUrl: string | null;
+  try {
+    const current = await getOrgSettings(orgId);
+    currentUrl = current?.[IMAGE_KINDS[kind]] ?? null;
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : "Failed to load current image." };
+  }
+  const result = await toResult(updateOrgSettings(orgId, { [IMAGE_KINDS[kind]]: null }), orgId);
+  if (result.success && currentUrl) await bestEffortDeleteBrandingObject(orgId, currentUrl);
+  return result;
 }
 
 export async function saveCustomDomain(orgId: string, input: CustomDomainInput): Promise<ActionResult> {
