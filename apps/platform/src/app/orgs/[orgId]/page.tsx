@@ -1,6 +1,4 @@
-import Link from "next/link";
-
-import { Button, PageHeader, StatCard } from "@playaos/ui-kit";
+import { PageHeader, StatCard } from "@playaos/ui-kit";
 
 // TODO: Fetch org details + stats from API
 // TODO: Show member count, plan, quick actions, portal link
@@ -17,27 +15,7 @@ export default async function OrgDashboardPage({ params }: OrgDashboardProps) {
 
   return (
     <div>
-      <PageHeader
-        title="Organization Dashboard"
-        subtitle={`Org ID: ${orgId}`}
-        className="mb-6"
-        actions={
-          <>
-            <Button asChild variant="ghost" size="sm">
-              <Link href={`/orgs/${orgId}/admins`}>Admins</Link>
-            </Button>
-            <Button asChild variant="ghost" size="sm">
-              <Link href={`/orgs/${orgId}/settings`}>Settings</Link>
-            </Button>
-            <Button asChild variant="ghost" size="sm">
-              <Link href={`/orgs/${orgId}/integrations`}>Integrations</Link>
-            </Button>
-            <Button asChild variant="ghost" size="sm">
-              <Link href={`/orgs/${orgId}/developer`}>Developer</Link>
-            </Button>
-          </>
-        }
-      />
+      <PageHeader title="Organization Dashboard" subtitle={`Org ID: ${orgId}`} className="mb-6" />
 
       {/* TODO: Replace with real stats from API */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
