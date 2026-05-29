@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockGetPlatformUser = vi.hoisted(() =>
   vi.fn().mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010", email: "owner@example.com" }),
 );
-const mockFindOrg = vi.hoisted(() =>
+const mockRequireOrgAccess = vi.hoisted(() =>
   vi.fn().mockResolvedValue({ id: "00000000-0000-4000-8000-000000000001", name: "Waffles", slug: "waffles" }),
 );
 const mockFindOAuthClient = vi.hoisted(() => vi.fn().mockResolvedValue(null));
@@ -25,18 +25,14 @@ const mockRevalidatePath = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/platform-auth", () => ({
   getPlatformUser: mockGetPlatformUser,
   requirePlatformUser: mockGetPlatformUser,
+  requireOrgAccess: mockRequireOrgAccess,
 }));
 
 vi.mock("@playa-os/db", () => ({
   db: {
     query: {
-      organizations: { findFirst: mockFindOrg },
       oauthClients: { findFirst: mockFindOAuthClient },
     },
-  },
-  organizations: {
-    id: "organizations.id",
-    ownerSupabaseUserId: "organizations.ownerSupabaseUserId",
   },
   oauthClients: {
     orgId: "oauthClients.orgId",
@@ -68,7 +64,11 @@ describe("provisionPortalOAuthClient", () => {
     vi.clearAllMocks();
     vi.stubEnv("NEXT_PUBLIC_BASE_DOMAIN", "playaos.app");
     mockGetPlatformUser.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000010", email: "owner@example.com" });
-    mockFindOrg.mockResolvedValue({ id: "00000000-0000-4000-8000-000000000001", name: "Waffles", slug: "waffles" });
+    mockRequireOrgAccess.mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000001",
+      name: "Waffles",
+      slug: "waffles",
+    });
     mockFindOAuthClient.mockResolvedValue(null);
   });
 
@@ -76,7 +76,10 @@ describe("provisionPortalOAuthClient", () => {
     const result = await provisionPortalOAuthClient("00000000-0000-4000-8000-000000000001");
 
     expect(result).toEqual({ success: true, clientId: "supabase-client-1" });
-    expect(mockFindOrg).toHaveBeenCalled();
+    expect(mockRequireOrgAccess).toHaveBeenCalledWith(
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000010",
+    );
     expect(mockProvisionOAuthClient).toHaveBeenCalledWith({
       orgId: "00000000-0000-4000-8000-000000000001",
       label: "Camp portal",
@@ -105,8 +108,8 @@ describe("provisionPortalOAuthClient", () => {
     expect(mockProvisionOAuthClient).not.toHaveBeenCalled();
   });
 
-  it("rejects orgs not owned by the current user", async () => {
-    mockFindOrg.mockResolvedValueOnce(null);
+  it("rejects orgs the caller cannot access", async () => {
+    mockRequireOrgAccess.mockResolvedValueOnce(null);
 
     const result = await provisionPortalOAuthClient("00000000-0000-4000-8000-000000000001");
 
