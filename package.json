@@ -97,7 +97,7 @@
     "@userback/widget": "^0.3.12",
     "@vercel/toolbar": "^0.2.6",
     "ai": "^6.0.191",
-    "axios": "^1.16.1",
+    "axios": "^1.16.0",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "daisyui": "^5.5.20",
