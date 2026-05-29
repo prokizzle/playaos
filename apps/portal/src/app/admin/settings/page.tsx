@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { requireOrgContext } from "@playa-os/portal-auth/context";
-import { AlertTriangle, Calendar, Clock, Code2, Database, Key, Palette, Shield, Users } from "lucide-react";
+import { AlertTriangle, Calendar, Clock, Database, Key, Palette, Shield, Users } from "lucide-react";
 
 /**
  * Advanced Settings Page - Super Admin Only
@@ -117,23 +117,6 @@ export default async function AdvancedSettingsPage() {
             <p className="text-base-content/60 text-sm">Database and backup tools</p>
             <p className="mb-4 text-base-content/60 text-sm">Export data, manage backups, and perform maintenance.</p>
             <span className="text-base-content/60 text-sm">Coming soon</span>
-          </div>
-        </div>
-
-        {/* Developer */}
-        <div className="card bg-base-100 shadow">
-          <div className="card-body">
-            <h2 className="card-title flex items-center gap-2">
-              <Code2 className="h-5 w-5" />
-              Developer
-            </h2>
-            <p className="text-base-content/60 text-sm">API keys for the MCP server and REST API</p>
-            <p className="mb-4 text-base-content/60 text-sm">
-              Create scoped API keys for AI agents (Claude, ChatGPT) and external integrations.
-            </p>
-            <Link href="/admin/settings/developer" className="text-primary text-sm hover:underline">
-              Manage API keys &rarr;
-            </Link>
           </div>
         </div>
 
