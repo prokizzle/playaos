@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 
-import { db, oauthClients, organizations } from "@playa-os/db";
+import { db, oauthClients } from "@playa-os/db";
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { provisionOAuthClient } from "@/lib/auth-admin-client";
-import { getPlatformUser, requirePlatformUser } from "@/lib/platform-auth";
+import { getPlatformUser, requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 
 const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 const PORTAL_CLIENT_NAME = "Camp portal";
@@ -19,18 +19,12 @@ function portalCallbackUrl(slug: string): string {
   return `https://${slug}.${BASE_DOMAIN}/login/sso-callback`;
 }
 
-async function getOwnedOrg(orgId: string, userId: string) {
-  return db.query.organizations.findFirst({
-    where: and(eq(organizations.id, orgId), eq(organizations.ownerSupabaseUserId, userId)),
-    columns: { id: true, name: true, slug: true },
-  });
-}
-
 async function provisionPortalOAuthClientForUser(
   orgId: string,
   userId: string,
 ): Promise<ProvisionPortalOAuthClientResult> {
-  const org = await getOwnedOrg(orgId, userId);
+  // Owner OR active super_admin, matching the integrations page gate and the other actions.
+  const org = await requireOrgAccess(orgId, userId);
   if (!org) return { success: false, error: "not_found" };
 
   const existing = await db.query.oauthClients.findFirst({

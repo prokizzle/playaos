@@ -2,18 +2,21 @@
 
 import { type FormEvent, useState } from "react";
 
-import { useRouter } from "next/navigation";
-
-import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button, Field, Input } from "@playaos/ui-kit";
 import { Check, Copy, Loader2 } from "lucide-react";
 
-import type { GivebutterIntegrationStatus, SaveGivebutterIntegrationInput } from "./givebutter-actions";
+export interface GivebutterIntegrationStatus {
+  connected: boolean;
+  isActive: boolean;
+  apiKeyLast4: string;
+  webhookSecretSet: boolean;
+  webhookUrl: string;
+}
 
 type VoidResult = { success: true } | { success: false; error: string };
 
 export interface GivebutterPanelActions {
-  save: (input: SaveGivebutterIntegrationInput) => Promise<VoidResult>;
+  save: (input: { apiKey: string; webhookSecret: string }) => Promise<VoidResult>;
   setActive: (isActive: boolean) => Promise<VoidResult>;
   disconnect: () => Promise<VoidResult>;
 }
@@ -21,10 +24,10 @@ export interface GivebutterPanelActions {
 interface GivebutterPanelProps {
   actions: GivebutterPanelActions;
   initial: GivebutterIntegrationStatus;
+  onChanged?: () => void;
 }
 
-export function GivebutterPanel({ actions, initial }: GivebutterPanelProps) {
-  const router = useRouter();
+export function GivebutterPanel({ actions, initial, onChanged }: GivebutterPanelProps) {
   const [apiKey, setApiKey] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,12 +41,11 @@ export function GivebutterPanel({ actions, initial }: GivebutterPanelProps) {
       const result = await fn();
       if (result.success) {
         onOk?.();
-        router.refresh();
+        onChanged?.();
       } else {
         setError(result.error);
       }
-    } catch (err) {
-      logError(err, { action: "GivebutterPanel.action" });
+    } catch {
       setError("Something went wrong. Please try again.");
     } finally {
       setBusy(false);
@@ -67,8 +69,8 @@ export function GivebutterPanel({ actions, initial }: GivebutterPanelProps) {
       await navigator.clipboard.writeText(initial.webhookUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      logError(err, { action: "GivebutterPanel.copy" });
+    } catch {
+      // Silent fail — the URL remains selectable inline.
     }
   }
 

@@ -1,12 +1,32 @@
 import Link from "next/link";
 
-import { db, oauthClients, organizations } from "@playa-os/db";
+import { db, oauthClients } from "@playa-os/db";
 import { Badge, Button, Card, PageHeader } from "@playaos/ui-kit";
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 
-import { requirePlatformUser } from "@/lib/platform-auth";
+import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 
 import { provisionPortalOAuthClientFormAction } from "./actions";
+import {
+  connectExistingCrowdedAction,
+  getCrowdedStatusAction,
+  submitCrowdedApplicationAction,
+} from "./crowded-actions";
+import {
+  disconnectGivebutterAction,
+  getGivebutterStatusAction,
+  saveGivebutterAction,
+  setGivebutterActiveAction,
+} from "./givebutter-actions";
+import { CrowdedPanelSection, GivebutterPanelSection, WebhooksPanelSection } from "./panel-sections";
+import {
+  createWebhookAction,
+  deleteWebhookAction,
+  listDeliveriesAction,
+  listWebhooksAction,
+  rotateWebhookSecretAction,
+  updateWebhookAction,
+} from "./webhooks-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +38,8 @@ export default async function OrgIntegrationsPage({ params }: OrgIntegrationsPro
   const { orgId } = await params;
   const user = await requirePlatformUser();
 
-  const org = await db.query.organizations.findFirst({
-    where: and(eq(organizations.id, orgId), eq(organizations.ownerSupabaseUserId, user.id)),
-    columns: { id: true, name: true, slug: true },
-  });
+  // Owner OR active super_admin of the org (canonical platform authz, matches the actions).
+  const org = await requireOrgAccess(orgId, user.id);
 
   if (!org) {
     return (
@@ -37,6 +55,9 @@ export default async function OrgIntegrationsPage({ params }: OrgIntegrationsPro
     orderBy: [desc(oauthClients.createdAt)],
   });
   const activePortalClient = clients.find((client) => client.name === "Camp portal" && !client.revokedAt);
+  const givebutterStatus = await getGivebutterStatusAction(org.id);
+  const webhooksResult = await listWebhooksAction(org.id);
+  const crowdedResult = await getCrowdedStatusAction(org.id);
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -112,6 +133,50 @@ export default async function OrgIntegrationsPage({ params }: OrgIntegrationsPro
           ) : (
             <p className="text-base-content/60 text-sm">No OAuth clients have been provisioned for this org.</p>
           )}
+        </Card>
+
+        <Card title="Givebutter (donations & dues)" className="shadow-sm">
+          {"error" in givebutterStatus ? (
+            <div className="alert alert-error" role="alert">
+              <p>You do not have access to this organization.</p>
+            </div>
+          ) : (
+            <GivebutterPanelSection
+              initial={givebutterStatus}
+              actions={{
+                save: saveGivebutterAction.bind(null, org.id),
+                setActive: setGivebutterActiveAction.bind(null, org.id),
+                disconnect: disconnectGivebutterAction.bind(null, org.id),
+              }}
+            />
+          )}
+        </Card>
+
+        <Card title="Outbound webhooks" className="shadow-sm">
+          <WebhooksPanelSection
+            endpoints={webhooksResult.success ? webhooksResult.data : []}
+            actions={{
+              create: createWebhookAction.bind(null, org.id),
+              update: updateWebhookAction.bind(null, org.id),
+              rotate: rotateWebhookSecretAction.bind(null, org.id),
+              remove: deleteWebhookAction.bind(null, org.id),
+              listDeliveries: listDeliveriesAction.bind(null, org.id),
+            }}
+          />
+        </Card>
+
+        <Card title="Crowded (banking)" className="shadow-sm">
+          <CrowdedPanelSection
+            initial={
+              crowdedResult.success
+                ? crowdedResult.data
+                : { crowdedOrgId: null, crowdedChapterId: null, financialProvider: null, crowdedStatus: null }
+            }
+            actions={{
+              connectExisting: connectExistingCrowdedAction.bind(null, org.id),
+              submitBankingApplication: submitCrowdedApplicationAction.bind(null, org.id),
+            }}
+          />
         </Card>
       </div>
     </div>
