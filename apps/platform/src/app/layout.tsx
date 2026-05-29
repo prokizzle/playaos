@@ -1,8 +1,8 @@
 import { AdminShellLayout, Button } from "@playaos/ui-kit";
-import { Building2, LayoutDashboard, Settings } from "lucide-react";
 import type { Metadata } from "next";
 
 import { signOut } from "@/app/sign-out/actions";
+import { PlatformNav } from "@/components/platform-nav";
 
 import "./globals.css";
 
@@ -23,12 +23,6 @@ function SignOutButton() {
   );
 }
 
-const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" /> },
-  { href: "/orgs", label: "Organizations", icon: <Building2 className="h-4 w-4" /> },
-  { href: "/settings", label: "Settings", icon: <Settings className="h-4 w-4" /> },
-];
-
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" data-theme="blackrock" data-theme-mode="system">
@@ -40,7 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AdminShellLayout
           orgName="Playa OS"
           profileName="Platform Console"
-          navItems={NAV_ITEMS}
+          navSlot={<PlatformNav />}
           hideMemberView
           sidebarFooter={<SignOutButton />}
         >
