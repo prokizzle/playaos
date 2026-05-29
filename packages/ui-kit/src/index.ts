@@ -23,10 +23,14 @@ export type {
   MemberShellLayoutProps,
   NavItem,
   Path,
+  SidebarNavItem,
+  SidebarNavProps,
+  SidebarNavSection,
 } from "@playaos/ui-default";
 export {
   AdminShellLayout,
   Canvas,
+  closeMobileDrawer,
   DataTableColumnHeader,
   DataTablePagination,
   DataTableViewOptions,
@@ -38,6 +42,7 @@ export {
   EditModeProvider,
   fieldMessageId,
   MemberShellLayout,
+  SidebarNav,
   useEditMode,
 } from "@playaos/ui-default";
 

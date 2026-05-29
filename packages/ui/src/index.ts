@@ -32,6 +32,7 @@ export { DataTableViewOptions } from "./data-table/data-table-view-options";
 export { DraggableRow } from "./data-table/draggable-row";
 export type { DirectoryProfileCardProps } from "./directory-profile-card";
 export { DirectoryProfileCard } from "./directory-profile-card";
+export { closeMobileDrawer } from "./drawer";
 export type {
   EditableRowActions,
   EditableRowDisplayState,
@@ -62,6 +63,8 @@ export type { PlanLimitAlertProps } from "./plan-limit-alert";
 export { PlanLimitAlert } from "./plan-limit-alert";
 export type { SelectProps, SelectSize } from "./Select";
 export { Select } from "./Select";
+export type { SidebarNavItem, SidebarNavProps, SidebarNavSection } from "./SidebarNav";
+export { SidebarNav } from "./SidebarNav";
 export type { StatCardProps, StatCardVariant } from "./StatCard";
 export { StatCard } from "./StatCard";
 export type { StepIndicatorProps } from "./StepIndicator";

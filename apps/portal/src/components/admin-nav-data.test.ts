@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+
+import { adminNavSections } from "./admin-nav-data";
+
+describe("adminNavSections", () => {
+  const items = adminNavSections.flatMap((s) => s.items);
+
+  it("every internal item href is under /admin/", () => {
+    for (const item of items) {
+      if (item.external) continue;
+      expect(item.href.startsWith("/admin/")).toBe(true);
+    }
+  });
+
+  it("has no duplicate hrefs", () => {
+    const hrefs = items.map((i) => i.href);
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+
+  it("gates finance/sensitive routes with requiredRoles", () => {
+    const payments = items.find((i) => i.href === "/admin/payments");
+    expect(payments?.requiredRoles).toContain("finance");
+  });
+
+  it("marks parent items that share a prefix with a sibling child as exact", () => {
+    // Any internal item whose href is a strict prefix of another item's href
+    // must be exact, or prefix-matching would light up both parent and child.
+    const hrefs = items.filter((i) => !i.external).map((i) => i.href);
+    const parentsWithChildren = items.filter(
+      (i) => !i.external && hrefs.some((other) => other !== i.href && other.startsWith(`${i.href}/`)),
+    );
+    expect(parentsWithChildren.length).toBeGreaterThan(0);
+    for (const parent of parentsWithChildren) {
+      expect(parent.exact, `${parent.href} shares a prefix with a child and must be exact`).toBe(true);
+    }
+  });
+});

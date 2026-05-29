@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+
+import type { ComponentType } from "react";
+
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockPathname = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ usePathname: () => mockPathname() }));
+
+// MemberNav captures NEXT_PUBLIC_MARKETPLACE_URL at module-eval, so the env must
+// be set BEFORE the dynamic import or the Marketplace cases flake when CI has the
+// var set. Each test stubs the env then imports a fresh module copy.
+async function loadMemberNav(marketplaceUrl?: string): Promise<ComponentType> {
+  vi.resetModules();
+  if (marketplaceUrl === undefined) {
+    vi.stubEnv("NEXT_PUBLIC_MARKETPLACE_URL", "");
+  } else {
+    vi.stubEnv("NEXT_PUBLIC_MARKETPLACE_URL", marketplaceUrl);
+  }
+  return (await import("./member-nav")).MemberNav;
+}
+
+// Uses plain DOM assertions (getAttribute / classList) rather than jest-dom
+// matchers so the test passes under both root vitest (jest-dom loaded) and the
+// portal filter (node→jsdom override, no jest-dom setup).
+describe("MemberNav", () => {
+  beforeEach(() => {
+    mockPathname.mockReturnValue("/member/dashboard");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("renders the flat section labels (no accordion)", async () => {
+    const MemberNav = await loadMemberNav();
+    render(<MemberNav />);
+    // Section titles are plain text divs, not links. "Camp"/"Resources" are
+    // title-only; "Payments" is both a section title and an item label, so the
+    // title is the non-link occurrence.
+    expect(screen.getByText("Camp")).toBeDefined();
+    expect(screen.getByText("Resources")).toBeDefined();
+    const paymentsTitle = screen.getAllByText("Payments").find((el) => el.tagName !== "A");
+    expect(paymentsTitle).toBeDefined();
+  });
+
+  it("renders the expected item hrefs", async () => {
+    const MemberNav = await loadMemberNav();
+    render(<MemberNav />);
+    expect(screen.getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/member/dashboard");
+    expect(screen.getByRole("link", { name: "Profile" }).getAttribute("href")).toBe("/member/profile");
+    expect(screen.getByRole("link", { name: "Shifts" }).getAttribute("href")).toBe("/member/shifts");
+    expect(screen.getByRole("link", { name: "Payments" }).getAttribute("href")).toBe("/member/payments");
+    expect(screen.getByRole("link", { name: "Pay Dues" }).getAttribute("href")).toBe("/member/pay-dues");
+    expect(screen.getByRole("link", { name: "Directory" }).getAttribute("href")).toBe("/member/directory");
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/member/settings");
+  });
+
+  it("highlights the active item on its exact path", async () => {
+    mockPathname.mockReturnValue("/member/payments");
+    const MemberNav = await loadMemberNav();
+    render(<MemberNav />);
+    expect(screen.getByRole("link", { name: "Payments" }).classList.contains("bg-primary")).toBe(true);
+    expect(screen.getByRole("link", { name: "Dashboard" }).classList.contains("bg-primary")).toBe(false);
+  });
+
+  it("highlights the active item on a sub-path (prefix match)", async () => {
+    mockPathname.mockReturnValue("/member/payments/abc-123");
+    const MemberNav = await loadMemberNav();
+    render(<MemberNav />);
+    expect(screen.getByRole("link", { name: "Payments" }).classList.contains("bg-primary")).toBe(true);
+  });
+
+  it("does not render the Marketplace item when NEXT_PUBLIC_MARKETPLACE_URL is unset", async () => {
+    const MemberNav = await loadMemberNav();
+    render(<MemberNav />);
+    expect(screen.queryByRole("link", { name: "Marketplace" })).toBeNull();
+  });
+
+  it("renders the Marketplace item when NEXT_PUBLIC_MARKETPLACE_URL is set", async () => {
+    const MemberNav = await loadMemberNav("https://marketplace.example.com");
+    render(<MemberNav />);
+    const marketplace = screen.getByRole("link", { name: "Marketplace" });
+    expect(marketplace.getAttribute("href")).toBe("https://marketplace.example.com");
+    expect(marketplace.getAttribute("target")).toBe("_blank");
+  });
+
+  describe("mobile drawer close", () => {
+    afterEach(() => {
+      for (const el of document.querySelectorAll("input.drawer-toggle")) el.remove();
+    });
+
+    it("unchecks the drawer-toggle when an internal nav link is clicked", async () => {
+      const toggle = document.createElement("input");
+      toggle.type = "checkbox";
+      toggle.className = "drawer-toggle";
+      toggle.checked = true;
+      document.body.appendChild(toggle);
+
+      const MemberNav = await loadMemberNav();
+      render(<MemberNav />);
+      fireEvent.click(screen.getByRole("link", { name: "Profile" }));
+
+      expect(toggle.checked).toBe(false);
+    });
+  });
+});
