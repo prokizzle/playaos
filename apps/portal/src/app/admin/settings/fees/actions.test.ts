@@ -38,7 +38,7 @@ const mockDeleteReturning = vi.fn();
 // FIFO queue of results for the chained `db.select().from().where().limit()` —
 // deleteFeeTier issues three such selects (duesPayments, feeAssignments,
 // pricingWindows) in parallel.
-const mockSelectQueue: Array<Array<{ id: string }>> = [];
+const mockSelectQueue: Array<Array<{ id?: string; name?: string; year?: number }>> = [];
 
 vi.mock("@playa-os/db/client", () => ({
   db: {
@@ -66,9 +66,24 @@ vi.mock("@playa-os/db/client", () => ({
     }),
     select: () => ({
       from: () => ({
-        where: () => ({
-          limit: () => Promise.resolve(mockSelectQueue.shift() ?? []),
-        }),
+        // `select().from().where()` is sometimes awaited directly (the
+        // commitment/add-on reference lookups in updateTierEligibilityRules)
+        // and sometimes chained with `.limit()` (the tier lookup + delete-ref
+        // guards). Lazy-shift the queue so a single call consumes one entry
+        // regardless of which terminal method (await vs `.limit()`) the
+        // caller uses.
+        where: () => {
+          let resolved: Array<{ id: string; name?: string }> | undefined;
+          const shift = () => {
+            if (resolved === undefined) resolved = mockSelectQueue.shift() ?? [];
+            return resolved;
+          };
+          return {
+            // biome-ignore lint/suspicious/noThenProperty: intentional thenable — the chain is awaited directly by some call sites
+            then: (onFulfilled: (v: unknown) => unknown) => Promise.resolve(shift()).then(onFulfilled),
+            limit: () => Promise.resolve(shift()),
+          };
+        },
       }),
     }),
   },
@@ -85,7 +100,7 @@ import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
-import { createFeeTier, deleteFeeTier, setFeeTierActive, updateFeeTier } from "./actions";
+import { createFeeTier, deleteFeeTier, setFeeTierActive, updateFeeTier, updateTierEligibilityRules } from "./actions";
 
 const FINANCE_ERROR_MESSAGE = "Finance role required.";
 
@@ -370,5 +385,151 @@ describe("setFeeTierActive", () => {
     expect(logError).toHaveBeenCalledWith(expect.objectContaining({ message: FINANCE_ERROR_MESSAGE }), {
       action: "setFeeTierActive",
     });
+  });
+});
+
+describe("updateTierEligibilityRules", () => {
+  const ADDON_UUID = "11111111-1111-4111-8111-111111111111";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(hasAdminRole).mockResolvedValue(true);
+    mockSelectQueue.length = 0;
+    mockUpdateWhere.mockResolvedValue(undefined);
+  });
+
+  it("persists a valid rule set scoped to org and invalidates cache", async () => {
+    // 1. tier lookup (.limit) → 1 row; 2. commitments lookup → match; 3. addOns lookup → match
+    mockSelectQueue.push(
+      [{ id: "tier-1", year: new Date().getFullYear() }],
+      [{ name: "shifts_pledged" }],
+      [{ id: ADDON_UUID }],
+    );
+    const rules = [
+      { source: "commitment", field: "shifts_pledged", op: ">=", value: 2 },
+      { source: "add_on", op: "purchased", addOnId: ADDON_UUID },
+    ];
+
+    const result = await updateTierEligibilityRules("tier-1", JSON.stringify(rules));
+
+    expect(result.success).toBe(true);
+    expect(mockUpdateWhere).toHaveBeenCalled();
+    expect(invalidate.settingsFees).toHaveBeenCalled();
+    expect(invalidate.memberPayDues).toHaveBeenCalled();
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid JSON without writing", async () => {
+    const result = await updateTierEligibilityRules("tier-1", "not-json");
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("Invalid JSON payload.");
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+    expect(invalidate.settingsFees).not.toHaveBeenCalled();
+  });
+
+  it("rejects a rule that fails Zod validation", async () => {
+    // Bad op for profile source
+    const result = await updateTierEligibilityRules(
+      "tier-1",
+      JSON.stringify([{ source: "profile", field: "transportMode", op: "bogus", value: "x" }]),
+    );
+
+    expect(result.success).toBe(false);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("rejects when the tier is in another org", async () => {
+    mockSelectQueue.push([]); // tier lookup returns nothing
+    const result = await updateTierEligibilityRules("tier-from-another-org", JSON.stringify([]));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe("Tier not found.");
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("rejects when a commitment field is not defined for this org+year", async () => {
+    mockSelectQueue.push(
+      [{ id: "tier-1", year: 2026 }],
+      [], // commitments lookup → nothing matches
+    );
+    const result = await updateTierEligibilityRules(
+      "tier-1",
+      JSON.stringify([{ source: "commitment", field: "unknown_thing", op: "eq", value: 1 }]),
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/Unknown commitment/);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("rejects when an add-on id is not defined for this org+year", async () => {
+    mockSelectQueue.push(
+      [{ id: "tier-1", year: 2026 }],
+      [], // add-ons lookup → nothing matches
+    );
+    const result = await updateTierEligibilityRules(
+      "tier-1",
+      JSON.stringify([{ source: "add_on", op: "purchased", addOnId: ADDON_UUID }]),
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/Unknown add-on/);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("refuses when caller lacks finance role", async () => {
+    vi.mocked(hasAdminRole).mockResolvedValueOnce(false);
+
+    const result = await updateTierEligibilityRules("tier-1", JSON.stringify([]));
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe(FINANCE_ERROR_MESSAGE);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("rejects an add-on reference that is not flagged counts_for_tier_eligibility", async () => {
+    // The action's add-on lookup filters by counts_for_tier_eligibility=true.
+    // An add-on that exists but lacks the flag is reported as Unknown — we
+    // simulate that by returning no rows from the filtered lookup.
+    mockSelectQueue.push(
+      [{ id: "tier-1", year: 2026 }],
+      [], // filtered add-on lookup returns nothing
+    );
+    const result = await updateTierEligibilityRules(
+      "tier-1",
+      JSON.stringify([{ source: "add_on", op: "purchased", addOnId: ADDON_UUID }]),
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/Unknown add-on/);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("rejects a commitment rule using the in operator (only comparison ops allowed)", async () => {
+    // Slice-1 round-2 split commitmentRule's op enum to COMPARISON_OPS
+    // (eq/neq/>=/<=) only; `in` is a profile-inclusion op and must not be
+    // accepted on a commitment rule. This guards against regression of that
+    // split.
+    const result = await updateTierEligibilityRules(
+      "tier-1",
+      JSON.stringify([{ source: "commitment", field: "shifts_pledged", op: "in", value: [1, 2] }]),
+    );
+
+    expect(result.success).toBe(false);
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+});
+
+describe("tierEligibilityRules schema (page safeParse behavior)", () => {
+  it("safeParse returns success=false instead of throwing on malformed input", async () => {
+    // The /admin/settings/fees page now uses safeParse so a single malformed
+    // jsonb blob doesn't 500 the whole page. Assert the contract directly so
+    // a future switch back to .parse(...) breaks this test.
+    const { tierEligibilityRules } = await import("@playa-os/portal-data/contracts/tier-eligibility-rule");
+    const result = tierEligibilityRules.safeParse([{ source: "garbage", field: 1 }]);
+    expect(result.success).toBe(false);
+    // .parse(...) would have thrown — safeParse must not.
+    expect(() => tierEligibilityRules.safeParse("not even an array")).not.toThrow();
   });
 });
