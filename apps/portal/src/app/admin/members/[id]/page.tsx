@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Button } from "@playaos/ui-kit";
 import { ArrowLeft } from "lucide-react";
 
@@ -9,6 +10,7 @@ import { getReferrerById } from "@/app/member/profile/actions";
 import { getProfileById, getProfileEditHistory } from "../actions";
 import { RoleBadge, StatusBadge } from "../member-status";
 import { AdminProfileEditor } from "./admin-profile-editor";
+import { MemberAddOnsPanel } from "./member-add-ons-panel";
 import { ProfileEditHistory } from "./profile-edit-history";
 export default async function AdminMemberDetailPage(props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
@@ -22,9 +24,10 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
     referredByUserId?: string | null;
   };
 
-  const [referrer, editLogs] = await Promise.all([
+  const [referrer, editLogs, { orgId }] = await Promise.all([
     profileWithExtras.referredByUserId ? getReferrerById(profileWithExtras.referredByUserId) : null,
     getProfileEditHistory(id),
+    requireOrgContext(),
   ]);
 
   const role = (profile.role as string) || "applicant";
@@ -51,6 +54,8 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
       </div>
 
       <AdminProfileEditor member={profile as Record<string, unknown>} referrer={referrer} />
+
+      <MemberAddOnsPanel memberId={id} orgId={orgId} />
 
       <ProfileEditHistory logs={editLogs} />
     </div>
