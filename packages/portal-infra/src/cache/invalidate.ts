@@ -27,6 +27,7 @@ export const invalidate = {
   },
   adminApplications: () => revalidatePath("/admin/applications"),
   adminApplicationDetail: (id: string) => revalidatePath(`/admin/applications/${id}`),
+  adminMemberDetail: (memberId: string) => revalidatePath(`/admin/members/${memberId}`),
   adminShelters: () => revalidatePath("/admin/shelters"),
   adminShifts: () => revalidatePath("/admin/shifts"),
   adminDocuments: () => revalidatePath("/admin/documents"),
@@ -97,6 +98,8 @@ export const invalidate = {
 
   // Settings
   settingsFees: () => revalidatePath("/admin/settings/fees"),
+  settingsCommitments: () => revalidatePath("/admin/settings/commitments"),
+  settingsAddOns: () => revalidatePath("/admin/settings/add-ons"),
   settingsPricing: () => revalidatePath("/admin/settings/pricing"),
   settingsDiscounts: () => revalidatePath("/admin/settings/discounts"),
   settingsDates: () => {

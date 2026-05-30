@@ -1,13 +1,15 @@
 import { redirect } from "next/navigation";
 
 import { db } from "@playa-os/db/client";
-import { feeTiers } from "@playa-os/db/schema";
+import { addOns, commitments, feeTiers } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { tierEligibilityRules as tierEligibilityRulesSchema } from "@playa-os/portal-data/contracts/tier-eligibility-rule";
 import { Button } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 
-import { createFeeTier, deleteFeeTier, setFeeTierActive, updateFeeTier } from "./actions";
+import { createFeeTier, deleteFeeTier, setFeeTierActive, updateFeeTier, updateTierEligibilityRules } from "./actions";
+import { RuleBuilder } from "./rule-builder";
 export default async function AdminFeesPage() {
   const hasFinance = await hasAdminRole("finance");
   if (!hasFinance) {
@@ -17,13 +19,49 @@ export default async function AdminFeesPage() {
   const { orgId } = await requireOrgContext();
   const year = new Date().getFullYear();
 
-  const feeTierRows = await db
-    .select()
-    .from(feeTiers)
-    .where(and(eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)))
-    .orderBy(asc(feeTiers.amount));
+  // Load ALL commitments + add-ons (incl. inactive) so existing rules
+  // referencing deactivated defs still render with their displayName instead
+  // of falling back to a raw UUID. The rule builder filters the "Add rule"
+  // picker to active-only on the client side.
+  const [feeTierRows, commitmentRows, addOnRows] = await Promise.all([
+    db
+      .select()
+      .from(feeTiers)
+      .where(and(eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)))
+      .orderBy(asc(feeTiers.amount)),
+    db
+      .select({
+        id: commitments.id,
+        name: commitments.name,
+        displayName: commitments.displayName,
+        dataType: commitments.dataType,
+        isActive: commitments.isActive,
+      })
+      .from(commitments)
+      .where(and(eq(commitments.orgId, orgId), eq(commitments.year, year)))
+      .orderBy(asc(commitments.displayName)),
+    db
+      .select({
+        id: addOns.id,
+        name: addOns.name,
+        displayName: addOns.displayName,
+        isActive: addOns.isActive,
+        countsForTierEligibility: addOns.countsForTierEligibility,
+      })
+      .from(addOns)
+      .where(and(eq(addOns.orgId, orgId), eq(addOns.year, year)))
+      .orderBy(asc(addOns.displayName)),
+  ]);
 
   const duesTiers = feeTierRows.filter((t) => t.name !== "rv_30amp" && t.name !== "rv_50amp");
+  const commitmentDefs = commitmentRows.map((c) => ({
+    id: c.id,
+    name: c.name,
+    displayName: c.displayName,
+    dataType: c.dataType as "integer" | "boolean",
+    isActive: c.isActive,
+  }));
+  const showRuleBuilder = duesTiers.length >= 2;
 
   return (
     <div className="container space-y-6 py-6">
@@ -36,6 +74,12 @@ export default async function AdminFeesPage() {
       {duesTiers.length === 0 && (
         <div className="rounded-lg border border-base-300 bg-base-100 p-6 text-center text-base-content/70">
           No dues tiers yet — add your first below.
+        </div>
+      )}
+
+      {duesTiers.length > 0 && duesTiers.length < 2 && (
+        <div className="rounded-lg border border-base-300 bg-base-100 p-3 text-base-content/70 text-sm">
+          Eligibility rules apply when a camp has 2+ tiers.
         </div>
       )}
 
@@ -110,6 +154,41 @@ export default async function AdminFeesPage() {
                   Save
                 </Button>
               </form>
+              {showRuleBuilder
+                ? (() => {
+                    // safeParse so a single malformed jsonb blob (manual DB edit,
+                    // prior bad data) doesn't 500 the whole settings page. On
+                    // failure we drop the stored rules and warn the admin
+                    // inline; saving will overwrite the bad data.
+                    const parsed = tierEligibilityRulesSchema.safeParse(tier.eligibilityRules ?? []);
+                    return (
+                      <div className="mt-4 space-y-2">
+                        {!parsed.success && (
+                          <div className="rounded-md border border-warning bg-warning/10 p-3 text-sm" role="alert">
+                            <p className="font-medium">
+                              ⚠️ Stored eligibility rules for this tier are malformed and were ignored. Saving will
+                              replace them.
+                            </p>
+                            <details className="mt-1">
+                              <summary className="cursor-pointer text-xs opacity-80">Show error details</summary>
+                              <pre className="mt-1 whitespace-pre-wrap text-xs">{parsed.error.message}</pre>
+                            </details>
+                          </div>
+                        )}
+                        <RuleBuilder
+                          tierId={tier.id}
+                          initialRules={parsed.success ? parsed.data : []}
+                          commitments={commitmentDefs}
+                          addOns={addOnRows}
+                          saveAction={async (rulesJson: string) => {
+                            "use server";
+                            return updateTierEligibilityRules(tier.id, rulesJson);
+                          }}
+                        />
+                      </div>
+                    );
+                  })()
+                : null}
               <div className="mt-4 flex items-center gap-2 border-base-300 border-t pt-3">
                 <form
                   action={async () => {

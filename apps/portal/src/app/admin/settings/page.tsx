@@ -168,6 +168,18 @@ export default async function AdvancedSettingsPage() {
               Dues Tiers
             </Link>
             <Link
+              href="/admin/settings/commitments"
+              className="rounded-lg bg-base-200 p-3 text-sm transition-colors hover:bg-base-300"
+            >
+              Commitments
+            </Link>
+            <Link
+              href="/admin/settings/add-ons"
+              className="rounded-lg bg-base-200 p-3 text-sm transition-colors hover:bg-base-300"
+            >
+              Add-ons
+            </Link>
+            <Link
               href="/admin/settings/discounts"
               className="rounded-lg bg-base-200 p-3 text-sm transition-colors hover:bg-base-300"
             >

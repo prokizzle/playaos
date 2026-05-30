@@ -219,10 +219,30 @@ describe("invalidate", () => {
     });
   });
 
+  describe("path-with-argument helpers", () => {
+    it("adminMemberDetail invalidates /admin/members/:memberId", () => {
+      invalidate.adminMemberDetail("member-1");
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/members/member-1");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("settings paths", () => {
     it("settingsFees invalidates /admin/settings/fees", () => {
       invalidate.settingsFees();
       expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/fees");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("settingsCommitments invalidates /admin/settings/commitments", () => {
+      invalidate.settingsCommitments();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/commitments");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
+    it("settingsAddOns invalidates /admin/settings/add-ons", () => {
+      invalidate.settingsAddOns();
+      expect(revalidatePath).toHaveBeenCalledWith("/admin/settings/add-ons");
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
 

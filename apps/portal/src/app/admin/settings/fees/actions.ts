@@ -1,13 +1,14 @@
 "use server";
 
 import { db } from "@playa-os/db/client";
-import { duesPayments, feeAssignments, feeTiers, pricingWindows } from "@playa-os/db/schema";
+import { addOns, commitments, duesPayments, feeAssignments, feeTiers, pricingWindows } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { tierEligibilityRules } from "@playa-os/portal-data/contracts/tier-eligibility-rule";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 // The /admin/settings/fees page gates on hasAdminRole("finance"). Server
 // actions are independently callable (Next.js exposes them as POST endpoints),
@@ -125,6 +126,113 @@ export async function deleteFeeTier(id: string) {
     },
     { action: "deleteFeeTier" },
   );
+}
+
+export async function updateTierEligibilityRules(
+  tierId: string,
+  rulesJson: string,
+): Promise<{ success: boolean; error?: string }> {
+  const result = await withErrorHandling(
+    async () => {
+      const { orgId } = await requireFinanceContext();
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rulesJson);
+      } catch {
+        throw new ValidationError("Invalid JSON payload.");
+      }
+
+      const parsed = tierEligibilityRules.safeParse(parsedJson);
+      if (!parsed.success) {
+        throw new ValidationError(parsed.error.issues[0]?.message ?? "Invalid eligibility rules.");
+      }
+      const rules = parsed.data;
+
+      // Reference safety: every commitment.field must match a commitments.name
+      // for (orgId, year of the tier); every add_on rule's addOnId(s) must
+      // resolve to add_ons rows in the same scope. Reject early so the admin
+      // sees the specific reference that's missing instead of a silent FK
+      // failure later.
+      const tierRows = await db
+        .select({ id: feeTiers.id, year: feeTiers.year })
+        .from(feeTiers)
+        .where(and(eq(feeTiers.id, tierId), eq(feeTiers.orgId, orgId)))
+        .limit(1);
+      const tier = tierRows[0];
+      if (!tier) {
+        throw new ValidationError("Tier not found.");
+      }
+
+      const commitmentFields = new Set<string>();
+      const addOnIdsNeeded = new Set<string>();
+      for (const rule of rules) {
+        if (rule.source === "commitment") {
+          commitmentFields.add(rule.field);
+        } else if (rule.source === "add_on") {
+          if (rule.op === "any_purchased") {
+            for (const id of rule.addOnIds) addOnIdsNeeded.add(id);
+          } else {
+            addOnIdsNeeded.add(rule.addOnId);
+          }
+        }
+      }
+
+      if (commitmentFields.size > 0) {
+        const rows = await db
+          .select({ name: commitments.name })
+          .from(commitments)
+          .where(
+            and(
+              eq(commitments.orgId, orgId),
+              eq(commitments.year, tier.year),
+              inArray(commitments.name, Array.from(commitmentFields)),
+            ),
+          );
+        const found = new Set(rows.map((r) => r.name));
+        const missing = Array.from(commitmentFields).filter((n) => !found.has(n));
+        if (missing.length > 0) {
+          throw new ValidationError(`Unknown commitment(s): ${missing.join(", ")}.`);
+        }
+      }
+
+      if (addOnIdsNeeded.size > 0) {
+        // Only add-ons flagged counts_for_tier_eligibility may be referenced.
+        // Anything else (regardless of whether it exists) is reported as
+        // "Unknown add-on(s)" so we don't leak internal flag state.
+        const rows = await db
+          .select({ id: addOns.id })
+          .from(addOns)
+          .where(
+            and(
+              eq(addOns.orgId, orgId),
+              eq(addOns.year, tier.year),
+              eq(addOns.countsForTierEligibility, true),
+              inArray(addOns.id, Array.from(addOnIdsNeeded)),
+            ),
+          );
+        const found = new Set(rows.map((r) => r.id));
+        const missing = Array.from(addOnIdsNeeded).filter((id) => !found.has(id));
+        if (missing.length > 0) {
+          throw new ValidationError(`Unknown add-on(s): ${missing.join(", ")}.`);
+        }
+      }
+
+      await db
+        .update(feeTiers)
+        .set({ eligibilityRules: rules })
+        .where(and(eq(feeTiers.id, tierId), eq(feeTiers.orgId, orgId)));
+
+      invalidate.settingsFees();
+      invalidate.memberPayDues();
+    },
+    { action: "updateTierEligibilityRules" },
+  );
+
+  if (result.success) {
+    return { success: true };
+  }
+  return { success: false, error: result.error };
 }
 
 export async function setFeeTierActive(id: string, isActive: boolean) {
