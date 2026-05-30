@@ -142,7 +142,7 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
     ? (duesTiers.find((t) => t.id === profileRow.selectedDuesTier) ?? null)
     : null;
 
-  const minAmount = DUES_INFO.minAmount;
+  const minAmount = duesTiers.length ? Math.min(...duesTiers.map((t) => t.amount)) : null;
   const pageTitle = "Pay Camp Dues";
   const pageSubtitle = `Complete your payment to secure your spot at camp ${year}`;
   const scholarshipBannerTitle = "Scholarship Applied!";
@@ -158,7 +158,10 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
   const financialAssistanceTitle = "Need Financial Assistance?";
   const { budgetEmail: _budgetEmail, contactEmail: _contactEmail } = getCampBranding();
   const budgetEmail = _budgetEmail || _contactEmail;
-  const financialAssistanceBodyHtml = `If ${formatCurrency(minAmount)} is out of reach for you this year, we have a limited number of scholarships available. Please don't hesitate to reach out to <a href="mailto:${budgetEmail}">${budgetEmail}</a>.`;
+  const financialAssistanceBodyHtml =
+    minAmount != null
+      ? `If ${formatCurrency(minAmount)} is out of reach for you this year, we have a limited number of scholarships available. Please don't hesitate to reach out to <a href="mailto:${budgetEmail}">${budgetEmail}</a>.`
+      : `If camp dues are out of reach for you this year, we have a limited number of scholarships available. Please don't hesitate to reach out to <a href="mailto:${budgetEmail}">${budgetEmail}</a>.`;
   const rvTitle = "Have an RV?";
   const rvBodyHtml =
     'RV placement fees are now paid separately. <a href="/member/pay-rv-fees">Pay your RV placement fee &rarr;</a>';
@@ -248,10 +251,17 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
             {paidMessageSuffix}
           </span>
         </div>
+      ) : duesTiers.length === 0 ? (
+        <Card title={chooseTierTitle}>
+          <p className="text-base-content/70 text-sm">
+            Your camp hasn't configured dues tiers yet — please check back later or contact your camp leadership.
+          </p>
+        </Card>
       ) : (
         <PayDuesClient
           initialTier={(profileRow?.selectedDuesTier as DuesTier) ?? null}
           widgets={widgets}
+          tiers={duesTiers}
           minTier={minTier}
           minTierReason={minTierReason}
           nonprofitNoteHtml={nonprofitNoteHtml}

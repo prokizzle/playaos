@@ -126,40 +126,7 @@ export interface DuesTierInfo {
   description: string;
 }
 
-export const DUES_TIERS: DuesTierInfo[] = [
-  {
-    id: "base",
-    name: "Base",
-    amount: 995,
-    guideline: "If you fly economy",
-    description: "The minimum contribution to cover your share of camp infrastructure.",
-  },
-  {
-    id: "standard",
-    name: "Standard",
-    amount: 1747,
-    guideline: "If you fly premium economy, or if you're paying for an RV/trailer delivered on playa",
-    description: "A comfortable contribution that helps cover camp costs with a little extra for community needs.",
-  },
-  {
-    id: "supporter",
-    name: "Supporter",
-    amount: 2747,
-    guideline: "If you fly business class, or are flying in/out of the playa",
-    description: "A generous contribution that helps subsidize scholarships for campmates in need.",
-  },
-  {
-    id: "patron",
-    name: "Patron",
-    amount: 3747,
-    guideline: "If you fly first class or in a PJ, stay at the 4 Seasons, etc.",
-    description: "A patron-level contribution that significantly supports our scholarship program.",
-  },
-] as const;
-
 export const DUES_INFO = {
-  minAmount: 995,
-  maxAmount: 3747,
   whatItCovers: [
     "Power for the entire camp",
     "Portos and daily cleaning",
@@ -174,8 +141,6 @@ export const DUES_INFO = {
   ],
   nonprofitNote:
     "The camp is a 501(c)(3) organization. Any dues above the base amount are considered donations and go toward supporting our scholarship program.",
-  scholarshipNote:
-    "If $995 is out of reach for you this year, we have a limited number of scholarships available. Please don't hesitate to reach out!",
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -222,8 +187,12 @@ export const GIVEBUTTER_CHECKOUT_HELP = {
 // Helper functions
 // ---------------------------------------------------------------------------
 
-export function getDuesTierById(id: DuesTier): DuesTierInfo | undefined {
-  return DUES_TIERS.find((tier) => tier.id === id);
+/**
+ * Look up a tier by id within a caller-supplied list (e.g. from `getDuesTiers(year, orgId)`).
+ * The static `DUES_TIERS` list has been removed — tiers are configured per-org in `fee_tiers`.
+ */
+export function getDuesTierById(id: DuesTier, tiers: DuesTierInfo[]): DuesTierInfo | undefined {
+  return tiers.find((tier) => tier.id === id);
 }
 
 export function formatCurrency(amount: number): string {
@@ -241,6 +210,11 @@ export function formatCurrency(amount: number): string {
 
 export const AIR_TRANSPORT_MODES = ["burner_air", "private_plane"] as const;
 
+/**
+ * Phase 2 gap (PLA-673 follow-up): the minimum-tier slug for air transport is
+ * hardcoded to "supporter". A per-org admin config (e.g. `fee_tiers.minForAir`)
+ * should replace this so camps with their own tier names can set the floor.
+ */
 export function getMinimumTierForTransport(transportMode: string | null | undefined): DuesTier | null {
   if (transportMode && (AIR_TRANSPORT_MODES as readonly string[]).includes(transportMode)) {
     return "supporter";
@@ -249,18 +223,37 @@ export function getMinimumTierForTransport(transportMode: string | null | undefi
 }
 
 /**
+ * Phase 1 behavior: when `getMinimumTierForTransport(transportMode)` returns a
+ * slug not present in `tiers`, the floor is unenforceable for this camp's tier
+ * configuration and the function returns true (no restriction). This is
+ * intentional — a camp without the "supporter" slug effectively opts out of
+ * the air-transport floor. Phase 2 (PLA-673 follow-up) will replace the
+ * hardcoded slug with per-org config so the floor is always enforceable.
+ *
  * @param tier - Selected tier slug
  * @param transportMode - From member_camp_years
- * @param tiers - Optional tier list (e.g. from getDuesTiers); when omitted uses DUES_TIERS for ordering
+ * @param tiers - Tier list from `getDuesTiers(year, orgId)`; used to order tiers by amount
  */
 export function isTierAllowedForTransport(
   tier: DuesTier,
   transportMode: string | null | undefined,
-  tiers: DuesTierInfo[] = DUES_TIERS,
+  tiers: DuesTierInfo[],
 ): boolean {
   const minTier = getMinimumTierForTransport(transportMode);
   if (!minTier) return true;
   const minIndex = tiers.findIndex((t) => t.id === minTier);
+  if (minIndex === -1) {
+    // Observability: minimum-tier slug is not configured for this camp so the
+    // floor can't be enforced. Surfaces in server logs (Vercel) and browser
+    // dev console for client callers; no PII included.
+    // biome-ignore lint/suspicious/noConsole: server-side observability
+    console.warn("[portal][dues-tier-floor]", {
+      transportMode,
+      minimumSlug: minTier,
+      availableSlugs: tiers.map((t) => t.id),
+    });
+    return true;
+  }
   const tierIndex = tiers.findIndex((t) => t.id === tier);
   return tierIndex >= minIndex;
 }

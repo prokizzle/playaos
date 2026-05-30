@@ -7,13 +7,14 @@ import { getDuesTierKey, resolveWidgetId, type WidgetConfig } from "@playa-os/po
 import { DuesTierSelector } from "@/components/payments/dues-tier-selector";
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
 import { RichText } from "@/components/richtext-html";
-import type { DuesTier } from "@/lib/content";
+import type { DuesTier, DuesTierInfo } from "@/lib/content";
 
 import { saveDuesTier } from "./actions";
 
 interface PayDuesClientProps {
   initialTier: DuesTier | null;
   widgets: WidgetConfig[];
+  tiers: DuesTierInfo[];
   minTier?: DuesTier | null;
   minTierReason?: string;
   nonprofitNoteHtml: string;
@@ -25,6 +26,7 @@ interface PayDuesClientProps {
 export function PayDuesClient({
   initialTier,
   widgets,
+  tiers,
   minTier,
   minTierReason,
   nonprofitNoteHtml,
@@ -61,6 +63,7 @@ export function PayDuesClient({
               disabled={isPending}
               minTier={minTier}
               minTierReason={minTierReason}
+              tiers={tiers}
             />
             {isPending && (
               <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-base-100/50">
