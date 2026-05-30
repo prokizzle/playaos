@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { Check, Info } from "lucide-react";
 
-import { DUES_TIERS, type DuesTier, type DuesTierInfo, formatCurrency } from "@/lib/content";
+import { type DuesTier, type DuesTierInfo, formatCurrency } from "@/lib/content";
 
 interface DuesTierSelectorProps {
   selectedTier: DuesTier | null;
@@ -12,7 +12,7 @@ interface DuesTierSelectorProps {
   disabled?: boolean;
   minTier?: DuesTier | null;
   minTierReason?: string;
-  /** Configurable tiers from DB; when omitted, uses static DUES_TIERS. */
+  /** Configurable tiers from DB (fee_tiers). Callers must render an empty state when this is empty. */
   tiers?: DuesTierInfo[];
 }
 
@@ -24,7 +24,8 @@ export function DuesTierSelector({
   minTierReason,
   tiers,
 }: DuesTierSelectorProps) {
-  const list = tiers ?? DUES_TIERS;
+  const list = tiers ?? [];
+  if (list.length === 0) return null;
   const minTierIndex = minTier ? list.findIndex((t) => t.id === minTier) : -1;
 
   return (

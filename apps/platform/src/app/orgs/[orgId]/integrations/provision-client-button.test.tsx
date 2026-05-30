@@ -36,6 +36,7 @@ describe("ProvisionClientButton", () => {
     fireEvent.click(screen.getByRole("button", { name: /provision client/i }));
 
     await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
-    expect(mockRefresh).toHaveBeenCalled();
+    // useEffect on state.ok fires after the status renders — poll separately so we don't race the effect.
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
   });
 });
