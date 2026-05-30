@@ -23,6 +23,20 @@ vi.mock("@/lib/content", () => ({
   isTierAllowedForTransport: (...args: unknown[]) => mockIsTierAllowedForTransport(...args),
 }));
 
+// Mock dues-tiers (avoids Supabase/next/headers dependency).
+// Includes the four slugs referenced by the tests below — the saveDuesTier
+// slug guard rejects any unknown id BEFORE reaching the transport-floor check.
+vi.mock("@/lib/dues-tiers", () => ({
+  getDuesTiers: vi.fn(() =>
+    Promise.resolve([
+      { id: "base", name: "Base", amount: 100, guideline: "", description: "" },
+      { id: "standard", name: "Standard", amount: 300, guideline: "", description: "" },
+      { id: "supporter", name: "Supporter", amount: 500, guideline: "", description: "" },
+      { id: "patron", name: "Patron", amount: 1000, guideline: "", description: "" },
+    ]),
+  ),
+}));
+
 // Mock logger
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
@@ -117,5 +131,17 @@ describe("saveDuesTier", () => {
     const result = await saveDuesTier("base");
 
     expect(result).toEqual({ success: true });
+  });
+
+  it("rejects a tier slug that is not configured for the org and does not write", async () => {
+    mockFindFirst.mockResolvedValueOnce({ transportMode: "personal_vehicle" });
+
+    // "unknown-tier" is not in the mocked getDuesTiers response ([base, supporter])
+    const result = await saveDuesTier("unknown-tier" as never);
+
+    expect(result).toEqual({ error: "Selected tier is not available for your camp." });
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+    // Transport check should be skipped — slug guard runs first
+    expect(mockIsTierAllowedForTransport).not.toHaveBeenCalled();
   });
 });

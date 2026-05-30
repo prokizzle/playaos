@@ -165,7 +165,7 @@ export default async function AdvancedSettingsPage() {
               href="/admin/settings/fees"
               className="rounded-lg bg-base-200 p-3 text-sm transition-colors hover:bg-base-300"
             >
-              RV Fees
+              Dues Tiers
             </Link>
             <Link
               href="/admin/settings/discounts"

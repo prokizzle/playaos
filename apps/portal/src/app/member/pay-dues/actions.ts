@@ -10,22 +10,32 @@ import { and, eq } from "drizzle-orm";
 
 import type { DuesTier } from "@/lib/content";
 import { isTierAllowedForTransport } from "@/lib/content";
+import { getDuesTiers } from "@/lib/dues-tiers";
 
 export async function saveDuesTier(tier: DuesTier) {
   const { orgId, userId } = await requireOrgContext();
   const currentYear = new Date().getFullYear();
 
-  // Fetch transport mode from member_camp_years to enforce tier restrictions
-  const campYear = await db.query.memberCampYears.findFirst({
-    columns: { transportMode: true },
-    where: and(
-      eq(memberCampYears.userId, userId),
-      eq(memberCampYears.year, currentYear),
-      eq(memberCampYears.orgId, orgId),
-    ),
-  });
+  // Fetch transport mode + per-org dues tiers (needed for transport-floor check)
+  const [campYear, tiers] = await Promise.all([
+    db.query.memberCampYears.findFirst({
+      columns: { transportMode: true },
+      where: and(
+        eq(memberCampYears.userId, userId),
+        eq(memberCampYears.year, currentYear),
+        eq(memberCampYears.orgId, orgId),
+      ),
+    }),
+    getDuesTiers(currentYear, orgId),
+  ]);
 
-  if (!isTierAllowedForTransport(tier, campYear?.transportMode ?? null)) {
+  // Reject tiers not configured for this org (the action receives a string from
+  // the client form; without this guard a direct invocation could persist any slug).
+  if (!tiers.some((t) => t.id === tier)) {
+    return { error: "Selected tier is not available for your camp." };
+  }
+
+  if (!isTierAllowedForTransport(tier, campYear?.transportMode ?? null, tiers)) {
     return { error: "Your transport mode requires a minimum Supporter tier" };
   }
 

@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  DUES_TIERS,
+  type DuesTierInfo,
   formatCurrency,
   getDuesTierById,
   getMinimumTierForTransport,
   getShiftExpectations,
   isTierAllowedForTransport,
 } from "./camp-info";
+
+const TIERS: DuesTierInfo[] = [
+  { id: "base", name: "Base", amount: 100, guideline: "", description: "" },
+  { id: "standard", name: "Standard", amount: 200, guideline: "", description: "" },
+  { id: "supporter", name: "Supporter", amount: 500, guideline: "", description: "" },
+  { id: "patron", name: "Patron", amount: 1000, guideline: "", description: "" },
+];
 
 describe("getMinimumTierForTransport", () => {
   it("returns supporter for burner_air", () => {
@@ -33,27 +40,27 @@ describe("getMinimumTierForTransport", () => {
 
 describe("isTierAllowedForTransport", () => {
   it("allows supporter for burner_air", () => {
-    expect(isTierAllowedForTransport("supporter", "burner_air")).toBe(true);
+    expect(isTierAllowedForTransport("supporter", "burner_air", TIERS)).toBe(true);
   });
 
   it("allows patron for private_plane", () => {
-    expect(isTierAllowedForTransport("patron", "private_plane")).toBe(true);
+    expect(isTierAllowedForTransport("patron", "private_plane", TIERS)).toBe(true);
   });
 
   it("rejects base for burner_air", () => {
-    expect(isTierAllowedForTransport("base", "burner_air")).toBe(false);
+    expect(isTierAllowedForTransport("base", "burner_air", TIERS)).toBe(false);
   });
 
   it("rejects standard for private_plane", () => {
-    expect(isTierAllowedForTransport("standard", "private_plane")).toBe(false);
+    expect(isTierAllowedForTransport("standard", "private_plane", TIERS)).toBe(false);
   });
 
   it("allows base for personal_vehicle (no restriction)", () => {
-    expect(isTierAllowedForTransport("base", "personal_vehicle")).toBe(true);
+    expect(isTierAllowedForTransport("base", "personal_vehicle", TIERS)).toBe(true);
   });
 
   it("allows base when transport_mode is null", () => {
-    expect(isTierAllowedForTransport("base", null)).toBe(true);
+    expect(isTierAllowedForTransport("base", null, TIERS)).toBe(true);
   });
 });
 
@@ -82,21 +89,19 @@ describe("getShiftExpectations", () => {
 });
 
 describe("getDuesTierById", () => {
-  it("returns tier for valid id", () => {
-    const tier = getDuesTierById("base");
+  it("returns tier for valid id from supplied list", () => {
+    const tier = getDuesTierById("base", TIERS);
     expect(tier).toBeDefined();
     expect(tier?.name).toBe("Base");
-    expect(tier?.amount).toBe(995);
+    expect(tier?.amount).toBe(100);
   });
 
   it("returns undefined for unknown id", () => {
-    expect(getDuesTierById("nonexistent")).toBeUndefined();
+    expect(getDuesTierById("nonexistent", TIERS)).toBeUndefined();
   });
 
-  it("returns all defined tiers", () => {
-    for (const tier of DUES_TIERS) {
-      expect(getDuesTierById(tier.id)).toBeDefined();
-    }
+  it("returns undefined when supplied list is empty", () => {
+    expect(getDuesTierById("base", [])).toBeUndefined();
   });
 });
 
