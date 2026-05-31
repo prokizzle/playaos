@@ -47,6 +47,8 @@ jobs:
 
       - name: Publish to npm
         working-directory: packages/mcp
-        run: npm publish --access public --provenance
+        # No --provenance: npm rejects provenance attestations from private
+        # source repos (E422), and playa-os is private. OIDC auth still works.
+        run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
