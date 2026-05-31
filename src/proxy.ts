@@ -9,6 +9,8 @@ const PUBLIC_ROUTES = [
   "/",
   "/camp",
   "/apply",
+  "/api/health",
+  "/api/status",
   "/api/webhooks",
   "/api/cron",
   "/api/booking",
