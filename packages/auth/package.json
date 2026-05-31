@@ -3,25 +3,25 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "main": "./src/index.ts",
+  "main": "./dist/index.js",
   "types": "./src/index.ts",
   "exports": {
     ".": {
       "types": "./src/index.ts",
-      "default": "./src/index.ts"
+      "default": "./dist/index.js"
     },
     "./admin-roles": {
       "types": "./src/admin-roles.ts",
-      "default": "./src/admin-roles.ts"
+      "default": "./dist/admin-roles.js"
     },
     "./supabase": {
       "types": "./src/supabase.ts",
-      "default": "./src/supabase.ts"
+      "default": "./dist/supabase.js"
     }
   },
   "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch",
+    "build": "tsup",
+    "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -38,6 +38,7 @@
     }
   },
   "devDependencies": {
+    "tsup": "^8.5.1",
     "vitest": "^4.1.7"
   }
 }
