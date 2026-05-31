@@ -1,11 +1,12 @@
 /**
- * Server-side OAuth-code → ID-token exchange (PLA-573 T24).
+ * Server-side OAuth-code → ID-token exchange.
  *
- * Used by camp sites' confidential-client backends to swap a one-time
- * authorization code from the PlayaOS IdP for a short-lived ID token.
- * Public/PKCE-only clients exchange directly from the browser via
- * `usePlayaOSAuth` in `@playaos/react`; this helper exists for confidential
- * clients that need to send the client_secret server-side.
+ * Swaps a one-time authorization code from the PlayaOS IdP for a short-lived
+ * ID token. Confidential clients pass `clientSecret`, which is sent to the
+ * token endpoint server-side. Public/PKCE-only clients omit it — the
+ * authorization-code + code_verifier pair is the sole credential. Public
+ * clients can also exchange directly from the browser via `usePlayaOSAuth`
+ * in `@playaos/react`.
  */
 
 export interface ExchangeParams {
@@ -13,18 +14,24 @@ export interface ExchangeParams {
   code: string;
   codeVerifier: string;
   clientId: string;
-  clientSecret: string;
+  /** Confidential clients only. Omit for public/PKCE-only clients. */
+  clientSecret?: string;
   redirectUri: string;
 }
 
 export interface ExchangeResult {
   idToken: string;
   expiresAt: string;
-  refreshToken: string;
+  /** Confidential clients only. Undefined for public clients. */
+  refreshToken?: string;
 }
 
 export async function exchangeCode(params: ExchangeParams): Promise<ExchangeResult> {
   const base = params.authBaseUrl ?? "https://auth.playaos.app";
+  // A confidential client is identified by passing clientSecret at all — even an
+  // empty string. We forward it as-is so the server validates it (an empty or
+  // wrong secret is rejected there); public clients omit the field entirely.
+  const isConfidential = params.clientSecret !== undefined;
   const res = await fetch(`${base}/api/auth/v1/exchange`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -32,7 +39,7 @@ export async function exchangeCode(params: ExchangeParams): Promise<ExchangeResu
       code: params.code,
       code_verifier: params.codeVerifier,
       client_id: params.clientId,
-      client_secret: params.clientSecret,
+      ...(isConfidential ? { client_secret: params.clientSecret } : {}),
       redirect_uri: params.redirectUri,
     }),
   });
@@ -62,19 +69,21 @@ export async function exchangeCode(params: ExchangeParams): Promise<ExchangeResu
     throw new Error("Exchange failed: malformed success response");
   }
 
-  // refreshToken is optional in the response (public clients don't get one);
-  // surface as undefined when absent. Result type's refreshToken is required
-  // because exchangeCode is the confidential-client helper — keep it required
-  // in the typed return but pull it defensively in case the server omits it.
+  // The server mints a refresh token only for confidential clients (it sets
+  // `withRefreshToken: client.type === "confidential"`); public clients get
+  // none. Surface it when present, otherwise leave it undefined.
   const refreshToken = "refreshToken" in body && typeof body.refreshToken === "string" ? body.refreshToken : undefined;
 
-  if (refreshToken === undefined) {
-    throw new Error("Exchange failed: missing refreshToken in confidential response");
+  // A confidential client that gets no refresh token means the server response
+  // is malformed or the rotation flow is broken — surface it rather than
+  // silently returning a result the caller can't refresh.
+  if (isConfidential && refreshToken === undefined) {
+    throw new Error("Exchange failed: confidential client response missing refreshToken");
   }
 
   return {
     idToken: body.idToken,
     expiresAt: body.expiresAt,
-    refreshToken,
+    ...(refreshToken !== undefined ? { refreshToken } : {}),
   };
 }
