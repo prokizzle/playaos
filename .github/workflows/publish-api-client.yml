@@ -68,6 +68,9 @@ jobs:
       # Auth via OIDC trusted publishing (configured on npmjs.com for this
       # package + workflow). No NPM_TOKEN — the id-token: write permission
       # above lets npm exchange a short-lived OIDC token at publish time.
+      # No --provenance: npm only accepts provenance attestations from public
+      # source repos, and playa-os is private (E422 "Unsupported GitHub Actions
+      # source repository visibility: private"). OIDC auth still works without it.
       - name: Publish to npm
         working-directory: packages/api-client
-        run: npm publish --access public --provenance
+        run: npm publish --access public
