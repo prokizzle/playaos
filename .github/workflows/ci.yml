@@ -232,7 +232,10 @@ jobs:
           NEXT_PUBLIC_APP_URL: https://app.playaos.app
 
       - name: Build API Service
-        run: pnpm --filter @playa-os/api exec tsc
+        # Use `run build` (tsup && tsc) not `exec tsc` — the tsup step bundles
+        # the Hono app into dist/app.js, which is what Vercel deploys. Running
+        # only tsc would let a broken bundle ship to prod undetected.
+        run: pnpm --filter @playa-os/api run build
 
       - name: Build Workers Service
         run: pnpm --filter @playa-os/workers exec tsc
