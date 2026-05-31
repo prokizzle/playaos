@@ -77,4 +77,54 @@ describe("exchangeCode", () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
     await expect(exchangeCode(VALID_PARAMS)).rejects.toThrow("Exchange failed: malformed success response");
   });
+
+  it("public client (no clientSecret): omits client_secret from the body", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ idToken: "id-token-x", expiresAt: "2026-05-17T12:00:00Z" }), { status: 200 }),
+    );
+
+    const { clientSecret: _omit, ...publicParams } = VALID_PARAMS;
+    await exchangeCode(publicParams);
+
+    expect(JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string)).toEqual({
+      code: "code-123",
+      code_verifier: "verifier-abc",
+      client_id: "pk_oauth_x",
+      redirect_uri: "https://camp.example.com/cb",
+    });
+  });
+
+  it("public client: success without refreshToken resolves with refreshToken undefined", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ idToken: "id-token-x", expiresAt: "2026-05-17T12:00:00Z" }), { status: 200 }),
+    );
+
+    const { clientSecret: _omit, ...publicParams } = VALID_PARAMS;
+    const result = await exchangeCode(publicParams);
+
+    expect(result).toEqual({ idToken: "id-token-x", expiresAt: "2026-05-17T12:00:00Z" });
+    expect(result.refreshToken).toBeUndefined();
+  });
+
+  it("confidential client: success missing refreshToken → throws", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ idToken: "id-token-x", expiresAt: "2026-05-17T12:00:00Z" }), { status: 200 }),
+    );
+
+    await expect(exchangeCode(VALID_PARAMS)).rejects.toThrow(
+      "Exchange failed: confidential client response missing refreshToken",
+    );
+  });
+
+  it("confidential client with empty-string secret: still sends client_secret", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ idToken: "x", expiresAt: "t", refreshToken: "r" }), { status: 200 }),
+    );
+
+    await exchangeCode({ ...VALID_PARAMS, clientSecret: "" });
+
+    expect(JSON.parse((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body as string)).toMatchObject({
+      client_secret: "",
+    });
+  });
 });
