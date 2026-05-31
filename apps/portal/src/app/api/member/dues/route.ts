@@ -1,14 +1,29 @@
 import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
-import { memberCampYears, profiles } from "@playa-os/db/schema";
+import {
+  addOns,
+  commitments,
+  feeTiers,
+  memberAddOns,
+  memberCampYears,
+  memberCommitments,
+  profiles,
+} from "@playa-os/db/schema";
+import type { TierEligibilityRule } from "@playa-os/portal-data/contracts/tier-eligibility-rule";
+import {
+  type EligibilityContext,
+  enrichHumanReason,
+  evaluateEligibility,
+} from "@playa-os/portal-data/services/eligibility";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, eq } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { isTierAllowedForTransport } from "@/lib/content";
-import { getDuesTiers } from "@/lib/dues-tiers";
+// Intentional inline copy of RV_TIER_NAMES (see apps/portal/src/lib/dues-tiers.ts:15).
+// See justification in apps/portal/src/app/member/pay-dues/actions.ts. Follow-up: PLA-685.
+const RV_TIER_NAMES: string[] = ["rv_30amp", "rv_50amp"];
 
 const selectTierSchema = z.object({
   tier: z.string().min(1),
@@ -17,7 +32,8 @@ const selectTierSchema = z.object({
 /**
  * POST /api/member/dues
  * Selects a dues tier for the authenticated member.
- * Validates transport_mode restriction against tier eligibility.
+ * Validates tier eligibility rules against the member's commitments,
+ * purchased add-ons, and profile context.
  */
 export async function POST(request: NextRequest) {
   const { user, error, status: authStatus } = await getAuthenticatedUser(request);
@@ -37,49 +53,126 @@ export async function POST(request: NextRequest) {
     const { tier } = validated.data;
     const currentYear = new Date().getFullYear();
     const orgId = user.orgId;
+    const userId = user.id;
 
-    const tiers = await getDuesTiers(currentYear, orgId);
-    if (!tiers.some((t) => t.id === tier)) {
+    // Resolve the tier against the org's active fee_tiers and fetch its
+    // eligibility rules in one round-trip.
+    const tierRows = await db
+      .select({
+        id: feeTiers.id,
+        name: feeTiers.name,
+        displayName: feeTiers.displayName,
+        amount: feeTiers.amount,
+        eligibilityRules: feeTiers.eligibilityRules,
+      })
+      .from(feeTiers)
+      .where(
+        and(
+          eq(feeTiers.name, tier),
+          eq(feeTiers.orgId, orgId),
+          eq(feeTiers.year, currentYear),
+          eq(feeTiers.isActive, true),
+          // RV tier names are add-on fees, not member-selectable dues tiers.
+          notInArray(feeTiers.name, RV_TIER_NAMES),
+        ),
+      )
+      .limit(1);
+
+    const tierRow = tierRows[0];
+    if (!tierRow) {
       return apiError("Invalid tier", 400);
     }
 
-    // Fetch transport mode from member_camp_years to enforce tier restrictions
-    const campYear = await db.query.memberCampYears.findFirst({
-      columns: { transportMode: true },
-      where: and(
-        eq(memberCampYears.userId, user.id),
-        eq(memberCampYears.year, currentYear),
-        eq(memberCampYears.orgId, orgId),
-      ),
-    });
-
     const profile = await db.query.profiles.findFirst({
       columns: { id: true, selectedDuesTier: true },
-      where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
+      where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
     });
 
     if (!profile) {
       return apiError("Profile not found", 404);
     }
 
-    const transportMode = campYear?.transportMode ?? null;
+    const rules = (tierRow.eligibilityRules as TierEligibilityRule[]) ?? [];
 
-    if (!isTierAllowedForTransport(tier, transportMode, tiers)) {
-      return apiError("Your transport mode requires a minimum Supporter tier", 400);
+    // Build the eligibility context from the same sources as saveDuesTier.
+    const [campYear, commitmentDefs, memberCommitmentRows, purchasedAddOnRows, addOnDefs] = await Promise.all([
+      db.query.memberCampYears.findFirst({
+        columns: { transportMode: true },
+        where: and(
+          eq(memberCampYears.userId, userId),
+          eq(memberCampYears.year, currentYear),
+          eq(memberCampYears.orgId, orgId),
+        ),
+      }),
+      db
+        .select({ id: commitments.id, name: commitments.name, displayName: commitments.displayName })
+        .from(commitments)
+        .where(and(eq(commitments.orgId, orgId), eq(commitments.year, currentYear), eq(commitments.isActive, true))),
+      db
+        .select({ commitmentId: memberCommitments.commitmentId, value: memberCommitments.value })
+        .from(memberCommitments)
+        .where(
+          and(
+            eq(memberCommitments.memberId, userId),
+            eq(memberCommitments.orgId, orgId),
+            eq(memberCommitments.year, currentYear),
+          ),
+        ),
+      db
+        .select({ id: memberAddOns.addOnId })
+        .from(memberAddOns)
+        .where(
+          and(
+            eq(memberAddOns.memberId, userId),
+            eq(memberAddOns.orgId, orgId),
+            eq(memberAddOns.year, currentYear),
+            eq(memberAddOns.status, "purchased"),
+          ),
+        ),
+      db
+        .select({ id: addOns.id, displayName: addOns.displayName })
+        .from(addOns)
+        .where(and(eq(addOns.orgId, orgId), eq(addOns.year, currentYear), eq(addOns.isActive, true))),
+    ]);
+
+    const idToName = new Map<string, string>();
+    for (const def of commitmentDefs) {
+      idToName.set(def.id, def.name);
+    }
+    const commitmentValuesByName: Record<string, number | boolean> = {};
+    for (const row of memberCommitmentRows) {
+      const name = idToName.get(row.commitmentId);
+      if (name) {
+        commitmentValuesByName[name] = row.value as unknown as number | boolean;
+      }
+    }
+
+    const ctx: EligibilityContext = {
+      profile: { id: userId, transportMode: campYear?.transportMode ?? null },
+      commitments: commitmentValuesByName,
+      addOns: new Set(purchasedAddOnRows.map((r) => r.id)),
+    };
+
+    const { eligible, blockingRules } = evaluateEligibility(rules, ctx);
+    if (!eligible) {
+      return apiError(
+        blockingRules
+          .map((b) => enrichHumanReason(b.rule, { commitments: commitmentDefs, addOns: addOnDefs }))
+          .join("; "),
+        400,
+      );
     }
 
     // Update the selected tier
     await db
       .update(profiles)
       .set({ selectedDuesTier: tier })
-      .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)));
-
-    const tierInfo = tiers.find((t) => t.id === tier);
+      .where(and(eq(profiles.id, userId), eq(profiles.orgId, orgId)));
 
     return apiSuccess({
       selectedTier: tier,
-      tierName: tierInfo?.name ?? tier,
-      amount: tierInfo?.amount ?? 0,
+      tierName: tierRow.displayName ?? tierRow.name,
+      amount: Number(tierRow.amount),
     });
   } catch (error) {
     logError(error, { action: "member/dues" });

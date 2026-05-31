@@ -1,6 +1,10 @@
 import { db } from "@playa-os/db/client";
 import {
+  addOns,
+  commitments,
+  feeTiers,
   givebutterWidgets,
+  memberAddOns,
   memberCampYears,
   memberDuesStatus,
   profiles,
@@ -10,6 +14,12 @@ import {
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import type { WidgetConfig } from "@playa-os/portal-data/contracts";
 import { RV_SHELTER_TYPES } from "@playa-os/portal-data/contracts/shelters";
+import type { TierEligibilityRule } from "@playa-os/portal-data/contracts/tier-eligibility-rule";
+import {
+  type EligibilityContext,
+  enrichHumanReason,
+  evaluateEligibility,
+} from "@playa-os/portal-data/services/eligibility";
 import { Card } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 import {
@@ -26,16 +36,12 @@ import {
   Utensils,
 } from "lucide-react";
 
+import { getMemberCommitmentValues, saveMemberCommitments } from "@/app/member/commitments/actions";
+import type { CommitmentDef } from "@/components/commitments/commitments-form";
 import { CopyPromoCodeButton } from "@/components/payments/copy-promo-code-button";
 import { RichText } from "@/components/richtext-html";
 import { getCampBranding, getCampFeatures } from "@/config/camp";
-import {
-  DUES_INFO,
-  type DuesTier,
-  formatCurrency,
-  GIVEBUTTER_CHECKOUT_HELP,
-  getMinimumTierForTransport,
-} from "@/lib/content";
+import { DUES_INFO, type DuesTier, formatCurrency, GIVEBUTTER_CHECKOUT_HELP } from "@/lib/content";
 import { getDuesTiers } from "@/lib/dues-tiers";
 
 import { PayDuesClient } from "./pay-dues-client";
@@ -77,7 +83,19 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
   const year = new Date().getFullYear();
   const duesTiers = await getDuesTiers(year, orgId);
 
-  const [duesStatusRow, profileRow, rvShelterRow, scholarshipRow, widgetRowsList, campYearRow] = await Promise.all([
+  const [
+    duesStatusRow,
+    profileRow,
+    rvShelterRow,
+    scholarshipRow,
+    widgetRowsList,
+    campYearRow,
+    commitmentDefRows,
+    memberCommitmentValues,
+    purchasedAddOnRows,
+    tierRuleRows,
+    addOnDefs,
+  ] = await Promise.all([
     db
       .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
       .from(memberDuesStatus)
@@ -131,16 +149,124 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
       where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
       columns: { transportMode: true },
     }),
+
+    db
+      .select({
+        id: commitments.id,
+        name: commitments.name,
+        displayName: commitments.displayName,
+        description: commitments.description,
+        dataType: commitments.dataType,
+        minValue: commitments.minValue,
+        maxValue: commitments.maxValue,
+      })
+      .from(commitments)
+      .where(and(eq(commitments.orgId, orgId), eq(commitments.year, year), eq(commitments.isActive, true))),
+
+    getMemberCommitmentValues(orgId, userId, year),
+
+    db
+      .select({ id: memberAddOns.addOnId })
+      .from(memberAddOns)
+      .where(
+        and(
+          eq(memberAddOns.memberId, userId),
+          eq(memberAddOns.orgId, orgId),
+          eq(memberAddOns.year, year),
+          eq(memberAddOns.status, "purchased"),
+        ),
+      ),
+
+    // Parallel raw query for eligibility rules — getDuesTiers doesn't return them.
+    db
+      .select({
+        id: feeTiers.id,
+        name: feeTiers.name,
+        eligibilityRules: feeTiers.eligibilityRules,
+      })
+      .from(feeTiers)
+      .where(and(eq(feeTiers.year, year), eq(feeTiers.isActive, true), eq(feeTiers.orgId, orgId))),
+
+    db
+      .select({ id: addOns.id, displayName: addOns.displayName })
+      .from(addOns)
+      .where(and(eq(addOns.orgId, orgId), eq(addOns.year, year), eq(addOns.isActive, true))),
   ]);
 
   const hasPaidBaseDues = duesStatusRow?.hasPaidBaseDues === true;
   const transportMode = campYearRow?.transportMode ?? null;
-  const minTier = getMinimumTierForTransport(transportMode);
   const hasRV = !!rvShelterRow;
+
+  // Build (tier.name → rules) so we can look up rules using the same `id` that
+  // getDuesTiers exposes (DuesTierInfo.id === feeTiers.name).
+  const rulesByTierName = new Map<string, TierEligibilityRule[]>();
+  for (const row of tierRuleRows) {
+    rulesByTierName.set(row.name, (row.eligibilityRules as TierEligibilityRule[]) ?? []);
+  }
+
+  // Narrow `dataType` from the DB's `text` to the CommitmentDef union — the
+  // CHECK constraint guarantees one of "integer" | "boolean", but TS sees `string`.
+  const commitmentDefs: CommitmentDef[] = commitmentDefRows
+    .filter(
+      (r): r is typeof r & { dataType: "integer" | "boolean" } => r.dataType === "integer" || r.dataType === "boolean",
+    )
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      displayName: r.displayName,
+      description: r.description,
+      dataType: r.dataType,
+      minValue: r.minValue,
+      maxValue: r.maxValue,
+    }));
+
+  // Re-key member commitment values by commitment NAME so they match the
+  // rule.field that the evaluator expects.
+  const commitmentValuesByName: Record<string, number | boolean> = {};
+  for (const def of commitmentDefs) {
+    if (Object.hasOwn(memberCommitmentValues, def.id)) {
+      commitmentValuesByName[def.name] = memberCommitmentValues[def.id];
+    }
+  }
+
+  const purchasedAddOnIds = new Set(purchasedAddOnRows.map((r) => r.id));
+
+  const profileForCtx = profileRow
+    ? { id: profileRow.id, selectedDuesTier: profileRow.selectedDuesTier, transportMode }
+    : { transportMode };
+
+  const ctx: EligibilityContext = {
+    profile: profileForCtx,
+    commitments: commitmentValuesByName,
+    addOns: purchasedAddOnIds,
+  };
+
+  const blockedTiers: Record<string, { reasons: string[] }> = {};
+  for (const tier of duesTiers) {
+    const rules = rulesByTierName.get(tier.id) ?? [];
+    const { eligible, blockingRules } = evaluateEligibility(rules, ctx);
+    if (!eligible) {
+      blockedTiers[tier.id] = {
+        reasons: blockingRules.map((b) =>
+          enrichHumanReason(b.rule, { commitments: commitmentDefs, addOns: addOnDefs }),
+        ),
+      };
+    }
+  }
+  // F3: If the member's stored selected tier is now blocked by eligibility,
+  // drop the selection so the UI forces them to re-pick. Defense-in-depth —
+  // saveDuesTier also re-evaluates eligibility on submit.
+  const storedSelectedTier = (profileRow?.selectedDuesTier as string | null) ?? null;
+  // Drop the stored selection when the tier is no longer in the active list
+  // (e.g. admin deactivated it) — otherwise the deactivated id slips past the
+  // blockedTiers check (which only enumerates active tiers) and the widget
+  // renders with a stale selection that the picker can't represent.
+  const storedTierIsActive = storedSelectedTier ? duesTiers.some((t) => t.id === storedSelectedTier) : false;
+  const effectiveSelectedTier =
+    storedSelectedTier && storedTierIsActive && !blockedTiers[storedSelectedTier] ? storedSelectedTier : null;
+
   const widgets = (widgetRowsList as unknown as WidgetConfig[]) ?? [];
-  const selectedTier = profileRow?.selectedDuesTier
-    ? (duesTiers.find((t) => t.id === profileRow.selectedDuesTier) ?? null)
-    : null;
+  const selectedTier = effectiveSelectedTier ? (duesTiers.find((t) => t.id === effectiveSelectedTier) ?? null) : null;
 
   const minAmount = duesTiers.length ? Math.min(...duesTiers.map((t) => t.amount)) : null;
   const pageTitle = "Pay Camp Dues";
@@ -154,7 +280,6 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
   const paidMessagePrefix = "Your camp dues are paid";
   const paidMessageSuffix = ". Thank you!";
   const nonprofitNoteHtml = DUES_INFO.nonprofitNote;
-  const minTierReason = minTier ? "Your transport mode (air travel) requires a minimum Supporter tier." : undefined;
   const financialAssistanceTitle = "Need Financial Assistance?";
   const { budgetEmail: _budgetEmail, contactEmail: _contactEmail } = getCampBranding();
   const budgetEmail = _budgetEmail || _contactEmail;
@@ -259,11 +384,13 @@ export default async function PayDuesPage({ searchParams: _searchParams }: PageP
         </Card>
       ) : (
         <PayDuesClient
-          initialTier={(profileRow?.selectedDuesTier as DuesTier) ?? null}
+          initialTier={(effectiveSelectedTier as DuesTier | null) ?? null}
           widgets={widgets}
           tiers={duesTiers}
-          minTier={minTier}
-          minTierReason={minTierReason}
+          blockedTiers={blockedTiers}
+          commitments={commitmentDefs}
+          commitmentValues={memberCommitmentValues}
+          saveCommitmentsAction={saveMemberCommitments}
           nonprofitNoteHtml={nonprofitNoteHtml}
           chooseTierTitle={chooseTierTitle}
           chooseTierIntroHtml={chooseTierIntroHtml}

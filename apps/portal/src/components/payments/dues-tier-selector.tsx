@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Check, Info } from "lucide-react";
+import { Check } from "lucide-react";
 
 import { type DuesTier, type DuesTierInfo, formatCurrency } from "@/lib/content";
 
@@ -10,37 +10,28 @@ interface DuesTierSelectorProps {
   selectedTier: DuesTier | null;
   onSelect: (tier: DuesTier) => void;
   disabled?: boolean;
-  minTier?: DuesTier | null;
-  minTierReason?: string;
   /** Configurable tiers from DB (fee_tiers). Callers must render an empty state when this is empty. */
   tiers?: DuesTierInfo[];
+  /** Tier id → blocking reasons. Tiers in this map render disabled with the
+   *  listed reasons; tiers not in the map are eligible. */
+  blockedTiers?: Record<string, { reasons: string[] }>;
 }
 
-export function DuesTierSelector({
-  selectedTier,
-  onSelect,
-  disabled,
-  minTier,
-  minTierReason,
-  tiers,
-}: DuesTierSelectorProps) {
+export function DuesTierSelector({ selectedTier, onSelect, disabled, tiers, blockedTiers }: DuesTierSelectorProps) {
   const list = tiers ?? [];
   if (list.length === 0) return null;
-  const minTierIndex = minTier ? list.findIndex((t) => t.id === minTier) : -1;
 
   return (
     <div className="space-y-3">
-      {minTier && minTierReason && (
-        <div className="flex gap-2 rounded-lg border border-info/30 bg-info/10 p-3 text-base-content text-sm">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{minTierReason}</span>
-        </div>
-      )}
       <div className="grid gap-3 sm:grid-cols-2">
-        {list.map((tier, index) => {
+        {list.map((tier) => {
           const isSelected = selectedTier === tier.id;
-          const isTierDisabled = disabled || (minTierIndex >= 0 && index < minTierIndex);
+          const block = blockedTiers?.[tier.id];
+          const isBlocked = Boolean(block);
+          const isTierDisabled = disabled || isBlocked;
+          const reasons = block?.reasons ?? [];
 
+          const reasonsId = `tier-${tier.id}-reasons`;
           return (
             <button
               key={tier.id}
@@ -51,6 +42,9 @@ export function DuesTierSelector({
                 }
               }}
               disabled={isTierDisabled}
+              aria-disabled={isTierDisabled}
+              aria-describedby={isBlocked && reasons.length > 0 ? reasonsId : undefined}
+              title={isBlocked ? reasons.join(" • ") : undefined}
               className={`relative rounded-lg border-2 p-4 text-left transition-all ${
                 isSelected
                   ? "border-primary bg-primary/5 ring-1 ring-primary"
@@ -70,6 +64,14 @@ export function DuesTierSelector({
 
               <p className="text-base-content/60 text-sm">{tier.guideline}</p>
               <p className="mt-2 text-base-content/80 text-xs">{tier.description}</p>
+
+              {isBlocked && reasons.length > 0 && (
+                <ul id={reasonsId} role="note" className="mt-3 space-y-1 text-base-content/70 text-xs">
+                  {reasons.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              )}
             </button>
           );
         })}
@@ -82,18 +84,16 @@ interface DuesTierSelectorWithStateProps {
   initialTier?: DuesTier | null;
   onTierChange?: (tier: DuesTier) => void;
   disabled?: boolean;
-  minTier?: DuesTier | null;
-  minTierReason?: string;
   tiers?: DuesTierInfo[];
+  blockedTiers?: Record<string, { reasons: string[] }>;
 }
 
 export function DuesTierSelectorWithState({
   initialTier = null,
   onTierChange,
   disabled,
-  minTier,
-  minTierReason,
   tiers,
+  blockedTiers,
 }: DuesTierSelectorWithStateProps) {
   const [selectedTier, setSelectedTier] = useState<DuesTier | null>(initialTier);
 
@@ -107,9 +107,8 @@ export function DuesTierSelectorWithState({
       selectedTier={selectedTier}
       onSelect={handleSelect}
       disabled={disabled}
-      minTier={minTier}
-      minTierReason={minTierReason}
       tiers={tiers}
+      blockedTiers={blockedTiers}
     />
   );
 }

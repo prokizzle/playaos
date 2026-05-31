@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  type DuesTierInfo,
-  formatCurrency,
-  getDuesTierById,
-  getMinimumTierForTransport,
-  getShiftExpectations,
-  isTierAllowedForTransport,
-} from "./camp-info";
+import { type DuesTierInfo, formatCurrency, getDuesTierById, getShiftExpectations } from "./camp-info";
 
 const TIERS: DuesTierInfo[] = [
   { id: "base", name: "Base", amount: 100, guideline: "", description: "" },
@@ -15,54 +8,6 @@ const TIERS: DuesTierInfo[] = [
   { id: "supporter", name: "Supporter", amount: 500, guideline: "", description: "" },
   { id: "patron", name: "Patron", amount: 1000, guideline: "", description: "" },
 ];
-
-describe("getMinimumTierForTransport", () => {
-  it("returns supporter for burner_air", () => {
-    expect(getMinimumTierForTransport("burner_air")).toBe("supporter");
-  });
-
-  it("returns supporter for private_plane", () => {
-    expect(getMinimumTierForTransport("private_plane")).toBe("supporter");
-  });
-
-  it("returns null for personal_vehicle", () => {
-    expect(getMinimumTierForTransport("personal_vehicle")).toBeNull();
-  });
-
-  it("returns null for null", () => {
-    expect(getMinimumTierForTransport(null)).toBeNull();
-  });
-
-  it("returns null for undefined", () => {
-    expect(getMinimumTierForTransport(undefined)).toBeNull();
-  });
-});
-
-describe("isTierAllowedForTransport", () => {
-  it("allows supporter for burner_air", () => {
-    expect(isTierAllowedForTransport("supporter", "burner_air", TIERS)).toBe(true);
-  });
-
-  it("allows patron for private_plane", () => {
-    expect(isTierAllowedForTransport("patron", "private_plane", TIERS)).toBe(true);
-  });
-
-  it("rejects base for burner_air", () => {
-    expect(isTierAllowedForTransport("base", "burner_air", TIERS)).toBe(false);
-  });
-
-  it("rejects standard for private_plane", () => {
-    expect(isTierAllowedForTransport("standard", "private_plane", TIERS)).toBe(false);
-  });
-
-  it("allows base for personal_vehicle (no restriction)", () => {
-    expect(isTierAllowedForTransport("base", "personal_vehicle", TIERS)).toBe(true);
-  });
-
-  it("allows base when transport_mode is null", () => {
-    expect(isTierAllowedForTransport("base", null, TIERS)).toBe(true);
-  });
-});
 
 describe("getShiftExpectations", () => {
   it("includes kitchen shifts when offersMeals is true", () => {

@@ -17,26 +17,6 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   }),
 }));
 
-// Mock isTierAllowedForTransport
-const mockIsTierAllowedForTransport = vi.fn().mockReturnValue(true);
-vi.mock("@/lib/content", () => ({
-  isTierAllowedForTransport: (...args: unknown[]) => mockIsTierAllowedForTransport(...args),
-}));
-
-// Mock dues-tiers (avoids Supabase/next/headers dependency).
-// Includes the four slugs referenced by the tests below — the saveDuesTier
-// slug guard rejects any unknown id BEFORE reaching the transport-floor check.
-vi.mock("@/lib/dues-tiers", () => ({
-  getDuesTiers: vi.fn(() =>
-    Promise.resolve([
-      { id: "base", name: "Base", amount: 100, guideline: "", description: "" },
-      { id: "standard", name: "Standard", amount: 300, guideline: "", description: "" },
-      { id: "supporter", name: "Supporter", amount: 500, guideline: "", description: "" },
-      { id: "patron", name: "Patron", amount: 1000, guideline: "", description: "" },
-    ]),
-  ),
-}));
-
 // Mock logger
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
@@ -49,39 +29,118 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
-// Drizzle mock helpers
-const mockFindFirst = vi.fn();
-const mockUpdateWhere = vi.fn();
+// Drizzle mocks — saveDuesTier issues:
+//   1. SELECT from feeTiers (matching tier) → tier lookup w/ eligibilityRules
+//   2. parallel SELECTs for context: memberCampYears.findFirst, commitments,
+//      memberCommitments, memberAddOns
+//   3. UPDATE profiles
+// We model each table's `from(table)` so the chain can be inspected and
+// returned per call. Queue per-table responses with `feeTiersRows`,
+// `commitmentRows`, `memberCommitmentRows`, `memberAddOnRows`.
 
-vi.mock("@playa-os/db/client", () => ({
-  db: {
-    query: {
-      memberCampYears: {
-        findFirst: (...args: unknown[]) => mockFindFirst(...args),
+const mockUpdateWhere = vi.fn();
+const memberCampYearsFindFirst = vi.fn();
+
+let feeTiersRows: unknown[] = [];
+let commitmentRows: unknown[] = [];
+let memberCommitmentRows: unknown[] = [];
+let memberAddOnRows: unknown[] = [];
+let addOnDefRows: unknown[] = [];
+
+vi.mock("@playa-os/db/schema", () => {
+  // Identity sentinels so the `from(table)` switch can dispatch.
+  const feeTiers = { __table: "feeTiers" } as unknown;
+  const commitments = { __table: "commitments" } as unknown;
+  const memberCommitments = { __table: "memberCommitments" } as unknown;
+  const memberAddOns = { __table: "memberAddOns" } as unknown;
+  const memberCampYears = { __table: "memberCampYears" } as unknown;
+  const profiles = { __table: "profiles" } as unknown;
+  const addOns = { __table: "addOns" } as unknown;
+  return { feeTiers, commitments, memberCommitments, memberAddOns, memberCampYears, profiles, addOns };
+});
+
+// Returns the queued rows for `table` — either via `.limit()` (feeTiers) or
+// when the un-limited promise is awaited directly (the bare `.where()` calls).
+function rowsFor(table: { __table: string }): unknown[] {
+  switch (table.__table) {
+    case "feeTiers":
+      return feeTiersRows;
+    case "commitments":
+      return commitmentRows;
+    case "memberCommitments":
+      return memberCommitmentRows;
+    case "memberAddOns":
+      return memberAddOnRows;
+    case "addOns":
+      return addOnDefRows;
+    default:
+      return [];
+  }
+}
+
+vi.mock("@playa-os/db/client", () => {
+  function selectChain(_columns: unknown) {
+    return {
+      from(table: { __table: string }) {
+        return {
+          where: () => {
+            // Awaiting `.where(...)` resolves to the table's queued rows. Calls
+            // that further chain `.limit(n)` instead pull rows from the same
+            // queue. We attach `limit` to the promise so both shapes work
+            // without exposing a manual `then` (which Biome rightly flags).
+            const promise = Promise.resolve(rowsFor(table)) as Promise<unknown[]> & {
+              limit: (n: number) => Promise<unknown[]>;
+            };
+            promise.limit = () => Promise.resolve(rowsFor(table));
+            return promise;
+          },
+        };
       },
-    },
-    update: () => ({
-      set: () => ({
-        where: (...args: unknown[]) => {
-          mockUpdateWhere(...args);
-          return Promise.resolve();
+    };
+  }
+
+  return {
+    db: {
+      query: {
+        memberCampYears: {
+          findFirst: (...args: unknown[]) => memberCampYearsFindFirst(...args),
         },
+      },
+      select: (columns: unknown) => selectChain(columns),
+      update: () => ({
+        set: () => ({
+          where: (...args: unknown[]) => {
+            mockUpdateWhere(...args);
+            return Promise.resolve();
+          },
+        }),
       }),
-    }),
-  },
+    },
+  };
+});
+
+vi.mock("drizzle-orm", () => ({
+  and: (...args: unknown[]) => ({ __and: args }),
+  eq: (a: unknown, b: unknown) => ({ __eq: [a, b] }),
+  notInArray: (col: unknown, values: unknown[]) => ({ __notInArray: [col, values] }),
 }));
 
 import { saveDuesTier } from "./actions";
 
-describe("saveDuesTier", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUpdateWhere.mockResolvedValue(undefined);
-    mockIsTierAllowedForTransport.mockReturnValue(true);
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockUpdateWhere.mockResolvedValue(undefined);
+  feeTiersRows = [];
+  commitmentRows = [];
+  memberCommitmentRows = [];
+  memberAddOnRows = [];
+  addOnDefRows = [];
+  memberCampYearsFindFirst.mockResolvedValue({ transportMode: null });
+});
 
-  it("saves tier when no transport restriction", async () => {
-    mockFindFirst.mockResolvedValueOnce({ transportMode: "personal_vehicle" });
+describe("saveDuesTier", () => {
+  it("saves the tier when the tier has no eligibility rules", async () => {
+    feeTiersRows = [{ id: "tier-1", name: "base", eligibilityRules: [] }];
 
     const result = await saveDuesTier("base");
 
@@ -89,59 +148,74 @@ describe("saveDuesTier", () => {
     expect(mockUpdateWhere).toHaveBeenCalled();
   });
 
-  it("allows supporter tier for burner_air", async () => {
-    mockFindFirst.mockResolvedValueOnce({ transportMode: "burner_air" });
+  it("saves the tier when a commitment rule passes", async () => {
+    feeTiersRows = [
+      {
+        id: "tier-1",
+        name: "supporter",
+        eligibilityRules: [{ source: "commitment", field: "shifts", op: ">=", value: 3 }],
+      },
+    ];
+    commitmentRows = [{ id: "c1", name: "shifts" }];
+    memberCommitmentRows = [{ commitmentId: "c1", value: 5 }];
 
     const result = await saveDuesTier("supporter");
 
     expect(result).toEqual({ success: true });
+    expect(mockUpdateWhere).toHaveBeenCalled();
   });
 
-  it("allows patron tier for burner_air", async () => {
-    mockFindFirst.mockResolvedValueOnce({ transportMode: "burner_air" });
+  it("rejects when a commitment rule fails, with the rule's human reason", async () => {
+    feeTiersRows = [
+      {
+        id: "tier-1",
+        name: "supporter",
+        eligibilityRules: [{ source: "commitment", field: "shifts", op: ">=", value: 3 }],
+      },
+    ];
+    commitmentRows = [{ id: "c1", name: "shifts" }];
+    memberCommitmentRows = [{ commitmentId: "c1", value: 1 }];
+
+    const result = await saveDuesTier("supporter");
+
+    expect(result).toEqual({ error: "Requires shifts >= 3" });
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
+  });
+
+  it("rejects when a required add-on has not been purchased", async () => {
+    feeTiersRows = [
+      {
+        id: "tier-1",
+        name: "patron",
+        eligibilityRules: [{ source: "add_on", op: "purchased", addOnId: "11111111-1111-1111-1111-111111111111" }],
+      },
+    ];
+    memberAddOnRows = []; // no purchased add-ons
 
     const result = await saveDuesTier("patron");
 
-    expect(result).toEqual({ success: true });
-  });
-
-  it("rejects base tier for burner_air", async () => {
-    mockFindFirst.mockResolvedValueOnce({ transportMode: "burner_air" });
-    mockIsTierAllowedForTransport.mockReturnValueOnce(false);
-
-    const result = await saveDuesTier("base");
-
-    expect(result).toEqual({ error: "Your transport mode requires a minimum Supporter tier" });
+    expect(result).toEqual({ error: "Requires add-on: 11111111-1111-1111-1111-111111111111" });
     expect(mockUpdateWhere).not.toHaveBeenCalled();
   });
 
-  it("rejects standard tier for private_plane", async () => {
-    mockFindFirst.mockResolvedValueOnce({ transportMode: "private_plane" });
-    mockIsTierAllowedForTransport.mockReturnValueOnce(false);
+  it("rejects when the tier slug is not configured for the org", async () => {
+    feeTiersRows = []; // tier lookup returns nothing
 
-    const result = await saveDuesTier("standard");
-
-    expect(result).toEqual({ error: "Your transport mode requires a minimum Supporter tier" });
-    expect(mockUpdateWhere).not.toHaveBeenCalled();
-  });
-
-  it("allows base tier when transport_mode is null", async () => {
-    mockFindFirst.mockResolvedValueOnce({ transportMode: null });
-
-    const result = await saveDuesTier("base");
-
-    expect(result).toEqual({ success: true });
-  });
-
-  it("rejects a tier slug that is not configured for the org and does not write", async () => {
-    mockFindFirst.mockResolvedValueOnce({ transportMode: "personal_vehicle" });
-
-    // "unknown-tier" is not in the mocked getDuesTiers response ([base, supporter])
     const result = await saveDuesTier("unknown-tier" as never);
 
     expect(result).toEqual({ error: "Selected tier is not available for your camp." });
     expect(mockUpdateWhere).not.toHaveBeenCalled();
-    // Transport check should be skipped — slug guard runs first
-    expect(mockIsTierAllowedForTransport).not.toHaveBeenCalled();
+  });
+
+  it("returns a recoverable error when the load phase throws (transient DB failure)", async () => {
+    // Force the memberCampYears.findFirst call to throw — simulates a
+    // transient DB error during context load.
+    memberCampYearsFindFirst.mockRejectedValueOnce(new Error("connection refused"));
+    feeTiersRows = [{ id: "tier-1", name: "base", eligibilityRules: [] }];
+
+    const result = await saveDuesTier("base");
+
+    expect(result).toEqual({ error: "Could not load tier data, please try again." });
+    expect(mockUpdateWhere).not.toHaveBeenCalled();
   });
 });

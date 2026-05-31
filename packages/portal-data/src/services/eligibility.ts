@@ -117,6 +117,43 @@ export function humanReason(rule: TierEligibilityRule): string {
           return `Must NOT have add-on ${rule.addOnId}`;
         case "any_purchased":
           return `Requires any of add-ons ${rule.addOnIds.join(", ")}`;
+        default:
+          return "Add-on requirement";
       }
+  }
+}
+
+interface ReasonContext {
+  commitments: ReadonlyArray<{ name: string; displayName: string }>;
+  addOns: ReadonlyArray<{ id: string; displayName: string }>;
+}
+
+/**
+ * Like `humanReason`, but swaps commitment slugs and add-on UUIDs for human display names
+ * using the provided lookup context. Falls back to slug/id when a def isn't in the context
+ * (e.g. deactivated def referenced by a stored rule).
+ */
+export function enrichHumanReason(rule: TierEligibilityRule, ctx: ReasonContext): string {
+  switch (rule.source) {
+    case "profile":
+      return humanReason(rule); // profile field labels are handled by the UI registry, not here
+    case "commitment": {
+      const def = ctx.commitments.find((c) => c.name === rule.field);
+      const label = def?.displayName ?? rule.field;
+      return `Requires ${label} ${rule.op} ${rule.value}`;
+    }
+    case "add_on": {
+      if (rule.op === "any_purchased") {
+        const labels = rule.addOnIds.map((id) => ctx.addOns.find((a) => a.id === id)?.displayName ?? id);
+        return `Requires any of: ${labels.join(", ")}`;
+      }
+      const def = ctx.addOns.find((a) => a.id === rule.addOnId);
+      const label = def?.displayName ?? rule.addOnId;
+      if (rule.op === "purchased") return `Requires add-on: ${label}`;
+      if (rule.op === "not_purchased") return `Must NOT have add-on: ${label}`;
+      return `Add-on requirement: ${label}`;
+    }
+    default:
+      return "Unsupported eligibility rule";
   }
 }
