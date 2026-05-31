@@ -11,7 +11,8 @@ import { and, asc, eq } from "drizzle-orm";
 
 import type { DuesTierInfo } from "@/lib/content";
 
-const RV_TIER_NAMES = ["rv_30amp", "rv_50amp"];
+/** Tier slugs that are RV add-on fees, not member-selectable dues tiers. */
+export const RV_TIER_NAMES: string[] = ["rv_30amp", "rv_50amp"];
 
 /**
  * Fetches active dues tiers for a year from fee_tiers (excludes RV add-on tiers).

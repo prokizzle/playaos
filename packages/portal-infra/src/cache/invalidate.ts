@@ -17,6 +17,7 @@ export const invalidate = {
   memberSummerCamp: () => revalidatePath("/member/summer-camp"),
   memberPayDues: () => revalidatePath("/member/pay-dues"),
   memberPayRvFees: () => revalidatePath("/member/pay-rv-fees"),
+  memberCommitments: () => revalidatePath("/member/commitments"),
   memberRideshare: () => revalidatePath("/member/rideshare"),
 
   // Admin paths

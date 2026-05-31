@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { TierEligibilityRule } from "../contracts/tier-eligibility-rule";
-import { type EligibilityContext, evaluateEligibility, evaluateRule, humanReason } from "./eligibility";
+import {
+  type EligibilityContext,
+  enrichHumanReason,
+  evaluateEligibility,
+  evaluateRule,
+  humanReason,
+} from "./eligibility";
 
 function ctx(overrides: Partial<EligibilityContext> = {}): EligibilityContext {
   return { profile: {}, commitments: {}, addOns: new Set(), ...overrides };
@@ -283,5 +289,67 @@ describe("humanReason", () => {
         op: "any_purchased",
       }),
     ).toBe("Requires any of add-ons 11111111-1111-1111-1111-111111111111, 22222222-2222-2222-2222-222222222222");
+  });
+});
+
+describe("enrichHumanReason", () => {
+  const ADD_ON_A = "11111111-1111-1111-1111-111111111111";
+  const ADD_ON_B = "22222222-2222-2222-2222-222222222222";
+  const ADD_ON_C = "33333333-3333-3333-3333-333333333333";
+
+  const reasonCtx = {
+    commitments: [
+      { name: "shifts_committed", displayName: "Shifts committed" },
+      { name: "early_arrival", displayName: "Early Arrival" },
+    ],
+    addOns: [
+      { id: ADD_ON_A, displayName: "RV Pass" },
+      { id: ADD_ON_B, displayName: "Meal Plan" },
+      { id: ADD_ON_C, displayName: "Storage Locker" },
+    ],
+  };
+
+  it("profile rule delegates to humanReason (no enrichment)", () => {
+    const rule: TierEligibilityRule = { source: "profile", field: "role", op: "eq", value: "lead" };
+    expect(enrichHumanReason(rule, reasonCtx)).toBe(humanReason(rule));
+  });
+
+  it("commitment rule with matching def uses displayName", () => {
+    const rule: TierEligibilityRule = { source: "commitment", field: "shifts_committed", op: ">=", value: 6 };
+    expect(enrichHumanReason(rule, reasonCtx)).toBe("Requires Shifts committed >= 6");
+  });
+
+  it("commitment rule with no matching def falls back to raw slug", () => {
+    const rule: TierEligibilityRule = { source: "commitment", field: "shifts_committed", op: ">=", value: 6 };
+    expect(enrichHumanReason(rule, { commitments: [], addOns: [] })).toBe("Requires shifts_committed >= 6");
+  });
+
+  it("add_on purchased with matching def uses displayName", () => {
+    const rule: TierEligibilityRule = { source: "add_on", addOnId: ADD_ON_A, op: "purchased" };
+    expect(enrichHumanReason(rule, reasonCtx)).toBe("Requires add-on: RV Pass");
+  });
+
+  it("add_on not_purchased with matching def uses displayName", () => {
+    const rule: TierEligibilityRule = { source: "add_on", addOnId: ADD_ON_B, op: "not_purchased" };
+    expect(enrichHumanReason(rule, reasonCtx)).toBe("Must NOT have add-on: Meal Plan");
+  });
+
+  it("add_on any_purchased with all matched uses displayNames", () => {
+    const rule: TierEligibilityRule = {
+      source: "add_on",
+      addOnIds: [ADD_ON_A, ADD_ON_B, ADD_ON_C],
+      op: "any_purchased",
+    };
+    expect(enrichHumanReason(rule, reasonCtx)).toBe("Requires any of: RV Pass, Meal Plan, Storage Locker");
+  });
+
+  it("add_on any_purchased with mixed match/missing uses displayName + uuid fallback", () => {
+    const MISSING = "99999999-9999-9999-9999-999999999999";
+    const rule: TierEligibilityRule = {
+      source: "add_on",
+      addOnIds: [ADD_ON_A, MISSING, ADD_ON_C],
+      op: "any_purchased",
+    };
+    expect(enrichHumanReason(rule, reasonCtx)).toBe(`Requires any of: RV Pass, ${MISSING}, Storage Locker`);
   });
 });
