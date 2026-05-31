@@ -1360,6 +1360,9 @@ importers:
       '@playa-os/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@sentry/node':
+        specifier: ^10.54.0
+        version: 10.54.0
       '@trpc/server':
         specifier: ^11.17.0
         version: 11.17.0(typescript@6.0.3)

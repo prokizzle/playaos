@@ -35,7 +35,7 @@ export function apiKeyAuth(): MiddlewareHandler {
 
 /** Read the validated API key context stored by `apiKeyAuth()` middleware. */
 export function getApiKey(c: Context): ApiKeyContext {
-  const ctx = c.get("apiKey") as ApiKeyContext | undefined;
+  const ctx = c.get("apiKey");
   if (!ctx) throw new UnauthenticatedError("No API key context in request");
   return ctx;
 }

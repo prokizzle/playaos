@@ -17,5 +17,7 @@ export default defineConfig({
   clean: false,
   dts: false,
   splitting: false,
-  external: [/^node:/],
+  // @sentry/node ships native deps + OpenTelemetry submodules that confuse the
+  // bundler — let Vercel install it via npm at build time instead of inlining.
+  external: [/^node:/, /^@sentry\//],
 });

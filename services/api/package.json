@@ -19,6 +19,7 @@
     "@playa-os/auth": "workspace:*",
     "@playa-os/db": "workspace:*",
     "@playa-os/shared": "workspace:*",
+    "@sentry/node": "^10.54.0",
     "@trpc/server": "^11.17.0",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.12.23",
