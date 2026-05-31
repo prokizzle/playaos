@@ -4,7 +4,7 @@ import { createServerClient } from "@supabase/ssr";
 
 import { getSupabaseCookieOptions, getSupabasePublishableKey, getSupabaseUrl } from "./lib/supabase-env";
 
-const PUBLIC_ROUTES = ["/login", "/login/sso-callback"];
+const PUBLIC_ROUTES = ["/login", "/login/sso-callback", "/api/health", "/api/status"];
 
 function isRoute(pathname: string, route: string): boolean {
   return pathname === route || pathname.startsWith(`${route}/`);

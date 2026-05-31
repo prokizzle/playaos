@@ -6,6 +6,7 @@ import { logger } from "hono/logger";
 
 import { errorHandler } from "./middleware/error-handler.js";
 import { health } from "./routes/health.js";
+import { status } from "./routes/status.js";
 import { v1Router } from "./routes/v1/index.js";
 import { createContext } from "./trpc/context.js";
 import { appRouter } from "./trpc/router.js";
@@ -56,6 +57,7 @@ app.onError(errorHandler);
 
 // Health check (no auth)
 app.route("/health", health);
+app.route("/status", status);
 
 // tRPC mount
 app.use(
