@@ -70,4 +70,6 @@ jobs:
       # above lets npm exchange a short-lived OIDC token at publish time.
       - name: Publish to npm
         working-directory: packages/ui
-        run: npm publish --access public --provenance
+        # No --provenance: npm rejects provenance attestations from private
+        # source repos (E422), and playa-os is private. OIDC auth still works.
+        run: npm publish --access public
