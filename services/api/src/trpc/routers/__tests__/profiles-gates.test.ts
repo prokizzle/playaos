@@ -139,14 +139,16 @@ describe("tRPC profiles router — plan-limit gate wiring (PLA-415)", () => {
 describe("tRPC profiles router — plan-limit gate logging (PLA-420)", () => {
   it("mapPlanLimitError logs plan_limit_rejected at info for PlanLimitError", () => {
     // Billing-funnel signal: expected cap rejections must be observable.
-    expect(SOURCE).toContain('"[plan_limit_rejected]"');
-    expect(SOURCE).toMatch(/console\.info\(\s*"\[plan_limit_rejected\]"/);
+    // Format swapped to structured JSON in PR #550 (observability overhaul) —
+    // event name lives in `event` field, no bracketed prefix.
+    expect(SOURCE).toContain('event: "plan_limit_rejected"');
+    expect(SOURCE).toMatch(/console\.info\(\s*JSON\.stringify\(/);
   });
 
   it("mapPlanLimitError logs gate-internal failures at error for unknown errors", () => {
     // Gate-internal failures (DB unreachable, schema drift) must be loud.
-    expect(SOURCE).toContain('"[plan_limit_gate_error]"');
-    expect(SOURCE).toMatch(/console\.error\(\s*"\[plan_limit_gate_error\]"/);
+    expect(SOURCE).toContain('event: "plan_limit_gate_error"');
+    expect(SOURCE).toMatch(/console\.error\(\s*JSON\.stringify\(/);
   });
 
   it("mapPlanLimitError skips error log for ApiError and TRPCError", () => {
@@ -169,10 +171,10 @@ describe("tRPC profiles router — plan-limit gate logging (PLA-420)", () => {
     expect(bodyStart).toBeGreaterThanOrEqual(0);
     const body = slice.slice(bodyStart + 1);
     // Both the info branch and error branch must reference orgId in the log payload.
-    const infoIdx = body.indexOf('"[plan_limit_gate_error]"');
-    expect(infoIdx).toBeGreaterThanOrEqual(0);
-    const infoBranch = body.slice(0, infoIdx);
-    const errorBranch = body.slice(infoIdx);
+    const errorEventIdx = body.indexOf('event: "plan_limit_gate_error"');
+    expect(errorEventIdx).toBeGreaterThanOrEqual(0);
+    const infoBranch = body.slice(0, errorEventIdx);
+    const errorBranch = body.slice(errorEventIdx);
     expect(infoBranch).toMatch(/orgId/);
     expect(errorBranch).toMatch(/orgId/);
   });
