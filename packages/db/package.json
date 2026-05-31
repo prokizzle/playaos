@@ -6,46 +6,48 @@
   "exports": {
     ".": {
       "types": "./src/index.ts",
-      "default": "./src/index.ts"
+      "default": "./dist/index.js"
     },
     "./schema": {
       "types": "./src/schema/schema.ts",
-      "default": "./src/schema/schema.ts"
+      "default": "./dist/schema/schema.js"
     },
     "./relations": {
       "types": "./src/schema/relations.ts",
-      "default": "./src/schema/relations.ts"
+      "default": "./dist/schema/relations.js"
     },
     "./client": {
       "types": "./src/client.ts",
-      "default": "./src/client.ts"
+      "default": "./dist/client.js"
     },
     "./queries": {
       "types": "./src/queries/index.ts",
-      "default": "./src/queries/index.ts"
+      "default": "./dist/queries/index.js"
     },
     "./plans": {
       "types": "./src/plans.ts",
-      "default": "./src/plans.ts"
+      "default": "./dist/plans.js"
     },
     "./plan-limit-nouns": {
       "types": "./src/plan-limit-nouns.ts",
-      "default": "./src/plan-limit-nouns.ts"
+      "default": "./dist/plan-limit-nouns.js"
     },
     "./plan-limit-error": {
       "types": "./src/plan-limit-error.ts",
-      "default": "./src/plan-limit-error.ts"
+      "default": "./dist/plan-limit-error.js"
     },
     "./plan-limits": {
       "types": "./src/plan-limits.ts",
-      "default": "./src/plan-limits.ts"
+      "default": "./dist/plan-limits.js"
     },
     "./schemas": {
       "types": "./src/schemas/index.ts",
-      "default": "./src/schemas/index.ts"
+      "default": "./dist/schemas/index.js"
     }
   },
   "scripts": {
+    "build": "tsup",
+    "clean": "rm -rf dist",
     "db:pull": "drizzle-kit pull",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push"
@@ -59,6 +61,7 @@
   "devDependencies": {
     "dotenv": "^17.2.3",
     "drizzle-kit": "^0.31.10",
+    "tsup": "^8.5.1",
     "typescript": "^6.0.3"
   }
 }
