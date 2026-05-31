@@ -22,27 +22,30 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-// Mock logger
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
   logWarning: vi.fn(),
 }));
 
-// Mock getDuesTiers to return static DUES_TIERS (avoids Supabase/next/headers dependency)
-vi.mock("@/lib/dues-tiers", () => ({
-  getDuesTiers: vi.fn(() =>
-    Promise.resolve([
-      { id: "base", name: "Base", amount: 995, guideline: "", description: "" },
-      { id: "standard", name: "Standard", amount: 1747, guideline: "", description: "" },
-      { id: "supporter", name: "Supporter", amount: 2747, guideline: "", description: "" },
-      { id: "patron", name: "Patron", amount: 3747, guideline: "", description: "" },
-    ]),
-  ),
-}));
-
+const mockFeeTiersSelect = vi.fn();
 const mockFindFirstCampYear = vi.fn();
 const mockFindFirstProfile = vi.fn();
+const mockCommitmentsSelect = vi.fn();
+const mockMemberCommitmentsSelect = vi.fn();
+const mockMemberAddOnsSelect = vi.fn();
 const mockUpdateChain = vi.fn();
+
+// db.select() is called multiple times for different tables (feeTiers,
+// commitments, memberCommitments, memberAddOns). Route the chain to the
+// correct mock by inspecting the selected columns object.
+type SelectColumns = Record<string, { name?: string }>;
+function selectRouter(columns: SelectColumns) {
+  const keys = Object.keys(columns);
+  if (keys.includes("eligibilityRules")) return mockFeeTiersSelect();
+  if (keys.includes("commitmentId")) return mockMemberCommitmentsSelect();
+  if (keys.length === 1 && keys[0] === "id") return mockMemberAddOnsSelect();
+  return mockCommitmentsSelect();
+}
 
 vi.mock("@playa-os/db/client", () => ({
   db: {
@@ -50,6 +53,7 @@ vi.mock("@playa-os/db/client", () => ({
       memberCampYears: { findFirst: (...args: unknown[]) => mockFindFirstCampYear(...args) },
       profiles: { findFirst: (...args: unknown[]) => mockFindFirstProfile(...args) },
     },
+    select: (columns: SelectColumns) => selectRouter(columns),
     update: (...args: unknown[]) => mockUpdateChain(...args),
   },
 }));
@@ -68,7 +72,46 @@ function makeRequest(body: Record<string, unknown>): NextRequest {
   }) as unknown as NextRequest;
 }
 
-function mockAuth(transportMode: string | null, selectedDuesTier: string | null = null) {
+type FeeTierRow = {
+  id: string;
+  name: string;
+  displayName: string;
+  amount: string;
+  eligibilityRules: unknown[];
+};
+
+function chain<T>(result: T[]) {
+  return {
+    from: () => ({
+      where: () => ({
+        limit: () => Promise.resolve(result),
+      }),
+    }),
+  };
+}
+
+function whereChain<T>(result: T[]) {
+  return {
+    from: () => ({
+      where: () => Promise.resolve(result),
+    }),
+  };
+}
+
+function setupDefaultMocks(tierRow: FeeTierRow | null) {
+  mockFeeTiersSelect.mockReturnValue(chain(tierRow ? [tierRow] : []));
+  mockCommitmentsSelect.mockReturnValue(whereChain([]));
+  mockMemberCommitmentsSelect.mockReturnValue(whereChain([]));
+  mockMemberAddOnsSelect.mockReturnValue(whereChain([]));
+  mockFindFirstCampYear.mockResolvedValue({ transportMode: null });
+  mockFindFirstProfile.mockResolvedValue({ id: "user-1", selectedDuesTier: null });
+
+  const whereMock = vi.fn().mockResolvedValue(undefined);
+  const setMock = vi.fn(() => ({ where: whereMock }));
+  mockUpdateChain.mockReturnValue({ set: setMock });
+}
+
+function mockUser() {
   vi.mocked(getAuthenticatedUser).mockResolvedValue({
     user: {
       id: "user-1",
@@ -81,13 +124,6 @@ function mockAuth(transportMode: string | null, selectedDuesTier: string | null 
     } as any,
     error: null,
   });
-  mockFindFirstCampYear.mockResolvedValue(transportMode !== null ? { transportMode } : null);
-  mockFindFirstProfile.mockResolvedValue({ id: "user-1", selectedDuesTier });
-
-  // Mock update chain
-  const whereMock = vi.fn().mockResolvedValue(undefined);
-  const setMock = vi.fn(() => ({ where: whereMock }));
-  mockUpdateChain.mockReturnValue({ set: setMock });
 }
 
 describe("POST /api/member/dues", () => {
@@ -106,14 +142,24 @@ describe("POST /api/member/dues", () => {
   });
 
   it("returns 400 when tier is invalid", async () => {
-    mockAuth(null, null);
+    mockUser();
+    setupDefaultMocks(null);
 
     const res = await POST(makeRequest({ tier: "invalid_tier" }));
     expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe("Invalid tier");
   });
 
-  it("selects base tier when transport mode is driving", async () => {
-    mockAuth("driving", null);
+  it("accepts tier with no eligibility rules", async () => {
+    mockUser();
+    setupDefaultMocks({
+      id: "tier-1",
+      name: "base",
+      displayName: "Base",
+      amount: "995",
+      eligibilityRules: [],
+    });
 
     const res = await POST(makeRequest({ tier: "base" }));
     expect(res.status).toBe(200);
@@ -123,23 +169,26 @@ describe("POST /api/member/dues", () => {
     expect(body.amount).toBe(995);
   });
 
-  it("rejects base tier when transport mode is burner_air", async () => {
-    mockAuth("burner_air", null);
-
-    const res = await POST(makeRequest({ tier: "base" }));
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toContain("transport mode requires a minimum Supporter tier");
-  });
-
-  it("allows supporter tier when transport mode is burner_air", async () => {
-    mockAuth("burner_air", null);
+  it("rejects tier when eligibility rules are not met", async () => {
+    mockUser();
+    setupDefaultMocks({
+      id: "tier-1",
+      name: "supporter",
+      displayName: "Supporter",
+      amount: "2747",
+      eligibilityRules: [
+        {
+          source: "add_on",
+          addOnId: "00000000-0000-0000-0000-000000000001",
+          op: "purchased",
+        },
+      ],
+    });
 
     const res = await POST(makeRequest({ tier: "supporter" }));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.selectedTier).toBe("supporter");
-    expect(body.amount).toBe(2747);
+    expect(body.error).toBeTruthy();
   });
 
   it("returns 401 when user is null with no error message", async () => {
@@ -155,26 +204,22 @@ describe("POST /api/member/dues", () => {
   });
 
   it("returns 400 when tier is missing from body", async () => {
-    mockAuth(null, null);
+    mockUser();
+    setupDefaultMocks(null);
 
     const res = await POST(makeRequest({}));
     expect(res.status).toBe(400);
   });
 
   it("returns 404 when profile is not found", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: {
-        id: "user-1",
-        role: "member",
-        orgId: "org-1",
-        email: "member@example.com",
-        name: "Test Member",
-        clerkUserId: "clerk-1",
-        // biome-ignore lint/suspicious/noExplicitAny: test mock
-      } as any,
-      error: null,
+    mockUser();
+    setupDefaultMocks({
+      id: "tier-1",
+      name: "base",
+      displayName: "Base",
+      amount: "995",
+      eligibilityRules: [],
     });
-    mockFindFirstCampYear.mockResolvedValue(null);
     mockFindFirstProfile.mockResolvedValue(null);
 
     const res = await POST(makeRequest({ tier: "base" }));
@@ -184,19 +229,10 @@ describe("POST /api/member/dues", () => {
   });
 
   it("returns 500 on unexpected error", async () => {
-    vi.mocked(getAuthenticatedUser).mockResolvedValue({
-      user: {
-        id: "user-1",
-        role: "member",
-        orgId: "org-1",
-        email: "member@example.com",
-        name: "Test Member",
-        clerkUserId: "clerk-1",
-        // biome-ignore lint/suspicious/noExplicitAny: test mock
-      } as any,
-      error: null,
+    mockUser();
+    mockFeeTiersSelect.mockImplementation(() => {
+      throw new Error("DB error");
     });
-    mockFindFirstCampYear.mockRejectedValue(new Error("DB error"));
 
     const res = await POST(makeRequest({ tier: "base" }));
     expect(res.status).toBe(500);

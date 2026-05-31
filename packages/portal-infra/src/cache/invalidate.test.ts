@@ -75,6 +75,12 @@ describe("invalidate", () => {
       expect(revalidatePath).toHaveBeenCalledTimes(1);
     });
 
+    it("memberCommitments invalidates /member/commitments", () => {
+      invalidate.memberCommitments();
+      expect(revalidatePath).toHaveBeenCalledWith("/member/commitments");
+      expect(revalidatePath).toHaveBeenCalledTimes(1);
+    });
+
     it("memberRideshare invalidates /member/rideshare", () => {
       invalidate.memberRideshare();
       expect(revalidatePath).toHaveBeenCalledWith("/member/rideshare");
