@@ -1,11 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ValidationError } from "../lib/errors.js";
+import { TooManyRequestsError, ValidationError } from "../lib/errors.js";
+import { captureException } from "../lib/sentry.js";
 import { errorHandler } from "./error-handler.js";
+
+vi.mock("../lib/sentry.js", () => ({
+  captureException: vi.fn(),
+}));
 
 type ErrorHandlerContext = Parameters<typeof errorHandler>[1];
 
-function createContext(headers: Record<string, string> = {}): ErrorHandlerContext {
+interface CreateContextOptions {
+  headers?: Record<string, string>;
+  variables?: Record<string, unknown>;
+}
+
+function createContext({ headers = {}, variables = {} }: CreateContextOptions = {}): ErrorHandlerContext {
   return {
     req: {
       path: "/api/v1/profiles",
@@ -14,6 +24,7 @@ function createContext(headers: Record<string, string> = {}): ErrorHandlerContex
     },
     header: vi.fn(),
     json: vi.fn((body: unknown, status: number) => new Response(JSON.stringify(body), { status })),
+    get: vi.fn((key: string) => variables[key]),
   } as unknown as ErrorHandlerContext;
 }
 
@@ -23,9 +34,12 @@ function stringifyLogCalls(spy: ReturnType<typeof vi.spyOn>) {
 
 describe("errorHandler", () => {
   let consoleError: ReturnType<typeof vi.spyOn>;
+  let consoleWarn: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.mocked(captureException).mockClear();
   });
 
   afterEach(() => {
@@ -33,16 +47,16 @@ describe("errorHandler", () => {
     vi.restoreAllMocks();
   });
 
-  it("redacts production logs to request metadata only", async () => {
-    vi.stubEnv("NODE_ENV", "production");
+  it("redacts production logs to request metadata only (VERCEL_ENV=production)", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
     const error = new Error("duplicate email member@example.com password=super-secret");
     error.stack = "Error: password=super-secret\n    at query ($1 = member@example.com)";
 
     const response = await errorHandler(
       error,
       createContext({
-        authorization: "Bearer secret-token",
-        "x-request-id": "req_123",
+        headers: { authorization: "Bearer secret-token" },
+        variables: { requestId: "req_123" },
       }),
     );
 
@@ -64,8 +78,27 @@ describe("errorHandler", () => {
     expect(serialized).not.toContain("stack");
   });
 
+  it("treats NODE_ENV=production without VERCEL_ENV=production as non-prod (preview deploys keep diagnostics)", async () => {
+    // Vercel sets NODE_ENV=production for BOTH preview and production deploys.
+    // Switching the redact check to VERCEL_ENV means preview deploys behave
+    // like dev — full diagnostics — which matches debug intent.
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const error = new Error("preview-only diagnostic");
+    error.stack = "Error: preview-only diagnostic";
+
+    await errorHandler(error, createContext());
+
+    expect(consoleError).toHaveBeenCalledWith(`[API Error] ${error.message}`, {
+      method: "POST",
+      name: "Error",
+      path: "/api/v1/profiles",
+      stack: error.stack,
+    });
+  });
+
   it("keeps development error diagnostics", async () => {
-    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL_ENV", "development");
     const error = new Error("duplicate email member@example.com password=super-secret");
     error.stack = "Error: duplicate email member@example.com password=super-secret";
 
@@ -81,13 +114,13 @@ describe("errorHandler", () => {
   });
 
   it("logs sanitized production metadata for known API errors", async () => {
-    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL_ENV", "production");
     const error = new ValidationError("Invalid password token", {
       password: "super-secret",
       token: "secret-token",
     });
 
-    const response = await errorHandler(error, createContext({ "x-request-id": "req_456" }));
+    const response = await errorHandler(error, createContext({ variables: { requestId: "req_456" } }));
 
     expect(response.status).toBe(400);
     expect(consoleError).toHaveBeenCalledWith("[API Error]", {
@@ -103,5 +136,44 @@ describe("errorHandler", () => {
     expect(serialized).not.toContain("Invalid password token");
     expect(serialized).not.toContain("super-secret");
     expect(serialized).not.toContain("secret-token");
+  });
+
+  it("forwards unknown errors to Sentry but skips known ApiErrors", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    const unknownErr = new Error("kaboom");
+    const knownErr = new ValidationError("nope");
+
+    await errorHandler(unknownErr, createContext({ variables: { requestId: "req_unk" } }));
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException).toHaveBeenCalledWith(
+      unknownErr,
+      expect.objectContaining({ requestId: "req_unk", method: "POST", path: "/api/v1/profiles" }),
+    );
+
+    vi.mocked(captureException).mockClear();
+    await errorHandler(knownErr, createContext({ variables: { requestId: "req_known" } }));
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  it("emits a structured rate_limit_hit warn line on TooManyRequestsError", async () => {
+    const err = new TooManyRequestsError(42);
+    const ctx = createContext({
+      variables: {
+        requestId: "req_rl",
+        apiKey: { keyId: "key_x", orgId: "org_y", scopes: [], plan: "free" },
+      },
+    });
+
+    const response = await errorHandler(err, ctx);
+
+    expect(response.status).toBe(429);
+    expect(consoleWarn).toHaveBeenCalledTimes(1);
+    const line = JSON.parse(String(consoleWarn.mock.calls[0]?.[0])) as Record<string, unknown>;
+    expect(line.event).toBe("rate_limit_hit");
+    expect(line.level).toBe("warn");
+    expect(line.requestId).toBe("req_rl");
+    expect(line.orgId).toBe("org_y");
+    expect(line.keyId).toBe("key_x");
+    expect(line.retryAfterSeconds).toBe(42);
   });
 });

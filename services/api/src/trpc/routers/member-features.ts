@@ -63,10 +63,17 @@ export interface PlayaArt {
   contact: string | null;
 }
 
+// External-call timing threshold (ms). Calls slower than this emit a warn line
+// even on success, so latency creep is visible before it becomes a user-facing
+// timeout. Same shape as logging.ts SLOW_REQUEST_THRESHOLD_MS but tuned higher
+// because external APIs are inherently slower than DB queries.
+const BURNING_MAN_SLOW_THRESHOLD_MS = 2000;
+
 async function fetchFromBurningManAPI<T>(endpoint: string): Promise<T | null> {
   const apiKey = process.env.BURNING_MAN_API_KEY;
   if (!apiKey) return null;
 
+  const start = Date.now();
   try {
     const response = await fetch(`${BURNING_MAN_API_BASE}${endpoint}`, {
       headers: {
@@ -74,10 +81,42 @@ async function fetchFromBurningManAPI<T>(endpoint: string): Promise<T | null> {
         Accept: "application/json",
       },
     });
+    const duration_ms = Date.now() - start;
+
+    if (!response.ok || duration_ms > BURNING_MAN_SLOW_THRESHOLD_MS) {
+      // biome-ignore lint/suspicious/noConsole: structured external-http log
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          event: "external_http",
+          timestamp: new Date().toISOString(),
+          target: "burning_man_api",
+          endpoint,
+          status: response.status,
+          duration_ms,
+        }),
+      );
+    }
 
     if (!response.ok) return null;
-    return response.json() as Promise<T>;
-  } catch {
+    // Body parse can throw on malformed JSON / truncated streams — keep it
+    // inside the same try so external_http_error fires uniformly for both
+    // transport errors AND body errors. Awaiting here (instead of returning
+    // the unsettled promise) is what brings the rejection into this catch.
+    return (await response.json()) as T;
+  } catch (err) {
+    // biome-ignore lint/suspicious/noConsole: structured external-http error log
+    console.error(
+      JSON.stringify({
+        level: "error",
+        event: "external_http_error",
+        timestamp: new Date().toISOString(),
+        target: "burning_man_api",
+        endpoint,
+        duration_ms: Date.now() - start,
+        message: err instanceof Error ? err.message : String(err),
+      }),
+    );
     return null;
   }
 }
