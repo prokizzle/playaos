@@ -1,9 +1,6 @@
-import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+// `cn` is now sourced from @playaos/ui-kit (PLA-595). The local definition
+// was identical (clsx + tailwind-merge) and is no longer needed.
+export { cn } from "@playaos/ui-kit";
 
 export const getInitials = (str: string): string => {
   if (typeof str !== "string" || !str.trim()) return "?";
