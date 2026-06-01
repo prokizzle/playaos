@@ -23,13 +23,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, notInArray } from "drizzle-orm";
 
 import type { DuesTier } from "@/lib/content";
-
-// Intentional inline copy of RV_TIER_NAMES (see apps/portal/src/lib/dues-tiers.ts:15).
-// Importing the shared constant pulls dues-tiers.ts into this action's
-// transitive graph and triggers an unrelated schema/relations.ts evaluation
-// that breaks `actions.test.ts`'s minimal `@playa-os/db/schema` sentinel mock.
-// Follow-up: PLA-XXX to unify after the test-mock infrastructure is overhauled.
-const RV_TIER_NAMES: string[] = ["rv_30amp", "rv_50amp"];
+import { RV_TIER_NAMES } from "@/lib/dues-tiers";
 
 export async function saveDuesTier(tier: DuesTier) {
   const { orgId, userId } = await requireOrgContext();
