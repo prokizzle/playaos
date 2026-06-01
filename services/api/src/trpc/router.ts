@@ -4,7 +4,6 @@ import { calendarRouter } from "./routers/calendar.js";
 import { checkinRouter } from "./routers/checkin.js";
 import { contactsRouter } from "./routers/contacts.js";
 import { documentsRouter } from "./routers/documents.js";
-import { duesRouter } from "./routers/dues.js";
 import { emailRouter } from "./routers/email.js";
 import { exportsRouter } from "./routers/exports.js";
 import { integrationsRouter } from "./routers/integrations.js";
@@ -27,7 +26,10 @@ import { router } from "./trpc.js";
 /**
  * Root tRPC router.
  *
- * Merges all 26 domain-specific routers.
+ * Merges all 23 domain-specific routers. (The `dues` router was deleted in
+ * PLA-683 — it was a divergent re-implementation of the portal's dues logic
+ * with no consumers anywhere in the repo. Dues management lives in
+ * apps/portal/src/app/member/pay-dues/ and apps/portal/src/app/api/member/dues/.)
  */
 export const appRouter = router({
   account: accountRouter,
@@ -36,7 +38,6 @@ export const appRouter = router({
   checkin: checkinRouter,
   contacts: contactsRouter,
   documents: documentsRouter,
-  dues: duesRouter,
   email: emailRouter,
   exports: exportsRouter,
   integrations: integrationsRouter,
