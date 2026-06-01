@@ -71,6 +71,7 @@ Workspace packages must be built before consumer typechecks resolve their types 
 | DB schema | `pnpm db:pull` after migrations; apply post-pull fixes (see below) |
 | UI kit dist | `pnpm --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build` after editing kit source so tsc sees new types |
 | Workspace deps | After adding `@playaos/*` to root `package.json`: `pnpm install` + add to `transpilePackages` in `next.config.mjs` |
+| PR triage | `npx agent-reviews -p <num> -u` (unresolved); `--reply <id> "msg" --resolve` (reply + resolve); `--bots-only` / `--humans-only` filters. Better than raw `gh api` for thread state. |
 
 ## Worktrees
 
@@ -106,7 +107,9 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 
 `/graphite-workflow` is the active workflow. Use `gt`, not raw git, for stack ops:
 
-- New slice: `gt create -a -m "msg"` → `gt submit --stack --no-interactive`. After any merge: `gt sync` (rebases the stack + prunes merged branches).
+- New slice: `gt create -a -m "msg"` → `gt submit --stack --no-interactive --publish`. Without `--publish` every PR opens as a draft. After any merge: `gt sync` (rebases the stack + prunes merged branches).
+- **Every PR needs the `merge-queue` label** — Graphite's merge queue is the only path to main. Run `gh pr edit <num> --add-label merge-queue` after submit (loop over each PR in the stack). Don't `gh pr merge` manually.
+- If you forget `--publish`, run `gh pr ready <num>` for each PR before adding the label.
 - **Stacking on an existing/untracked/diverged branch:** run `gt track <branch> --parent <parent>` FIRST to adopt it, then `gt create`/`gt submit`. Do **not** fake a stack with `gh pr create --base <branch>` — it leaves the PR outside Graphite's stack model (no auto-restack/cascade).
 - **Fixing a tracked PR:** `gt checkout <branch>` → edit → `gt modify -a` (auto-restacks descendants) → `gt submit --stack`. Raw `git commit`/`git push` on a tracked branch marks it "diverged".
 - Standalone branches off `main` (not part of a stack) are fine with either `gt create` or plain git.
@@ -222,6 +225,21 @@ Use **Zustand** when:
 
 - **Supabase Realtime** for live updates. Hooks in `src/hooks/use-realtime-*.ts` subscribe to Supabase channels and trigger `router.refresh()` on changes.
 - Available hooks: `use-realtime-shifts`, `use-realtime-checkin`, `use-realtime-payments`, `use-realtime-notifications`, `use-realtime-table` (generic).
+
+## services/api architecture
+
+- **Vercel project**: `playa-os-api`. `vercel.json` sets `framework: null` + `outputDirectory: "public"` (placeholder `services/api/public/index.html`); rewrites all traffic to the function. **Do not re-enable `framework: "hono"`** — it triggers Vercel's in-place workspace-`.ts` compile that breaks Node ESM resolution (5-PR outage 2026-05-31, PRs #544–#548).
+- **Function entry**: `services/api/src/handler-entry.ts` is the Hono `handle()` wrapper. `tsup.config.ts` bundles it to `api/[[...route]].js` with `noExternal: [/^@playa-os\//]` — every workspace dep inlined, only npm + `node:*` external. `@sentry/node` is external (native deps).
+- **Build**: `pnpm --filter @playa-os/api run build` runs `tsup && tsc`. The `tsc` half emits `dist/services/api/src/…` for `scripts/export-openapi.ts` + `pnpm start`.
+- **Dual entry**: Vercel deploys via `api/[[...route]].js`; Railway/Docker via `src/server.ts`. Both initialize Sentry at start; the server entry also `await flushSentry(2000)` before `process.exit` so SIGTERM doesn't drop events.
+
+### API observability
+
+- **Request ID middleware** (`src/middleware/request-id.ts`) is registered first. `c.set("requestId", id)` is typed via `src/types/hono-env.ts` augmentation; every log line includes it. Uses `c.header()` not `c.res.headers.set()` so streaming responses don't throw.
+- **Structured logging** (`src/middleware/logging.ts`) replaces `hono/logger`: one JSON line per request with `method/path/status/duration_ms/requestId/orgId/keyId`. Wraps `next()` in try/finally so 5xx + thrown errors still get a log line. Slow requests (>1000ms) get an extra `event: "slow_request"` warn line.
+- **Sentry init** lives in `src/lib/sentry.ts`. `environment` resolves `VERCEL_ENV → NODE_ENV`; `release` resolves `VERCEL_GIT_COMMIT_SHA → RAILWAY_GIT_COMMIT_SHA → GIT_COMMIT_SHA → APP_VERSION`. Call `captureException(err, extra)` for unknown errors; expected `ApiError` 4xx are skipped to avoid noise.
+- **Production detection** in error-handler: `VERCEL_ENV === "production" || (!VERCEL_ENV && NODE_ENV === "production")`. Vercel sets `NODE_ENV=production` on preview deploys too, so `NODE_ENV` alone redacts preview logs.
+- **Rate-limit hits** (`TooManyRequestsError`) emit a structured `event: "rate_limit_hit"` warn line in the error handler before returning 429.
 
 ## File Conventions
 
