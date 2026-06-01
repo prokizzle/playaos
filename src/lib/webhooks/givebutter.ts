@@ -12,12 +12,14 @@ import { EVENTS, identifyFromDb, track } from "@/lib/analytics";
 import { getAppUrl } from "@/lib/app-url";
 import { db } from "@/lib/drizzle";
 import {
+  addOns,
   applications,
   bikeRentals,
   discountCodes,
   discountsApplied,
   duesPayments,
   feeTiers,
+  memberAddOns,
   memberDuesStatus,
   payments,
   profiles,
@@ -541,6 +543,52 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
         }
       }
 
+      // Add-on purchase verification — match line items against add_ons.external_ref
+      // for add-ons configured with purchase_method = 'givebutter'.
+      const externalRefs = new Set(lineItems.map((item) => item.description));
+      const purchaseTimestamp = transaction.captured_at ?? payload.data.created_at;
+
+      if (externalRefs.size > 0 && transaction) {
+        const matchedAddOns = await tx
+          .select({ id: addOns.id, externalRef: addOns.externalRef })
+          .from(addOns)
+          .where(
+            and(
+              eq(addOns.orgId, orgId),
+              eq(addOns.year, currentYear),
+              eq(addOns.purchaseMethod, "givebutter"),
+              eq(addOns.isActive, true),
+            ),
+          );
+
+        for (const addOn of matchedAddOns) {
+          if (addOn.externalRef && externalRefs.has(addOn.externalRef)) {
+            await tx
+              .insert(memberAddOns)
+              .values({
+                orgId,
+                memberId: payer.id,
+                addOnId: addOn.id,
+                status: "purchased",
+                purchasedAt: purchaseTimestamp,
+                externalTransactionRef: transaction.id,
+                source: "webhook",
+                year: currentYear,
+              })
+              .onConflictDoUpdate({
+                target: [memberAddOns.memberId, memberAddOns.addOnId, memberAddOns.year],
+                set: {
+                  status: "purchased",
+                  purchasedAt: purchaseTimestamp,
+                  externalTransactionRef: transaction.id,
+                  refundedAt: null,
+                  updatedAt: new Date().toISOString(),
+                },
+              });
+          }
+        }
+      }
+
       // Backfill paid_by_user_id on dues_payments where attendee differs from payer
       await tx
         .update(duesPayments)
@@ -878,6 +926,23 @@ async function processRefund(
 ) {
   // All refund mutations in one atomic transaction
   const result = await db.transaction(async (tx) => {
+    // Backfill member_add_ons refund status — run before idempotency check
+    // so historical refunds and webhook replays converge add-on state.
+    await tx
+      .update(memberAddOns)
+      .set({
+        status: "refunded",
+        refundedAt: transaction.refunded_at || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      })
+      .where(
+        and(
+          eq(memberAddOns.externalTransactionRef, transaction.id),
+          eq(memberAddOns.orgId, orgId),
+          eq(memberAddOns.status, "purchased"),
+        ),
+      );
+
     // Idempotency: check if already refunded (with row lock)
     const paymentResult = await tx.execute<{ payment_status: string }>(sql`
       SELECT payment_status FROM payments
