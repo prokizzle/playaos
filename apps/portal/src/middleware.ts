@@ -6,6 +6,7 @@ import {
   supabaseClaimsToOrgContext,
   verifySupabaseJwt,
 } from "@playa-os/auth/supabase";
+import { BASE_DOMAIN } from "@playa-os/shared";
 import { type CookieOptionsWithName, createServerClient } from "@supabase/ssr";
 
 /**
@@ -19,8 +20,6 @@ import { type CookieOptionsWithName, createServerClient } from "@supabase/ssr";
  * Must use NextResponse.next({ request: { headers } }) to forward headers to
  * server components — setting headers on the response sends them to the browser only.
  */
-
-const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 // Platform-console paths that must not be served on an org portal host.
 const PUBLIC_ROUTES = ["/login", "/login/sso-callback", "/apply", "/api/health", "/api/status"];

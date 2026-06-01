@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { db, organizations } from "@playa-os/db";
+import { BASE_DOMAIN } from "@playa-os/shared";
 import { Button, Card, PageHeader } from "@playaos/ui-kit";
 import { eq } from "drizzle-orm";
 import { Settings } from "lucide-react";
@@ -8,8 +9,6 @@ import { Settings } from "lucide-react";
 import { requirePlatformUser } from "@/lib/platform-auth";
 
 export const dynamic = "force-dynamic";
-
-const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 export default async function OrgsPage() {
   const user = await requirePlatformUser();

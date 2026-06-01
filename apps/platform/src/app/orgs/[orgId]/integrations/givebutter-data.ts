@@ -1,9 +1,8 @@
 import "server-only";
 
 import { db, givebutterIntegrations, organizations } from "@playa-os/db";
+import { BASE_DOMAIN } from "@playa-os/shared";
 import { eq } from "drizzle-orm";
-
-const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 export interface GivebutterStatus {
   connected: boolean;
