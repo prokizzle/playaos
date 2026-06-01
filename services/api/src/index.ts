@@ -6,6 +6,7 @@ import { cors } from "hono/cors";
 import { errorHandler } from "./middleware/error-handler";
 import { requestLogger } from "./middleware/logging";
 import { requestId } from "./middleware/request-id";
+import { embedApplications } from "./routes/embed/applications";
 import { health } from "./routes/health";
 import { status } from "./routes/status";
 import { v1Router } from "./routes/v1/index";
@@ -46,7 +47,7 @@ app.use(
       return "";
     },
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Authorization", "x-org-host"],
+    allowHeaders: ["Content-Type", "Authorization", "x-org-host", "x-camp-key"],
     exposeHeaders: ["X-Request-Id"],
     credentials: true,
     maxAge: 86400,
@@ -79,6 +80,9 @@ app.use(
 
 // REST API v1
 app.route("/api/v1", v1Router);
+
+// Embed v1 routes — external camp sites (PLA-481)
+app.route("/api/embed/v1/applications", embedApplications);
 
 export type { AppRouter } from "./trpc/router";
 export { app };
