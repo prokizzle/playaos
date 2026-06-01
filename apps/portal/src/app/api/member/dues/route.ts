@@ -21,9 +21,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
-// Intentional inline copy of RV_TIER_NAMES (see apps/portal/src/lib/dues-tiers.ts:15).
-// See justification in apps/portal/src/app/member/pay-dues/actions.ts. Follow-up: PLA-685.
-const RV_TIER_NAMES: string[] = ["rv_30amp", "rv_50amp"];
+import { RV_TIER_NAMES } from "@/lib/dues-tiers";
 
 const selectTierSchema = z.object({
   tier: z.string().min(1),
