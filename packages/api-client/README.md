@@ -14,7 +14,8 @@ npm install @playaos/api-client
 import { createClient } from "@playaos/api-client";
 
 const client = createClient({
-  baseUrl: "https://your-camp.playaos.app",
+  baseUrl: "https://api.playaos.app",
+  embedBaseUrl: "https://your-camp.playaos.app",
   apiKey: "pk_live_...",
 });
 
@@ -38,7 +39,36 @@ const shifts = await client.shifts.list({ publishedOnly: true, year: 2025 });
 
 // Get org config
 const org = await client.org.get();
+
+// Submit an application through the embed host
+const created = await client.applications.create({
+  acknowledged_expectations: true,
+  first_name: "Alice",
+  last_name: "Smith",
+  email: "alice@example.com",
+  phone: "5551234567",
+  birthday: "1990-01-01",
+  hometown: "Reno",
+  how_heard: "friend",
+  burning_man_before: "no",
+  shelter_type: "shiftpod_tent",
+  ticket_status: "have_ticket",
+  build_available: false,
+  strike_available: false,
+  about_yourself: "I am writing more than fifty characters about myself for this example.",
+  agrees_to_principles: true,
+});
 ```
+
+If your deployment serves both route families from the same host, omit `embedBaseUrl` and the client will reuse `baseUrl`.
+
+## Route hosts
+
+- `baseUrl` is used for authenticated `/api/v1/*` routes.
+- `embedBaseUrl` optionally overrides the host for `/api/embed/v1/*` routes.
+- When `embedBaseUrl` is omitted, embed requests default to `baseUrl`.
+
+This is useful when a deployment splits API-key-authenticated routes onto a dedicated API host (for example `https://api.playaos.app`) but keeps embed routes on a portal host (for example `https://your-camp.playaos.app`).
 
 ## Authentication
 

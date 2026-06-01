@@ -22,8 +22,10 @@ import type {
 export type { ApiClientError };
 
 interface ClientOptions {
-  /** Base URL of the PlayaOS portal, e.g. https://your-camp.playaos.app */
+  /** Base URL for authenticated /api/v1 routes, e.g. https://api.playaos.app */
   baseUrl: string;
+  /** Optional base URL for /api/embed/v1 routes when they live on a different host. */
+  embedBaseUrl?: string;
   /** API key in the format pk_live_* */
   apiKey: string;
 }
@@ -111,10 +113,12 @@ async function adminEmbed<T>(
 
 export class PlayaOSClient {
   private readonly baseUrl: string;
+  private readonly embedBaseUrl: string;
   private readonly apiKey: string;
 
   constructor(opts: ClientOptions) {
-    this.baseUrl = opts.baseUrl.replace(/\/$/, "");
+    this.baseUrl = opts.baseUrl.replace(/\/+$/, "");
+    this.embedBaseUrl = (opts.embedBaseUrl ?? opts.baseUrl).replace(/\/+$/, "");
     this.apiKey = opts.apiKey;
   }
 
@@ -141,7 +145,7 @@ export class PlayaOSClient {
       payload: ApplicationCreatePayload,
       opts?: { accessToken?: string; signal?: AbortSignal },
     ): Promise<ApplicationCreateResponse> =>
-      postEmbed(buildEmbedUrl(this.baseUrl, "/applications"), this.apiKey, payload, opts),
+      postEmbed(buildEmbedUrl(this.embedBaseUrl, "/applications"), this.apiKey, payload, opts),
   };
 
   readonly dues = {
@@ -182,7 +186,7 @@ export class PlayaOSClient {
       ): Promise<ApplicationTransitionResponse> =>
         adminEmbed(
           "PATCH",
-          buildEmbedUrl(this.baseUrl, `/admin/applications/${encodeURIComponent(id)}`),
+          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}`),
           opts.accessToken,
           payload,
           opts.signal,
@@ -193,7 +197,7 @@ export class PlayaOSClient {
         payload: MemberCreatePayload,
         opts: { accessToken: string; signal?: AbortSignal },
       ): Promise<MemberCreateResponse> =>
-        adminEmbed("POST", buildEmbedUrl(this.baseUrl, "/admin/members"), opts.accessToken, payload, opts.signal),
+        adminEmbed("POST", buildEmbedUrl(this.embedBaseUrl, "/admin/members"), opts.accessToken, payload, opts.signal),
 
       update: (
         id: string,
@@ -202,7 +206,7 @@ export class PlayaOSClient {
       ): Promise<MemberUpdateResponse> =>
         adminEmbed(
           "PATCH",
-          buildEmbedUrl(this.baseUrl, `/admin/members/${encodeURIComponent(id)}`),
+          buildEmbedUrl(this.embedBaseUrl, `/admin/members/${encodeURIComponent(id)}`),
           opts.accessToken,
           patch,
           opts.signal,
@@ -214,7 +218,7 @@ export class PlayaOSClient {
       ): Promise<MemberDeactivateResponse> =>
         adminEmbed(
           "PATCH",
-          buildEmbedUrl(this.baseUrl, `/admin/members/${encodeURIComponent(id)}`),
+          buildEmbedUrl(this.embedBaseUrl, `/admin/members/${encodeURIComponent(id)}`),
           opts.accessToken,
           { status: "inactive" },
           opts.signal,
