@@ -9,7 +9,13 @@ const nextConfig = {
   // services/api (rather than a built `dist/`). Next must transpile these
   // through the same pipeline as our own code or it can't resolve their
   // extensionless ESM imports.
-  transpilePackages: ["@playa-os/db", "@playa-os/shared", "@playa-os/auth"],
+  transpilePackages: [
+    "@playa-os/db",
+    "@playa-os/shared",
+    "@playa-os/auth",
+    "@playa-os/portal-infra",
+    "@playaos/api-client",
+  ],
 };
 
 export default nextConfig;
