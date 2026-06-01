@@ -2,8 +2,8 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { db, getProfileById, organizations } from "@playa-os/db";
 import { eq } from "drizzle-orm";
 
-import { requireApiScope } from "../../middleware/api-key-auth.js";
-import { withApiKey } from "../../middleware/with-api-key.js";
+import { requireApiScope } from "../../middleware/api-key-auth";
+import { withApiKey } from "../../middleware/with-api-key";
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("PaymentsError");
 

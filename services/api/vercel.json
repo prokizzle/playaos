@@ -1,7 +1,0 @@
-{
-  "framework": null,
-  "installCommand": "pnpm install",
-  "buildCommand": "pnpm --filter @playa-os/db --filter @playa-os/shared --filter @playa-os/auth build && pnpm build",
-  "outputDirectory": "public",
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/$1" }]
-}

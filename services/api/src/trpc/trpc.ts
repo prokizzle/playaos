@@ -5,7 +5,7 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import superjson from "superjson";
 
-import type { TRPCContext } from "./context.js";
+import type { TRPCContext } from "./context";
 
 /**
  * tRPC instance initialization.

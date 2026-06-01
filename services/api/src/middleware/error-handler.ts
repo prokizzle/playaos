@@ -1,10 +1,10 @@
 import type { Context, ErrorHandler } from "hono";
 
-import { ApiError, TooManyRequestsError } from "../lib/errors.js";
-import { captureException } from "../lib/sentry.js";
+import { ApiError, TooManyRequestsError } from "../lib/errors";
+import { captureException } from "../lib/sentry";
 // Pull in Hono ContextVariableMap augmentation so c.get("apiKey") /
 // c.get("requestId") are typed (side-effect import only).
-import "../types/hono-env.js";
+import "../types/hono-env";
 
 function getStatusCode(err: Error) {
   return err instanceof ApiError ? err.statusCode : 500;

@@ -73,8 +73,8 @@ vi.mock("drizzle-orm", async (importOriginal) => {
 
 import type { Tx } from "@playa-os/db";
 
-import type { TRPCContext } from "../../context.js";
-import { profilesRouter } from "../profiles.js";
+import type { TRPCContext } from "../../context";
+import { profilesRouter } from "../profiles";
 
 // ── Shared mock db infrastructure ──────────────────────────────────────────
 

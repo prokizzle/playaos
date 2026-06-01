@@ -13,8 +13,8 @@ vi.mock("@playa-os/db", async () => {
   };
 });
 
-const { realtimeRouter, PUBLIC_CHANNELS } = await import("../realtime.js");
-const { errorHandler } = await import("../../../middleware/error-handler.js");
+const { realtimeRouter, PUBLIC_CHANNELS } = await import("../realtime");
+const { errorHandler } = await import("../../../middleware/error-handler");
 
 // Attach the global error handler so middleware-thrown errors (Forbidden,
 // Unauthenticated, etc.) get mapped to their HTTP status codes instead of

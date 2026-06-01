@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 
-import { requestId } from "./request-id.js";
+import { requestId } from "./request-id";
 
 function buildApp() {
   const app = new Hono();

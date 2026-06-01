@@ -1,13 +1,13 @@
 import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
 
-import { applicationsRouter } from "./applications.js";
-import { duesRouter } from "./dues.js";
-import { membersRouter } from "./members.js";
-import { orgRouter } from "./org.js";
-import { paymentsRouter } from "./payments.js";
-import { realtimeRouter } from "./realtime.js";
-import { shiftsRouter } from "./shifts.js";
+import { applicationsRouter } from "./applications";
+import { duesRouter } from "./dues";
+import { membersRouter } from "./members";
+import { orgRouter } from "./org";
+import { paymentsRouter } from "./payments";
+import { realtimeRouter } from "./realtime";
+import { shiftsRouter } from "./shifts";
 
 export const v1Router = new OpenAPIHono();
 

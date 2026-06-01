@@ -1,7 +1,7 @@
 import { supabaseClaimsToOrgContext, verifySupabaseJwt } from "@playa-os/auth";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { validateToken } from "./auth.js";
+import { validateToken } from "./auth";
 
 vi.mock("@playa-os/auth", () => ({
   supabaseClaimsToOrgContext: vi.fn(),

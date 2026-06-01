@@ -1,8 +1,8 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 
-import { emailTemplates } from "../../../../../packages/db/src/schema/schema.js";
-import { adminProcedure, protectedProcedure, publicProcedure, router } from "../trpc.js";
+import { emailTemplates } from "../../../../../packages/db/src/schema/schema";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "../trpc";
 
 // ── Template variable definitions (ported from admin/content/emails/actions.ts) ──
 const TEMPLATE_VARIABLES: Record<string, string[]> = {

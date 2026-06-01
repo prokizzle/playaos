@@ -4,15 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "start": "node dist/server.js",
-    "build": "tsup && tsc",
+    "dev": "next dev -p 4000",
+    "start": "next start -p 4000",
+    "build": "next build",
     "check": "tsc --noEmit"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1054.0",
     "@aws-sdk/lib-dynamodb": "^3.1054.0",
-    "@hono/node-server": "^2.0.4",
     "@hono/swagger-ui": "^0.6.1",
     "@hono/trpc-server": "^0.4.2",
     "@hono/zod-openapi": "^1.4.0",
@@ -24,15 +23,18 @@
     "drizzle-orm": "^0.45.2",
     "hono": "^4.12.23",
     "jose": "^6.2.3",
+    "next": "^16.2.6",
     "postgres": "^3.4.9",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
     "superjson": "^2.2.2",
     "svix": "^1.94.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/node": "^22.19.7",
-    "tsup": "^8.5.1",
-    "tsx": "^4.22.3",
+    "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
     "typescript": "^6.0.3"
   }
 }

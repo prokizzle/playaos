@@ -6,8 +6,8 @@ const { mockCheckRateLimit } = vi.hoisted(() => ({ mockCheckRateLimit: vi.fn() }
 
 vi.mock("@playa-os/db", () => ({ checkRateLimit: mockCheckRateLimit }));
 
-import { errorHandler } from "./error-handler.js";
-import { rateLimitByPlan } from "./rate-limit.js";
+import { errorHandler } from "./error-handler";
+import { rateLimitByPlan } from "./rate-limit";
 
 const ORG_ID = "00000000-0000-0000-0000-000000000001";
 

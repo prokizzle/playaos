@@ -2,9 +2,9 @@ import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { organizations, orgIntegrations, profiles } from "../../../../../packages/db/src/schema/schema.js";
-import { ConflictError } from "../../lib/errors.js";
-import { protectedProcedure, router } from "../trpc.js";
+import { organizations, orgIntegrations, profiles } from "../../../../../packages/db/src/schema/schema";
+import { ConflictError } from "../../lib/errors";
+import { protectedProcedure, router } from "../trpc";
 
 /**
  * Orgs router — organization creation, settings, and integrations.

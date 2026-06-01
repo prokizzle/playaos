@@ -11,9 +11,9 @@ vi.mock("drizzle-orm", async (importOriginal) => {
 
 import { eq } from "drizzle-orm";
 
-import { profiles } from "../../../../../../packages/db/src/schema/schema.js";
-import type { TRPCContext } from "../../context.js";
-import { applicationsRouter } from "../applications.js";
+import { profiles } from "../../../../../../packages/db/src/schema/schema";
+import type { TRPCContext } from "../../context";
+import { applicationsRouter } from "../applications";
 
 const SUPABASE_USER_ID = "11111111-1111-4111-8111-111111111111";
 const ORG_ID = "22222222-2222-4222-8222-222222222222";

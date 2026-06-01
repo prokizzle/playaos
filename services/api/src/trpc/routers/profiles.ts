@@ -17,8 +17,8 @@ import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq, ilike, inArray, ne, or, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
-import { ApiError, ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors.js";
-import { adminProcedure, protectedProcedure, router } from "../trpc.js";
+import { ApiError, ConflictError, ForbiddenError, NotFoundError } from "../../lib/errors";
+import { adminProcedure, protectedProcedure, router } from "../trpc";
 
 /**
  * Profiles router — member/admin profile management.
@@ -134,7 +134,7 @@ function assertValidProfileTransition(from: ProfileStatus | null, to: ProfileSta
   }
 }
 
-import { upsertCampYear } from "./shared/camp-year.js";
+import { upsertCampYear } from "./shared/camp-year";
 
 // ── Zod schemas ──
 

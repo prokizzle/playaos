@@ -19,9 +19,9 @@ import {
   organizations,
   orgIntegrations,
   pricingWindows,
-} from "../../../../../packages/db/src/schema/schema.js";
-import { NotFoundError, ValidationError } from "../../lib/errors.js";
-import { protectedProcedure, router } from "../trpc.js";
+} from "../../../../../packages/db/src/schema/schema";
+import { NotFoundError, ValidationError } from "../../lib/errors";
+import { protectedProcedure, router } from "../trpc";
 
 // ── Camp year status transitions (ported from src/lib/contracts) ──
 

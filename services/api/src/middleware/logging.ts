@@ -1,9 +1,9 @@
 import type { Context, MiddlewareHandler } from "hono";
 
-import { ApiError } from "../lib/errors.js";
+import { ApiError } from "../lib/errors";
 // Pull in the Hono ContextVariableMap augmentation so c.get("apiKey") /
 // c.set("apiKey", …) are typed everywhere this module (and its tests) loads.
-import "../types/hono-env.js";
+import "../types/hono-env";
 
 /**
  * Requests slower than this threshold (ms) get an additional warn-level

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 
-import { checkDbConnection } from "../lib/db.js";
+import { checkDbConnection } from "../lib/db";
 
 // Prefer the Vercel-injected commit SHA so a deployed function reports the
 // exact code it's running. Fall back to APP_VERSION for non-Vercel runtimes

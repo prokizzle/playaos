@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 
-import { checkDbConnection } from "../lib/db.js";
+import { checkDbConnection } from "../lib/db";
 
 const VERSION = process.env.APP_VERSION ?? "0.1.0";
 
