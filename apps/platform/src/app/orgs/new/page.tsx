@@ -4,13 +4,12 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { BASE_DOMAIN } from "@playa-os/shared";
 import { Badge, Button, Card, Field, Input, PageHeader, StepIndicator } from "@playaos/ui-kit";
 
 import { createOrg } from "./actions";
 
 const STEP_LABELS = ["Choose Type", "Name Your Camp", "Review"] as const;
-
-const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 const PRESETS = [
   {

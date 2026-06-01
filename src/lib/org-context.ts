@@ -1,10 +1,10 @@
+import { BASE_DOMAIN } from "@playa-os/shared";
 import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/drizzle";
 import { organizations } from "@/lib/drizzle/schema/schema";
 
 const RESERVED_SUBDOMAINS = new Set(["app", "www", "api", "studio", "status", "docs", "help", "admin"]);
-const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 /**
  * Extract subdomain from host, or null if it's the base domain, www, or a reserved subdomain.
