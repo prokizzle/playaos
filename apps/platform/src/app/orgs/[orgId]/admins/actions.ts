@@ -5,6 +5,7 @@ import { unstable_rethrow } from "next/navigation";
 
 import type { LimitName } from "@playa-os/db";
 import { db, profiles, runWithCapGate, statusCountsAgainstAdminCap, statusCountsAgainstMemberCap } from "@playa-os/db";
+import { BASE_DOMAIN } from "@playa-os/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -14,8 +15,6 @@ import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 import { changeAdminRole, removeAdmin } from "./data";
 
 export type ActionResult = { success: true } | { success: false; error: string };
-
-const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 
 interface InviteAdminInput {
   email: string;

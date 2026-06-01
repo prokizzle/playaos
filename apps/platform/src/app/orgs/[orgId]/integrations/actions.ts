@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 
 import { db, oauthClients } from "@playa-os/db";
+import { BASE_DOMAIN } from "@playa-os/shared";
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { provisionOAuthClient } from "@/lib/auth-admin-client";
 import { getPlatformUser, requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 
-const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
 const PORTAL_CLIENT_NAME = "Camp portal";
 
 type ProvisionPortalOAuthClientResult = { success: true; clientId: string } | { success: false; error: string };

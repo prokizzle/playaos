@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? "playaos.app";
+import { BASE_DOMAIN } from "@playa-os/shared";
 
 /** Match portal reserved slugs in src/lib/org-context.ts (plus auth — not a camp origin). */
 const RESERVED_CAMP_SUBDOMAINS = new Set(["app", "www", "api", "auth", "studio", "status", "docs", "help", "admin"]);
