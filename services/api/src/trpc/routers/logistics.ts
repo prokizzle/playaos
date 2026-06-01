@@ -1,9 +1,9 @@
 import { and, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 
-import { memberCampYears, profiles } from "../../../../../packages/db/src/schema/schema.js";
-import { NotFoundError } from "../../lib/errors.js";
-import { protectedProcedure, router } from "../trpc.js";
+import { memberCampYears, profiles } from "../../../../../packages/db/src/schema/schema";
+import { NotFoundError } from "../../lib/errors";
+import { protectedProcedure, router } from "../trpc";
 
 /**
  * Logistics router — unsure travel dates management.

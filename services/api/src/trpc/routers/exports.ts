@@ -11,8 +11,8 @@ import {
   shelters,
   tasks,
   vendors,
-} from "../../../../../packages/db/src/schema/schema.js";
-import { adminProcedure, router } from "../trpc.js";
+} from "../../../../../packages/db/src/schema/schema";
+import { adminProcedure, router } from "../trpc";
 
 // ── CSV helpers (ported from admin/export/actions.ts) ──
 

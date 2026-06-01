@@ -2,8 +2,8 @@ import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { meetingDateOptions, meetingRsvps, meetings } from "../../../../../packages/db/src/schema/schema.js";
-import { protectedProcedure, router } from "../trpc.js";
+import { meetingDateOptions, meetingRsvps, meetings } from "../../../../../packages/db/src/schema/schema";
+import { protectedProcedure, router } from "../trpc";
 
 /**
  * Meetings router — admin meeting management and member RSVP.

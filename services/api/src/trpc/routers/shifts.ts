@@ -12,9 +12,9 @@ import {
   shiftSignups,
   shifts,
   shiftTypes,
-} from "../../../../../packages/db/src/schema/schema.js";
-import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors.js";
-import { adminProcedure, router } from "../trpc.js";
+} from "../../../../../packages/db/src/schema/schema";
+import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import { adminProcedure, router } from "../trpc";
 
 const shiftRoleSchema = z.enum([
   "lead",

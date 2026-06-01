@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 
-import { protectedProcedure, router } from "../trpc.js";
+import { protectedProcedure, router } from "../trpc";
 
 /**
  * Contacts router — Google Contacts sync management.

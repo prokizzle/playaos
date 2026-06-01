@@ -2,7 +2,7 @@ import { supabaseClaimsToOrgContext, verifySupabaseJwt } from "@playa-os/auth";
 import type { Role } from "@playa-os/shared";
 import type { Context, MiddlewareHandler } from "hono";
 
-import { UnauthenticatedError } from "../lib/errors.js";
+import { UnauthenticatedError } from "../lib/errors";
 
 export interface AuthUser {
   sub: string;

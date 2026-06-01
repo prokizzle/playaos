@@ -22,8 +22,8 @@ vi.mock("../middleware/auth.js", () => ({
   validateToken: validateTokenMock,
 }));
 
-import { UnauthenticatedError } from "../lib/errors.js";
-import { createContext } from "./context.js";
+import { UnauthenticatedError } from "../lib/errors";
+import { createContext } from "./context";
 
 const supabaseUserId = "11111111-1111-4111-8111-111111111111";
 const jwtOrgId = "22222222-2222-4222-8222-222222222222";

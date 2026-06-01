@@ -1,6 +1,6 @@
 import { memberCampYears } from "@playa-os/db";
 
-import type { db } from "../../../lib/db.js";
+import type { db } from "../../../lib/db";
 
 type CampYearFields = Partial<Omit<typeof memberCampYears.$inferInsert, "userId" | "year" | "orgId" | "updatedAt">>;
 

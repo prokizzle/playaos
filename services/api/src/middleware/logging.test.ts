@@ -2,9 +2,9 @@ import type { ContextVariableMap } from "hono";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import "../types/hono-env.js";
-import { requestLogger, SLOW_REQUEST_THRESHOLD_MS } from "./logging.js";
-import { requestId } from "./request-id.js";
+import "../types/hono-env";
+import { requestLogger, SLOW_REQUEST_THRESHOLD_MS } from "./logging";
+import { requestId } from "./request-id";
 
 // Debug probe — this triple-checks the augmentation is visible to TS.
 // If the augmentation isn't merged, `T` is `never` and the literal "apiKey"

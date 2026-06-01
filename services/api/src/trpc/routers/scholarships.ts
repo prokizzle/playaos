@@ -2,9 +2,9 @@ import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { discountCodes, scholarships } from "../../../../../packages/db/src/schema/schema.js";
-import { ConflictError, NotFoundError } from "../../lib/errors.js";
-import { protectedProcedure, router } from "../trpc.js";
+import { discountCodes, scholarships } from "../../../../../packages/db/src/schema/schema";
+import { ConflictError, NotFoundError } from "../../lib/errors";
+import { protectedProcedure, router } from "../trpc";
 
 // ── Scholarship status state machine (ported from src/lib/contracts/index.ts) ──
 

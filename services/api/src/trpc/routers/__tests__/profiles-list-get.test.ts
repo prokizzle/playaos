@@ -35,8 +35,8 @@ vi.mock("drizzle-orm", async (importOriginal) => {
 
 import { memberCampYears, profiles } from "@playa-os/db";
 
-import type { TRPCContext } from "../../context.js";
-import { profilesRouter } from "../profiles.js";
+import type { TRPCContext } from "../../context";
+import { profilesRouter } from "../profiles";
 
 const ORG_ID = "org-list-1";
 

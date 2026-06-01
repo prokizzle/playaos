@@ -10,8 +10,8 @@ import {
   payments,
   profiles,
   userPaymentStatus,
-} from "../../../../../packages/db/src/schema/schema.js";
-import { adminProcedure, router } from "../trpc.js";
+} from "../../../../../packages/db/src/schema/schema";
+import { adminProcedure, router } from "../trpc";
 
 export const paymentsRouter = router({
   // ─── From src/app/(app)/(portal)/admin/payments/actions.ts ───

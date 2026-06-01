@@ -4,9 +4,9 @@ import { z } from "zod";
 
 // Import schema tables from packages/db via relative path
 // (services/api does not yet declare @playa-os/db as a workspace dependency)
-import { feeAssignments, shelterAssignments, shelters } from "../../../../../packages/db/src/schema/schema.js";
-import { ConflictError, NotFoundError } from "../../lib/errors.js";
-import { adminProcedure, protectedProcedure, router } from "../trpc.js";
+import { feeAssignments, shelterAssignments, shelters } from "../../../../../packages/db/src/schema/schema";
+import { ConflictError, NotFoundError } from "../../lib/errors";
+import { adminProcedure, protectedProcedure, router } from "../trpc";
 
 /**
  * Shelters router — shelter CRUD, assignments, and invitations.

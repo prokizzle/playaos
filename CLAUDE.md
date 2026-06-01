@@ -43,7 +43,7 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 | `apps/portal/**` | `pnpm --filter @playa-os/portal run build` |
 | `apps/platform/**` | `pnpm --filter @playa-os/platform run build` |
 | `src/app/(marketing)/**`, root marketing libs | `pnpm run build` |
-| `services/api/**` | `pnpm --filter @playa-os/api exec tsc` |
+| `services/api/**` | `pnpm --filter @playa-os/api run build` |
 
 **Vercel project ↔ app mapping** (for `npx vercel logs <project>` / `vercel inspect`):
 
@@ -228,16 +228,18 @@ Use **Zustand** when:
 
 ## services/api architecture
 
-- **Vercel project**: `playa-os-api`. `vercel.json` sets `framework: null` + `outputDirectory: "public"` (placeholder `services/api/public/index.html`); rewrites all traffic to the function. **Do not re-enable `framework: "hono"`** — it triggers Vercel's in-place workspace-`.ts` compile that breaks Node ESM resolution (5-PR outage 2026-05-31, PRs #544–#548).
-- **Function entry**: `services/api/src/handler-entry.ts` is the Hono `handle()` wrapper. `tsup.config.ts` bundles it to `api/[[...route]].js` with `noExternal: [/^@playa-os\//]` — every workspace dep inlined, only npm + `node:*` external. `@sentry/node` is external (native deps).
-- **Build**: `pnpm --filter @playa-os/api run build` runs `tsup && tsc`. The `tsc` half emits `dist/services/api/src/…` for `scripts/export-openapi.ts` + `pnpm start`.
-- **Dual entry**: Vercel deploys via `api/[[...route]].js`; Railway/Docker via `src/server.ts`. Both initialize Sentry at start; the server entry also `await flushSentry(2000)` before `process.exit` so SIGTERM doesn't drop events.
+- **Vercel project**: `playa-os-api`. **Next.js App Router shell** — `services/api` is a Next.js app, not a standalone bundle. Vercel auto-detects Next.js from `next` in `dependencies` and `next.config.mjs`; there is no `vercel.json`. Dashboard Framework Preset must be `Next.js`.
+- **Function entry**: `services/api/app/[[...route]]/route.ts` is a root-level optional catch-all Route Handler that passes every request to `handle(app)` from `hono/vercel`. Named HTTP exports (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`OPTIONS`) are required for App Router. The Hono `app` exported from `src/index.ts` registers routes at root (`/health`, `/status`, `/trpc/*`, `/api/v1/*`) — **do not add a `basePath`**.
+- **Sentry boot**: `services/api/instrumentation.ts` `register()` hook side-effect imports `./src/lib/sentry.js` on cold start (gated on `NEXT_RUNTIME === "nodejs"`). Replaces the previous top-of-file import in `handler-entry.ts`.
+- **Native deps**: `next.config.mjs` `serverExternalPackages: ["@sentry/node", "postgres"]` keeps native modules out of the webpack/turbopack bundle. Workspace packages (`@playa-os/db`, `@playa-os/shared`, `@playa-os/auth`) are in `transpilePackages` so Next compiles their TypeScript source directly — no `pnpm build:packages` prerequisite for `services/api`.
+- **Build**: `pnpm --filter @playa-os/api run build` runs `next build`. There is no `dist/`, no `tsup`, no standalone server entry, and no Docker/Railway path — Vercel is the only deploy target.
+- **OpenAPI export**: `scripts/export-openapi.ts` (root `pnpm export-openapi`) imports `src/routes/v1/index.ts` directly via `tsx`. No build prerequisite.
 
 ### API observability
 
 - **Request ID middleware** (`src/middleware/request-id.ts`) is registered first. `c.set("requestId", id)` is typed via `src/types/hono-env.ts` augmentation; every log line includes it. Uses `c.header()` not `c.res.headers.set()` so streaming responses don't throw.
 - **Structured logging** (`src/middleware/logging.ts`) replaces `hono/logger`: one JSON line per request with `method/path/status/duration_ms/requestId/orgId/keyId`. Wraps `next()` in try/finally so 5xx + thrown errors still get a log line. Slow requests (>1000ms) get an extra `event: "slow_request"` warn line.
-- **Sentry init** lives in `src/lib/sentry.ts`. `environment` resolves `VERCEL_ENV → NODE_ENV`; `release` resolves `VERCEL_GIT_COMMIT_SHA → RAILWAY_GIT_COMMIT_SHA → GIT_COMMIT_SHA → APP_VERSION`. Call `captureException(err, extra)` for unknown errors; expected `ApiError` 4xx are skipped to avoid noise.
+- **Sentry init** lives in `src/lib/sentry.ts`, triggered by `instrumentation.ts`. `environment` resolves `VERCEL_ENV → NODE_ENV`; `release` resolves `VERCEL_GIT_COMMIT_SHA → GIT_COMMIT_SHA → APP_VERSION`. Call `captureException(err, extra)` for unknown errors; expected `ApiError` 4xx are skipped to avoid noise.
 - **Production detection** in error-handler: `VERCEL_ENV === "production" || (!VERCEL_ENV && NODE_ENV === "production")`. Vercel sets `NODE_ENV=production` on preview deploys too, so `NODE_ENV` alone redacts preview logs.
 - **Rate-limit hits** (`TooManyRequestsError`) emit a structured `event: "rate_limit_hit"` warn line in the error handler before returning 429.
 

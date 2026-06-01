@@ -1,7 +1,7 @@
 import { type ApiKeyContext, type ApiKeyScope, InvalidApiKeyError, validateApiKey } from "@playa-os/db";
 import type { Context, MiddlewareHandler } from "hono";
 
-import { ForbiddenError, UnauthenticatedError } from "../lib/errors.js";
+import { ForbiddenError, UnauthenticatedError } from "../lib/errors";
 
 export type { ApiKeyContext, ApiKeyScope };
 

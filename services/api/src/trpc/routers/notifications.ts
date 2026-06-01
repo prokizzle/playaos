@@ -2,8 +2,8 @@ import { TRPCError } from "@trpc/server";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { notificationLog } from "../../../../../packages/db/src/schema/schema.js";
-import { adminProcedure, protectedProcedure, router } from "../trpc.js";
+import { notificationLog } from "../../../../../packages/db/src/schema/schema";
+import { adminProcedure, protectedProcedure, router } from "../trpc";
 
 /**
  * Notifications router — push notifications and notification history.

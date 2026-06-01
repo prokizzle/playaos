@@ -11,8 +11,8 @@ import {
   interviewerWorkload,
   memberCampYears,
   profiles,
-} from "../../../../../packages/db/src/schema/schema.js";
-import { protectedProcedure, publicProcedure, router } from "../trpc.js";
+} from "../../../../../packages/db/src/schema/schema";
+import { protectedProcedure, publicProcedure, router } from "../trpc";
 
 // Zod schema matching ApplicationFormData from src/app/(app)/(public)/apply/schemas.ts
 const applicationFormDataSchema = z.object({

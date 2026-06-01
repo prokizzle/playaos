@@ -1,8 +1,8 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getProfileById, listProfiles } from "@playa-os/db";
 
-import { requireApiScope } from "../../middleware/api-key-auth.js";
-import { withApiKey } from "../../middleware/with-api-key.js";
+import { requireApiScope } from "../../middleware/api-key-auth";
+import { withApiKey } from "../../middleware/with-api-key";
 
 const MemberSchema = z
   .object({

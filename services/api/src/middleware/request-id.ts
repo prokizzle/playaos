@@ -1,7 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 
 // Side-effect import of the Hono ContextVariableMap augmentation.
-import "../types/hono-env.js";
+import "../types/hono-env";
 
 /**
  * Reads `x-request-id` from the incoming request, generating a fresh UUID if

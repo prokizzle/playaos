@@ -2,8 +2,8 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { ApiKeyScope } from "@playa-os/db";
 import { streamSSE } from "hono/streaming";
 
-import { getApiKey, requireApiScope } from "../../middleware/api-key-auth.js";
-import { withApiKey } from "../../middleware/with-api-key.js";
+import { getApiKey, requireApiScope } from "../../middleware/api-key-auth";
+import { withApiKey } from "../../middleware/with-api-key";
 
 /**
  * Public SDK channel names. Each maps internally to a different event

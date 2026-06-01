@@ -1,8 +1,8 @@
 import { checkRateLimit } from "@playa-os/db";
 import type { Context, MiddlewareHandler } from "hono";
 
-import { TooManyRequestsError } from "../lib/errors.js";
-import { getApiKey } from "./api-key-auth.js";
+import { TooManyRequestsError } from "../lib/errors";
+import { getApiKey } from "./api-key-auth";
 
 /**
  * Per-tier API rate limiting (PLA-389). Must run AFTER apiKeyAuth() so the

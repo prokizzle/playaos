@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 
-import { db } from "../lib/db.js";
-import { getUser } from "./auth.js";
+import { db } from "../lib/db";
+import { getUser } from "./auth";
 
 /** Resolved org context set on Hono context */
 export interface OrgContext {
