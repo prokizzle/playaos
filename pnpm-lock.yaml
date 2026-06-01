@@ -1354,9 +1354,15 @@ importers:
       '@playa-os/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@playa-os/portal-infra':
+        specifier: workspace:*
+        version: link:../../packages/portal-infra
       '@playa-os/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@playaos/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@sentry/node':
         specifier: ^10.54.0
         version: 10.54.0
