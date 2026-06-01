@@ -7,8 +7,6 @@ export const metadata: Metadata = {
   title: "PlayaOS Status Dashboard",
 };
 
-export const revalidate = 60;
-
 export default async function StatusPage() {
   const services = await getServiceStates();
 

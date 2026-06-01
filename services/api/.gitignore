@@ -2,5 +2,9 @@
 .next/
 next-env.d.ts
 
+# tsup-bundled function output. Path is relative to this .gitignore
+# (services/api/) and brackets must be escaped (they're glob character classes).
+api/\[\[...route\]\].js
+
 # Vercel
 .vercel

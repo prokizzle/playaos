@@ -5,7 +5,7 @@ interface ServiceState {
   version?: string;
   uptime?: number;
   environment?: string;
-  region?: string;
+  region?: string | null;
   error?: string;
 }
 

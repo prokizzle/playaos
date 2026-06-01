@@ -64,7 +64,7 @@ app.use(
 // Global error handler
 app.onError(errorHandler);
 
-// Health check (no auth)
+// Health / status checks (no auth)
 app.route("/health", health);
 app.route("/status", status);
 
