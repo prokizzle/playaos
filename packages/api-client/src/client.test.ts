@@ -133,7 +133,7 @@ describe("PlayaOSClient", () => {
       agrees_to_principles: true as const,
     };
 
-    it("POSTs to /api/embed/v1/applications with X-Camp-Key and returns parsed body", async () => {
+    it("defaults embed requests to baseUrl when embedBaseUrl is omitted", async () => {
       vi.mocked(fetch).mockResolvedValueOnce(
         new Response(JSON.stringify({ applicationId: "app-1", status: "pending" }), { status: 201 }),
       );
@@ -148,6 +148,20 @@ describe("PlayaOSClient", () => {
         "Content-Type": "application/json",
       });
       expect(init.body).toBe(JSON.stringify(samplePayload));
+    });
+
+    it("uses embedBaseUrl for anonymous embed requests when provided", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(JSON.stringify({ applicationId: "app-3", status: "pending" }), { status: 201 }),
+      );
+      const c = createClient({
+        baseUrl: "https://api.playaos.app",
+        embedBaseUrl: "https://camp.playaos.app/",
+        apiKey: "pk_live_test",
+      });
+      await c.applications.create(samplePayload);
+      const [url] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+      expect(url).toBe("https://camp.playaos.app/api/embed/v1/applications");
     });
 
     it("adds Authorization: Bearer when accessToken is provided", async () => {
@@ -195,6 +209,30 @@ describe("PlayaOSClient", () => {
       await expect(c.applications.create(samplePayload)).rejects.toMatchObject({
         name: "ApiClientError",
         status: 429,
+      });
+    });
+  });
+
+  describe("admin embed routes", () => {
+    it("uses embedBaseUrl for admin embed requests when provided", async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        new Response(JSON.stringify({ applicationId: "app-9", status: "approved" }), { status: 200 }),
+      );
+      const c = createClient({
+        baseUrl: "https://api.playaos.app",
+        embedBaseUrl: "https://camp.playaos.app",
+        apiKey: "pk_live_test",
+      });
+      await c.admin.applications.transition("app/9", { to: "approved" }, { accessToken: "jwt.admin" });
+      const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+      expect(url).toBe("https://camp.playaos.app/api/embed/v1/admin/applications/app%2F9");
+      expect(init).toMatchObject({
+        method: "PATCH",
+        headers: {
+          Authorization: "Bearer jwt.admin",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ to: "approved" }),
       });
     });
   });
