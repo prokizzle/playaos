@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooManyRequestsError, ValidationError } from "../lib/errors.js";
-import { captureException } from "../lib/sentry.js";
-import { errorHandler } from "./error-handler.js";
+import { TooManyRequestsError, ValidationError } from "../lib/errors";
+import { captureException } from "../lib/sentry";
+import { errorHandler } from "./error-handler";
 
 vi.mock("../lib/sentry.js", () => ({
   captureException: vi.fn(),

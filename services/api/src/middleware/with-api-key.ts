@@ -1,7 +1,7 @@
 import type { MiddlewareHandler } from "hono";
 
-import { apiKeyAuth } from "./api-key-auth.js";
-import { rateLimitByPlan } from "./rate-limit.js";
+import { apiKeyAuth } from "./api-key-auth";
+import { rateLimitByPlan } from "./rate-limit";
 
 /**
  * Bundle apiKeyAuth + rateLimitByPlan into a single ordered pair so each v1

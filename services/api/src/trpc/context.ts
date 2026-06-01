@@ -4,10 +4,10 @@ import type { FetchCreateContextFnOptions } from "@trpc/server/adapters/fetch";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 
-import { db } from "../lib/db.js";
-import { UnauthenticatedError } from "../lib/errors.js";
-import { type AuthUser, validateToken } from "../middleware/auth.js";
-import { resolveOrgFromHost } from "../middleware/org-context.js";
+import { db } from "../lib/db";
+import { UnauthenticatedError } from "../lib/errors";
+import { type AuthUser, validateToken } from "../middleware/auth";
+import { resolveOrgFromHost } from "../middleware/org-context";
 
 /** User info extracted from JWT for tRPC context. Derives from AuthUser minus orgId. */
 export type ContextUser = Omit<AuthUser, "orgId">;
@@ -21,7 +21,7 @@ export interface TRPCContext {
 }
 
 // Re-exported so callers can type-annotate procedure inputs without importing from @playa-os/db directly.
-export type { DbSchema } from "../lib/db.js";
+export type { DbSchema } from "../lib/db";
 
 function unauthenticatedContext(): Record<string, unknown> {
   return { db, user: null, orgId: null, profileId: null } as unknown as Record<string, unknown>;

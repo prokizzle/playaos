@@ -2,8 +2,8 @@ import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { kitchenDailyNotes, menuIngredients, menuItems } from "../../../../../packages/db/src/schema/schema.js";
-import { protectedProcedure, router } from "../trpc.js";
+import { kitchenDailyNotes, menuIngredients, menuItems } from "../../../../../packages/db/src/schema/schema";
+import { protectedProcedure, router } from "../trpc";
 
 /**
  * Kitchen router — menu items, ingredients, daily notes, briefing, and smart shopping list.

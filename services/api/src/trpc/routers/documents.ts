@@ -2,9 +2,9 @@ import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { documentReminders, documentSignatures, documents } from "../../../../../packages/db/src/schema/schema.js";
-import { NotFoundError } from "../../lib/errors.js";
-import { protectedProcedure, router } from "../trpc.js";
+import { documentReminders, documentSignatures, documents } from "../../../../../packages/db/src/schema/schema";
+import { NotFoundError } from "../../lib/errors";
+import { protectedProcedure, router } from "../trpc";
 
 /**
  * Documents router — admin document management, member signing, and Google Drive.

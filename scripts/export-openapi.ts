@@ -11,8 +11,9 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 async function main() {
-  // Dynamically import the compiled v1 router (run pnpm export-openapi which builds first)
-  const { v1Router } = await import("../services/api/dist/services/api/src/routes/v1/index.js");
+  // Import the v1 router directly from TypeScript source via tsx. No build
+  // prerequisite — services/api is now a Next.js shell with no tsc dist/.
+  const { v1Router } = await import("../services/api/src/routes/v1/index.js");
 
   const res = await v1Router.fetch(new Request("http://localhost/openapi.json"));
   if (!res.ok) {

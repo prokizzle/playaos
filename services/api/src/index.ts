@@ -3,14 +3,14 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 
-import { errorHandler } from "./middleware/error-handler.js";
-import { requestLogger } from "./middleware/logging.js";
-import { requestId } from "./middleware/request-id.js";
-import { health } from "./routes/health.js";
-import { status } from "./routes/status.js";
-import { v1Router } from "./routes/v1/index.js";
-import { createContext } from "./trpc/context.js";
-import { appRouter } from "./trpc/router.js";
+import { errorHandler } from "./middleware/error-handler";
+import { requestLogger } from "./middleware/logging";
+import { requestId } from "./middleware/request-id";
+import { health } from "./routes/health";
+import { status } from "./routes/status";
+import { v1Router } from "./routes/v1/index";
+import { createContext } from "./trpc/context";
+import { appRouter } from "./trpc/router";
 
 /** Hono app — entry point for the API service */
 const app = new Hono();
@@ -80,5 +80,5 @@ app.use(
 // REST API v1
 app.route("/api/v1", v1Router);
 
-export type { AppRouter } from "./trpc/router.js";
+export type { AppRouter } from "./trpc/router";
 export { app };

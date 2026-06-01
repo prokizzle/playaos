@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { TRPCContext } from "../../context.js";
-import { orgsRouter } from "../orgs.js";
+import type { TRPCContext } from "../../context";
+import { orgsRouter } from "../orgs";
 
 const SUPABASE_USER_ID = "11111111-1111-4111-8111-111111111111";
 

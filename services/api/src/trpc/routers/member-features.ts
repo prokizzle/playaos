@@ -15,9 +15,9 @@ import {
   packingListCategories,
   packingListItems,
   playaResources,
-} from "../../../../../packages/db/src/schema/schema.js";
-import { ConflictError, NotFoundError } from "../../lib/errors.js";
-import { protectedProcedure, router } from "../trpc.js";
+} from "../../../../../packages/db/src/schema/schema";
+import { ConflictError, NotFoundError } from "../../lib/errors";
+import { protectedProcedure, router } from "../trpc";
 
 /**
  * Member features router — checklist, packing, playa resources, bikes.

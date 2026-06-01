@@ -2,10 +2,10 @@ import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { profiles, shelterAssignments, shelters } from "../../../../../packages/db/src/schema/schema.js";
-import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors.js";
-import { protectedProcedure, router } from "../trpc.js";
-import { upsertCampYear } from "./shared/camp-year.js";
+import { profiles, shelterAssignments, shelters } from "../../../../../packages/db/src/schema/schema";
+import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
+import { protectedProcedure, router } from "../trpc";
+import { upsertCampYear } from "./shared/camp-year";
 
 // ── Valid attendance responses ──
 

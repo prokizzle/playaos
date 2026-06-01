@@ -4,7 +4,7 @@
 // replacing them — a script-style .d.ts would clobber the real module
 // declaration entirely.
 //
-// This is a `.ts` (not `.d.ts`) so other files can do `import "../types/hono-env.js"`
+// This is a `.ts` (not `.d.ts`) so other files can do `import "../types/hono-env"`
 // at runtime to guarantee the augmentation is loaded when the module is evaluated;
 // `.d.ts` files can't be runtime-imported and tsc only auto-loads ambient types
 // from packages declared in `compilerOptions.types`.
