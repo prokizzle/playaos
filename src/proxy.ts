@@ -11,6 +11,8 @@ const PUBLIC_ROUTES = [
   "/apply",
   "/api/health",
   "/api/status",
+  "/api/auth/exchange",
+  "/api/auth/refresh",
   "/api/webhooks",
   "/api/cron",
   "/api/booking",

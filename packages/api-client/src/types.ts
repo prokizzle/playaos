@@ -93,27 +93,28 @@ export interface PaymentPageResponse {
 // `@playaos/api-client/schemas` subpath (zod is an optional peer dependency).
 // The two are locked together by a compile-time guard in applications-schema.test.ts.
 export interface ApplicationCreatePayload {
-  acknowledged_expectations: true;
+  acknowledged_expectations?: true;
   first_name: string;
   last_name: string;
   email: string;
-  phone: string;
+  phone?: string;
   referral_code?: string;
   socials?: string;
-  birthday: string;
-  hometown: string;
-  how_heard: string;
-  burning_man_before: "yes" | "no";
+  birthday?: string;
+  hometown?: string;
+  how_heard?: string;
+  burning_man_before?: "yes" | "no";
   burning_man_years?: string;
-  shelter_type: "joining_rv" | "bringing_rv" | "shiftpod_tent" | "car" | "truck" | "van" | "unsure";
+  shelter_type?: "joining_rv" | "bringing_rv" | "shiftpod_tent" | "car" | "truck" | "van" | "unsure";
   shelter_mates?: string;
-  ticket_status: "looking" | "have_ticket" | "unsure";
-  build_available: boolean;
+  ticket_status?: "looking" | "have_ticket" | "unsure";
+  build_available?: boolean;
   build_skills?: string;
-  strike_available: boolean;
+  strike_available?: boolean;
   strike_help?: string;
-  about_yourself: string;
-  agrees_to_principles: true;
+  about_yourself?: string;
+  agrees_to_principles?: true;
+  custom_fields?: Record<string, unknown>;
 }
 
 export interface ApplicationCreateResponse {
