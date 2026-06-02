@@ -288,6 +288,7 @@ describe("loadSdkConfig", () => {
       orgSlug: "test-camp",
       clientId: "sb-client-123",
       hasConfidentialClient: false,
+      confidentialClientId: null,
       apiBaseUrl: "https://test-camp.playaos.app",
       authBaseUrl: "https://auth.playaos.app",
       skillUrl: "https://playaos.app/skills/playaos-sdk-setup.md",
