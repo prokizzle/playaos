@@ -1,19 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useState } from "react";
 
 import Link from "next/link";
 
 import { Button, Card } from "@playaos/ui-kit";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Key } from "lucide-react";
 
-import type { SdkConfig } from "./actions";
+import { provisionSdkClientSecret, type SdkConfig } from "./actions";
 
 const API_KEY_PLACEHOLDER = "<create a key on the Developer page>";
 const CLIENT_ID_PLACEHOLDER = "<provision the Camp portal OAuth client first>";
-const CLIENT_SECRET_PLACEHOLDER = "<provision the OAuth client secret first>";
+const CLIENT_SECRET_PLACEHOLDER = "<generate the OAuth client secret>";
 const CLIENT_SECRET_NOTE =
-  "Server-side only. Required for SDK session persistence (refresh tokens). Provision via the Camp portal OAuth client.";
+  "Server-side only. Required for SDK session persistence (refresh tokens). Generate it once — the raw secret is never shown again.";
 
 interface SdkSetupPanelProps {
   config: SdkConfig;
@@ -53,12 +53,18 @@ function buildAiBlock(config: SdkConfig): string {
 }
 
 export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
-  const [copied, setCopied] = useState<"env" | "ai" | null>(null);
+  const [copied, setCopied] = useState<"env" | "ai" | "secret" | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
+  const boundAction = provisionSdkClientSecret.bind(null, config.orgId);
+  const [generateState, generateAction, isGenerating] = useActionState(boundAction, {
+    success: false,
+    error: "",
+  } as { success: boolean; clientSecret?: string; error?: string });
 
   const envBlock = buildEnvBlock(config);
   const aiBlock = buildAiBlock(config);
   const missingClient = config.clientId === null;
+  const hasSecret = config.hasConfidentialClient || generateState.success;
 
   const copyToClipboard = async (text: string, kind: "env" | "ai") => {
     try {
@@ -91,6 +97,57 @@ export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
           <span>{copyError}</span>
         </div>
       )}
+
+      {generateState?.clientSecret ? (
+        <div role="alert" className="alert alert-success text-sm">
+          <span className="font-mono text-xs break-all">{generateState.clientSecret}</span>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={async () => {
+              const secret = generateState.clientSecret;
+              if (!secret) return;
+              try {
+                await navigator.clipboard.writeText(secret);
+                setCopied("secret");
+                setTimeout(() => setCopied(null), 2000);
+              } catch {
+                setCopyError("Couldn't copy to clipboard. Select the text and copy manually.");
+              }
+            }}
+          >
+            {copied === "secret" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            Copy secret
+          </Button>
+        </div>
+      ) : hasSecret && !generateState.error ? (
+        <div role="alert" className="alert text-sm">
+          <span>
+            A confidential SDK client already exists. The raw secret was shown when it was provisioned and cannot be
+            retrieved. To generate a new one, revoke the existing client on the Integrations page first.
+          </span>
+        </div>
+      ) : null}
+
+      {generateState?.error && !hasSecret ? (
+        <div role="alert" className="alert alert-error text-sm">
+          <span>{generateState.error}</span>
+        </div>
+      ) : null}
+
+      <form action={generateAction} className="mb-4">
+        <input type="hidden" name="orgId" value={config.orgId} />
+        <Button type="submit" variant="secondary" size="sm" disabled={isGenerating || hasSecret}>
+          <Key className="h-4 w-4" />
+          {isGenerating ? "Generating…" : hasSecret ? "Secret provisioned" : "Generate SDK client secret"}
+        </Button>
+        {!hasSecret && (
+          <p className="mt-1 text-xs text-base-content/50">
+            Generates a one-time OAuth client secret for SDK session persistence. Copy it immediately — it won't be
+            shown again.
+          </p>
+        )}
+      </form>
 
       <Card
         title="Environment variables"
