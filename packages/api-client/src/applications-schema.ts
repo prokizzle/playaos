@@ -84,7 +84,7 @@ export const applicationSchema = z.object({
   strike_help: z.string().optional(),
   about_yourself: z.string().optional(),
   agrees_to_principles: z.literal(true).optional(),
-  custom_fields: z.record(z.unknown()).optional(),
+  custom_fields: z.object({}).passthrough().optional(),
 });
 
 export type ApplicationFormData = z.infer<typeof applicationSchema>;
