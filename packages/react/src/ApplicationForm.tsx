@@ -482,7 +482,7 @@ export function ApplicationForm({
             label="Shelter Type"
             options={SHELTER_TYPES}
             value={values.shelter_type ?? ""}
-            onChange={(v) => set("shelter_type", v)}
+            onChange={(v) => set("shelter_type", v as FormState["shelter_type"])}
             error={errors.shelter_type}
           />
           {values.shelter_type !== "" &&
@@ -504,7 +504,7 @@ export function ApplicationForm({
             label="Ticket Status"
             options={TICKET_OPTIONS}
             value={values.ticket_status ?? ""}
-            onChange={(v) => set("ticket_status", v)}
+            onChange={(v) => set("ticket_status", v as FormState["ticket_status"])}
             error={errors.ticket_status}
           />
         </section>

@@ -44,6 +44,15 @@
       "pages": ["sdks/sdk", "sdks/application-form", "sdks/api-client", "sdks/mcp"]
     },
     {
+      "group": "External Camps",
+      "pages": [
+        "external-camps/quickstart",
+        "external-camps/embed-form",
+        "external-camps/auth",
+        "external-camps/webhooks"
+      ]
+    },
+    {
       "group": "Members",
       "pages": ["api-reference/members/list", "api-reference/members/get"]
     },
