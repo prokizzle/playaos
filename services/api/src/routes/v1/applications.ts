@@ -24,6 +24,15 @@ const ApplicationSchema = z
     year: z.number().int(),
     createdAt: z.string().nullable(),
     updatedAt: z.string().nullable(),
+    email: z.string().nullable(),
+    firstName: z.string().nullable(),
+    lastName: z.string().nullable(),
+    submittedAt: z.string().nullable(),
+    whyJoin: z.string().nullable(),
+    howHeard: z.string().nullable(),
+    shelterType: z.string().nullable(),
+    burningManBefore: z.boolean().nullable(),
+    customFields: z.record(z.unknown()).nullable(),
   })
   .openapi("Application");
 
@@ -34,7 +43,7 @@ const listRoute = createRoute({
   path: "/applications",
   tags: ["Applications"],
   summary: "List camp applications",
-  description: "List applications with optional status and year filters.",
+  description: "List applications with optional status and year filters. Includes profile info and custom fields.",
   security: [{ apiKey: [] }],
   request: {
     query: z.object({
@@ -74,6 +83,15 @@ applicationsRouter.openapi(listRoute, async (c) => {
       year: app.year,
       createdAt: app.createdAt,
       updatedAt: app.updatedAt,
+      email: app.profile_userId?.email ?? app.email ?? null,
+      firstName: app.firstName ?? app.profile_userId?.name?.split(" ")[0] ?? null,
+      lastName: app.profile_userId?.name?.split(" ").slice(1).join(" ") || null,
+      submittedAt: app.submittedAt ?? null,
+      whyJoin: app.whyJoin ?? null,
+      howHeard: app.howHeard ?? null,
+      shelterType: app.shelterType ?? null,
+      burningManBefore: app.burningManBefore ?? null,
+      customFields: (app.customFields as Record<string, unknown> | null) ?? null,
     })),
     200,
   );

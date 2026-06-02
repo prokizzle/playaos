@@ -20,6 +20,15 @@ export interface Application {
   year: number;
   createdAt: string | null;
   updatedAt: string | null;
+  email?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  submittedAt?: string | null;
+  whyJoin?: string | null;
+  howHeard?: string | null;
+  shelterType?: string | null;
+  burningManBefore?: boolean | null;
+  customFields?: Record<string, unknown> | null;
 }
 
 export interface DuesStatus {
