@@ -1,0 +1,220 @@
+---
+title: "Quickstart"
+description: "Embed the PlayaOS camp application into your own website in under 5 minutes."
+---
+
+External camps can embed the PlayaOS application form directly into their own website. Applicants never leave your domain, and submissions flow into your PlayaOS admin dashboard. This guide uses **BRC Pickleball Club** (`brcpickleballclub.com`) as the reference camp.
+
+## Prerequisites
+
+- A PlayaOS org with an API key. [Create one on the Developer page →](https://app.playaos.app)
+- An OAuth client secret for SDK session persistence. [Generate one on the Developer page →](https://app.playaos.app)
+- React 19+ in your frontend app (the embed widgets are React components).
+- A server-side environment to store the `PLAYAOS_CLIENT_SECRET` (never expose it to the browser).
+
+## 1. Install the SDK
+
+```bash
+pnpm add @playaos/react @playaos/api-client @playaos/sdk @tanstack/react-query zod
+```
+
+## 2. Add environment variables
+
+Copy these from your PlayaOS console under **Developer → SDK setup**:
+
+```bash
+# Server-only — never expose to the browser
+PLAYAOS_API_KEY=pk_live_...
+PLAYAOS_API_BASE_URL=https://your-camp.playaos.app
+PLAYAOS_CLIENT_SECRET=<your OAuth client secret>
+PLAYAOS_ORG_ID=00000000-0000-0000-0000-000000000000
+
+# Public — safe to expose (must be NEXT_PUBLIC_ in Next.js)
+NEXT_PUBLIC_PLAYAOS_CLIENT_ID=<your client id>
+NEXT_PUBLIC_PLAYAOS_ORG_SLUG=your-camp
+NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=https://auth.playaos.app
+```
+
+The `PLAYAOS_CLIENT_SECRET` enables SDK session persistence — authenticated users stay logged in via refresh tokens.
+
+## 3. Set up auth exchange
+
+Add two API routes to your Next.js app so the SDK can exchange auth codes server-side (keeping the client secret secure) and refresh sessions:
+
+<CodeGroup>
+```ts app/api/auth/exchange/route.ts
+import { NextResponse } from "next/server";
+import { exchangeCode } from "@playaos/api-client";
+import { z } from "zod";
+
+export const dynamic = "force-dynamic";
+
+const bodySchema = z.object({
+  code: z.string().min(1),
+  code_verifier: z.string().min(1),
+  client_id: z.string().min(1),
+  redirect_uri: z.string().url(),
+});
+
+export async function POST(request: Request) {
+  const parsed = bodySchema.safeParse(await request.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+  }
+
+  const clientSecret = process.env.PLAYAOS_CLIENT_SECRET;
+  if (!clientSecret) {
+    return NextResponse.json({ error: "server_misconfigured" }, { status: 500 });
+  }
+
+  const expectedClientId = process.env.NEXT_PUBLIC_PLAYAOS_CLIENT_ID;
+  const clientId = parsed.data.client_id;
+  if (expectedClientId && clientId !== expectedClientId) {
+    return NextResponse.json({ error: "client_id_mismatch" }, { status: 400 });
+  }
+
+  const result = await exchangeCode({
+    code: parsed.data.code,
+    codeVerifier: parsed.data.code_verifier,
+    clientId,
+    redirectUri: parsed.data.redirect_uri,
+    clientSecret,
+  });
+
+  const response = NextResponse.json(
+    { idToken: result.idToken, expiresAt: result.expiresAt },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+
+  if (result.refreshToken) {
+    response.cookies.set("playaos_refresh_token", result.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 30 * 24 * 60 * 60,
+    });
+  }
+
+  return response;
+}
+```
+
+```ts app/api/auth/refresh/route.ts
+import { type NextRequest, NextResponse } from "next/server";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest) {
+  const refreshToken = request.cookies.get("playaos_refresh_token")?.value;
+  if (!refreshToken) {
+    return NextResponse.json({ error: "no_refresh_token" }, { status: 401 });
+  }
+
+  const clientSecret = process.env.PLAYAOS_CLIENT_SECRET;
+  const clientId = process.env.NEXT_PUBLIC_PLAYAOS_CLIENT_ID;
+  if (!clientSecret || !clientId) {
+    return NextResponse.json({ error: "server_misconfigured" }, { status: 500 });
+  }
+
+  const res = await fetch(`${process.env.NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL ?? "https://auth.playaos.app"}/api/auth/v1/refresh`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ refresh_token: refreshToken, client_id: clientId, client_secret: clientSecret }),
+  });
+
+  if (!res.ok) {
+    const response = NextResponse.json({ error: "refresh_failed" }, { status: 401 });
+    if (res.status === 401 || res.status === 400) {
+      response.cookies.delete("playaos_refresh_token");
+    }
+    return response;
+  }
+
+  const body = await res.json();
+  const response = NextResponse.json(
+    { idToken: body.idToken, expiresAt: body.expiresAt },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+
+  if (body.refreshToken) {
+    response.cookies.set("playaos_refresh_token", body.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 30 * 24 * 60 * 60,
+    });
+  }
+
+  return response;
+}
+```
+</CodeGroup>
+
+## 4. Embed the application form
+
+Create a page component that wraps the form:
+
+```tsx app/apply/page.tsx
+"use client";
+
+import { PlayaOSProvider } from "@playaos/sdk";
+import { ApplicationForm } from "@playaos/react";
+
+export default function ApplyPage() {
+  return (
+    <PlayaOSProvider
+      apiKey={process.env.NEXT_PUBLIC_PLAYAOS_API_KEY ?? "pk_live_..."}
+      organization="brc-pickleball-club"
+      clientId={process.env.NEXT_PUBLIC_PLAYAOS_CLIENT_ID}
+      authBaseUrl={process.env.NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL}
+    >
+      <ApplicationForm
+        orgId="brc-pickleball-club"
+        onSubmitted={(res) =>
+          console.log("Application submitted!", res.applicationId)
+        }
+      />
+    </PlayaOSProvider>
+  );
+}
+```
+
+The form handles all validation steps, submission, and confirmation UI. Customize the look with the `theme` prop.
+
+## 5. Custom form fields
+
+If your camp's application needs different fields than the standard PlayaOS wizard, pass `custom_fields` in the submission payload:
+
+```json
+{
+  "first_name": "Jane",
+  "last_name": "Doe",
+  "email": "jane@example.com",
+  "custom_fields": {
+    "skill_level": "intermediate",
+    "preferred_position": "doubles",
+    "availability": ["weekends", "weeknights"]
+  }
+}
+```
+
+Custom fields are stored in a `customFields` JSONB column on the application record (the wire field is `custom_fields` in snake_case, mapped to `customFields` in Drizzle's camelCase convention). Custom fields are queryable in your admin dashboard.
+
+<Info>
+**BRC Pickleball Club** uses this pattern: their interest form collects `skill_level`, `preferred_position`, and `availability` as custom fields, while using the standard PlayaOS fields for name, email, and phone.
+</Info>
+
+## 6. Verify
+
+- [ ] Your app boots and shows the embedded application form.
+- [ ] You can step through the form and submit a test application.
+- [ ] The submission appears in your PlayaOS admin dashboard under Applications.
+- [ ] (Optional) Log in via the SDK login flow — your session persists across page refreshes.
+
+## Next steps
+
+- [Set up webhooks](/external-camps/webhooks) to receive real-time application events.
+- [Read the auth model](/external-camps/auth) for deep dive on tokens and session management.
+- [Customize the form](/sdks/application-form) — theme, layout, and validation.

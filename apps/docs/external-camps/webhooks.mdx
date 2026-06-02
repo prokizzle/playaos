@@ -1,0 +1,70 @@
+---
+title: "Webhooks"
+description: "Receive real-time application events via webhooks."
+---
+
+<Warning>
+Webhook delivery for external camps is planned but not yet available. The event types, payload format, and signature verification described below are the target design. Check the [PlayaOS changelog](https://playaos.app) for availability.
+</Warning>
+
+PlayaOS will send webhook events when applications are created, updated, or transitioned through the pipeline. External camps can configure webhook endpoints to receive these events in real time.
+
+## Planned events
+
+| Event | Trigger | Payload |
+|-------|---------|---------|
+| `application.created` | New application submitted | `{ applicationId, status, timestamp }` |
+| `application.updated` | Application status changed | `{ applicationId, status, previousStatus, timestamp }` |
+
+## Setup
+
+1. Go to your PlayaOS admin dashboard → **Developer → Webhooks**.
+2. Add your webhook URL (e.g., `https://your-camp.com/api/playaos-webhook`).
+3. Select the events you want to receive.
+4. PlayaOS sends a verification ping — respond with 200 to confirm.
+5. Live events start flowing.
+
+## Webhook payload format
+
+```json
+{
+  "event": "application.created",
+  "timestamp": "2026-06-01T12:00:00Z",
+  "data": {
+    "applicationId": "550e8400-e29b-41d4-a716-446655440000",
+    "status": "pending",
+    "orgId": "00000000-0000-0000-0000-000000000000",
+    "customFields": {
+      "skill_level": "intermediate"
+    }
+  }
+}
+```
+
+## Signature verification
+
+Each webhook includes a `X-PlayaOS-Signature` header. Verify it by computing HMAC-SHA256 of the raw body using your webhook secret:
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+function verifySignature(body: string, signature: string, secret: string): boolean {
+  const prefix = "sha256=";
+  if (!signature.startsWith(prefix)) return false;
+  const expected = createHmac("sha256", secret).update(body).digest("hex");
+  const sigBuf = Buffer.from(signature.slice(prefix.length));
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length) return false;
+  return timingSafeEqual(sigBuf, expBuf);
+}
+```
+
+## Idempotency
+
+Webhooks may be delivered more than once. Use the `applicationId` + `timestamp` as an idempotency key in your handler. Re-processing the same event should be a no-op.
+
+## BRC Pickleball Club
+
+BRC configured a webhook endpoint at `https://brcpickleballclub.com/api/playaos-webhook` that receives `application.created` events. Each new interest form submission triggers a Slack notification to `#membership-committee` via a Zapier integration.
+
+The webhook payload includes `customFields` with BRC-specific data (`skill_level`, `preferred_position`, `availability`), which the Zapier integration parses and formats into a readable Slack message.
