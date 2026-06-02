@@ -29,6 +29,7 @@ import {
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { provisionOAuthClient } from "@/lib/auth-admin-client";
 import { getPlatformUser, requireOrgAccess } from "@/lib/platform-auth";
 
 const createSchema = z.object({
@@ -82,6 +83,7 @@ export interface SdkConfig {
   orgId: string;
   orgSlug: string;
   clientId: string | null;
+  hasConfidentialClient: boolean;
   apiBaseUrl: string;
   authBaseUrl: string;
   skillUrl: string;
@@ -233,13 +235,80 @@ export async function loadSdkConfig(orgId: string): Promise<SdkConfig | null> {
     orderBy: [desc(oauthClients.createdAt)],
   });
   const activePortalClient = clients.find((client) => client.name === "Camp portal" && !client.revokedAt);
+  const confidentialClient = clients.find((client) => client.name === SDK_CLIENT_NAME && !client.revokedAt);
 
   return {
     orgId: org.id,
     orgSlug: org.slug,
     clientId: activePortalClient ? (activePortalClient.supabaseClientId ?? activePortalClient.clientId) : null,
+    hasConfidentialClient: confidentialClient !== undefined,
     apiBaseUrl: hostUrl(orgHost(org)),
     authBaseUrl: `https://auth.${baseDomain()}`,
     skillUrl: `https://${baseDomain()}/skills/playaos-sdk-setup.md`,
   };
+}
+
+export interface ProvisionSdkSecretResult {
+  success: boolean;
+  clientSecret?: string;
+  error?: string;
+}
+
+const SDK_CLIENT_NAME = "Camp portal SDK";
+
+function portalCallbackUrl(slug: string | null): string {
+  return `https://${orgHost({ slug, customDomain: null })}/login/sso-callback`;
+}
+
+export async function provisionSdkClientSecret(
+  orgId: string,
+  _prev: ProvisionSdkSecretResult,
+  _formData: FormData,
+): Promise<ProvisionSdkSecretResult> {
+  try {
+    await authorize(orgId);
+  } catch {
+    return { success: false, error: "not_authorized" };
+  }
+
+  const org = await getOrgConfig(orgId);
+  if (!org) return { success: false, error: "org_not_found" };
+
+  const clients = await db.query.oauthClients.findMany({
+    where: eq(oauthClients.orgId, orgId),
+    orderBy: [desc(oauthClients.createdAt)],
+  });
+
+  const existing = clients.find((c) => c.name === SDK_CLIENT_NAME && !c.revokedAt);
+  if (existing) {
+    return {
+      success: false,
+      error:
+        "A confidential SDK client already exists. Revoke it on the Integrations page before generating a new one.",
+    };
+  }
+
+  try {
+    const client = await provisionOAuthClient({
+      orgId: org.id,
+      label: SDK_CLIENT_NAME,
+      clientType: "confidential",
+      redirectUris: [portalCallbackUrl(org.slug)],
+      requiresShortSession: false,
+      clientSecretRef: "SDK_CONFIDENTIAL",
+    });
+
+    revalidatePath(`/orgs/${orgId}/developer/setup`);
+    revalidatePath(`/orgs/${orgId}/developer`);
+
+    return {
+      success: true,
+      clientSecret: client.clientSecret ?? undefined,
+    };
+  } catch (err) {
+    const error = err instanceof Error ? err.message : "Provisioning failed";
+    // biome-ignore lint/suspicious/noConsole: tagged server-side ops observability
+    console.error("[platform][sdk-oauth-provision]", { orgId, error });
+    return { success: false, error: "Failed to provision SDK client secret. Check AUTH_ADMIN_API_TOKEN." };
+  }
 }
