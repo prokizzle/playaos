@@ -164,3 +164,45 @@ export interface MemberDeactivateResponse {
   profileId: string;
   status: "inactive";
 }
+
+// PLA-488: waiver embed surface.
+// NOTE: WaiverSection / WaiverContent intentionally duplicated from
+// src/lib/waivers/types.ts until the shared-package decision lands.
+// TODO(PLA-XXX): replace with shared waivers-schema import.
+
+export interface WaiverSection {
+  id: string;
+  heading: string;
+  body: string;
+  required: boolean;
+}
+
+export interface WaiverContent {
+  title: string;
+  sections: WaiverSection[];
+  effectiveDate?: string;
+  orgFields?: {
+    campName?: string;
+    eventYear?: number;
+  };
+}
+
+export interface Waiver {
+  id: string;
+  version: number;
+  name: string;
+  year: number;
+  content: WaiverContent;
+}
+
+export interface WaiverSignPayload {
+  waiverId: string;
+  applicationId: string;
+  signerName: string;
+  /** base64 PNG data URL — required (drawn-canvas signature). */
+  signatureImageData: string;
+}
+
+export interface WaiverSignResponse {
+  signatureId: string;
+}

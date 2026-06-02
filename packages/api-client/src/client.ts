@@ -17,6 +17,9 @@ import type {
   OrgConfig,
   PaymentPageResponse,
   Shift,
+  Waiver,
+  WaiverSignPayload,
+  WaiverSignResponse,
 } from "./types.js";
 
 export type { ApiClientError };
@@ -45,6 +48,15 @@ function buildUrl(base: string, path: string, params?: Record<string, string | n
 
 function buildEmbedUrl(base: string, path: string): string {
   return `${base}/api/embed/v1${path}`;
+}
+
+async function getEmbed<T>(url: string, campKey: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, {
+    headers: { "X-Camp-Key": campKey },
+    signal,
+  });
+  if (!res.ok) throw await parseError(res);
+  return res.json() as Promise<T>;
 }
 
 async function request<T>(url: string, apiKey: string, signal?: AbortSignal): Promise<T> {
@@ -146,6 +158,19 @@ export class PlayaOSClient {
       opts?: { accessToken?: string; signal?: AbortSignal },
     ): Promise<ApplicationCreateResponse> =>
       postEmbed(buildEmbedUrl(this.embedBaseUrl, "/applications"), this.apiKey, payload, opts),
+  };
+
+  readonly waivers = {
+    /** Get the active waiver for an org for the current year. */
+    active: (orgId: string, opts?: { signal?: AbortSignal }): Promise<Waiver> =>
+      getEmbed(buildEmbedUrl(this.embedBaseUrl, `/waivers/${orgId}/active`), this.apiKey, opts?.signal),
+
+    /** Sign a waiver. Requires X-Camp-Key; optional accessToken for Bearer path. */
+    sign: (
+      payload: WaiverSignPayload,
+      opts?: { accessToken?: string; signal?: AbortSignal },
+    ): Promise<WaiverSignResponse> =>
+      postEmbed(buildEmbedUrl(this.embedBaseUrl, "/waivers/sign"), this.apiKey, payload, opts),
   };
 
   readonly dues = {
