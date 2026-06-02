@@ -281,12 +281,13 @@ describe("loadSdkConfig", () => {
     else delete process.env.NEXT_PUBLIC_BASE_DOMAIN;
   });
 
-  it("resolves all six connection fields for an authorized admin with a Camp portal client", async () => {
+  it("resolves all seven connection fields for an authorized admin with a Camp portal client", async () => {
     const config = await loadSdkConfig(ORG_ID);
     expect(config).toEqual({
       orgId: ORG_ID,
       orgSlug: "test-camp",
       clientId: "sb-client-123",
+      hasConfidentialClient: false,
       apiBaseUrl: "https://test-camp.playaos.app",
       authBaseUrl: "https://auth.playaos.app",
       skillUrl: "https://playaos.app/skills/playaos-sdk-setup.md",
