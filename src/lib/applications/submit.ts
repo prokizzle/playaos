@@ -235,7 +235,7 @@ export async function submitApplicationForOrg(input: {
         validated.data.email,
         validated.data.first_name,
         validated.data.last_name,
-        validated.data.phone,
+        validated.data.phone ?? "",
         orgId,
       );
 

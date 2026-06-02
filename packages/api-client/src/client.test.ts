@@ -237,3 +237,88 @@ describe("PlayaOSClient", () => {
     });
   });
 });
+
+describe("client.waivers.active", () => {
+  it("GETs /api/embed/v1/waivers/{orgId}/active with X-Camp-Key", async () => {
+    const waiver = {
+      id: "doc-1",
+      version: 2,
+      name: "2026 Camp Waiver",
+      year: 2026,
+      content: { title: "2026 Camp Waiver", sections: [{ id: "s1", heading: "H", body: "B", required: true }] },
+    };
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(JSON.stringify(waiver), { status: 200, headers: { "content-type": "application/json" } }),
+      );
+    const client = createClient({ baseUrl: "https://test.playaos.app", apiKey: "pk_live_abc" });
+
+    const result = await client.waivers.active("org-1");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://test.playaos.app/api/embed/v1/waivers/org-1/active",
+      expect.objectContaining({ headers: expect.objectContaining({ "X-Camp-Key": "pk_live_abc" }) }),
+    );
+    expect(result).toEqual(waiver);
+  });
+
+  it("throws ApiClientError on 404 (no active waiver)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: "No active waiver" }), { status: 404 }),
+    );
+    const client = createClient({ baseUrl: "https://test.playaos.app", apiKey: "pk_live_abc" });
+    await expect(client.waivers.active("org-1")).rejects.toThrow(ApiClientError);
+    await expect(client.waivers.active("org-1")).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe("client.waivers.sign", () => {
+  const PAYLOAD = {
+    waiverId: "doc-1",
+    applicationId: "app-1",
+    signerName: "Ada Lovelace",
+    signatureImageData: "data:image/png;base64,aGVsbG8=",
+  };
+
+  it("POSTs /api/embed/v1/waivers/sign with X-Camp-Key, returns { signatureId }", async () => {
+    const response = { signatureId: "sig-1" };
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(JSON.stringify(response), { status: 201, headers: { "content-type": "application/json" } }),
+      );
+    const client = createClient({ baseUrl: "https://test.playaos.app", apiKey: "pk_live_abc" });
+
+    const result = await client.waivers.sign(PAYLOAD);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://test.playaos.app/api/embed/v1/waivers/sign",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify(PAYLOAD),
+        headers: expect.objectContaining({
+          "X-Camp-Key": "pk_live_abc",
+          "Content-Type": "application/json",
+        }),
+      }),
+    );
+    expect(result).toEqual(response);
+  });
+
+  it("forwards Bearer accessToken when provided", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ signatureId: "sig-2" }), { status: 201 }),
+    );
+    const client = createClient({ baseUrl: "https://test.playaos.app", apiKey: "pk_live_abc" });
+
+    await client.waivers.sign(PAYLOAD, { accessToken: "jwt.value" });
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "https://test.playaos.app/api/embed/v1/waivers/sign",
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: "Bearer jwt.value" }),
+      }),
+    );
+  });
+});

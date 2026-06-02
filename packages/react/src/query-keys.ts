@@ -72,4 +72,9 @@ export const keys = {
     all: () => ["@playaos", "org"] as const,
     get: () => ["@playaos", "org", "get"] as const,
   },
+
+  waivers: {
+    all: () => ["@playaos", "waivers"] as const,
+    active: (orgId: string) => ["@playaos", "waivers", "active", orgId] as const,
+  },
 } as const;

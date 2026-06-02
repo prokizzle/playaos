@@ -546,9 +546,9 @@ export async function processGivebutterPayment(payload: GivebutterPayload, rawPa
       // Add-on purchase verification — match line items against add_ons.external_ref
       // for add-ons configured with purchase_method = 'givebutter'.
       const externalRefs = new Set(lineItems.map((item) => item.description));
-      const purchaseTimestamp = transaction.captured_at ?? payload.data.created_at;
 
       if (externalRefs.size > 0 && transaction) {
+        const purchaseTimestamp = transaction.captured_at ?? payload.data.created_at;
         const matchedAddOns = await tx
           .select({ id: addOns.id, externalRef: addOns.externalRef })
           .from(addOns)
