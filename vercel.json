@@ -1,4 +1,14 @@
 {
+  "rewrites": [
+    {
+      "source": "/docs",
+      "destination": "https://feelingmindfullabs.mintlify.app/docs"
+    },
+    {
+      "source": "/docs/:match*",
+      "destination": "https://feelingmindfullabs.mintlify.app/docs/:match*"
+    }
+  ],
   "crons": [
     {
       "path": "/api/cron/crowded-reconcile",
