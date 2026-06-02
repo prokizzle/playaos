@@ -32,7 +32,7 @@ const ApplicationSchema = z
     howHeard: z.string().nullable(),
     shelterType: z.string().nullable(),
     burningManBefore: z.boolean().nullable(),
-    customFields: z.record(z.unknown()).nullable(),
+    customFields: z.object({}).passthrough().nullable(),
   })
   .openapi("Application");
 

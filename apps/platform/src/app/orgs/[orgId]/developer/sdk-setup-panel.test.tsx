@@ -15,6 +15,7 @@ function baseConfig(overrides?: Partial<SdkConfig>): SdkConfig {
     authBaseUrl: "https://auth.playaos.app",
     skillUrl: "https://playaos.app/skills/playaos-sdk-setup.md",
     hasConfidentialClient: false,
+    confidentialClientId: null,
     ...overrides,
   };
 }
