@@ -26,9 +26,6 @@ const nextConfig = {
     "@playaos/ui-default",
     "@playaos/ui-kit",
     "@playaos/sdk",
-    "@playa-os/portal-data",
-    "@playa-os/portal-ui",
-    "@playa-os/portal-infra",
   ],
   reactCompiler: true,
   // Allow *.playaos.local hostnames for local dev (Caddy reverse proxy)
