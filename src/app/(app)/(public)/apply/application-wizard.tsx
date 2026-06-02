@@ -116,8 +116,8 @@ export function ApplicationWizard({ preview, previewStep = 0 }: Readonly<Applica
           if (result.draft) {
             // Hydrate form with saved draft data
             for (const [key, value] of Object.entries(result.draft.formData)) {
-              if (value !== undefined) {
-                form.setFieldValue(key as keyof ApplicationFormData, value as never);
+              if (value !== undefined && key !== "custom_fields") {
+                form.setFieldValue(key as Exclude<keyof ApplicationFormData, "custom_fields">, value as never);
               }
             }
             setCurrentStep(result.draft.step);
