@@ -1,4 +1,5 @@
 export { ApplicationForm, type ApplicationFormProps, type ApplicationFormTheme } from "./ApplicationForm.js";
+export { WaiverSignature } from "./components/waiver-signature.js";
 export {
   buildGivebutterDonateUrl,
   GivebutterDonateButton,
