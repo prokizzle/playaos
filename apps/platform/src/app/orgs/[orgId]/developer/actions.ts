@@ -84,6 +84,7 @@ export interface SdkConfig {
   orgSlug: string;
   clientId: string | null;
   hasConfidentialClient: boolean;
+  confidentialClientId: string | null;
   apiBaseUrl: string;
   authBaseUrl: string;
   skillUrl: string;
@@ -242,6 +243,9 @@ export async function loadSdkConfig(orgId: string): Promise<SdkConfig | null> {
     orgSlug: org.slug,
     clientId: activePortalClient ? (activePortalClient.supabaseClientId ?? activePortalClient.clientId) : null,
     hasConfidentialClient: confidentialClient !== undefined,
+    confidentialClientId: confidentialClient
+      ? (confidentialClient.supabaseClientId ?? confidentialClient.clientId)
+      : null,
     apiBaseUrl: hostUrl(orgHost(org)),
     authBaseUrl: `https://auth.${baseDomain()}`,
     skillUrl: `https://${baseDomain()}/skills/playaos-sdk-setup.md`,
