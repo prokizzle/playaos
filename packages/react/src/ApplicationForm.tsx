@@ -131,7 +131,7 @@ function initialState(referralCode: string): FormState {
 const STEP_SCHEMAS = [step0Schema, step1Schema, step2Schema, step3Schema, step4Schema, step5Schema];
 const TOTAL_STEPS = STEP_SCHEMAS.length;
 
-const SHELTER_TYPES: { value: ApplicationFormData["shelter_type"]; label: string }[] = [
+const SHELTER_TYPES: { value: string; label: string }[] = [
   { value: "joining_rv", label: "I'm joining an existing RV/Trailer" },
   { value: "bringing_rv", label: "I'm bringing an RV/Trailer" },
   { value: "shiftpod_tent", label: "Shiftpod / Tent" },
@@ -141,7 +141,7 @@ const SHELTER_TYPES: { value: ApplicationFormData["shelter_type"]; label: string
   { value: "unsure", label: "Unsure / Don't know yet" },
 ];
 
-const TICKET_OPTIONS: { value: ApplicationFormData["ticket_status"]; label: string }[] = [
+const TICKET_OPTIONS: { value: string; label: string }[] = [
   { value: "looking", label: "I'm looking for a ticket" },
   { value: "have_ticket", label: "I have a ticket and I'm ready!" },
   { value: "unsure", label: "Unsure / Working on it" },
@@ -481,7 +481,7 @@ export function ApplicationForm({
             name="shelter_type"
             label="Shelter Type"
             options={SHELTER_TYPES}
-            value={values.shelter_type}
+            value={values.shelter_type ?? ""}
             onChange={(v) => set("shelter_type", v)}
             error={errors.shelter_type}
           />
@@ -503,7 +503,7 @@ export function ApplicationForm({
             name="ticket_status"
             label="Ticket Status"
             options={TICKET_OPTIONS}
-            value={values.ticket_status}
+            value={values.ticket_status ?? ""}
             onChange={(v) => set("ticket_status", v)}
             error={errors.ticket_status}
           />
