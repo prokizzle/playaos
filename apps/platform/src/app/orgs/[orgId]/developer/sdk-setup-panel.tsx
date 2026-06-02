@@ -11,6 +11,9 @@ import type { SdkConfig } from "./actions";
 
 const API_KEY_PLACEHOLDER = "<create a key on the Developer page>";
 const CLIENT_ID_PLACEHOLDER = "<provision the Camp portal OAuth client first>";
+const CLIENT_SECRET_PLACEHOLDER = "<provision the OAuth client secret first>";
+const CLIENT_SECRET_NOTE =
+  "Server-side only. Required for SDK session persistence (refresh tokens). Provision via the Camp portal OAuth client.";
 
 interface SdkSetupPanelProps {
   config: SdkConfig;
@@ -21,11 +24,12 @@ function clientIdValue(clientId: string | null): string {
   return clientId ?? CLIENT_ID_PLACEHOLDER;
 }
 
-/** Build the full `.env` block (all six lines, both groups) as copyable text. */
+/** Build the full `.env` block (all seven lines, both groups) as copyable text. */
 function buildEnvBlock(config: SdkConfig): string {
   return [
     `PLAYAOS_API_KEY=${API_KEY_PLACEHOLDER}`,
     `PLAYAOS_API_BASE_URL=${config.apiBaseUrl}`,
+    `PLAYAOS_CLIENT_SECRET=${CLIENT_SECRET_PLACEHOLDER}`,
     `PLAYAOS_ORG_ID=${config.orgId}`,
     `NEXT_PUBLIC_PLAYAOS_CLIENT_ID=${clientIdValue(config.clientId)}`,
     `NEXT_PUBLIC_PLAYAOS_ORG_SLUG=${config.orgSlug}`,
@@ -41,6 +45,7 @@ function buildAiBlock(config: SdkConfig): string {
     "Config (create PLAYAOS_API_KEY on the PlayaOS Developer page):",
     `PLAYAOS_API_BASE_URL=${config.apiBaseUrl}`,
     `PLAYAOS_ORG_ID=${config.orgId}`,
+    `PLAYAOS_CLIENT_SECRET=${CLIENT_SECRET_PLACEHOLDER}  # ${CLIENT_SECRET_NOTE}`,
     `NEXT_PUBLIC_PLAYAOS_CLIENT_ID=${clientIdValue(config.clientId)}`,
     `NEXT_PUBLIC_PLAYAOS_ORG_SLUG=${config.orgSlug}`,
     `NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=${config.authBaseUrl}`,
@@ -105,9 +110,11 @@ export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
               <code>
                 {`PLAYAOS_API_KEY=${API_KEY_PLACEHOLDER}\n`}
                 {`PLAYAOS_API_BASE_URL=${config.apiBaseUrl}\n`}
+                {`PLAYAOS_CLIENT_SECRET=${CLIENT_SECRET_PLACEHOLDER}\n`}
                 {`PLAYAOS_ORG_ID=${config.orgId}`}
               </code>
             </pre>
+            <p className="mt-1 text-xs text-base-content/50">{CLIENT_SECRET_NOTE}</p>
           </div>
           <div>
             <div className="font-medium text-sm">Public (safe to expose)</div>
