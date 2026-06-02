@@ -59,21 +59,33 @@ export const step5Schema = z.object({
   agrees_to_principles: z.literal(true, { error: "You must agree to the 10 Principles" }),
 });
 
-// Combined schema for full submission
-export const applicationSchema = step0Schema
-  .merge(step1Schema)
-  .merge(step2Schema)
-  .merge(step3Schema.omit({ shelter_mates: true }))
-  .extend({ shelter_mates: z.string().optional() })
-  .merge(
-    z.object({
-      build_available: z.boolean(),
-      build_skills: z.string().optional(),
-      strike_available: z.boolean(),
-      strike_help: z.string().optional(),
-    }),
-  )
-  .merge(step5Schema);
+// Combined schema for API-level validation — permissive so external camps
+// can submit applications with only first_name + last_name + email + custom_fields.
+// Step schemas (above) remain strict for the PlayaOS wizard UI.
+export const applicationSchema = z.object({
+  acknowledged_expectations: z.literal(true).optional(),
+  first_name: z.string().min(1),
+  last_name: z.string().min(1),
+  email: z.string().email(),
+  phone: z.string().optional(),
+  referral_code: z.string().optional(),
+  socials: z.string().optional(),
+  birthday: z.string().optional(),
+  hometown: z.string().optional(),
+  how_heard: z.string().optional(),
+  burning_man_before: z.enum(["yes", "no"]).optional(),
+  burning_man_years: z.string().optional(),
+  shelter_type: z.enum(["joining_rv", "bringing_rv", "shiftpod_tent", "car", "truck", "van", "unsure"]).optional(),
+  shelter_mates: z.string().optional(),
+  ticket_status: z.enum(["looking", "have_ticket", "unsure"]).optional(),
+  build_available: z.boolean().optional(),
+  build_skills: z.string().optional(),
+  strike_available: z.boolean().optional(),
+  strike_help: z.string().optional(),
+  about_yourself: z.string().optional(),
+  agrees_to_principles: z.literal(true).optional(),
+  custom_fields: z.record(z.unknown()).optional(),
+});
 
 export type ApplicationFormData = z.infer<typeof applicationSchema>;
 export type Step0Data = z.infer<typeof step0Schema>;

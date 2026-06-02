@@ -2,8 +2,10 @@ name: Publish @playaos/react
 
 on:
   push:
-    tags:
-      - "react-v*"
+    branches:
+      - main
+    paths:
+      - "packages/react/**"
 
 concurrency:
   group: publish-react-${{ github.ref }}
@@ -12,6 +14,8 @@ concurrency:
 env:
   NODE_VERSION: "22"
   PNPM_VERSION: "10.28.0"
+  PACKAGE_DIR: packages/react
+  PACKAGE_NAME: "@playaos/react"
 
 jobs:
   publish:
@@ -36,48 +40,46 @@ jobs:
           cache: "pnpm"
           registry-url: "https://registry.npmjs.org"
 
-      # OIDC trusted publishing needs npm >= 11.5.1; Node 22 ships npm 10.x.
+      - name: Check if version changed from npm registry
+        id: version-check
+        run: |
+          LOCAL_VERSION="$(node -p "require('./${{ env.PACKAGE_DIR }}/package.json').version")"
+          REGISTRY_VERSION="$(npm view ${{ env.PACKAGE_NAME }} version 2>/dev/null || echo "0.0.0")"
+          echo "Local version:  $LOCAL_VERSION"
+          echo "Registry version: $REGISTRY_VERSION"
+          if [ "$LOCAL_VERSION" != "$REGISTRY_VERSION" ]; then
+            echo "Version changed — publishing."
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Version unchanged — skipping publish."
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upgrade npm for trusted publishing
+        if: steps.version-check.outputs.should_publish == 'true'
         run: npm install --global npm@^11.5.1
 
       - name: Install dependencies
+        if: steps.version-check.outputs.should_publish == 'true'
         run: pnpm install --frozen-lockfile
 
-      # @playaos/react imports from @playaos/api-client (its only workspace
-      # dependency), whose dist/ is gitignored. Build it first so tsc/tsup
-      # can resolve it on a fresh checkout — otherwise this workflow fails
-      # every run. Scoped to api-client (not `build:packages`) so react's
-      # publish isn't coupled to unrelated packages building.
       - name: Build @playaos/api-client (react's workspace dependency)
+        if: steps.version-check.outputs.should_publish == 'true'
         run: pnpm --filter @playaos/api-client build
 
       - name: Typecheck @playaos/react
+        if: steps.version-check.outputs.should_publish == 'true'
         run: pnpm --filter @playaos/react typecheck
 
       - name: Build @playaos/react
+        if: steps.version-check.outputs.should_publish == 'true'
         run: pnpm --filter @playaos/react build
 
-      - name: Validate tag version matches package.json
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#react-v}"
-          PKG_VERSION="$(node -p "require('./packages/react/package.json').version")"
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "Tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)"
-            exit 1
-          fi
-
-      # actions/setup-node wrote `_authToken=${NODE_AUTH_TOKEN}` into its npmrc;
-      # with NODE_AUTH_TOKEN unset that empty token makes npm treat auth as
-      # already configured and SKIP the OIDC exchange (fails with ENEEDAUTH).
-      # Strip it so trusted-publishing performs the OIDC token exchange.
       - name: Remove placeholder npm auth (enable OIDC token exchange)
+        if: steps.version-check.outputs.should_publish == 'true'
         run: sed -i '/_authToken=/d' "${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
 
-      # Auth via OIDC trusted publishing (configured on npmjs.com for this
-      # package + workflow). No NPM_TOKEN — the id-token: write permission
-      # above lets npm exchange a short-lived OIDC token at publish time.
       - name: Publish to npm
-        working-directory: packages/react
-        # No --provenance: npm rejects provenance attestations from private
-        # source repos (E422), and playa-os is private. OIDC auth still works.
+        if: steps.version-check.outputs.should_publish == 'true'
+        working-directory: ${{ env.PACKAGE_DIR }}
         run: npm publish --access public

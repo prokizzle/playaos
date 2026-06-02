@@ -35,7 +35,7 @@ pnpm add @playaos/api-client
 ## 2. Environment variables
 
 The PlayaOS console pre-fills every value below on **Developer → SDK setup**.
-Copy them from there. There are six, split into two groups by exposure.
+Copy them from there. There are seven, split into two groups by exposure.
 
 `PLAYAOS_API_KEY` is the only one you must create yourself — generate it on the
 PlayaOS Developer page. Never commit it.
@@ -49,6 +49,7 @@ components, server actions). Do **not** prefix them with `NEXT_PUBLIC_` and do
 | Variable | Purpose |
 |---|---|
 | `PLAYAOS_API_KEY` | Per-camp API key (`pk_live_*`). Authenticates server-side API calls. Create it on the PlayaOS Developer page. |
+| `PLAYAOS_CLIENT_SECRET` | OAuth client secret for the camp portal auth client. Required for SDK session persistence — enables refresh tokens so users stay logged in. Provision via the OAuth Clients page. |
 | `PLAYAOS_API_BASE_URL` | Base URL of the camp's PlayaOS portal API. |
 | `PLAYAOS_ORG_ID` | The camp's PlayaOS org id (UUID). |
 
@@ -68,6 +69,7 @@ Example `.env` (placeholders only — fill from the console):
 ```bash
 # Server-only — never expose to the browser
 PLAYAOS_API_KEY=<create a key on the PlayaOS Developer page>
+PLAYAOS_CLIENT_SECRET=<your OAuth client secret>
 PLAYAOS_API_BASE_URL=https://your-camp.playaos.app
 PLAYAOS_ORG_ID=00000000-0000-0000-0000-000000000000
 
@@ -255,8 +257,8 @@ Other exported client drop-in components: `<GivebutterPaymentWidget>` and
 
 ## 6. Verify
 
-- [ ] The three secrets are server-only — no `NEXT_PUBLIC_` prefix on
-      `PLAYAOS_API_KEY`, `PLAYAOS_API_BASE_URL`, or `PLAYAOS_ORG_ID`.
+- [ ] The four server-only secrets have no `NEXT_PUBLIC_` prefix on
+      `PLAYAOS_API_KEY`, `PLAYAOS_CLIENT_SECRET`, `PLAYAOS_API_BASE_URL`, or `PLAYAOS_ORG_ID`.
 - [ ] `PLAYAOS_API_KEY` is read only in server code (route handlers, server
       components, server actions) via `@playaos/api-client`, and never appears
       in the browser's built JS bundle (search the network/sources tab to
