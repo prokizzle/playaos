@@ -18,27 +18,6 @@ const supabaseRemotePattern = supabaseHost
   ? [{ hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }]
   : [];
 
-// CSP for embed pages — keep in sync with src/lib/embed/security.ts.
-// Duplication is unavoidable: next.config.mjs is plain ESM and cannot import TS files.
-// A test in src/lib/embed/security.test.ts asserts both strings match.
-const EMBED_CSP =
-  "default-src 'none'; " +
-  // 'unsafe-inline' required for Next.js App Router inline bootstrap/hydration scripts.
-  "script-src 'self' 'unsafe-inline' https://js.stripe.com https://widgets.givebutter.com; " +
-  "frame-src https://js.stripe.com https://widgets.givebutter.com; " +
-  "connect-src 'self' https://api.stripe.com; " +
-  "style-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data: https:; " +
-  "font-src 'self' data:; " +
-  "form-action 'self' https://js.stripe.com; " +
-  "frame-ancestors *;";
-
-const EMBED_SECURITY_HEADERS = [
-  { key: "Content-Security-Policy", value: EMBED_CSP },
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-];
-
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: [
@@ -52,9 +31,6 @@ const nextConfig = {
     "@playa-os/portal-infra",
   ],
   reactCompiler: true,
-  experimental: {
-    authInterrupts: true,
-  },
   // Allow *.playaos.local hostnames for local dev (Caddy reverse proxy)
   allowedDevOrigins: ["playaos.local", "*.playaos.local"],
   compiler: {
@@ -68,26 +44,7 @@ const nextConfig = {
     ],
   },
   async headers() {
-    return [
-      {
-        // Embed page routes — the bare checkout widget and any future embed pages.
-        source: "/checkout",
-        headers: EMBED_SECURITY_HEADERS,
-      },
-      {
-        // Future public embed API routes (/api/embed/v1/*).
-        // These set CORS * to allow unauthenticated requests from any third-party site
-        // that embeds the SDK. Authenticated embed endpoints must validate the embed JWT.
-        source: "/api/embed/v1/:path*",
-        headers: [
-          ...EMBED_SECURITY_HEADERS,
-          { key: "Access-Control-Allow-Origin", value: "*" },
-          { key: "Access-Control-Allow-Methods", value: "GET, POST, OPTIONS" },
-          { key: "Access-Control-Allow-Headers", value: "Content-Type, Authorization, X-Camp-Key" },
-          { key: "Access-Control-Max-Age", value: "86400" },
-        ],
-      },
-    ];
+    return [];
   },
 };
 
