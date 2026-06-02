@@ -12,6 +12,7 @@ import { provisionSdkClientSecret, type SdkConfig } from "./actions";
 const API_KEY_PLACEHOLDER = "<create a key on the Developer page>";
 const CLIENT_ID_PLACEHOLDER = "<provision the Camp portal OAuth client first>";
 const CLIENT_SECRET_PLACEHOLDER = "<generate the OAuth client secret>";
+const CONFIDENTIAL_CLIENT_ID_PLACEHOLDER = "<generate the SDK client secret first>";
 const CLIENT_SECRET_NOTE =
   "Server-side only. Required for SDK session persistence (refresh tokens). Generate it once — the raw secret is never shown again.";
 
@@ -19,37 +20,50 @@ interface SdkSetupPanelProps {
   config: SdkConfig;
 }
 
-/** The value to render for the client id — the resolved id, or a placeholder when unprovisioned. */
 function clientIdValue(clientId: string | null): string {
   return clientId ?? CLIENT_ID_PLACEHOLDER;
 }
 
-/** Build the full `.env` block (all seven lines, both groups) as copyable text. */
-function buildEnvBlock(config: SdkConfig): string {
-  return [
+function buildEnvBlock(config: SdkConfig, hasSecret: boolean): string {
+  const lines = [
     `PLAYAOS_API_KEY=${API_KEY_PLACEHOLDER}`,
     `PLAYAOS_API_BASE_URL=${config.apiBaseUrl}`,
-    `PLAYAOS_CLIENT_SECRET=${CLIENT_SECRET_PLACEHOLDER}`,
+    `PLAYAOS_CLIENT_SECRET=${hasSecret ? "<set during provisioning>" : CLIENT_SECRET_PLACEHOLDER}`,
     `PLAYAOS_ORG_ID=${config.orgId}`,
     `NEXT_PUBLIC_PLAYAOS_CLIENT_ID=${clientIdValue(config.clientId)}`,
+  ];
+  if (hasSecret) {
+    lines.push(
+      `NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID=${config.confidentialClientId ?? CONFIDENTIAL_CLIENT_ID_PLACEHOLDER}`,
+    );
+  }
+  lines.push(
     `NEXT_PUBLIC_PLAYAOS_ORG_SLUG=${config.orgSlug}`,
     `NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=${config.authBaseUrl}`,
-  ].join("\n");
+  );
+  return lines.join("\n");
 }
 
-/** Build the AI-agent copy-paste prompt block. */
-function buildAiBlock(config: SdkConfig): string {
-  return [
+function buildAiBlock(config: SdkConfig, hasSecret: boolean): string {
+  const lines = [
     `Set up the PlayaOS developer SDK (@playaos/sdk) in this app. Full instructions: ${config.skillUrl}`,
     "",
     "Config (create PLAYAOS_API_KEY on the PlayaOS Developer page):",
     `PLAYAOS_API_BASE_URL=${config.apiBaseUrl}`,
     `PLAYAOS_ORG_ID=${config.orgId}`,
-    `PLAYAOS_CLIENT_SECRET=${CLIENT_SECRET_PLACEHOLDER}  # ${CLIENT_SECRET_NOTE}`,
+    `PLAYAOS_CLIENT_SECRET=${hasSecret ? "<set during provisioning>" : CLIENT_SECRET_PLACEHOLDER}  # ${CLIENT_SECRET_NOTE}`,
     `NEXT_PUBLIC_PLAYAOS_CLIENT_ID=${clientIdValue(config.clientId)}`,
+  ];
+  if (hasSecret) {
+    lines.push(
+      `NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID=${config.confidentialClientId ?? CONFIDENTIAL_CLIENT_ID_PLACEHOLDER}`,
+    );
+  }
+  lines.push(
     `NEXT_PUBLIC_PLAYAOS_ORG_SLUG=${config.orgSlug}`,
     `NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=${config.authBaseUrl}`,
-  ].join("\n");
+  );
+  return lines.join("\n");
 }
 
 export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
@@ -61,10 +75,11 @@ export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
     error: "",
   } as { success: boolean; clientSecret?: string; error?: string });
 
-  const envBlock = buildEnvBlock(config);
-  const aiBlock = buildAiBlock(config);
   const missingClient = config.clientId === null;
   const hasSecret = config.hasConfidentialClient || generateState.success;
+
+  const envBlock = buildEnvBlock(config, hasSecret);
+  const aiBlock = buildAiBlock(config, hasSecret);
 
   const copyToClipboard = async (text: string, kind: "env" | "ai") => {
     try {
@@ -82,12 +97,11 @@ export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
       {missingClient && (
         <div role="alert" className="alert alert-warning text-sm">
           <span>
-            No <strong>Camp portal</strong> OAuth client is provisioned for this org, so the public client id is a
-            placeholder.{" "}
+            No <strong>Camp portal</strong> OAuth client is provisioned for this org.{" "}
             <Link href={`/orgs/${config.orgId}/integrations`} className="link font-medium">
               Provision the Camp portal OAuth client
             </Link>{" "}
-            to fill it in.
+            to fill in the public client id.
           </span>
         </div>
       )}
@@ -100,7 +114,7 @@ export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
 
       {generateState?.clientSecret ? (
         <div role="alert" className="alert alert-success text-sm">
-          <span className="font-mono text-xs break-all">{generateState.clientSecret}</span>
+          <span className="break-all font-mono text-xs">{generateState.clientSecret}</span>
           <Button
             variant="primary"
             size="sm"
@@ -123,8 +137,10 @@ export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
       ) : hasSecret && !generateState.error ? (
         <div role="alert" className="alert text-sm">
           <span>
-            A confidential SDK client already exists. The raw secret was shown when it was provisioned and cannot be
-            retrieved. To generate a new one, revoke the existing client on the Integrations page first.
+            A confidential SDK client exists. Use{" "}
+            <strong className="font-mono">{config.confidentialClientId ?? "unknown"}</strong> as{" "}
+            <code>NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID</code> with your secret for session persistence. The public
+            client (<code>NEXT_PUBLIC_PLAYAOS_CLIENT_ID</code>) works without a secret for browser-only PKCE flows.
           </span>
         </div>
       ) : null}
@@ -142,7 +158,7 @@ export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
           {isGenerating ? "Generating…" : hasSecret ? "Secret provisioned" : "Generate SDK client secret"}
         </Button>
         {!hasSecret && (
-          <p className="mt-1 text-xs text-base-content/50">
+          <p className="mt-1 text-base-content/50 text-xs">
             Generates a one-time OAuth client secret for SDK session persistence. Copy it immediately — it won't be
             shown again.
           </p>
@@ -167,17 +183,20 @@ export function SdkSetupPanel({ config }: SdkSetupPanelProps) {
               <code>
                 {`PLAYAOS_API_KEY=${API_KEY_PLACEHOLDER}\n`}
                 {`PLAYAOS_API_BASE_URL=${config.apiBaseUrl}\n`}
-                {`PLAYAOS_CLIENT_SECRET=${CLIENT_SECRET_PLACEHOLDER}\n`}
+                {`PLAYAOS_CLIENT_SECRET=${hasSecret ? "<set during provisioning>" : CLIENT_SECRET_PLACEHOLDER}\n`}
                 {`PLAYAOS_ORG_ID=${config.orgId}`}
               </code>
             </pre>
-            <p className="mt-1 text-xs text-base-content/50">{CLIENT_SECRET_NOTE}</p>
+            <p className="mt-1 text-base-content/50 text-xs">{CLIENT_SECRET_NOTE}</p>
           </div>
           <div>
             <div className="font-medium text-sm">Public (safe to expose)</div>
             <pre className="mt-1 overflow-x-auto rounded bg-base-200 px-3 py-2 font-mono text-xs">
               <code>
                 {`NEXT_PUBLIC_PLAYAOS_CLIENT_ID=${clientIdValue(config.clientId)}\n`}
+                {hasSecret
+                  ? `NEXT_PUBLIC_PLAYAOS_CONFIDENTIAL_CLIENT_ID=${config.confidentialClientId ?? CONFIDENTIAL_CLIENT_ID_PLACEHOLDER}\n`
+                  : ""}
                 {`NEXT_PUBLIC_PLAYAOS_ORG_SLUG=${config.orgSlug}\n`}
                 {`NEXT_PUBLIC_PLAYAOS_AUTH_BASE_URL=${config.authBaseUrl}`}
               </code>
