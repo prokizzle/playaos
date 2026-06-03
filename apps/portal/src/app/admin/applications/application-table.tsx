@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import Link from "next/link";
 
+import { useToast } from "@playa-os/portal-ui/ui/toast";
 import { Button } from "@playaos/ui-kit";
 import { formatDistanceToNow } from "date-fns";
 import { Check, Eye, MessageSquare, MoreHorizontal, Send, X } from "lucide-react";
@@ -43,18 +44,31 @@ export function ApplicationTable({ applications }: { applications: Application[]
   const [selectedApp, setSelectedApp] = useState<Application | null>(null);
   const [noteText, setNoteText] = useState("");
   const [rejectReason, setRejectReason] = useState("");
+  const [isApproving, setIsApproving] = useState(false);
   const noteDialogRef = useRef<HTMLDialogElement>(null);
   const rejectDialogRef = useRef<HTMLDialogElement>(null);
   const approveDialogRef = useRef<HTMLDialogElement>(null);
+  const { toast } = useToast();
 
   async function handleSendInvite(id: string) {
     await sendInterviewInvite(id);
   }
 
   async function handleApprove() {
-    if (selectedApp) {
-      await approveApplication(selectedApp.id);
+    if (!selectedApp || isApproving) return;
+    setIsApproving(true);
+    try {
+      const result = await approveApplication(selectedApp.id);
+      if (result && "error" in result && result.error) {
+        toast(result.error, "error");
+        return;
+      }
+      toast("Application approved", "success");
       approveDialogRef.current?.close();
+    } catch {
+      toast("Failed to approve application", "error");
+    } finally {
+      setIsApproving(false);
     }
   }
 
@@ -228,7 +242,12 @@ export function ApplicationTable({ applications }: { applications: Application[]
                 Cancel
               </Button>
             </form>
-            <Button variant="success" onClick={handleApprove}>
+            <Button
+              variant="success"
+              loading={isApproving}
+              disabled={!selectedApp || isApproving}
+              onClick={handleApprove}
+            >
               Approve Application
             </Button>
           </div>
