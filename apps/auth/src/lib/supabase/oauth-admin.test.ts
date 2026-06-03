@@ -10,6 +10,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("server-only", () => ({}));
 
+vi.mock("bcryptjs", () => ({
+  default: {
+    hash: vi.fn().mockResolvedValue("hashed-secret"),
+  },
+}));
+
 vi.mock("@playa-os/db", () => ({
   dbAdmin: {
     insert: vi.fn().mockReturnValue({
@@ -30,6 +36,8 @@ vi.mock("@playa-os/db", () => ({
     createdAt: "createdAt",
   },
 }));
+
+import bcrypt from "bcryptjs";
 
 import { provisionSupabaseOAuthClient } from "./oauth-admin";
 
@@ -140,10 +148,12 @@ describe("provisionSupabaseOAuthClient", () => {
 
     expect(mocks.mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({
+        clientSecretHash: "hashed-secret",
         clientSecretRef: "secrets/server-app",
         type: "confidential",
       }),
     );
+    expect(bcrypt.hash).toHaveBeenCalledWith("sb_secret_once", 12);
     expect(result.client.clientSecret).toBe("sb_secret_once");
   });
 
@@ -207,6 +217,44 @@ describe("provisionSupabaseOAuthClient", () => {
         },
       },
     );
+  });
+
+  it("deletes the Supabase client when confidential secret hashing fails", async () => {
+    mocks.mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          client_id: "supabase-client-2",
+          client_secret: "sb_secret_once",
+          client_name: "Server app",
+          redirect_uris: ["https://server.example.com/callback"],
+        }),
+      })
+      .mockResolvedValueOnce({ ok: true });
+    vi.mocked(bcrypt.hash).mockRejectedValueOnce(new Error("hash failed") as never);
+
+    await expect(
+      provisionSupabaseOAuthClient({
+        orgId: "org-1",
+        label: "Server app",
+        clientType: "confidential",
+        redirectUris: ["https://server.example.com/callback"],
+        requiresShortSession: true,
+        clientSecretRef: "secrets/server-app",
+      }),
+    ).rejects.toThrow("hash failed");
+
+    expect(mocks.mockFetch).toHaveBeenLastCalledWith(
+      "https://project.supabase.co/auth/v1/admin/oauth/clients/supabase-client-2",
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: "Bearer sb_secret_test",
+          apikey: "sb_secret_test",
+        },
+      },
+    );
+    expect(mocks.mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("surfaces Supabase OAuth Admin API failures", async () => {
