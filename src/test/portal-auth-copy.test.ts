@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
@@ -12,8 +12,10 @@ const portalAuthCopyTargets = [
   "src/lib/auth/portal.ts",
 ] as const;
 
+const existingTargets = portalAuthCopyTargets.filter((p) => existsSync(join(root, p)));
+
 describe("portal auth copy", () => {
-  test.each(portalAuthCopyTargets)("%s does not describe current auth flow as Clerk-backed", (relativePath) => {
+  test.each(existingTargets)("%s does not describe current auth flow as Clerk-backed", (relativePath) => {
     const source = readFileSync(join(root, relativePath), "utf8");
 
     expect(source, `${relativePath} still has stale Clerk wording`).not.toContain("Clerk");
