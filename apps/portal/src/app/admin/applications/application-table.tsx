@@ -45,13 +45,17 @@ export function ApplicationTable({ applications }: { applications: Application[]
   const [rejectReason, setRejectReason] = useState("");
   const noteDialogRef = useRef<HTMLDialogElement>(null);
   const rejectDialogRef = useRef<HTMLDialogElement>(null);
+  const approveDialogRef = useRef<HTMLDialogElement>(null);
 
   async function handleSendInvite(id: string) {
     await sendInterviewInvite(id);
   }
 
-  async function handleApprove(id: string) {
-    await approveApplication(id);
+  async function handleApprove() {
+    if (selectedApp) {
+      await approveApplication(selectedApp.id);
+      approveDialogRef.current?.close();
+    }
   }
 
   async function handleReject() {
@@ -142,7 +146,13 @@ export function ApplicationTable({ applications }: { applications: Application[]
                       {["invite_sent", "interview_scheduled", "interviewed"].includes(app.status) && (
                         <>
                           <li>
-                            <button type="button" onClick={() => handleApprove(app.id)}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedApp(app);
+                                approveDialogRef.current?.showModal();
+                              }}
+                            >
                               <Check className="h-4 w-4" />
                               Approve
                             </button>
@@ -196,6 +206,30 @@ export function ApplicationTable({ applications }: { applications: Application[]
             />
             <Button variant="primary" disabled={!noteText} onClick={handleAddNote}>
               Add Note
+            </Button>
+          </div>
+        </div>
+        <form method="dialog" className="modal-backdrop">
+          <button type="submit">close</button>
+        </form>
+      </dialog>
+
+      {/* Approve Confirmation Dialog */}
+      <dialog ref={approveDialogRef} className="modal">
+        <div className="modal-box">
+          <h3 className="font-bold text-lg">Approve this application?</h3>
+          <p className="py-4 text-base-content/70 text-sm">
+            {selectedApp?.profile.name ?? "The applicant"} will be approved and notified by email. This cannot be
+            undone.
+          </p>
+          <div className="modal-action">
+            <form method="dialog">
+              <Button variant="ghost" type="submit">
+                Cancel
+              </Button>
+            </form>
+            <Button variant="success" onClick={handleApprove}>
+              Approve Application
             </Button>
           </div>
         </div>

@@ -73,11 +73,28 @@ describe("ApplicationActions — Send Invite guard", () => {
 });
 
 describe("ApplicationActions — toast feedback", () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    // jsdom doesn't implement <dialog> showModal/close; stub them so the
+    // decision confirmation dialog can open (PLA-519).
+    HTMLDialogElement.prototype.showModal = vi.fn();
+    HTMLDialogElement.prototype.close = vi.fn();
+  });
   afterEach(() => {
     vi.clearAllTimers();
     cleanup();
   });
+
+  async function confirmDecision(name: RegExp) {
+    // The trigger and the dialog's confirm button share an accessible name;
+    // the confirm button is the last match (rendered inside the dialog). The
+    // stubbed showModal never sets `open`, so the dialog content counts as
+    // hidden — include hidden elements to reach the confirm button.
+    const buttons = screen.getAllByRole("button", { name, hidden: true });
+    await act(async () => {
+      fireEvent.click(buttons[buttons.length - 1]);
+    });
+  }
 
   it("shows success toast after sending invite", async () => {
     const { sendInterviewInvite } = await import("../actions");
@@ -103,7 +120,7 @@ describe("ApplicationActions — toast feedback", () => {
     expect(await screen.findByText(/no active interviewers available/i)).toBeInTheDocument();
   });
 
-  it("shows success toast after approving", async () => {
+  it("requires confirmation before approving", async () => {
     const { approveApplication } = await import("../actions");
     vi.mocked(approveApplication).mockResolvedValue({ success: true });
 
@@ -112,6 +129,22 @@ describe("ApplicationActions — toast feedback", () => {
       fireEvent.click(screen.getByRole("button", { name: /approve application/i }));
     });
 
+    // First click opens the confirmation dialog; the action must not fire yet.
+    expect(approveApplication).not.toHaveBeenCalled();
+    expect(screen.getByText(/approve this application\?/i)).toBeInTheDocument();
+  });
+
+  it("shows success toast after approving", async () => {
+    const { approveApplication } = await import("../actions");
+    vi.mocked(approveApplication).mockResolvedValue({ success: true });
+
+    renderActions({ status: "interviewed" }, true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /approve application/i }));
+    });
+    await confirmDecision(/approve application/i);
+
+    expect(approveApplication).toHaveBeenCalledWith("app-1");
     expect(await screen.findByText(/application approved/i)).toBeInTheDocument();
   });
 
@@ -123,7 +156,23 @@ describe("ApplicationActions — toast feedback", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /approve application/i }));
     });
+    await confirmDecision(/approve application/i);
 
     expect(await screen.findByText(/plan limit reached/i)).toBeInTheDocument();
+  });
+
+  it("waitlists after confirmation", async () => {
+    const { waitlistApplication } = await import("../actions");
+    vi.mocked(waitlistApplication).mockResolvedValue({ success: true });
+
+    renderActions({ status: "interviewed" }, true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /add to waitlist/i }));
+    });
+    expect(waitlistApplication).not.toHaveBeenCalled();
+    await confirmDecision(/add to waitlist/i);
+
+    expect(waitlistApplication).toHaveBeenCalledWith("app-1");
+    expect(await screen.findByText(/added to waitlist/i)).toBeInTheDocument();
   });
 });
