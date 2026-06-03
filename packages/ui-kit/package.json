@@ -33,7 +33,7 @@
     "@tailwindcss/cli": "^4.3.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.0",
-    "@types/react": "^19.2.15",
+    "@types/react": "^19.2.16",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.2",
     "daisyui": "^5.5.20",
@@ -45,8 +45,8 @@
   "dependencies": {
     "@playaos/ui-default": "workspace:*",
     "clsx": "^2.1.1",
-    "date-fns": "^4.3.0",
-    "lucide-react": "^1.16.0",
+    "date-fns": "^4.4.0",
+    "lucide-react": "^1.17.0",
     "tailwind-merge": "^3.6.0",
     "zod": "^4.4.3"
   }
