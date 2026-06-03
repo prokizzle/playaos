@@ -79,10 +79,11 @@ describe("POST /api/auth/v1/exchange", () => {
       expect.objectContaining({
         profileId: "p-1",
         orgId: "org-1",
-        clientId: "pk_test",
+        clientId: "canonical-public-client",
         withRefreshToken: false,
       }),
     );
+    expect(redeemExchangeCode).toHaveBeenCalledWith(expect.objectContaining({ clientId: "canonical-public-client" }));
   });
 
   it("missing client_secret on confidential client → 401", async () => {
@@ -123,7 +124,12 @@ describe("POST /api/auth/v1/exchange", () => {
     expect(body.idToken).toBe("id-token-xyz");
     expect(body.refreshToken).toBe("refresh-token-xyz");
     expect(issueSessionTokens).toHaveBeenCalledWith(
-      expect.objectContaining({ clientId: "pk_test", orgId: "org-1", profileId: "p-1", withRefreshToken: true }),
+      expect.objectContaining({
+        clientId: "canonical-confidential-client",
+        orgId: "org-1",
+        profileId: "p-1",
+        withRefreshToken: true,
+      }),
     );
   });
 
@@ -149,6 +155,7 @@ describe("POST /api/auth/v1/exchange", () => {
   it("redirect_uri does not match stored returnTo → 400 with invalid_grant", async () => {
     vi.mocked(lookupClient).mockResolvedValue({
       ...PUBLIC_OAUTH_CLIENT,
+      clientId: "canonical-public-client",
       redirectUris: ["https://camp.example.com/cb", "https://camp.example.com/other"],
     });
     vi.mocked(redirectUrisEqual).mockReturnValue(false);

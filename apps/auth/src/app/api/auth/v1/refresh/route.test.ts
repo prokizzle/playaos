@@ -67,7 +67,14 @@ describe("POST /api/auth/v1/refresh", () => {
     expect(body.refreshToken).toBe("new-refresh-token");
     expect(body.refreshToken).not.toBe("rt-raw");
     expect(issueSessionTokens).toHaveBeenCalledWith(
-      expect.objectContaining({ refreshParentId: "rt-1", clientId: "pk_test", withRefreshToken: true }),
+      expect.objectContaining({
+        refreshParentId: "rt-1",
+        clientId: "canonical-confidential-client",
+        withRefreshToken: true,
+      }),
+    );
+    expect(redeemRefreshToken).toHaveBeenCalledWith(
+      expect.objectContaining({ clientId: "canonical-confidential-client" }),
     );
   });
 
