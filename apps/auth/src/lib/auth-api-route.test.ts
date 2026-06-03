@@ -96,6 +96,7 @@ describe("lookupAuthApiClient", () => {
   it("returns client on success", async () => {
     vi.mocked(lookupClient).mockResolvedValueOnce({
       ok: true,
+      clientId: "pk",
       type: "public",
       orgId: "org-1",
       redirectUris: [],

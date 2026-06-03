@@ -2,6 +2,7 @@ import type { ClientLookupResult } from "../../../../lib/oauth-client";
 
 export const PUBLIC_OAUTH_CLIENT: Extract<ClientLookupResult, { ok: true }> = {
   ok: true,
+  clientId: "canonical-public-client",
   type: "public",
   orgId: "org-1",
   redirectUris: ["https://camp.example.com/cb"],
@@ -10,6 +11,7 @@ export const PUBLIC_OAUTH_CLIENT: Extract<ClientLookupResult, { ok: true }> = {
 
 export const CONFIDENTIAL_OAUTH_CLIENT: Extract<ClientLookupResult, { ok: true }> = {
   ok: true,
+  clientId: "canonical-confidential-client",
   type: "confidential",
   orgId: "org-1",
   redirectUris: ["https://camp.example.com/cb"],

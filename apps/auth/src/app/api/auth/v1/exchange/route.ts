@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
   const redeem = await redeemExchangeCode({
     code: parsed.data.code,
     codeVerifier: parsed.data.code_verifier,
-    clientId: parsed.data.client_id,
+    clientId: client.clientId,
   });
   if (!redeem.ok) {
     return oauthJsonResponse({ error: "invalid_grant" }, 400, parsed.cors);
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
   const tokens = await issueSessionTokens({
     profileId: redeem.value.profileId,
     orgId: redeem.value.orgId,
-    clientId: parsed.data.client_id,
+    clientId: client.clientId,
     requiresShortSession: client.requiresShortSession,
     withRefreshToken: client.type === "confidential",
   });

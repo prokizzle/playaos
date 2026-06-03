@@ -1,10 +1,11 @@
 import { dbAdmin, oauthClients } from "@playa-os/db";
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 
 export type ClientLookupResult =
   | {
       ok: true;
+      clientId: string;
       type: "public" | "confidential";
       orgId: string;
       redirectUris: string[];
@@ -16,13 +17,14 @@ export async function lookupClient(clientId: string, providedSecret?: string): P
   const row = await dbAdmin.query.oauthClients.findFirst({
     columns: {
       type: true,
+      clientId: true,
       orgId: true,
       redirectUris: true,
       requiresShortSession: true,
       clientSecretHash: true,
       revokedAt: true,
     },
-    where: eq(oauthClients.clientId, clientId),
+    where: or(eq(oauthClients.clientId, clientId), eq(oauthClients.supabaseClientId, clientId)),
   });
   if (!row) return { ok: false, reason: "not_found" };
   if (row.revokedAt) return { ok: false, reason: "revoked" };
@@ -41,6 +43,7 @@ export async function lookupClient(clientId: string, providedSecret?: string): P
 
   return {
     ok: true,
+    clientId: row.clientId,
     type: row.type as "public" | "confidential",
     orgId: row.orgId,
     redirectUris: row.redirectUris ?? [],
