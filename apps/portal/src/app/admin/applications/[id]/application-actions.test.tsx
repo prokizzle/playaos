@@ -73,16 +73,22 @@ describe("ApplicationActions — Send Invite guard", () => {
 });
 
 describe("ApplicationActions — toast feedback", () => {
+  // jsdom doesn't implement <dialog> showModal/close; stub them so the decision
+  // confirmation dialog can open (PLA-519), then restore so the stubs don't leak
+  // into other test files.
+  const originalShowModal = HTMLDialogElement.prototype.showModal;
+  const originalClose = HTMLDialogElement.prototype.close;
+
   beforeEach(() => {
     vi.resetAllMocks();
-    // jsdom doesn't implement <dialog> showModal/close; stub them so the
-    // decision confirmation dialog can open (PLA-519).
     HTMLDialogElement.prototype.showModal = vi.fn();
     HTMLDialogElement.prototype.close = vi.fn();
   });
   afterEach(() => {
     vi.clearAllTimers();
     cleanup();
+    HTMLDialogElement.prototype.showModal = originalShowModal;
+    HTMLDialogElement.prototype.close = originalClose;
   });
 
   async function confirmDecision(name: RegExp) {

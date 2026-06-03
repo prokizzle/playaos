@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 
+import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
+
 import { FeatureFlagProvider } from "@/components/feature-flag-provider";
 import { PREFERENCE_DEFAULTS } from "@/lib/preferences/preferences-config";
 import { ReactQueryProvider } from "@/providers/query-provider";
@@ -19,7 +21,7 @@ export function AdminProviders({ children }: { children: ReactNode }) {
           navbarStyle={navbar_style}
           font={font}
         >
-          {children}
+          <ToastProvider>{children}</ToastProvider>
         </PreferencesStoreProvider>
       </FeatureFlagProvider>
     </ReactQueryProvider>
