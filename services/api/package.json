@@ -10,8 +10,8 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.1054.0",
-    "@aws-sdk/lib-dynamodb": "^3.1054.0",
+    "@aws-sdk/client-dynamodb": "^3.1058.0",
+    "@aws-sdk/lib-dynamodb": "^3.1058.0",
     "@hono/swagger-ui": "^0.6.1",
     "@hono/trpc-server": "^0.4.2",
     "@hono/zod-openapi": "^1.4.0",
@@ -20,22 +20,22 @@
     "@playa-os/portal-infra": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@playaos/api-client": "workspace:*",
-    "@sentry/node": "^10.54.0",
+    "@sentry/node": "^10.56.0",
     "@trpc/server": "^11.17.0",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.12.23",
     "jose": "^6.2.3",
-    "next": "^16.2.6",
+    "next": "^16.2.7",
     "postgres": "^3.4.9",
-    "react": "19.2.6",
-    "react-dom": "19.2.6",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
     "superjson": "^2.2.2",
-    "svix": "^1.94.0",
+    "svix": "^1.95.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/node": "^22.19.7",
-    "@types/react": "^19.2.15",
+    "@types/react": "^19.2.16",
     "@types/react-dom": "^19.2.3",
     "typescript": "^6.0.3"
   }
