@@ -1,6 +1,7 @@
 import "server-only";
 
 import { dbAdmin, oauthClients } from "@playa-os/db";
+import bcrypt from "bcryptjs";
 
 import { getSupabaseUrl } from "./env";
 
@@ -109,9 +110,19 @@ export async function provisionSupabaseOAuthClient(
   if (!supabaseClient.client_id) {
     throw new Error("Supabase OAuth client creation response did not include client_id");
   }
-  if (input.clientType === "confidential" && !supabaseClient.client_secret) {
-    await deleteSupabaseOAuthClient(supabaseClient.client_id);
-    throw new Error("Supabase OAuth client creation response did not include client_secret");
+  let clientSecretHash: string | null = null;
+  if (input.clientType === "confidential") {
+    const rawClientSecret = supabaseClient.client_secret;
+    if (!rawClientSecret) {
+      await deleteSupabaseOAuthClient(supabaseClient.client_id);
+      throw new Error("Supabase OAuth client creation response did not include client_secret");
+    }
+    try {
+      clientSecretHash = await bcrypt.hash(rawClientSecret, 12);
+    } catch (err) {
+      await deleteSupabaseOAuthClient(supabaseClient.client_id).catch(() => undefined);
+      throw err;
+    }
   }
 
   let inserted: (Omit<ProvisionedOAuthClient, "clientSecret" | "type"> & { type: string }) | undefined;
@@ -122,7 +133,7 @@ export async function provisionSupabaseOAuthClient(
         orgId: input.orgId,
         clientId: supabaseClient.client_id,
         supabaseClientId: supabaseClient.client_id,
-        clientSecretHash: null,
+        clientSecretHash,
         clientSecretRef: input.clientSecretRef ?? null,
         type: input.clientType,
         redirectUris: supabaseClient.redirect_uris ?? input.redirectUris,
