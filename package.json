@@ -50,9 +50,7 @@
     "clean:all": "pnpm -r exec rm -rf dist"
   },
   "lint-staged": {
-    "*.{js,ts,jsx,tsx}": [
-      "biome check --write --no-errors-on-unmatched"
-    ]
+    "*.{js,ts,jsx,tsx}": ["biome check --write --no-errors-on-unmatched"]
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.79",
@@ -133,7 +131,9 @@
     "tsx": "^4.22.3",
     "zod": "^4.4.3",
     "zustand": "^5.0.13",
-    "@playa-os/portal-data": "workspace:*"
+    "@playa-os/portal-data": "workspace:*",
+    "@playa-os/portal-infra": "workspace:*",
+    "@playa-os/portal-ui": "workspace:*"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.16",

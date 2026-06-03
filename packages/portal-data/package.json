@@ -199,6 +199,7 @@
     "@playa-os/db": "workspace:*",
     "@playa-os/portal-auth": "workspace:*",
     "@playa-os/portal-infra": "workspace:*",
+    "@playa-os/shared": "workspace:*",
     "@getbrevo/brevo": "^5.0.4",
     "@react-email/components": "^1.0.12",
     "ai": "^6.0.176",

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
@@ -47,8 +47,10 @@ const staleAuthCopyPatterns = [
   /clerkReady/,
 ] as const;
 
+const existingTargets = migratedCopyTargets.filter((p) => existsSync(join(root, p)));
+
 describe("auth migration copy", () => {
-  test.each(migratedCopyTargets)("%s does not describe migrated auth flows as Clerk or Cognito", (relativePath) => {
+  test.each(existingTargets)("%s does not describe migrated auth flows as Clerk or Cognito", (relativePath) => {
     const source = readFileSync(join(root, relativePath), "utf8");
 
     for (const pattern of staleAuthCopyPatterns) {

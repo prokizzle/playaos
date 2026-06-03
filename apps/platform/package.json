@@ -18,6 +18,7 @@
     "@playa-os/casl": "workspace:*",
     "@playa-os/db": "workspace:*",
     "@playa-os/portal-infra": "workspace:*",
+    "@playa-os/shared": "workspace:*",
     "@playaos/api-client": "workspace:*",
     "@playaos/sdk": "workspace:*",
     "@playaos/ui": "workspace:*",
