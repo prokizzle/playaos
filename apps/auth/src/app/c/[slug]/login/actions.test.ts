@@ -24,7 +24,7 @@ vi.mock("@playa-os/db", () => ({
       profiles: { findFirst: mocks.mockFindProfile },
     },
   },
-  oauthClients: { clientId: "clientId" },
+  oauthClients: { clientId: "clientId", supabaseClientId: "supabaseClientId" },
   organizations: { slug: "slug" },
   profiles: { orgId: "orgId", supabaseUserId: "supabaseUserId" },
 }));
@@ -32,6 +32,7 @@ vi.mock("@playa-os/db", () => ({
 vi.mock("drizzle-orm", () => ({
   and: (...args: unknown[]) => ({ _and: args }),
   eq: (a: unknown, b: unknown) => ({ _eq: [a, b] }),
+  or: (...args: unknown[]) => ({ _or: args }),
 }));
 
 vi.mock("../../../../lib/exchange", () => ({
@@ -51,6 +52,7 @@ describe("completeLogin", () => {
     mocks.mockGetSupabaseUser.mockResolvedValue({ id: "supabase-user-1" });
     mocks.mockFindOrg.mockResolvedValue({ id: "org-1" });
     mocks.mockFindClient.mockResolvedValue({
+      clientId: "client-1",
       orgId: "org-1",
       redirectUris: ["https://sdk.example/callback"],
       revokedAt: null,
@@ -59,6 +61,33 @@ describe("completeLogin", () => {
     mocks.mockNormalizeOAuthReturnTo.mockReturnValue("https://sdk.example/callback");
     mocks.mockIsRegisteredRedirectUri.mockReturnValue(true);
     mocks.mockIssueExchangeCode.mockResolvedValue("exchange-code-1");
+  });
+
+  it("accepts Supabase OAuth client ids and stores the canonical client id", async () => {
+    mocks.mockFindClient.mockResolvedValueOnce({
+      clientId: "legacy-client-1",
+      orgId: "org-1",
+      redirectUris: ["https://sdk.example/callback"],
+      revokedAt: null,
+    });
+
+    const result = await completeLogin({
+      slug: "camp-one",
+      returnTo: "https://sdk.example/callback",
+      state: null,
+      codeChallenge: "challenge-1",
+      clientId: "supabase-client-1",
+    });
+
+    expect(result).toEqual({ ok: true, redirectTo: "https://sdk.example/callback?code=exchange-code-1" });
+    expect(mocks.mockFindClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          _or: [{ _eq: ["clientId", "supabase-client-1"] }, { _eq: ["supabaseClientId", "supabase-client-1"] }],
+        },
+      }),
+    );
+    expect(mocks.mockIssueExchangeCode).toHaveBeenCalledWith(expect.objectContaining({ clientId: "legacy-client-1" }));
   });
 
   it("issues an OAuth exchange code for the signed-in Supabase user profile", async () => {

@@ -1,7 +1,7 @@
 "use server";
 
 import { dbAdmin, oauthClients, organizations, profiles } from "@playa-os/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 
 import { issueExchangeCode } from "../../../../lib/exchange";
 import { isRegisteredRedirectUri, normalizeOAuthReturnTo } from "../../../../lib/oauth-redirect-uri";
@@ -47,8 +47,8 @@ export async function completeLogin(params: CompleteLoginParams): Promise<Comple
   // Validate the OAuth client + redirect_uri allowlist before we touch
   // anything else. Mirrors E5/E7 from the PLA-490 threat model.
   const client = await dbAdmin.query.oauthClients.findFirst({
-    columns: { orgId: true, redirectUris: true, revokedAt: true },
-    where: eq(oauthClients.clientId, params.clientId),
+    columns: { clientId: true, orgId: true, redirectUris: true, revokedAt: true },
+    where: or(eq(oauthClients.clientId, params.clientId), eq(oauthClients.supabaseClientId, params.clientId)),
   });
   if (!client || client.revokedAt) {
     // biome-ignore lint/suspicious/noConsole: server-side ops log
@@ -87,7 +87,7 @@ export async function completeLogin(params: CompleteLoginParams): Promise<Comple
   const code = await issueExchangeCode({
     orgId: org.id,
     profileId: profile.id,
-    clientId: params.clientId,
+    clientId: client.clientId,
     codeChallenge: params.codeChallenge,
     returnTo: returnToNormalized,
   });

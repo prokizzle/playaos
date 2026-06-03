@@ -14,7 +14,7 @@ vi.mock("@playa-os/db", () => ({
       },
     },
   },
-  oauthClients: { clientId: "clientId" },
+  oauthClients: { clientId: "clientId", supabaseClientId: "supabaseClientId" },
 }));
 
 vi.mock("bcryptjs", () => ({
@@ -25,6 +25,7 @@ vi.mock("bcryptjs", () => ({
 
 vi.mock("drizzle-orm", () => ({
   eq: (a: unknown, b: unknown) => ({ _eq: [a, b] }),
+  or: (...args: unknown[]) => ({ _or: args }),
 }));
 
 import bcrypt from "bcryptjs";
@@ -44,6 +45,7 @@ describe("lookupClient", () => {
 
   it("returns revoked when client is revoked", async () => {
     mocks.mockFindFirst.mockResolvedValue({
+      clientId: "pk_revoked",
       type: "confidential",
       orgId: "org-1",
       redirectUris: [],
@@ -57,6 +59,7 @@ describe("lookupClient", () => {
 
   it("rejects unexpected_secret for public clients", async () => {
     mocks.mockFindFirst.mockResolvedValue({
+      clientId: "pk_public",
       type: "public",
       orgId: "org-1",
       redirectUris: ["https://camp.example.com/cb"],
@@ -70,6 +73,7 @@ describe("lookupClient", () => {
 
   it("returns client details for valid public client", async () => {
     mocks.mockFindFirst.mockResolvedValue({
+      clientId: "pk_public",
       type: "public",
       orgId: "org-1",
       redirectUris: ["https://camp.example.com/cb"],
@@ -80,15 +84,45 @@ describe("lookupClient", () => {
     const result = await lookupClient("pk_public");
     expect(result).toEqual({
       ok: true,
+      clientId: "pk_public",
       type: "public",
       orgId: "org-1",
       redirectUris: ["https://camp.example.com/cb"],
       requiresShortSession: true,
     });
+    expect(mocks.mockFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          _or: [{ _eq: ["clientId", "pk_public"] }, { _eq: ["supabaseClientId", "pk_public"] }],
+        },
+      }),
+    );
+  });
+
+  it("returns the canonical clientId when matched by supabaseClientId", async () => {
+    mocks.mockFindFirst.mockResolvedValue({
+      clientId: "legacy-client-id",
+      type: "public",
+      orgId: "org-1",
+      redirectUris: ["https://camp.example.com/cb"],
+      requiresShortSession: false,
+      clientSecretHash: null,
+      revokedAt: null,
+    });
+    const result = await lookupClient("supabase-client-id");
+    expect(result).toEqual({
+      ok: true,
+      clientId: "legacy-client-id",
+      type: "public",
+      orgId: "org-1",
+      redirectUris: ["https://camp.example.com/cb"],
+      requiresShortSession: false,
+    });
   });
 
   it("returns bad_secret when confidential hash does not match", async () => {
     mocks.mockFindFirst.mockResolvedValue({
+      clientId: "pk_conf",
       type: "confidential",
       orgId: "org-1",
       redirectUris: [],
@@ -103,6 +137,7 @@ describe("lookupClient", () => {
 
   it("returns client details for valid confidential client", async () => {
     mocks.mockFindFirst.mockResolvedValue({
+      clientId: "pk_conf",
       type: "confidential",
       orgId: "org-1",
       redirectUris: [],
@@ -114,6 +149,7 @@ describe("lookupClient", () => {
     const result = await lookupClient("pk_conf", "good-secret");
     expect(result.ok).toBe(true);
     if (result.ok) {
+      expect(result.clientId).toBe("pk_conf");
       expect(result.type).toBe("confidential");
       expect(result.orgId).toBe("org-1");
     }
