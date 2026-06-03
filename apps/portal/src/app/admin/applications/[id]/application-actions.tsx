@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useToast } from "@playa-os/portal-ui/ui/toast";
 import {
@@ -22,6 +22,18 @@ import {
   sendInterviewInvite,
   waitlistApplication,
 } from "../actions";
+
+type DecisionType = "approve" | "waitlist" | "promote";
+
+interface DecisionConfig {
+  title: string;
+  body: string;
+  confirmLabel: string;
+  variant: "success" | "warning";
+  successMsg: string;
+  errorMsg: string;
+  action: () => Promise<{ success?: true } | { error?: string }>;
+}
 
 interface ApplicationActionsProps {
   application: {
@@ -53,6 +65,8 @@ export function ApplicationActions({
   const [isRedFlagOpen, setIsRedFlagOpen] = useState(false);
   const [isSchedulerOpen, setIsSchedulerOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [pendingDecision, setPendingDecision] = useState<DecisionType | null>(null);
+  const confirmDialogRef = useRef<HTMLDialogElement>(null);
 
   const canSendInvite = hasActiveInterviewers || Boolean(application.assigned_interviewer_id);
 
@@ -74,6 +88,51 @@ export function ApplicationActions({
     } finally {
       setIsLoading(false);
     }
+  }
+
+  // Confirmation copy + handler per irreversible, applicant-notifying decision (PLA-519).
+  // Reject keeps its own reason-capture flow below and is not routed through here.
+  const decisions: Record<DecisionType, DecisionConfig> = {
+    approve: {
+      title: "Approve this application?",
+      body: "The applicant will be approved and notified by email. This cannot be undone.",
+      confirmLabel: "Approve Application",
+      variant: "success",
+      successMsg: "Application approved",
+      errorMsg: "Failed to approve application",
+      action: () => approveApplication(application.id),
+    },
+    waitlist: {
+      title: "Add this application to the waitlist?",
+      body: "The applicant will be moved to the waitlist and notified by email.",
+      confirmLabel: "Add to Waitlist",
+      variant: "warning",
+      successMsg: "Application added to waitlist",
+      errorMsg: "Failed to waitlist application",
+      action: () => waitlistApplication(application.id),
+    },
+    promote: {
+      title: "Promote to approved?",
+      body: "This waitlisted applicant will be approved and notified by email. This cannot be undone.",
+      confirmLabel: "Promote to Approved",
+      variant: "success",
+      successMsg: "Application approved",
+      errorMsg: "Failed to approve application",
+      action: () => approveApplication(application.id),
+    },
+  };
+
+  function openDecision(type: DecisionType) {
+    setPendingDecision(type);
+    confirmDialogRef.current?.showModal();
+  }
+
+  function confirmDecision() {
+    if (!pendingDecision) return;
+    const decision = decisions[pendingDecision];
+    confirmDialogRef.current?.close();
+    setPendingDecision(null);
+    run(decision.action, decision.successMsg, decision.errorMsg);
   }
 
   const status = application.status ?? "pending";
@@ -192,14 +251,7 @@ export function ApplicationActions({
         {status === "waitlisted" && (
           <div className="border-base-300 border-t pt-4">
             <h3 className="mb-3 font-medium text-base-content">Waitlisted</h3>
-            <Button
-              variant="success"
-              className="w-full"
-              loading={isLoading}
-              onClick={() =>
-                run(() => approveApplication(application.id), "Application approved", "Failed to approve application")
-              }
-            >
+            <Button variant="success" className="w-full" loading={isLoading} onClick={() => openDecision("promote")}>
               <Check className="mr-2 h-4 w-4" />
               Promote to Approved
             </Button>
@@ -210,30 +262,12 @@ export function ApplicationActions({
           <div className="border-base-300 border-t pt-4">
             <h3 className="mb-3 font-medium text-base-content">Decision</h3>
             <div className="space-y-2">
-              <Button
-                variant="success"
-                className="w-full"
-                loading={isLoading}
-                onClick={() =>
-                  run(() => approveApplication(application.id), "Application approved", "Failed to approve application")
-                }
-              >
+              <Button variant="success" className="w-full" loading={isLoading} onClick={() => openDecision("approve")}>
                 <Check className="mr-2 h-4 w-4" />
                 Approve Application
               </Button>
 
-              <Button
-                variant="warning"
-                className="w-full"
-                loading={isLoading}
-                onClick={() =>
-                  run(
-                    () => waitlistApplication(application.id),
-                    "Application added to waitlist",
-                    "Failed to waitlist application",
-                  )
-                }
-              >
+              <Button variant="warning" className="w-full" loading={isLoading} onClick={() => openDecision("waitlist")}>
                 <Clock className="mr-2 h-4 w-4" />
                 Add to Waitlist
               </Button>
@@ -395,6 +429,36 @@ export function ApplicationActions({
           </Button>
         </div>
       </div>
+
+      <dialog
+        ref={confirmDialogRef}
+        className="modal"
+        onCancel={(event) => {
+          if (isLoading) event.preventDefault();
+        }}
+      >
+        {pendingDecision && (
+          <div className="modal-box">
+            <h3 className="font-bold text-lg">{decisions[pendingDecision].title}</h3>
+            <p className="py-4 text-base-content/70 text-sm">{decisions[pendingDecision].body}</p>
+            <div className="modal-action">
+              <form method="dialog">
+                <Button variant="ghost" type="submit" disabled={isLoading} onClick={() => setPendingDecision(null)}>
+                  Cancel
+                </Button>
+              </form>
+              <Button variant={decisions[pendingDecision].variant} loading={isLoading} onClick={confirmDecision}>
+                {decisions[pendingDecision].confirmLabel}
+              </Button>
+            </div>
+          </div>
+        )}
+        <form method="dialog" className="modal-backdrop">
+          <button type="submit" onClick={() => setPendingDecision(null)}>
+            close
+          </button>
+        </form>
+      </dialog>
     </div>
   );
 }
