@@ -62,7 +62,7 @@ function buildSelectChain(data: unknown): unknown {
   const chain: Record<string, unknown> = {};
   const _resolve = () => Promise.resolve(data);
   // Make the chain thenable at any point and chainable through all typical Drizzle methods
-  for (const method of ["from", "where", "orderBy", "limit", "offset", "groupBy"]) {
+  for (const method of ["from", "where", "orderBy", "limit", "offset", "groupBy", "innerJoin", "$dynamic"]) {
     chain[method] = vi.fn(() => chain);
   }
   // biome-ignore lint/suspicious/noThenProperty: Drizzle query builder is thenable
@@ -121,11 +121,7 @@ describe("GET /api/member/directory", () => {
     mockSelectCall.mockImplementation(() => {
       const idx = callIndex++;
       if (idx === 0) {
-        // attending user IDs from camp years
-        return buildSelectChain([{ userId: "u1" }]);
-      }
-      if (idx === 1) {
-        // profiles
+        // profiles (joined to member_camp_years server-side)
         return buildSelectChain([
           {
             id: "u1",
@@ -139,7 +135,7 @@ describe("GET /api/member/directory", () => {
           },
         ]);
       }
-      if (idx === 2) {
+      if (idx === 1) {
         // count
         return buildSelectChain([{ count: 1 }]);
       }
@@ -303,21 +299,17 @@ describe("GET /api/member/directory", () => {
   it("handles filter=attending with no attending members (empty attendingUserIds)", async () => {
     mockAuth("u6");
 
-    // When filter=attending, the route first queries memberCampYears for attending user IDs,
-    // then uses inArray to filter profiles. With an empty attendee list, the route should
-    // short-circuit and return an empty member list.
+    // When filter=attending, the route inner-joins member_camp_years server-side.
+    // With no one attending, the joined profiles query yields no rows, so the
+    // member list is naturally empty (no client-side short-circuit needed).
     let callIndex = 0;
     mockSelectCall.mockImplementation(() => {
       const idx = callIndex++;
       if (idx === 0) {
-        // attending user IDs query — no one is attending
+        // profiles query (joined) — empty since no attending users match
         return buildSelectChain([]);
       }
       if (idx === 1) {
-        // profiles query — empty since no attending users
-        return buildSelectChain([]);
-      }
-      if (idx === 2) {
         // count query
         return buildSelectChain([{ count: 0 }]);
       }

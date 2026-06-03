@@ -30,22 +30,7 @@ export async function GET(request: NextRequest) {
     const offset = parseInt(searchParams.get("offset") || "0", 10);
     const currentYear = new Date().getFullYear();
     const orgId = user.orgId;
-
-    // If filtering by attending, get user IDs from member_camp_years first
-    let attendingUserIds: string[] | null = null;
-    if (filter === "attending") {
-      const campYears = await db
-        .select({ userId: memberCampYears.userId })
-        .from(memberCampYears)
-        .where(
-          and(
-            eq(memberCampYears.year, currentYear),
-            eq(memberCampYears.attendanceResponse, "attending"),
-            eq(memberCampYears.orgId, orgId),
-          ),
-        );
-      attendingUserIds = campYears.map((r) => r.userId);
-    }
+    const filterAttending = filter === "attending";
 
     // Build conditions for profiles
     const conditions = [
@@ -60,31 +45,43 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    if (filter === "attending" && attendingUserIds && attendingUserIds.length > 0) {
-      conditions.push(inArray(profiles.id, attendingUserIds));
+    // When filtering by attendance, join member_camp_years server-side instead of
+    // running a separate pre-query. Scoped to org + current year + attending so an
+    // empty result naturally yields no members (no client-side short-circuit needed).
+    const attendingJoin = and(
+      eq(memberCampYears.userId, profiles.id),
+      eq(memberCampYears.orgId, orgId),
+      eq(memberCampYears.year, currentYear),
+      eq(memberCampYears.attendanceResponse, "attending"),
+    );
+
+    let membersQuery = db
+      .select({
+        id: profiles.id,
+        name: profiles.name,
+        profilePhotoPath: profiles.profilePhotoPath,
+        yearJoined: profiles.yearJoined,
+        role: profiles.role,
+        bio: profiles.bio,
+        adminTitle: profiles.adminTitle,
+        is747Alumni: sql<boolean>`(${profiles.customFields} ->> 'is747Alumni')::boolean`,
+      })
+      .from(profiles)
+      .$dynamic();
+    let countQuery = db.select({ count: sql<number>`count(*)` }).from(profiles).$dynamic();
+
+    if (filterAttending) {
+      membersQuery = membersQuery.innerJoin(memberCampYears, attendingJoin);
+      countQuery = countQuery.innerJoin(memberCampYears, attendingJoin);
     }
 
     const [members, countResult] = await Promise.all([
-      db
-        .select({
-          id: profiles.id,
-          name: profiles.name,
-          profilePhotoPath: profiles.profilePhotoPath,
-          yearJoined: profiles.yearJoined,
-          role: profiles.role,
-          bio: profiles.bio,
-          adminTitle: profiles.adminTitle,
-          is747Alumni: sql<boolean>`(${profiles.customFields} ->> 'is747Alumni')::boolean`,
-        })
-        .from(profiles)
+      membersQuery
         .where(and(...conditions))
         .orderBy(asc(profiles.name))
         .limit(limit)
         .offset(offset),
-      db
-        .select({ count: sql<number>`count(*)` })
-        .from(profiles)
-        .where(and(...conditions)),
+      countQuery.where(and(...conditions)),
     ]);
 
     // Fetch camp year data for all returned members to determine attendance
@@ -98,7 +95,7 @@ export async function GET(request: NextRequest) {
               attendanceResponse: memberCampYears.attendanceResponse,
             })
             .from(memberCampYears)
-            .where(inArray(memberCampYears.userId, memberIds))
+            .where(and(eq(memberCampYears.orgId, orgId), inArray(memberCampYears.userId, memberIds)))
         : [];
 
     // Build maps: attending set for current year, years attended per user
