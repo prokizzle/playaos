@@ -296,7 +296,7 @@ describe("GET /api/member/directory", () => {
     expect(body.members[0].name).toBe("Eve A.");
   });
 
-  it("handles filter=attending with no attending members (empty attendingUserIds)", async () => {
+  it("handles filter=attending with no attending members (empty join result)", async () => {
     mockAuth("u6");
 
     // When filter=attending, the route inner-joins member_camp_years server-side.
