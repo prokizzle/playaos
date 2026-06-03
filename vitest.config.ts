@@ -1,10 +1,36 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+import fs from "node:fs";
 import path from "node:path";
 
+function resolveAtAlias() {
+  return {
+    name: "resolve-at-alias",
+    enforce: "pre" as const,
+    resolveId(id: string) {
+      if (!id.startsWith("@/")) return;
+      const rel = id.slice(2);
+      const bases = ["./src", "./apps/portal/src", "./apps/platform/src"];
+      const suffixes = ["", ".ts", ".tsx", "/index.ts"];
+      for (const base of bases) {
+        for (const suffix of suffixes) {
+          const candidate = path.resolve(__dirname, base, rel + suffix);
+          try {
+            if (fs.statSync(candidate).isFile()) {
+              return candidate;
+            }
+          } catch {
+            // continue
+          }
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [resolveAtAlias(), react()],
   test: {
     environment: "jsdom",
     globals: true,
@@ -45,7 +71,7 @@ export default defineConfig({
       // apps/portal's `@/config/camp` re-exports the portal-data config; route it to source
       // so portal unit tests (e.g. lib/branding/site-images) resolve under the root runner.
       "@/config/camp": path.resolve(__dirname, "./packages/portal-data/src/config/camp.ts"),
-      "@": path.resolve(__dirname, "./src"),
+      // Generic `@/` aliases are handled by the resolveAtAlias plugin above.
       // More-specific subpath first: string aliases are prefix-matched in order.
       "@playaos/api-client/schemas": path.resolve(__dirname, "./packages/api-client/src/applications-schema.ts"),
       "@playaos/api-client": path.resolve(__dirname, "./packages/api-client/src/index.ts"),

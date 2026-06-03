@@ -4,11 +4,10 @@ import { enqueue } from "@playa-os/portal-infra/queue/producer";
 import type { AnalyticsPayload } from "@playa-os/portal-infra/queue/types";
 
 import { brevoDestination } from "./destinations/brevo";
-import { resendDestination } from "./destinations/resend";
 import { segmentDestination } from "./destinations/segment";
 import type { Destination } from "./types";
 
-const destinations: Destination[] = [segmentDestination, resendDestination, brevoDestination];
+const destinations: Destination[] = [segmentDestination, brevoDestination];
 
 /**
  * Identify a user across all analytics destinations.
