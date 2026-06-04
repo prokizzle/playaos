@@ -20,6 +20,10 @@
       "types": "./src/crowded/*.ts",
       "default": "./src/crowded/*.ts"
     },
+    "./applications/*": {
+      "types": "./src/applications/*.ts",
+      "default": "./src/applications/*.ts"
+    },
     "./config/*": {
       "types": "./src/config/*.ts",
       "default": "./src/config/*.ts"
