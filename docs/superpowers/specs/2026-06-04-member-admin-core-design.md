@@ -1,7 +1,7 @@
 # Member Admin Core + Embed Routes — Design
 
 **Date:** 2026-06-04
-**Status:** Approved (pending implementation)
+**Status:** Implemented (#597)
 **Issue:** PLA-702 (sub-project 2 of the admin-embed re-home). Follows sub-project 1 (#596) and ADR-032.
 
 ## Problem

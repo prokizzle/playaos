@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+
 const supa = vi.hoisted(() => ({ createUser: vi.fn(), deleteUser: vi.fn() }));
 vi.mock("@playa-os/portal-infra/supabase/server", () => ({
   createServiceClient: () => ({ auth: { admin: { createUser: supa.createUser, deleteUser: supa.deleteUser } } }),
@@ -91,6 +93,22 @@ describe("createMemberForOrg", () => {
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("conflict");
     expect(supa.deleteUser).toHaveBeenCalledWith("su-1");
+  });
+
+  it("returns conflict (no rollback) when Supabase reports a duplicate user", async () => {
+    planLimit.check.mockResolvedValue(undefined);
+    supa.createUser.mockResolvedValue({ data: {}, error: { message: "a user with this email already exists" } });
+    const res = await createMemberForOrg({
+      db: createDb({ insertReturns: [{ id: "p1" }] }),
+      ...actor,
+      firstName: "A",
+      lastName: "B",
+      email: "a@e.com",
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.code).toBe("conflict");
+    // The auth user was never created, so no rollback delete is attempted.
+    expect(supa.deleteUser).not.toHaveBeenCalled();
   });
 
   it("returns validation for an invalid role", async () => {
