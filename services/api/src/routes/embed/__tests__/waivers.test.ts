@@ -148,4 +148,95 @@ describe("POST /sign", () => {
     const res = await signReq();
     expect(res.status).toBe(201);
   });
+
+  it("propagates auth errors", async () => {
+    auth.fn.mockResolvedValue({ orgId: null, profileId: null, ip: null, error: "Invalid camp key", status: 401 });
+    const res = await signReq();
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("GET /:orgId/status", () => {
+  beforeEach(() => {
+    dbMock.query.documents.findFirst.mockResolvedValue({ id: "w1", version: 3 });
+  });
+
+  it("reports signed=true with signedAt when a matching signature exists", async () => {
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue({ id: "sig-1", signedAt: "2026-06-01T00:00:00Z" });
+    const res = await req("/org-1/status?applicationId=app-1");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      waiverId: "w1",
+      version: 3,
+      signed: true,
+      signedAt: "2026-06-01T00:00:00Z",
+      signatureId: "sig-1",
+    });
+  });
+
+  it("reports signed=false when no signature exists", async () => {
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue(undefined);
+    const res = await req("/org-1/status?applicationId=app-1");
+    expect(await res.json()).toMatchObject({ signed: false, signatureId: null, signedAt: null });
+  });
+
+  it("400s when no anchor (applicationId or Bearer) is provided", async () => {
+    const res = await req("/org-1/status");
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("missing_anchor");
+  });
+
+  it("404s when there is no active waiver", async () => {
+    dbMock.query.documents.findFirst.mockResolvedValue(undefined);
+    const res = await req("/org-1/status?applicationId=app-1");
+    expect(res.status).toBe(404);
+    expect((await res.json()).code).toBe("no_active_waiver");
+  });
+});
+
+describe("GET /:orgId/signatures/:signatureId/pdf", () => {
+  it("returns a signed url when the applicationId anchor matches", async () => {
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue({
+      id: "sig-1",
+      userId: null,
+      applicationId: "app-1",
+      signedPdfPath: "org-1/w/sig-1.pdf",
+    });
+    const { getSignedDownloadUrl } = await import("@playa-os/portal-infra/storage/client");
+    vi.mocked(getSignedDownloadUrl).mockResolvedValue("https://signed.example/url");
+
+    const res = await req("/org-1/signatures/sig-1/pdf?applicationId=app-1");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ url: "https://signed.example/url" });
+  });
+
+  it("404s (no enumeration) when the anchor does not match", async () => {
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue({
+      id: "sig-1",
+      userId: null,
+      applicationId: "someone-else",
+      signedPdfPath: "org-1/w/sig-1.pdf",
+    });
+    const res = await req("/org-1/signatures/sig-1/pdf?applicationId=app-1");
+    expect(res.status).toBe(404);
+    expect((await res.json()).code).toBe("not_found");
+  });
+
+  it("404s with pdf_not_ready when no PDF path is stored", async () => {
+    dbMock.query.documentSignatures.findFirst.mockResolvedValue({
+      id: "sig-1",
+      userId: null,
+      applicationId: "app-1",
+      signedPdfPath: null,
+    });
+    const res = await req("/org-1/signatures/sig-1/pdf?applicationId=app-1");
+    expect(res.status).toBe(404);
+    expect((await res.json()).code).toBe("pdf_not_ready");
+  });
+
+  it("400s when no anchor is provided", async () => {
+    const res = await req("/org-1/signatures/sig-1/pdf");
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("missing_anchor");
+  });
 });

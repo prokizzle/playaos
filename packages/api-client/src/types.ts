@@ -204,6 +204,14 @@ export interface Waiver {
   content: WaiverContent;
 }
 
+export interface WaiverStatus {
+  waiverId: string;
+  version: number;
+  signed: boolean;
+  signedAt: string | null;
+  signatureId: string | null;
+}
+
 export interface WaiverSignPayload {
   waiverId: string;
   applicationId: string;
