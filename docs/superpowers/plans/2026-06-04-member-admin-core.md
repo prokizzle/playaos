@@ -20,7 +20,7 @@
 - **Create** `services/api/src/routes/embed/admin/__tests__/members.test.ts` — route tests.
 - **Modify** `services/api/src/index.ts` — import + mount the router.
 
-No `package.json` change: portal-data's `exports` has a `./*/*` wildcard that already resolves `@playa-os/portal-data/members/admin`.
+`package.json` change required: add an explicit `./members/*` entry to portal-data's `exports` (mirroring `./applications/*`). The `./*/*` wildcard does NOT resolve under Turbopack in the `services/api` build — an explicit subpath export is needed.
 
 ### Reference facts (verified)
 

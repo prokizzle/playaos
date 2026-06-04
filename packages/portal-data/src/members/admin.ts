@@ -12,6 +12,7 @@ import {
   statusCountsAgainstAdminCap,
   statusCountsAgainstMemberCap,
 } from "@playa-os/portal-data/gates/plan-limits";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { and, eq } from "drizzle-orm";
@@ -146,7 +147,8 @@ export async function createMemberForOrg(input: CreateMemberInput): Promise<Memb
   } catch (err) {
     if (err instanceof PlanLimitError) return { ok: false, code: "plan_limit", error: err.message };
     if (err instanceof MemberConflict) return { ok: false, code: "conflict", error: err.message };
-    return { ok: false, code: "internal", error: err instanceof Error ? err.message : "Failed to create member" };
+    logError(err, { action: "members/admin/createMemberForOrg", extra: { orgId } });
+    return { ok: false, code: "internal", error: "Failed to create member" };
   }
 }
 
@@ -178,7 +180,8 @@ export async function updateMemberForOrg(input: UpdateMemberInput): Promise<Memb
 
     return { ok: true, value: { profileId } };
   } catch (err) {
-    return { ok: false, code: "internal", error: err instanceof Error ? err.message : "Failed to update member" };
+    logError(err, { action: "members/admin/updateMemberForOrg", extra: { orgId, profileId } });
+    return { ok: false, code: "internal", error: "Failed to update member" };
   }
 }
 
@@ -215,6 +218,7 @@ export async function deactivateMemberForOrg(input: {
     if (err instanceof ContractError) {
       return { ok: false, code: "validation", error: err.message };
     }
-    return { ok: false, code: "internal", error: err instanceof Error ? err.message : "Failed to deactivate member" };
+    logError(err, { action: "members/admin/deactivateMemberForOrg", extra: { orgId, profileId } });
+    return { ok: false, code: "internal", error: "Failed to deactivate member" };
   }
 }
