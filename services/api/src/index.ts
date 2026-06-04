@@ -7,6 +7,7 @@ import { errorHandler } from "./middleware/error-handler";
 import { requestLogger } from "./middleware/logging";
 import { requestId } from "./middleware/request-id";
 import { embedAdminApplications } from "./routes/embed/admin/applications";
+import { embedAdminMembers } from "./routes/embed/admin/members";
 import { embedApplications } from "./routes/embed/applications";
 import { embedWaivers } from "./routes/embed/waivers";
 import { health } from "./routes/health";
@@ -87,6 +88,7 @@ app.route("/api/v1", v1Router);
 app.route("/api/embed/v1/applications", embedApplications);
 app.route("/api/embed/v1/waivers", embedWaivers);
 app.route("/api/embed/v1/admin/applications", embedAdminApplications);
+app.route("/api/embed/v1/admin/members", embedAdminMembers);
 
 export type { AppRouter } from "./trpc/router";
 export { app };
