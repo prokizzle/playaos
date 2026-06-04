@@ -1,0 +1,166 @@
+import type { NextRequest } from "next/server";
+
+import { db } from "@playa-os/db/client";
+import { applications, documentSignatures, documents } from "@playa-os/db/schema";
+import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
+import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
+import { logError } from "@playa-os/portal-infra/errors/logger";
+import { uploadFile } from "@playa-os/portal-infra/storage/client";
+import { and, eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+
+/**
+ * Waiver embed surface (PLA-588, re-homed from the deleted root routes — see
+ * docs/superpowers/specs/2026-06-04-waivers-embed-api-design.md). Mounted at
+ * /api/embed/v1/waivers. CORS/OPTIONS handled by the global cors middleware in
+ * index.ts. Auth via authenticateEmbedSubmissionRequest (X-Camp-Key + optional
+ * PlayaOS Bearer); it only reads request.headers, so c.req.raw is passed.
+ */
+
+const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const signSchema = z.object({
+  waiverId: z.string().regex(UUID_RE, "waiverId must be a UUID"),
+  applicationId: z.string().regex(UUID_RE, "applicationId must be a UUID"),
+  signerName: z.string().min(1, "signerName is required"),
+  signatureImageData: z.string().regex(PNG_DATA_URL, "signatureImageData must be a base64 PNG data URL"),
+});
+
+function decodeDataUrl(dataUrl: string): Buffer {
+  return Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ""), "base64");
+}
+
+function isUniqueViolation(e: unknown): boolean {
+  return typeof e === "object" && e !== null && "code" in e && (e as { code?: string }).code === "23505";
+}
+
+const embedWaivers = new Hono();
+
+embedWaivers.get("/:orgId/active", async (c) => {
+  const authResult = await authenticateEmbedSubmissionRequest(c.req.raw as unknown as NextRequest);
+  if (authResult.error !== null) {
+    return c.json({ error: authResult.error, code: "auth" }, authResult.status);
+  }
+  if (c.req.param("orgId") !== authResult.orgId) {
+    return c.json({ error: "Camp key does not match requested org", code: "org_mismatch" }, 401);
+  }
+
+  const year = new Date().getFullYear();
+  const waiver = await db.query.documents.findFirst({
+    where: and(
+      eq(documents.orgId, authResult.orgId),
+      eq(documents.documentType, "waiver"),
+      eq(documents.isActive, true),
+      eq(documents.year, year),
+    ),
+    columns: { id: true, version: true, name: true, year: true, content: true },
+  });
+
+  if (!waiver) {
+    return c.json({ error: "No active waiver", code: "no_active_waiver" }, 404);
+  }
+  return c.json(waiver, 200);
+});
+
+embedWaivers.post("/sign", async (c) => {
+  const authResult = await authenticateEmbedSubmissionRequest(c.req.raw as unknown as NextRequest);
+  if (authResult.error !== null) {
+    return c.json({ error: authResult.error, code: "auth" }, authResult.status);
+  }
+
+  let raw: unknown;
+  try {
+    raw = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON", code: "invalid_json" }, 400);
+  }
+
+  const parsed = signSchema.safeParse(raw);
+  if (!parsed.success) {
+    return c.json({ error: parsed.error.issues[0]?.message ?? "Invalid request body", code: "validation" }, 400);
+  }
+  const { waiverId, applicationId, signerName, signatureImageData } = parsed.data;
+
+  const waiver = await db.query.documents.findFirst({
+    columns: { id: true, orgId: true, source: true, filePath: true, content: true },
+    where: and(
+      eq(documents.id, waiverId),
+      eq(documents.orgId, authResult.orgId),
+      eq(documents.documentType, "waiver"),
+      eq(documents.isActive, true),
+    ),
+  });
+  if (!waiver) {
+    return c.json({ error: "Waiver not found or inactive", code: "not_found" }, 404);
+  }
+
+  const application = await db.query.applications.findFirst({
+    columns: { id: true },
+    where: and(eq(applications.id, applicationId), eq(applications.orgId, authResult.orgId)),
+  });
+  if (!application) {
+    return c.json({ error: "Application not found", code: "not_found" }, 404);
+  }
+
+  const ipAddress = c.req.header("x-forwarded-for") ?? c.req.header("x-real-ip") ?? null;
+
+  let inserted: { id: string };
+  try {
+    const [row] = await db
+      .insert(documentSignatures)
+      .values({
+        documentId: waiverId,
+        applicationId,
+        userId: authResult.profileId ?? null,
+        orgId: authResult.orgId,
+        signerName,
+        signatureType: "drawn",
+        ipAddress,
+      })
+      .returning({ id: documentSignatures.id });
+    inserted = row;
+  } catch (e) {
+    if (isUniqueViolation(e)) {
+      return c.json({ error: "Already signed", code: "already_signed" }, 409);
+    }
+    logError(e, { action: "embed/waivers/sign/insert" });
+    return c.json({ error: "Failed to record signature", code: "insert_failed" }, 500);
+  }
+
+  const sigPath = `${authResult.orgId}/${inserted.id}.png`;
+  try {
+    const { path } = await uploadFile("signature-images", sigPath, decodeDataUrl(signatureImageData), "image/png");
+    await db.update(documentSignatures).set({ signatureImagePath: path }).where(eq(documentSignatures.id, inserted.id));
+  } catch (e) {
+    logError(e, { action: "embed/waivers/sign/uploadSignature", extra: { sigId: inserted.id } });
+  }
+
+  try {
+    const { pdfPath } = await buildSignedPdf({
+      document: {
+        id: waiver.id,
+        orgId: waiver.orgId,
+        source: (waiver.source ?? "generated") as "generated" | "uploaded",
+        filePath: waiver.filePath ?? null,
+        content: (waiver.content ?? null) as never,
+      },
+      signature: {
+        id: inserted.id,
+        signerName,
+        signedAt: new Date().toISOString(),
+        ipAddress,
+        signatureType: "drawn",
+        signatureImagePath: sigPath,
+      },
+    });
+    await db.update(documentSignatures).set({ signedPdfPath: pdfPath }).where(eq(documentSignatures.id, inserted.id));
+  } catch (e) {
+    logError(e, { action: "embed/waivers/sign/buildSignedPdf", extra: { sigId: inserted.id } });
+  }
+
+  return c.json({ signatureId: inserted.id }, 201);
+});
+
+export { embedWaivers };
