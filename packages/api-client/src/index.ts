@@ -27,4 +27,5 @@ export type {
   WaiverSection,
   WaiverSignPayload,
   WaiverSignResponse,
+  WaiverStatus,
 } from "./types.js";

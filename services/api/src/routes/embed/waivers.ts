@@ -5,7 +5,7 @@ import { applications, documentSignatures, documents } from "@playa-os/db/schema
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { uploadFile } from "@playa-os/portal-infra/storage/client";
+import { getSignedDownloadUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -104,7 +104,9 @@ embedWaivers.post("/sign", async (c) => {
     return c.json({ error: "Application not found", code: "not_found" }, 404);
   }
 
-  const ipAddress = c.req.header("x-forwarded-for") ?? c.req.header("x-real-ip") ?? null;
+  // Reuse the sanitized client IP the auth helper already derived (and rate-limited
+  // on) so the audit record matches — rather than re-parsing the headers here.
+  const ipAddress = authResult.ip;
 
   let inserted: { id: string };
   try {
@@ -161,6 +163,93 @@ embedWaivers.post("/sign", async (c) => {
   }
 
   return c.json({ signatureId: inserted.id }, 201);
+});
+
+embedWaivers.get("/:orgId/status", async (c) => {
+  const authResult = await authenticateEmbedSubmissionRequest(c.req.raw as unknown as NextRequest);
+  if (authResult.error !== null) {
+    return c.json({ error: authResult.error, code: "auth" }, authResult.status);
+  }
+  if (c.req.param("orgId") !== authResult.orgId) {
+    return c.json({ error: "Camp key does not match requested org", code: "org_mismatch" }, 401);
+  }
+
+  const applicationId = c.req.query("applicationId") ?? null;
+  if (!applicationId && !authResult.profileId) {
+    return c.json({ error: "applicationId or Bearer token required", code: "missing_anchor" }, 400);
+  }
+
+  const year = new Date().getFullYear();
+  const waiver = await db.query.documents.findFirst({
+    where: and(
+      eq(documents.orgId, authResult.orgId),
+      eq(documents.documentType, "waiver"),
+      eq(documents.isActive, true),
+      eq(documents.year, year),
+    ),
+    columns: { id: true, version: true },
+  });
+  if (!waiver) {
+    return c.json({ error: "No active waiver", code: "no_active_waiver" }, 404);
+  }
+
+  // The supplied applicationId is not separately validated to belong to this org
+  // (unlike the sign route): the signature row itself is org-scoped below, and the
+  // (documentId, applicationId) unique index is global, so a foreign-org
+  // applicationId can never match an in-org signature — it just yields signed:false.
+  const anchor = applicationId
+    ? eq(documentSignatures.applicationId, applicationId)
+    : eq(documentSignatures.userId, authResult.profileId as string);
+
+  const signature = await db.query.documentSignatures.findFirst({
+    where: and(eq(documentSignatures.orgId, authResult.orgId), eq(documentSignatures.documentId, waiver.id), anchor),
+    columns: { id: true, signedAt: true },
+  });
+
+  return c.json(
+    {
+      waiverId: waiver.id,
+      version: waiver.version,
+      signed: Boolean(signature),
+      signedAt: signature?.signedAt ?? null,
+      signatureId: signature?.id ?? null,
+    },
+    200,
+  );
+});
+
+embedWaivers.get("/:orgId/signatures/:signatureId/pdf", async (c) => {
+  const authResult = await authenticateEmbedSubmissionRequest(c.req.raw as unknown as NextRequest);
+  if (authResult.error !== null) {
+    return c.json({ error: authResult.error, code: "auth" }, authResult.status);
+  }
+  if (c.req.param("orgId") !== authResult.orgId) {
+    return c.json({ error: "Camp key does not match requested org", code: "org_mismatch" }, 401);
+  }
+
+  const applicationId = c.req.query("applicationId") ?? null;
+  if (!applicationId && !authResult.profileId) {
+    return c.json({ error: "applicationId or Bearer token required", code: "missing_anchor" }, 400);
+  }
+
+  const signatureId = c.req.param("signatureId");
+  const signature = await db.query.documentSignatures.findFirst({
+    where: and(eq(documentSignatures.id, signatureId), eq(documentSignatures.orgId, authResult.orgId)),
+    columns: { id: true, userId: true, applicationId: true, signedPdfPath: true },
+  });
+
+  const ownsByApplication = applicationId !== null && signature?.applicationId === applicationId;
+  const ownsByMember = authResult.profileId !== null && signature?.userId === authResult.profileId;
+  if (!signature || (!ownsByApplication && !ownsByMember)) {
+    return c.json({ error: "Not found", code: "not_found" }, 404);
+  }
+
+  if (!signature.signedPdfPath) {
+    return c.json({ error: "PDF not ready", code: "pdf_not_ready" }, 404);
+  }
+
+  const url = await getSignedDownloadUrl("signed-pdfs", signature.signedPdfPath, 3600);
+  return c.json({ url }, 200);
 });
 
 export { embedWaivers };
