@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// --- mocks ---
+const auth = vi.hoisted(() => ({ fn: vi.fn() }));
+vi.mock("@playa-os/portal-infra/embed/auth", () => ({
+  authenticateEmbedSubmissionRequest: (...a: unknown[]) => auth.fn(...a),
+}));
+
+const dbMock = vi.hoisted(() => ({
+  query: {
+    documents: { findFirst: vi.fn() },
+    applications: { findFirst: vi.fn() },
+    documentSignatures: { findFirst: vi.fn() },
+  },
+  insert: vi.fn(),
+  update: vi.fn(),
+}));
+vi.mock("@playa-os/db/client", () => ({ db: dbMock }));
+vi.mock("@playa-os/db/schema", () => ({
+  documents: {},
+  documentSignatures: {},
+  applications: {},
+}));
+
+vi.mock("@playa-os/portal-data/documents/signed-pdf", () => ({ buildSignedPdf: vi.fn() }));
+vi.mock("@playa-os/portal-infra/storage/client", () => ({
+  uploadFile: vi.fn(),
+  getSignedDownloadUrl: vi.fn(),
+}));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+
+import { embedWaivers } from "../waivers";
+
+function req(path: string, init?: RequestInit) {
+  return embedWaivers.request(path, init);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  auth.fn.mockResolvedValue({ orgId: "org-1", profileId: null, ip: "1.2.3.4", error: null });
+});
+
+describe("GET /:orgId/active", () => {
+  it("returns the active waiver for the org", async () => {
+    dbMock.query.documents.findFirst.mockResolvedValue({
+      id: "w1",
+      version: 2,
+      name: "Liability Waiver",
+      year: new Date().getFullYear(),
+      content: { title: "t", sections: [] },
+    });
+
+    const res = await req("/org-1/active");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: "w1", version: 2 });
+  });
+
+  it("404s when there is no active waiver", async () => {
+    dbMock.query.documents.findFirst.mockResolvedValue(undefined);
+    const res = await req("/org-1/active");
+    expect(res.status).toBe(404);
+    expect((await res.json()).code).toBe("no_active_waiver");
+  });
+
+  it("401s when the camp key resolves to a different org", async () => {
+    const res = await req("/org-2/active");
+    expect(res.status).toBe(401);
+    expect((await res.json()).code).toBe("org_mismatch");
+  });
+
+  it("propagates auth errors", async () => {
+    auth.fn.mockResolvedValue({ orgId: null, profileId: null, ip: null, error: "Invalid camp key", status: 401 });
+    const res = await req("/org-1/active");
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("POST /sign", () => {
+  const body = {
+    waiverId: "11111111-1111-1111-1111-111111111111",
+    applicationId: "22222222-2222-2222-2222-222222222222",
+    signerName: "Jane Doe",
+    signatureImageData: "data:image/png;base64,iVBORw0KGgo=",
+  };
+
+  function signReq(payload: unknown = body) {
+    return req("/sign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  beforeEach(() => {
+    dbMock.query.documents.findFirst.mockResolvedValue({
+      id: body.waiverId,
+      orgId: "org-1",
+      source: "generated",
+      filePath: null,
+      content: { title: "t", sections: [] },
+    });
+    dbMock.query.applications.findFirst.mockResolvedValue({ id: body.applicationId });
+    dbMock.insert.mockReturnValue({
+      values: () => ({ returning: () => Promise.resolve([{ id: "sig-1" }]) }),
+    });
+    dbMock.update.mockReturnValue({ set: () => ({ where: () => Promise.resolve() }) });
+  });
+
+  it("records the signature and returns 201", async () => {
+    const { uploadFile } = await import("@playa-os/portal-infra/storage/client");
+    vi.mocked(uploadFile).mockResolvedValue({ path: "org-1/sig-1.png" } as never);
+    const { buildSignedPdf } = await import("@playa-os/portal-data/documents/signed-pdf");
+    vi.mocked(buildSignedPdf).mockResolvedValue({ pdfPath: "org-1/w/sig-1.pdf" } as never);
+
+    const res = await signReq();
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ signatureId: "sig-1" });
+  });
+
+  it("400s on invalid body", async () => {
+    const res = await signReq({ waiverId: "not-a-uuid" });
+    expect(res.status).toBe(400);
+  });
+
+  it("404s when the waiver is missing", async () => {
+    dbMock.query.documents.findFirst.mockResolvedValue(undefined);
+    const res = await signReq();
+    expect(res.status).toBe(404);
+  });
+
+  it("409s on duplicate signature", async () => {
+    dbMock.insert.mockReturnValue({
+      values: () => ({
+        returning: () => Promise.reject(Object.assign(new Error("dup"), { code: "23505" })),
+      }),
+    });
+    const res = await signReq();
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("already_signed");
+  });
+
+  it("still returns 201 when PDF generation fails (non-fatal)", async () => {
+    const { uploadFile } = await import("@playa-os/portal-infra/storage/client");
+    vi.mocked(uploadFile).mockResolvedValue({ path: "org-1/sig-1.png" } as never);
+    const { buildSignedPdf } = await import("@playa-os/portal-data/documents/signed-pdf");
+    vi.mocked(buildSignedPdf).mockRejectedValue(new Error("pdf boom"));
+
+    const res = await signReq();
+    expect(res.status).toBe(201);
+  });
+});
