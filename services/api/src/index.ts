@@ -7,6 +7,7 @@ import { errorHandler } from "./middleware/error-handler";
 import { requestLogger } from "./middleware/logging";
 import { requestId } from "./middleware/request-id";
 import { embedApplications } from "./routes/embed/applications";
+import { embedWaivers } from "./routes/embed/waivers";
 import { health } from "./routes/health";
 import { status } from "./routes/status";
 import { v1Router } from "./routes/v1/index";
@@ -83,6 +84,7 @@ app.route("/api/v1", v1Router);
 
 // Embed v1 routes — external camp sites (PLA-481)
 app.route("/api/embed/v1/applications", embedApplications);
+app.route("/api/embed/v1/waivers", embedWaivers);
 
 export type { AppRouter } from "./trpc/router";
 export { app };
