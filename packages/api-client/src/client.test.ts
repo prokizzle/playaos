@@ -236,6 +236,44 @@ describe("PlayaOSClient", () => {
       });
     });
   });
+
+  describe("waivers.status + signedPdf (embed)", () => {
+    it("calls status with X-Camp-Key and applicationId query", async () => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ waiverId: "w1", version: 1, signed: true, signedAt: "x", signatureId: "s1" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const c = createClient({ baseUrl: "https://x/", apiKey: "pk_live_test" });
+      const out = await c.waivers.status("org-1", { applicationId: "app-1" });
+
+      expect(out.signed).toBe(true);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("https://x/api/embed/v1/waivers/org-1/status?applicationId=app-1");
+      expect((init.headers as Record<string, string>)["X-Camp-Key"]).toBe("pk_live_test");
+    });
+
+    it("calls signedPdf with the signatureId in the path and Bearer when given", async () => {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ url: "https://signed/url" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const c = createClient({ baseUrl: "https://x/", apiKey: "pk_live_test" });
+      const out = await c.waivers.signedPdf("org-1", "sig-1", { accessToken: "jwt-1" });
+
+      expect(out.url).toBe("https://signed/url");
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("https://x/api/embed/v1/waivers/org-1/signatures/sig-1/pdf");
+      expect((init.headers as Record<string, string>).Authorization).toBe("Bearer jwt-1");
+    });
+  });
 });
 
 describe("client.waivers.active", () => {

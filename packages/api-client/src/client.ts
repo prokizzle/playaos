@@ -20,6 +20,7 @@ import type {
   Waiver,
   WaiverSignPayload,
   WaiverSignResponse,
+  WaiverStatus,
 } from "./types.js";
 
 export type { ApiClientError };
@@ -55,6 +56,18 @@ async function getEmbed<T>(url: string, campKey: string, signal?: AbortSignal): 
     headers: { "X-Camp-Key": campKey },
     signal,
   });
+  if (!res.ok) throw await parseError(res);
+  return res.json() as Promise<T>;
+}
+
+async function getEmbedAuthed<T>(
+  url: string,
+  campKey: string,
+  opts?: { accessToken?: string; signal?: AbortSignal },
+): Promise<T> {
+  const headers: Record<string, string> = { "X-Camp-Key": campKey };
+  if (opts?.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
+  const res = await fetch(url, { headers, signal: opts?.signal });
   if (!res.ok) throw await parseError(res);
   return res.json() as Promise<T>;
 }
@@ -171,6 +184,29 @@ export class PlayaOSClient {
       opts?: { accessToken?: string; signal?: AbortSignal },
     ): Promise<WaiverSignResponse> =>
       postEmbed(buildEmbedUrl(this.embedBaseUrl, "/waivers/sign"), this.apiKey, payload, opts),
+
+    /** Has this applicant/member signed the active waiver? Anchor: applicationId query or Bearer accessToken. */
+    status: (
+      orgId: string,
+      opts?: { applicationId?: string; accessToken?: string; signal?: AbortSignal },
+    ): Promise<WaiverStatus> => {
+      const query = opts?.applicationId ? `?applicationId=${encodeURIComponent(opts.applicationId)}` : "";
+      return getEmbedAuthed(buildEmbedUrl(this.embedBaseUrl, `/waivers/${orgId}/status${query}`), this.apiKey, opts);
+    },
+
+    /** Get a short-lived download URL for a completed signature's PDF. Anchor: applicationId query or Bearer. */
+    signedPdf: (
+      orgId: string,
+      signatureId: string,
+      opts?: { applicationId?: string; accessToken?: string; signal?: AbortSignal },
+    ): Promise<{ url: string }> => {
+      const query = opts?.applicationId ? `?applicationId=${encodeURIComponent(opts.applicationId)}` : "";
+      return getEmbedAuthed(
+        buildEmbedUrl(this.embedBaseUrl, `/waivers/${orgId}/signatures/${encodeURIComponent(signatureId)}/pdf${query}`),
+        this.apiKey,
+        opts,
+      );
+    },
   };
 
   readonly dues = {
