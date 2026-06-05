@@ -587,6 +587,7 @@ export const applications = pgTable(
     acknowledgedExpectations: boolean("acknowledged_expectations").default(false),
     customFields: jsonb("custom_fields").default({}),
     orgId: uuid("org_id").notNull(),
+    tags: text("tags").array().notNull().default([]),
   },
   (table) => [
     index("idx_applications_assigned_interviewer").using(
@@ -726,6 +727,79 @@ export const applicationAuditLogs = pgTable(
       "application_audit_logs_action_check",
       sql`action = ANY (ARRAY['status_changed'::text, 'note_added'::text, 'message_sent'::text, 'message_received'::text, 'approved'::text, 'rejected'::text, 'interview_invite_sent'::text])`,
     ),
+  ],
+);
+
+export const applicationNotes = pgTable(
+  "application_notes",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    applicationId: uuid("application_id").notNull(),
+    orgId: uuid("org_id").notNull(),
+    authorId: uuid("author_id").notNull(),
+    authorName: text("author_name"),
+    body: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_application_notes_app_org").using(
+      "btree",
+      table.applicationId.asc().nullsLast().op("uuid_ops"),
+      table.orgId.asc().nullsLast().op("uuid_ops"),
+    ),
+    foreignKey({
+      columns: [table.applicationId],
+      foreignColumns: [applications.id],
+      name: "application_notes_application_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "application_notes_org_id_fkey",
+    }),
+    pgPolicy("application_notes_select_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+  ],
+);
+
+export const applicationScores = pgTable(
+  "application_scores",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    applicationId: uuid("application_id").notNull(),
+    orgId: uuid("org_id").notNull(),
+    adminId: uuid("admin_id").notNull(),
+    adminName: text("admin_name"),
+    value: smallint().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_application_scores_app_org").using(
+      "btree",
+      table.applicationId.asc().nullsLast().op("uuid_ops"),
+      table.orgId.asc().nullsLast().op("uuid_ops"),
+    ),
+    unique("application_scores_app_admin_key").on(table.applicationId, table.adminId),
+    foreignKey({
+      columns: [table.applicationId],
+      foreignColumns: [applications.id],
+      name: "application_scores_application_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "application_scores_org_id_fkey",
+    }),
+    pgPolicy("application_scores_select_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
   ],
 );
 

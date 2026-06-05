@@ -127,12 +127,20 @@ export async function authenticateAnonymousEmbedRequest(request: NextRequest): P
 }
 
 export type EmbedAdminAuthResult =
-  | { orgId: string; profileId: string; supabaseUserId: string; role: "admin" | "super_admin"; error: null }
+  | {
+      orgId: string;
+      profileId: string;
+      supabaseUserId: string;
+      role: "admin" | "super_admin";
+      name: string | null;
+      error: null;
+    }
   | {
       orgId: null;
       profileId: null;
       supabaseUserId: null;
       role: null;
+      name: null;
       error: string;
       status: 401 | 403;
     };
@@ -162,6 +170,7 @@ export async function authenticateEmbedAdminRequest(request: NextRequest): Promi
     profileId: null,
     supabaseUserId: null,
     role: null,
+    name: null,
     error,
     status,
   });
@@ -191,7 +200,7 @@ export async function authenticateEmbedAdminRequest(request: NextRequest): Promi
 
   const orgId = orgContext.context.orgId;
   const profile = await db.query.profiles.findFirst({
-    columns: { id: true },
+    columns: { id: true, name: true },
     where: and(
       eq(profiles.id, orgContext.context.profileId),
       eq(profiles.orgId, orgId),
@@ -208,6 +217,7 @@ export async function authenticateEmbedAdminRequest(request: NextRequest): Promi
     profileId: profile.id,
     supabaseUserId: orgContext.context.supabaseUserId,
     role: orgContext.context.role,
+    name: profile.name,
     error: null,
   };
 }

@@ -223,3 +223,24 @@ export interface WaiverSignPayload {
 export interface WaiverSignResponse {
   signatureId: string;
 }
+
+export interface ApplicationNote {
+  id: string;
+  authorId: string;
+  authorName: string | null;
+  body: string;
+  createdAt: string;
+}
+
+export interface ApplicationScore {
+  adminId: string;
+  adminName: string | null;
+  value: number;
+  updatedAt: string;
+}
+
+export interface ApplicationAnnotations {
+  notes: ApplicationNote[];
+  tags: string[];
+  scores: ApplicationScore[];
+}

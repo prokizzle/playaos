@@ -10,6 +10,14 @@ vi.mock("@playa-os/portal-data/applications/transition", () => ({
   transitionApplicationForOrg: (...a: unknown[]) => core.fn(...a),
 }));
 
+const anno = vi.hoisted(() => ({ get: vi.fn(), addNote: vi.fn(), setTags: vi.fn(), setScore: vi.fn() }));
+vi.mock("@playa-os/portal-data/applications/annotations", () => ({
+  getAnnotations: (...a: unknown[]) => anno.get(...a),
+  addNote: (...a: unknown[]) => anno.addNote(...a),
+  setTags: (...a: unknown[]) => anno.setTags(...a),
+  setScore: (...a: unknown[]) => anno.setScore(...a),
+}));
+
 vi.mock("@playa-os/db/client", () => ({ db: {} }));
 
 import { embedAdminApplications } from "../applications";
@@ -29,6 +37,7 @@ beforeEach(() => {
     profileId: "admin-1",
     supabaseUserId: "s-1",
     role: "admin",
+    name: "Admin One",
     error: null,
   });
 });
@@ -71,10 +80,109 @@ describe("PATCH /:id (admin transition)", () => {
       profileId: null,
       supabaseUserId: null,
       role: null,
+      name: null,
       error: "Admin access required",
       status: 403,
     });
     const res = await patch("app-1", { to: "approved" });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("annotations routes", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.fn.mockResolvedValue({
+      orgId: "org-1",
+      profileId: "admin-1",
+      supabaseUserId: "s-1",
+      role: "admin",
+      name: "Admin One",
+      error: null,
+    });
+  });
+
+  it("GET /:id/annotations → 200", async () => {
+    anno.get.mockResolvedValue({ ok: true, value: { notes: [], tags: ["x"], scores: [] } });
+    const res = await embedAdminApplications.request("/app-1/annotations", { headers: { authorization: "Bearer t" } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ notes: [], tags: ["x"], scores: [] });
+  });
+
+  it("POST /:id/notes → 201 and derives author from auth", async () => {
+    anno.addNote.mockResolvedValue({
+      ok: true,
+      value: { id: "n1", authorId: "admin-1", authorName: "Admin One", body: "hi", createdAt: "t" },
+    });
+    const res = await embedAdminApplications.request("/app-1/notes", {
+      method: "POST",
+      headers: { authorization: "Bearer t", "Content-Type": "application/json" },
+      body: JSON.stringify({ body: "hi", authorId: "HACKER" }),
+    });
+    expect(res.status).toBe(201);
+    expect(anno.addNote).toHaveBeenCalledWith(
+      expect.objectContaining({ authorId: "admin-1", authorName: "Admin One" }),
+    );
+  });
+
+  it("POST /:id/notes → 400 on empty body", async () => {
+    const res = await embedAdminApplications.request("/app-1/notes", {
+      method: "POST",
+      headers: { authorization: "Bearer t", "Content-Type": "application/json" },
+      body: JSON.stringify({ body: "" }),
+    });
+    expect(res.status).toBe(400);
+    expect(anno.addNote).not.toHaveBeenCalled();
+  });
+
+  it("PUT /:id/tags → 200", async () => {
+    anno.setTags.mockResolvedValue({ ok: true, value: ["a"] });
+    const res = await embedAdminApplications.request("/app-1/tags", {
+      method: "PUT",
+      headers: { authorization: "Bearer t", "Content-Type": "application/json" },
+      body: JSON.stringify({ tags: ["a"] }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(["a"]);
+  });
+
+  it("PUT /:id/scores → 200 and derives admin from auth", async () => {
+    anno.setScore.mockResolvedValue({
+      ok: true,
+      value: { adminId: "admin-1", adminName: "Admin One", value: 4, updatedAt: "t" },
+    });
+    const res = await embedAdminApplications.request("/app-1/scores", {
+      method: "PUT",
+      headers: { authorization: "Bearer t", "Content-Type": "application/json" },
+      body: JSON.stringify({ value: 4 }),
+    });
+    expect(res.status).toBe(200);
+    expect(anno.setScore).toHaveBeenCalledWith(
+      expect.objectContaining({ adminId: "admin-1", adminName: "Admin One", value: 4 }),
+    );
+  });
+
+  it("PUT /:id/scores → 404 when core says not_found", async () => {
+    anno.setScore.mockResolvedValue({ ok: false, code: "not_found", error: "missing" });
+    const res = await embedAdminApplications.request("/app-1/scores", {
+      method: "PUT",
+      headers: { authorization: "Bearer t", "Content-Type": "application/json" },
+      body: JSON.stringify({ value: 4 }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("annotation routes 403 on auth failure", async () => {
+    auth.fn.mockResolvedValue({
+      orgId: null,
+      profileId: null,
+      supabaseUserId: null,
+      role: null,
+      name: null,
+      error: "Admin access required",
+      status: 403,
+    });
+    const res = await embedAdminApplications.request("/app-1/annotations", { headers: { authorization: "Bearer t" } });
     expect(res.status).toBe(403);
   });
 });

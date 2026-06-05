@@ -4,8 +4,11 @@ export type { ExchangeParams, ExchangeResult } from "./exchange.js";
 export { exchangeCode } from "./exchange.js";
 export type {
   Application,
+  ApplicationAnnotations,
   ApplicationCreatePayload,
   ApplicationCreateResponse,
+  ApplicationNote,
+  ApplicationScore,
   ApplicationStatus,
   ApplicationTransitionPayload,
   ApplicationTransitionResponse,
