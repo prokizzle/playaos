@@ -116,6 +116,27 @@ async function postEmbed<T>(
   return res.json() as Promise<T>;
 }
 
+async function putEmbed<T>(
+  url: string,
+  campKey: string,
+  body: unknown,
+  opts?: { accessToken?: string; signal?: AbortSignal },
+): Promise<T> {
+  const headers: Record<string, string> = {
+    "X-Camp-Key": campKey,
+    "Content-Type": "application/json",
+  };
+  if (opts?.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
+  const res = await fetch(url, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify(body),
+    signal: opts?.signal,
+  });
+  if (!res.ok) throw await parseError(res);
+  return res.json() as Promise<T>;
+}
+
 /**
  * Bearer-only helper for /api/embed/v1/admin/* (PLA-489). The admin token is
  * the sole credential (no X-Camp-Key — orgId comes from the JWT claims
@@ -157,6 +178,13 @@ export class PlayaOSClient {
 
     get: (id: string, opts?: { signal?: AbortSignal }): Promise<Member> =>
       request(buildUrl(this.baseUrl, `/members/${encodeURIComponent(id)}`), this.apiKey, opts?.signal),
+
+    /** Member-self profile update (PLA-700). Requires camp key + member Bearer token. */
+    selfUpdate: (
+      payload: { bio?: string | null; playaName?: string | null; phone?: string | null },
+      opts: { accessToken: string; signal?: AbortSignal },
+    ): Promise<{ profileId: string }> =>
+      putEmbed(buildEmbedUrl(this.embedBaseUrl, "/members/self"), this.apiKey, payload, opts),
   };
 
   readonly applications = {

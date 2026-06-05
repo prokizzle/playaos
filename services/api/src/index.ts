@@ -9,6 +9,7 @@ import { requestId } from "./middleware/request-id";
 import { embedAdminApplications } from "./routes/embed/admin/applications";
 import { embedAdminMembers } from "./routes/embed/admin/members";
 import { embedApplications } from "./routes/embed/applications";
+import { embedMembers } from "./routes/embed/members";
 import { embedWaivers } from "./routes/embed/waivers";
 import { health } from "./routes/health";
 import { status } from "./routes/status";
@@ -87,6 +88,7 @@ app.route("/api/v1", v1Router);
 // Embed v1 routes — external camp sites (PLA-481)
 app.route("/api/embed/v1/applications", embedApplications);
 app.route("/api/embed/v1/waivers", embedWaivers);
+app.route("/api/embed/v1/members", embedMembers);
 app.route("/api/embed/v1/admin/applications", embedAdminApplications);
 app.route("/api/embed/v1/admin/members", embedAdminMembers);
 
