@@ -407,3 +407,25 @@ describe("admin.applications annotations", () => {
     expect(init.method).toBe("PUT");
   });
 });
+
+describe("members.selfUpdate (PLA-700)", () => {
+  it("PUTs with camp-key + Bearer", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ profileId: "p1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+    await c.members.selfUpdate({ bio: "hello" }, { accessToken: "jwt" });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/embed/v1/members/self");
+    expect(init.method).toBe("PUT");
+    expect((init.headers as Record<string, string>)["X-Camp-Key"]).toBe("pk");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer jwt");
+    expect(JSON.parse(init.body as string)).toEqual({ bio: "hello" });
+  });
+});
