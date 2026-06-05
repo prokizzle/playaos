@@ -1,8 +1,11 @@
 import { type ApiClientError, parseError } from "./error.js";
 import type {
   Application,
+  ApplicationAnnotations,
   ApplicationCreatePayload,
   ApplicationCreateResponse,
+  ApplicationNote,
+  ApplicationScore,
   ApplicationStatus,
   ApplicationTransitionPayload,
   ApplicationTransitionResponse,
@@ -120,18 +123,19 @@ async function postEmbed<T>(
  * deactivate.
  */
 async function adminEmbed<T>(
-  method: "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "PUT",
   url: string,
   accessToken: string,
-  body: unknown,
+  body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const res = await fetch(url, {
-    method,
-    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
+  const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
+  const init: RequestInit = { method, headers, signal };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, init);
   if (!res.ok) throw await parseError(res);
   return res.json() as Promise<T>;
 }
@@ -248,6 +252,53 @@ export class PlayaOSClient {
         adminEmbed(
           "PATCH",
           buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}`),
+          opts.accessToken,
+          payload,
+          opts.signal,
+        ),
+      getAnnotations: (
+        id: string,
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<ApplicationAnnotations> =>
+        adminEmbed(
+          "GET",
+          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}/annotations`),
+          opts.accessToken,
+          undefined,
+          opts.signal,
+        ),
+      addNote: (
+        id: string,
+        payload: { body: string },
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<ApplicationNote> =>
+        adminEmbed(
+          "POST",
+          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}/notes`),
+          opts.accessToken,
+          payload,
+          opts.signal,
+        ),
+      setTags: (
+        id: string,
+        payload: { tags: string[] },
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<string[]> =>
+        adminEmbed(
+          "PUT",
+          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}/tags`),
+          opts.accessToken,
+          payload,
+          opts.signal,
+        ),
+      setScore: (
+        id: string,
+        payload: { value: number },
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<ApplicationScore> =>
+        adminEmbed(
+          "PUT",
+          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}/scores`),
           opts.accessToken,
           payload,
           opts.signal,
