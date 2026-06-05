@@ -1,3 +1,4 @@
+import { transitionApplicationForOrg } from "@playa-os/portal-data/applications/transition";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -48,6 +49,21 @@ const applicationFiltersSchema = z.object({
 
 // Camp capacity from env (0 = no limit)
 const CAMP_CAPACITY = parseInt(process.env.CAMP_CAPACITY || "0", 10);
+
+/** Map the shared transition core's error codes to tRPC error codes (PLA-702). */
+function throwOnTransitionFailure(result: { ok: false; code: string; error: string }): never {
+  throw new TRPCError({
+    code:
+      result.code === "not_found"
+        ? "NOT_FOUND"
+        : result.code === "capacity"
+          ? "CONFLICT"
+          : result.code === "internal"
+            ? "INTERNAL_SERVER_ERROR"
+            : "BAD_REQUEST",
+    message: result.error,
+  });
+}
 
 export const applicationsRouter = router({
   // ─── Admin procedures (from src/app/(app)/(portal)/admin/applications/actions.ts) ───
@@ -159,329 +175,76 @@ export const applicationsRouter = router({
     .input(z.object({ applicationId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const { db, orgId, profileId: actorUserId } = ctx;
-      const { applicationId } = input;
-
-      let interviewerId: string | null = null;
-
-      const txResult = await db.transaction(async (tx) => {
-        const [application] = await tx
-          .select({
-            userId: applications.userId,
-            status: applications.status,
-            assignedInterviewerId: applications.assignedInterviewerId,
-          })
-          .from(applications)
-          .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-        if (!application) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "Application not found" });
-        }
-
-        // Validate status transition
-        const validInviteStatuses = ["pending", "invite_sent"];
-        if (!validInviteStatuses.includes(application.status ?? "")) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: `Cannot send interview invite for application with status: ${application.status}`,
-          });
-        }
-
-        // Get next interviewer if not already assigned
-        interviewerId = application.assignedInterviewerId;
-        if (!interviewerId) {
-          const execResult = await tx.execute<{ interviewer_id: string }>(
-            sql`SELECT get_next_interviewer() AS interviewer_id`,
-          );
-          interviewerId = execResult[0]?.interviewer_id ?? null;
-        }
-
-        let bookingUrl: string | null = null;
-        let isManualScheduling = false;
-        const emailReplyTo: string | null = null;
-
-        if (interviewerId) {
-          const [interviewer] = await tx
-            .select({
-              schedulingType: interviewers.schedulingType,
-              externalSchedulingUrl: interviewers.externalSchedulingUrl,
-            })
-            .from(interviewers)
-            .where(and(eq(interviewers.id, interviewerId), eq(interviewers.orgId, orgId)));
-
-          if (interviewer?.schedulingType === "external" && interviewer.externalSchedulingUrl) {
-            bookingUrl = interviewer.externalSchedulingUrl;
-          } else if (interviewer?.schedulingType === "manual") {
-            isManualScheduling = true;
-            bookingUrl = null;
-          }
-        }
-
-        await tx
-          .update(applications)
-          .set({
-            status: "invite_sent",
-            reviewedAt: new Date().toISOString(),
-            assignedInterviewerId: interviewerId,
-          })
-          .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-        await tx
-          .update(profiles)
-          .set({ status: "invite_sent" })
-          .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
-
-        await tx.insert(applicationAuditLogs).values({
-          applicationId,
-          actorUserId,
-          action: "interview_invite_sent",
-          details: {
-            auto_assigned_interviewer_id: interviewerId,
-            booking_url: bookingUrl,
-            is_manual_scheduling: isManualScheduling,
-            reply_to: emailReplyTo,
-          },
-          orgId,
-        });
-
-        const [profile] = await tx
-          .select({ name: profiles.name, email: profiles.email })
-          .from(profiles)
-          .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
-
-        return {
-          userId: application.userId,
-          profileName: profile?.name ?? null,
-          profileEmail: profile?.email ?? null,
-          assignedInterviewerId: interviewerId,
-          bookingUrl,
-          isManualScheduling,
-          emailReplyTo,
-        };
+      if (!orgId || !actorUserId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const result = await transitionApplicationForOrg({
+        db,
+        orgId,
+        applicationId: input.applicationId,
+        to: "invite_sent",
+        actorProfileId: actorUserId,
       });
-
-      // TODO: Replace with SES via workers service — send interview invite email
-      // TODO: Replace with SNS/workers push notification service
-
-      return { success: true, ...txResult };
+      if (!result.ok) throwOnTransitionFailure(result);
+      return { success: true };
     }),
 
   approve: protectedProcedure.input(z.object({ applicationId: z.string() })).mutation(async ({ ctx, input }) => {
     const { db, orgId, profileId: actorUserId } = ctx;
-    const { applicationId } = input;
-    const currentYear = new Date().getFullYear();
-
-    const txResult = await db.transaction(async (tx) => {
-      // TODO: Check plan limit (needs plan-limits service)
-
-      const [application] = await tx
-        .select({
-          userId: applications.userId,
-          agreesToPrinciples: applications.agreesToPrinciples,
-          status: applications.status,
-        })
-        .from(applications)
-        .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-      if (!application) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Application not found" });
-      }
-
-      // Validate status transition
-      const validApproveStatuses = ["pending", "invite_sent", "interview_scheduled", "interviewed", "waitlisted"];
-      if (!validApproveStatuses.includes(application.status ?? "")) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: `Cannot approve application with status: ${application.status}`,
-        });
-      }
-
-      // Lock-aware capacity check
-      if (CAMP_CAPACITY > 0) {
-        const capacityResult = await tx.execute<{ count: number }>(sql`
-            WITH locked AS (
-              SELECT id FROM applications
-              WHERE year = ${currentYear} AND status = 'approved' AND org_id = ${orgId}
-              FOR UPDATE
-            )
-            SELECT COUNT(*)::int AS count FROM locked
-          `);
-        const count = capacityResult[0]?.count ?? 0;
-        if (count >= CAMP_CAPACITY) {
-          throw new TRPCError({
-            code: "PRECONDITION_FAILED",
-            message: `Camp is at capacity (${count}/${CAMP_CAPACITY}). Consider waitlisting instead.`,
-          });
-        }
-      }
-
-      // Atomic: application + profile + audit log + camp year
-      await tx
-        .update(applications)
-        .set({
-          status: "approved",
-          decision: "approved",
-          decisionMadeByUserId: actorUserId,
-          decisionMadeAt: new Date().toISOString(),
-        })
-        .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-      await tx
-        .update(profiles)
-        .set({ status: "approved", role: "member" })
-        .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
-
-      // Create member_camp_years row so newly approved member passes attendance gate
-      await tx
-        .insert(memberCampYears)
-        .values({ userId: application.userId, year: currentYear, orgId })
-        .onConflictDoNothing({ target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId] });
-
-      await tx.insert(applicationAuditLogs).values({
-        applicationId,
-        actorUserId,
-        action: "approved",
-        details: {},
-        orgId,
-      });
-
-      const [profile] = await tx
-        .select({ name: profiles.name, email: profiles.email })
-        .from(profiles)
-        .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
-
-      return { userId: application.userId, profileName: profile?.name ?? null, profileEmail: profile?.email ?? null };
+    if (!orgId || !actorUserId) throw new TRPCError({ code: "UNAUTHORIZED" });
+    const result = await transitionApplicationForOrg({
+      db,
+      orgId,
+      applicationId: input.applicationId,
+      to: "approved",
+      actorProfileId: actorUserId,
     });
-
-    // TODO: Replace with SES via workers service — send approval email
-    // TODO: Replace with SNS/workers push notification service
-    // TODO: Trigger onboarding drip via workers service (replaces Brevo sendBrevoEvent)
-
-    return { success: true, ...txResult };
+    if (!result.ok) {
+      throw new TRPCError({
+        code:
+          result.code === "not_found"
+            ? "NOT_FOUND"
+            : result.code === "capacity"
+              ? "CONFLICT"
+              : result.code === "internal"
+                ? "INTERNAL_SERVER_ERROR"
+                : "BAD_REQUEST",
+        message: result.error,
+      });
+    }
+    return { success: true };
   }),
 
   reject: protectedProcedure
     .input(z.object({ applicationId: z.string(), reason: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const { db, orgId, profileId: actorUserId } = ctx;
-      const { applicationId, reason } = input;
-
-      const txResult = await db.transaction(async (tx) => {
-        const [application] = await tx
-          .select({ userId: applications.userId, status: applications.status })
-          .from(applications)
-          .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-        if (!application) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "Application not found" });
-        }
-
-        // Validate status transition — cannot reject an already approved or rejected application
-        const invalidStatuses = ["approved", "rejected"];
-        if (invalidStatuses.includes(application.status ?? "")) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: `Cannot reject application with status: ${application.status}`,
-          });
-        }
-
-        await tx
-          .update(applications)
-          .set({
-            status: "rejected",
-            decision: "rejected",
-            rejectionReason: reason,
-            decisionMadeByUserId: actorUserId,
-            decisionMadeAt: new Date().toISOString(),
-          })
-          .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-        await tx
-          .update(profiles)
-          .set({ status: "rejected" })
-          .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
-
-        await tx.insert(applicationAuditLogs).values({
-          applicationId,
-          actorUserId,
-          action: "rejected",
-          details: { reason },
-          orgId,
-        });
-
-        const [profile] = await tx
-          .select({ name: profiles.name, email: profiles.email })
-          .from(profiles)
-          .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
-
-        return { userId: application.userId, profileName: profile?.name ?? null, profileEmail: profile?.email ?? null };
+      if (!orgId || !actorUserId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const result = await transitionApplicationForOrg({
+        db,
+        orgId,
+        applicationId: input.applicationId,
+        to: "rejected",
+        actorProfileId: actorUserId,
+        rejectionReason: input.reason,
       });
-
-      // TODO: Replace with SES via workers service — send rejection email
-      // TODO: Replace with SNS/workers push notification service
-
-      return { success: true, ...txResult };
+      if (!result.ok) throwOnTransitionFailure(result);
+      return { success: true };
     }),
 
   waitlist: protectedProcedure
     .input(z.object({ applicationId: z.string(), reason: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
       const { db, orgId, profileId: actorUserId } = ctx;
-      const { applicationId, reason } = input;
-
-      const txResult = await db.transaction(async (tx) => {
-        const [application] = await tx
-          .select({ userId: applications.userId, status: applications.status })
-          .from(applications)
-          .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-        if (!application) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "Application not found" });
-        }
-
-        // Validate status transition
-        const invalidStatuses = ["approved", "rejected", "waitlisted"];
-        if (invalidStatuses.includes(application.status ?? "")) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: `Cannot waitlist application with status: ${application.status}`,
-          });
-        }
-
-        await tx
-          .update(applications)
-          .set({
-            status: "waitlisted",
-            decision: "waitlisted",
-            decisionMadeByUserId: actorUserId,
-            decisionMadeAt: new Date().toISOString(),
-          })
-          .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-        await tx
-          .update(profiles)
-          .set({ status: "waitlisted" })
-          .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
-
-        await tx.insert(applicationAuditLogs).values({
-          applicationId,
-          actorUserId,
-          action: "waitlisted",
-          details: reason ? { reason } : {},
-          orgId,
-        });
-
-        const [profile] = await tx
-          .select({ name: profiles.name, email: profiles.email })
-          .from(profiles)
-          .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
-
-        return { userId: application.userId, profileName: profile?.name ?? null, profileEmail: profile?.email ?? null };
+      if (!orgId || !actorUserId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const result = await transitionApplicationForOrg({
+        db,
+        orgId,
+        applicationId: input.applicationId,
+        to: "waitlisted",
+        actorProfileId: actorUserId,
+        rejectionReason: input.reason,
       });
-
-      // TODO: Replace with SES via workers service — send waitlist email
-      // TODO: Replace with SNS/workers push notification service
-
-      return { success: true, ...txResult };
+      if (!result.ok) throwOnTransitionFailure(result);
+      return { success: true };
     }),
 
   assignInterviewer: protectedProcedure
@@ -512,46 +275,15 @@ export const applicationsRouter = router({
     .input(z.object({ applicationId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const { db, orgId, profileId: actorUserId } = ctx;
-      const { applicationId } = input;
-
-      await db.transaction(async (tx) => {
-        const [application] = await tx
-          .select({ userId: applications.userId, status: applications.status })
-          .from(applications)
-          .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-        if (!application) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "Application not found" });
-        }
-
-        // Validate status transition — must be in invite_sent or interview_scheduled
-        const validStatuses = ["invite_sent", "interview_scheduled"];
-        if (!validStatuses.includes(application.status ?? "")) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: `Cannot mark interview complete for application with status: ${application.status}`,
-          });
-        }
-
-        await tx
-          .update(applications)
-          .set({ status: "interviewed", interviewedAt: new Date().toISOString() })
-          .where(and(eq(applications.id, applicationId), eq(applications.orgId, orgId)));
-
-        await tx
-          .update(profiles)
-          .set({ status: "interviewed" })
-          .where(and(eq(profiles.id, application.userId), eq(profiles.orgId, orgId)));
-
-        await tx.insert(applicationAuditLogs).values({
-          applicationId,
-          actorUserId,
-          action: "interview_completed",
-          details: {},
-          orgId,
-        });
+      if (!orgId || !actorUserId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const result = await transitionApplicationForOrg({
+        db,
+        orgId,
+        applicationId: input.applicationId,
+        to: "interviewed",
+        actorProfileId: actorUserId,
       });
-
+      if (!result.ok) throwOnTransitionFailure(result);
       return { success: true };
     }),
 
