@@ -181,7 +181,18 @@ export class PlayaOSClient {
 
     /** Member-self profile update (PLA-700). Requires camp key + member Bearer token. */
     selfUpdate: (
-      payload: { bio?: string | null; playaName?: string | null; phone?: string | null },
+      payload: {
+        bio?: string | null;
+        playaName?: string | null;
+        socialMedia?: Record<string, unknown> | null;
+        showSocialsInDirectory?: boolean;
+        phone?: string | null;
+        emergencyContactName?: string | null;
+        emergencyContactRelationship?: string | null;
+        emergencyContactPhone?: string | null;
+        profilePhotoPath?: string | null;
+        yearJoined?: number | null;
+      },
       opts: { accessToken: string; signal?: AbortSignal },
     ): Promise<{ profileId: string }> =>
       putEmbed(buildEmbedUrl(this.embedBaseUrl, "/members/self"), this.apiKey, payload, opts),
