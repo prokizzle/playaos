@@ -13,6 +13,9 @@ import {
   statusCountsAgainstMemberCap,
   type Tx,
 } from "@playa-os/db";
+import { updateMemberForOrg } from "@playa-os/portal-data/members/admin";
+import { updateMemberFull } from "@playa-os/portal-data/members/update-full";
+import { updateMemberRole } from "@playa-os/portal-data/members/update-role";
 import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq, ilike, inArray, ne, or, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -202,6 +205,23 @@ const profileFormDataSchema = z.object({
 });
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
+
+/** Map a shared member core's error codes to tRPC error codes (PLA-702). */
+function throwOnMemberFailure(result: { ok: false; code: string; error: string }): never {
+  throw new TRPCError({
+    code:
+      result.code === "not_found"
+        ? "NOT_FOUND"
+        : result.code === "conflict"
+          ? "CONFLICT"
+          : result.code === "plan_limit"
+            ? "PRECONDITION_FAILED"
+            : result.code === "internal"
+              ? "INTERNAL_SERVER_ERROR"
+              : "BAD_REQUEST",
+    message: result.error,
+  });
+}
 
 export const profilesRouter = router({
   // ── Admin member management (src/app/(app)/(portal)/admin/members/actions.ts) ──
@@ -399,17 +419,16 @@ export const profilesRouter = router({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      const updates: Record<string, unknown> = {};
-      if (input.data.first_name !== undefined) updates.firstName = input.data.first_name;
-      if (input.data.last_name !== undefined) updates.lastName = input.data.last_name;
-      if (input.data.phone !== undefined) updates.phone = input.data.phone;
-
-      if (Object.keys(updates).length === 0) return;
-
-      await ctx.db
-        .update(profiles)
-        .set(updates)
-        .where(and(eq(profiles.id, input.profileId), eq(profiles.orgId, ctx.orgId)));
+      const result = await updateMemberForOrg({
+        db: ctx.db,
+        orgId: ctx.orgId,
+        actorProfileId: ctx.profileId ?? "",
+        profileId: input.profileId,
+        firstName: input.data.first_name,
+        lastName: input.data.last_name,
+        phone: input.data.phone,
+      });
+      if (!result.ok) throwOnMemberFailure(result);
     }),
 
   /** Port from admin/members/actions.ts — updateAdminRoles */
