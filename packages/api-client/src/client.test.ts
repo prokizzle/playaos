@@ -360,3 +360,50 @@ describe("client.waivers.sign", () => {
     );
   });
 });
+
+describe("admin.applications annotations", () => {
+  it("getAnnotations GETs with Bearer", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ notes: [], tags: [], scores: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+    await c.admin.applications.getAnnotations("app-1", { accessToken: "jwt" });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/embed/v1/admin/applications/app-1/annotations");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer jwt");
+    expect(init.method ?? "GET").toBe("GET");
+  });
+
+  it("addNote POSTs the body", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ id: "n1" }), { status: 201, headers: { "Content-Type": "application/json" } }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+    await c.admin.applications.addNote("app-1", { body: "hi" }, { accessToken: "jwt" });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/embed/v1/admin/applications/app-1/notes");
+    expect(init.method).toBe("POST");
+  });
+
+  it("setScore PUTs the value", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ adminId: "a", value: 4 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const c = createClient({ baseUrl: "https://x/", apiKey: "pk" });
+    await c.admin.applications.setScore("app-1", { value: 4 }, { accessToken: "jwt" });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x/api/embed/v1/admin/applications/app-1/scores");
+    expect(init.method).toBe("PUT");
+  });
+});
