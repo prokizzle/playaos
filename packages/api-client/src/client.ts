@@ -117,10 +117,10 @@ async function postEmbed<T>(
 }
 
 /**
- * Admin write helper for /api/embed/v1/admin/* (PLA-489). Bearer-only: the
- * admin token is the sole credential (no X-Camp-Key — orgId comes from the JWT
- * claims server-side). `method` is POST for create, PATCH for transition/update/
- * deactivate.
+ * Bearer-only helper for /api/embed/v1/admin/* (PLA-489). The admin token is
+ * the sole credential (no X-Camp-Key — orgId comes from the JWT claims
+ * server-side). `method` can be GET, POST, PATCH, or PUT; `body` is optional
+ * (omitted for GET reads like getAnnotations).
  */
 async function adminEmbed<T>(
   method: "GET" | "POST" | "PATCH" | "PUT",

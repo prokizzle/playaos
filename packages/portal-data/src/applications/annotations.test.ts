@@ -59,7 +59,7 @@ describe("addNote", () => {
       insert: vi.fn().mockReturnValue({ values: () => Promise.resolve(undefined) }), // audit log
     } as never;
   }
-  it("inserts a note (and writes the audit log) when the app exists", async () => {
+  it("inserts a note when the app exists", async () => {
     const db = insertDb([{ id: "n1", authorId: "a1", authorName: "A", body: "hi", createdAt: "t" }]);
     const res = await addNote({ db, ...base, authorId: "a1", authorName: "A", body: "hi" });
     expect(res.ok).toBe(true);
