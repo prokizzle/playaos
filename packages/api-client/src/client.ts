@@ -343,6 +343,54 @@ export class PlayaOSClient {
           opts.signal,
         ),
     },
+    givebutter: {
+      campaigns: {
+        list: (opts: { accessToken: string; signal?: AbortSignal }): Promise<unknown[]> =>
+          adminEmbed(
+            "GET",
+            buildEmbedUrl(this.embedBaseUrl, "/admin/givebutter/campaigns"),
+            opts.accessToken,
+            undefined,
+            opts.signal,
+          ),
+        discountCodes: {
+          list: (campaignId: number, opts: { accessToken: string; signal?: AbortSignal }): Promise<unknown[]> =>
+            adminEmbed(
+              "GET",
+              buildEmbedUrl(this.embedBaseUrl, `/admin/givebutter/campaigns/${campaignId}/discount-codes`),
+              opts.accessToken,
+              undefined,
+              opts.signal,
+            ),
+          create: (
+            campaignId: number,
+            payload: { code: string; type: string; amount: number; active?: boolean },
+            opts: { accessToken: string; signal?: AbortSignal },
+          ): Promise<unknown> =>
+            adminEmbed(
+              "POST",
+              buildEmbedUrl(this.embedBaseUrl, `/admin/givebutter/campaigns/${campaignId}/discount-codes`),
+              opts.accessToken,
+              payload,
+              opts.signal,
+            ),
+        },
+        tickets: {
+          create: (
+            campaignId: number,
+            payload: { name: string; price: number; totalQuantity?: number },
+            opts: { accessToken: string; signal?: AbortSignal },
+          ): Promise<unknown> =>
+            adminEmbed(
+              "POST",
+              buildEmbedUrl(this.embedBaseUrl, `/admin/givebutter/campaigns/${campaignId}/tickets`),
+              opts.accessToken,
+              payload,
+              opts.signal,
+            ),
+        },
+      },
+    },
     members: {
       create: (
         payload: MemberCreatePayload,

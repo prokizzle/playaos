@@ -172,6 +172,10 @@
       "types": "./src/tasks/*.ts",
       "default": "./src/tasks/*.ts"
     },
+    "./givebutter/*": {
+      "types": "./src/givebutter/*.ts",
+      "default": "./src/givebutter/*.ts"
+    },
     "./waivers/*": {
       "types": "./src/waivers/*.ts",
       "default": "./src/waivers/*.ts"

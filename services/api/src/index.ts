@@ -3,10 +3,12 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 
+import { givebutterWebhook } from "./api/webhooks/givebutter";
 import { errorHandler } from "./middleware/error-handler";
 import { requestLogger } from "./middleware/logging";
 import { requestId } from "./middleware/request-id";
 import { embedAdminApplications } from "./routes/embed/admin/applications";
+import { embedAdminGivebutter } from "./routes/embed/admin/givebutter";
 import { embedAdminMembers } from "./routes/embed/admin/members";
 import { embedApplications } from "./routes/embed/applications";
 import { embedMembers } from "./routes/embed/members";
@@ -73,6 +75,9 @@ app.onError(errorHandler);
 app.route("/health", health);
 app.route("/status", status);
 
+// Webhooks (no auth — verified via provider signatures)
+app.route("/api/webhooks/givebutter", givebutterWebhook);
+
 // tRPC mount
 app.use(
   "/trpc/*",
@@ -91,6 +96,7 @@ app.route("/api/embed/v1/waivers", embedWaivers);
 app.route("/api/embed/v1/members", embedMembers);
 app.route("/api/embed/v1/admin/applications", embedAdminApplications);
 app.route("/api/embed/v1/admin/members", embedAdminMembers);
+app.route("/api/embed/v1/admin/givebutter", embedAdminGivebutter);
 
 export type { AppRouter } from "./trpc/router";
 export { app };
