@@ -28,6 +28,8 @@ import type {
   OrgUpdatePayload,
   OrgUpdateResponse,
   PaymentPageResponse,
+  SetAvailabilityInput,
+  SetAvailabilityResponse,
   Shift,
   Waiver,
   WaiverSignPayload,
@@ -514,6 +516,35 @@ export class PlayaOSClient {
         opts: { accessToken: string; signal?: AbortSignal },
       ): Promise<OrgUpdateResponse> =>
         adminEmbed("PATCH", buildEmbedUrl(this.embedBaseUrl, "/admin/org"), opts.accessToken, payload, opts.signal),
+    },
+    scheduling: {
+      availability: {
+        /** Get interview availability for an interviewer (PLA-713). Requires admin Bearer token. */
+        get: (
+          interviewerId: string,
+          opts: { accessToken: string; signal?: AbortSignal },
+        ): Promise<SetAvailabilityResponse> =>
+          adminEmbed(
+            "GET",
+            buildEmbedUrl(this.embedBaseUrl, `/admin/scheduling/availability/${encodeURIComponent(interviewerId)}`),
+            opts.accessToken,
+            undefined,
+            opts.signal,
+          ),
+        /** Set interview availability for an interviewer (PLA-713). Requires admin Bearer token. */
+        set: (
+          interviewerId: string,
+          payload: SetAvailabilityInput,
+          opts: { accessToken: string; signal?: AbortSignal },
+        ): Promise<SetAvailabilityResponse> =>
+          adminEmbed(
+            "PUT",
+            buildEmbedUrl(this.embedBaseUrl, `/admin/scheduling/availability/${encodeURIComponent(interviewerId)}`),
+            opts.accessToken,
+            payload,
+            opts.signal,
+          ),
+      },
     },
   };
 }
