@@ -19,6 +19,7 @@ const embedAdminApplications = new Hono();
 const transitionSchema = z.object({
   to: z.enum(APPLICATION_STATUSES),
   rejectionReason: z.string().optional(),
+  notify: z.boolean().optional(),
 });
 
 embedAdminApplications.patch("/:id", async (c) => {
@@ -46,6 +47,7 @@ embedAdminApplications.patch("/:id", async (c) => {
     to: parsed.data.to,
     actorProfileId: auth.profileId,
     rejectionReason: parsed.data.rejectionReason,
+    notify: parsed.data.notify,
   });
 
   if (!result.ok) {

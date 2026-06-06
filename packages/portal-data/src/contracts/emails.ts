@@ -49,6 +49,7 @@ export const EMAIL_TYPES = [
   "meeting_invitation",
   "shelter_join_request",
   "announcement",
+  "application_status_notification",
 ] as const;
 
 export type EmailType = (typeof EMAIL_TYPES)[number];
@@ -72,6 +73,7 @@ export const TRANSACTIONAL_EMAIL_TYPES: EmailType[] = [
   "donation_thanks",
   "shelter_join_request",
   "announcement",
+  "application_status_notification",
 ];
 
 // ---------------------------------------------------------------------------
