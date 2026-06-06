@@ -330,3 +330,19 @@ export interface ApplicationEvent {
 export interface ApplicationHistoryResponse {
   events: ApplicationEvent[];
 }
+
+// --- Interview Scheduling (PLA-713) -----------------------------------------
+
+export interface AvailabilityWindow {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+}
+
+export interface SetAvailabilityInput {
+  windows: AvailabilityWindow[];
+}
+
+export interface SetAvailabilityResponse {
+  windows: { count: number };
+}
