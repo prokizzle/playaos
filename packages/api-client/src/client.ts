@@ -137,6 +137,18 @@ async function putEmbed<T>(
   return res.json() as Promise<T>;
 }
 
+async function deleteEmbed<T>(
+  url: string,
+  campKey: string,
+  opts?: { accessToken?: string; signal?: AbortSignal },
+): Promise<T> {
+  const headers: Record<string, string> = { "X-Camp-Key": campKey };
+  if (opts?.accessToken) headers.Authorization = `Bearer ${opts.accessToken}`;
+  const res = await fetch(url, { method: "DELETE", headers, signal: opts?.signal });
+  if (!res.ok) throw await parseError(res);
+  return res.json() as Promise<T>;
+}
+
 /**
  * Bearer-only helper for /api/embed/v1/admin/* (PLA-489). The admin token is
  * the sole credential (no X-Camp-Key — orgId comes from the JWT claims
@@ -196,6 +208,24 @@ export class PlayaOSClient {
       opts: { accessToken: string; signal?: AbortSignal },
     ): Promise<{ profileId: string }> =>
       putEmbed(buildEmbedUrl(this.embedBaseUrl, "/members/self"), this.apiKey, payload, opts),
+
+    /** Member-self shift signup + cancel (PLA-705). Requires camp key + member Bearer. */
+    shifts: {
+      signup: (
+        payload: { shiftId: string; role?: string },
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<{ signupId: string; waitlisted: boolean }> =>
+        putEmbed(buildEmbedUrl(this.embedBaseUrl, "/shifts/signup"), this.apiKey, payload, opts),
+      cancel: (
+        signupId: string,
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<{ canceled: boolean; promotedSignupId: string | null }> =>
+        deleteEmbed(
+          buildEmbedUrl(this.embedBaseUrl, `/shifts/signups/${encodeURIComponent(signupId)}`),
+          this.apiKey,
+          opts,
+        ),
+    },
   };
 
   readonly applications = {
