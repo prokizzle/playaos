@@ -102,3 +102,4 @@ try {
 ## MCP server
 
 For AI agent access, use the companion [@playaos/mcp](https://www.npmjs.com/package/@playaos/mcp) package.
+
