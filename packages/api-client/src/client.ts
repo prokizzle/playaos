@@ -1,5 +1,7 @@
 import { type ApiClientError, parseError } from "./error.js";
 import type {
+  AnnouncementSendPayload,
+  AnnouncementSendResponse,
   Application,
   ApplicationAnnotations,
   ApplicationCreatePayload,
@@ -450,6 +452,20 @@ export class PlayaOSClient {
           buildEmbedUrl(this.embedBaseUrl, `/admin/members/${encodeURIComponent(id)}`),
           opts.accessToken,
           { status: "inactive" },
+          opts.signal,
+        ),
+    },
+    announcements: {
+      /** Send an email blast to camp members (PLA-706). Requires admin Bearer token. */
+      send: (
+        payload: AnnouncementSendPayload,
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<AnnouncementSendResponse> =>
+        adminEmbed(
+          "POST",
+          buildEmbedUrl(this.embedBaseUrl, "/admin/announcements/send"),
+          opts.accessToken,
+          payload,
           opts.signal,
         ),
     },
