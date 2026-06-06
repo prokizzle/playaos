@@ -6,6 +6,7 @@ import type {
   ApplicationAnnotations,
   ApplicationCreatePayload,
   ApplicationCreateResponse,
+  ApplicationHistoryResponse,
   ApplicationNote,
   ApplicationScore,
   ApplicationStatus,
@@ -321,6 +322,15 @@ export class PlayaOSClient {
   // from the JWT claims; these endpoints do not use the X-Camp-Key.
   readonly admin = {
     applications: {
+      /** Get application audit timeline (PLA-712). Requires admin Bearer token. */
+      history: (id: string, opts: { accessToken: string; signal?: AbortSignal }): Promise<ApplicationHistoryResponse> =>
+        adminEmbed(
+          "GET",
+          buildEmbedUrl(this.embedBaseUrl, `/admin/applications/${encodeURIComponent(id)}/history`),
+          opts.accessToken,
+          undefined,
+          opts.signal,
+        ),
       transition: (
         id: string,
         payload: ApplicationTransitionPayload,

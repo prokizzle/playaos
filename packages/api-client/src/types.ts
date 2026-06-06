@@ -312,3 +312,21 @@ export interface OrgUpdatePayload {
 export interface OrgUpdateResponse {
   orgId: string;
 }
+
+// --- Application Audit Log (PLA-712) ---------------------------------------
+
+export interface ApplicationEvent {
+  id: string;
+  applicationId: string;
+  actorId: string | null;
+  actorName: string | null;
+  type: "status_change" | "note_added" | "tags_updated" | "score_set";
+  timestamp: string;
+  fromStatus?: string | null;
+  toStatus?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface ApplicationHistoryResponse {
+  events: ApplicationEvent[];
+}
