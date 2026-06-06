@@ -6,10 +6,20 @@ export interface Member {
   lastName: string;
   name: string | null;
   email: string;
+  phone?: string | null;
   role: string | null;
   status: string | null;
   orgId: string;
   createdAt: string | null;
+  bio?: string | null;
+  playaName?: string | null;
+  socialMedia?: Record<string, unknown> | null;
+  showSocialsInDirectory?: boolean;
+  profilePhotoPath?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactRelationship?: string | null;
+  emergencyContactPhone?: string | null;
+  yearJoined?: number | null;
 }
 
 export interface Application {
