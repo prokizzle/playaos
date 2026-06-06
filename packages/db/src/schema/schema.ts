@@ -3655,6 +3655,8 @@ export const shiftSignups = pgTable(
     status: text().default("signed_up"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
+    waitlistedAt: timestamp("waitlisted_at", { withTimezone: true, mode: "string" }),
+    canceledAt: timestamp("canceled_at", { withTimezone: true, mode: "string" }),
     userId: uuid("user_id").notNull(),
     signedUpByUserId: uuid("signed_up_by_user_id"),
     role: text().default("volunteer"),
@@ -3667,6 +3669,7 @@ export const shiftSignups = pgTable(
     index("idx_shift_signups_shift").using("btree", table.shiftId.asc().nullsLast().op("uuid_ops")),
     index("idx_shift_signups_signed_up_by").using("btree", table.signedUpByUserId.asc().nullsLast().op("uuid_ops")),
     index("idx_shift_signups_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+    unique("shift_signups_shift_user_unique").on(table.shiftId, table.userId),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],
