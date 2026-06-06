@@ -149,6 +149,8 @@ export interface ApplicationCreateResponse {
 export interface ApplicationTransitionPayload {
   to: ApplicationStatus;
   rejectionReason?: string;
+  /** When true, sends a templated email to the applicant (PLA-710). */
+  notify?: boolean;
 }
 
 export interface ApplicationTransitionResponse {
