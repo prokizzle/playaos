@@ -20,6 +20,10 @@
       "types": "./src/crowded/*.ts",
       "default": "./src/crowded/*.ts"
     },
+    "./announcements/*": {
+      "types": "./src/announcements/*.ts",
+      "default": "./src/announcements/*.ts"
+    },
     "./applications/*": {
       "types": "./src/applications/*.ts",
       "default": "./src/applications/*.ts"

@@ -2,7 +2,18 @@
 
 import Image from "next/image";
 
-import { Calendar, Facebook, Instagram, MapPin, Plane, Twitter } from "lucide-react";
+import { Calendar, MapPin, Plane } from "lucide-react";
+import { siFacebook, siInstagram, siTiktok, siX } from "simple-icons";
+
+/** Render a simple-icons brand SVG inline at 1em size. */
+function BrandIcon({ icon, label }: { icon: { path: string; title: string }; label: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="1em" height="1em" aria-label={label} aria-hidden="true" role="img">
+      <title>{icon.title}</title>
+      <path d={icon.path} fill="currentColor" />
+    </svg>
+  );
+}
 
 // Parse "YYYY-MM-DD" as local midnight to avoid UTC timezone shifts
 function parseLocalDate(dateStr: string): Date {
@@ -144,7 +155,7 @@ export function DirectoryProfileCard({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <Instagram aria-hidden />
+                <BrandIcon icon={siInstagram} label="Instagram" />
                 {socialMedia.instagram.startsWith("@") ? socialMedia.instagram : `@${socialMedia.instagram}`}
               </a>
             )}
@@ -154,7 +165,7 @@ export function DirectoryProfileCard({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <Twitter aria-hidden />
+                <BrandIcon icon={siX} label="X (Twitter)" />
                 {socialMedia.twitter.startsWith("@") ? socialMedia.twitter : `@${socialMedia.twitter}`}
               </a>
             )}
@@ -164,12 +175,12 @@ export function DirectoryProfileCard({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                TikTok
+                <BrandIcon icon={siTiktok} label="TikTok" /> TikTok
               </a>
             )}
             {socialMedia?.facebook?.trim() && (
               <a href={facebookHref(socialMedia.facebook)} target="_blank" rel="noopener noreferrer">
-                <Facebook aria-hidden />
+                <BrandIcon icon={siFacebook} label="Facebook" />
                 Facebook
               </a>
             )}
