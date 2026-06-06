@@ -28,6 +28,10 @@
       "types": "./src/dues/*.ts",
       "default": "./src/dues/*.ts"
     },
+    "./org/*": {
+      "types": "./src/org/*.ts",
+      "default": "./src/org/*.ts"
+    },
     "./applications/*": {
       "types": "./src/applications/*.ts",
       "default": "./src/applications/*.ts"

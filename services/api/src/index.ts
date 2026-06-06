@@ -10,6 +10,7 @@ import { embedAdminAnnouncements } from "./routes/embed/admin/announcements";
 import { embedAdminApplications } from "./routes/embed/admin/applications";
 import { embedAdminDues } from "./routes/embed/admin/dues";
 import { embedAdminMembers } from "./routes/embed/admin/members";
+import { embedAdminOrg } from "./routes/embed/admin/org";
 import { embedApplications } from "./routes/embed/applications";
 import { embedMembers } from "./routes/embed/members";
 import { embedShifts } from "./routes/embed/shifts";
@@ -97,6 +98,7 @@ app.route("/api/embed/v1/admin/applications", embedAdminApplications);
 app.route("/api/embed/v1/admin/members", embedAdminMembers);
 app.route("/api/embed/v1/admin/announcements", embedAdminAnnouncements);
 app.route("/api/embed/v1/admin/dues", embedAdminDues);
+app.route("/api/embed/v1/admin/org", embedAdminOrg);
 
 export type { AppRouter } from "./trpc/router";
 export { app };
