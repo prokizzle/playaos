@@ -11,7 +11,11 @@ import type {
   ApplicationStatus,
   ApplicationTransitionPayload,
   ApplicationTransitionResponse,
+  DuesCreatePayload,
+  DuesCreateResponse,
   DuesStatus,
+  DuesUpdatePayload,
+  DuesUpdateResponse,
   Member,
   MemberCreatePayload,
   MemberCreateResponse,
@@ -464,6 +468,28 @@ export class PlayaOSClient {
         adminEmbed(
           "POST",
           buildEmbedUrl(this.embedBaseUrl, "/admin/announcements/send"),
+          opts.accessToken,
+          payload,
+          opts.signal,
+        ),
+    },
+    dues: {
+      /** Create a manual dues/payment record (PLA-708). Requires admin Bearer token. */
+      create: (
+        payload: DuesCreatePayload,
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<DuesCreateResponse> =>
+        adminEmbed("POST", buildEmbedUrl(this.embedBaseUrl, "/admin/dues"), opts.accessToken, payload, opts.signal),
+
+      /** Update a dues/payment record (PLA-708). Requires admin Bearer token. */
+      update: (
+        id: string,
+        payload: DuesUpdatePayload,
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<DuesUpdateResponse> =>
+        adminEmbed(
+          "PATCH",
+          buildEmbedUrl(this.embedBaseUrl, `/admin/dues/${encodeURIComponent(id)}`),
           opts.accessToken,
           payload,
           opts.signal,

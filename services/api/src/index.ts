@@ -8,6 +8,7 @@ import { requestLogger } from "./middleware/logging";
 import { requestId } from "./middleware/request-id";
 import { embedAdminAnnouncements } from "./routes/embed/admin/announcements";
 import { embedAdminApplications } from "./routes/embed/admin/applications";
+import { embedAdminDues } from "./routes/embed/admin/dues";
 import { embedAdminMembers } from "./routes/embed/admin/members";
 import { embedApplications } from "./routes/embed/applications";
 import { embedMembers } from "./routes/embed/members";
@@ -95,6 +96,7 @@ app.route("/api/embed/v1/shifts", embedShifts);
 app.route("/api/embed/v1/admin/applications", embedAdminApplications);
 app.route("/api/embed/v1/admin/members", embedAdminMembers);
 app.route("/api/embed/v1/admin/announcements", embedAdminAnnouncements);
+app.route("/api/embed/v1/admin/dues", embedAdminDues);
 
 export type { AppRouter } from "./trpc/router";
 export { app };

@@ -272,3 +272,26 @@ export interface AnnouncementSendResponse {
   sent: number;
   recipients: { name: string | null; email: string }[];
 }
+
+// --- Admin Dues CRUD (PLA-708) --------------------------------------------
+
+export interface DuesCreatePayload {
+  userId: string;
+  amount: number;
+  paymentMethod?: string;
+  duesCollectionId?: string;
+}
+
+export interface DuesCreateResponse {
+  paymentId: string;
+}
+
+export interface DuesUpdatePayload {
+  amount?: number;
+  paymentStatus?: string;
+  paymentMethod?: string;
+}
+
+export interface DuesUpdateResponse {
+  paymentId: string;
+}

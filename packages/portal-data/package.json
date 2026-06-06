@@ -24,6 +24,10 @@
       "types": "./src/announcements/*.ts",
       "default": "./src/announcements/*.ts"
     },
+    "./dues/*": {
+      "types": "./src/dues/*.ts",
+      "default": "./src/dues/*.ts"
+    },
     "./applications/*": {
       "types": "./src/applications/*.ts",
       "default": "./src/applications/*.ts"
