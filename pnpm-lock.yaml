@@ -407,9 +407,6 @@ importers:
       jose:
         specifier: ^6.2.3
         version: 6.2.3
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       next:
         specifier: '>=16.2.5'
         version: 16.2.7(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(sass@1.77.4)
@@ -458,10 +455,6 @@ importers:
         version: 4.1.8(@opentelemetry/api@1.9.1)(@types/node@22.19.17)(@vitest/coverage-v8@4.1.8)(jsdom@29.1.1(@noble/hashes@2.0.1)(canvas@3.2.3))(vite@8.0.8(@types/node@22.19.17)(esbuild@0.28.0)(jiti@2.7.0)(sass@1.77.4)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0))
 
   apps/docs:
-    dependencies:
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
     devDependencies:
       mintlify:
         specifier: ^4.2.588
@@ -518,8 +511,8 @@ importers:
         specifier: ^0.8.3
         version: 0.8.3(drizzle-orm@0.45.2(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9))(zod@4.4.3)
       lucide-react:
-        specifier: ^1.16.0
-        version: 1.16.0(react@19.2.7)
+        specifier: ^1.17.0
+        version: 1.17.0(react@19.2.7)
       next:
         specifier: '>=16.2.5'
         version: 16.2.7(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(sass@1.77.4)
@@ -678,8 +671,8 @@ importers:
         specifier: ^4.4.0
         version: 4.4.0
       lucide-react:
-        specifier: ^1.16.0
-        version: 1.16.0(react@19.2.7)
+        specifier: ^1.17.0
+        version: 1.17.0(react@19.2.7)
       next:
         specifier: '>=16.2.5'
         version: 16.2.7(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(sass@1.77.4)
@@ -726,9 +719,6 @@ importers:
 
   apps/status:
     dependencies:
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       next:
         specifier: '>=16.2.5'
         version: 16.2.7(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(sass@1.77.4)
@@ -769,9 +759,6 @@ importers:
       '@playaos/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       next:
         specifier: '>=16.2.5'
         version: 16.2.7(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(sass@1.77.4)
@@ -796,10 +783,6 @@ importers:
         version: 6.0.3
 
   packages/api-client:
-    dependencies:
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
     devDependencies:
       tsup:
         specifier: ^8.5.1
@@ -822,9 +805,6 @@ importers:
       jose:
         specifier: ^6.2.3
         version: 6.2.3
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       next:
         specifier: '>=16.2.5'
         version: 16.2.7(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(sass@1.77.4)
@@ -847,9 +827,6 @@ importers:
       '@playa-os/shared':
         specifier: workspace:*
         version: link:../shared
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
     devDependencies:
       '@types/node':
         specifier: 22.19.17
@@ -866,9 +843,6 @@ importers:
       drizzle-zod:
         specifier: ^0.8.3
         version: 0.8.3(drizzle-orm@0.45.2(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9))(zod@4.4.3)
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       postgres:
         specifier: ^3.4.9
         version: 3.4.9
@@ -890,10 +864,6 @@ importers:
         version: 6.0.3
 
   packages/mcp:
-    dependencies:
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
     devDependencies:
       '@modelcontextprotocol/sdk':
         specifier: ^1.29.0
@@ -931,9 +901,6 @@ importers:
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.2(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       next:
         specifier: '>=16.2.5'
         version: 16.2.7(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(sass@1.77.4)
@@ -992,9 +959,6 @@ importers:
       jose:
         specifier: ^6.2.3
         version: 6.2.3
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       next:
         specifier: '>=16.2.5'
         version: 16.2.7(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(sass@1.77.4)
@@ -1065,9 +1029,6 @@ importers:
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.2(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       next:
         specifier: '>=16.2.5'
         version: 16.2.7(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(sass@1.77.4)
@@ -1121,8 +1082,8 @@ importers:
         specifier: ^4.4.0
         version: 4.4.0
       lucide-react:
-        specifier: ^1.16.0
-        version: 1.16.0(react@19.2.7)
+        specifier: ^1.17.0
+        version: 1.17.0(react@19.2.7)
       next:
         specifier: '>=16.2.5'
         version: 16.2.7(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(sass@1.77.4)
@@ -1159,10 +1120,6 @@ importers:
         version: 4.1.8(@opentelemetry/api@1.9.1)(@types/node@22.19.17)(@vitest/coverage-v8@4.1.8)(jsdom@29.1.1(@noble/hashes@2.0.1)(canvas@3.2.3))(vite@8.0.8(@types/node@22.19.17)(esbuild@0.28.0)(jiti@2.7.0)(sass@1.77.4)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0))
 
   packages/react:
-    dependencies:
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
     devDependencies:
       '@playaos/api-client':
         specifier: workspace:*
@@ -1203,9 +1160,6 @@ importers:
       '@playaos/api-client':
         specifier: workspace:*
         version: link:../api-client
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       react:
         specifier: 19.2.7
         version: 19.2.7
@@ -1228,9 +1182,6 @@ importers:
       '@supabase/supabase-js':
         specifier: ^2.106.2
         version: 2.107.0
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
     devDependencies:
       tsup:
         specifier: ^8.5.1
@@ -1281,9 +1232,6 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       react:
         specifier: 19.2.7
         version: 19.2.7
@@ -1316,8 +1264,8 @@ importers:
         specifier: ^4.4.0
         version: 4.4.0
       lucide-react:
-        specifier: ^1.16.0
-        version: 1.16.0(react@19.2.7)
+        specifier: ^1.17.0
+        version: 1.17.0(react@19.2.7)
       react:
         specifier: 19.2.7
         version: 19.2.7
@@ -1373,9 +1321,6 @@ importers:
       '@aws-sdk/client-bedrock-runtime':
         specifier: ^3.1058.0
         version: 3.1058.0
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
     devDependencies:
       '@types/aws-lambda':
         specifier: ^8.10.147
@@ -1428,9 +1373,6 @@ importers:
       jose:
         specifier: ^6.2.3
         version: 6.2.3
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       next:
         specifier: '>=16.2.5'
         version: 16.2.7(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.60.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(sass@1.77.4)
@@ -1489,9 +1431,6 @@ importers:
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.2(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)
-      lucide-react:
-        specifier: 1.16.0
-        version: 1.16.0(react@19.2.7)
       node-cron:
         specifier: ^4.2.1
         version: 4.2.1
@@ -7751,6 +7690,11 @@ packages:
 
   lucide-react@1.16.0:
     resolution: {integrity: sha512-dYwyPzb4MEKpGUmNYk3WKWPnMrHs3FKM+q94kAnJrcDIqqn1hq2xY8scaS2ovsOCM5D51ey2gaRG3PBb1vgoYQ==}
+    peerDependencies:
+      react: 19.2.7
+
+  lucide-react@1.17.0:
+    resolution: {integrity: sha512-9FA9evdox/JQL5PT57fdA1x/yg8T7knJ98+zjTL3UfKza6pflQUUh3XtaQIHKvnsJw1lmsEyHVlt5jchYxOQ5w==}
     peerDependencies:
       react: 19.2.7
 
@@ -17147,6 +17091,10 @@ snapshots:
   lru-cache@7.18.3: {}
 
   lucide-react@1.16.0(react@19.2.7):
+    dependencies:
+      react: 19.2.7
+
+  lucide-react@1.17.0(react@19.2.7):
     dependencies:
       react: 19.2.7
 
