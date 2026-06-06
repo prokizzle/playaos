@@ -14,6 +14,12 @@ import { checkPlanLimit, PlanLimitError, type Tx } from "@playa-os/portal-data/g
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, sql } from "drizzle-orm";
 
+import { sendEmail } from "../email/client";
+import { ApplicationStatusEmail } from "../email/templates/application-status";
+
+/** Transition targets that trigger an applicant notification email (PLA-710). */
+const NOTIFIABLE_STATUSES = new Set<ApplicationStatus>(["invite_sent", "approved", "waitlisted", "rejected"]);
+
 export type TransitionApplicationErrorCode = "not_found" | "invalid_transition" | "capacity" | "internal";
 
 export type TransitionApplicationResult =
@@ -49,6 +55,7 @@ export async function transitionApplicationForOrg(input: {
   to: ApplicationStatus;
   actorProfileId: string;
   rejectionReason?: string;
+  notify?: boolean;
 }): Promise<TransitionApplicationResult> {
   const { db, orgId, applicationId, to, actorProfileId } = input;
   const currentYear = new Date().getFullYear();
@@ -211,10 +218,20 @@ export async function transitionApplicationForOrg(input: {
     return { ok: false, code: "internal", error: "Failed to transition application" };
   }
 
-  // TODO(PLA-702): dispatch applicant status email + push via SES/workers when wired.
-  // Parity note: the current tRPC per-action procedures also skip these (TODOs),
-  // so DB-only effects keep embed + portal behavior aligned.
-  void notify;
+  // Dispatch transition notification email when the admin opts in (PLA-710).
+  if (input.notify && notify.profileEmail && NOTIFIABLE_STATUSES.has(notify.to)) {
+    sendEmail({
+      to: notify.profileEmail,
+      subject: "", // template fills subject from brand config
+      react: ApplicationStatusEmail({
+        firstName: notify.profileName ?? "",
+        status: notify.to as "invite_sent" | "approved" | "waitlisted" | "rejected",
+      }),
+      memberId: notify.userId,
+      emailType: "application_status_notification",
+      orgId,
+    }).catch((err: unknown) => logError(err, { action: "transitionNotify", extra: { applicationId, to: notify.to } }));
+  }
 
   return { ok: true, value: { applicationId, status: to } };
 }
