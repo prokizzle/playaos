@@ -295,3 +295,18 @@ export interface DuesUpdatePayload {
 export interface DuesUpdateResponse {
   paymentId: string;
 }
+
+// --- Admin Org Settings (PLA-709) ------------------------------------------
+
+export interface OrgUpdatePayload {
+  name?: string;
+  logoUrl?: string | null;
+  tagline?: string | null;
+  description?: string | null;
+  settings?: Record<string, unknown> | null;
+  features?: Record<string, unknown> | null;
+}
+
+export interface OrgUpdateResponse {
+  orgId: string;
+}

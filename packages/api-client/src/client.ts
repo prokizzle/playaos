@@ -24,6 +24,8 @@ import type {
   MemberUpdatePayload,
   MemberUpdateResponse,
   OrgConfig,
+  OrgUpdatePayload,
+  OrgUpdateResponse,
   PaymentPageResponse,
   Shift,
   Waiver,
@@ -494,6 +496,14 @@ export class PlayaOSClient {
           payload,
           opts.signal,
         ),
+    },
+    org: {
+      /** Update camp configuration settings (PLA-709). Requires admin Bearer token. */
+      update: (
+        payload: OrgUpdatePayload,
+        opts: { accessToken: string; signal?: AbortSignal },
+      ): Promise<OrgUpdateResponse> =>
+        adminEmbed("PATCH", buildEmbedUrl(this.embedBaseUrl, "/admin/org"), opts.accessToken, payload, opts.signal),
     },
   };
 }
