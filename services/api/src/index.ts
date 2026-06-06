@@ -6,6 +6,7 @@ import { cors } from "hono/cors";
 import { errorHandler } from "./middleware/error-handler";
 import { requestLogger } from "./middleware/logging";
 import { requestId } from "./middleware/request-id";
+import { embedAdminAnnouncements } from "./routes/embed/admin/announcements";
 import { embedAdminApplications } from "./routes/embed/admin/applications";
 import { embedAdminMembers } from "./routes/embed/admin/members";
 import { embedApplications } from "./routes/embed/applications";
@@ -93,6 +94,7 @@ app.route("/api/embed/v1/members", embedMembers);
 app.route("/api/embed/v1/shifts", embedShifts);
 app.route("/api/embed/v1/admin/applications", embedAdminApplications);
 app.route("/api/embed/v1/admin/members", embedAdminMembers);
+app.route("/api/embed/v1/admin/announcements", embedAdminAnnouncements);
 
 export type { AppRouter } from "./trpc/router";
 export { app };

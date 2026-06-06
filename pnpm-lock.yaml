@@ -1213,6 +1213,9 @@ importers:
       react:
         specifier: 19.2.7
         version: 19.2.7
+      simple-icons:
+        specifier: ^16.22.0
+        version: 16.22.0
     devDependencies:
       '@testing-library/jest-dom':
         specifier: ^6.9.1
