@@ -254,3 +254,21 @@ export interface ApplicationAnnotations {
   tags: string[];
   scores: ApplicationScore[];
 }
+
+// --- Announcements (PLA-706) ------------------------------------------------
+
+export interface AnnouncementSendPayload {
+  subject: string;
+  body: string;
+  filters?: {
+    role?: string;
+    status?: string;
+    shiftTypeId?: string;
+  };
+  dryRun?: boolean;
+}
+
+export interface AnnouncementSendResponse {
+  sent: number;
+  recipients: { name: string | null; email: string }[];
+}
