@@ -91,17 +91,20 @@ export default function NewOrgPage() {
   const handleSubmit = async () => {
     setLoading(true);
     setError("");
-    const fd = new FormData();
-    fd.set("name", name);
-    fd.set("slug", slug);
-    fd.set("preset", preset);
-    const result = await createOrg(fd);
-    setLoading(false);
-    if (!result.success) {
-      setError(typeof result.error === "string" ? result.error : JSON.stringify(result.error));
-      return;
+    try {
+      const fd = new FormData();
+      fd.set("name", name);
+      fd.set("slug", slug);
+      fd.set("preset", preset);
+      const result = await createOrg(fd);
+      if (!result.success) {
+        setError(typeof result.error === "string" ? result.error : JSON.stringify(result.error));
+        return;
+      }
+      router.push(`https://${result.slug}.${BASE_DOMAIN}/admin`);
+    } finally {
+      setLoading(false);
     }
-    router.push(`https://${result.slug}.${BASE_DOMAIN}/admin`);
   };
 
   // Step 1: Preset picker
