@@ -13,6 +13,7 @@ import { embedAdminDues } from "./routes/embed/admin/dues";
 import { embedAdminMembers } from "./routes/embed/admin/members";
 import { embedAdminOrg } from "./routes/embed/admin/org";
 import { embedAdminScheduling } from "./routes/embed/admin/scheduling";
+import { embedAdminSchedulingCalendar } from "./routes/embed/admin/scheduling-calendar";
 import { embedApplications } from "./routes/embed/applications";
 import { embedMembers } from "./routes/embed/members";
 import { embedSchedule } from "./routes/embed/schedule";
@@ -103,6 +104,7 @@ app.route("/api/embed/v1/admin/announcements", embedAdminAnnouncements);
 app.route("/api/embed/v1/admin/dues", embedAdminDues);
 app.route("/api/embed/v1/admin/org", embedAdminOrg);
 app.route("/api/embed/v1/admin/scheduling", embedAdminScheduling);
+app.route("/api/embed/v1/admin/scheduling/calendar", embedAdminSchedulingCalendar);
 app.route("/api/embed/v1/admin/booking-tokens", embedAdminBookingTokens);
 app.route("/api/embed/v1/schedule", embedSchedule);
 
