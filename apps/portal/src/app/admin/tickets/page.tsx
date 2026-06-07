@@ -2,78 +2,18 @@ import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
-import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
-import { invalidate } from "@playa-os/portal-infra/cache";
-import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 
+import { updateTicketStatus } from "./actions";
 import { TicketStatusSelect } from "./ticket-status-select";
-
-const TICKET_STATUSES = ["have_ticket", "need_ticket", "step_enrolled", "low_income_approved"] as const;
-
-type TicketStatus = (typeof TICKET_STATUSES)[number];
-
-const ticketStatusLabels: Record<TicketStatus, string> = {
-  have_ticket: "Have Ticket",
-  need_ticket: "Need Ticket",
-  step_enrolled: "STEP Enrolled",
-  low_income_approved: "Low Income Approved",
-};
-
-const ticketStatusColors: Record<TicketStatus, string> = {
-  have_ticket: "badge-success",
-  need_ticket: "badge-error",
-  step_enrolled: "badge-warning",
-  low_income_approved: "badge-info",
-};
-
-function ticketBadgeClass(status: string | null): string {
-  return status ? (ticketStatusColors[status as TicketStatus] ?? "badge-ghost") : "badge-ghost";
-}
-
-function ticketLabel(status: string | null): string {
-  return status ? (ticketStatusLabels[status as TicketStatus] ?? status) : "Not Set";
-}
-
-async function updateTicketStatus(formData: FormData) {
-  "use server";
-  // V2: admin gate before any DB write.
-  const { orgId } = await requireAdminContext();
-
-  // V3: year derived from the camp's active year, not the server clock.
-  const activeYear = await getActiveYear(orgId);
-  if (!activeYear) return; // Page short-circuits to no-active-year UI in this case.
-
-  // Validate FormData fields — the previous version blind-cast both userId
-  // (allowing empty strings to reach upsertCampYear) and status (allowing
-  // arbitrary unknown values into the ticketStatus column).
-  const userId = formData.get("userId");
-  const rawStatus = formData.get("status");
-  const confirmationNumber = formData.get("confirmationNumber");
-
-  if (typeof userId !== "string" || userId.length === 0) return;
-
-  let status: TicketStatus | null = null;
-  if (typeof rawStatus === "string" && rawStatus.length > 0) {
-    if (!(TICKET_STATUSES as readonly string[]).includes(rawStatus)) return;
-    status = rawStatus as TicketStatus;
-  }
-
-  const confirmation =
-    typeof confirmationNumber === "string" && confirmationNumber.length > 0 ? confirmationNumber : null;
-
-  try {
-    await upsertCampYear(userId, activeYear.year, orgId, {
-      ticketStatus: status,
-      ticketConfirmationNumber: confirmation,
-    });
-  } catch (error) {
-    logError(error, { action: "updateTicketStatus" });
-  }
-
-  invalidate.adminTickets();
-}
+import {
+  TICKET_STATUSES,
+  type TicketStatus,
+  ticketBadgeClass,
+  ticketLabel,
+  ticketStatusLabels,
+} from "./ticket-statuses";
 
 export default async function AdminTicketsPage(props: { searchParams: Promise<{ status?: string; search?: string }> }) {
   const searchParams = await props.searchParams;

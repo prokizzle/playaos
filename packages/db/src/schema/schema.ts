@@ -99,6 +99,7 @@ export const ticketStatus = pgEnum("ticket_status", [
   "step_enrolled",
   "low_income_approved",
 ]);
+export const vehiclePassStatus = pgEnum("vehicle_pass_status", ["need_pass", "have_pass"]);
 export const transportMode = pgEnum("transport_mode", [
   "personal_vehicle",
   "rv",
@@ -1262,6 +1263,7 @@ export const memberCampYears = pgTable(
     ticketConfirmationNumber: text("ticket_confirmation_number"),
     ticketNotes: text("ticket_notes"),
     hasWillCallTicket: boolean("has_will_call_ticket"),
+    vehiclePassStatus: vehiclePassStatus("vehicle_pass_status"),
     wantsBikeRental: boolean("wants_bike_rental"),
     bikeTypePreference: text("bike_type_preference"),
     cookOrCleanPreference: text("cook_or_clean_preference"),
@@ -1279,6 +1281,9 @@ export const memberCampYears = pgTable(
     index("idx_member_camp_years_ticket")
       .using("btree", table.ticketStatus.asc().nullsLast().op("enum_ops"))
       .where(sql`(ticket_status IS NOT NULL)`),
+    index("idx_member_camp_years_vehicle_pass")
+      .using("btree", table.vehiclePassStatus.asc().nullsLast().op("enum_ops"))
+      .where(sql`(vehicle_pass_status IS NOT NULL)`),
     index("idx_member_camp_years_user").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
     index("idx_member_camp_years_year").using("btree", table.year.asc().nullsLast().op("int4_ops")),
     foreignKey({
