@@ -1,16 +1,17 @@
 "use server";
 
 import { db } from "@playa-os/db/client";
-import { profiles } from "@playa-os/db/schema";
+import { emailRetries, profiles } from "@playa-os/db/schema";
 import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/context";
 import { requires } from "@playa-os/portal-data/contracts";
 import { EMAIL_PREVIEW_TEMPLATES } from "@playa-os/portal-data/email/preview-config";
 import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";
 import { setupResendContactSync, syncAllContacts } from "@playa-os/portal-data/email/resend-contacts";
 import { syncTemplatesToResend } from "@playa-os/portal-data/email/sync-templates";
+import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { render } from "@react-email/components";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 /**
  * Admin bulk sync all contacts to Resend. Requires super_admin.
@@ -116,5 +117,66 @@ export async function syncEmailTemplates() {
       return await syncTemplatesToResend();
     },
     { action: "syncEmailTemplates" },
+  );
+}
+
+// ── Email retry actions (PLA-722 Slices 4+5) ──────────────────────
+
+/**
+ * Retry a single failed email delivery by resetting its next_retry_at to now.
+ * Only actionable for entries with status = pending or soft_bounced.
+ */
+export async function retryEmail(emailRetryId: string) {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
+
+      const updated = await db
+        .update(emailRetries)
+        .set({
+          nextRetryAt: new Date().toISOString(),
+          status: "pending",
+          updatedAt: new Date().toISOString(),
+        })
+        .where(
+          and(
+            eq(emailRetries.id, emailRetryId),
+            eq(emailRetries.orgId, orgId),
+            inArray(emailRetries.status, ["pending", "soft_bounced"]),
+          ),
+        )
+        .returning({ id: emailRetries.id });
+
+      if (updated.length === 0) {
+        throw new ValidationError("Retry not found or not retryable");
+      }
+    },
+    { action: "retryEmail" },
+  );
+}
+
+/**
+ * Bulk-retry all pending retries for an org. Resets their next_retry_at
+ * to now so the next cron run picks them up immediately.
+ * Only resets pending/soft_bounced — never re-queues dead or suppressed.
+ */
+export async function retryAllFailed() {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
+
+      const result = await db
+        .update(emailRetries)
+        .set({
+          nextRetryAt: new Date().toISOString(),
+          status: "pending",
+          updatedAt: new Date().toISOString(),
+        })
+        .where(and(eq(emailRetries.orgId, orgId), inArray(emailRetries.status, ["pending", "soft_bounced"])))
+        .returning({ id: emailRetries.id });
+
+      return { count: result.length };
+    },
+    { action: "retryAllFailed" },
   );
 }
