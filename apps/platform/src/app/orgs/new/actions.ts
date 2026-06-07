@@ -2,13 +2,13 @@
 
 import type { OrgPreset } from "@playa-os/casl";
 import { buildPresetFeatures, seedOrgAbilities } from "@playa-os/casl";
-import { db, insertOrgSchema, organizations, PLANS, profiles } from "@playa-os/db";
+import { campKeys, db, insertOrgSchema, organizations, PLANS, profiles } from "@playa-os/db";
 import { count, eq } from "drizzle-orm";
 import { z } from "zod/v4";
 
 import { getPlatformUser } from "@/lib/platform-auth";
 
-import crypto from "node:crypto";
+import crypto, { randomBytes } from "node:crypto";
 
 // Derived from generated org schema — name and slug are verified against DB column definitions.
 // .extend() adds length, regex, and preset enum constraints (business rules, not DB constraints).
@@ -104,6 +104,12 @@ export async function createOrg(
       // transaction connection, so Promise.all provides no useful parallelism
       // and can depend on driver-specific statement pipelining behavior.
       await seedOrgAbilities(org.id, tx);
+      // PLA-393: auto-provision a default camp key on org creation.
+      await tx.insert(campKeys).values({
+        orgId: org.id,
+        key: `pk_live_${randomBytes(32).toString("hex").slice(0, 32)}`,
+        name: "Default",
+      });
       await tx
         .insert(profiles)
         .values({

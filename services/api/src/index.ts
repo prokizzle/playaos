@@ -15,6 +15,7 @@ import { embedAdminOrg } from "./routes/embed/admin/org";
 import { embedAdminScheduling } from "./routes/embed/admin/scheduling";
 import { embedAdminSchedulingCalendar } from "./routes/embed/admin/scheduling-calendar";
 import { embedApplications } from "./routes/embed/applications";
+import { embedConfig } from "./routes/embed/config";
 import { embedMembers } from "./routes/embed/members";
 import { embedSchedule } from "./routes/embed/schedule";
 import { embedShifts } from "./routes/embed/shifts";
@@ -94,6 +95,7 @@ app.use(
 app.route("/api/v1", v1Router);
 
 // Embed v1 routes — external camp sites (PLA-481)
+app.route("/api/embed/v1/config", embedConfig);
 app.route("/api/embed/v1/applications", embedApplications);
 app.route("/api/embed/v1/waivers", embedWaivers);
 app.route("/api/embed/v1/members", embedMembers);
