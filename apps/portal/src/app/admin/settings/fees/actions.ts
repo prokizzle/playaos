@@ -5,6 +5,7 @@ import { addOns, commitments, duesPayments, feeAssignments, feeTiers, pricingWin
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { tierEligibilityRules } from "@playa-os/portal-data/contracts/tier-eligibility-rule";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -55,7 +56,8 @@ export async function createFeeTier(formData: FormData) {
       const amount = formData.get("amount") as string;
       const guideline = (formData.get("guideline") as string) || null;
       const description = (formData.get("description") as string) || null;
-      const year = new Date().getFullYear();
+      const activeYear = await getActiveYear(orgId);
+      const year = activeYear?.year ?? new Date().getFullYear();
 
       if (!name || !displayName || Number.isNaN(parseFloat(amount))) {
         throw new ValidationError("Name, display name, and a valid amount are required");
