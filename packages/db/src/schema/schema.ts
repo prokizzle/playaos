@@ -2138,6 +2138,59 @@ export const emailTemplates = pgTable(
   ],
 );
 
+export const emailRetryStatus = pgEnum("email_retry_status", [
+  "pending",
+  "in_progress",
+  "delivered",
+  "soft_bounced",
+  "hard_bounced",
+  "complained",
+  "suppressed",
+  "dead",
+]);
+
+export const emailFailureClass = pgEnum("email_failure_class", [
+  "transient",
+  "permanent_invalid",
+  "permanent_complaint",
+  "permanent_suppressed",
+]);
+
+export const emailRetries = pgTable(
+  "email_retries",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    emailLogId: uuid("email_log_id").references(() => emailLogs.id, { onDelete: "set null" }),
+    recipientAddress: text("recipient_address").notNull(),
+    status: emailRetryStatus().default("pending").notNull(),
+    retryCount: integer("retry_count").default(0).notNull(),
+    nextRetryAt: timestamp("next_retry_at", { withTimezone: true, mode: "string" }),
+    lastSmtpCode: integer("last_smtp_code"),
+    lastSmtpMessage: text("last_smtp_message"),
+    failureClass: emailFailureClass("failure_class"),
+    orgId: uuid("org_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_email_retries_next_retry")
+      .using("btree", table.nextRetryAt.asc().nullsLast().op("timestamptz_ops"))
+      .where(sql`(status = 'pending'::email_retry_status AND next_retry_at IS NOT NULL)`),
+    index("idx_email_retries_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "email_retries_org_id_fkey",
+    }).onDelete("cascade"),
+    pgPolicy("email_retries_read_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+  ],
+);
+
 export const feeAssignments = pgTable(
   "fee_assignments",
   {
