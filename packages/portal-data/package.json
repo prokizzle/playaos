@@ -218,13 +218,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@getbrevo/brevo": "^5.0.4",
     "@playa-os/auth": "workspace:*",
     "@playa-os/casl": "workspace:*",
     "@playa-os/db": "workspace:*",
     "@playa-os/portal-auth": "workspace:*",
     "@playa-os/portal-infra": "workspace:*",
     "@playa-os/shared": "workspace:*",
-    "@getbrevo/brevo": "^5.0.4",
     "@react-email/components": "^1.0.12",
     "ai": "^6.0.194",
     "date-fns": "^4.4.0",
@@ -239,6 +239,7 @@
     "react-dom": "19.2.7",
     "resend": "^6.12.4",
     "sanitize-html": "^2.17.3",
+    "uuid": "^14.0.0",
     "zod": "^4.4.3"
   },
   "peerDependencies": {
@@ -254,6 +255,7 @@
     "@types/nodemailer": "^8.0.0",
     "@types/react": "^19.2.16",
     "@types/sanitize-html": "^2.16.1",
+    "@types/uuid": "^11.0.0",
     "@vitejs/plugin-react": "^6.0.2",
     "fast-check": "^4.8.0",
     "typescript": "^6.0.3",

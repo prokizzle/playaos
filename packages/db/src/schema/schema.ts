@@ -1097,6 +1097,39 @@ export const bookingLinks = pgTable(
   ],
 );
 
+export const interviewBookingTokens = pgTable(
+  "interview_booking_tokens",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    applicationId: uuid("application_id").notNull(),
+    token: text().notNull().unique(),
+    bookingLinkId: uuid("booking_link_id").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow(),
+    orgId: uuid("org_id").notNull(),
+  },
+  (table) => [
+    index("idx_booking_tokens_application").using("btree", table.applicationId.asc().nullsLast().op("uuid_ops")),
+    index("idx_booking_tokens_token").using("btree", table.token.asc().nullsLast().op("text_ops")),
+    index("idx_booking_tokens_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    foreignKey({
+      columns: [table.applicationId],
+      foreignColumns: [applications.id],
+      name: "interview_booking_tokens_application_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.bookingLinkId],
+      foreignColumns: [bookingLinks.id],
+      name: "interview_booking_tokens_booking_link_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "interview_booking_tokens_org_id_fkey",
+    }).onDelete("cascade"),
+  ],
+);
+
 export const budgetItems = pgTable(
   "budget_items",
   {
