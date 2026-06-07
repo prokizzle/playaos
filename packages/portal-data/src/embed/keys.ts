@@ -8,27 +8,34 @@ import { randomBytes } from "node:crypto";
  * Format: pk_live_ + 32 hex chars (like Stripe's pk_live_* keys).
  */
 function generateCampKey(): string {
-  const random = randomBytes(32).toString("hex").slice(0, 32);
+  const random = randomBytes(16).toString("hex");
   return `pk_live_${random}`;
 }
 
 /**
- * Provision a default camp key for an org. Safe to call multiple times —
- * retries with a new random key on the unlikely event of a collision.
+ * Provision a default camp key for an org. Retries on unique constraint
+ * collisions (vanishingly rare). Propagates non-collision errors immediately.
  */
 export async function provisionCampKey(orgId: string, name = "Default"): Promise<string> {
-  // Retry loop for unique constraint collisions (vanishingly rare but possible).
   for (let attempt = 0; attempt < 3; attempt++) {
     const key = generateCampKey();
     try {
       await db.insert(campKeys).values({ orgId, key, name });
       return key;
-    } catch {
-      // Unique violation — regenerate and retry
-      if (attempt === 2) throw new Error("Failed to generate unique camp key after 3 attempts");
+    } catch (err) {
+      // Only retry on unique key collisions (23505); propagate everything else.
+      if (isUniqueViolation(err)) {
+        if (attempt === 2) throw new Error("Failed to generate unique camp key after 3 attempts");
+        continue;
+      }
+      throw err;
     }
   }
   throw new Error("Failed to generate unique camp key");
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return typeof err === "object" && err !== null && "code" in err && (err as { code: string }).code === "23505";
 }
 
 /**

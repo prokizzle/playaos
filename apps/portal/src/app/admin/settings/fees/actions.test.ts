@@ -26,8 +26,10 @@ vi.mock("@playa-os/portal-auth/context", () => ({
   }),
 }));
 
+const mockHasAdminRole = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+
 vi.mock("@playa-os/portal-auth/roles", () => ({
-  hasAdminRole: vi.fn(),
+  hasAdminRole: mockHasAdminRole,
 }));
 
 // Drizzle mock helpers
@@ -86,6 +88,9 @@ vi.mock("@playa-os/db/client", () => ({
         },
       }),
     }),
+    query: {
+      campYears: { findFirst: vi.fn().mockResolvedValue({ year: new Date().getFullYear(), status: "active" }) },
+    },
   },
 }));
 

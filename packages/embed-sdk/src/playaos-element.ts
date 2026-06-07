@@ -87,9 +87,11 @@ export abstract class PlayaosElement extends HTMLElement {
     this.shadow.innerHTML = `<slot><span aria-busy="true">Loading...</span></slot>`;
   }
 
-  /** Override to customize error UI */
+  /** Override to customize error UI. Safe from XSS: message is set via textContent. */
   protected _renderError(message: string): void {
-    this.shadow.innerHTML = `<slot><span role="alert" style="color:red">${message}</span></slot>`;
+    this.shadow.innerHTML = `<slot><span role="alert" style="color:red"></span></slot>`;
+    const span = this.shadow.querySelector("span[role='alert']");
+    if (span) span.textContent = message;
   }
 
   /** Subclass implements: render widget UI from org config */
