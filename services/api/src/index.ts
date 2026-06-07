@@ -23,6 +23,7 @@ import { embedWaivers } from "./routes/embed/waivers";
 import { health } from "./routes/health";
 import { status } from "./routes/status";
 import { v1Router } from "./routes/v1/index";
+import { webhookDb } from "./routes/webhooks/db";
 import { createContext } from "./trpc/context";
 import { appRouter } from "./trpc/router";
 
@@ -81,6 +82,7 @@ app.onError(errorHandler);
 // Health / status checks (no auth)
 app.route("/health", health);
 app.route("/status", status);
+app.route("/api/webhooks/db", webhookDb);
 
 // tRPC mount
 app.use(

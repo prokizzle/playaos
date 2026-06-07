@@ -35,16 +35,15 @@ BEGIN
   END IF;
 END $$;
 
--- Grant usage so authenticated users can query the foreign tables
-GRANT USAGE ON SCHEMA stripe TO authenticated;
-GRANT SELECT ON ALL TABLES IN SCHEMA stripe TO authenticated;
-ALTER DEFAULT PRIVILEGES IN SCHEMA stripe GRANT SELECT ON TABLES TO authenticated;
+-- Stripe foreign tables are NOT granted to authenticated. Access is only
+-- through the org-scoped view below, which enforces the tenant boundary.
 
--- Reconciliation view: org members with open Stripe invoices.
--- Joins organizations.stripe_customer_id → stripe.customers.id,
--- then stripe.customers.id → stripe.invoices.customer.
--- finance role only (rows filtered by org boundary in the members table).
-CREATE OR REPLACE VIEW public.stripe_open_invoices AS
+-- Reconciliation view: open Stripe invoices scoped to the caller's org.
+-- Uses security_invoker = true (PG 15+) so RLS on organizations is enforced
+-- even though the VIEW is owned by postgres (bypasses ownership).
+CREATE OR REPLACE VIEW public.stripe_open_invoices
+WITH (security_invoker = true)
+AS
 SELECT
   o.id AS org_id,
   o.slug AS org_slug,
@@ -59,6 +58,5 @@ SELECT
 FROM organizations o
 JOIN stripe.customers c ON c.id = o.stripe_customer_id
 JOIN stripe.invoices inv ON inv.customer = c.id
-WHERE inv.status = 'open';
-
-GRANT SELECT ON public.stripe_open_invoices TO authenticated;
+WHERE inv.status = 'open'
+  AND o.id = public.current_org_id();
