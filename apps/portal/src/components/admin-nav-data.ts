@@ -82,6 +82,7 @@ export const adminNavSections: SidebarNavSection[] = [
     title: "Logistics",
     items: [
       { href: "/admin/tickets", label: "Tickets", icon: Ticket, requiredRoles: ["operations"] },
+      { href: "/admin/vehicle-passes", label: "Vehicle Passes", icon: Car, requiredRoles: ["operations"] },
       { href: "/admin/sap", label: "Early Arrival", icon: Car, requiredRoles: ["operations"] },
       { href: "/admin/bikes", label: "Bike Fleet", icon: Bike, requiredRoles: ["operations"] },
       { href: "/admin/logistics", label: "Logistics", icon: Truck, requiredRoles: ["operations"] },

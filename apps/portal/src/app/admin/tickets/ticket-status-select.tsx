@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 
 interface TicketStatusSelectProps {
@@ -13,7 +14,7 @@ interface TicketStatusSelectProps {
   /** Year passed in so the placeholder text matches the camp's operating
    *  year (V3 — don't pull from server clock at render time). */
   year: number;
-  updateAction: (formData: FormData) => Promise<void>;
+  updateAction: (formData: FormData) => Promise<Result<void>>;
 }
 
 export function TicketStatusSelect({
@@ -27,13 +28,19 @@ export function TicketStatusSelect({
 }: TicketStatusSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, setIsPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   async function handleSubmit(formData: FormData) {
     setIsPending(true);
+    setError(null);
     try {
-      await updateAction(formData);
-      setIsOpen(false);
+      const result = await updateAction(formData);
+      if (result.success) {
+        setIsOpen(false);
+      } else {
+        setError(result.error);
+      }
     } finally {
       setIsPending(false);
     }
@@ -86,6 +93,12 @@ export function TicketStatusSelect({
                 className="input input-bordered input-sm w-full bg-base-200"
               />
             </fieldset>
+
+            {error && (
+              <div className="rounded bg-error/10 p-2 text-error text-sm" role="alert">
+                {error}
+              </div>
+            )}
 
             <div className="flex gap-2">
               <Button variant="primary" size="sm" className="flex-1" type="submit" loading={isPending}>
