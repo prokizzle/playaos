@@ -15,12 +15,14 @@ import type {
   BookingToken,
   BookSlotInput,
   BookSlotResponse,
+  CalendarStatus,
   CreateBookingTokenInput,
   DuesCreatePayload,
   DuesCreateResponse,
   DuesStatus,
   DuesUpdatePayload,
   DuesUpdateResponse,
+  GoogleCalendar,
   Member,
   MemberCreatePayload,
   MemberCreateResponse,
@@ -33,6 +35,7 @@ import type {
   OrgUpdateResponse,
   PaymentPageResponse,
   RescheduleInput,
+  SelectCalendarInput,
   SetAvailabilityInput,
   SetAvailabilityResponse,
   Shift,
@@ -547,6 +550,60 @@ export class PlayaOSClient {
             buildEmbedUrl(this.embedBaseUrl, `/admin/scheduling/availability/${encodeURIComponent(interviewerId)}`),
             opts.accessToken,
             payload,
+            opts.signal,
+          ),
+      },
+      calendar: {
+        /** Get Google Calendar connection status for an interviewer (PLA-726). Requires admin Bearer. */
+        status: (interviewerId: string, opts: { accessToken: string; signal?: AbortSignal }): Promise<CalendarStatus> =>
+          adminEmbed(
+            "GET",
+            buildEmbedUrl(this.embedBaseUrl, `/admin/scheduling/calendar/${encodeURIComponent(interviewerId)}/status`),
+            opts.accessToken,
+            undefined,
+            opts.signal,
+          ),
+        /** List available Google Calendars (PLA-726). Requires admin Bearer. */
+        listCalendars: (
+          interviewerId: string,
+          opts: { accessToken: string; signal?: AbortSignal },
+        ): Promise<{ calendars: GoogleCalendar[] }> =>
+          adminEmbed(
+            "GET",
+            buildEmbedUrl(
+              this.embedBaseUrl,
+              `/admin/scheduling/calendar/${encodeURIComponent(interviewerId)}/calendars`,
+            ),
+            opts.accessToken,
+            undefined,
+            opts.signal,
+          ),
+        /** Select which Google Calendar to use (PLA-726). Requires admin Bearer. */
+        select: (
+          interviewerId: string,
+          payload: SelectCalendarInput,
+          opts: { accessToken: string; signal?: AbortSignal },
+        ): Promise<{ calendarId: string }> =>
+          adminEmbed(
+            "PUT",
+            buildEmbedUrl(this.embedBaseUrl, `/admin/scheduling/calendar/${encodeURIComponent(interviewerId)}/select`),
+            opts.accessToken,
+            payload,
+            opts.signal,
+          ),
+        /** Disconnect Google Calendar from interviewer (PLA-726). Requires admin Bearer. */
+        disconnect: (
+          interviewerId: string,
+          opts: { accessToken: string; signal?: AbortSignal },
+        ): Promise<{ disconnected: boolean }> =>
+          adminEmbed(
+            "POST",
+            buildEmbedUrl(
+              this.embedBaseUrl,
+              `/admin/scheduling/calendar/${encodeURIComponent(interviewerId)}/disconnect`,
+            ),
+            opts.accessToken,
+            undefined,
             opts.signal,
           ),
       },
