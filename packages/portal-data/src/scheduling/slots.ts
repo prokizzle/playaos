@@ -1,245 +1,140 @@
-// Interview slot calculation engine
-// Computes available time slots based on interviewer availability,
-// overrides, and Google Calendar busy times
+import type { DbSchema } from "@playa-os/db/client";
+import { bookingLinks, interviewBookings, interviewerAvailability, interviewers } from "@playa-os/db/schema";
+import { and, eq, not } from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-import { addDays, addMinutes, eachDayOfInterval, format, getDay, setHours, setMinutes, startOfDay } from "date-fns";
-import { fromZonedTime, toZonedTime } from "date-fns-tz";
-
-import type { BusySlot } from "../google/calendar";
-
-export interface AvailabilityPattern {
-  day_of_week: number;
-  start_time: string; // "HH:mm:ss"
-  end_time: string;
-  timezone: string;
+export interface AvailableSlot {
+  startsAt: string;
+  endsAt: string;
+  interviewerName?: string;
 }
 
-export interface AvailabilityOverride {
-  override_date: string; // "YYYY-MM-DD"
-  override_type: "block" | "available";
-  start_time: string | null;
-  end_time: string | null;
+interface SlotParams {
+  durationMinutes: number;
+  bufferBeforeMinutes: number;
+  bufferAfterMinutes: number;
+  minNoticeHours: number;
+  maxDaysAhead: number;
 }
 
-export interface BookingConfig {
-  duration_minutes: number;
-  buffer_before_minutes: number;
-  buffer_after_minutes: number;
-  min_notice_hours: number;
-  max_days_ahead: number;
-}
-
-export interface TimeSlot {
-  start: Date;
-  end: Date;
-  interviewerId: string;
-}
-
-const DEFAULT_AVAILABILITY_TIMEZONE = "America/Los_Angeles";
-
-/**
- * Parse time string "HH:mm:ss" into hours and minutes
- */
-function parseTime(time: string): { hours: number; minutes: number } {
-  const [hours, minutes] = time.split(":").map(Number);
-  return { hours, minutes };
-}
-
-/**
- * Get available time ranges for a specific day based on patterns and overrides
- */
-function getAvailabilityForDate(
-  date: Date,
-  patterns: AvailabilityPattern[],
-  overrides: AvailabilityOverride[],
-): Array<{ start: Date; end: Date; timezone: string }> {
-  const overrideTimezone = patterns[0]?.timezone ?? DEFAULT_AVAILABILITY_TIMEZONE;
-  const overrideLocalDate = toZonedTime(date, overrideTimezone);
-  const dateStr = format(overrideLocalDate, "yyyy-MM-dd");
-
-  // Check for date-specific overrides first
-  const dateOverrides = overrides.filter((o) => o.override_date === dateStr);
-
-  // If there's a block override, no availability
-  if (dateOverrides.some((o) => o.override_type === "block")) {
-    return [];
-  }
-
-  // If there are 'available' overrides, use those instead of patterns
-  const availableOverrides = dateOverrides.filter((o) => o.override_type === "available");
-  if (availableOverrides.length > 0) {
-    return availableOverrides
-      .filter(
-        (o): o is typeof o & { start_time: string; end_time: string } => o.start_time !== null && o.end_time !== null,
-      )
-      .map((o) => {
-        const { hours: startHours, minutes: startMinutes } = parseTime(o.start_time);
-        const { hours: endHours, minutes: endMinutes } = parseTime(o.end_time);
-
-        const timezone = overrideTimezone;
-        const dayStart = startOfDay(overrideLocalDate);
-
-        return {
-          start: fromZonedTime(setMinutes(setHours(dayStart, startHours), startMinutes), timezone),
-          end: fromZonedTime(setMinutes(setHours(dayStart, endHours), endMinutes), timezone),
-          timezone,
-        };
-      });
-  }
-
-  // Use regular patterns for this day of week
-  const dayPatterns = patterns.filter((p) => getDay(toZonedTime(date, p.timezone)) === p.day_of_week);
-
-  return dayPatterns.map((pattern) => {
-    const { hours: startHours, minutes: startMinutes } = parseTime(pattern.start_time);
-    const { hours: endHours, minutes: endMinutes } = parseTime(pattern.end_time);
-
-    const dayStart = startOfDay(toZonedTime(date, pattern.timezone));
-
-    return {
-      start: fromZonedTime(setMinutes(setHours(dayStart, startHours), startMinutes), pattern.timezone),
-      end: fromZonedTime(setMinutes(setHours(dayStart, endHours), endMinutes), pattern.timezone),
-      timezone: pattern.timezone,
-    };
+/** Load slot computation parameters from a booking link. */
+export async function getSlotParams(
+  client: PostgresJsDatabase<DbSchema>,
+  bookingLinkId: string,
+): Promise<SlotParams | null> {
+  const link = await client.query.bookingLinks.findFirst({
+    columns: {
+      durationMinutes: true,
+      bufferBeforeMinutes: true,
+      bufferAfterMinutes: true,
+      minNoticeHours: true,
+      maxDaysAhead: true,
+    },
+    where: and(eq(bookingLinks.id, bookingLinkId), eq(bookingLinks.isActive, true)),
   });
+
+  if (!link) return null;
+
+  return {
+    durationMinutes: link.durationMinutes,
+    bufferBeforeMinutes: link.bufferBeforeMinutes,
+    bufferAfterMinutes: link.bufferAfterMinutes,
+    minNoticeHours: link.minNoticeHours,
+    maxDaysAhead: link.maxDaysAhead,
+  };
 }
 
 /**
- * Check if a time slot conflicts with any busy period
+ * Compute available interview slots by subtracting existing bookings
+ * from interviewer availability windows. Parameters come from the
+ * booking link configuration.
  */
-function conflictsWithBusy(slot: { start: Date; end: Date }, busySlots: BusySlot[]): boolean {
-  return busySlots.some((busy) => {
-    // Conflict if slot overlaps with busy period
-    return slot.start < busy.end && slot.end > busy.start;
-  });
-}
-
-/**
- * Generate available interview slots for an interviewer
- */
-export function generateSlots(
-  interviewerId: string,
-  patterns: AvailabilityPattern[],
-  overrides: AvailabilityOverride[],
-  busySlots: BusySlot[],
-  existingBookings: Array<{ starts_at: string; ends_at: string }>,
-  config: BookingConfig,
-  _candidateTimezone: string,
-): TimeSlot[] {
-  const slots: TimeSlot[] = [];
+export async function computeAvailableSlots(
+  client: PostgresJsDatabase<DbSchema>,
+  orgId: string,
+  params: SlotParams,
+): Promise<AvailableSlot[]> {
   const now = new Date();
+  const minStart = new Date(now.getTime() + params.minNoticeHours * 60 * 60 * 1000);
+  const maxEnd = new Date(now.getTime() + params.maxDaysAhead * 24 * 60 * 60 * 1000);
 
-  // Calculate date range
-  const minStartTime = addMinutes(now, config.min_notice_hours * 60);
-  const startDate = startOfDay(minStartTime);
-  const endDate = addDays(startOfDay(now), config.max_days_ahead);
+  // Fetch active interviewers
+  const activeInterviewers = await client
+    .select({ id: interviewers.id, userId: interviewers.userId })
+    .from(interviewers)
+    .where(and(eq(interviewers.orgId, orgId), eq(interviewers.isActive, true)));
 
-  // Convert existing bookings to busy slots
-  const bookingBusySlots: BusySlot[] = existingBookings.map((b) => ({
-    start: addMinutes(new Date(b.starts_at), -config.buffer_before_minutes),
-    end: addMinutes(new Date(b.ends_at), config.buffer_after_minutes),
-  }));
+  const interviewerIds = activeInterviewers.map((i) => i.id);
+  if (interviewerIds.length === 0) return [];
 
-  const allBusySlots = [...busySlots, ...bookingBusySlots];
+  // Fetch availability windows
+  const windows = await client
+    .select({
+      interviewerId: interviewerAvailability.interviewerId,
+      dayOfWeek: interviewerAvailability.dayOfWeek,
+      startTime: interviewerAvailability.startTime,
+      endTime: interviewerAvailability.endTime,
+    })
+    .from(interviewerAvailability)
+    .where(eq(interviewerAvailability.orgId, orgId))
+    .orderBy(interviewerAvailability.dayOfWeek, interviewerAvailability.startTime);
 
-  // Iterate through each day
-  const days = eachDayOfInterval({ start: startDate, end: endDate });
+  const filteredWindows = windows.filter((w) => interviewerIds.some((id) => id === w.interviewerId));
+  if (filteredWindows.length === 0) return [];
 
-  for (const day of days) {
-    const availableRanges = getAvailabilityForDate(day, patterns, overrides);
+  // Fetch existing bookings that overlap the range
+  const existingBookings = await client
+    .select({
+      startsAt: interviewBookings.startsAt,
+      endsAt: interviewBookings.endsAt,
+    })
+    .from(interviewBookings)
+    .where(and(eq(interviewBookings.orgId, orgId), not(eq(interviewBookings.status, "cancelled"))));
 
-    for (const range of availableRanges) {
-      // Generate slots within this availability range
-      let slotStart = range.start;
-      const totalSlotDuration = config.duration_minutes + config.buffer_after_minutes;
+  const slots: AvailableSlot[] = [];
+  const slotMs = params.durationMinutes * 60 * 1000;
+  const bufferBeforeMs = params.bufferBeforeMinutes * 60 * 1000;
+  const bufferAfterMs = params.bufferAfterMinutes * 60 * 1000;
 
-      while (addMinutes(slotStart, totalSlotDuration) <= range.end) {
-        const slotEnd = addMinutes(slotStart, config.duration_minutes);
-        const slotWithBuffer = {
-          start: addMinutes(slotStart, -config.buffer_before_minutes),
-          end: addMinutes(slotEnd, config.buffer_after_minutes),
-        };
+  for (let day = 0; day < params.maxDaysAhead; day++) {
+    const date = new Date(now.getTime() + day * 24 * 60 * 60 * 1000);
+    if (date < minStart) continue;
 
-        // Check constraints
-        const isAfterMinNotice = slotStart >= minStartTime;
-        const noConflicts = !conflictsWithBusy(slotWithBuffer, allBusySlots);
-        const bufferWithinAvailability = slotWithBuffer.start >= range.start && slotWithBuffer.end <= range.end;
+    const dayOfWeek = date.getDay();
+    const dayWindows = filteredWindows.filter((w) => w.dayOfWeek === dayOfWeek);
 
-        if (isAfterMinNotice && noConflicts && bufferWithinAvailability) {
+    for (const w of dayWindows) {
+      const [startH, startM] = w.startTime.split(":").map(Number);
+      const [endH, endM] = w.endTime.split(":").map(Number);
+
+      const windowStart = new Date(date);
+      windowStart.setHours(startH, startM, 0, 0);
+      const windowEnd = new Date(date);
+      windowEnd.setHours(endH, endM, 0, 0);
+
+      let cursor = windowStart.getTime();
+      while (cursor + slotMs <= windowEnd.getTime()) {
+        const slotStart = cursor;
+        const slotEnd = cursor + slotMs;
+
+        // Check overlap with existing bookings (including buffers)
+        const blockedStart = slotStart - bufferBeforeMs;
+        const blockedEnd = slotEnd + bufferAfterMs;
+        const isBlocked = existingBookings.some(
+          (b) => new Date(b.startsAt).getTime() < blockedEnd && new Date(b.endsAt).getTime() > blockedStart,
+        );
+
+        if (!isBlocked) {
           slots.push({
-            start: slotStart,
-            end: slotEnd,
-            interviewerId,
+            startsAt: new Date(slotStart).toISOString(),
+            endsAt: new Date(slotEnd).toISOString(),
           });
         }
 
-        // Move to next potential slot
-        slotStart = addMinutes(slotStart, 30); // 30-minute increments
+        cursor += slotMs;
       }
     }
   }
 
   return slots;
-}
-
-/**
- * Format slots for API response with candidate's timezone
- */
-export function formatSlotsForTimezone(
-  slots: TimeSlot[],
-  timezone: string,
-): Array<{
-  start: string;
-  end: string;
-  startLocal: string;
-  endLocal: string;
-  interviewerId: string;
-}> {
-  return slots.map((slot) => {
-    const startLocal = toZonedTime(slot.start, timezone);
-    const endLocal = toZonedTime(slot.end, timezone);
-
-    return {
-      start: slot.start.toISOString(),
-      end: slot.end.toISOString(),
-      startLocal: format(startLocal, "yyyy-MM-dd'T'HH:mm:ss"),
-      endLocal: format(endLocal, "yyyy-MM-dd'T'HH:mm:ss"),
-      interviewerId: slot.interviewerId,
-    };
-  });
-}
-
-/**
- * Select best interviewer for a slot using round-robin
- */
-export function selectInterviewer(
-  slots: TimeSlot[],
-  workloads: Array<{ interviewer_id: string; pending_interviews: number; last_assigned_at: string | null }>,
-): string | null {
-  if (slots.length === 0) return null;
-
-  // Get unique interviewer IDs that have this slot available
-  const availableInterviewerIds = [...new Set(slots.map((s) => s.interviewerId))];
-
-  // Filter workloads to only available interviewers
-  const availableWorkloads = workloads.filter((w) => availableInterviewerIds.includes(w.interviewer_id));
-
-  if (availableWorkloads.length === 0) return null;
-
-  // Sort by fewest pending interviews, then by longest since last assignment
-  availableWorkloads.sort((a, b) => {
-    if (a.pending_interviews !== b.pending_interviews) {
-      return a.pending_interviews - b.pending_interviews;
-    }
-    // Null last_assigned_at means never assigned - prioritize these
-    const aDate = a.last_assigned_at;
-    const bDate = b.last_assigned_at;
-    if (!aDate && bDate) return -1;
-    if (aDate && !bDate) return 1;
-    if (!aDate || !bDate) return 0;
-    // Both have last_assigned_at at this point
-    return new Date(aDate).getTime() - new Date(bDate).getTime();
-  });
-
-  return availableWorkloads[0].interviewer_id;
 }

@@ -346,3 +346,45 @@ export interface SetAvailabilityInput {
 export interface SetAvailabilityResponse {
   windows: { count: number };
 }
+
+// --- Interview Booking Tokens + Schedule (PLA-714) -------------------------
+
+export interface CreateBookingTokenInput {
+  applicationId: string;
+  bookingLinkId: string;
+  expiresAt?: string;
+}
+
+export interface BookingToken {
+  id: string;
+  applicationId: string;
+  token: string;
+  url: string;
+  expiresAt: string | null;
+  createdAt: string | null;
+}
+
+export interface AvailableSlot {
+  startsAt: string;
+  endsAt: string;
+  interviewerName?: string;
+}
+
+export interface BookSlotInput {
+  slotUtcStart: string;
+  name: string;
+  email: string;
+  interviewerId?: string;
+  timezone?: string;
+}
+
+export interface BookSlotResponse {
+  bookingId: string;
+  applicationStatus: string;
+}
+
+export interface RescheduleInput {
+  slotUtcStart: string;
+  interviewerId?: string;
+  timezone?: string;
+}

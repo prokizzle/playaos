@@ -12,6 +12,10 @@ import type {
   ApplicationStatus,
   ApplicationTransitionPayload,
   ApplicationTransitionResponse,
+  BookingToken,
+  BookSlotInput,
+  BookSlotResponse,
+  CreateBookingTokenInput,
   DuesCreatePayload,
   DuesCreateResponse,
   DuesStatus,
@@ -28,6 +32,7 @@ import type {
   OrgUpdatePayload,
   OrgUpdateResponse,
   PaymentPageResponse,
+  RescheduleInput,
   SetAvailabilityInput,
   SetAvailabilityResponse,
   Shift,
@@ -545,6 +550,83 @@ export class PlayaOSClient {
             opts.signal,
           ),
       },
+      bookingTokens: {
+        /** Create a booking token for an application's interview link (PLA-714). Requires admin Bearer token. */
+        create: (
+          payload: CreateBookingTokenInput,
+          opts: { accessToken: string; signal?: AbortSignal },
+        ): Promise<BookingToken> =>
+          adminEmbed(
+            "POST",
+            buildEmbedUrl(this.embedBaseUrl, "/admin/booking-tokens"),
+            opts.accessToken,
+            payload,
+            opts.signal,
+          ),
+        /** Get an existing booking token for an application (PLA-714). Requires admin Bearer token. */
+        get: (applicationId: string, opts: { accessToken: string; signal?: AbortSignal }): Promise<BookingToken> =>
+          adminEmbed(
+            "GET",
+            buildEmbedUrl(this.embedBaseUrl, `/admin/booking-tokens/${encodeURIComponent(applicationId)}`),
+            opts.accessToken,
+            undefined,
+            opts.signal,
+          ),
+      },
+    },
+  };
+
+  // Public embed-booking endpoints (PLA-714). No auth — these are the
+  // applicant-facing schedule surface using the hashed booking token.
+  readonly schedule = {
+    /** List available interview slots for a booking token (PLA-714). Public. */
+    getSlots: (
+      token: string,
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ slots: { startsAt: string; endsAt: string }[] }> => {
+      const url = `${this.embedBaseUrl}/api/embed/v1/schedule/${encodeURIComponent(token)}`;
+      return fetch(url, { signal: opts?.signal }).then((res) => {
+        if (!res.ok) throw parseError(res);
+        return res.json() as Promise<{ slots: { startsAt: string; endsAt: string }[] }>;
+      });
+    },
+    /** Book an interview slot (PLA-714). Public. */
+    book: (token: string, payload: BookSlotInput, opts?: { signal?: AbortSignal }): Promise<BookSlotResponse> => {
+      const url = `${this.embedBaseUrl}/api/embed/v1/schedule/${encodeURIComponent(token)}/book`;
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: opts?.signal,
+      }).then((res) => {
+        if (!res.ok) throw parseError(res);
+        return res.json() as Promise<BookSlotResponse>;
+      });
+    },
+    /** Cancel an interview booking (PLA-714). Public. */
+    cancel: (token: string, opts?: { signal?: AbortSignal }): Promise<BookSlotResponse> => {
+      const url = `${this.embedBaseUrl}/api/embed/v1/schedule/${encodeURIComponent(token)}/cancel`;
+      return fetch(url, { method: "POST", signal: opts?.signal }).then((res) => {
+        if (!res.ok) throw parseError(res);
+        return res.json() as Promise<BookSlotResponse>;
+      });
+    },
+    /** Reschedule an interview booking (PLA-714). Public. */
+    reschedule: (
+      token: string,
+      payload: RescheduleInput,
+      opts?: { signal?: AbortSignal },
+    ): Promise<BookSlotResponse> => {
+      const url = `${this.embedBaseUrl}/api/embed/v1/schedule/${encodeURIComponent(token)}/reschedule`;
+      return fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: opts?.signal,
+      }).then((res) => {
+        if (!res.ok) throw parseError(res);
+        return res.json() as Promise<BookSlotResponse>;
+      });
     },
   };
 }
