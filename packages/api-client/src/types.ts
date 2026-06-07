@@ -388,3 +388,23 @@ export interface RescheduleInput {
   interviewerId?: string;
   timezone?: string;
 }
+
+// --- Scheduling Calendar OAuth (PLA-726) ------------------------------------
+
+export interface CalendarStatus {
+  connected: boolean;
+  provider: string;
+  calendarId: string | null;
+  calendarName?: string | null;
+}
+
+export interface GoogleCalendar {
+  id: string;
+  summary: string;
+  primary?: boolean;
+}
+
+export interface SelectCalendarInput {
+  calendarId: string;
+  calendarName?: string;
+}
