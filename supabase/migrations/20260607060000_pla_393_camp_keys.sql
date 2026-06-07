@@ -21,13 +21,11 @@ ALTER TABLE camp_keys ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY camp_keys_admin_read ON camp_keys
   FOR SELECT
-  TO authenticated
   USING (public.current_org_id() = org_id);
 
 -- Auto-provision a default camp key for existing orgs that don't have one.
--- gen_random_bytes(32) → 64 hex chars; truncate to 32 to satisfy the CHECK constraint.
 INSERT INTO camp_keys (org_id, key, name)
-SELECT id, 'pk_live_' || substring(encode(gen_random_bytes(32), 'hex'), 1, 32), 'Default'
+SELECT id, 'pk_live_' || encode(gen_random_bytes(32), 'hex'), 'Default'
 FROM organizations
 WHERE NOT EXISTS (
   SELECT 1 FROM camp_keys WHERE camp_keys.org_id = organizations.id
