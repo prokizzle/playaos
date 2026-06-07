@@ -4489,6 +4489,33 @@ export const orgConfigs = pgTable(
   ],
 );
 
+export const campKeys = pgTable(
+  "camp_keys",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    key: text().notNull(),
+    name: text().default("Default").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "string" }),
+  },
+  (table) => [
+    index("idx_camp_keys_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    uniqueIndex("idx_camp_keys_key").using("btree", table.key.asc().nullsLast().op("text_ops")),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "camp_keys_org_id_fkey",
+    }).onDelete("cascade"),
+    pgPolicy("camp_keys_admin_read", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+  ],
+);
+
 export const pageBlocks = pgTable(
   "page_blocks",
   {
