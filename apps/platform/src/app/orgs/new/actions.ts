@@ -107,7 +107,7 @@ export async function createOrg(
       // PLA-393: auto-provision a default camp key on org creation.
       await tx.insert(campKeys).values({
         orgId: org.id,
-        key: `pk_live_${randomBytes(32).toString("hex").slice(0, 32)}`,
+        key: `pk_live_${randomBytes(16).toString("hex")}`,
         name: "Default",
       });
       await tx

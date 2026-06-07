@@ -4498,6 +4498,7 @@ export const campKeys = pgTable(
     name: text().default("Default").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "string" }),
+    allowedEmbedOrigins: text("allowed_embed_origins").array(),
   },
   (table) => [
     index("idx_camp_keys_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),

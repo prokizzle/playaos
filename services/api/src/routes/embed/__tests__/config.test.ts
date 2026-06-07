@@ -29,7 +29,7 @@ describe("GET /api/embed/v1/config", () => {
     const res = await req("/");
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.code).toBe("INVALID_KEY");
+    expect(body.code).toBe("invalid_key");
   });
 
   it("returns 400 when camp_key has invalid format", async () => {
@@ -42,7 +42,7 @@ describe("GET /api/embed/v1/config", () => {
 
     const res = await req("/?camp_key=pk_live_00000000000000000000000000000000");
     expect(res.status).toBe(404);
-    expect((await res.json()).code).toBe("NOT_FOUND");
+    expect((await res.json()).code).toBe("not_found");
   });
 
   it("returns org config for valid active key", async () => {
