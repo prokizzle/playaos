@@ -80,7 +80,7 @@ export function VehiclePassStatusSelect({
               <Button variant="primary" size="sm" className="flex-1" type="submit" loading={isPending}>
                 {isPending ? "Saving..." : "Save"}
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => setIsOpen(false)}>
+              <Button variant="ghost" size="sm" type="button" onClick={() => setIsOpen(false)}>
                 Cancel
               </Button>
             </div>

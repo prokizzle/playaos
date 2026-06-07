@@ -58,6 +58,7 @@ vi.mock("@playa-os/db", () => {
       ownerSupabaseUserId: "organizations.ownerSupabaseUserId",
     },
     profiles: {},
+    campKeys: {},
   };
 });
 
