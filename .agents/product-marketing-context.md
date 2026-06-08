@@ -4,7 +4,7 @@
 
 ## Product Overview
 **One-liner:** The operating system for Burning Man theme camps.
-**What it does:** Playa OS is a multi-tenant SaaS platform that replaces the spreadsheets, Google Forms, and group chats that camp leads use to run a Burning Man theme camp. It handles the full member lifecycle — applications, approvals, dues collection, shift scheduling, logistics, documents, and real-time check-in.
+**What it does:** PlayaOS is a multi-tenant SaaS platform that replaces the spreadsheets, Google Forms, and group chats that camp leads use to run a Burning Man theme camp. It handles the full member lifecycle — applications, approvals, dues collection, shift scheduling, logistics, documents, and real-time check-in.
 **Product category:** Camp management software / community membership platform
 **Product type:** SaaS, self-serve
 **Business model:** Free tier (up to 25 members, 1 admin, 1 camp) → Pro ($?/mo, 150 members, 5 admins, custom domain) → Scale ($?/mo, unlimited members/admins, 10 camps). Upgrade/downgrade UI exists; payment flow not yet implemented.

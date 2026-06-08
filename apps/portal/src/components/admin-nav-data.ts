@@ -138,7 +138,7 @@ export const adminNavSections: SidebarNavSection[] = [
       { href: "/admin/settings/givebutter-widgets", label: "Givebutter Widgets", requiredRoles: ["finance"] },
       { href: "/admin/settings/discounts", label: "Discounts", requiredRoles: ["finance"] },
       { href: "/admin/settings/dates", label: "Important Dates" },
-      { href: "/admin/settings/scheduling", label: "Interview Scheduling", requiredRoles: ["membership"] },
+      { href: "/admin/settings/scheduling", label: "Vibe Check Scheduling", requiredRoles: ["membership"] },
       { href: "/admin/settings/integrations", label: "Integrations" },
       { href: "/admin/settings/branding", label: "Branding" },
       { href: "/admin/settings/theme", label: "Theme" },

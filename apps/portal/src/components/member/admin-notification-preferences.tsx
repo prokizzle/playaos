@@ -20,7 +20,7 @@ const NOTIFICATION_TYPES = [
   {
     key: "applications" as const,
     label: "Applications",
-    description: "New applications, status changes, interviews",
+    description: "New applications, status changes, vibe checks",
   },
   {
     key: "payments" as const,

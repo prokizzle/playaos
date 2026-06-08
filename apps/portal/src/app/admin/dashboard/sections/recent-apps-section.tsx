@@ -8,14 +8,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { TableSection } from "@playa-os/portal-ui/ui/table-section";
 import { and, eq } from "drizzle-orm";
 
-const statusBadgeClass: Record<string, string> = {
-  pending: "badge-warning",
-  invite_sent: "badge-info",
-  interview_scheduled: "badge-primary",
-  approved: "badge-success",
-  waitlisted: "badge-neutral",
-  rejected: "badge-error",
-};
+import { getStatusColor, getStatusLabel } from "../../members/member-status";
 
 export async function RecentAppsSection() {
   try {
@@ -63,8 +56,8 @@ export async function RecentAppsSection() {
                     </td>
                     <td className="hidden py-2.5 text-base-content/60 text-sm sm:table-cell">{profile?.email}</td>
                     <td className="py-2.5">
-                      <span className={`badge badge-sm ${statusBadgeClass[app.status ?? "pending"] || "badge-ghost"}`}>
-                        {app.status ?? "pending"}
+                      <span className={`badge badge-sm ${getStatusColor(app.status ?? "pending")}`}>
+                        {getStatusLabel(app.status ?? "pending")}
                       </span>
                     </td>
                   </tr>

@@ -283,7 +283,7 @@ export function checkAdminGate(input: GateCheckInput): GateResult {
   const hasInterviewerSetup = input.hasInterviewerSetup === true;
   requirements.push({
     id: "interviewer_setup",
-    label: "Interview scheduling configured",
+    label: "Vibe check scheduling configured",
     status: hasInterviewerSetup ? "complete" : "incomplete",
     actionUrl: hasInterviewerSetup ? undefined : "/admin/settings/scheduling",
     actionLabel: hasInterviewerSetup ? undefined : "Set up scheduling",

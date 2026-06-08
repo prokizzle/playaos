@@ -28,7 +28,7 @@ const SERVICES: Omit<ServiceConfig, "connected">[] = [
   {
     id: "calendar",
     name: "Google Calendar",
-    description: "Interview scheduling and camp event management",
+    description: "Vibe check scheduling and camp event management",
     scopes: GOOGLE_CALENDAR_SCOPES,
   },
   {

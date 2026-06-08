@@ -14,12 +14,12 @@ interface InterviewerAssignedProps {
 }
 
 const DEFAULTS: EmailTemplateContent = {
-  subject: "New interview assignment: {{applicantName}}",
+  subject: "New vibe check assignment: {{applicantName}}",
   previewText: "You've been assigned as interviewer for {{applicantName}}",
-  heading: "New Interview Assignment",
+  heading: "New Interviewer Assignment",
   body: `Hi {{interviewerFirstName}},
 
-You've been assigned as the interviewer for **{{applicantName}}**. Please review their application and reach out to schedule an interview.`,
+You've been assigned as the interviewer for **{{applicantName}}**. Please review their application and reach out to schedule a vibe check.`,
   ctaText: "View Application",
   ctaUrl: "{{applicationUrl}}",
   signOff: "",
@@ -49,7 +49,8 @@ export function InterviewerAssignedEmail({
       )}
 
       <Text style={styles.paragraph}>
-        Once you&apos;ve completed the interview, mark it as complete in the admin panel and add any notes or red flags.
+        Once you&apos;ve completed the vibe check, mark it as complete in the admin panel and add any notes or red
+        flags.
       </Text>
     </BaseTemplate>
   );

@@ -23,19 +23,19 @@ const STATUS_CONFIG = [
   },
   {
     value: "invite_sent",
-    label: "Interview Invite Sent",
+    label: "Vibe Check Invite Sent",
     badgeClass: "badge-info",
     sectionClass: "border-info bg-info/10",
   },
   {
     value: "interview_scheduled",
-    label: "Interview Scheduled",
+    label: "Vibe Check Scheduled",
     badgeClass: "badge-primary",
     sectionClass: "border-primary bg-primary/10",
   },
   {
     value: "interviewed",
-    label: "Interviewed",
+    label: "Vibe Check Complete",
     badgeClass: "badge-secondary",
     sectionClass: "border-secondary bg-secondary/10",
   },

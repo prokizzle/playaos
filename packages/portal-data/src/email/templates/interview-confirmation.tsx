@@ -24,9 +24,9 @@ interface InterviewConfirmationProps {
 function getCandidateDefaults(): EmailTemplateContent {
   const camp = getCampBranding();
   return {
-    subject: `Interview Confirmed - ${camp.name}`,
-    previewText: `Your ${camp.name} interview is confirmed!`,
-    heading: "Interview Confirmed!",
+    subject: `Vibe Check Confirmed - ${camp.name}`,
+    previewText: `Your ${camp.name} vibe check is confirmed!`,
+    heading: "Vibe Check Confirmed!",
     body: "Hi {{candidateName}}, we're looking forward to meeting you!",
     ctaText: "Join Video Call",
     ctaUrl: "{{meetLink}}",
@@ -37,10 +37,10 @@ function getCandidateDefaults(): EmailTemplateContent {
 
 function getInterviewerDefaults(): EmailTemplateContent {
   return {
-    subject: "New Interview Scheduled: {{candidateName}}",
-    previewText: "Interview scheduled with {{candidateName}}",
-    heading: "New Interview Scheduled",
-    body: "Hi {{interviewerName}}, you have a new interview scheduled with {{candidateName}}.",
+    subject: "New Vibe Check Scheduled: {{candidateName}}",
+    previewText: "Vibe check scheduled with {{candidateName}}",
+    heading: "New Vibe Check Scheduled",
+    body: "Hi {{interviewerName}}, you have a new vibe check scheduled with {{candidateName}}.",
     ctaText: "Join Google Meet",
     ctaUrl: "{{meetLink}}",
     signOff: "",
@@ -101,13 +101,13 @@ export function InterviewConfirmationEmail({
 
   if (isInterviewerCopy) {
     return (
-      <BaseTemplate preview={`Interview scheduled with ${candidateName}`} baseContent={baseContent}>
-        <Text style={styles.heading}>New Interview Scheduled</Text>
+      <BaseTemplate preview={`Vibe check scheduled with ${candidateName}`} baseContent={baseContent}>
+        <Text style={styles.heading}>New Vibe Check Scheduled</Text>
 
         <Text style={styles.paragraph}>Hi {interviewerName},</Text>
 
         <Text style={styles.paragraph}>
-          You have a new interview scheduled with <strong>{candidateName}</strong>.
+          You have a new vibe check scheduled with <strong>{candidateName}</strong>.
         </Text>
 
         <Section style={styles.highlight}>
@@ -124,7 +124,7 @@ export function InterviewConfirmationEmail({
         )}
 
         <Text style={styles.paragraph}>
-          <strong>Reminder:</strong> Review the applicant&apos;s profile before the call. Use the Interview Guide panel
+          <strong>Reminder:</strong> Review the applicant&apos;s profile before the call. Use the Vibe Check Guide panel
           for the conversation script and red flags to watch for.
         </Text>
       </BaseTemplate>
@@ -132,13 +132,13 @@ export function InterviewConfirmationEmail({
   }
 
   return (
-    <BaseTemplate preview={`Your ${camp.name} interview is confirmed!`} baseContent={baseContent}>
-      <Text style={styles.heading}>Interview Confirmed!</Text>
+    <BaseTemplate preview={`Your ${camp.name} vibe check is confirmed!`} baseContent={baseContent}>
+      <Text style={styles.heading}>Vibe Check Confirmed!</Text>
 
       <Text style={styles.paragraph}>Hi {candidateName},</Text>
 
       <Text style={styles.paragraph}>
-        Awesome news! Your interview with {camp.name} is all set. We&apos;re looking forward to meeting you!
+        Awesome news! Your vibe check with {camp.name} is all set. We&apos;re looking forward to meeting you!
       </Text>
 
       <Section style={styles.highlight}>

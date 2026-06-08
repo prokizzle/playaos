@@ -23,7 +23,7 @@ import { GoogleConnectButton } from "./google-connect-button";
 import { SchedulingTypeToggle } from "./scheduling-type-toggle";
 
 export const metadata: Metadata = {
-  title: "Interview Scheduling | Admin Settings",
+  title: "Vibe Check Scheduling | Admin Settings",
 };
 
 interface PageProps {
@@ -131,8 +131,8 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
       </FeatureGate>
 
       <div>
-        <h1 className="font-bold text-2xl text-base-content">Interview Scheduling</h1>
-        <p className="mt-1 text-base-content/70">Manage your availability for conducting applicant interviews.</p>
+        <h1 className="font-bold text-2xl text-base-content">Vibe Check Scheduling</h1>
+        <p className="mt-1 text-base-content/70">Manage your availability for conducting applicant vibe checks.</p>
       </div>
 
       {/* Scheduling Method Selection */}
@@ -140,7 +140,7 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
         <div className="card-body">
           <h2 className="mb-4 font-semibold text-base-content text-lg">Scheduling Method</h2>
           <p className="mb-6 text-base-content/70 text-sm">
-            Choose how you want to manage your interview availability.
+            Choose how you want to manage your vibe check availability.
           </p>
 
           <SchedulingTypeToggle currentType={schedulingType} />
@@ -155,7 +155,7 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
               <div className="card-body">
                 <h2 className="mb-4 font-semibold text-base-content text-lg">Google Calendar</h2>
                 <p className="mb-4 text-base-content/70 text-sm">
-                  Connect your Google Calendar to automatically sync your availability and create interview events.
+                  Connect your Google Calendar to automatically sync your availability and create vibe check events.
                 </p>
 
                 <GoogleConnectButton isConnected={isGoogleConnected} />
@@ -174,8 +174,8 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
                 <div className="card-body">
                   <h2 className="mb-4 font-semibold text-base-content text-lg">Weekly Availability</h2>
                   <p className="mb-6 text-base-content/70 text-sm">
-                    Set your recurring weekly schedule for interviews. Times outside these windows will not be available
-                    for booking.
+                    Set your recurring weekly schedule for vibe checks. Times outside these windows will not be
+                    available for booking.
                   </p>
 
                   <AvailabilityEditor
@@ -204,8 +204,8 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
               <div className="rounded-lg border border-warning/30 bg-warning/10 p-6">
                 <h3 className="mb-2 font-semibold text-warning">Connect Your Calendar</h3>
                 <p className="text-base-content/70 text-sm">
-                  To start conducting interviews with Google Calendar, you need to connect your account. This allows us
-                  to check your availability and create interview events automatically.
+                  To start conducting vibe checks with Google Calendar, you need to connect your account. This allows us
+                  to check your availability and create vibe check events automatically.
                 </p>
               </div>
             )}
@@ -241,14 +241,14 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
           <div className="card-body">
             <h2 className="mb-4 font-semibold text-base-content text-lg">Reply to Schedule</h2>
             <p className="text-base-content/70 text-sm">
-              When you send an interview invite, applicants will be asked to reply to the email with several times
+              When you send a vibe check invite, applicants will be asked to reply to the email with several times
               they&apos;re available in the next few days. Their reply will be forwarded directly to your email so you
               can coordinate a time.
             </p>
 
             <div className="mt-4 rounded-lg border border-success/30 bg-success/10 p-4">
               <p className="text-sm text-success">
-                No additional setup needed. You&apos;re all set to send interview invites.
+                No additional setup needed. You&apos;re all set to send vibe check invites.
               </p>
             </div>
           </div>
@@ -260,22 +260,24 @@ export default async function SchedulingSettingsPage({ searchParams }: PageProps
         <FeatureGate flag="google_calendar_scheduling">
           <div className="rounded-lg border border-info/30 bg-info/10 p-6">
             <h3 className="mb-2 font-semibold text-info">Complete Your Setup</h3>
-            <p className="text-base-content/70 text-sm">Connect your Google Calendar to start conducting interviews.</p>
+            <p className="text-base-content/70 text-sm">
+              Connect your Google Calendar to start conducting vibe checks.
+            </p>
           </div>
         </FeatureGate>
       )}
       {!isSetupComplete && schedulingType === "external" && (
         <div className="rounded-lg border border-info/30 bg-info/10 p-6">
           <h3 className="mb-2 font-semibold text-info">Complete Your Setup</h3>
-          <p className="text-base-content/70 text-sm">Add your scheduling link to start conducting interviews.</p>
+          <p className="text-base-content/70 text-sm">Add your scheduling link to start conducting vibe checks.</p>
         </div>
       )}
 
-      {/* Upcoming Interviews */}
+      {/* Upcoming Vibe Checks */}
       {upcomingBookings.length > 0 && (
         <section className="card bg-base-100 shadow">
           <div className="card-body">
-            <h2 className="mb-4 font-semibold text-base-content text-lg">Upcoming Interviews</h2>
+            <h2 className="mb-4 font-semibold text-base-content text-lg">Upcoming Vibe Checks</h2>
             <div className="overflow-x-auto">
               <table className="table-sm table">
                 <thead>

@@ -1,20 +1,35 @@
+import { headers } from "next/headers";
+
+import { resolveOrgFromHost } from "@playa-os/portal-auth";
 import type { Metadata } from "next";
 
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "PlayaOS Portal",
-  description: "Camp management portal",
-};
-
 /**
  * Root layout for the Portal app ({slug}.playaos.app).
- * Camp-branded shell — org theming will be resolved via API based on subdomain.
+ * Camp-branded shell — org theming resolved from subdomain via x-org-host.
  */
 const DARK_MODE_SCRIPT = `(function(){var d=window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches;if(d){document.documentElement.setAttribute("data-theme","blackrock-dark");document.documentElement.classList.add("dark");document.documentElement.style.colorScheme="dark"}window.matchMedia("(prefers-color-scheme:dark)").addEventListener("change",function(e){document.documentElement.setAttribute("data-theme",e.matches?"blackrock-dark":"blackrock");document.documentElement.classList.toggle("dark",e.matches);document.documentElement.style.colorScheme=e.matches?"dark":"light"})})()`;
 
+export async function generateMetadata(): Promise<Metadata> {
+  const headersList = await headers();
+  const host = headersList.get("x-org-host") ?? headersList.get("host") ?? "";
+  const org = host ? await resolveOrgFromHost(host) : null;
+
+  if (org) {
+    return {
+      title: `${org.name} | PlayaOS`,
+      description: org.tagline ?? org.description ?? "Camp management portal",
+    };
+  }
+
+  return {
+    title: "PlayaOS Portal",
+    description: "Camp management portal",
+  };
+}
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  // TODO: Fetch org branding (name, theme, logo) from API using org context
   return (
     <html lang="en" data-theme="blackrock" data-theme-mode="system">
       <head>

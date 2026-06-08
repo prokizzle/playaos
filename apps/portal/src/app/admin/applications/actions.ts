@@ -177,7 +177,7 @@ export async function sendInterviewInvite(applicationId: string) {
 
       const currentStatus = application.status as ApplicationStatus;
       const canInvite = canSendInterviewInvite(currentStatus);
-      if (!canInvite.allowed) throw new Error(canInvite.reason ?? "Cannot send interview invite");
+      if (!canInvite.allowed) throw new Error(canInvite.reason ?? "Cannot send vibe check invite");
       assertValidTransition(currentStatus, "invite_sent");
 
       const [currentProfile] = await tx
@@ -290,7 +290,7 @@ export async function sendInterviewInvite(applicationId: string) {
       status: "invite_sent",
       templateId: inviteTemplateId,
       templateVars: inviteVars,
-      defaultSubject: `Let's Chat! Interview Invite for ${getCampBranding().name}`,
+      defaultSubject: `Let's Chat! Vibe Check Invite for ${getCampBranding().name}`,
       emailType: "interview_invite",
       replyTo: emailReplyTo,
       extras: { interviewLink: bookingUrl, replyToSchedule: isManualScheduling },
@@ -298,8 +298,8 @@ export async function sendInterviewInvite(applicationId: string) {
 
     sendPush({
       userIds: [txResult.userId],
-      title: "Interview Invitation",
-      body: `Schedule your ${getCampBranding().name} interview`,
+      title: "Vibe Check Invitation",
+      body: `Schedule your ${getCampBranding().name} vibe check`,
       category: "interview_invite",
       data: { type: "application", id: applicationId },
     }).catch(pushNoop);
@@ -749,8 +749,8 @@ export async function assignInterviewer(applicationId: string, interviewerIdPara
 
         sendPush({
           userIds: [interviewer.userId],
-          title: "Interview Assignment",
-          body: `You've been assigned to interview ${applicantName}`,
+          title: "Interviewer Assignment",
+          body: `You've been assigned to conduct a vibe check with ${applicantName}`,
           category: "interviewer_assigned",
           data: { type: "application", id: applicationId },
         }).catch(pushNoop);
@@ -780,7 +780,7 @@ export async function markInterviewComplete(applicationId: string) {
 
       const currentStatus = application.status as ApplicationStatus;
       const canComplete = canMarkInterviewComplete(currentStatus);
-      if (!canComplete.allowed) throw new Error(canComplete.reason ?? "Cannot mark interview complete");
+      if (!canComplete.allowed) throw new Error(canComplete.reason ?? "Cannot mark vibe check complete");
       assertValidTransition(currentStatus, "interviewed");
 
       const [currentProfile] = await tx
@@ -1008,7 +1008,7 @@ export async function scheduleInterviewManually(
     return {
       error:
         currentStatus === "pending"
-          ? "Send the interview invite first, then schedule manually"
+          ? "Send the vibe check invite first, then schedule manually"
           : `Cannot manually schedule from status '${currentStatus ?? "unknown"}'`,
     };
   }
