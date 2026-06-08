@@ -1,7 +1,7 @@
 -- PLA-732 (PLA-722 Slice 1): Email retry registry table.
 -- Tracks every failed email delivery attempt for retry orchestration.
--- Serves as idempotency guard (id = idempotency key), audit trail,
--- and per-email inspection surface for the admin retry UI.
+-- The id column (random UUID) can serve as an idempotency key when
+-- callers supply a deterministic UUID derived from email_id + attempt.
 
 DO $$ BEGIN
   CREATE TYPE email_retry_status AS ENUM (
