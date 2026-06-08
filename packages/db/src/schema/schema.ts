@@ -2191,6 +2191,54 @@ export const emailRetries = pgTable(
   ],
 );
 
+export const suppressedAddresses = pgTable(
+  "suppressed_addresses",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    address: text().notNull(),
+    reason: text().default("hard_bounce").notNull(),
+    suppressedAt: timestamp("suppressed_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    sourceEmailId: uuid("source_email_id"),
+    orgId: uuid("org_id").notNull(),
+  },
+  (table) => [
+    index("idx_suppressed_addresses_address").using("btree", table.address.asc().nullsLast().op("text_ops")),
+    index("idx_suppressed_addresses_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    uniqueIndex("uq_suppressed_addresses_org").using(
+      "btree",
+      table.address.asc().nullsLast().op("text_ops"),
+      table.orgId.asc().nullsLast().op("uuid_ops"),
+    ),
+    foreignKey({
+      columns: [table.sourceEmailId],
+      foreignColumns: [emailLogs.id],
+      name: "suppressed_addresses_source_email_fkey",
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "suppressed_addresses_org_id_fkey",
+    }).onDelete("cascade"),
+    pgPolicy("suppressed_addresses_read_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+  ],
+);
+
+export const circuitBreakerState = pgTable("circuit_breaker_state", {
+  domain: text().primaryKey().notNull(),
+  state: text().default("closed").notNull(),
+  failureCount: integer("failure_count").default(0).notNull(),
+  successCount: integer("success_count").default(0).notNull(),
+  lastFailureAt: timestamp("last_failure_at", { withTimezone: true, mode: "string" }),
+  openedAt: timestamp("opened_at", { withTimezone: true, mode: "string" }),
+  halfOpenAt: timestamp("half_open_at", { withTimezone: true, mode: "string" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+});
+
 export const feeAssignments = pgTable(
   "fee_assignments",
   {
