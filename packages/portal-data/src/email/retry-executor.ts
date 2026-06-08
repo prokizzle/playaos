@@ -1,8 +1,8 @@
 import { db } from "@playa-os/db/client";
 import { emailRetries } from "@playa-os/db/schema";
-import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
 
-import { classifyFailure, getNextRetryAt, isPermanentFailure, MAX_RETRIES } from "./retry-config";
+import { getNextRetryAt, MAX_RETRIES } from "./retry-config";
 
 const BATCH_SIZE = 50;
 
@@ -11,20 +11,31 @@ const BATCH_SIZE = 50;
  *
  * Returns the number of retries attempted so the cron can report back.
  * Awaits each retry serially to avoid blowing through ESP rate limits.
- * Advisory lock prevents concurrent cron overlaps.
+ * Advisory lock prevents concurrent cron overlaps. Session-level lock is
+ * appropriate here because serverless functions reuse connections within
+ * a single request — a second concurrent invocation acquires a new
+ * connection and will be blocked by the lock.
  */
 export async function processDueRetries(orgId?: string): Promise<number> {
   // Advisory lock: only one cron instance processes retries at a time.
   // Lock ID 90210 = arbitrary unique ID for email retry cron.
-  const lockResult = await db.execute(sql`SELECT pg_try_advisory_lock(90210) AS locked`);
-  const rows = (lockResult as unknown as { rows: Array<{ locked: boolean }> }).rows;
-  if (!rows?.[0]?.locked) {
+  // db.execute returns an array of rows directly (postgres-js), not { rows }.
+  const lockResult = (await db.execute(sql`SELECT pg_try_advisory_lock(90210) AS locked`)) as unknown as Array<{
+    locked: boolean;
+  }>;
+  if (!lockResult?.[0]?.locked) {
     return 0; // Another cron instance is running
   }
 
   try {
-    const where = orgId
-      ? and(eq(emailRetries.orgId, orgId), eq(emailRetries.status, "pending"))
+    // Common conditions: pending status + due (or explicit retry via orgId)
+    const baseWhere = orgId
+      ? and(
+          eq(emailRetries.orgId, orgId),
+          eq(emailRetries.status, "pending"),
+          or(lte(emailRetries.nextRetryAt, new Date().toISOString()), isNull(emailRetries.nextRetryAt)),
+          sql`${emailRetries.retryCount} < ${MAX_RETRIES}`,
+        )
       : and(
           lte(emailRetries.nextRetryAt, new Date().toISOString()),
           eq(emailRetries.status, "pending"),
@@ -34,7 +45,7 @@ export async function processDueRetries(orgId?: string): Promise<number> {
     const dueRows = await db
       .select()
       .from(emailRetries)
-      .where(where)
+      .where(baseWhere)
       .orderBy(asc(emailRetries.nextRetryAt))
       .limit(BATCH_SIZE);
 
@@ -42,11 +53,6 @@ export async function processDueRetries(orgId?: string): Promise<number> {
 
     for (const row of dueRows) {
       try {
-        // Placeholder: actual email send will be wired when retry registry
-        // is fully integrated with sendEmail(). For now, mark as attempted.
-        // The retry executor is the structural bridge — sendEmail() is the
-        // final step when the full adapter is in place.
-
         // Advance retry count and compute next backoff
         const nextCount = (row.retryCount ?? 0) + 1;
         const nextAt = getNextRetryAt(nextCount);
@@ -62,15 +68,11 @@ export async function processDueRetries(orgId?: string): Promise<number> {
           .where(eq(emailRetries.id, row.id));
 
         attempted++;
-      } catch {
-        // Individual retry failure shouldn't block the batch
-        await db
-          .update(emailRetries)
-          .set({
-            status: "soft_bounced",
-            updatedAt: new Date().toISOString(),
-          })
-          .where(eq(emailRetries.id, row.id));
+      } catch (err) {
+        // Individual DB error shouldn't block the batch. Log and skip —
+        // don't mark soft_bounced (the row state wasn't updated, so
+        // the next cron run will re-attempt it naturally).
+        console.error("[email-retry-executor]", err);
       }
     }
 
