@@ -596,7 +596,7 @@ CREATE TABLE IF NOT EXISTS "public"."admin_google_tokens" (
     "access_token" "text" NOT NULL,
     "refresh_token" "text" NOT NULL,
     "token_expires_at" timestamp with time zone NOT NULL,
-    "granted_scopes" "text"[] DEFAULT '{""}'::"text"[] NOT NULL,
+    "granted_scopes" "text"[] DEFAULT '{""}' NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "org_id" "uuid" NOT NULL
@@ -610,10 +610,10 @@ CREATE TABLE IF NOT EXISTS "public"."admin_team_members" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "team_id" "uuid" NOT NULL,
     "user_id" "uuid" NOT NULL,
-    "role" "text" DEFAULT 'member'::"text",
+    "role" "text" DEFAULT 'member',
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "admin_team_members_role_check" CHECK (("role" = ANY (ARRAY['lead'::"text", 'member'::"text"])))
+    CONSTRAINT "admin_team_members_role_check" CHECK (("role" = ANY (ARRAY['lead', 'member'])))
 );
 
 
@@ -642,7 +642,7 @@ CREATE TABLE IF NOT EXISTS "public"."application_audit_logs" (
     "details" "jsonb" DEFAULT '{}'::"jsonb",
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "application_audit_logs_action_check" CHECK (("action" = ANY (ARRAY['status_changed'::"text", 'note_added'::"text", 'message_sent'::"text", 'message_received'::"text", 'approved'::"text", 'rejected'::"text", 'interview_invite_sent'::"text"])))
+    CONSTRAINT "application_audit_logs_action_check" CHECK (("action" = ANY (ARRAY['status_changed', 'note_added', 'message_sent', 'message_received', 'approved', 'rejected', 'interview_invite_sent'])))
 );
 
 
@@ -662,7 +662,7 @@ CREATE TABLE IF NOT EXISTS "public"."application_messages" (
     "sent_at" timestamp with time zone DEFAULT "now"(),
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "application_messages_direction_check" CHECK (("direction" = ANY (ARRAY['inbound'::"text", 'outbound'::"text"])))
+    CONSTRAINT "application_messages_direction_check" CHECK (("direction" = ANY (ARRAY['inbound', 'outbound'])))
 );
 
 
@@ -674,7 +674,7 @@ CREATE TABLE IF NOT EXISTS "public"."applications" (
     "year" integer NOT NULL,
     "why_join" "text",
     "burning_man_experience" "text",
-    "status" "text" DEFAULT 'pending'::"text",
+    "status" "text" DEFAULT 'pending',
     "submitted_at" timestamp with time zone DEFAULT "now"(),
     "reviewed_at" timestamp with time zone,
     "interview_scheduled_at" timestamp with time zone,
@@ -710,8 +710,8 @@ CREATE TABLE IF NOT EXISTS "public"."applications" (
     "acknowledged_expectations" boolean DEFAULT false,
     "custom_fields" "jsonb" DEFAULT '{}'::"jsonb",
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "applications_decision_check" CHECK (("decision" = ANY (ARRAY['approved'::"text", 'rejected'::"text", 'waitlisted'::"text"]))),
-    CONSTRAINT "applications_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'pending'::"text", 'invite_sent'::"text", 'interview_scheduled'::"text", 'interviewed'::"text", 'approved'::"text", 'rejected'::"text", 'waitlisted'::"text"])))
+    CONSTRAINT "applications_decision_check" CHECK (("decision" = ANY (ARRAY['approved', 'rejected', 'waitlisted']))),
+    CONSTRAINT "applications_status_check" CHECK (("status" = ANY (ARRAY['draft', 'pending', 'invite_sent', 'interview_scheduled', 'interviewed', 'approved', 'rejected', 'waitlisted'])))
 );
 
 
@@ -728,8 +728,8 @@ CREATE TABLE IF NOT EXISTS "public"."availability_overrides" (
     "reason" "text",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "availability_overrides_override_type_check" CHECK (("override_type" = ANY (ARRAY['block'::"text", 'available'::"text"]))),
-    CONSTRAINT "override_time_order" CHECK ((("override_type" = 'block'::"text") OR (("start_time" IS NOT NULL) AND ("end_time" IS NOT NULL) AND ("start_time" < "end_time"))))
+    CONSTRAINT "availability_overrides_override_type_check" CHECK (("override_type" = ANY (ARRAY['block', 'available']))),
+    CONSTRAINT "override_time_order" CHECK ((("override_type" = 'block') OR (("start_time" IS NOT NULL) AND ("end_time" IS NOT NULL) AND ("start_time" < "end_time"))))
 );
 
 
@@ -740,7 +740,7 @@ CREATE TABLE IF NOT EXISTS "public"."bike_inventory" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "bike_id" "text" NOT NULL,
     "type_id" "uuid" NOT NULL,
-    "status" "text" DEFAULT 'available'::"text" NOT NULL,
+    "status" "text" DEFAULT 'available' NOT NULL,
     "current_renter_id" "uuid",
     "notes" "text",
     "created_at" timestamp with time zone DEFAULT "now"(),
@@ -748,7 +748,7 @@ CREATE TABLE IF NOT EXISTS "public"."bike_inventory" (
     "ownership_type" "public"."bike_ownership" DEFAULT 'camp_owned'::"public"."bike_ownership",
     "owner_id" "uuid",
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "bike_inventory_status_check" CHECK (("status" = ANY (ARRAY['available'::"text", 'rented'::"text", 'maintenance'::"text", 'retired'::"text"])))
+    CONSTRAINT "bike_inventory_status_check" CHECK (("status" = ANY (ARRAY['available', 'rented', 'maintenance', 'retired'])))
 );
 
 
@@ -775,7 +775,7 @@ CREATE OR REPLACE VIEW "public"."bike_fleet_availability" AS
     "bt"."name" AS "type_name",
     "bt"."daily_rate",
     "bt"."deposit_amount",
-    "count"("bi"."id") FILTER (WHERE (("bi"."status" = 'available'::"text") AND ("bi"."ownership_type" = 'camp_owned'::"public"."bike_ownership"))) AS "available_count",
+    "count"("bi"."id") FILTER (WHERE (("bi"."status" = 'available') AND ("bi"."ownership_type" = 'camp_owned'::"public"."bike_ownership"))) AS "available_count",
     "count"("bi"."id") FILTER (WHERE ("bi"."ownership_type" = 'camp_owned'::"public"."bike_ownership")) AS "fleet_count",
     "count"("bi"."id") FILTER (WHERE ("bi"."ownership_type" = 'member_stored'::"public"."bike_ownership")) AS "member_stored_count"
    FROM ("public"."bike_types" "bt"
@@ -793,7 +793,7 @@ CREATE TABLE IF NOT EXISTS "public"."bike_rentals" (
     "bike_id" "uuid",
     "type_id" "uuid" NOT NULL,
     "year" integer DEFAULT EXTRACT(year FROM "now"()) NOT NULL,
-    "status" "text" DEFAULT 'pending_waiver'::"text" NOT NULL,
+    "status" "text" DEFAULT 'pending_waiver' NOT NULL,
     "waiver_signed_at" timestamp with time zone,
     "waiver_document_id" "uuid",
     "payment_transaction_id" "text",
@@ -808,8 +808,8 @@ CREATE TABLE IF NOT EXISTS "public"."bike_rentals" (
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "bike_rentals_deposit_status_check" CHECK (("deposit_status" = ANY (ARRAY['pending'::"text", 'refunded'::"text", 'forfeited'::"text"]))),
-    CONSTRAINT "bike_rentals_status_check" CHECK (("status" = ANY (ARRAY['pending_waiver'::"text", 'pending_payment'::"text", 'reserved'::"text", 'checked_out'::"text", 'returned'::"text", 'cancelled'::"text"])))
+    CONSTRAINT "bike_rentals_deposit_status_check" CHECK (("deposit_status" = ANY (ARRAY['pending', 'refunded', 'forfeited']))),
+    CONSTRAINT "bike_rentals_status_check" CHECK (("status" = ANY (ARRAY['pending_waiver', 'pending_payment', 'reserved', 'checked_out', 'returned', 'cancelled'])))
 );
 
 
@@ -819,7 +819,7 @@ ALTER TABLE "public"."bike_rentals" OWNER TO "postgres";
 CREATE TABLE IF NOT EXISTS "public"."booking_links" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "slug" "text" NOT NULL,
-    "title" "text" DEFAULT 'Interview'::"text" NOT NULL,
+    "title" "text" DEFAULT 'Interview' NOT NULL,
     "description" "text",
     "duration_minutes" integer DEFAULT 45 NOT NULL,
     "buffer_before_minutes" integer DEFAULT 0 NOT NULL,
@@ -923,7 +923,7 @@ CREATE TABLE IF NOT EXISTS "public"."member_camp_years" (
     "attendance_response" "text",
     "org_id" "uuid" NOT NULL,
     "shelter_wizard_done" boolean DEFAULT false NOT NULL,
-    CONSTRAINT "member_camp_years_attendance_response_check" CHECK (("attendance_response" = ANY (ARRAY['attending'::"text", 'not_attending'::"text", 'undecided'::"text"])))
+    CONSTRAINT "member_camp_years_attendance_response_check" CHECK (("attendance_response" = ANY (ARRAY['attending', 'not_attending', 'undecided'])))
 );
 
 
@@ -937,8 +937,8 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "emergency_contact" "text",
     "birthday" "date",
     "profile_photo_path" "text",
-    "role" "text" DEFAULT 'applicant'::"text",
-    "status" "text" DEFAULT 'registered'::"text",
+    "role" "text" DEFAULT 'applicant',
+    "status" "text" DEFAULT 'registered',
     "year_joined" integer,
     "referral_code" character varying(12) NOT NULL,
     "dietary_restrictions" "text"[],
@@ -946,8 +946,8 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "tshirt_size" "text",
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
-    "shift_capabilities" "text"[] DEFAULT '{""}'::"text"[],
-    "admin_roles" "text"[] DEFAULT '{""}'::"text"[],
+    "shift_capabilities" "text"[] DEFAULT '{""}',
+    "admin_roles" "text"[] DEFAULT '{""}',
     "onesignal_subscription_id" "text",
     "emergency_contact_name" "text",
     "emergency_contact_relationship" "text",
@@ -972,26 +972,26 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "bike_rental_interest" boolean,
     "selected_dues_tier" "text",
     "other_allergies" "text",
-    "team_interests" "text"[] DEFAULT '{""}'::"text"[],
-    "first_name" "text" DEFAULT ''::"text" NOT NULL,
-    "last_name" "text" DEFAULT ''::"text" NOT NULL,
+    "team_interests" "text"[] DEFAULT '{""}',
+    "first_name" "text" DEFAULT '' NOT NULL,
+    "last_name" "text" DEFAULT '' NOT NULL,
     "name" "text" GENERATED ALWAYS AS (
 CASE
-    WHEN ("last_name" = ''::"text") THEN "first_name"
-    ELSE (("first_name" || ' '::"text") || "last_name")
+    WHEN ("last_name" = '') THEN "first_name"
+    ELSE (("first_name" || ' ') || "last_name")
 END) STORED,
     "invited_at" timestamp with time zone,
-    "directory_name_display" "text" DEFAULT 'name'::"text" NOT NULL,
+    "directory_name_display" "text" DEFAULT 'name' NOT NULL,
     "push_notification_prefs" "jsonb" DEFAULT '{"event_updates": true, "shift_reminders": true, "document_requests": true, "payment_reminders": true, "camp_announcements": true}'::"jsonb",
     "burning_man_before" boolean,
     "custom_fields" "jsonb" DEFAULT '{}'::"jsonb",
     "org_id" "uuid" NOT NULL,
     "clerk_user_id" "text",
     "onboarding_password_done" boolean DEFAULT false NOT NULL,
-    CONSTRAINT "profiles_directory_name_display_check" CHECK (("directory_name_display" = ANY (ARRAY['name'::"text", 'playa_name'::"text", 'both'::"text"]))),
-    CONSTRAINT "profiles_role_check" CHECK (("role" = ANY (ARRAY['applicant'::"text", 'member'::"text", 'admin'::"text", 'super_admin'::"text"]))),
-    CONSTRAINT "profiles_selected_dues_tier_check" CHECK (("selected_dues_tier" = ANY (ARRAY['base'::"text", 'standard'::"text", 'supporter'::"text", 'patron'::"text"]))),
-    CONSTRAINT "profiles_status_check" CHECK (("status" = ANY (ARRAY['registered'::"text", 'pending'::"text", 'invite_sent'::"text", 'interview_scheduled'::"text", 'interviewed'::"text", 'approved'::"text", 'waitlisted'::"text", 'active'::"text", 'rejected'::"text", 'inactive'::"text"])))
+    CONSTRAINT "profiles_directory_name_display_check" CHECK (("directory_name_display" = ANY (ARRAY['name', 'playa_name', 'both']))),
+    CONSTRAINT "profiles_role_check" CHECK (("role" = ANY (ARRAY['applicant', 'member', 'admin', 'super_admin']))),
+    CONSTRAINT "profiles_selected_dues_tier_check" CHECK (("selected_dues_tier" = ANY (ARRAY['base', 'standard', 'supporter', 'patron']))),
+    CONSTRAINT "profiles_status_check" CHECK (("status" = ANY (ARRAY['registered', 'pending', 'invite_sent', 'interview_scheduled', 'interviewed', 'approved', 'waitlisted', 'active', 'rejected', 'inactive'])))
 );
 
 
@@ -1012,7 +1012,7 @@ CREATE OR REPLACE VIEW "public"."build_week_headcount" AS
         END) AS "has_build_arrival"
    FROM ("public"."profiles" "p"
      JOIN "public"."member_camp_years" "cy" ON ((("cy"."user_id" = "p"."id") AND (("cy"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))))
-  WHERE (("p"."role" = ANY (ARRAY['member'::"text", 'admin'::"text"])) AND (("cy"."is_build_week" = true) OR ("cy"."arrival_date" < '2025-08-25'::"date")));
+  WHERE (("p"."role" = ANY (ARRAY['member', 'admin'])) AND (("cy"."is_build_week" = true) OR ("cy"."arrival_date" < '2025-08-25'::"date")));
 
 
 ALTER VIEW "public"."build_week_headcount" OWNER TO "postgres";
@@ -1052,7 +1052,7 @@ ALTER TABLE "public"."tasks" OWNER TO "postgres";
 
 CREATE OR REPLACE VIEW "public"."build_week_tasks_by_day" AS
  SELECT "t"."due_date",
-    "to_char"(("t"."due_date")::timestamp with time zone, 'Day'::"text") AS "day_name",
+    "to_char"(("t"."due_date")::timestamp with time zone, 'Day') AS "day_name",
     (("t"."due_date" - ( SELECT "min"("tasks"."due_date") AS "min"
            FROM "public"."tasks"
           WHERE (("tasks"."phase" = 'build_week'::"public"."task_phase") AND ("tasks"."year" = "t"."year") AND ("tasks"."org_id" = "t"."org_id")))) + 1) AS "build_day_number",
@@ -1094,14 +1094,14 @@ ALTER TABLE "public"."camp_settings" OWNER TO "postgres";
 
 CREATE TABLE IF NOT EXISTS "public"."camp_years" (
     "year" integer NOT NULL,
-    "status" "text" DEFAULT 'planning'::"text" NOT NULL,
+    "status" "text" DEFAULT 'planning' NOT NULL,
     "started_at" timestamp with time zone,
     "finalized_at" timestamp with time zone,
     "rolled_from_year" integer,
     "lessons_learned" "text",
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "camp_years_status_check" CHECK (("status" = ANY (ARRAY['planning'::"text", 'active'::"text", 'finalized'::"text"])))
+    CONSTRAINT "camp_years_status_check" CHECK (("status" = ANY (ARRAY['planning', 'active', 'finalized'])))
 );
 
 
@@ -1116,7 +1116,7 @@ CREATE TABLE IF NOT EXISTS "public"."checkin_log" (
     "type" "text",
     "notes" "text",
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "checkin_log_type_check" CHECK (("type" = ANY (ARRAY['placement'::"text", 'donation'::"text", 'lnt'::"text", 'general'::"text"])))
+    CONSTRAINT "checkin_log_type_check" CHECK (("type" = ANY (ARRAY['placement', 'donation', 'lnt', 'general'])))
 );
 
 
@@ -1140,12 +1140,12 @@ CREATE TABLE IF NOT EXISTS "public"."checklist_items" (
     "category_id" "uuid" NOT NULL,
     "name" "text" NOT NULL,
     "notes" "text",
-    "priority" "text" DEFAULT 'nice'::"text",
+    "priority" "text" DEFAULT 'nice',
     "first_timer_only" boolean DEFAULT false,
     "sort_order" integer DEFAULT 0,
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "checklist_items_priority_check" CHECK (("priority" = ANY (ARRAY['must'::"text", 'nice'::"text", 'optional'::"text", 'na'::"text"])))
+    CONSTRAINT "checklist_items_priority_check" CHECK (("priority" = ANY (ARRAY['must', 'nice', 'optional', 'na'])))
 );
 
 
@@ -1188,10 +1188,10 @@ CREATE OR REPLACE VIEW "public"."container_manifest" AS
     "load_last",
     "usage_category",
         CASE
-            WHEN ("load_last" = true) THEN 'LOAD LAST - Keep Accessible'::"text"
-            WHEN ("packing_priority" < 25) THEN 'Load First'::"text"
-            WHEN ("packing_priority" < 75) THEN 'Normal'::"text"
-            ELSE 'Load Near End'::"text"
+            WHEN ("load_last" = true) THEN 'LOAD LAST - Keep Accessible'
+            WHEN ("packing_priority" < 25) THEN 'Load First'
+            WHEN ("packing_priority" < 75) THEN 'Normal'
+            ELSE 'Load Near End'
         END AS "load_instruction"
    FROM "public"."inventory_items"
   WHERE ((("year")::numeric = EXTRACT(year FROM CURRENT_DATE)) AND ("location" <> 'unknown'::"public"."inventory_location"))
@@ -1206,33 +1206,33 @@ CREATE OR REPLACE VIEW "public"."daily_headcount" AS
     "count"(DISTINCT "p"."id") AS "total_present",
     "count"(DISTINCT
         CASE
-            WHEN ('vegan'::"text" = ANY ("p"."dietary_restrictions")) THEN "p"."id"
+            WHEN ('vegan' = ANY ("p"."dietary_restrictions")) THEN "p"."id"
             ELSE NULL::"uuid"
         END) AS "vegans",
     "count"(DISTINCT
         CASE
-            WHEN ('vegetarian'::"text" = ANY ("p"."dietary_restrictions")) THEN "p"."id"
+            WHEN ('vegetarian' = ANY ("p"."dietary_restrictions")) THEN "p"."id"
             ELSE NULL::"uuid"
         END) AS "vegetarians",
     "count"(DISTINCT
         CASE
-            WHEN ('gluten-free'::"text" = ANY ("p"."dietary_restrictions")) THEN "p"."id"
+            WHEN ('gluten-free' = ANY ("p"."dietary_restrictions")) THEN "p"."id"
             ELSE NULL::"uuid"
         END) AS "gluten_free",
     "count"(DISTINCT
         CASE
-            WHEN ('dairy-free'::"text" = ANY ("p"."dietary_restrictions")) THEN "p"."id"
+            WHEN ('dairy-free' = ANY ("p"."dietary_restrictions")) THEN "p"."id"
             ELSE NULL::"uuid"
         END) AS "dairy_free",
     "count"(DISTINCT
         CASE
-            WHEN ('nut-allergy'::"text" = ANY ("p"."dietary_restrictions")) THEN "p"."id"
+            WHEN ('nut-allergy' = ANY ("p"."dietary_restrictions")) THEN "p"."id"
             ELSE NULL::"uuid"
         END) AS "nut_allergies"
    FROM ((( SELECT ("generate_series"(('2025-08-20'::"date")::timestamp with time zone, ('2025-09-08'::"date")::timestamp with time zone, '1 day'::interval))::"date" AS "date_value") "d"
      CROSS JOIN "public"."profiles" "p")
      JOIN "public"."member_camp_years" "cy" ON ((("cy"."user_id" = "p"."id") AND (("cy"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))))
-  WHERE (("p"."role" = ANY (ARRAY['member'::"text", 'admin'::"text"])) AND (("cy"."arrival_date" IS NULL) OR ("cy"."arrival_date" <= "d"."date_value")) AND (("cy"."departure_date" IS NULL) OR ("cy"."departure_date" >= "d"."date_value")))
+  WHERE (("p"."role" = ANY (ARRAY['member', 'admin'])) AND (("cy"."arrival_date" IS NULL) OR ("cy"."arrival_date" <= "d"."date_value")) AND (("cy"."departure_date" IS NULL) OR ("cy"."departure_date" >= "d"."date_value")))
   GROUP BY "d"."date_value"
   ORDER BY "d"."date_value";
 
@@ -1244,8 +1244,8 @@ CREATE TABLE IF NOT EXISTS "public"."device_tokens" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "user_id" "uuid" NOT NULL,
     "token" "text" NOT NULL,
-    "platform" "text" DEFAULT 'ios'::"text" NOT NULL,
-    "environment" "text" DEFAULT 'production'::"text" NOT NULL,
+    "platform" "text" DEFAULT 'ios' NOT NULL,
+    "environment" "text" DEFAULT 'production' NOT NULL,
     "is_active" boolean DEFAULT true NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
@@ -1272,7 +1272,7 @@ CREATE TABLE IF NOT EXISTS "public"."discount_codes" (
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "discount_codes_discount_type_check" CHECK (("discount_type" = ANY (ARRAY['fixed'::"text", 'percent'::"text", 'set_price'::"text"])))
+    CONSTRAINT "discount_codes_discount_type_check" CHECK (("discount_type" = ANY (ARRAY['fixed', 'percent', 'set_price'])))
 );
 
 
@@ -1314,7 +1314,7 @@ CREATE TABLE IF NOT EXISTS "public"."document_reminders" (
     "opened_at" timestamp with time zone,
     "user_id" "uuid" NOT NULL,
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "document_reminders_reminder_type_check" CHECK (("reminder_type" = ANY (ARRAY['initial'::"text", '7day'::"text", '3day'::"text", '1day'::"text", 'overdue'::"text"])))
+    CONSTRAINT "document_reminders_reminder_type_check" CHECK (("reminder_type" = ANY (ARRAY['initial', '7day', '3day', '1day', 'overdue'])))
 );
 
 
@@ -1331,9 +1331,9 @@ CREATE TABLE IF NOT EXISTS "public"."document_signatures" (
     "documenso_document_id" "text",
     "org_id" "uuid" NOT NULL,
     "signature_image_path" "text",
-    "signature_type" "text" DEFAULT 'checkbox'::"text" NOT NULL,
+    "signature_type" "text" DEFAULT 'checkbox' NOT NULL,
     "signer_name" "text",
-    CONSTRAINT "document_signatures_signature_type_check" CHECK (("signature_type" = ANY (ARRAY['checkbox'::"text", 'drawn'::"text", 'typed'::"text"])))
+    CONSTRAINT "document_signatures_signature_type_check" CHECK (("signature_type" = ANY (ARRAY['checkbox', 'drawn', 'typed'])))
 );
 
 
@@ -1355,10 +1355,10 @@ CREATE TABLE IF NOT EXISTS "public"."documents" (
     "requires_esignature" boolean DEFAULT false,
     "org_id" "uuid" NOT NULL,
     "content" "jsonb",
-    "source" "text" DEFAULT 'uploaded'::"text" NOT NULL,
+    "source" "text" DEFAULT 'uploaded' NOT NULL,
     "version" integer DEFAULT 1 NOT NULL,
-    CONSTRAINT "documents_document_type_check" CHECK (("document_type" = ANY (ARRAY['required'::"text", 'resource'::"text", 'waiver'::"text", 'culture_contract'::"text"]))),
-    CONSTRAINT "documents_source_check" CHECK (("source" = ANY (ARRAY['uploaded'::"text", 'generated'::"text"])))
+    CONSTRAINT "documents_document_type_check" CHECK (("document_type" = ANY (ARRAY['required', 'resource', 'waiver', 'culture_contract']))),
+    CONSTRAINT "documents_source_check" CHECK (("source" = ANY (ARRAY['uploaded', 'generated'])))
 );
 
 
@@ -1384,7 +1384,7 @@ CREATE TABLE IF NOT EXISTS "public"."dues_payments" (
     "paid_by_user_id" "uuid",
     "refunded" boolean DEFAULT false,
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "payment_line_items_category_check" CHECK (("category" = ANY (ARRAY['base_dues'::"text", 'rv_dues'::"text", 'donation'::"text", 'other'::"text"])))
+    CONSTRAINT "payment_line_items_category_check" CHECK (("category" = ANY (ARRAY['base_dues', 'rv_dues', 'donation', 'other'])))
 );
 
 
@@ -1414,14 +1414,14 @@ CREATE TABLE IF NOT EXISTS "public"."payments" (
     "givebutter_transaction_id" "text",
     "amount" numeric(10,2) NOT NULL,
     "payment_method" "text",
-    "payment_status" "text" DEFAULT 'pending'::"text",
+    "payment_status" "text" DEFAULT 'pending',
     "payment_date" timestamp with time zone,
     "raw_webhook_data" "jsonb",
     "created_at" timestamp with time zone DEFAULT "now"(),
     "user_id" "uuid",
     "refunded_at" timestamp with time zone,
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "payments_payment_status_check" CHECK (("payment_status" = ANY (ARRAY['pending'::"text", 'succeeded'::"text", 'failed'::"text", 'refunded'::"text"])))
+    CONSTRAINT "payments_payment_status_check" CHECK (("payment_status" = ANY (ARRAY['pending', 'succeeded', 'failed', 'refunded'])))
 );
 
 
@@ -1431,10 +1431,10 @@ ALTER TABLE "public"."payments" OWNER TO "postgres";
 CREATE OR REPLACE VIEW "public"."dues_summary" AS
  SELECT "ft"."year",
         CASE "ft"."name"
-            WHEN 'base'::"text" THEN 'base_dues'::"text"
-            WHEN 'standard'::"text" THEN 'standard_dues'::"text"
-            WHEN 'supporter'::"text" THEN 'supporter_dues'::"text"
-            WHEN 'patron'::"text" THEN 'patron_dues'::"text"
+            WHEN 'base' THEN 'base_dues'
+            WHEN 'standard' THEN 'standard_dues'
+            WHEN 'supporter' THEN 'supporter_dues'
+            WHEN 'patron' THEN 'patron_dues'
             ELSE "ft"."name"
         END AS "dues_type",
     "ft"."display_name",
@@ -1446,39 +1446,39 @@ CREATE OR REPLACE VIEW "public"."dues_summary" AS
    FROM (("public"."fee_tiers" "ft"
      LEFT JOIN "public"."dues_payments" "dp" ON (((("dp"."dues_type")::"text" =
         CASE "ft"."name"
-            WHEN 'base'::"text" THEN 'base_dues'::"text"
-            WHEN 'standard'::"text" THEN 'standard_dues'::"text"
-            WHEN 'supporter'::"text" THEN 'supporter_dues'::"text"
-            WHEN 'patron'::"text" THEN 'patron_dues'::"text"
+            WHEN 'base' THEN 'base_dues'
+            WHEN 'standard' THEN 'standard_dues'
+            WHEN 'supporter' THEN 'supporter_dues'
+            WHEN 'patron' THEN 'patron_dues'
             ELSE "ft"."name"
         END) AND ("dp"."year" = "ft"."year"))))
-     LEFT JOIN "public"."payments" "pay" ON ((("pay"."id" = "dp"."payment_id") AND ("pay"."payment_status" = 'succeeded'::"text"))))
+     LEFT JOIN "public"."payments" "pay" ON ((("pay"."id" = "dp"."payment_id") AND ("pay"."payment_status" = 'succeeded'))))
   WHERE ("ft"."is_active" = true)
   GROUP BY "ft"."year", "ft"."name", "ft"."display_name", "ft"."amount", "ft"."org_id"
 UNION ALL
  SELECT "dp"."year",
     ("dp"."dues_type")::"text" AS "dues_type",
-    'Donations'::"text" AS "display_name",
+    'Donations' AS "display_name",
     NULL::numeric AS "tier_price",
     "dp"."org_id",
     "count"(DISTINCT "dp"."user_id") AS "member_count",
     COALESCE("sum"("dp"."total"), (0)::numeric) AS "total_collected",
     "count"("dp"."id") AS "payment_count"
    FROM ("public"."dues_payments" "dp"
-     JOIN "public"."payments" "pay" ON ((("pay"."id" = "dp"."payment_id") AND ("pay"."payment_status" = 'succeeded'::"text"))))
+     JOIN "public"."payments" "pay" ON ((("pay"."id" = "dp"."payment_id") AND ("pay"."payment_status" = 'succeeded'))))
   WHERE ("dp"."dues_type" = 'donation'::"public"."dues_type")
   GROUP BY "dp"."year", "dp"."dues_type", "dp"."org_id"
 UNION ALL
  SELECT "dp"."year",
     ("dp"."dues_type")::"text" AS "dues_type",
-    'Other'::"text" AS "display_name",
+    'Other' AS "display_name",
     NULL::numeric AS "tier_price",
     "dp"."org_id",
     "count"(DISTINCT "dp"."user_id") AS "member_count",
     COALESCE("sum"("dp"."total"), (0)::numeric) AS "total_collected",
     "count"("dp"."id") AS "payment_count"
    FROM ("public"."dues_payments" "dp"
-     JOIN "public"."payments" "pay" ON ((("pay"."id" = "dp"."payment_id") AND ("pay"."payment_status" = 'succeeded'::"text"))))
+     JOIN "public"."payments" "pay" ON ((("pay"."id" = "dp"."payment_id") AND ("pay"."payment_status" = 'succeeded'))))
   WHERE ("dp"."dues_type" = 'other'::"public"."dues_type")
   GROUP BY "dp"."year", "dp"."dues_type", "dp"."org_id"
   ORDER BY 1 DESC, 2;
@@ -1591,9 +1591,9 @@ CREATE TABLE IF NOT EXISTS "public"."fee_assignments" (
     "assigned_at" timestamp with time zone DEFAULT "now"(),
     "assigned_by" "uuid",
     "notes" "text",
-    "fee_type" "text" DEFAULT 'base'::"text",
+    "fee_type" "text" DEFAULT 'base',
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "fee_assignments_fee_type_check" CHECK (("fee_type" = ANY (ARRAY['base'::"text", 'addon'::"text"])))
+    CONSTRAINT "fee_assignments_fee_type_check" CHECK (("fee_type" = ANY (ARRAY['base', 'addon'])))
 );
 
 
@@ -1603,7 +1603,7 @@ ALTER TABLE "public"."fee_assignments" OWNER TO "postgres";
 CREATE TABLE IF NOT EXISTS "public"."givebutter_widgets" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "category" "text" NOT NULL,
-    "tier_key" "text" DEFAULT 'default'::"text" NOT NULL,
+    "tier_key" "text" DEFAULT 'default' NOT NULL,
     "widget_id" "text" NOT NULL,
     "label" "text",
     "is_active" boolean DEFAULT true NOT NULL,
@@ -1611,8 +1611,8 @@ CREATE TABLE IF NOT EXISTS "public"."givebutter_widgets" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "givebutter_widgets_category_check" CHECK (("category" = ANY (ARRAY['dues'::"text", 'rv_addon'::"text", 'donation'::"text"]))),
-    CONSTRAINT "givebutter_widgets_widget_id_check" CHECK (("widget_id" ~ '^[a-zA-Z0-9]+$'::"text"))
+    CONSTRAINT "givebutter_widgets_category_check" CHECK (("category" = ANY (ARRAY['dues', 'rv_addon', 'donation']))),
+    CONSTRAINT "givebutter_widgets_widget_id_check" CHECK (("widget_id" ~ '^[a-zA-Z0-9]+$'))
 );
 
 
@@ -1631,7 +1631,7 @@ CREATE TABLE IF NOT EXISTS "public"."important_dates" (
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "important_dates_category_check" CHECK (("category" = ANY (ARRAY['dues'::"text", 'documents'::"text", 'tickets'::"text", 'event'::"text", 'other'::"text"])))
+    CONSTRAINT "important_dates_category_check" CHECK (("category" = ANY (ARRAY['dues', 'documents', 'tickets', 'event', 'other'])))
 );
 
 
@@ -1649,7 +1649,7 @@ CREATE TABLE IF NOT EXISTS "public"."interview_bookings" (
     "ends_at" timestamp with time zone NOT NULL,
     "candidate_timezone" "text" NOT NULL,
     "google_event_id" "text",
-    "status" "text" DEFAULT 'confirmed'::"text" NOT NULL,
+    "status" "text" DEFAULT 'confirmed' NOT NULL,
     "cancelled_at" timestamp with time zone,
     "cancelled_by" "text",
     "cancellation_reason" "text",
@@ -1657,7 +1657,7 @@ CREATE TABLE IF NOT EXISTS "public"."interview_bookings" (
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "org_id" "uuid" NOT NULL,
     CONSTRAINT "booking_time_order" CHECK (("starts_at" < "ends_at")),
-    CONSTRAINT "interview_bookings_status_check" CHECK (("status" = ANY (ARRAY['confirmed'::"text", 'cancelled'::"text", 'completed'::"text", 'no_show'::"text", 'expired'::"text"])))
+    CONSTRAINT "interview_bookings_status_check" CHECK (("status" = ANY (ARRAY['confirmed', 'cancelled', 'completed', 'no_show', 'expired'])))
 );
 
 
@@ -1670,7 +1670,7 @@ CREATE TABLE IF NOT EXISTS "public"."interviewer_availability" (
     "day_of_week" smallint NOT NULL,
     "start_time" time without time zone NOT NULL,
     "end_time" time without time zone NOT NULL,
-    "timezone" "text" DEFAULT 'America/Los_Angeles'::"text" NOT NULL,
+    "timezone" "text" DEFAULT 'America/Los_Angeles' NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "org_id" "uuid" NOT NULL,
     CONSTRAINT "availability_time_order" CHECK (("start_time" < "end_time")),
@@ -1684,15 +1684,15 @@ ALTER TABLE "public"."interviewer_availability" OWNER TO "postgres";
 CREATE OR REPLACE VIEW "public"."interviewer_workload" AS
  SELECT "p"."id" AS "interviewer_id",
     "p"."name" AS "interviewer_name",
-    "count"("a"."id") FILTER (WHERE ("a"."status" = ANY (ARRAY['invite_sent'::"text", 'interview_scheduled'::"text"]))) AS "pending_interviews",
-    "count"("a"."id") FILTER (WHERE ("a"."status" = 'interviewed'::"text")) AS "completed_interviews",
+    "count"("a"."id") FILTER (WHERE ("a"."status" = ANY (ARRAY['invite_sent', 'interview_scheduled']))) AS "pending_interviews",
+    "count"("a"."id") FILTER (WHERE ("a"."status" = 'interviewed')) AS "completed_interviews",
     "count"("a"."id") AS "total_assigned",
     "max"("a"."reviewed_at") AS "last_assigned_at"
    FROM ("public"."profiles" "p"
      LEFT JOIN "public"."applications" "a" ON ((("a"."assigned_interviewer_id" = "p"."id") AND (("a"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))))
-  WHERE ("p"."role" = 'admin'::"text")
+  WHERE ("p"."role" = 'admin')
   GROUP BY "p"."id", "p"."name"
-  ORDER BY ("count"("a"."id") FILTER (WHERE ("a"."status" = ANY (ARRAY['invite_sent'::"text", 'interview_scheduled'::"text"])))), ("max"("a"."reviewed_at")) NULLS FIRST;
+  ORDER BY ("count"("a"."id") FILTER (WHERE ("a"."status" = ANY (ARRAY['invite_sent', 'interview_scheduled'])))), ("max"("a"."reviewed_at")) NULLS FIRST;
 
 
 ALTER VIEW "public"."interviewer_workload" OWNER TO "postgres";
@@ -1701,14 +1701,14 @@ ALTER VIEW "public"."interviewer_workload" OWNER TO "postgres";
 CREATE TABLE IF NOT EXISTS "public"."interviewers" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "user_id" "uuid" NOT NULL,
-    "google_calendar_id" "text" DEFAULT 'primary'::"text",
+    "google_calendar_id" "text" DEFAULT 'primary',
     "is_active" boolean DEFAULT true NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "external_scheduling_url" "text",
-    "scheduling_type" "text" DEFAULT 'google'::"text",
+    "scheduling_type" "text" DEFAULT 'google',
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "interviewers_scheduling_type_check" CHECK (("scheduling_type" = ANY (ARRAY['google'::"text", 'external'::"text", 'manual'::"text"])))
+    CONSTRAINT "interviewers_scheduling_type_check" CHECK (("scheduling_type" = ANY (ARRAY['google', 'external', 'manual'])))
 );
 
 
@@ -1801,7 +1801,7 @@ CREATE TABLE IF NOT EXISTS "public"."inventory_transactions" (
     "notes" "text",
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "inventory_transactions_transaction_type_check" CHECK (("transaction_type" = ANY (ARRAY['check_out'::"text", 'check_in'::"text", 'adjustment'::"text", 'loss'::"text", 'purchase'::"text"])))
+    CONSTRAINT "inventory_transactions_transaction_type_check" CHECK (("transaction_type" = ANY (ARRAY['check_out', 'check_in', 'adjustment', 'loss', 'purchase'])))
 );
 
 
@@ -1862,7 +1862,7 @@ CREATE TABLE IF NOT EXISTS "public"."menu_items" (
     "lead_assignment" "text",
     "prep_notes" "text",
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "menu_items_meal_type_check" CHECK (("meal_type" = ANY (ARRAY['breakfast'::"text", 'lunch'::"text", 'dinner'::"text", 'snack'::"text"])))
+    CONSTRAINT "menu_items_meal_type_check" CHECK (("meal_type" = ANY (ARRAY['breakfast', 'lunch', 'dinner', 'snack'])))
 );
 
 
@@ -1894,20 +1894,20 @@ CREATE OR REPLACE VIEW "public"."liability_alerts" AS
     "cy"."arrival_date",
     ("cy"."arrival_date" - CURRENT_DATE) AS "days_until_arrival",
         CASE
-            WHEN ("cy"."arrival_date" = CURRENT_DATE) THEN 'arriving_today'::"text"
-            WHEN ("cy"."arrival_date" = (CURRENT_DATE + 1)) THEN 'arriving_tomorrow'::"text"
-            ELSE 'arriving_soon'::"text"
+            WHEN ("cy"."arrival_date" = CURRENT_DATE) THEN 'arriving_today'
+            WHEN ("cy"."arrival_date" = (CURRENT_DATE + 1)) THEN 'arriving_tomorrow'
+            ELSE 'arriving_soon'
         END AS "urgency",
     COALESCE(( SELECT "array_agg"("d"."name" ORDER BY "d"."name") AS "array_agg"
            FROM "public"."documents" "d"
-          WHERE (("d"."document_type" = 'required'::"text") AND ("d"."is_active" = true) AND (("d"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)) AND (NOT (EXISTS ( SELECT 1
+          WHERE (("d"."document_type" = 'required') AND ("d"."is_active" = true) AND (("d"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)) AND (NOT (EXISTS ( SELECT 1
                    FROM "public"."document_signatures" "ds"
                   WHERE (("ds"."document_id" = "d"."id") AND ("ds"."user_id" = "p"."id"))))))), ARRAY[]::"text"[]) AS "unsigned_documents"
    FROM ("public"."profiles" "p"
      JOIN "public"."member_camp_years" "cy" ON ((("cy"."user_id" = "p"."id") AND (("cy"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))))
-  WHERE (("p"."role" = ANY (ARRAY['member'::"text", 'admin'::"text"])) AND ("cy"."arrival_date" IS NOT NULL) AND ("cy"."arrival_date" <= (CURRENT_DATE + '2 days'::interval)) AND ("cy"."arrival_date" >= CURRENT_DATE) AND (EXISTS ( SELECT 1
+  WHERE (("p"."role" = ANY (ARRAY['member', 'admin'])) AND ("cy"."arrival_date" IS NOT NULL) AND ("cy"."arrival_date" <= (CURRENT_DATE + '2 days'::interval)) AND ("cy"."arrival_date" >= CURRENT_DATE) AND (EXISTS ( SELECT 1
            FROM "public"."documents" "d"
-          WHERE (("d"."document_type" = 'required'::"text") AND ("d"."is_active" = true) AND (("d"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)) AND (NOT (EXISTS ( SELECT 1
+          WHERE (("d"."document_type" = 'required') AND ("d"."is_active" = true) AND (("d"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)) AND (NOT (EXISTS ( SELECT 1
                    FROM "public"."document_signatures" "ds"
                   WHERE (("ds"."document_id" = "d"."id") AND ("ds"."user_id" = "p"."id")))))))))
   ORDER BY "cy"."arrival_date", "p"."name";
@@ -1949,7 +1949,7 @@ CREATE TABLE IF NOT EXISTS "public"."meetings" (
     "title" "text" NOT NULL,
     "description" "text",
     "is_mandatory" boolean DEFAULT false NOT NULL,
-    "target_group" "text" DEFAULT 'all_members'::"text" NOT NULL,
+    "target_group" "text" DEFAULT 'all_members' NOT NULL,
     "created_by" "uuid",
     "is_active" boolean DEFAULT true NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
@@ -2058,7 +2058,7 @@ CREATE OR REPLACE VIEW "public"."member_current_year" AS
     "cy"."container_service",
     "cy"."container_item_count",
     "cy"."container_shipping_notes",
-    ("cy"."attendance_response" = 'attending'::"text") AS "is_attending_this_year",
+    ("cy"."attendance_response" = 'attending') AS "is_attending_this_year",
     "cy"."attendance_response"
    FROM ("public"."profiles" "p"
      LEFT JOIN "public"."member_camp_years" "cy" ON ((("cy"."user_id" = "p"."id") AND (("cy"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))));
@@ -2088,15 +2088,15 @@ CREATE TABLE IF NOT EXISTS "public"."member_custom_packing_items" (
     "user_id" "uuid" NOT NULL,
     "category_id" "uuid" NOT NULL,
     "name" "text" NOT NULL,
-    "priority" "text" DEFAULT 'nice'::"text",
-    "status" "text" DEFAULT 'need'::"text" NOT NULL,
+    "priority" "text" DEFAULT 'nice',
+    "status" "text" DEFAULT 'need' NOT NULL,
     "notes" "text",
     "year" integer NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"(),
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "member_custom_packing_items_priority_check" CHECK (("priority" = ANY (ARRAY['must'::"text", 'nice'::"text", 'optional'::"text", 'na'::"text"]))),
-    CONSTRAINT "member_custom_packing_items_status_check" CHECK (("status" = ANY (ARRAY['review'::"text", 'camp_has'::"text", 'have'::"text", 'need'::"text", 'packed'::"text"])))
+    CONSTRAINT "member_custom_packing_items_priority_check" CHECK (("priority" = ANY (ARRAY['must', 'nice', 'optional', 'na']))),
+    CONSTRAINT "member_custom_packing_items_status_check" CHECK (("status" = ANY (ARRAY['review', 'camp_has', 'have', 'need', 'packed'])))
 );
 
 
@@ -2125,7 +2125,7 @@ CREATE TABLE IF NOT EXISTS "public"."shelters" (
     "org_id" "uuid" NOT NULL,
     "rv_dues_payer_user_id" "uuid",
     CONSTRAINT "shelters_rv_amperage_check" CHECK (("rv_amperage" = ANY (ARRAY[30, 50]))),
-    CONSTRAINT "shelters_shelter_type_check" CHECK (("shelter_type" = ANY (ARRAY['rv'::"text", 'shiftpod'::"text", 'tent'::"text", 'hexayurt'::"text", 'other'::"text", 'car'::"text", 'truck'::"text", 'van'::"text", 'trailer'::"text"])))
+    CONSTRAINT "shelters_shelter_type_check" CHECK (("shelter_type" = ANY (ARRAY['rv', 'shiftpod', 'tent', 'hexayurt', 'other', 'car', 'truck', 'van', 'trailer'])))
 );
 
 
@@ -2142,33 +2142,33 @@ CREATE OR REPLACE VIEW "public"."member_dues_status" AS
     (EXISTS ( SELECT 1
            FROM ("public"."dues_payments" "dp"
              JOIN "public"."payments" "pay" ON (("pay"."id" = "dp"."payment_id")))
-          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = ANY (ARRAY['base_dues'::"public"."dues_type", 'standard_dues'::"public"."dues_type", 'supporter_dues'::"public"."dues_type", 'patron_dues'::"public"."dues_type"])) AND ("pay"."payment_status" = 'succeeded'::"text") AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer)))) AS "has_paid_base_dues",
+          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = ANY (ARRAY['base_dues'::"public"."dues_type", 'standard_dues'::"public"."dues_type", 'supporter_dues'::"public"."dues_type", 'patron_dues'::"public"."dues_type"])) AND ("pay"."payment_status" = 'succeeded') AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer)))) AS "has_paid_base_dues",
     (EXISTS ( SELECT 1
            FROM ("public"."dues_payments" "dp"
              JOIN "public"."payments" "pay" ON (("pay"."id" = "dp"."payment_id")))
-          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = ANY (ARRAY['rv_30amp'::"public"."dues_type", 'rv_50amp'::"public"."dues_type"])) AND ("pay"."payment_status" = 'succeeded'::"text") AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer)))) AS "has_paid_rv_dues",
+          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = ANY (ARRAY['rv_30amp'::"public"."dues_type", 'rv_50amp'::"public"."dues_type"])) AND ("pay"."payment_status" = 'succeeded') AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer)))) AS "has_paid_rv_dues",
     ( SELECT ("dp"."dues_type")::"text" AS "dues_type"
            FROM ("public"."dues_payments" "dp"
              JOIN "public"."payments" "pay" ON (("pay"."id" = "dp"."payment_id")))
-          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = ANY (ARRAY['rv_30amp'::"public"."dues_type", 'rv_50amp'::"public"."dues_type"])) AND ("pay"."payment_status" = 'succeeded'::"text") AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer))
+          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = ANY (ARRAY['rv_30amp'::"public"."dues_type", 'rv_50amp'::"public"."dues_type"])) AND ("pay"."payment_status" = 'succeeded') AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer))
          LIMIT 1) AS "rv_type",
     COALESCE(( SELECT "sum"("dp"."total") AS "sum"
            FROM ("public"."dues_payments" "dp"
              JOIN "public"."payments" "pay" ON (("pay"."id" = "dp"."payment_id")))
-          WHERE (("dp"."user_id" = "p"."id") AND ("pay"."payment_status" = 'succeeded'::"text") AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer) AND ("dp"."dues_type" = ANY (ARRAY['base_dues'::"public"."dues_type", 'standard_dues'::"public"."dues_type", 'supporter_dues'::"public"."dues_type", 'patron_dues'::"public"."dues_type", 'rv_30amp'::"public"."dues_type", 'rv_50amp'::"public"."dues_type"])))), (0)::numeric) AS "total_paid",
+          WHERE (("dp"."user_id" = "p"."id") AND ("pay"."payment_status" = 'succeeded') AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer) AND ("dp"."dues_type" = ANY (ARRAY['base_dues'::"public"."dues_type", 'standard_dues'::"public"."dues_type", 'supporter_dues'::"public"."dues_type", 'patron_dues'::"public"."dues_type", 'rv_30amp'::"public"."dues_type", 'rv_50amp'::"public"."dues_type"])))), (0)::numeric) AS "total_paid",
     COALESCE(( SELECT "sum"("dp"."total") AS "sum"
            FROM ("public"."dues_payments" "dp"
              JOIN "public"."payments" "pay" ON (("pay"."id" = "dp"."payment_id")))
-          WHERE (("dp"."user_id" = "p"."id") AND ("pay"."payment_status" = 'succeeded'::"text") AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer) AND ("dp"."dues_type" = 'donation'::"public"."dues_type"))), (0)::numeric) AS "total_donations",
+          WHERE (("dp"."user_id" = "p"."id") AND ("pay"."payment_status" = 'succeeded') AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer) AND ("dp"."dues_type" = 'donation'::"public"."dues_type"))), (0)::numeric) AS "total_donations",
     (EXISTS ( SELECT 1
            FROM "public"."shelters" "s"
-          WHERE (("s"."owner_user_id" = "p"."id") AND ("s"."shelter_type" = ANY (ARRAY['rv'::"text", 'trailer'::"text"])) AND ("s"."year" = (EXTRACT(year FROM "now"()))::integer)))) AS "owns_rv_shelter",
+          WHERE (("s"."owner_user_id" = "p"."id") AND ("s"."shelter_type" = ANY (ARRAY['rv', 'trailer'])) AND ("s"."year" = (EXTRACT(year FROM "now"()))::integer)))) AS "owns_rv_shelter",
     ( SELECT "s"."rv_amperage"
            FROM "public"."shelters" "s"
-          WHERE (("s"."owner_user_id" = "p"."id") AND ("s"."shelter_type" = ANY (ARRAY['rv'::"text", 'trailer'::"text"])) AND ("s"."year" = (EXTRACT(year FROM "now"()))::integer))
+          WHERE (("s"."owner_user_id" = "p"."id") AND ("s"."shelter_type" = ANY (ARRAY['rv', 'trailer'])) AND ("s"."year" = (EXTRACT(year FROM "now"()))::integer))
          LIMIT 1) AS "rv_amperage"
    FROM "public"."profiles" "p"
-  WHERE (("status" = ANY (ARRAY['approved'::"text", 'active'::"text"])) OR ("role" = ANY (ARRAY['admin'::"text", 'super_admin'::"text"])))
+  WHERE (("status" = ANY (ARRAY['approved', 'active'])) OR ("role" = ANY (ARRAY['admin', 'super_admin'])))
   ORDER BY "name";
 
 
@@ -2179,13 +2179,13 @@ CREATE TABLE IF NOT EXISTS "public"."member_packing_items" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "user_id" "uuid" NOT NULL,
     "item_id" "uuid" NOT NULL,
-    "status" "text" DEFAULT 'review'::"text" NOT NULL,
+    "status" "text" DEFAULT 'review' NOT NULL,
     "member_notes" "text",
     "year" integer NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"(),
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "member_packing_items_status_check" CHECK (("status" = ANY (ARRAY['review'::"text", 'camp_has'::"text", 'have'::"text", 'need'::"text", 'packed'::"text"])))
+    CONSTRAINT "member_packing_items_status_check" CHECK (("status" = ANY (ARRAY['review', 'camp_has', 'have', 'need', 'packed'])))
 );
 
 
@@ -2225,7 +2225,7 @@ CREATE TABLE IF NOT EXISTS "public"."member_tags" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "name" "text" NOT NULL,
     "description" "text",
-    "color" "text" DEFAULT 'neutral'::"text",
+    "color" "text" DEFAULT 'neutral',
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL
 );
@@ -2271,9 +2271,9 @@ CREATE OR REPLACE VIEW "public"."mob_required_tasks" AS
     "t"."is_safety_critical",
     "p"."name" AS "assignee_name",
         CASE
-            WHEN ("t"."min_people_required" >= 8) THEN 'Full Camp Rally'::"text"
-            WHEN ("t"."min_people_required" >= 4) THEN 'Mob Required'::"text"
-            ELSE 'Standard'::"text"
+            WHEN ("t"."min_people_required" >= 8) THEN 'Full Camp Rally'
+            WHEN ("t"."min_people_required" >= 4) THEN 'Mob Required'
+            ELSE 'Standard'
         END AS "coordination_level"
    FROM ("public"."tasks" "t"
      LEFT JOIN "public"."profiles" "p" ON (("p"."id" = "t"."assignee_id")))
@@ -2291,7 +2291,7 @@ CREATE TABLE IF NOT EXISTS "public"."notification_log" (
     "title" "text" NOT NULL,
     "body" "text" NOT NULL,
     "data" "jsonb" DEFAULT '{}'::"jsonb",
-    "status" "text" DEFAULT 'pending'::"text",
+    "status" "text" DEFAULT 'pending',
     "sent_at" timestamp with time zone,
     "error" "text",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
@@ -2335,7 +2335,7 @@ ALTER TABLE "public"."org_content" OWNER TO "postgres";
 CREATE TABLE IF NOT EXISTS "public"."org_integrations" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "org_id" "uuid",
-    "scope" "text" DEFAULT 'org'::"text" NOT NULL,
+    "scope" "text" DEFAULT 'org' NOT NULL,
     "provider" "text" NOT NULL,
     "credentials" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
     "metadata" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
@@ -2360,7 +2360,7 @@ CREATE TABLE IF NOT EXISTS "public"."organizations" (
     "preset" "text",
     "custom_domain" "text",
     "features" "jsonb" DEFAULT '{}'::"jsonb",
-    "plan" "text" DEFAULT 'free'::"text",
+    "plan" "text" DEFAULT 'free',
     "plan_expires_at" timestamp with time zone,
     "owner_clerk_user_id" "text",
     "onboarding_dismissed" boolean DEFAULT false,
@@ -2420,12 +2420,12 @@ CREATE TABLE IF NOT EXISTS "public"."packing_list_items" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "category_id" "uuid" NOT NULL,
     "name" "text" NOT NULL,
-    "priority" "text" DEFAULT 'nice'::"text",
+    "priority" "text" DEFAULT 'nice',
     "notes" "text",
     "sort_order" integer DEFAULT 0,
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "packing_list_items_priority_check" CHECK (("priority" = ANY (ARRAY['must'::"text", 'nice'::"text", 'optional'::"text", 'na'::"text"])))
+    CONSTRAINT "packing_list_items_priority_check" CHECK (("priority" = ANY (ARRAY['must', 'nice', 'optional', 'na'])))
 );
 
 
@@ -2501,7 +2501,7 @@ CREATE TABLE IF NOT EXISTS "public"."phone_verifications" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "user_id" "uuid" NOT NULL,
     "phone_number" "text" NOT NULL,
-    "country_code" "text" DEFAULT '+1'::"text",
+    "country_code" "text" DEFAULT '+1',
     "otp_code" "text",
     "otp_expires_at" timestamp with time zone,
     "verified_at" timestamp with time zone,
@@ -2525,7 +2525,7 @@ CREATE TABLE IF NOT EXISTS "public"."playa_resources" (
     "sort_order" integer DEFAULT 0,
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "playa_resources_category_check" CHECK (("category" = ANY (ARRAY['principles'::"text", 'guides'::"text", 'tips'::"text", 'newbie'::"text"])))
+    CONSTRAINT "playa_resources_category_check" CHECK (("category" = ANY (ARRAY['principles', 'guides', 'tips', 'newbie'])))
 );
 
 
@@ -2579,7 +2579,7 @@ CREATE TABLE IF NOT EXISTS "public"."push_logs" (
     "fcm_message_id" "text",
     "sent_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "push_logs_status_check" CHECK (("status" = ANY (ARRAY['sent'::"text", 'failed'::"text", 'bounced'::"text"])))
+    CONSTRAINT "push_logs_status_check" CHECK (("status" = ANY (ARRAY['sent', 'failed', 'bounced'])))
 );
 
 
@@ -2595,7 +2595,7 @@ CREATE TABLE IF NOT EXISTS "public"."push_queue" (
     "title" "text" NOT NULL,
     "body" "text" NOT NULL,
     "data" "jsonb" DEFAULT '{}'::"jsonb",
-    "status" "text" DEFAULT 'pending'::"text" NOT NULL,
+    "status" "text" DEFAULT 'pending' NOT NULL,
     "attempts" integer DEFAULT 0 NOT NULL,
     "max_attempts" integer DEFAULT 3 NOT NULL,
     "last_error" "text",
@@ -2604,8 +2604,8 @@ CREATE TABLE IF NOT EXISTS "public"."push_queue" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "push_queue_platform_check" CHECK (("platform" = ANY (ARRAY['ios'::"text", 'android'::"text"]))),
-    CONSTRAINT "push_queue_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'sent'::"text", 'failed'::"text", 'cancelled'::"text"])))
+    CONSTRAINT "push_queue_platform_check" CHECK (("platform" = ANY (ARRAY['ios', 'android']))),
+    CONSTRAINT "push_queue_status_check" CHECK (("status" = ANY (ARRAY['pending', 'sent', 'failed', 'cancelled'])))
 );
 
 
@@ -2627,11 +2627,11 @@ ALTER TABLE "public"."push_settings" OWNER TO "postgres";
 
 
 CREATE OR REPLACE VIEW "public"."rv_amperage_totals" AS
- SELECT COALESCE(("rv_amperage")::"text", 'Unknown'::"text") AS "amperage",
+ SELECT COALESCE(("rv_amperage")::"text", 'Unknown') AS "amperage",
     "count"(*) AS "rv_count",
     COALESCE("sum"("rv_length_ft"), (0)::bigint) AS "total_length_ft"
    FROM "public"."shelters" "s"
-  WHERE ("shelter_type" = 'rv'::"text")
+  WHERE ("shelter_type" = 'rv')
   GROUP BY "rv_amperage"
   ORDER BY "rv_amperage";
 
@@ -2724,13 +2724,13 @@ CREATE TABLE IF NOT EXISTS "public"."shelter_assignments" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "shelter_id" "uuid" NOT NULL,
     "is_owner" boolean DEFAULT false,
-    "status" "text" DEFAULT 'confirmed'::"text",
+    "status" "text" DEFAULT 'confirmed',
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
     "user_id" "uuid" NOT NULL,
     "invited_by" "uuid",
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "shelter_assignments_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'confirmed'::"text", 'invited'::"text", 'declined'::"text"])))
+    CONSTRAINT "shelter_assignments_status_check" CHECK (("status" = ANY (ARRAY['pending', 'confirmed', 'invited', 'declined'])))
 );
 
 
@@ -2839,7 +2839,7 @@ CREATE OR REPLACE VIEW "public"."shift_eligibility_pool" AS
      JOIN "public"."shift_types" "st" ON (("s"."shift_type_id" = "st"."id")))
      CROSS JOIN "public"."profiles" "p")
      JOIN "public"."member_camp_years" "cy" ON ((("cy"."user_id" = "p"."id") AND (("cy"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))))
-  WHERE ("p"."role" = ANY (ARRAY['member'::"text", 'admin'::"text"]))
+  WHERE ("p"."role" = ANY (ARRAY['member', 'admin']))
   ORDER BY "s"."shift_date", "st"."name", "p"."name";
 
 
@@ -2849,16 +2849,16 @@ ALTER VIEW "public"."shift_eligibility_pool" OWNER TO "postgres";
 CREATE TABLE IF NOT EXISTS "public"."shift_signups" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "shift_id" "uuid" NOT NULL,
-    "status" "text" DEFAULT 'signed_up'::"text",
+    "status" "text" DEFAULT 'signed_up',
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
     "user_id" "uuid" NOT NULL,
     "signed_up_by_user_id" "uuid",
-    "role" "text" DEFAULT 'volunteer'::"text",
+    "role" "text" DEFAULT 'volunteer',
     "force_assigned" boolean DEFAULT false,
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "shift_signups_role_check" CHECK (("role" = ANY (ARRAY['lead'::"text", 'grill_master'::"text", 'batter_maker'::"text", 'fluffer'::"text", 'volunteer'::"text", 'water'::"text", 'pump_trucks'::"text", 'placement'::"text", 'power_hookup'::"text", 'burn_barrel'::"text", 'compost_recycling'::"text"]))),
-    CONSTRAINT "shift_signups_status_check" CHECK (("status" = ANY (ARRAY['signed_up'::"text", 'confirmed'::"text", 'completed'::"text", 'no_show'::"text"])))
+    CONSTRAINT "shift_signups_role_check" CHECK (("role" = ANY (ARRAY['lead', 'grill_master', 'batter_maker', 'fluffer', 'volunteer', 'water', 'pump_trucks', 'placement', 'power_hookup', 'burn_barrel', 'compost_recycling']))),
+    CONSTRAINT "shift_signups_status_check" CHECK (("status" = ANY (ARRAY['signed_up', 'confirmed', 'completed', 'no_show'])))
 );
 
 
@@ -2875,12 +2875,12 @@ CREATE OR REPLACE VIEW "public"."shift_gap_members" AS
     ("cy"."departure_date" - "cy"."arrival_date") AS "days_attending",
     ( SELECT "count"(*) AS "count"
            FROM "public"."shift_signups" "ss"
-          WHERE (("ss"."user_id" = "p"."id") AND ("ss"."status" <> 'cancelled'::"text"))) AS "shift_count"
+          WHERE (("ss"."user_id" = "p"."id") AND ("ss"."status" <> 'cancelled'))) AS "shift_count"
    FROM ("public"."profiles" "p"
      JOIN "public"."member_camp_years" "cy" ON ((("cy"."user_id" = "p"."id") AND (("cy"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))))
-  WHERE (("p"."role" = ANY (ARRAY['member'::"text", 'admin'::"text"])) AND ("p"."status" = 'active'::"text") AND ("cy"."arrival_date" IS NOT NULL) AND ("cy"."departure_date" IS NOT NULL) AND (NOT (EXISTS ( SELECT 1
+  WHERE (("p"."role" = ANY (ARRAY['member', 'admin'])) AND ("p"."status" = 'active') AND ("cy"."arrival_date" IS NOT NULL) AND ("cy"."departure_date" IS NOT NULL) AND (NOT (EXISTS ( SELECT 1
            FROM "public"."shift_signups" "ss"
-          WHERE (("ss"."user_id" = "p"."id") AND ("ss"."status" <> 'cancelled'::"text"))))))
+          WHERE (("ss"."user_id" = "p"."id") AND ("ss"."status" <> 'cancelled'))))))
   ORDER BY "p"."name";
 
 
@@ -2891,7 +2891,7 @@ CREATE OR REPLACE VIEW "public"."strike_crew_headcount" AS
  SELECT "count"(DISTINCT "p"."id") AS "strike_crew_count"
    FROM ("public"."profiles" "p"
      JOIN "public"."member_camp_years" "cy" ON ((("cy"."user_id" = "p"."id") AND (("cy"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))))
-  WHERE (("p"."role" = ANY (ARRAY['member'::"text", 'admin'::"text"])) AND (("cy"."is_strike" = true) OR ("cy"."departure_date" > '2025-09-01'::"date")));
+  WHERE (("p"."role" = ANY (ARRAY['member', 'admin'])) AND (("cy"."is_strike" = true) OR ("cy"."departure_date" > '2025-09-01'::"date")));
 
 
 ALTER VIEW "public"."strike_crew_headcount" OWNER TO "postgres";
@@ -3016,7 +3016,7 @@ CREATE OR REPLACE VIEW "public"."ticket_gaps" AS
    FROM (("public"."profiles" "p"
      JOIN "public"."member_camp_years" "cy" ON ((("cy"."user_id" = "p"."id") AND (("cy"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))))
      LEFT JOIN "public"."applications" "a" ON ((("a"."user_id" = "p"."id") AND (("a"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))))
-  WHERE ((("cy"."ticket_status" = 'need_ticket'::"public"."ticket_status") OR ("cy"."ticket_status" IS NULL)) AND (("p"."status" = 'active'::"text") OR ("a"."status" = 'approved'::"text")))
+  WHERE ((("cy"."ticket_status" = 'need_ticket'::"public"."ticket_status") OR ("cy"."ticket_status" IS NULL)) AND (("p"."status" = 'active') OR ("a"."status" = 'approved')))
   ORDER BY "p"."name";
 
 
@@ -3024,21 +3024,21 @@ ALTER VIEW "public"."ticket_gaps" OWNER TO "postgres";
 
 
 CREATE OR REPLACE VIEW "public"."tshirt_size_totals" AS
- SELECT COALESCE("p"."tshirt_size", 'Not specified'::"text") AS "size",
+ SELECT COALESCE("p"."tshirt_size", 'Not specified') AS "size",
     "count"(*) AS "count"
    FROM ("public"."profiles" "p"
      JOIN "public"."member_camp_years" "cy" ON ((("cy"."user_id" = "p"."id") AND (("cy"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))))
-  WHERE ("p"."role" = ANY (ARRAY['member'::"text", 'admin'::"text"]))
+  WHERE ("p"."role" = ANY (ARRAY['member', 'admin']))
   GROUP BY "p"."tshirt_size"
   ORDER BY
         CASE "p"."tshirt_size"
-            WHEN 'XS'::"text" THEN 1
-            WHEN 'S'::"text" THEN 2
-            WHEN 'M'::"text" THEN 3
-            WHEN 'L'::"text" THEN 4
-            WHEN 'XL'::"text" THEN 5
-            WHEN '2XL'::"text" THEN 6
-            WHEN '3XL'::"text" THEN 7
+            WHEN 'XS' THEN 1
+            WHEN 'S' THEN 2
+            WHEN 'M' THEN 3
+            WHEN 'L' THEN 4
+            WHEN 'XL' THEN 5
+            WHEN '2XL' THEN 6
+            WHEN '3XL' THEN 7
             ELSE 8
         END;
 
@@ -3054,23 +3054,23 @@ CREATE OR REPLACE VIEW "public"."user_payment_breakdown" AS
     COALESCE(( SELECT "sum"("ft"."amount") AS "sum"
            FROM ("public"."fee_assignments" "fa"
              JOIN "public"."fee_tiers" "ft" ON (("ft"."id" = "fa"."fee_tier_id")))
-          WHERE (("fa"."user_id" = "p"."id") AND ("fa"."year" = (EXTRACT(year FROM "now"()))::integer) AND ("fa"."fee_type" = 'base'::"text"))), (0)::numeric) AS "base_dues_owed",
+          WHERE (("fa"."user_id" = "p"."id") AND ("fa"."year" = (EXTRACT(year FROM "now"()))::integer) AND ("fa"."fee_type" = 'base'))), (0)::numeric) AS "base_dues_owed",
     COALESCE(( SELECT "sum"("ft"."amount") AS "sum"
            FROM ("public"."fee_assignments" "fa"
              JOIN "public"."fee_tiers" "ft" ON (("ft"."id" = "fa"."fee_tier_id")))
-          WHERE (("fa"."user_id" = "p"."id") AND ("fa"."year" = (EXTRACT(year FROM "now"()))::integer) AND ("fa"."fee_type" = 'addon'::"text"))), (0)::numeric) AS "addon_dues_owed",
+          WHERE (("fa"."user_id" = "p"."id") AND ("fa"."year" = (EXTRACT(year FROM "now"()))::integer) AND ("fa"."fee_type" = 'addon'))), (0)::numeric) AS "addon_dues_owed",
     COALESCE(( SELECT "sum"("dp"."total") AS "sum"
            FROM ("public"."dues_payments" "dp"
              JOIN "public"."payments" "pay" ON (("pay"."id" = "dp"."payment_id")))
-          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = 'base_dues'::"public"."dues_type") AND ("pay"."payment_status" = 'succeeded'::"text") AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer))), (0)::numeric) AS "base_dues_paid",
+          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = 'base_dues'::"public"."dues_type") AND ("pay"."payment_status" = 'succeeded') AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer))), (0)::numeric) AS "base_dues_paid",
     COALESCE(( SELECT "sum"("dp"."total") AS "sum"
            FROM ("public"."dues_payments" "dp"
              JOIN "public"."payments" "pay" ON (("pay"."id" = "dp"."payment_id")))
-          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = ANY (ARRAY['rv_30amp'::"public"."dues_type", 'rv_50amp'::"public"."dues_type"])) AND ("pay"."payment_status" = 'succeeded'::"text") AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer))), (0)::numeric) AS "rv_dues_paid",
+          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = ANY (ARRAY['rv_30amp'::"public"."dues_type", 'rv_50amp'::"public"."dues_type"])) AND ("pay"."payment_status" = 'succeeded') AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer))), (0)::numeric) AS "rv_dues_paid",
     COALESCE(( SELECT "sum"("dp"."total") AS "sum"
            FROM ("public"."dues_payments" "dp"
              JOIN "public"."payments" "pay" ON (("pay"."id" = "dp"."payment_id")))
-          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = 'donation'::"public"."dues_type") AND ("pay"."payment_status" = 'succeeded'::"text") AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer))), (0)::numeric) AS "donations_paid"
+          WHERE (("dp"."user_id" = "p"."id") AND ("dp"."dues_type" = 'donation'::"public"."dues_type") AND ("pay"."payment_status" = 'succeeded') AND ("dp"."year" = (EXTRACT(year FROM "now"()))::integer))), (0)::numeric) AS "donations_paid"
    FROM "public"."profiles" "p";
 
 
@@ -3086,7 +3086,7 @@ CREATE OR REPLACE VIEW "public"."user_payment_status" AS
     (0)::numeric AS "amount_owed",
     (0)::numeric AS "amount_paid",
     (0)::numeric AS "balance",
-    'unknown'::"text" AS "payment_status"
+    'unknown' AS "payment_status"
    FROM "public"."profiles" "p";
 
 
@@ -3109,7 +3109,7 @@ CREATE OR REPLACE VIEW "public"."user_shift_eligibility" AS
    FROM (("public"."profiles" "p"
      JOIN "public"."member_camp_years" "cy" ON ((("cy"."user_id" = "p"."id") AND (("cy"."year")::numeric = EXTRACT(year FROM CURRENT_DATE)))))
      CROSS JOIN "public"."shifts" "s")
-  WHERE ("p"."status" = 'active'::"text");
+  WHERE ("p"."status" = 'active');
 
 
 ALTER VIEW "public"."user_shift_eligibility" OWNER TO "postgres";
@@ -3146,11 +3146,11 @@ CREATE TABLE IF NOT EXISTS "public"."vendors" (
     "year" integer DEFAULT EXTRACT(year FROM CURRENT_DATE) NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
-    "vendor_type" "text" DEFAULT 'contractor'::"text",
+    "vendor_type" "text" DEFAULT 'contractor',
     "on_playa_address" "text",
     "website" "text",
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "vendors_vendor_type_check" CHECK (("vendor_type" = ANY (ARRAY['contractor'::"text", 'on_playa'::"text"])))
+    CONSTRAINT "vendors_vendor_type_check" CHECK (("vendor_type" = ANY (ARRAY['contractor', 'on_playa'])))
 );
 
 
@@ -3227,7 +3227,7 @@ CREATE TABLE IF NOT EXISTS "public"."waiver_templates" (
     "org_id" "uuid",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "waiver_templates_category_check" CHECK (("category" = ANY (ARRAY['liability'::"text", 'photo_release'::"text", 'code_of_conduct'::"text", 'medical_consent'::"text", 'vehicle_responsibility'::"text", 'culture_contract'::"text"])))
+    CONSTRAINT "waiver_templates_category_check" CHECK (("category" = ANY (ARRAY['liability', 'photo_release', 'code_of_conduct', 'medical_consent', 'vehicle_responsibility', 'culture_contract'])))
 );
 
 
@@ -3240,12 +3240,12 @@ CREATE TABLE IF NOT EXISTS "public"."webhook_logs" (
     "event_type" "text" NOT NULL,
     "payload" "jsonb" NOT NULL,
     "processed_at" timestamp with time zone,
-    "processing_status" "text" DEFAULT 'pending'::"text",
+    "processing_status" "text" DEFAULT 'pending',
     "error_message" "text",
     "created_at" timestamp with time zone DEFAULT "now"(),
     "org_id" "uuid" NOT NULL,
-    CONSTRAINT "webhook_logs_processing_status_check" CHECK (("processing_status" = ANY (ARRAY['pending'::"text", 'processed'::"text", 'failed'::"text"]))),
-    CONSTRAINT "webhook_logs_provider_check" CHECK (("provider" = ANY (ARRAY['givebutter'::"text", 'calcom'::"text", 'resend'::"text", 'documenso'::"text"])))
+    CONSTRAINT "webhook_logs_processing_status_check" CHECK (("processing_status" = ANY (ARRAY['pending', 'processed', 'failed']))),
+    CONSTRAINT "webhook_logs_provider_check" CHECK (("provider" = ANY (ARRAY['givebutter', 'calcom', 'resend', 'documenso'])))
 );
 
 
@@ -4038,7 +4038,7 @@ CREATE INDEX "idx_bookings_application" ON "public"."interview_bookings" USING "
 
 
 
-CREATE INDEX "idx_bookings_interviewer_time" ON "public"."interview_bookings" USING "btree" ("interviewer_id", "starts_at") WHERE ("status" = 'confirmed'::"text");
+CREATE INDEX "idx_bookings_interviewer_time" ON "public"."interview_bookings" USING "btree" ("interviewer_id", "starts_at") WHERE ("status" = 'confirmed');
 
 
 
@@ -4522,7 +4522,7 @@ CREATE INDEX "idx_notification_log_org" ON "public"."notification_log" USING "bt
 
 
 
-CREATE INDEX "idx_notification_log_status" ON "public"."notification_log" USING "btree" ("status", "created_at") WHERE ("status" = 'pending'::"text");
+CREATE INDEX "idx_notification_log_status" ON "public"."notification_log" USING "btree" ("status", "created_at") WHERE ("status" = 'pending');
 
 
 
@@ -4678,7 +4678,7 @@ CREATE INDEX "idx_push_queue_platform" ON "public"."push_queue" USING "btree" ("
 
 
 
-CREATE INDEX "idx_push_queue_status" ON "public"."push_queue" USING "btree" ("status") WHERE ("status" = 'pending'::"text");
+CREATE INDEX "idx_push_queue_status" ON "public"."push_queue" USING "btree" ("status") WHERE ("status" = 'pending');
 
 
 
@@ -4966,8 +4966,8 @@ CREATE OR REPLACE VIEW "public"."shift_details" AS
     "st"."name" AS "shift_type_name",
     "st"."description" AS "shift_type_description",
     "st"."duration_hours",
-    "count"("ss"."id") FILTER (WHERE ("ss"."status" <> 'cancelled'::"text")) AS "current_signups",
-    ("s"."max_slots" - "count"("ss"."id") FILTER (WHERE ("ss"."status" <> 'cancelled'::"text"))) AS "available_slots"
+    "count"("ss"."id") FILTER (WHERE ("ss"."status" <> 'cancelled')) AS "current_signups",
+    ("s"."max_slots" - "count"("ss"."id") FILTER (WHERE ("ss"."status" <> 'cancelled'))) AS "available_slots"
    FROM (("public"."shifts" "s"
      JOIN "public"."shift_types" "st" ON (("s"."shift_type_id" = "st"."id")))
      LEFT JOIN "public"."shift_signups" "ss" ON (("s"."id" = "ss"."shift_id")))
@@ -5900,34 +5900,35 @@ ALTER TABLE ONLY "public"."webhook_logs"
 
 
 
-CREATE POLICY "Admins can delete dismissed duplicates" ON "public"."dismissed_duplicates" FOR DELETE USING (("dismissed_duplicates"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND (EXISTS ( SELECT 1
+CREATE POLICY "Admins can delete dismissed duplicates" ON "public"."dismissed_duplicates" FOR DELETE USING (("dismissed_duplicates"."org_id" = ((("auth"."jwt"() -> 'publicMetadata') ->> 'orgId'))::"uuid") AND (EXISTS ( SELECT 1
    FROM "public"."profiles" "p"
-  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub'::"text")) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND ("p"."role" = ANY (ARRAY['admin'::"text", 'super_admin'::"text"]))))));
+  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub')) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata') ->> 'orgId'))::"uuid") AND ("p"."role" = ANY (ARRAY['admin', 'super_admin']))))));
 
 
 
-CREATE POLICY "Admins can insert dismissed duplicates" ON "public"."dismissed_duplicates" FOR INSERT WITH CHECK (("dismissed_duplicates"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND (EXISTS ( SELECT 1
+CREATE POLICY "Admins can insert dismissed duplicates" ON "public"."dismissed_duplicates" FOR INSERT WITH CHECK (("dismissed_duplicates"."org_id" = ((("auth"."jwt"() -> 'publicMetadata') ->> 'orgId'))::"uuid") AND (EXISTS ( SELECT 1
    FROM "public"."profiles" "p"
-  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub'::"text")) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND ("p"."role" = ANY (ARRAY['admin'::"text", 'super_admin'::"text"]))))));
+  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub')) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata') ->> 'orgId'))::"uuid") AND ("p"."role" = ANY (ARRAY['admin', 'super_admin']))))));
 
 
 
-CREATE POLICY "Admins can read dismissed duplicates" ON "public"."dismissed_duplicates" FOR SELECT USING (("dismissed_duplicates"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND (EXISTS ( SELECT 1
+CREATE POLICY "Admins can read dismissed duplicates" ON "public"."dismissed_duplicates" FOR SELECT USING (("dismissed_duplicates"."org_id" = ((("auth"."jwt"() -> 'publicMetadata') ->> 'orgId'))::"uuid") AND (EXISTS ( SELECT 1
    FROM "public"."profiles" "p"
-  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub'::"text")) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND ("p"."role" = ANY (ARRAY['admin'::"text", 'super_admin'::"text"]))))));
+  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub')) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata') ->> 'orgId'))::"uuid") AND ("p"."role" = ANY (ARRAY['admin', 'super_admin']))))));
 
 
 
-CREATE POLICY "Admins can read merge logs" ON "public"."account_merge_logs" FOR SELECT USING (("account_merge_logs"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND (EXISTS ( SELECT 1
+CREATE POLICY "Admins can read merge logs" ON "public"."account_merge_logs" FOR SELECT USING (("account_merge_logs"."org_id" = ((("auth"."jwt"() -> 'publicMetadata') ->> 'orgId'))::"uuid") AND (EXISTS ( SELECT 1
    FROM "public"."profiles" "p"
-  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub'::"text")) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND ("p"."role" = ANY (ARRAY['admin'::"text", 'super_admin'::"text"]))))));
+  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub')) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata') ->> 'orgId'))::"uuid") AND ("p"."role" = ANY (ARRAY['admin', 'super_admin']))))));
+
 
 
 
 -- Service role writes merge logs; this INSERT policy covers client-side admin tooling if needed
-CREATE POLICY "Admins can insert merge logs" ON "public"."account_merge_logs" FOR INSERT WITH CHECK (("account_merge_logs"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND (EXISTS ( SELECT 1
+CREATE POLICY "Admins can insert merge logs" ON "public"."account_merge_logs" FOR INSERT WITH CHECK (("account_merge_logs"."org_id" = ((("auth"."jwt"() -> 'publicMetadata') ->> 'orgId'))::"uuid") AND (EXISTS ( SELECT 1
    FROM "public"."profiles" "p"
-  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub'::"text")) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata'::"text") ->> 'orgId'::"text"))::"uuid") AND ("p"."role" = ANY (ARRAY['admin'::"text", 'super_admin'::"text"]))))));
+  WHERE (("p"."clerk_user_id" = ("auth"."jwt"() ->> 'sub')) AND ("p"."org_id" = ((("auth"."jwt"() -> 'publicMetadata') ->> 'orgId'))::"uuid") AND ("p"."role" = ANY (ARRAY['admin', 'super_admin']))))));
 
 ALTER TABLE "public"."account_merge_logs" ENABLE ROW LEVEL SECURITY;
 
