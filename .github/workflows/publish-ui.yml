@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "packages/ui/**"
+  workflow_dispatch:
 
 concurrency:
   group: publish-ui-${{ github.ref }}
