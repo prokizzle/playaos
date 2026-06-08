@@ -57,7 +57,7 @@ CREATE POLICY email_retries_read_org ON email_retries
   USING (org_id = public.current_org_id());
 
 -- Auto-maintain updated_at via moddatetime extension (PLA-337)
-DROP TRIGGER IF EXISTS handle_email_retries_updated_at ON email_retries;
-CREATE TRIGGER handle_email_retries_updated_at
+DROP TRIGGER IF EXISTS handle_updated_at ON email_retries;
+CREATE TRIGGER handle_updated_at
   BEFORE UPDATE ON email_retries
   FOR EACH ROW EXECUTE FUNCTION moddatetime(updated_at);
