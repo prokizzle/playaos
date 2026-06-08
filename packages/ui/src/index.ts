@@ -81,3 +81,5 @@ export type { StepIndicatorProps } from "./StepIndicator";
 export { StepIndicator } from "./StepIndicator";
 export type { TextareaProps, TextareaSize } from "./Textarea";
 export { Textarea } from "./Textarea";
+export type { WaiverSignerProps } from "./WaiverSigner";
+export { WaiverSigner } from "./WaiverSigner";
