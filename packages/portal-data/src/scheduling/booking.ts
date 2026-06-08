@@ -159,7 +159,7 @@ export async function createInterviewBooking(
     });
 
     if (result.conflict) {
-      return { success: false, error: "Interview slot is no longer available", status: 409 };
+      return { success: false, error: "Vibe check slot is no longer available", status: 409 };
     }
 
     booking = result.booking;
@@ -182,8 +182,8 @@ export async function createInterviewBooking(
     try {
       const accessToken = await getValidGoogleAccessToken(interviewer.userId);
       const event = await createCalendarEvent(accessToken, interviewer.googleCalendarId, {
-        summary: `Interview: ${candidateName} - ${getCampBranding().name}`,
-        description: `Interview with ${candidateName} (${candidateEmail}) for ${getCampBranding().name} membership.\n\nApplication ID: ${applicationId}`,
+        summary: `Vibe Check: ${candidateName} - ${getCampBranding().name}`,
+        description: `Vibe check with ${candidateName} (${candidateEmail}) for ${getCampBranding().name} membership.\n\nApplication ID: ${applicationId}`,
         start: startsAt,
         end: endsAt,
         attendeeEmail: candidateEmail,
@@ -214,7 +214,7 @@ export async function createInterviewBooking(
     duration: String(durationMinutes),
   };
   const candidateEmailProps = await getEmailSendProps("interview_confirmation_candidate", candidateVars, {
-    defaultSubject: `Interview Confirmed - ${getCampBranding().name}`,
+    defaultSubject: `Vibe Check Confirmed - ${getCampBranding().name}`,
   });
   const emailResult = await sendEmail({
     to: candidateEmail,
@@ -240,8 +240,8 @@ export async function createInterviewBooking(
 
   sendPush({
     userIds: [application.userId],
-    title: "Interview Confirmed",
-    body: `Your ${getCampBranding().name} interview has been scheduled`,
+    title: "Vibe Check Confirmed",
+    body: `Your ${getCampBranding().name} vibe check has been scheduled`,
     category: "interview_confirmation",
     data: { type: "interview", applicationId, bookingId: booking.id },
   }).catch(pushNoop);
@@ -258,7 +258,7 @@ export async function createInterviewBooking(
       duration: String(durationMinutes),
     };
     const interviewerEmailProps = await getEmailSendProps("interview_confirmation_interviewer", interviewerVars, {
-      defaultSubject: `New Interview Scheduled: ${candidateName}`,
+      defaultSubject: `New Vibe Check Scheduled: ${candidateName}`,
     });
     await sendEmail({
       to: interviewer.profileEmail,
@@ -285,8 +285,8 @@ export async function createInterviewBooking(
   // email being resolvable.
   sendPush({
     userIds: [interviewer.userId],
-    title: "New Interview Scheduled",
-    body: `Interview with ${candidateName} has been booked`,
+    title: "New Vibe Check Scheduled",
+    body: `Vibe check with ${candidateName} has been booked`,
     category: "interview_notification",
     data: { type: "interview", applicationId, bookingId: booking.id },
   }).catch(pushNoop);

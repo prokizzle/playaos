@@ -40,7 +40,7 @@ function getInviteDefaults(): EmailTemplateContent {
 
 We loved reading your application and would love to "put a face to the name"!
 
-We want to invite you to a short video call. This isn't a corporate interview—it's just a chance for us to get to know you, explain how our camp runs (shifts and camp events), and answer any questions you have about camping with us.`,
+We want to invite you to a short video call. This isn't a stiff corporate screening—it's just a chance for us to get to know you, explain how our camp runs (shifts and camp events), and answer any questions you have about camping with us.`,
     ctaText: "Pick a Time That Works for You",
     ctaUrl: "{{interviewLink}}",
     signOff: "See you on the playa! 🌵",

@@ -19,9 +19,9 @@ export function InterviewReplyForwardEmail({
 }: InterviewReplyForwardProps) {
   return (
     <BaseTemplate preview={`Reply from ${fromEmail}`} baseContent={baseContent}>
-      <Text style={styles.heading}>Interview Reply Received</Text>
+      <Text style={styles.heading}>Vibe Check Reply Received</Text>
 
-      <Text style={styles.paragraph}>An applicant replied to their interview invite:</Text>
+      <Text style={styles.paragraph}>An applicant replied to their vibe check invite:</Text>
 
       <Section style={styles.highlight}>
         <Text style={{ ...styles.paragraph, margin: 0 }}>{nl2br(messageBody)}</Text>

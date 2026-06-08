@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 
-echo "=== Playa OS Local Dev ==="
+echo "=== PlayaOS Local Dev ==="
 
 # 1. Check dnsmasq wildcard DNS (set up once via pnpm dev:setup)
 if ! dig +short app.playaos.local @127.0.0.1 2>/dev/null | grep -q "127.0.0.1"; then

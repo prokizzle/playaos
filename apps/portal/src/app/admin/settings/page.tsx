@@ -137,16 +137,16 @@ export default async function AdvancedSettingsPage() {
           </div>
         </div>
 
-        {/* Interview Scheduling */}
+        {/* Vibe Check Scheduling */}
         <div className="card bg-base-100 shadow">
           <div className="card-body">
             <h2 className="card-title flex items-center gap-2">
               <Calendar className="h-5 w-5" />
-              Interview Scheduling
+              Vibe Check Scheduling
             </h2>
             <p className="text-base-content/60 text-sm">Calendar and availability settings</p>
             <p className="mb-4 text-base-content/60 text-sm">
-              Connect Google Calendar and manage interview availability.
+              Connect Google Calendar and manage vibe check availability.
             </p>
             <Link href="/admin/settings/scheduling" className="text-primary text-sm hover:underline">
               Configure Scheduling &rarr;
@@ -201,7 +201,7 @@ export default async function AdvancedSettingsPage() {
               href="/admin/settings/scheduling"
               className="rounded-lg bg-base-200 p-3 text-sm transition-colors hover:bg-base-300"
             >
-              Interview Scheduling
+              Vibe Check Scheduling
             </Link>
             <Link
               href="/admin/settings/branding"

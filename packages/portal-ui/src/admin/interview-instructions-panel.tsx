@@ -16,9 +16,9 @@ import {
 } from "lucide-react";
 
 /**
- * Interview Instructions Panel
+ * Vibe Check instructions panel
  *
- * Collapsible panel with interview script, checklist, and red flags for admins.
+ * Collapsible panel with vibe check script, checklist, and red flags for admins.
  * Based on "Acculturation Intro Calls" documentation from NotebookLM.
  */
 export function InterviewInstructionsPanel() {
@@ -34,7 +34,7 @@ export function InterviewInstructionsPanel() {
       >
         <div className="flex items-center gap-2">
           <MessageSquare className="h-5 w-5 text-primary" />
-          <span className="font-semibold text-base-content">Interview Guide</span>
+          <span className="font-semibold text-base-content">Vibe Check Guide</span>
         </div>
         {isExpanded ? (
           <ChevronUp className="h-4 w-4 text-base-content/60" />
@@ -66,11 +66,11 @@ export function InterviewInstructionsPanel() {
             </div>
           </section>
 
-          {/* Interview Questions */}
+          {/* Vibe Check Questions */}
           <section>
             <h3 className="mb-2 flex items-center gap-2 font-medium text-base-content">
               <HelpCircle className="h-4 w-4" />
-              Interview Questions
+              Vibe Check Questions
             </h3>
             <div className="space-y-4">
               {/* Part A: Vibe Check */}
@@ -192,9 +192,9 @@ export function InterviewInstructionsPanel() {
             </div>
           </section>
 
-          {/* Post-Interview Actions */}
+          {/* After the vibe check */}
           <section>
-            <h3 className="mb-2 font-medium text-base-content">Post-Interview Workflow</h3>
+            <h3 className="mb-2 font-medium text-base-content">After the Vibe Check</h3>
             <div className="grid gap-3 md:grid-cols-2">
               <div className="rounded-lg border border-success/30 bg-success/10 p-3">
                 <h4 className="font-medium text-sm text-success">If You LIKE Them</h4>

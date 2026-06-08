@@ -13,21 +13,12 @@ import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { ArrowLeft, Calendar, Mail, Phone, User, UserCheck, Video } from "lucide-react";
 
+import { getStatusColor, getStatusLabel } from "../../members/member-status";
 import { getActiveInterviewerCount, getActiveInterviewers, getAdminUsers } from "../actions";
 import { getApplicationActivity, sendApplicationMessage } from "../message-actions";
 import { ActivityFeedWrapper } from "./activity-feed-wrapper";
 import { ApplicationActions } from "./application-actions";
 import { MessageComposer } from "./message-composer";
-
-const statusColors: Record<string, string> = {
-  pending: "badge-warning",
-  invite_sent: "badge-info",
-  interview_scheduled: "badge-primary",
-  interviewed: "badge-secondary",
-  approved: "badge-success",
-  waitlisted: "badge-neutral",
-  rejected: "badge-error",
-};
 
 const bookingStatusColors: Record<InterviewBookingStatus, string> = {
   confirmed: "badge-primary",
@@ -35,6 +26,14 @@ const bookingStatusColors: Record<InterviewBookingStatus, string> = {
   cancelled: "badge-error",
   no_show: "badge-warning",
   expired: "badge-neutral",
+};
+
+const bookingStatusLabels: Record<InterviewBookingStatus, string> = {
+  confirmed: "Confirmed",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  no_show: "No Show",
+  expired: "Expired",
 };
 
 const shelterTypeLabels: Record<string, string> = {
@@ -154,8 +153,8 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         <div className="flex items-center gap-2">
           {referredBy && <span className="badge badge-success text-sm">Referred by {referredBy.name}</span>}
           {application.burningManBefore === false && <span className="badge badge-warning text-sm">Virgin Burner</span>}
-          <span className={`badge text-sm ${statusColors[application.status ?? "pending"]}`}>
-            {(application.status ?? "pending").replace(/_/g, " ")}
+          <span className={`badge text-sm ${getStatusColor(application.status ?? "pending")}`}>
+            {getStatusLabel(application.status ?? "pending")}
           </span>
         </div>
       </div>
@@ -283,9 +282,9 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
         <div className="space-y-6">
           <InterviewInstructionsPanel />
 
-          {/* Interview Booking */}
+          {/* Vibe Check booking */}
           {booking ? (
-            <Card title="Interview">
+            <Card title="Vibe Check">
               <div className="space-y-3">
                 <div className="flex items-start gap-3">
                   <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-base-content/60" />
@@ -322,15 +321,15 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                   <span
                     className={`badge badge-sm ${bookingStatusColors[booking.status as InterviewBookingStatus] ?? "badge-neutral"}`}
                   >
-                    {booking.status.replace(/_/g, " ")}
+                    {bookingStatusLabels[booking.status as InterviewBookingStatus] ?? booking.status}
                   </span>
                 </div>
               </div>
             </Card>
           ) : (
             application.status === "invite_sent" && (
-              <Card title="Interview">
-                <p className="text-base-content/60 text-sm">Interview invite sent — awaiting booking.</p>
+              <Card title="Vibe Check">
+                <p className="text-base-content/60 text-sm">Vibe check invite sent — awaiting booking.</p>
               </Card>
             )
           )}

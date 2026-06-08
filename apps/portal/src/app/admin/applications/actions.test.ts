@@ -106,7 +106,7 @@ vi.mock("@playa-os/portal-data/contracts", () => ({
     if (!["invite_sent", "interview_scheduled"].includes(status)) {
       return {
         allowed: false,
-        reason: `Cannot mark interview complete from status: ${status}. Must have invite sent or be scheduled.`,
+        reason: `Cannot mark vibe check complete from status: ${status}. Must have invite sent or be scheduled.`,
       };
     }
     return { allowed: true };
@@ -115,7 +115,7 @@ vi.mock("@playa-os/portal-data/contracts", () => ({
     if (status !== "pending") {
       return {
         allowed: false,
-        reason: `Cannot send interview invite from status: ${status}. Application must be pending.`,
+        reason: `Cannot send vibe check invite from status: ${status}. Application must be pending.`,
       };
     }
     return { allowed: true };
@@ -382,7 +382,7 @@ describe("sendInterviewInvite", () => {
     const result = await sendInterviewInvite("app-1");
 
     expect(result).toEqual({
-      error: "Cannot send interview invite from status: approved. Application must be pending.",
+      error: "Cannot send vibe check invite from status: approved. Application must be pending.",
     });
   });
 
@@ -694,7 +694,7 @@ describe("markInterviewComplete", () => {
     const result = await markInterviewComplete("app-1");
 
     expect(result).toEqual({
-      error: "Cannot mark interview complete from status: pending. Must have invite sent or be scheduled.",
+      error: "Cannot mark vibe check complete from status: pending. Must have invite sent or be scheduled.",
     });
   });
 
@@ -1460,7 +1460,7 @@ describe("markInterviewComplete - additional branches", () => {
 
     const result = await markInterviewComplete("app-1");
 
-    expect(result).toEqual({ error: "Cannot mark interview complete" });
+    expect(result).toEqual({ error: "Cannot mark vibe check complete" });
   });
 });
 
@@ -1501,7 +1501,7 @@ describe("assignInterviewer - additional branches", () => {
     expect(result).toEqual({ success: true });
     expect(sendPush).toHaveBeenCalledWith(
       expect.objectContaining({
-        body: "You've been assigned to interview an applicant",
+        body: "You've been assigned to conduct a vibe check with an applicant",
       }),
     );
   });
@@ -1518,7 +1518,7 @@ describe("assignInterviewer - additional branches", () => {
     expect(result).toEqual({ success: true });
     expect(sendPush).toHaveBeenCalledWith(
       expect.objectContaining({
-        body: "You've been assigned to interview an applicant",
+        body: "You've been assigned to conduct a vibe check with an applicant",
       }),
     );
   });
@@ -1535,7 +1535,7 @@ describe("assignInterviewer - additional branches", () => {
     expect(result).toEqual({ success: true });
     expect(sendPush).toHaveBeenCalledWith(
       expect.objectContaining({
-        body: "You've been assigned to interview an applicant",
+        body: "You've been assigned to conduct a vibe check with an applicant",
       }),
     );
   });
@@ -1596,7 +1596,7 @@ describe("sendInterviewInvite - canSendInterviewInvite reason fallback", () => {
 
     const result = await sendInterviewInvite("app-1");
 
-    expect(result).toEqual({ error: "Cannot send interview invite" });
+    expect(result).toEqual({ error: "Cannot send vibe check invite" });
   });
 });
 

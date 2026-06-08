@@ -162,7 +162,7 @@ export function ApplicationActions({
               }
             >
               <Send className="mr-2 h-4 w-4" />
-              Send Interview Invite
+              Send Vibe Check Invite
             </Button>
           </div>
         )}
@@ -220,7 +220,7 @@ export function ApplicationActions({
                     toast(result.error, "error");
                     return { success: false, error: result.error };
                   }
-                  toast("Interview scheduled", "success");
+                  toast("Vibe check scheduled", "success");
                   setIsSchedulerOpen(false);
                   return { success: true };
                 }}
@@ -238,13 +238,13 @@ export function ApplicationActions({
             onClick={() =>
               run(
                 () => markInterviewComplete(application.id),
-                "Interview marked complete",
-                "Failed to mark interview complete",
+                "Vibe check marked complete",
+                "Failed to mark vibe check complete",
               )
             }
           >
             <CheckCircle className="mr-2 h-4 w-4" />
-            Mark Interview Complete
+            Mark Vibe Check Complete
           </Button>
         )}
 

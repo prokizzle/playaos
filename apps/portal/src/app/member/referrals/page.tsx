@@ -134,8 +134,8 @@ function StatusBadge({ status }: { status: string }) {
   const labels: Record<string, string> = {
     draft: "Draft",
     pending: "Pending",
-    invite_sent: "Interview Invited",
-    interviewed: "Interviewed",
+    invite_sent: "Vibe Check Invite Sent",
+    interviewed: "Vibe Check Complete",
     approved: "Approved",
     rejected: "Not Accepted",
     waitlisted: "Waitlisted",

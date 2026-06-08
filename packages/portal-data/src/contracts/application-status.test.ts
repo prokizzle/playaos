@@ -420,7 +420,7 @@ describe("return value snapshots", () => {
       expect(canSendInterviewInvite("approved")).toMatchInlineSnapshot(`
         {
           "allowed": false,
-          "reason": "Cannot send interview invite from status: approved. Application must be pending.",
+          "reason": "Cannot send vibe check invite from status: approved. Application must be pending.",
         }
       `);
     });
@@ -447,7 +447,7 @@ describe("return value snapshots", () => {
       expect(canMarkInterviewComplete("pending")).toMatchInlineSnapshot(`
         {
           "allowed": false,
-          "reason": "Cannot mark interview complete from status: pending. Must have invite sent or be scheduled.",
+          "reason": "Cannot mark vibe check complete from status: pending. Must have invite sent or be scheduled.",
         }
       `);
     });

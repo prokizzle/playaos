@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# One-time local dev setup for Playa OS
+# One-time local dev setup for PlayaOS
 # Installs: caddy, dnsmasq (wildcard *.playaos.local DNS)
 # Run: pnpm dev:setup
 set -euo pipefail
 
-echo "=== Playa OS Dev Setup ==="
+echo "=== PlayaOS Dev Setup ==="
 
 if ! command -v brew &>/dev/null; then
   echo "ERROR: Homebrew not found. Install from https://brew.sh"
