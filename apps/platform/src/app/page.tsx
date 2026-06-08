@@ -32,7 +32,7 @@ export default async function ConsoleDashboardPage() {
   if (orgs.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center">
-        <h1 className="mb-2 font-bold text-3xl">Welcome to Playa OS</h1>
+        <h1 className="mb-2 font-bold text-3xl">Welcome to PlayaOS</h1>
         <p className="mb-8 max-w-md text-base-content/60">
           Create your first camp to get started. Set up membership, shifts, payments, and more.
         </p>

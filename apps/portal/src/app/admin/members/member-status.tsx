@@ -19,9 +19,9 @@ const STATUS_LABELS: Record<string, string> = {
   approved: "Active", // consolidated with active
   pending: "Pending",
   registered: "Registered",
-  invite_sent: "Invite Sent",
-  interview_scheduled: "Interview Scheduled",
-  interviewed: "Interviewed",
+  invite_sent: "Vibe Check Invite Sent",
+  interview_scheduled: "Vibe Check Scheduled",
+  interviewed: "Vibe Check Complete",
   waitlisted: "Waitlisted",
   rejected: "Rejected",
   inactive: "Inactive",

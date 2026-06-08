@@ -184,7 +184,7 @@ Cheers, The Membership Team`}
     getElement: ({ baseContent } = {}) => (
       <InterviewReplyForwardEmail
         fromEmail="jordan@example.com"
-        subject="Re: Your Camp Interview"
+        subject="Re: Your Camp Vibe Check"
         messageBody="Hi!\n\nThank you so much for the invite! I'm really excited about potentially joining the camp.\n\nHere are some times that work for me next week:\n- Tuesday 3-5pm PT\n- Wednesday 2-4pm PT\n- Friday any time after 1pm PT\n\nLet me know what works best!\n\nJordan"
         baseContent={baseContent}
       />

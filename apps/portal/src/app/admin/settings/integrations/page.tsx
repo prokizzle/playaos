@@ -104,7 +104,7 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
 
       <div className="border-base-300 border-t pt-6 space-x-6">
         <Link href="/admin/settings/scheduling" className="text-primary text-sm hover:underline">
-          Interview scheduling settings &rarr;
+          Vibe check scheduling settings &rarr;
         </Link>
       </div>
     </div>

@@ -54,12 +54,12 @@ describe("ApplicationActions — Send Invite guard", () => {
 
   it("enables Send Invite button when active interviewers exist", () => {
     renderActions({}, true);
-    expect(screen.getByRole("button", { name: /send interview invite/i })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: /vibe check invite/i })).not.toBeDisabled();
   });
 
   it("disables Send Invite button when no active interviewers and no assigned interviewer", () => {
     renderActions({ assigned_interviewer_id: null }, false);
-    expect(screen.getByRole("button", { name: /send interview invite/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /vibe check invite/i })).toBeDisabled();
   });
 
   it("shows a warning when no active interviewers exist", () => {
@@ -69,7 +69,7 @@ describe("ApplicationActions — Send Invite guard", () => {
 
   it("enables Send Invite when an interviewer is already assigned even if hasActiveInterviewers is false", () => {
     renderActions({ assigned_interviewer_id: "interviewer-1" }, false);
-    expect(screen.getByRole("button", { name: /send interview invite/i })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: /vibe check invite/i })).not.toBeDisabled();
   });
 });
 
@@ -109,7 +109,7 @@ describe("ApplicationActions — toast feedback", () => {
 
     renderActions({}, true);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /send interview invite/i }));
+      fireEvent.click(screen.getByRole("button", { name: /vibe check invite/i }));
     });
 
     expect(await screen.findByText(/invite sent/i)).toBeInTheDocument();
@@ -121,7 +121,7 @@ describe("ApplicationActions — toast feedback", () => {
 
     renderActions({}, true);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /send interview invite/i }));
+      fireEvent.click(screen.getByRole("button", { name: /vibe check invite/i }));
     });
 
     expect(await screen.findByText(/no active interviewers available/i)).toBeInTheDocument();

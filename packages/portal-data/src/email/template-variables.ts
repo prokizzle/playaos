@@ -101,7 +101,7 @@ export const TEMPLATE_VARIABLE_MAP: Partial<Record<EmailType, VariableDefinition
 
   interview_invite: [
     { key: "firstName", type: "string", description: "Applicant's first name" },
-    { key: "interviewLink", type: "string", description: "URL to schedule interview" },
+    { key: "interviewLink", type: "string", description: "URL to schedule vibe check" },
     { key: "replyToSchedule", type: "boolean", description: "If true, ask to reply instead of using link" },
   ],
 
@@ -118,16 +118,16 @@ export const TEMPLATE_VARIABLE_MAP: Partial<Record<EmailType, VariableDefinition
     { key: "interviewTime", type: "string", description: "Pre-formatted time string", formatting: "time" },
     { key: "timezone", type: "string", description: "Timezone display name" },
     { key: "meetLink", type: "string", description: "Google Meet / video call URL" },
-    { key: "duration", type: "number", description: "Interview duration in minutes" },
+    { key: "duration", type: "number", description: "Vibe check duration in minutes" },
     { key: "isInterviewerCopy", type: "boolean", description: "True for interviewer variant" },
   ],
 
   interview_cancellation: [
     { key: "candidateName", type: "string", description: "Candidate's name" },
-    { key: "wasAtDate", type: "string", description: "Pre-formatted date of cancelled interview", formatting: "date" },
-    { key: "wasAtTime", type: "string", description: "Pre-formatted time of cancelled interview", formatting: "time" },
+    { key: "wasAtDate", type: "string", description: "Pre-formatted date of cancelled vibe check", formatting: "date" },
+    { key: "wasAtTime", type: "string", description: "Pre-formatted time of cancelled vibe check", formatting: "time" },
     { key: "timezone", type: "string", description: "Timezone display name" },
-    { key: "rebookUrl", type: "string", description: "URL to rebook interview" },
+    { key: "rebookUrl", type: "string", description: "URL to rebook vibe check" },
     { key: "isInterviewerCopy", type: "boolean", description: "True for interviewer variant" },
   ],
 

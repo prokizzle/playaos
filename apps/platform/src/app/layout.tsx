@@ -7,8 +7,8 @@ import { PlatformNav } from "@/components/platform-nav";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Playa OS — Platform",
-  description: "Organization management console for Playa OS",
+  title: "PlayaOS — Platform",
+  description: "Organization management console for PlayaOS",
 };
 
 const DARK_MODE_SCRIPT = `(function(){var d=window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches;if(d){document.documentElement.setAttribute("data-theme","blackrock-dark");document.documentElement.classList.add("dark");document.documentElement.style.colorScheme="dark"}window.matchMedia("(prefers-color-scheme:dark)").addEventListener("change",function(e){document.documentElement.setAttribute("data-theme",e.matches?"blackrock-dark":"blackrock");document.documentElement.classList.toggle("dark",e.matches);document.documentElement.style.colorScheme=e.matches?"dark":"light"})})()`;
@@ -32,7 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <AdminShellLayout
-          orgName="Playa OS"
+          orgName="PlayaOS"
           profileName="Platform Console"
           navSlot={<PlatformNav />}
           hideMemberView

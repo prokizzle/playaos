@@ -73,7 +73,7 @@ export function DonationThanksEmail({ firstName, amount, content, baseContent }:
       </Text>
       <Text style={styles.paragraph}>
         Your generosity has a meaningful impact, ensuring that we can continue to provide an incredible experience for
-        all participants. We are truly grateful for your support &mdash; you&apos;re amazing!
+        all members. We are truly grateful for your support &mdash; you&apos;re amazing!
       </Text>
       {camp.budgetEmail && (
         <Text style={styles.paragraph}>

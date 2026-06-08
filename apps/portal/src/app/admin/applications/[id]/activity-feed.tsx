@@ -22,7 +22,7 @@ const actionLabels: Record<string, string> = {
   message_received: "Reply received",
   approved: "Application approved",
   rejected: "Application rejected",
-  interview_invite_sent: "Interview invite sent",
+  interview_invite_sent: "Vibe check invite sent",
 };
 
 interface ActivityFeedProps {

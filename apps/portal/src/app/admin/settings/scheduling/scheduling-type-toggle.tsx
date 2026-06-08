@@ -98,7 +98,7 @@ export function SchedulingTypeToggle({ currentType }: SchedulingTypeToggleProps)
                 <span className="font-medium">Google Calendar</span>
               </div>
               <p className="mt-1 text-base-content/60 text-sm">
-                Connect your Google Calendar to automatically sync availability and create interview events with Google
+                Connect your Google Calendar to automatically sync availability and create vibe check events with Google
                 Meet.
               </p>
             </div>

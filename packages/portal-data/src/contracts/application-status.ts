@@ -148,7 +148,7 @@ export function canSendInterviewInvite(status: ApplicationStatus): { allowed: bo
   if (!isValidTransition(status, "invite_sent")) {
     return {
       allowed: false,
-      reason: `Cannot send interview invite from status: ${status}. Application must be pending.`,
+      reason: `Cannot send vibe check invite from status: ${status}. Application must be pending.`,
     };
   }
 
@@ -162,7 +162,7 @@ export function canMarkInterviewComplete(status: ApplicationStatus): { allowed: 
   if (!isValidTransition(status, "interviewed")) {
     return {
       allowed: false,
-      reason: `Cannot mark interview complete from status: ${status}. Must have invite sent or be scheduled.`,
+      reason: `Cannot mark vibe check complete from status: ${status}. Must have invite sent or be scheduled.`,
     };
   }
 

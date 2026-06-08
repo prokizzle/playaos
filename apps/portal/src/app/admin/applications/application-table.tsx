@@ -9,6 +9,7 @@ import { Button } from "@playaos/ui-kit";
 import { formatDistanceToNow } from "date-fns";
 import { Check, Eye, MessageSquare, MoreHorizontal, Send, X } from "lucide-react";
 
+import { getStatusColor, getStatusLabel } from "../members/member-status";
 import { addInterviewNote, approveApplication, rejectApplication, sendInterviewInvite } from "./actions";
 
 interface Application {
@@ -29,16 +30,6 @@ interface Application {
     name: string | null;
   } | null;
 }
-
-const statusColors: Record<string, string> = {
-  pending: "badge-warning",
-  invite_sent: "badge-info",
-  interview_scheduled: "badge-primary",
-  interviewed: "badge-secondary",
-  approved: "badge-success",
-  waitlisted: "badge-neutral",
-  rejected: "badge-error",
-};
 
 export function ApplicationTable({ applications }: { applications: Application[] }) {
   const [selectedApp, setSelectedApp] = useState<Application | null>(null);
@@ -135,7 +126,7 @@ export function ApplicationTable({ applications }: { applications: Application[]
                     })}
                 </td>
                 <td>
-                  <span className={`badge ${statusColors[app.status] || ""}`}>{app.status.replace("_", " ")}</span>
+                  <span className={`badge ${getStatusColor(app.status)}`}>{getStatusLabel(app.status)}</span>
                 </td>
                 <td>
                   <div className="dropdown dropdown-end">
@@ -153,7 +144,7 @@ export function ApplicationTable({ applications }: { applications: Application[]
                         <li>
                           <button type="button" onClick={() => handleSendInvite(app.id)}>
                             <Send className="h-4 w-4" />
-                            Send Interview Invite
+                            Send Vibe Check Invite
                           </button>
                         </li>
                       )}
@@ -209,7 +200,7 @@ export function ApplicationTable({ applications }: { applications: Application[]
       {/* Add Note Dialog */}
       <dialog ref={noteDialogRef} className="modal">
         <div className="modal-box">
-          <h3 className="font-bold text-lg">Add Interview Note</h3>
+          <h3 className="font-bold text-lg">Add Vibe Check Note</h3>
           <div className="mt-4 space-y-4">
             <textarea
               placeholder="Add your notes..."

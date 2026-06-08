@@ -22,11 +22,11 @@ interface InterviewCancellationProps {
 function getCandidateDefaults(): EmailTemplateContent {
   const camp = getCampBranding();
   return {
-    subject: `Interview Cancelled - ${camp.name}`,
-    previewText: `Your ${camp.name} interview has been cancelled`,
-    heading: "Interview Cancelled",
-    body: "Hi {{candidateName}}, your interview scheduled for {{wasAtDate}} has been cancelled.",
-    ctaText: "Schedule New Interview",
+    subject: `Vibe Check Cancelled - ${camp.name}`,
+    previewText: `Your ${camp.name} vibe check has been cancelled`,
+    heading: "Vibe Check Cancelled",
+    body: "Hi {{candidateName}}, your vibe check scheduled for {{wasAtDate}} has been cancelled.",
+    ctaText: "Schedule New Vibe Check",
     ctaUrl: "{{rebookUrl}}",
     signOff: "If you have any questions, just reply to this email.",
     signOffName: "",
@@ -35,10 +35,10 @@ function getCandidateDefaults(): EmailTemplateContent {
 
 function getInterviewerDefaults(): EmailTemplateContent {
   return {
-    subject: "Interview Cancelled: {{candidateName}}",
-    previewText: "Interview with {{candidateName}} cancelled",
-    heading: "Interview Cancelled",
-    body: "The interview with {{candidateName}} scheduled for {{wasAtDate}} has been cancelled.",
+    subject: "Vibe Check Cancelled: {{candidateName}}",
+    previewText: "Vibe check with {{candidateName}} cancelled",
+    heading: "Vibe Check Cancelled",
+    body: "The vibe check with {{candidateName}} scheduled for {{wasAtDate}} has been cancelled.",
     ctaText: "",
     ctaUrl: "",
     signOff: "",
@@ -92,11 +92,11 @@ export function InterviewCancellationEmail({
 
   if (isInterviewerCopy) {
     return (
-      <BaseTemplate preview={`Interview with ${candidateName} cancelled`} baseContent={baseContent}>
-        <Text style={styles.heading}>Interview Cancelled</Text>
+      <BaseTemplate preview={`Vibe check with ${candidateName} cancelled`} baseContent={baseContent}>
+        <Text style={styles.heading}>Vibe Check Cancelled</Text>
 
         <Text style={styles.paragraph}>
-          The interview with <strong>{candidateName}</strong> scheduled for {formattedDate} has been cancelled.
+          The vibe check with <strong>{candidateName}</strong> scheduled for {formattedDate} has been cancelled.
         </Text>
 
         <Text style={styles.paragraph}>The time slot is now free on your calendar.</Text>
@@ -105,13 +105,13 @@ export function InterviewCancellationEmail({
   }
 
   return (
-    <BaseTemplate preview={`Your ${camp.name} interview has been cancelled`} baseContent={baseContent}>
-      <Text style={styles.heading}>Interview Cancelled</Text>
+    <BaseTemplate preview={`Your ${camp.name} vibe check has been cancelled`} baseContent={baseContent}>
+      <Text style={styles.heading}>Vibe Check Cancelled</Text>
 
       <Text style={styles.paragraph}>Hi {candidateName},</Text>
 
       <Text style={styles.paragraph}>
-        Your interview that was scheduled for <strong>{formattedDate}</strong> has been cancelled.
+        Your vibe check that was scheduled for <strong>{formattedDate}</strong> has been cancelled.
       </Text>
 
       {rebookUrl && (
@@ -121,7 +121,7 @@ export function InterviewCancellationEmail({
           </Text>
 
           <Link href={rebookUrl} style={styles.button}>
-            Schedule New Interview
+            Schedule New Vibe Check
           </Link>
         </>
       )}

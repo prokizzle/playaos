@@ -18,8 +18,8 @@ describe("getStatusLabel", () => {
   });
 
   it("returns human-readable labels for snake_case statuses", () => {
-    expect(getStatusLabel("invite_sent")).toBe("Invite Sent");
-    expect(getStatusLabel("interview_scheduled")).toBe("Interview Scheduled");
+    expect(getStatusLabel("invite_sent")).toBe("Vibe Check Invite Sent");
+    expect(getStatusLabel("interview_scheduled")).toBe("Vibe Check Scheduled");
   });
 
   it("returns capitalized fallback for unknown statuses", () => {
@@ -32,7 +32,7 @@ describe("getStatusLabel", () => {
     expect(getStatusLabel("rejected")).toBe("Rejected");
     expect(getStatusLabel("inactive")).toBe("Inactive");
     expect(getStatusLabel("waitlisted")).toBe("Waitlisted");
-    expect(getStatusLabel("interviewed")).toBe("Interviewed");
+    expect(getStatusLabel("interviewed")).toBe("Vibe Check Complete");
   });
 });
 
