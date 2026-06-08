@@ -1,5 +1,7 @@
 // @playaos/ui — shared headless React components
 
+export type { ActionButtonParams, ActionButtonProps, ActionButtonState } from "./ActionButton";
+export { ActionButton } from "./ActionButton";
 export type { AdminShellLayoutProps, NavItem } from "./AdminShellLayout";
 export { AdminShellLayout } from "./AdminShellLayout";
 export type { AlertTileProps, AlertTileTone } from "./AlertTile";
@@ -12,6 +14,8 @@ export type { CardProps, CardVariant } from "./Card";
 export { Card } from "./Card";
 export type { CheckboxProps, CheckboxSize, CheckboxVariant } from "./Checkbox";
 export { Checkbox } from "./Checkbox";
+export type { ConfirmDialogProps } from "./ConfirmDialog";
+export { ConfirmDialog } from "./ConfirmDialog";
 // Block-canvas primitives (PLA-439, ADR-009).
 export type { Block, BlockDef, BlockFromRegistry, BlockPatch, BlockRegistry, Path } from "./canvas/block-registry";
 export { defineBlock, defineRegistry } from "./canvas/block-registry";
@@ -42,6 +46,8 @@ export type {
 export { EditableRow } from "./EditableRow";
 export type { FieldProps } from "./Field";
 export { Field, fieldMessageId } from "./Field";
+export type { InlineErrorProps } from "./InlineError";
+export { InlineError } from "./InlineError";
 export type { InputProps, InputSize } from "./Input";
 export { Input } from "./Input";
 export type {
