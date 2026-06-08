@@ -75,6 +75,8 @@ export type { SidebarNavItem, SidebarNavProps, SidebarNavSection } from "./Sideb
 export { SidebarNav } from "./SidebarNav";
 export type { StatCardProps, StatCardVariant } from "./StatCard";
 export { StatCard } from "./StatCard";
+export type { StatusTransitionProps, TransitionStatus } from "./StatusTransition";
+export { StatusTransition } from "./StatusTransition";
 export type { StepIndicatorProps } from "./StepIndicator";
 export { StepIndicator } from "./StepIndicator";
 export type { TextareaProps, TextareaSize } from "./Textarea";
