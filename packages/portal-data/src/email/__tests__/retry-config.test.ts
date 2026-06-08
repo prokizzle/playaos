@@ -27,10 +27,19 @@ describe("getBackoffDelay", () => {
     }
   });
 
-  it("returns jittered delay for each retry tier", () => {
-    const delay = getBackoffDelay(1); // 5 min
-    expect(delay).toBeGreaterThanOrEqual(150_000);
-    expect(delay).toBeLessThanOrEqual(450_000);
+  it("returns jittered delay for all 6 backoff tiers", () => {
+    const tiers = [
+      { retryCount: 0, min: 30_000, max: 90_000 }, // 1 min
+      { retryCount: 1, min: 150_000, max: 450_000 }, // 5 min
+      { retryCount: 2, min: 450_000, max: 1_350_000 }, // 15 min
+      { retryCount: 3, min: 1_800_000, max: 5_400_000 }, // 1 hour
+      { retryCount: 4, min: 10_800_000, max: 32_400_000 }, // 6 hours
+      { retryCount: 5, min: 43_200_000, max: 129_600_000 }, // 24 hours
+    ];
+    for (const { retryCount, min, max } of tiers) {
+      expect(getBackoffDelay(retryCount)).toBeGreaterThanOrEqual(min);
+      expect(getBackoffDelay(retryCount)).toBeLessThanOrEqual(max);
+    }
   });
 
   it("returns -1 when retry count exceeds MAX_RETRIES", () => {

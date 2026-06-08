@@ -17,11 +17,11 @@ export const RETRY_BACKOFF_MS: readonly number[] = [
   86_400_000, // 24 hours
 ] as const;
 
-/** Maximum number of retry attempts */
-export const MAX_RETRIES = 6;
+/** Maximum number of retry attempts (derived from backoff schedule length) */
+export const MAX_RETRIES = RETRY_BACKOFF_MS.length;
 
 /** Substrings in SMTP messages that indicate a spam complaint */
-const COMPLAINT_INDICATORS = ["complaint", "spam report", "abuse report", "arf"];
+const COMPLAINT_INDICATORS = ["complaint", "spam report", "abuse report", "arf feedback", "arf report"];
 
 /** Substrings in SMTP messages that indicate a suppressed address */
 const SUPPRESSION_INDICATORS = ["suppressed", "unsubscribed", "opt-out", "blocked"];
@@ -34,9 +34,9 @@ const SUPPRESSION_INDICATORS = ["suppressed", "unsubscribed", "opt-out", "blocke
  * @returns delay in milliseconds, or -1 if max retries exceeded
  */
 export function getBackoffDelay(retryCount: number): number {
-  if (retryCount >= MAX_RETRIES) return -1;
+  if (retryCount < 0 || retryCount >= MAX_RETRIES) return -1;
 
-  const base = RETRY_BACKOFF_MS[retryCount] ?? RETRY_BACKOFF_MS[RETRY_BACKOFF_MS.length - 1];
+  const base = RETRY_BACKOFF_MS[retryCount]; // guaranteed in-bounds by guard above
   // Jitter: randomize within ±50% of the scheduled delay
   const min = Math.floor(base * 0.5);
   const max = Math.floor(base * 1.5);
