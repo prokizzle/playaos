@@ -26,6 +26,7 @@ export const ConfirmDialog = forwardRef<HTMLDialogElement, ConfirmDialogProps>(f
   ref,
 ) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // biome-ignore lint/style/noNonNullAssertion: standard useImperativeHandle pattern
   useImperativeHandle(ref, () => dialogRef.current!, []);
 
   return (
