@@ -95,7 +95,10 @@ export function ActionButton({
           Object.entries(params).flatMap(([key, value]) => {
             if (value == null) return <input key={key} type="hidden" name={key} value="" />;
             if (Array.isArray(value)) {
-              return value.map((v, i) => <input key={`${key}-${i}`} type="hidden" name={key} value={String(v)} />);
+              return value.map((v, vi) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: stable hidden inputs, never reordered
+                <input key={`${key}-${vi}-${v}`} type="hidden" name={key} value={String(v)} />
+              ));
             }
             return <input key={key} type="hidden" name={key} value={String(value)} />;
           })}
