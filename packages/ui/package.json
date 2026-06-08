@@ -3,7 +3,6 @@
 <<<<<<< HEAD
   "version": "0.6.0",
 =======
-  "version": "0.6.0",
 >>>>>>> 65c784f2 (feat(ui): WaiverSigner — canvas signature capture + submit (PLA-756))
   "description": "Headless React components for PlayaOS — shells, data tables, block-canvas, and form primitives",
   "license": "MIT",
