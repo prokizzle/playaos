@@ -2342,6 +2342,42 @@ export const givebutterWidgets = pgTable(
   ],
 );
 
+export const givebutterTierMappings = pgTable(
+  "givebutter_tier_mappings",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    feeTierId: uuid("fee_tier_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_givebutter_tier_mappings_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
+    uniqueIndex("uq_givebutter_tier_mappings_org_tier").using(
+      "btree",
+      table.orgId.asc().nullsLast().op("uuid_ops"),
+      table.feeTierId.asc().nullsLast().op("uuid_ops"),
+    ),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "givebutter_tier_mappings_org_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.feeTierId],
+      foreignColumns: [feeTiers.id],
+      name: "givebutter_tier_mappings_fee_tier_id_fkey",
+    }).onDelete("cascade"),
+    pgPolicy("givebutter_tier_mappings_read_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+  ],
+);
+
 export const interviewBookings = pgTable(
   "interview_bookings",
   {
