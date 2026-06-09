@@ -100,6 +100,7 @@ export const invalidate = {
 
   // Settings
   settingsFees: () => revalidatePath("/admin/settings/fees"),
+  settingsGivebutter: () => revalidatePath("/admin/settings/givebutter"),
   settingsCommitments: () => revalidatePath("/admin/settings/commitments"),
   settingsAddOns: () => revalidatePath("/admin/settings/add-ons"),
   settingsPricing: () => revalidatePath("/admin/settings/pricing"),
