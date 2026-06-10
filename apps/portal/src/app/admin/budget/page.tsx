@@ -156,7 +156,7 @@ export default async function AdminBudgetPage() {
   if (!activeYear) {
     const planningYear = await getPlanningYear(orgId);
     return (
-      <div className="container space-y-6 py-6">
+      <div className="space-y-6">
         <h1 className="font-bold text-2xl">Budget</h1>
         <NoActiveYearBanner hasPlanningYear={!!planningYear} />
       </div>

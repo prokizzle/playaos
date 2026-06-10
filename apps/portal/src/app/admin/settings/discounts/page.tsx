@@ -24,7 +24,7 @@ export default async function AdminDiscountsPage() {
     .orderBy(desc(discountCodes.createdAt));
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <h1 className="font-bold text-2xl">Discount Codes</h1>
 
       <div className="card bg-base-100 shadow">

@@ -33,7 +33,7 @@ export default async function AdminAddOnsPage() {
     .orderBy(asc(addOns.displayName));
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <h1 className="font-bold text-2xl">Add-ons</h1>
       <p className="text-base-content/60">
         Define purchasable add-ons (RV packages, meal plans, premium upgrades). Some add-ons can gate fee tier

@@ -17,7 +17,7 @@ export default async function CampServicesSettingsPage() {
   const services = await getCampServices(false);
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-bold text-2xl">Camp Services</h1>

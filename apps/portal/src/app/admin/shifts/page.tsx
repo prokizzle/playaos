@@ -51,7 +51,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) {
     return (
-      <div className="container space-y-6 py-6">
+      <div className="space-y-6">
         <h1 className="font-bold text-2xl">Shift Calendar</h1>
         <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to manage shifts.</p>
@@ -196,7 +196,7 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
   };
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="font-bold text-2xl">Shift Calendar</h1>
 

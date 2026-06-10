@@ -35,7 +35,7 @@ export default async function AdminScholarshipsPage() {
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) {
     return (
-      <div className="container space-y-6 py-6">
+      <div className="space-y-6">
         <h1 className="font-bold text-2xl">Scholarships</h1>
         <Card>
           <p className="text-base-content/60">No active camp year — set one in Bookkeeping to enable scholarships.</p>
@@ -105,7 +105,7 @@ export default async function AdminScholarshipsPage() {
   };
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-bold text-2xl">Scholarships</h1>

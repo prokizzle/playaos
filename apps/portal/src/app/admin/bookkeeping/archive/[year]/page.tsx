@@ -42,7 +42,7 @@ export default async function YearArchiveDetailPage({ params }: { params: Promis
   }
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <div className="breadcrumbs text-sm">
