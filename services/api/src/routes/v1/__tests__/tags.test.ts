@@ -2,13 +2,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock @playa-os/db before importing the router so the apiKeyAuth middleware
 // and the route handlers use our stubs instead of hitting the real DB.
-const validateApiKeyMock = vi.fn();
-const listMemberTagsMock = vi.fn();
-const createMemberTagMock = vi.fn();
-const updateMemberTagMock = vi.fn();
-const deleteMemberTagMock = vi.fn();
-const getMemberTagsMock = vi.fn();
-const setMemberTagsMock = vi.fn();
+const {
+  validateApiKeyMock,
+  listMemberTagsMock,
+  createMemberTagMock,
+  updateMemberTagMock,
+  deleteMemberTagMock,
+  getMemberTagsMock,
+  setMemberTagsMock,
+} = vi.hoisted(() => ({
+  validateApiKeyMock: vi.fn(),
+  listMemberTagsMock: vi.fn(),
+  createMemberTagMock: vi.fn(),
+  updateMemberTagMock: vi.fn(),
+  deleteMemberTagMock: vi.fn(),
+  getMemberTagsMock: vi.fn(),
+  setMemberTagsMock: vi.fn(),
+}));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -27,7 +37,7 @@ vi.mock("@playa-os/db", async () => {
 
 const { tagsRouter } = await import("../tags");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { InvalidMemberTagError } = await import("@playa-os/db");
+const { InvalidMemberError, InvalidMemberTagError } = await import("@playa-os/db");
 
 // Mirror app-level error handling so middleware-thrown errors (Forbidden,
 // Unauthenticated) map to status codes instead of bubbling as 500.
@@ -137,10 +147,12 @@ describe("PATCH /tags/:id", () => {
       body: JSON.stringify({ name: "Renamed" }),
     });
     expect(res.status).toBe(200);
+    // Omitted description/color are passed through as undefined so PATCH leaves
+    // them unchanged rather than clearing them.
     expect(updateMemberTagMock).toHaveBeenCalledWith(TAG_ID, ORG_ID, {
       name: "Renamed",
-      description: null,
-      color: null,
+      description: undefined,
+      color: undefined,
     });
     await expect(res.json()).resolves.toMatchObject({ name: "Renamed" });
   });
@@ -247,6 +259,18 @@ describe("PUT /members/:memberId/tags", () => {
     });
     expect(res.status).toBe(400);
     await expect(res.json()).resolves.toMatchObject({ code: "INVALID_TAG" });
+    expect(getMemberTagsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when the member is not in this org (cross-tenant guard)", async () => {
+    setMemberTagsMock.mockRejectedValue(new InvalidMemberError());
+    const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, {
+      method: "PUT",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ tagIds: [TAG_ID] }),
+    });
+    expect(res.status).toBe(404);
+    await expect(res.json()).resolves.toMatchObject({ code: "MEMBER_NOT_FOUND" });
     expect(getMemberTagsMock).not.toHaveBeenCalled();
   });
 

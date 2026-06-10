@@ -8,6 +8,10 @@ type ContactFilters = {
   status?: string;
   /** Free-text match against name or email. */
   search?: string;
+  /** Max rows to return (pagination, default 50, max 100). */
+  limit?: number;
+  /** Rows to skip (pagination). */
+  offset?: number;
 };
 
 type ContactSort = "name" | "email";
@@ -46,10 +50,7 @@ export async function listContacts(
   }
   if (filters.search) {
     const term = `%${filters.search}%`;
-    const match = or(ilike(profiles.name, term), ilike(profiles.email, term));
-    if (match) {
-      conditions.push(match);
-    }
+    conditions.push(or(ilike(profiles.name, term), ilike(profiles.email, term)) as SQL);
   }
 
   return db
@@ -63,5 +64,7 @@ export async function listContacts(
     })
     .from(profiles)
     .where(and(...conditions))
-    .orderBy(sort === "email" ? asc(profiles.email) : asc(profiles.name));
+    .orderBy(sort === "email" ? asc(profiles.email) : asc(profiles.name))
+    .limit(filters.limit ?? 50)
+    .offset(filters.offset ?? 0);
 }

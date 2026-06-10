@@ -46,9 +46,18 @@ export async function getBikeById(id: string, orgId: string) {
   });
 }
 
+/** Thrown by {@link createBike} when the human-readable bikeId already exists. */
+export class DuplicateBikeIdError extends Error {
+  constructor(message = "A bike with this bikeId already exists") {
+    super(message);
+    this.name = "DuplicateBikeIdError";
+  }
+}
+
 /**
  * Create a bike in the fleet. Mirrors the portal's `addBikeToInventory`.
- * Returns the new bike row (id + inserted fields).
+ * Returns the new bike's id. Throws {@link DuplicateBikeIdError} when the
+ * (globally unique) `bikeId` is already taken.
  */
 export async function createBike(input: {
   orgId: string;
@@ -57,16 +66,34 @@ export async function createBike(input: {
   notes?: string | null;
   ownershipType?: BikeOwnership;
 }): Promise<{ id: string }> {
-  const [row] = await db
-    .insert(bikeInventory)
-    .values({
-      bikeId: input.bikeId,
-      typeId: input.typeId,
-      notes: input.notes ?? null,
-      ownershipType: input.ownershipType ?? "camp_owned",
-      orgId: input.orgId,
-    })
-    .returning({ id: bikeInventory.id });
+  let row: { id: string } | undefined;
+  try {
+    [row] = await db
+      .insert(bikeInventory)
+      .values({
+        bikeId: input.bikeId,
+        typeId: input.typeId,
+        notes: input.notes ?? null,
+        ownershipType: input.ownershipType ?? "camp_owned",
+        orgId: input.orgId,
+      })
+      .returning({ id: bikeInventory.id });
+  } catch (err) {
+    // Only the bikeId uniqueness (bike_inventory_bike_id_key) maps to a
+    // DuplicateBikeIdError. Re-throw other 23505 unique_violations unchanged so
+    // future constraints aren't misclassified as a duplicate bikeId.
+    if (err && typeof err === "object" && "code" in err && err.code === "23505") {
+      // postgres-js exposes the violated constraint as `constraint`; some
+      // drivers use `constraint_name` — read either.
+      const constraint =
+        "constraint" in err ? err.constraint : "constraint_name" in err ? err.constraint_name : undefined;
+      const detail = "detail" in err && typeof err.detail === "string" ? err.detail : "";
+      if (constraint === "bike_inventory_bike_id_key" || detail.includes("bike_id")) {
+        throw new DuplicateBikeIdError();
+      }
+    }
+    throw err;
+  }
 
   if (!row) throw new Error("Failed to create bike");
   return row;
@@ -181,6 +208,21 @@ export async function assignBike(input: {
       return { rentalId: reserved.id };
     }
 
+    // No reservation of this type to advance — enforce the single-active-rental
+    // rule before creating a fresh rental, matching registerBikeInterest. A
+    // member with any other non-terminal rental can't be assigned a new bike.
+    const otherActive = await tx.query.bikeRentals.findFirst({
+      where: and(
+        eq(bikeRentals.memberId, input.memberId),
+        eq(bikeRentals.orgId, input.orgId),
+        notInArray(bikeRentals.status, ["returned", "cancelled"]),
+      ),
+      columns: { id: true },
+    });
+    if (otherActive) {
+      throw new BikeConflictError("Member already has an active bike rental");
+    }
+
     const [created] = await tx
       .insert(bikeRentals)
       .values({
@@ -202,8 +244,8 @@ export async function assignBike(input: {
  * Register a member's interest in a bike of a given type. Mirrors the portal's
  * member `reserveBike` action: creates a `bikeRentals` row in `pending_waiver`
  * status (the queue's entry state). Guards against a member holding more than
- * one active rental in a year (409). Year is derived from `now()` to match the
- * portal default, falling back to the column default if unset.
+ * one active rental in a year (409). The caller supplies `year` (the route
+ * defaults it to the current local year to match the portal).
  *
  * Throws `BikeConflictError` when the member already has an active rental.
  */

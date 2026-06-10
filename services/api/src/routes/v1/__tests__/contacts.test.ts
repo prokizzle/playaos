@@ -52,7 +52,7 @@ describe("GET /contacts", () => {
     expect(body).toEqual([CONTACT_ROW]);
     expect(listContactsMock).toHaveBeenCalledWith(
       ORG_ID,
-      { role: undefined, status: undefined, search: undefined },
+      { role: undefined, status: undefined, search: undefined, limit: 50, offset: 0 },
       "name",
     );
   });
@@ -62,7 +62,7 @@ describe("GET /contacts", () => {
     expect(res.status).toBe(200);
     expect(listContactsMock).toHaveBeenCalledWith(
       ORG_ID,
-      { role: "admin", status: undefined, search: undefined },
+      { role: "admin", status: undefined, search: undefined, limit: 50, offset: 0 },
       "name",
     );
   });
@@ -72,7 +72,7 @@ describe("GET /contacts", () => {
     expect(res.status).toBe(200);
     expect(listContactsMock).toHaveBeenCalledWith(
       ORG_ID,
-      { role: undefined, status: "registered", search: undefined },
+      { role: undefined, status: "registered", search: undefined, limit: 50, offset: 0 },
       "name",
     );
   });
@@ -82,7 +82,7 @@ describe("GET /contacts", () => {
     expect(res.status).toBe(200);
     expect(listContactsMock).toHaveBeenCalledWith(
       ORG_ID,
-      { role: undefined, status: undefined, search: "dusty" },
+      { role: undefined, status: undefined, search: "dusty", limit: 50, offset: 0 },
       "name",
     );
   });
@@ -92,7 +92,7 @@ describe("GET /contacts", () => {
     expect(res.status).toBe(200);
     expect(listContactsMock).toHaveBeenCalledWith(
       ORG_ID,
-      { role: undefined, status: undefined, search: undefined },
+      { role: undefined, status: undefined, search: undefined, limit: 50, offset: 0 },
       "email",
     );
   });

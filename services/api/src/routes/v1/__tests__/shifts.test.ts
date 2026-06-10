@@ -10,6 +10,7 @@ const deleteShiftMock = vi.fn();
 const assignMemberToShiftMock = vi.fn();
 const getShiftByIdMock = vi.fn();
 const listShiftsMock = vi.fn();
+const getProfileByIdMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -24,6 +25,7 @@ vi.mock("@playa-os/db", async () => {
     setShiftPublished: setShiftPublishedMock,
     deleteShift: deleteShiftMock,
     assignMemberToShift: assignMemberToShiftMock,
+    getProfileById: getProfileByIdMock,
   };
 });
 
@@ -66,6 +68,8 @@ beforeEach(() => {
     scopes: ["shifts:read", "shifts:write"],
     plan: "free",
   });
+  // Default: the assigned member belongs to the org (cross-tenant guard passes).
+  getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG_ID });
 });
 
 /** Override the scopes for a single request. */
@@ -229,6 +233,17 @@ describe("POST /shifts/:id/assign", () => {
       body: JSON.stringify({ memberId: MEMBER_ID }),
     });
     expect(res.status).toBe(404);
+  });
+
+  it("returns 404 when the member is not in this org (cross-tenant guard)", async () => {
+    getProfileByIdMock.mockResolvedValueOnce(undefined);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+    expect(res.status).toBe(404);
+    expect(assignMemberToShiftMock).not.toHaveBeenCalled();
   });
 
   it("returns 409 when the shift is full", async () => {

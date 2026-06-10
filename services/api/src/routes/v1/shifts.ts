@@ -3,6 +3,7 @@ import {
   assignMemberToShift,
   createShift,
   deleteShift,
+  getProfileById,
   getShiftById,
   listShifts,
   setShiftPublished,
@@ -132,6 +133,8 @@ const listRoute = createRoute({
       fromDate: z.string().optional().openapi({ description: "Filter from date (YYYY-MM-DD)" }),
       toDate: z.string().optional().openapi({ description: "Filter to date (YYYY-MM-DD)" }),
       publishedOnly: z.coerce.boolean().optional().openapi({ description: "Only return published shifts" }),
+      limit: z.coerce.number().int().min(1).max(100).default(50).openapi({ description: "Max rows (default 50)" }),
+      offset: z.coerce.number().int().min(0).default(0).openapi({ description: "Rows to skip (default 0)" }),
     }),
   },
   responses: {
@@ -270,8 +273,8 @@ shiftsRouter.use("*", ...withApiKey());
 
 shiftsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:read");
-  const { year, fromDate, toDate, publishedOnly } = c.req.valid("query");
-  const rows = await listShifts(orgId, { year, fromDate, toDate, publishedOnly });
+  const { year, fromDate, toDate, publishedOnly, limit, offset } = c.req.valid("query");
+  const rows = await listShifts(orgId, { year, fromDate, toDate, publishedOnly, limit, offset });
   return c.json(
     rows.map((row) => ({
       id: row.id,
@@ -350,6 +353,10 @@ shiftsRouter.openapi(assignRouteDef, async (c) => {
   const { orgId } = requireApiScope(c, "shifts:write");
   const { id } = c.req.valid("param");
   const { memberId, role } = c.req.valid("json");
+  // Validate the member profile belongs to this org before writing a signup
+  // row that FK-references it — a cross-org memberId would otherwise leak (PLA-764).
+  const member = await getProfileById(memberId, orgId);
+  if (!member) throw new NotFoundError("Member", memberId);
   try {
     const { id: signupId } = await assignMemberToShift({ orgId, shiftId: id, userId: memberId, role });
     return c.json({ id: signupId, shiftId: id, memberId }, 201);

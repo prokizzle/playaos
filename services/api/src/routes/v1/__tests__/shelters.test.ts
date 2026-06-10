@@ -11,6 +11,7 @@ const updateShelterByIdMock = vi.fn();
 const assignMemberToShelterMock = vi.fn();
 const getShelterAssignmentMock = vi.fn();
 const updateMemberShelterStatusMock = vi.fn();
+const getProfileByIdMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -25,6 +26,7 @@ vi.mock("@playa-os/db", async () => {
     assignMemberToShelter: assignMemberToShelterMock,
     getShelterAssignment: getShelterAssignmentMock,
     updateMemberShelterStatus: updateMemberShelterStatusMock,
+    getProfileById: getProfileByIdMock,
   };
 });
 
@@ -85,6 +87,8 @@ beforeEach(() => {
     scopes: ["members:read", "members:write"],
     plan: "free",
   });
+  // Default: owner/member belongs to the org (cross-tenant guard passes).
+  getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG_ID });
 });
 
 describe("GET /shelters", () => {
@@ -134,6 +138,17 @@ describe("POST /shelters", () => {
     expect(createShelterMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ shelterType: "tent" }));
   });
 
+  it("returns 404 when the owner is not in this org (cross-tenant guard)", async () => {
+    getProfileByIdMock.mockResolvedValueOnce(undefined);
+    const res = await sheltersRouter.request("/shelters", {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ ownerUserId: MEMBER_ID, shelterType: "tent", year: 2026 }),
+    });
+    expect(res.status).toBe(404);
+    expect(createShelterMock).not.toHaveBeenCalled();
+  });
+
   it("returns 403 when the key lacks members:write", async () => {
     validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: ["members:read"], plan: "free" });
     const res = await sheltersRouter.request("/shelters", {
@@ -180,7 +195,12 @@ describe("PATCH /shelters/:id", () => {
 
 describe("POST /shelters/:id/assign", () => {
   it("assigns a member and returns 201", async () => {
-    assignMemberToShelterMock.mockResolvedValue({ conflict: false, notFound: false, assignment: assignmentRow() });
+    assignMemberToShelterMock.mockResolvedValue({
+      conflict: false,
+      notFound: false,
+      memberNotFound: false,
+      assignment: assignmentRow(),
+    });
     const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/assign`, {
       method: "POST",
       headers: AUTH_HEADER,
@@ -192,7 +212,27 @@ describe("POST /shelters/:id/assign", () => {
   });
 
   it("returns 404 when the shelter is not in the org", async () => {
-    assignMemberToShelterMock.mockResolvedValue({ conflict: false, notFound: true, assignment: undefined });
+    assignMemberToShelterMock.mockResolvedValue({
+      conflict: false,
+      notFound: true,
+      memberNotFound: false,
+      assignment: undefined,
+    });
+    const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/assign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 404 when the member is not in the org (cross-tenant guard)", async () => {
+    assignMemberToShelterMock.mockResolvedValue({
+      conflict: false,
+      notFound: false,
+      memberNotFound: true,
+      assignment: undefined,
+    });
     const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/assign`, {
       method: "POST",
       headers: AUTH_HEADER,
@@ -202,7 +242,12 @@ describe("POST /shelters/:id/assign", () => {
   });
 
   it("returns 409 when the member is already assigned", async () => {
-    assignMemberToShelterMock.mockResolvedValue({ conflict: true, notFound: false, assignment: undefined });
+    assignMemberToShelterMock.mockResolvedValue({
+      conflict: true,
+      notFound: false,
+      memberNotFound: false,
+      assignment: undefined,
+    });
     const res = await sheltersRouter.request(`/shelters/${SHELTER_ID}/assign`, {
       method: "POST",
       headers: AUTH_HEADER,
@@ -234,19 +279,21 @@ describe("PATCH /members/:memberId/shelter", () => {
     const res = await sheltersRouter.request(`/members/${MEMBER_ID}/shelter`, {
       method: "PATCH",
       headers: AUTH_HEADER,
-      body: JSON.stringify({ status: "declined" }),
+      body: JSON.stringify({ shelterId: SHELTER_ID, status: "declined" }),
     });
     expect(res.status).toBe(200);
     expect((await res.json()).status).toBe("declined");
-    expect(updateMemberShelterStatusMock).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, "declined");
+    // The target assignment is identified by (memberId, shelterId) so only that
+    // one row is updated, not every assignment the member holds.
+    expect(updateMemberShelterStatusMock).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, SHELTER_ID, "declined");
   });
 
-  it("returns 404 when the member has no assignment", async () => {
+  it("returns 404 when the member has no matching assignment", async () => {
     updateMemberShelterStatusMock.mockResolvedValue(undefined);
     const res = await sheltersRouter.request(`/members/${MEMBER_ID}/shelter`, {
       method: "PATCH",
       headers: AUTH_HEADER,
-      body: JSON.stringify({ status: "declined" }),
+      body: JSON.stringify({ shelterId: SHELTER_ID, status: "declined" }),
     });
     expect(res.status).toBe(404);
   });
@@ -255,7 +302,16 @@ describe("PATCH /members/:memberId/shelter", () => {
     const res = await sheltersRouter.request(`/members/${MEMBER_ID}/shelter`, {
       method: "PATCH",
       headers: AUTH_HEADER,
-      body: JSON.stringify({ status: "bogus" }),
+      body: JSON.stringify({ shelterId: SHELTER_ID, status: "bogus" }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 400 when shelterId is missing", async () => {
+    const res = await sheltersRouter.request(`/members/${MEMBER_ID}/shelter`, {
+      method: "PATCH",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ status: "declined" }),
     });
     expect(res.status).toBe(400);
   });
