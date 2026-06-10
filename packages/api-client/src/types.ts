@@ -96,7 +96,8 @@ export type ApplicationStatus =
   | "interviewed"
   | "approved"
   | "waitlisted"
-  | "rejected";
+  | "rejected"
+  | "spam";
 
 export type MemberRole = "member" | "admin" | "applicant" | "super_admin";
 

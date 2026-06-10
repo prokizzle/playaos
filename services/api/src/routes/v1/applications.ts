@@ -13,6 +13,7 @@ const APPLICATION_STATUSES = [
   "approved",
   "waitlisted",
   "rejected",
+  "spam",
 ] as const;
 
 const ApplicationSchema = z

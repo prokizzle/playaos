@@ -656,7 +656,7 @@ export const applications = pgTable(
     ),
     check(
       "applications_status_check",
-      sql`status = ANY (ARRAY['draft'::text, 'pending'::text, 'invite_sent'::text, 'interview_scheduled'::text, 'interviewed'::text, 'approved'::text, 'rejected'::text, 'waitlisted'::text])`,
+      sql`status = ANY (ARRAY['draft'::text, 'pending'::text, 'invite_sent'::text, 'interview_scheduled'::text, 'interviewed'::text, 'approved'::text, 'rejected'::text, 'waitlisted'::text, 'spam'::text])`,
     ),
   ],
 );

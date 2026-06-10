@@ -59,6 +59,19 @@ describe("Application Status State Machine", () => {
       expect(isValidTransition("draft", "approved")).toBe(false);
       expect(isValidTransition("draft", "interviewed")).toBe(false);
     });
+
+    it("allows marking triage states as spam", () => {
+      expect(isValidTransition("pending", "spam")).toBe(true);
+      expect(isValidTransition("interviewed", "spam")).toBe(true);
+    });
+
+    it("rejects spam from terminal source statuses", () => {
+      expect(isValidTransition("approved", "spam")).toBe(false);
+    });
+
+    it("rejects transitions out of spam (terminal)", () => {
+      expect(isValidTransition("spam", "pending")).toBe(false);
+    });
   });
 
   describe("assertValidTransition", () => {
@@ -97,6 +110,7 @@ describe("Application Status State Machine", () => {
     it("throws for terminal statuses", () => {
       expect(() => assertNotTerminal("approved")).toThrow(ContractError);
       expect(() => assertNotTerminal("rejected")).toThrow(ContractError);
+      expect(() => assertNotTerminal("spam")).toThrow(ContractError);
     });
 
     it("does not throw for null", () => {
@@ -226,7 +240,7 @@ describe("Application Status State Machine", () => {
 
     it("assertValidStatus invalid status message format", () => {
       expect(() => assertValidStatus("cancelled")).toThrowErrorMatchingInlineSnapshot(
-        `[ContractError: Contract violation (precondition): Invalid application status: cancelled. Valid statuses: [draft, pending, invite_sent, interview_scheduled, interviewed, approved, waitlisted, rejected]]`,
+        `[ContractError: Contract violation (precondition): Invalid application status: cancelled. Valid statuses: [draft, pending, invite_sent, interview_scheduled, interviewed, approved, waitlisted, rejected, spam]]`,
       );
     });
   });
@@ -263,6 +277,7 @@ describe("return value snapshots", () => {
           "approved",
           "waitlisted",
           "rejected",
+          "spam",
         ]
       `);
     });
@@ -275,6 +290,7 @@ describe("return value snapshots", () => {
           "approved",
           "waitlisted",
           "rejected",
+          "spam",
         ]
       `);
     });
@@ -287,6 +303,7 @@ describe("return value snapshots", () => {
           "approved",
           "waitlisted",
           "rejected",
+          "spam",
         ]
       `);
     });
@@ -297,6 +314,7 @@ describe("return value snapshots", () => {
           "approved",
           "waitlisted",
           "rejected",
+          "spam",
         ]
       `);
     });
@@ -310,6 +328,7 @@ describe("return value snapshots", () => {
         [
           "approved",
           "rejected",
+          "spam",
         ]
       `);
     });
