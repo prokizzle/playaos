@@ -34,11 +34,11 @@ export function InventoryTableRow({
         </div>
       </td>
       {showCategory && (
-        <td>
+        <td className="hidden md:table-cell">
           <span className="badge badge-outline">{categoryLabels[item.category]}</span>
         </td>
       )}
-      <td className="text-sm">{item.locationName}</td>
+      <td className="hidden text-sm sm:table-cell">{item.locationName}</td>
       <td className="text-right font-mono">{item.quantityOnHand}</td>
       <td>
         {needPurchase ? (

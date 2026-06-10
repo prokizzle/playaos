@@ -86,8 +86,8 @@ export function ApplicationTable({ applications }: { applications: Application[]
           <thead>
             <tr>
               <th>Applicant</th>
-              <th>Referred By</th>
-              <th>Applied</th>
+              <th className="hidden md:table-cell">Referred By</th>
+              <th className="hidden sm:table-cell">Applied</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
@@ -112,14 +112,14 @@ export function ApplicationTable({ applications }: { applications: Application[]
                     )}
                   </div>
                 </td>
-                <td>
+                <td className="hidden md:table-cell">
                   {app.referred_by ? (
                     <span>{app.referred_by.name}</span>
                   ) : (
                     <span className="text-base-content/60">No referral</span>
                   )}
                 </td>
-                <td>
+                <td className="hidden sm:table-cell">
                   {app.createdAt &&
                     formatDistanceToNow(new Date(app.createdAt), {
                       addSuffix: true,

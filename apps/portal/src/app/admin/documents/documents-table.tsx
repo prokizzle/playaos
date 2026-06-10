@@ -56,9 +56,9 @@ export function DocumentsTable({ documents, actions }: DocumentsTableProps) {
         <thead>
           <tr>
             <th>Document</th>
-            <th>Type</th>
-            <th>Deadline</th>
-            <th>Signatures</th>
+            <th className="hidden sm:table-cell">Type</th>
+            <th className="hidden md:table-cell">Deadline</th>
+            <th className="hidden lg:table-cell">Signatures</th>
             <th>Status</th>
             <th>Actions</th>
           </tr>
@@ -77,7 +77,7 @@ export function DocumentsTable({ documents, actions }: DocumentsTableProps) {
                     {!doc.file_path && <p className="text-warning text-xs">No file attached</p>}
                   </div>
                 </td>
-                <td>
+                <td className="hidden sm:table-cell">
                   <div className="flex flex-col gap-1">
                     <span
                       className={`badge ${isSignableDocumentType(doc.document_type) ? "badge-primary" : "badge-outline"}`}
@@ -87,8 +87,10 @@ export function DocumentsTable({ documents, actions }: DocumentsTableProps) {
                     {doc.requires_esignature && <span className="badge badge-secondary badge-sm">E-Signature</span>}
                   </div>
                 </td>
-                <td>{doc.deadline ? new Date(doc.deadline).toLocaleDateString() : "-"}</td>
-                <td>
+                <td className="hidden md:table-cell">
+                  {doc.deadline ? new Date(doc.deadline).toLocaleDateString() : "-"}
+                </td>
+                <td className="hidden lg:table-cell">
                   {isSignableDocumentType(doc.document_type) ? (
                     <div className="w-32 space-y-1">
                       <progress className="progress progress-primary h-2 w-full" value={signedPercent} max="100" />

@@ -99,18 +99,18 @@ export default async function EmailHistoryPage() {
             <thead>
               <tr>
                 <th>Subject</th>
-                <th>Sent By</th>
-                <th>
+                <th className="hidden md:table-cell">Sent By</th>
+                <th className="hidden sm:table-cell">
                   <span className="flex items-center gap-1">
                     <Send className="h-3 w-3" aria-hidden="true" /> Sent
                   </span>
                 </th>
-                <th>
+                <th className="hidden sm:table-cell">
                   <span className="flex items-center gap-1">
                     <Eye className="h-3 w-3" aria-hidden="true" /> Opens
                   </span>
                 </th>
-                <th>
+                <th className="hidden sm:table-cell">
                   <span className="flex items-center gap-1">
                     <MousePointer className="h-3 w-3" aria-hidden="true" /> Clicks
                   </span>
@@ -120,21 +120,21 @@ export default async function EmailHistoryPage() {
                     <BarChart3 className="h-3 w-3" aria-hidden="true" /> Rates
                   </span>
                 </th>
-                <th>Date</th>
+                <th className="hidden lg:table-cell">Date</th>
               </tr>
             </thead>
             <tbody>
               {visibleBroadcasts.map((b) => (
                 <tr key={b.id ?? ""}>
                   <td className="max-w-xs truncate font-medium">{b.subject}</td>
-                  <td className="text-sm">{(b.id && senderMap.get(b.id)) || "Unknown"}</td>
-                  <td>
+                  <td className="hidden text-sm md:table-cell">{(b.id && senderMap.get(b.id)) || "Unknown"}</td>
+                  <td className="hidden sm:table-cell">
                     <span className="badge badge-ghost">{b.recipientCount || 0}</span>
                   </td>
-                  <td>
+                  <td className="hidden sm:table-cell">
                     <span className="badge badge-info badge-outline">{b.opened || 0}</span>
                   </td>
-                  <td>
+                  <td className="hidden sm:table-cell">
                     <span className="badge badge-success badge-outline">{b.clicked || 0}</span>
                   </td>
                   <td className="text-sm">
@@ -143,7 +143,7 @@ export default async function EmailHistoryPage() {
                       <span className="text-base-content/60 text-xs">{b.clickRate || 0}% click</span>
                     </div>
                   </td>
-                  <td className="text-base-content/60 text-sm">
+                  <td className="hidden text-base-content/60 text-sm lg:table-cell">
                     {b.sentAt ? new Date(b.sentAt).toLocaleDateString() : "Draft"}
                   </td>
                 </tr>

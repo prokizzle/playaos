@@ -26,8 +26,8 @@ export function CheckinHistory({ entries }: CheckinHistoryProps) {
             <th>Member</th>
             <th>Type</th>
             <th>Checked In</th>
-            <th>Checked Out</th>
-            <th>Notes</th>
+            <th className="hidden sm:table-cell">Checked Out</th>
+            <th className="hidden md:table-cell">Notes</th>
           </tr>
         </thead>
         <tbody>
@@ -44,14 +44,16 @@ export function CheckinHistory({ entries }: CheckinHistoryProps) {
                 )}
               </td>
               <td className="text-sm">{formatDateTime(entry.checkedInAt)}</td>
-              <td className="text-sm">
+              <td className="hidden text-sm sm:table-cell">
                 {entry.checkedOutAt ? (
                   formatDateTime(entry.checkedOutAt)
                 ) : (
                   <span className="badge badge-success badge-sm">Still in camp</span>
                 )}
               </td>
-              <td className="max-w-xs truncate text-base-content/60 text-sm">{entry.notes || "-"}</td>
+              <td className="hidden max-w-xs truncate text-base-content/60 text-sm md:table-cell">
+                {entry.notes || "-"}
+              </td>
             </tr>
           ))}
         </tbody>
