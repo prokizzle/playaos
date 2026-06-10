@@ -51,11 +51,63 @@ Quick reference for diagnosing and resolving common failures. Check Sentry first
 
 ## Email Delivery (Resend)
 
+### Delivery paths and constraints
+- `sendEmail()` lives in `packages/portal-data/src/email/client.ts`.
+- Direct sends resolve the org email provider, apply enabled Resend template overrides, and write to `email_logs`.
+- If `QUEUE_ENABLED` is `all` or contains `email`, emails without attachments are pre-rendered and enqueued instead. This queue path uses the global Resend configuration and does not apply org-specific providers or template overrides.
+- Emails with attachments always use the direct send path because the queue consumer does not support attachments.
+
 ### Emails not sending
 1. Check Resend dashboard for delivery status and bounce rates
 2. Verify `RESEND_API_KEY` is valid
 3. Check Sentry for "email send failed" errors
 4. Verify sender domain DNS records (SPF, DKIM, DMARC) in Resend > Domains
+5. Check `QUEUE_ENABLED`: if email queueing is enabled, inspect the queue consumer path before debugging org-specific providers
+
+### Retry pipeline for failed deliveries
+- Retry state is stored in `email_retries`.
+- The cron only processes rows with status `pending`. `soft_bounced` rows are not auto-retried; use admin `retryEmail()` or `retryAllFailed()` to reset them to `pending` first. Admin retry actions do not requeue `dead` or `suppressed` rows.
+- Retry timing comes from `packages/portal-data/src/email/retry-config.ts`: 1 minute, 5 minutes, 15 minutes, 1 hour, 6 hours, then 24 hours, with +/-50% jitter.
+- `/api/cron/email-retry` calls `processDueRetries()` and returns `{ ok: true, retried: count }`.
+- The executor processes up to 50 due rows per run and uses Postgres advisory lock `90210` to avoid overlapping cron runs.
+- When retries are exhausted, rows move to `dead`.
+
+### Retry cron not running
+1. Verify the request includes `Authorization: Bearer <CRON_SECRET>` or `x-cron-secret: <CRON_SECRET>`.
+2. Call the endpoint manually against the portal host:
+   ```bash
+   curl -H "Authorization: Bearer $CRON_SECRET" https://<portal-host>/api/cron/email-retry
+   ```
+3. If the response is `401`, check `CRON_SECRET` in the deployed portal environment.
+4. If the response is `{ "ok": true, "retried": 0 }`, check for due rows:
+   ```sql
+   select id, recipient_address, status, retry_count, next_retry_at
+   from email_retries
+   where status = 'pending'
+     and retry_count < 6
+     and next_retry_at <= now()
+   order by next_retry_at
+   limit 20;
+   ```
+5. If due rows exist but none are processed, check Vercel function logs for `[email-retry-executor]` or a stuck advisory lock.
+
+### Suppressed addresses and hard bounces
+- Suppressed addresses live in `suppressed_addresses` and are unique per `(address, org_id)`.
+- Addresses are normalized to lowercase before lookup/insert.
+- Suppression reasons are `hard_bounce`, `complaint`, and `manual`.
+- The suppression helper is idempotent: inserting an already-suppressed address is a no-op.
+
+### Per-domain circuit breaker
+- Domain state is stored in `circuit_breaker_state`.
+- Valid states are `closed`, `open`, and `half_open`.
+- A domain opens after at least 5 tracked attempts when the failure rate is above 50%.
+- Open domains are eligible for half-open probing after a 5-minute cooldown.
+- Use this table when a specific domain stops receiving retries:
+  ```sql
+  select domain, state, failure_count, success_count, last_failure_at, opened_at, half_open_at
+  from circuit_breaker_state
+  order by updated_at desc;
+  ```
 
 ### Inbound email (interview replies) not forwarding
 1. Check `/api/webhooks/resend` route for errors in Sentry
@@ -99,6 +151,12 @@ Every cron route validates `Authorization: Bearer <CRON_SECRET>`. If `CRON_SECRE
 - Checks Google OAuth tokens expiring within 7 days
 - **If not alerting**: Check `admin_google_tokens` table has entries with `token_expires_at`
 - **If sending too many alerts**: Tokens need manual refresh in the Google Calendar settings page
+
+### Cron: Email Retry (`/api/cron/email-retry`)
+- Retries due rows from `email_retries`
+- Route comments document hourly intent; verify the actual schedule in Vercel because root `vercel.json` currently has no cron entries
+- **If not retrying**: Check `CRON_SECRET`, then due `email_retries.next_retry_at` rows, then Vercel logs for `[email-retry-executor]`
+- **If returning 0**: Another invocation may hold advisory lock `90210`, or no pending rows are due yet
 
 ## Database (Supabase)
 
