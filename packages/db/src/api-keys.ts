@@ -22,6 +22,8 @@ export const API_KEY_SCOPES = [
   "applications:write",
   "shifts:read",
   "shifts:write",
+  "documents:read",
+  "documents:write",
   "emails:write",
   "org:read",
 ] as const;

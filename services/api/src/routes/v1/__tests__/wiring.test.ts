@@ -21,6 +21,7 @@ const ROUTERS = [
   "applications",
   "bikes",
   "contacts",
+  "documents",
   "dues",
   "members",
   "notifications",
