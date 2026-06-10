@@ -1,3 +1,5 @@
+import { COMMON_STATUS_COLORS } from "@/lib/status-badge";
+
 export const SERVICE_TYPES = [
   "power",
   "water",
@@ -34,10 +36,10 @@ export const vendorTypeLabels: Record<VendorType, string> = {
 };
 
 export const paymentStatusColors: Record<string, string> = {
-  paid: "badge-success",
-  pending: "badge-warning",
-  overdue: "badge-error",
-  cancelled: "badge-ghost",
+  paid: COMMON_STATUS_COLORS.paid,
+  pending: COMMON_STATUS_COLORS.pending,
+  overdue: COMMON_STATUS_COLORS.overdue,
+  cancelled: COMMON_STATUS_COLORS.cancelled,
 };
 
 export interface VendorTableRow {
