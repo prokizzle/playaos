@@ -3,6 +3,7 @@ import {
   createMemberTag,
   deleteMemberTag,
   getMemberTags,
+  InvalidMemberError,
   InvalidMemberTagError,
   listMemberTags,
   setMemberTags,
@@ -14,12 +15,12 @@ import { withApiKey } from "../../middleware/with-api-key";
 
 const TagSchema = z
   .object({
-    id: z.string(),
+    id: z.string().uuid(),
     name: z.string(),
     description: z.string().nullable(),
     color: z.string().nullable(),
     createdAt: z.string().nullable(),
-    orgId: z.string(),
+    orgId: z.string().uuid(),
   })
   .openapi("MemberTag");
 
@@ -35,6 +36,11 @@ const rateLimit429 = {
   content: { "application/json": { schema: ErrorSchema } },
   description:
     "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+} as const;
+
+const badRequest400 = {
+  content: { "application/json": { schema: ErrorSchema } },
+  description: "Invalid request",
 } as const;
 
 const listRoute = createRoute({
@@ -63,6 +69,7 @@ const createTagRoute = createRoute({
   },
   responses: {
     201: { content: { "application/json": { schema: TagSchema } }, description: "Created tag" },
+    400: badRequest400,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: rateLimit429,
@@ -81,6 +88,7 @@ const updateTagRoute = createRoute({
   },
   responses: {
     200: { content: { "application/json": { schema: TagSchema } }, description: "Updated tag" },
+    400: badRequest400,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Tag not found" },
@@ -147,6 +155,7 @@ const setMemberTagsRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "A tagId is not an org-owned tag" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found in this org" },
     429: rateLimit429,
   },
 });
@@ -179,6 +188,10 @@ tagsRouter.openapi(createTagRoute, async (c) => {
     description: body.description ?? null,
     color: body.color ?? null,
   });
+  // A missing row means the insert/readback failed server-side, not a client
+  // error. Let it surface as a 500 via the global error handler (mirrors
+  // createBike's "Created bike could not be read back").
+  if (!tag) throw new Error("Created tag could not be read back");
   return c.json(
     {
       id: tag.id,
@@ -196,10 +209,12 @@ tagsRouter.openapi(updateTagRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const { id } = c.req.valid("param");
   const body = c.req.valid("json");
+  // Pass through `undefined` for omitted fields so PATCH leaves them unchanged
+  // rather than clearing description / resetting color to neutral.
   const tag = await updateMemberTag(id, orgId, {
     name: body.name,
-    description: body.description ?? null,
-    color: body.color ?? null,
+    description: body.description,
+    color: body.color,
   });
   if (!tag) {
     return c.json({ error: "Tag not found", code: "NOT_FOUND" }, 404);
@@ -253,6 +268,9 @@ tagsRouter.openapi(setMemberTagsRoute, async (c) => {
     // profile, so leave it null rather than store the (non-profile) keyId.
     await setMemberTags({ memberId, orgId, tagIds, assignedBy: null });
   } catch (err) {
+    if (err instanceof InvalidMemberError) {
+      return c.json({ error: err.message, code: err.code }, 404);
+    }
     if (err instanceof InvalidMemberTagError) {
       return c.json({ error: err.message, code: err.code }, 400);
     }

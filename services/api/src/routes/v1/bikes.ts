@@ -4,8 +4,10 @@ import {
   BikeConflictError,
   BikeNotFoundError,
   createBike,
+  DuplicateBikeIdError,
   getBikeById,
   getMemberBikeStatus,
+  getProfileById,
   listBikes,
   registerBikeInterest,
   updateBike,
@@ -27,15 +29,17 @@ const RenterRefSchema = z.object({ id: z.string(), name: z.string().nullable() }
 
 const BikeSchema = z
   .object({
-    id: z.string(),
+    id: z.string().uuid(),
     bikeId: z.string(),
-    typeId: z.string(),
+    typeId: z.string().uuid(),
+    // `status` is text + CHECK (not a pg enum), so the DB type is `string`;
+    // keeping it `z.string()` avoids a serializer type mismatch.
     status: z.string(),
-    currentRenterId: z.string().nullable(),
-    ownershipType: z.string().nullable(),
-    ownerId: z.string().nullable(),
+    currentRenterId: z.string().uuid().nullable(),
+    ownershipType: z.enum(["camp_owned", "member_stored"]).nullable(),
+    ownerId: z.string().uuid().nullable(),
     notes: z.string().nullable(),
-    orgId: z.string(),
+    orgId: z.string().uuid(),
     createdAt: z.string().nullable(),
     updatedAt: z.string().nullable(),
     bikeType: BikeTypeRefSchema,
@@ -112,7 +116,7 @@ const createBikeRoute = createRoute({
   },
   responses: {
     201: { content: { "application/json": { schema: BikeSchema } }, description: "Created bike" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Bike not found" },
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "A bike with this bikeId exists" },
     ...errorResponses,
   },
 });
@@ -199,6 +203,7 @@ const interestRoute = createRoute({
       content: { "application/json": { schema: z.object({ rentalId: z.string() }) } },
       description: "Interest registered",
     },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found" },
     409: {
       content: { "application/json": { schema: ErrorSchema } },
       description: "Member already has an active rental",
@@ -222,6 +227,7 @@ const statusRoute = createRoute({
       content: { "application/json": { schema: z.array(MemberRentalSchema) } },
       description: "Member rental status",
     },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found" },
     ...errorResponses,
   },
 });
@@ -240,15 +246,23 @@ bikesRouter.openapi(listRoute, async (c) => {
 bikesRouter.openapi(createBikeRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const body = c.req.valid("json");
-  const { id } = await createBike({
-    orgId,
-    bikeId: body.bikeId,
-    typeId: body.typeId,
-    notes: body.notes ?? null,
-    ownershipType: body.ownershipType,
-  });
+  let id: string;
+  try {
+    ({ id } = await createBike({
+      orgId,
+      bikeId: body.bikeId,
+      typeId: body.typeId,
+      notes: body.notes ?? null,
+      ownershipType: body.ownershipType,
+    }));
+  } catch (err) {
+    if (err instanceof DuplicateBikeIdError) return c.json({ error: err.message, code: "CONFLICT" }, 409);
+    throw err;
+  }
   const bike = await getBikeById(id, orgId);
-  if (!bike) return c.json({ error: "Bike not found", code: "NOT_FOUND" }, 404);
+  // The row was just inserted; a miss here is an unexpected read failure, not a
+  // client 404. Let it surface as a 500 via the error handler.
+  if (!bike) throw new Error("Created bike could not be read back");
   return c.json(serializeBike(bike), 201);
 });
 
@@ -267,6 +281,10 @@ bikesRouter.openapi(assignRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const { id } = c.req.valid("param");
   const { memberId } = c.req.valid("json");
+  // Validate the member belongs to this org before linking rentals /
+  // currentRenterId to the profile (PLA-764).
+  const member = await getProfileById(memberId, orgId);
+  if (!member) return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
   try {
     const { rentalId } = await assignBike({ orgId, bikeId: id, memberId });
     const bike = await getBikeById(id, orgId);
@@ -282,12 +300,17 @@ bikesRouter.openapi(assignRoute, async (c) => {
 bikesRouter.openapi(interestRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const { memberId, typeId, year } = c.req.valid("json");
+  // Validate the member belongs to this org before creating a rental that
+  // FK-references the profile (PLA-764).
+  const member = await getProfileById(memberId, orgId);
+  if (!member) return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
   try {
     const { rentalId } = await registerBikeInterest({
       orgId,
       memberId,
       typeId,
-      year: year ?? new Date().getUTCFullYear(),
+      // Local year matches the portal member reserve path (getFullYear).
+      year: year ?? new Date().getFullYear(),
     });
     return c.json({ rentalId }, 201);
   } catch (err) {
@@ -299,6 +322,9 @@ bikesRouter.openapi(interestRoute, async (c) => {
 bikesRouter.openapi(statusRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { memberId } = c.req.valid("query");
+  // Only expose rental status for members in the key's org (PLA-764).
+  const member = await getProfileById(memberId, orgId);
+  if (!member) return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
   const rows = await getMemberBikeStatus(orgId, memberId);
   return c.json(
     rows.map((r) => ({

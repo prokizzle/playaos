@@ -13,6 +13,10 @@ type ShiftFilters = {
   shiftTypeId?: string;
   /** Only return shifts that have been published to members. */
   publishedOnly?: boolean;
+  /** Max rows to return (pagination, default 50, max 100). */
+  limit?: number;
+  /** Rows to skip (pagination). */
+  offset?: number;
 };
 
 /** Roles allowed by the shift_signups_role_check DB constraint. */
@@ -52,6 +56,8 @@ export async function listShifts(orgId: string, filters: ShiftFilters = {}) {
       },
     },
     orderBy: shifts.shiftDate,
+    limit: filters.limit ?? 50,
+    offset: filters.offset ?? 0,
   });
 }
 
@@ -90,20 +96,21 @@ export type UpdateShiftInput = Partial<Omit<CreateShiftInput, "year">> & { year?
  * signup list, shaped like `getShiftById`) or undefined on failure.
  */
 export async function createShift(orgId: string, input: CreateShiftInput) {
-  const [row] = await db
-    .insert(shifts)
-    .values({
-      orgId,
-      shiftTypeId: input.shiftTypeId,
-      shiftDate: input.shiftDate,
-      year: input.year,
-      startTime: input.startTime ?? null,
-      endTime: input.endTime ?? null,
-      maxSlots: input.maxSlots ?? undefined,
-      notes: input.notes ?? null,
-      isPublished: input.isPublished ?? false,
-    })
-    .returning({ id: shifts.id });
+  const values: typeof shifts.$inferInsert = {
+    orgId,
+    shiftTypeId: input.shiftTypeId,
+    shiftDate: input.shiftDate,
+    year: input.year,
+    startTime: input.startTime ?? null,
+    endTime: input.endTime ?? null,
+    notes: input.notes ?? null,
+    isPublished: input.isPublished ?? false,
+  };
+  // Preserve an explicit `null` (unlimited capacity); omit only when undefined
+  // so the DB default applies. `?? undefined` would silently swallow null.
+  if (input.maxSlots !== undefined) values.maxSlots = input.maxSlots;
+
+  const [row] = await db.insert(shifts).values(values).returning({ id: shifts.id });
 
   if (!row) return undefined;
   return getShiftById(row.id, orgId);

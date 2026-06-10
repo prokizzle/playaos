@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 
 import { db } from "../client";
-import { memberTagAssignments, memberTags } from "../schema/schema";
+import { memberTagAssignments, memberTags, profiles } from "../schema/schema";
 
 type TagInput = {
   name: string;
@@ -35,12 +35,24 @@ export async function createMemberTag(orgId: string, input: TagInput) {
 
 /**
  * Update a member tag, scoped to the org. Returns the updated row, or
- * `undefined` if no tag with that ID exists in the org.
+ * `undefined` if no tag with that ID exists in the org. Only fields that are
+ * not `undefined` are written, so omitting `description`/`color` leaves them
+ * unchanged rather than clearing them.
  */
-export async function updateMemberTag(id: string, orgId: string, input: TagInput) {
+export async function updateMemberTag(id: string, orgId: string, input: Partial<TagInput>) {
+  const set: Partial<typeof memberTags.$inferInsert> = {};
+  if (input.name !== undefined) set.name = input.name;
+  if (input.description !== undefined) set.description = input.description;
+  if (input.color !== undefined) set.color = input.color ?? "neutral";
+
+  // No defined fields → `.set({})` would generate invalid SQL. Return the
+  // existing row unchanged, matching how updateShelterById/updateDocument
+  // handle the empty-update case.
+  if (Object.keys(set).length === 0) return getMemberTagById(id, orgId);
+
   const [row] = await db
     .update(memberTags)
-    .set({ name: input.name, description: input.description, color: input.color ?? "neutral" })
+    .set(set)
     .where(and(eq(memberTags.id, id), eq(memberTags.orgId, orgId)))
     .returning();
   return row;
@@ -94,6 +106,15 @@ export class InvalidMemberTagError extends Error {
   }
 }
 
+/** Thrown by {@link setMemberTags} when the member is not a profile in this org. */
+export class InvalidMemberError extends Error {
+  code = "MEMBER_NOT_FOUND" as const;
+  constructor(message = "Member does not belong to this org") {
+    super(message);
+    this.name = "InvalidMemberError";
+  }
+}
+
 export async function setMemberTags(input: {
   memberId: string;
   orgId: string;
@@ -105,6 +126,18 @@ export async function setMemberTags(input: {
   const uniqueTagIds = Array.from(new Set(tagIds));
 
   return db.transaction(async (tx) => {
+    // Validate the member profile belongs to this org before writing assignment
+    // rows that FK-reference it — `member_tag_assignments.user_id` only
+    // references `profiles.id`, so a cross-org memberId would otherwise pair
+    // another tenant's profile with the caller's orgId (PLA-764).
+    const member = await tx.query.profiles.findFirst({
+      where: and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)),
+      columns: { id: true },
+    });
+    if (!member) {
+      throw new InvalidMemberError();
+    }
+
     if (uniqueTagIds.length > 0) {
       const owned = await tx
         .select({ id: memberTags.id })

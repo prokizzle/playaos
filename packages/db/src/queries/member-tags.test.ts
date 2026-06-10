@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockTagsFindMany, mockTagsFindFirst, mockSelectOwned, mockTxDelete, mockTxInsert } = vi.hoisted(() => ({
-  mockTagsFindMany: vi.fn(),
-  mockTagsFindFirst: vi.fn(),
-  mockSelectOwned: vi.fn(),
-  mockTxDelete: vi.fn(),
-  mockTxInsert: vi.fn(),
-}));
+const { mockTagsFindMany, mockTagsFindFirst, mockSelectOwned, mockTxDelete, mockTxInsert, mockMemberFindFirst } =
+  vi.hoisted(() => ({
+    mockTagsFindMany: vi.fn(),
+    mockTagsFindFirst: vi.fn(),
+    mockSelectOwned: vi.fn(),
+    mockTxDelete: vi.fn(),
+    mockTxInsert: vi.fn(),
+    mockMemberFindFirst: vi.fn(),
+  }));
 
 vi.mock("../client", () => ({
   db: {
@@ -18,6 +20,7 @@ vi.mock("../client", () => ({
     },
     transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
       const tx = {
+        query: { profiles: { findFirst: mockMemberFindFirst } },
         select: () => ({
           from: () => ({
             where: () => mockSelectOwned(),
@@ -68,8 +71,11 @@ describe("setMemberTags", () => {
     mockSelectOwned.mockReset();
     mockTxDelete.mockReset();
     mockTxInsert.mockReset();
+    mockMemberFindFirst.mockReset();
     mockTxDelete.mockResolvedValue(undefined);
     mockTxInsert.mockResolvedValue(undefined);
+    // Member belongs to the org by default (cross-tenant guard passes).
+    mockMemberFindFirst.mockResolvedValue({ id: "m1" });
   });
 
   it("validates every tagId belongs to the org, then deletes + inserts atomically", async () => {

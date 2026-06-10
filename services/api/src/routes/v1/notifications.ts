@@ -1,14 +1,19 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { createNotification, getNotificationById, listNotifications } from "@playa-os/db";
+import {
+  createNotification,
+  getNotificationById,
+  InvalidNotificationRecipientError,
+  listNotifications,
+} from "@playa-os/db";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
 
 const NotificationSchema = z
   .object({
-    id: z.string(),
-    orgId: z.string(),
-    userIds: z.array(z.string()),
+    id: z.string().uuid(),
+    orgId: z.string().uuid(),
+    userIds: z.array(z.string().uuid()),
     category: z.string(),
     title: z.string(),
     body: z.string(),
@@ -69,10 +74,10 @@ const listRoute = createRoute({
   security: [{ apiKey: [] }],
   request: {
     query: z.object({
-      category: z.string().optional().openapi({ description: "Filter by category" }),
-      status: z.string().optional().openapi({ description: "Filter by status" }),
-      limit: z.coerce.number().int().min(1).max(100).optional().openapi({ description: "Max rows (default 50)" }),
-      offset: z.coerce.number().int().min(0).optional().openapi({ description: "Rows to skip (default 0)" }),
+      category: z.string().min(1).optional().openapi({ description: "Filter by category" }),
+      status: z.string().min(1).optional().openapi({ description: "Filter by status" }),
+      limit: z.coerce.number().int().min(1).max(100).default(50).openapi({ description: "Max rows (default 50)" }),
+      offset: z.coerce.number().int().min(0).default(0).openapi({ description: "Rows to skip (default 0)" }),
     }),
   },
   responses: {
@@ -110,6 +115,7 @@ const createRouteDef = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid request body" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "A recipient is not in this org" },
     429: {
       content: { "application/json": { schema: ErrorSchema } },
       description:
@@ -157,8 +163,15 @@ notificationsRouter.openapi(listRoute, async (c) => {
 notificationsRouter.openapi(createRouteDef, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const { userIds, category, title, body, data } = c.req.valid("json");
-  const row = await createNotification({ orgId, userIds, category, title, body, data });
-  return c.json(mapNotification(row), 201);
+  try {
+    const row = await createNotification({ orgId, userIds, category, title, body, data });
+    return c.json(mapNotification(row), 201);
+  } catch (err) {
+    if (err instanceof InvalidNotificationRecipientError) {
+      return c.json({ error: err.message, code: err.code }, 404);
+    }
+    throw err;
+  }
 });
 
 notificationsRouter.openapi(getRoute, async (c) => {

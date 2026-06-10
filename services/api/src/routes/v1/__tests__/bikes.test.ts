@@ -10,6 +10,7 @@ const updateBikeMock = vi.fn();
 const assignBikeMock = vi.fn();
 const registerBikeInterestMock = vi.fn();
 const getMemberBikeStatusMock = vi.fn();
+const getProfileByIdMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -24,11 +25,12 @@ vi.mock("@playa-os/db", async () => {
     assignBike: assignBikeMock,
     registerBikeInterest: registerBikeInterestMock,
     getMemberBikeStatus: getMemberBikeStatusMock,
+    getProfileById: getProfileByIdMock,
   };
 });
 
 const { bikesRouter } = await import("../bikes");
-const { BikeConflictError, BikeNotFoundError } = await import("@playa-os/db");
+const { BikeConflictError, BikeNotFoundError, DuplicateBikeIdError } = await import("@playa-os/db");
 const { errorHandler } = await import("../../../middleware/error-handler");
 
 bikesRouter.onError(errorHandler);
@@ -68,6 +70,8 @@ beforeEach(() => {
     scopes: ["members:read", "members:write"],
     plan: "free",
   });
+  // Default: the member belongs to the org (cross-tenant guard passes).
+  getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG });
 });
 
 describe("GET /bikes", () => {
@@ -82,7 +86,7 @@ describe("GET /bikes", () => {
     expect(listBikesMock).toHaveBeenCalledWith(ORG, { status: "available", typeId: undefined });
   });
 
-  it("rejects a read-scoped-only key... (read works)", async () => {
+  it("allows a read-scoped-only key to list", async () => {
     listBikesMock.mockResolvedValueOnce([]);
     validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:read"], plan: "free" });
     const res = await bikesRouter.request("/bikes", { headers: AUTH_HEADER });
@@ -103,6 +107,16 @@ describe("POST /bikes", () => {
     expect(createBikeMock).toHaveBeenCalledWith(
       expect.objectContaining({ orgId: ORG, bikeId: "BIKE-001", typeId: TYPE_ID }),
     );
+  });
+
+  it("returns 409 when the bikeId already exists", async () => {
+    createBikeMock.mockRejectedValueOnce(new DuplicateBikeIdError());
+    const res = await bikesRouter.request("/bikes", {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ bikeId: "BIKE-001", typeId: TYPE_ID }),
+    });
+    expect(res.status).toBe(409);
   });
 
   it("returns 403 when the key lacks members:write", async () => {
@@ -175,6 +189,17 @@ describe("POST /bikes/:id/assign", () => {
     });
     expect(res.status).toBe(404);
   });
+
+  it("returns 404 when the member is not in this org (cross-tenant guard)", async () => {
+    getProfileByIdMock.mockResolvedValueOnce(undefined);
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}/assign`, {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+    expect(res.status).toBe(404);
+    expect(assignBikeMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("POST /members/bikes/interest", () => {
@@ -205,6 +230,17 @@ describe("POST /members/bikes/interest", () => {
     });
     expect(res.status).toBe(409);
   });
+
+  it("returns 404 when the member is not in this org (cross-tenant guard)", async () => {
+    getProfileByIdMock.mockResolvedValueOnce(undefined);
+    const res = await bikesRouter.request("/members/bikes/interest", {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID, typeId: TYPE_ID }),
+    });
+    expect(res.status).toBe(404);
+    expect(registerBikeInterestMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("GET /members/bikes/status", () => {
@@ -230,5 +266,12 @@ describe("GET /members/bikes/status", () => {
     expect(body[0].status).toBe("checked_out");
     expect(body[0].bike.id).toBe(BIKE_ID);
     expect(getMemberBikeStatusMock).toHaveBeenCalledWith(ORG, MEMBER_ID);
+  });
+
+  it("returns 404 when the member is not in this org (cross-tenant guard)", async () => {
+    getProfileByIdMock.mockResolvedValueOnce(undefined);
+    const res = await bikesRouter.request(`/members/bikes/status?memberId=${MEMBER_ID}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+    expect(getMemberBikeStatusMock).not.toHaveBeenCalled();
   });
 });

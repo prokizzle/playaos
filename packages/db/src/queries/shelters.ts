@@ -2,6 +2,7 @@ import { and, eq, type SQL } from "drizzle-orm";
 
 import { db } from "../client";
 import {
+  profiles,
   rvAmperageTotals,
   shelterAssignments,
   shelterOccupancy,
@@ -144,14 +145,16 @@ export async function createShelter(
       shelterType: data.shelterType,
       year: data.year,
       name: data.name ?? null,
-      maxOccupants: data.maxOccupants ?? 1,
+      // Apply defaults only when the field is undefined; preserve an explicit
+      // null so the API's nullable contract round-trips.
+      maxOccupants: data.maxOccupants === undefined ? 1 : data.maxOccupants,
       rvLengthFt: data.rvLengthFt ?? null,
       rvAmperage: data.rvAmperage ?? null,
       shelterLengthFt: data.shelterLengthFt != null ? String(data.shelterLengthFt) : null,
       shelterWidthFt: data.shelterWidthFt != null ? String(data.shelterWidthFt) : null,
       shelterHeightFt: data.shelterHeightFt != null ? String(data.shelterHeightFt) : null,
-      needsPower: data.needsPower ?? false,
-      needsPumping: data.needsPumping ?? false,
+      needsPower: data.needsPower === undefined ? false : data.needsPower,
+      needsPumping: data.needsPumping === undefined ? false : data.needsPumping,
       shelterDescription: data.shelterDescription ?? null,
     })
     .returning();
@@ -193,6 +196,14 @@ export async function updateShelterById(
   if (data.needsPumping !== undefined) updates.needsPumping = data.needsPumping;
   if (data.shelterDescription !== undefined) updates.shelterDescription = data.shelterDescription;
 
+  // No fields to update → an empty `.set()` generates invalid SQL. Return the
+  // existing row unchanged instead (route also rejects empty bodies at 400).
+  if (Object.keys(updates).length === 0) {
+    return db.query.shelters.findFirst({
+      where: and(eq(shelters.id, id), eq(shelters.orgId, orgId)),
+    });
+  }
+
   const [row] = await db
     .update(shelters)
     .set(updates)
@@ -204,10 +215,11 @@ export async function updateShelterById(
 /**
  * Assign a member to a shelter. Mirrors the portal `adminAssignToShelter`
  * action: org-scoped, transactional, rejects a duplicate (shelter, member)
- * pairing. Returns the inserted assignment row.
+ * pairing.
  *
- * Throws if the shelter is not found in the org, or if the member is already
- * assigned to that shelter (conflict).
+ * Returns `{ notFound: true }` when the shelter doesn't exist in the org,
+ * `{ conflict: true }` when the member is already assigned to that shelter, and
+ * otherwise `{ assignment }` with the inserted row.
  */
 export async function assignMemberToShelter(orgId: string, shelterId: string, memberId: string) {
   return db.transaction(async (tx) => {
@@ -216,7 +228,27 @@ export async function assignMemberToShelter(orgId: string, shelterId: string, me
       columns: { id: true },
     });
     if (!shelter) {
-      return { conflict: false as const, notFound: true as const, assignment: undefined };
+      return {
+        conflict: false as const,
+        notFound: true as const,
+        memberNotFound: false as const,
+        assignment: undefined,
+      };
+    }
+
+    // Validate the member belongs to this org before FK-referencing the profile
+    // in an assignment row (PLA-764).
+    const member = await tx.query.profiles.findFirst({
+      where: and(eq(profiles.id, memberId), eq(profiles.orgId, orgId)),
+      columns: { id: true },
+    });
+    if (!member) {
+      return {
+        conflict: false as const,
+        notFound: false as const,
+        memberNotFound: true as const,
+        assignment: undefined,
+      };
     }
 
     const existing = await tx.query.shelterAssignments.findFirst({
@@ -228,7 +260,12 @@ export async function assignMemberToShelter(orgId: string, shelterId: string, me
       columns: { id: true },
     });
     if (existing) {
-      return { conflict: true as const, notFound: false as const, assignment: undefined };
+      return {
+        conflict: true as const,
+        notFound: false as const,
+        memberNotFound: false as const,
+        assignment: undefined,
+      };
     }
 
     const [assignment] = await tx
@@ -236,25 +273,33 @@ export async function assignMemberToShelter(orgId: string, shelterId: string, me
       .values({ shelterId, userId: memberId, isOwner: false, status: "confirmed", orgId })
       .returning();
 
-    return { conflict: false as const, notFound: false as const, assignment };
+    return { conflict: false as const, notFound: false as const, memberNotFound: false as const, assignment };
   });
 }
 
 /**
- * Update a member's own shelter assignment status (org-scoped). The data model
- * supports an assignment, not free-form preferences, so the only member-mutable
- * field is the assignment `status`. Returns the updated row, or undefined when
- * the member has no assignment in the org.
+ * Update the status of a member's shelter assignment (org-scoped). A member can
+ * hold multiple shelter assignments, so the target assignment is identified by
+ * `(memberId, shelterId)` — updating only that one row rather than every
+ * assignment the member has. Returns the updated row, or undefined when no
+ * matching assignment exists in the org.
  */
 export async function updateMemberShelterStatus(
   orgId: string,
   memberId: string,
+  shelterId: string,
   status: "pending" | "confirmed" | "invited" | "declined",
 ) {
   const [row] = await db
     .update(shelterAssignments)
     .set({ status })
-    .where(and(eq(shelterAssignments.userId, memberId), eq(shelterAssignments.orgId, orgId)))
+    .where(
+      and(
+        eq(shelterAssignments.userId, memberId),
+        eq(shelterAssignments.shelterId, shelterId),
+        eq(shelterAssignments.orgId, orgId),
+      ),
+    )
     .returning();
   return row;
 }
