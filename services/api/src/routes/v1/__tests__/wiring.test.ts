@@ -28,6 +28,7 @@ const ROUTERS = [
   "org",
   "payments",
   "realtime",
+  "referrals",
   "shelters",
   "shifts",
 ] as const;

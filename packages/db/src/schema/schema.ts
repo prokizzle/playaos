@@ -393,6 +393,43 @@ export const refreshTokens = pgTable(
   ],
 );
 
+export const referrals = pgTable(
+  "referrals",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    referrerId: uuid("referrer_id").notNull(),
+    referredEmail: text("referred_email").notNull(),
+    referredName: text("referred_name"),
+    status: text().default("pending").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    orgId: uuid("org_id").notNull(),
+  },
+  (table) => [
+    index("idx_referrals_org_created_at").using(
+      "btree",
+      table.orgId.asc().nullsLast().op("uuid_ops"),
+      table.createdAt.desc().nullsFirst().op("timestamptz_ops"),
+    ),
+    index("idx_referrals_referrer").using("btree", table.referrerId.asc().nullsLast().op("uuid_ops")),
+    foreignKey({
+      columns: [table.referrerId],
+      foreignColumns: [profiles.id],
+      name: "referrals_referrer_id_fkey",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "referrals_org_id_organizations_id_fk",
+    }).onDelete("cascade"),
+    pgPolicy("referrals_select_org", {
+      as: "permissive",
+      for: "select",
+      to: ["authenticated"],
+      using: sql`(org_id = current_org_id())`,
+    }),
+  ],
+);
+
 export const adminGoogleTokens = pgTable(
   "admin_google_tokens",
   {
