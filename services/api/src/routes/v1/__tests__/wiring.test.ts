@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const ROUTERS = [
   "applications",
+  "bikes",
   "contacts",
   "dues",
   "members",

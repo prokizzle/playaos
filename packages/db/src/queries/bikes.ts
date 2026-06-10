@@ -1,0 +1,263 @@
+import { and, asc, eq, notInArray } from "drizzle-orm";
+
+import { db } from "../client";
+import { bikeInventory, bikeRentals } from "../schema/schema";
+
+/** Bike inventory statuses allowed by the bike_inventory_status_check constraint. */
+export type BikeStatus = "available" | "rented" | "maintenance" | "retired";
+
+/** Bike ownership values allowed by the bike_ownership enum. */
+export type BikeOwnership = "camp_owned" | "member_stored";
+
+type ListBikesFilters = {
+  /** Filter by inventory status. */
+  status?: BikeStatus;
+  /** Filter by bike type. */
+  typeId?: string;
+};
+
+/**
+ * List the bike fleet for an org, including each bike's type and current
+ * renter. Optionally filtered by status and/or type.
+ */
+export async function listBikes(orgId: string, filters: ListBikesFilters = {}) {
+  const conditions = [eq(bikeInventory.orgId, orgId)];
+  if (filters.status !== undefined) conditions.push(eq(bikeInventory.status, filters.status));
+  if (filters.typeId !== undefined) conditions.push(eq(bikeInventory.typeId, filters.typeId));
+
+  return db.query.bikeInventory.findMany({
+    where: and(...conditions),
+    orderBy: [asc(bikeInventory.bikeId)],
+    with: {
+      bikeType: { columns: { id: true, name: true } },
+      profile_currentRenterId: { columns: { id: true, name: true } },
+    },
+  });
+}
+
+/** Get a single bike by ID, scoped to the org. */
+export async function getBikeById(id: string, orgId: string) {
+  return db.query.bikeInventory.findFirst({
+    where: and(eq(bikeInventory.id, id), eq(bikeInventory.orgId, orgId)),
+    with: {
+      bikeType: { columns: { id: true, name: true } },
+      profile_currentRenterId: { columns: { id: true, name: true } },
+    },
+  });
+}
+
+/**
+ * Create a bike in the fleet. Mirrors the portal's `addBikeToInventory`.
+ * Returns the new bike row (id + inserted fields).
+ */
+export async function createBike(input: {
+  orgId: string;
+  bikeId: string;
+  typeId: string;
+  notes?: string | null;
+  ownershipType?: BikeOwnership;
+}): Promise<{ id: string }> {
+  const [row] = await db
+    .insert(bikeInventory)
+    .values({
+      bikeId: input.bikeId,
+      typeId: input.typeId,
+      notes: input.notes ?? null,
+      ownershipType: input.ownershipType ?? "camp_owned",
+      orgId: input.orgId,
+    })
+    .returning({ id: bikeInventory.id });
+
+  if (!row) throw new Error("Failed to create bike");
+  return row;
+}
+
+/**
+ * Update a bike's mutable fields. Mirrors the portal's `updateBikeStatus`
+ * but also allows updating notes/typeId. Returns the updated id or null
+ * when no row matched (wrong org / not found).
+ */
+export async function updateBike(
+  id: string,
+  orgId: string,
+  patch: { status?: BikeStatus; notes?: string | null; typeId?: string },
+): Promise<{ id: string } | null> {
+  const set: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+  if (patch.status !== undefined) set.status = patch.status;
+  if (patch.notes !== undefined) set.notes = patch.notes ?? null;
+  if (patch.typeId !== undefined) set.typeId = patch.typeId;
+
+  const [row] = await db
+    .update(bikeInventory)
+    .set(set)
+    .where(and(eq(bikeInventory.id, id), eq(bikeInventory.orgId, orgId)))
+    .returning({ id: bikeInventory.id });
+
+  return row ?? null;
+}
+
+export class BikeNotFoundError extends Error {
+  constructor(message = "Bike not found") {
+    super(message);
+    this.name = "BikeNotFoundError";
+  }
+}
+
+export class BikeConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BikeConflictError";
+  }
+}
+
+/**
+ * Assign a bike to a member. Mirrors the portal's `checkoutBike`: flips the
+ * bike `available → rented` (guarded so a concurrent assignment can't claim
+ * the same bike) and stamps `currentRenterId`. If the member has a `reserved`
+ * rental for this bike's type, that rental is advanced to `checked_out`;
+ * otherwise a fresh `checked_out` rental row is created. All writes happen in
+ * one transaction so the bike + rental can't drift out of sync.
+ *
+ * Throws `BikeNotFoundError` when the bike doesn't exist in the org and
+ * `BikeConflictError` when the bike isn't available (409).
+ */
+export async function assignBike(input: {
+  orgId: string;
+  bikeId: string;
+  memberId: string;
+  assignedByProfileId?: string;
+}): Promise<{ rentalId: string }> {
+  return db.transaction(async (tx) => {
+    const bike = await tx.query.bikeInventory.findFirst({
+      where: and(eq(bikeInventory.id, input.bikeId), eq(bikeInventory.orgId, input.orgId)),
+      columns: { id: true, typeId: true, status: true },
+    });
+    if (!bike) throw new BikeNotFoundError();
+
+    // Guard inventory state — only flip to rented if currently available.
+    const inventoryUpdate = await tx
+      .update(bikeInventory)
+      .set({
+        status: "rented",
+        currentRenterId: input.memberId,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(
+        and(
+          eq(bikeInventory.id, input.bikeId),
+          eq(bikeInventory.orgId, input.orgId),
+          eq(bikeInventory.status, "available"),
+        ),
+      )
+      .returning({ id: bikeInventory.id });
+    if (inventoryUpdate.length === 0) {
+      throw new BikeConflictError("Bike is not available for assignment");
+    }
+
+    // Advance the member's existing reserved rental of this type, if any;
+    // otherwise create a fresh checked_out rental. Either way the rental
+    // points at the assigned bike.
+    const reserved = await tx.query.bikeRentals.findFirst({
+      where: and(
+        eq(bikeRentals.memberId, input.memberId),
+        eq(bikeRentals.typeId, bike.typeId),
+        eq(bikeRentals.status, "reserved"),
+        eq(bikeRentals.orgId, input.orgId),
+      ),
+      columns: { id: true },
+    });
+
+    if (reserved) {
+      await tx
+        .update(bikeRentals)
+        .set({
+          bikeId: input.bikeId,
+          status: "checked_out",
+          checkedOutAt: new Date().toISOString(),
+          checkedOutBy: input.assignedByProfileId ?? null,
+          updatedAt: new Date().toISOString(),
+        })
+        .where(and(eq(bikeRentals.id, reserved.id), eq(bikeRentals.orgId, input.orgId)));
+      return { rentalId: reserved.id };
+    }
+
+    const [created] = await tx
+      .insert(bikeRentals)
+      .values({
+        memberId: input.memberId,
+        bikeId: input.bikeId,
+        typeId: bike.typeId,
+        status: "checked_out",
+        checkedOutAt: new Date().toISOString(),
+        checkedOutBy: input.assignedByProfileId ?? null,
+        orgId: input.orgId,
+      })
+      .returning({ id: bikeRentals.id });
+    if (!created) throw new Error("Failed to create rental");
+    return { rentalId: created.id };
+  });
+}
+
+/**
+ * Register a member's interest in a bike of a given type. Mirrors the portal's
+ * member `reserveBike` action: creates a `bikeRentals` row in `pending_waiver`
+ * status (the queue's entry state). Guards against a member holding more than
+ * one active rental in a year (409). Year is derived from `now()` to match the
+ * portal default, falling back to the column default if unset.
+ *
+ * Throws `BikeConflictError` when the member already has an active rental.
+ */
+export async function registerBikeInterest(input: {
+  orgId: string;
+  memberId: string;
+  typeId: string;
+  year: number;
+}): Promise<{ rentalId: string }> {
+  return db.transaction(async (tx) => {
+    const existing = await tx.query.bikeRentals.findFirst({
+      where: and(
+        eq(bikeRentals.memberId, input.memberId),
+        eq(bikeRentals.year, input.year),
+        notInArray(bikeRentals.status, ["returned", "cancelled"]),
+        eq(bikeRentals.orgId, input.orgId),
+      ),
+      columns: { id: true },
+    });
+    if (existing) {
+      throw new BikeConflictError("Member already has an active bike reservation");
+    }
+
+    const [row] = await tx
+      .insert(bikeRentals)
+      .values({
+        memberId: input.memberId,
+        typeId: input.typeId,
+        year: input.year,
+        status: "pending_waiver",
+        orgId: input.orgId,
+      })
+      .returning({ id: bikeRentals.id });
+    if (!row) throw new Error("Failed to register bike interest");
+    return { rentalId: row.id };
+  });
+}
+
+/**
+ * Return a member's current (non-terminal) bike rentals for the org, with the
+ * assigned bike + type. Used by the member "my bike status" endpoint — scoped
+ * to the calling member so a member only ever sees their own rentals.
+ */
+export async function getMemberBikeStatus(orgId: string, memberId: string) {
+  return db.query.bikeRentals.findMany({
+    where: and(
+      eq(bikeRentals.memberId, memberId),
+      eq(bikeRentals.orgId, orgId),
+      notInArray(bikeRentals.status, ["returned", "cancelled"]),
+    ),
+    orderBy: [asc(bikeRentals.createdAt)],
+    with: {
+      bikeInventory: { columns: { id: true, bikeId: true, status: true } },
+      bikeType: { columns: { id: true, name: true } },
+    },
+  });
+}
