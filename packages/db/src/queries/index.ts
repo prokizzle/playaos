@@ -1,6 +1,7 @@
 // Drizzle-based query helpers with org_id filtering
 
 export * from "./applications";
+export * from "./bikes";
 export * from "./camp-years";
 export * from "./contacts";
 export * from "./member-tags";
