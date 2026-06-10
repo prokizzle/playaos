@@ -7,6 +7,6 @@
     "build": "mintlify validate"
   },
   "devDependencies": {
-    "mintlify": "^4.2.588"
+    "mintlify": "^4.2.609"
   }
 }
