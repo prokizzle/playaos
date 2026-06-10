@@ -10,6 +10,7 @@ import { notificationsRouter } from "./notifications";
 import { orgRouter } from "./org";
 import { paymentsRouter } from "./payments";
 import { realtimeRouter } from "./realtime";
+import { sheltersRouter } from "./shelters";
 import { shiftsRouter } from "./shifts";
 import { tagsRouter } from "./tags";
 
@@ -34,6 +35,7 @@ v1Router.route("/", notificationsRouter);
 v1Router.route("/", paymentsRouter);
 v1Router.route("/", realtimeRouter);
 v1Router.route("/", bikesRouter);
+v1Router.route("/", sheltersRouter);
 
 // OpenAPI spec + Swagger UI
 v1Router.doc("/openapi.json", {

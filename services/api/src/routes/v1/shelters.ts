@@ -1,0 +1,355 @@
+import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import {
+  assignMemberToShelter,
+  createShelter,
+  getShelterAssignment,
+  getShelterById,
+  listShelters,
+  updateMemberShelterStatus,
+  updateShelterById,
+} from "@playa-os/db";
+
+import { requireApiScope } from "../../middleware/api-key-auth";
+import { withApiKey } from "../../middleware/with-api-key";
+
+// shelter_type CHECK constraint (schema.ts ~3088).
+const SHELTER_TYPES = ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"] as const;
+// shelter_assignments.status CHECK constraint (schema.ts ~3820).
+const ASSIGNMENT_STATUSES = ["pending", "confirmed", "invited", "declined"] as const;
+
+const ShelterSchema = z
+  .object({
+    id: z.string(),
+    name: z.string().nullable(),
+    shelterType: z.string(),
+    ownerUserId: z.string(),
+    year: z.number().int(),
+    maxOccupants: z.number().int().nullable(),
+    rvLengthFt: z.number().int().nullable(),
+    rvAmperage: z.number().int().nullable(),
+    shelterLengthFt: z.string().nullable(),
+    shelterWidthFt: z.string().nullable(),
+    shelterHeightFt: z.string().nullable(),
+    needsPower: z.boolean().nullable(),
+    needsPumping: z.boolean().nullable(),
+    shelterDescription: z.string().nullable(),
+    mapX: z.number().int().nullable(),
+    mapY: z.number().int().nullable(),
+    orgId: z.string(),
+    createdAt: z.string().nullable(),
+  })
+  .openapi("Shelter");
+
+const AssignmentSchema = z
+  .object({
+    id: z.string(),
+    shelterId: z.string(),
+    userId: z.string(),
+    isOwner: z.boolean().nullable(),
+    status: z.string().nullable(),
+    orgId: z.string(),
+    createdAt: z.string().nullable(),
+  })
+  .openapi("ShelterAssignment");
+
+const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("SheltersError");
+
+function mapShelter(s: {
+  id: string;
+  name: string | null;
+  shelterType: string;
+  ownerUserId: string;
+  year: number;
+  maxOccupants: number | null;
+  rvLengthFt: number | null;
+  rvAmperage: number | null;
+  shelterLengthFt: string | null;
+  shelterWidthFt: string | null;
+  shelterHeightFt: string | null;
+  needsPower: boolean | null;
+  needsPumping: boolean | null;
+  shelterDescription: string | null;
+  mapX: number | null;
+  mapY: number | null;
+  orgId: string;
+  createdAt: string | null;
+}) {
+  return {
+    id: s.id,
+    name: s.name,
+    shelterType: s.shelterType,
+    ownerUserId: s.ownerUserId,
+    year: s.year,
+    maxOccupants: s.maxOccupants,
+    rvLengthFt: s.rvLengthFt,
+    rvAmperage: s.rvAmperage,
+    shelterLengthFt: s.shelterLengthFt,
+    shelterWidthFt: s.shelterWidthFt,
+    shelterHeightFt: s.shelterHeightFt,
+    needsPower: s.needsPower,
+    needsPumping: s.needsPumping,
+    shelterDescription: s.shelterDescription,
+    mapX: s.mapX,
+    mapY: s.mapY,
+    orgId: s.orgId,
+    createdAt: s.createdAt,
+  };
+}
+
+const listRoute = createRoute({
+  method: "get",
+  path: "/shelters",
+  tags: ["Shelters"],
+  summary: "List shelters",
+  description: "List shelters in the org, optionally filtered by owner, type, or year.",
+  security: [{ apiKey: [] }],
+  request: {
+    query: z.object({
+      ownerId: z.string().uuid().optional().openapi({ description: "Filter by owner profile id" }),
+      shelterType: z.enum(SHELTER_TYPES).optional().openapi({ description: "Filter by shelter type" }),
+      year: z.coerce.number().int().optional().openapi({ description: "Filter by year" }),
+    }),
+  },
+  responses: {
+    200: { content: { "application/json": { schema: z.array(ShelterSchema) } }, description: "List of shelters" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description:
+        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+    },
+  },
+});
+
+const getRoute = createRoute({
+  method: "get",
+  path: "/shelters/{id}",
+  tags: ["Shelters"],
+  summary: "Get a shelter by ID",
+  security: [{ apiKey: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: { content: { "application/json": { schema: ShelterSchema } }, description: "Shelter" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Shelter not found" },
+  },
+});
+
+const createRouteDef = createRoute({
+  method: "post",
+  path: "/shelters",
+  tags: ["Shelters"],
+  summary: "Create a shelter",
+  security: [{ apiKey: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            ownerUserId: z.string().uuid(),
+            shelterType: z.enum(SHELTER_TYPES),
+            year: z.number().int(),
+            name: z.string().nullable().optional(),
+            maxOccupants: z.number().int().positive().nullable().optional(),
+            rvLengthFt: z.number().int().nullable().optional(),
+            rvAmperage: z
+              .union([z.literal(30), z.literal(50)])
+              .nullable()
+              .optional(),
+            shelterLengthFt: z.number().nullable().optional(),
+            shelterWidthFt: z.number().nullable().optional(),
+            shelterHeightFt: z.number().nullable().optional(),
+            needsPower: z.boolean().nullable().optional(),
+            needsPumping: z.boolean().nullable().optional(),
+            shelterDescription: z.string().nullable().optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    201: { content: { "application/json": { schema: ShelterSchema } }, description: "Created shelter" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+  },
+});
+
+const updateRoute = createRoute({
+  method: "patch",
+  path: "/shelters/{id}",
+  tags: ["Shelters"],
+  summary: "Update a shelter",
+  security: [{ apiKey: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            name: z.string().nullable().optional(),
+            maxOccupants: z.number().int().positive().optional(),
+            rvLengthFt: z.number().int().nullable().optional(),
+            rvAmperage: z
+              .union([z.literal(30), z.literal(50)])
+              .nullable()
+              .optional(),
+            shelterLengthFt: z.number().nullable().optional(),
+            shelterWidthFt: z.number().nullable().optional(),
+            shelterHeightFt: z.number().nullable().optional(),
+            needsPower: z.boolean().optional(),
+            needsPumping: z.boolean().optional(),
+            shelterDescription: z.string().nullable().optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: ShelterSchema } }, description: "Updated shelter" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Shelter not found" },
+  },
+});
+
+const assignRoute = createRoute({
+  method: "post",
+  path: "/shelters/{id}/assign",
+  tags: ["Shelters"],
+  summary: "Assign a member to a shelter",
+  description: "Mirrors the portal admin assignment: one assignment per (shelter, member); 409 on duplicate.",
+  security: [{ apiKey: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        "application/json": { schema: z.object({ memberId: z.string().uuid() }) },
+      },
+    },
+  },
+  responses: {
+    201: { content: { "application/json": { schema: AssignmentSchema } }, description: "Created assignment" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Shelter not found" },
+    409: { content: { "application/json": { schema: ErrorSchema } }, description: "Member already assigned" },
+  },
+});
+
+const memberGetRoute = createRoute({
+  method: "get",
+  path: "/members/{memberId}/shelter",
+  tags: ["Shelters"],
+  summary: "Get a member's shelter assignment",
+  description: "Returns the named member's current shelter assignment, or 404 if they have none.",
+  security: [{ apiKey: [] }],
+  request: { params: z.object({ memberId: z.string().uuid() }) },
+  responses: {
+    200: { content: { "application/json": { schema: AssignmentSchema } }, description: "Member shelter assignment" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "No assignment" },
+  },
+});
+
+const memberUpdateRoute = createRoute({
+  method: "patch",
+  path: "/members/{memberId}/shelter",
+  tags: ["Shelters"],
+  summary: "Update a member's shelter assignment",
+  description:
+    "The data model supports an assignment, not free-form preferences, so the only member-mutable field is the assignment status.",
+  security: [{ apiKey: [] }],
+  request: {
+    params: z.object({ memberId: z.string().uuid() }),
+    body: {
+      content: {
+        "application/json": { schema: z.object({ status: z.enum(ASSIGNMENT_STATUSES) }) },
+      },
+    },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: AssignmentSchema } }, description: "Updated assignment" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "No assignment" },
+  },
+});
+
+export const sheltersRouter = new OpenAPIHono();
+
+sheltersRouter.use("*", ...withApiKey());
+
+// No dedicated shelters:* scope exists in API_KEY_SCOPES (packages/db/src/api-keys.ts),
+// so shelter endpoints reuse members:read / members:write per PLA-741.
+sheltersRouter.openapi(listRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  const { ownerId, shelterType, year } = c.req.valid("query");
+  const rows = await listShelters(orgId, { ownerId, shelterType, year });
+  return c.json(rows.map(mapShelter), 200);
+});
+
+sheltersRouter.openapi(getRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  const { id } = c.req.valid("param");
+  const shelter = await getShelterById(id, orgId);
+  if (!shelter) {
+    return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
+  }
+  return c.json(mapShelter(shelter), 200);
+});
+
+sheltersRouter.openapi(createRouteDef, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const body = c.req.valid("json");
+  const shelter = await createShelter(orgId, body);
+  return c.json(mapShelter(shelter), 201);
+});
+
+sheltersRouter.openapi(updateRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const { id } = c.req.valid("param");
+  const body = c.req.valid("json");
+  const shelter = await updateShelterById(id, orgId, body);
+  if (!shelter) {
+    return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
+  }
+  return c.json(mapShelter(shelter), 200);
+});
+
+sheltersRouter.openapi(assignRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const { id } = c.req.valid("param");
+  const { memberId } = c.req.valid("json");
+  const result = await assignMemberToShelter(orgId, id, memberId);
+  if (result.notFound) {
+    return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
+  }
+  if (result.conflict || !result.assignment) {
+    return c.json({ error: "Member is already assigned to this shelter", code: "CONFLICT" }, 409);
+  }
+  return c.json(result.assignment, 201);
+});
+
+sheltersRouter.openapi(memberGetRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  const { memberId } = c.req.valid("param");
+  const assignment = await getShelterAssignment(memberId, orgId);
+  if (!assignment) {
+    return c.json({ error: "No shelter assignment", code: "NOT_FOUND" }, 404);
+  }
+  return c.json(assignment, 200);
+});
+
+sheltersRouter.openapi(memberUpdateRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const { memberId } = c.req.valid("param");
+  const { status } = c.req.valid("json");
+  const assignment = await updateMemberShelterStatus(orgId, memberId, status);
+  if (!assignment) {
+    return c.json({ error: "No shelter assignment", code: "NOT_FOUND" }, 404);
+  }
+  return c.json(assignment, 200);
+});
