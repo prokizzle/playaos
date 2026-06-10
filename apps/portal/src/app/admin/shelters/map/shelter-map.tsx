@@ -394,7 +394,7 @@ export function ShelterMap({ shelters }: ShelterMapProps) {
       <div className="flex gap-6">
         {/* Sidebar: Unplaced Shelters */}
         <div className="w-64 shrink-0 print:hidden">
-          <div className="card border bg-base-100">
+          <div className="card bg-base-100 shadow">
             <div className="card-body p-4">
               <h3 className="font-semibold">Unplaced Shelters</h3>
               <p className="mb-2 text-base-content/60 text-xs">Drag shelters onto the map</p>

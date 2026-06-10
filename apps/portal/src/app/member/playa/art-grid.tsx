@@ -64,7 +64,7 @@ export function ArtGrid({ art }: ArtGridProps) {
       {/* Art Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {sortedArt.slice(0, 60).map((piece) => (
-          <div key={piece.id} className="card border bg-base-100">
+          <div key={piece.id} className="card bg-base-100 shadow">
             {/* Image */}
             {piece.images[0]?.thumbnail_url && (
               <figure className="relative h-48 overflow-hidden">
