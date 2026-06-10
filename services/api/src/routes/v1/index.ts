@@ -2,6 +2,7 @@ import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
 
 import { applicationsRouter } from "./applications";
+import { bikesRouter } from "./bikes";
 import { contactsRouter } from "./contacts";
 import { duesRouter } from "./dues";
 import { membersRouter } from "./members";
@@ -32,6 +33,7 @@ v1Router.route("/", orgRouter);
 v1Router.route("/", notificationsRouter);
 v1Router.route("/", paymentsRouter);
 v1Router.route("/", realtimeRouter);
+v1Router.route("/", bikesRouter);
 
 // OpenAPI spec + Swagger UI
 v1Router.doc("/openapi.json", {
