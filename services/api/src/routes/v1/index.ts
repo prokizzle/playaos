@@ -2,6 +2,7 @@ import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
 
 import { applicationsRouter } from "./applications";
+import { contactsRouter } from "./contacts";
 import { duesRouter } from "./dues";
 import { membersRouter } from "./members";
 import { orgRouter } from "./org";
@@ -22,6 +23,7 @@ v1Router.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {
 // Mount domain routers
 v1Router.route("/", membersRouter);
 v1Router.route("/", applicationsRouter);
+v1Router.route("/", contactsRouter);
 v1Router.route("/", duesRouter);
 v1Router.route("/", shiftsRouter);
 v1Router.route("/", tagsRouter);
