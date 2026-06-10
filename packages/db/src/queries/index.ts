@@ -4,6 +4,7 @@ export * from "./applications";
 export * from "./camp-years";
 export * from "./contacts";
 export * from "./member-tags";
+export * from "./notifications";
 export * from "./org";
 export * from "./payments";
 export * from "./profiles";
