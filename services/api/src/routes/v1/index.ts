@@ -1,6 +1,7 @@
 import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
 
+import { accountsRouter } from "./accounts";
 import { applicationsRouter } from "./applications";
 import { bikesRouter } from "./bikes";
 import { contactsRouter } from "./contacts";
@@ -29,6 +30,7 @@ v1Router.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {
 // /members/bikes, /members/shelter) registered by other routers — Hono matches
 // mounted sub-apps in registration order, so the param route would otherwise
 // swallow those paths and fail uuid validation.
+v1Router.route("/", accountsRouter);
 v1Router.route("/", applicationsRouter);
 v1Router.route("/", contactsRouter);
 v1Router.route("/", duesRouter);
