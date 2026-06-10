@@ -8,9 +8,7 @@ import { z } from "zod";
 import {
   applicationAuditLogs,
   applications,
-  interviewers,
   interviewerWorkload,
-  memberCampYears,
   profiles,
 } from "../../../../../packages/db/src/schema/schema";
 import { protectedProcedure, publicProcedure, router } from "../trpc";
