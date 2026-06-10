@@ -231,9 +231,9 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
           <thead>
             <tr>
               <th>Name</th>
-              <th>Email</th>
+              <th className="hidden sm:table-cell">Email</th>
               <th>Status</th>
-              <th>Confirmation #</th>
+              <th className="hidden md:table-cell">Confirmation #</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -248,13 +248,15 @@ export default async function AdminTicketsPage(props: { searchParams: Promise<{ 
               members.map((member) => (
                 <tr key={member.id}>
                   <td className="font-medium">{member.name}</td>
-                  <td>{member.email}</td>
+                  <td className="hidden sm:table-cell">{member.email}</td>
                   <td>
                     <span className={`badge ${ticketBadgeClass(member.ticket_status)}`}>
                       {ticketLabel(member.ticket_status)}
                     </span>
                   </td>
-                  <td className="text-base-content/60 text-sm">{member.ticket_confirmation_number || "-"}</td>
+                  <td className="hidden text-base-content/60 text-sm md:table-cell">
+                    {member.ticket_confirmation_number || "-"}
+                  </td>
                   <td>
                     <TicketStatusSelect
                       userId={member.id}

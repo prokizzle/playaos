@@ -33,22 +33,24 @@ export function BikeInventoryTable({ inventory }: BikeInventoryTableProps) {
         <thead>
           <tr>
             <th>Bike ID</th>
-            <th>Type</th>
+            <th className="hidden sm:table-cell">Type</th>
             <th>Status</th>
-            <th>Current Renter</th>
-            <th>Notes</th>
+            <th className="hidden sm:table-cell">Current Renter</th>
+            <th className="hidden md:table-cell">Notes</th>
           </tr>
         </thead>
         <tbody>
           {inventory.map((bike) => (
             <tr key={bike.id}>
               <td className="font-bold font-mono">{bike.bikeId}</td>
-              <td>{bike.bikeType?.name ?? "Unknown"}</td>
+              <td className="hidden sm:table-cell">{bike.bikeType?.name ?? "Unknown"}</td>
               <td>
                 <span className={`badge ${statusColors[bike.status] || ""}`}>{bike.status}</span>
               </td>
-              <td>{bike.currentRenter?.name ?? "—"}</td>
-              <td className="max-w-[200px] truncate text-base-content/60 text-sm">{bike.notes ?? "—"}</td>
+              <td className="hidden sm:table-cell">{bike.currentRenter?.name ?? "—"}</td>
+              <td className="hidden max-w-[200px] truncate text-base-content/60 text-sm md:table-cell">
+                {bike.notes ?? "—"}
+              </td>
             </tr>
           ))}
         </tbody>

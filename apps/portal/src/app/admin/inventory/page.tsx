@@ -323,26 +323,26 @@ export default async function AdminInventoryPage(props: {
               <thead>
                 <tr>
                   <th>Item</th>
-                  <th>Category</th>
-                  <th className="text-right">Have</th>
-                  <th className="text-right">Need</th>
+                  <th className="hidden md:table-cell">Category</th>
+                  <th className="hidden text-right lg:table-cell">Have</th>
+                  <th className="hidden text-right lg:table-cell">Need</th>
                   <th className="text-right">To Buy</th>
                   <th className="text-right">Est. Cost</th>
-                  <th>Link</th>
+                  <th className="hidden sm:table-cell">Link</th>
                 </tr>
               </thead>
               <tbody>
                 {shoppingList?.map((item) => (
                   <tr key={item.id}>
                     <td className="font-medium">{item.name}</td>
-                    <td>
+                    <td className="hidden md:table-cell">
                       <span className="badge badge-outline">{categoryLabels[item.category as Category]}</span>
                     </td>
-                    <td className="text-right font-mono">{item.quantityOnHand}</td>
-                    <td className="text-right font-mono">{item.quantityNeeded}</td>
+                    <td className="hidden text-right font-mono lg:table-cell">{item.quantityOnHand}</td>
+                    <td className="hidden text-right font-mono lg:table-cell">{item.quantityNeeded}</td>
                     <td className="text-right font-bold font-mono text-warning">{item.quantityToBuy}</td>
                     <td className="text-right font-mono">${Number(item.estimatedCost ?? 0).toLocaleString()}</td>
-                    <td>
+                    <td className="hidden sm:table-cell">
                       {item.purchaseUrl && (
                         <a
                           href={item.purchaseUrl}
@@ -370,8 +370,8 @@ export default async function AdminInventoryPage(props: {
               <thead>
                 <tr>
                   <th>Item</th>
-                  <th>Category</th>
-                  <th>Location</th>
+                  <th className="hidden md:table-cell">Category</th>
+                  <th className="hidden sm:table-cell">Location</th>
                   <th className="text-right">Qty</th>
                   <th>Buy?</th>
                   <th>Actions</th>
