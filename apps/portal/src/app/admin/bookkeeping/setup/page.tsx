@@ -45,7 +45,7 @@ export default async function YearSetupPage() {
   const hasFeeTiers = tiers.length > 0;
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div>
         <h1 className="font-bold text-2xl">{year} Setup</h1>
         <p className="text-base-content/70">

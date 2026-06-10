@@ -9,7 +9,7 @@ export default async function AdminEmailPage() {
   await requireAdminContext();
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <PageHeader
         title="Email"
         actions={

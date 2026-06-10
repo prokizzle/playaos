@@ -50,7 +50,7 @@ export default async function AdminTransactionsPage() {
   if (!activeYear) {
     const planningYear = await getPlanningYear(orgId);
     return (
-      <div className="container space-y-6 py-6">
+      <div className="space-y-6">
         <h1 className="font-bold text-2xl">Payments</h1>
         <NoActiveYearBanner hasPlanningYear={!!planningYear} />
       </div>
@@ -227,7 +227,7 @@ export default async function AdminTransactionsPage() {
   }));
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-bold text-2xl">Transactions</h1>

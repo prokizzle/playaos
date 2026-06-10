@@ -86,7 +86,7 @@ export function EmailTemplatesPage(): JSX.Element {
   }, [selectedTemplate]);
 
   return (
-    <div className="container py-6">
+    <div>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <h1 className="font-bold text-2xl">Email Templates</h1>

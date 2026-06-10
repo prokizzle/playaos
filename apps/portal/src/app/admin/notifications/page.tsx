@@ -15,7 +15,7 @@ export default async function AdminNotificationsPage() {
   const history = historyResult.success ? historyResult.data : [];
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <h1 className="font-bold text-2xl">Push Notifications</h1>
       <Card noPadding>
         <NotificationComposer actions={{ sendPushNotification }} history={history} />

@@ -30,7 +30,7 @@ export default async function AdminDatesPage() {
   const systemDates = dates.filter((d) => d.category === "system");
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <PageHeader title="Important Dates" />
 
       <Card>

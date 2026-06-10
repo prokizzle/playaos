@@ -22,7 +22,7 @@ export default async function DocumentDetailPage({ params }: PageProps) {
   const updateAction = updateDocument.bind(null, id);
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-4">
         <Button asChild variant="ghost" size="sm">
           <a href="/admin/documents">

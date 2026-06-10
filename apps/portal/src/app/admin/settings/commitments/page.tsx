@@ -33,7 +33,7 @@ export default async function AdminCommitmentsPage() {
     .orderBy(asc(commitments.displayName));
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <h1 className="font-bold text-2xl">Commitments</h1>
       <p className="text-base-content/60">
         Define commitments members make for {year} (e.g. shifts pledged). Commitments gate which fee tiers a member can
