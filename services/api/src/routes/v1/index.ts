@@ -5,6 +5,7 @@ import { applicationsRouter } from "./applications";
 import { contactsRouter } from "./contacts";
 import { duesRouter } from "./dues";
 import { membersRouter } from "./members";
+import { notificationsRouter } from "./notifications";
 import { orgRouter } from "./org";
 import { paymentsRouter } from "./payments";
 import { realtimeRouter } from "./realtime";
@@ -28,6 +29,7 @@ v1Router.route("/", duesRouter);
 v1Router.route("/", shiftsRouter);
 v1Router.route("/", tagsRouter);
 v1Router.route("/", orgRouter);
+v1Router.route("/", notificationsRouter);
 v1Router.route("/", paymentsRouter);
 v1Router.route("/", realtimeRouter);
 
