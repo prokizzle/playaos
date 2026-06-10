@@ -39,17 +39,20 @@ export function WaiverSigner({
   const [isDrawing, setIsDrawing] = useState(false);
   const [hasSignature, setHasSignature] = useState(false);
 
-  const getCanvas = () => canvasRef.current;
-  const getCtx = () => getCanvas()?.getContext("2d");
+  const getCanvas = useCallback(() => canvasRef.current, []);
+  const getCtx = useCallback(() => getCanvas()?.getContext("2d"), [getCanvas]);
 
-  const startDraw = useCallback((e: React.PointerEvent) => {
-    const ctx = getCtx();
-    if (!ctx) return;
-    ctx.beginPath();
-    ctx.moveTo(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
-    setIsDrawing(true);
-    setHasSignature(true);
-  }, []);
+  const startDraw = useCallback(
+    (e: React.PointerEvent) => {
+      const ctx = getCtx();
+      if (!ctx) return;
+      ctx.beginPath();
+      ctx.moveTo(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
+      setIsDrawing(true);
+      setHasSignature(true);
+    },
+    [getCtx],
+  );
 
   const draw = useCallback(
     (e: React.PointerEvent) => {
@@ -63,7 +66,7 @@ export function WaiverSigner({
       ctx.lineTo(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
       ctx.stroke();
     },
-    [isDrawing, penColor, penWidth],
+    [isDrawing, penColor, penWidth, getCtx],
   );
 
   const endDraw = useCallback(() => setIsDrawing(false), []);
@@ -74,9 +77,9 @@ export function WaiverSigner({
     if (!canvas || !ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     setHasSignature(false);
-  }, []);
+  }, [getCanvas, getCtx]);
 
-  function buildFormData(): FormData {
+  const buildFormData = useCallback((): FormData => {
     const canvas = getCanvas();
     const signatureData = canvas?.toDataURL("image/png") ?? "";
     const fd = new FormData();
@@ -85,7 +88,7 @@ export function WaiverSigner({
     fd.set("signatureImageData", signatureData);
     if (signerName) fd.set("signerName", signerName);
     return fd;
-  }
+  }, [getCanvas, waiverId, applicationId, signerName]);
 
   // Wrap action to build FormData from canvas state
   const signAction = useCallback(
@@ -93,7 +96,7 @@ export function WaiverSigner({
       const fd = buildFormData();
       await action(fd);
     },
-    [action, waiverId, applicationId, signerName],
+    [action, buildFormData],
   );
 
   return (
