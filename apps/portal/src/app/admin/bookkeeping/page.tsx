@@ -28,7 +28,7 @@ export default async function BookkeepingPage() {
   if (!activeYear) {
     const planningYear = await getPlanningYear(orgId);
     return (
-      <div className="container space-y-6 py-6">
+      <div className="space-y-6">
         <h1 className="font-bold text-2xl">Bookkeeping</h1>
         <NoActiveYearBanner hasPlanningYear={!!planningYear} />
       </div>
@@ -36,7 +36,7 @@ export default async function BookkeepingPage() {
   }
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-bold text-2xl">Active Year: {activeYear.year}</h1>

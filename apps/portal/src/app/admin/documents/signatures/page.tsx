@@ -42,7 +42,7 @@ export default async function AdminSignaturesPage() {
   }));
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Button asChild variant="ghost" size="sm">
           <Link href="/admin/documents">

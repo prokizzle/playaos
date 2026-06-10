@@ -53,7 +53,7 @@ export default async function AdminDuesPage() {
   if (!activeYear) {
     const planningYear = await getPlanningYear(orgId);
     return (
-      <div className="container space-y-6 py-6">
+      <div className="space-y-6">
         <h1 className="font-bold text-2xl">Dues</h1>
         <NoActiveYearBanner hasPlanningYear={!!planningYear} />
       </div>
@@ -92,7 +92,7 @@ export default async function AdminDuesPage() {
   const donors = members.filter((m) => Number(m.totalDonations ?? 0) > 0);
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-bold text-2xl">Camp Dues</h1>

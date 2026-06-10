@@ -98,7 +98,7 @@ export default async function AdminGivebutterWidgetsPage() {
   const widgetsByCategory = (category: string) => widgets.filter((w) => w.category === category);
 
   return (
-    <div className="container space-y-8 py-6">
+    <div className="space-y-8">
       <div>
         <h1 className="font-bold text-2xl">Givebutter Widgets</h1>
         <p className="text-base-content/60">

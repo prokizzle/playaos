@@ -15,7 +15,7 @@ export default async function WaiverBuilderPage() {
   await requireAdminContext();
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div>
         <h1 className="font-bold text-2xl">Waiver Builder</h1>
         <p className="mt-1 text-base-content/60">Create and customize waivers with AI assistance</p>

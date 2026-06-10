@@ -41,7 +41,7 @@ export default async function YearArchivePage() {
   }));
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div>
         <h1 className="font-bold text-2xl">Year Archive</h1>
         <p className="text-base-content/70">Finalized camp years with financial summaries.</p>

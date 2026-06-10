@@ -61,7 +61,7 @@ export default async function AdminDocumentsPage() {
   };
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="font-bold text-2xl">Documents</h1>
         <div className="flex gap-2">

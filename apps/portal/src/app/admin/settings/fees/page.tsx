@@ -64,7 +64,7 @@ export default async function AdminFeesPage() {
   const showRuleBuilder = duesTiers.length >= 2;
 
   return (
-    <div className="container space-y-6 py-6">
+    <div className="space-y-6">
       <h1 className="font-bold text-2xl">Dues Tiers</h1>
       <p className="text-base-content/60">
         Configure membership dues tiers for {year}. One or more tiers; names and amounts are configurable. Changes

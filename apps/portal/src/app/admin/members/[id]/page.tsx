@@ -34,7 +34,7 @@ export default async function AdminMemberDetailPage(props: { params: Promise<{ i
   const status = (profile.status as string) || "pending";
 
   return (
-    <div className="container max-w-2xl py-8">
+    <div className="mx-auto max-w-2xl">
       <Button asChild variant="ghost" size="sm" className="mb-4 gap-2">
         <Link href="/admin/members">
           <ArrowLeft className="h-4 w-4" />

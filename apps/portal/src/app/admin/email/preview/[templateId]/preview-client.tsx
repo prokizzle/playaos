@@ -36,7 +36,7 @@ export function PreviewClient({ templateId, meta, preview, variables }: PreviewC
   const [showCmsPanel, setShowCmsPanel] = useState(false);
 
   return (
-    <div className="container py-6">
+    <div>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <div className="mb-2 flex items-center gap-2">
