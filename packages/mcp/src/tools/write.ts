@@ -25,6 +25,7 @@ const APPLICATION_STATUSES = [
   "approved",
   "waitlisted",
   "rejected",
+  "spam",
 ] as const;
 
 /** Roles allowed by the shift_signups_role_check DB constraint. */
