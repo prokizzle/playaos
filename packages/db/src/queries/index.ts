@@ -5,6 +5,7 @@ export * from "./applications";
 export * from "./bikes";
 export * from "./camp-years";
 export * from "./contacts";
+export * from "./documents";
 export * from "./member-tags";
 export * from "./notifications";
 export * from "./org";

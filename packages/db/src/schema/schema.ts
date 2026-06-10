@@ -1846,6 +1846,7 @@ export const documents = pgTable(
     content: jsonb(),
     source: text().default("uploaded").notNull(),
     version: integer().default(1).notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true, mode: "string" }),
   },
   (table) => [
     index("idx_documents_org").using("btree", table.orgId.asc().nullsLast().op("uuid_ops")),
@@ -1864,7 +1865,7 @@ export const documents = pgTable(
     }),
     check(
       "documents_document_type_check",
-      sql`document_type = ANY (ARRAY['required'::text, 'resource'::text, 'waiver'::text, 'culture_contract'::text])`,
+      sql`document_type = ANY (ARRAY['required'::text, 'resource'::text, 'waiver'::text, 'culture_contract'::text, 'policy'::text, 'guide'::text, 'announcement'::text])`,
     ),
     check("documents_source_check", sql`source = ANY (ARRAY['uploaded'::text, 'generated'::text])`),
   ],
