@@ -48,4 +48,28 @@ describe("v1 router wiring", () => {
       expect(source).not.toMatch(/\.use\("\*",[\s\S]*?\bapiKeyAuth\(\)/);
     });
   }
+
+  // membersRouter exposes `/members/{id}`; routers that register literal
+  // `/members/<resource>` paths (documents, bikes, shelters, referrals) must be
+  // mounted BEFORE membersRouter, or Hono's mounted-sub-app matching lets the
+  // `{id}` param route swallow those literals (uuid validation 400s instead of
+  // the intended handler running). Guard the mount order statically.
+  it("mounts membersRouter after routers with literal /members/* routes", () => {
+    const source = readFileSync(resolve(__dirname, "../index.ts"), "utf8");
+    const mountOf = (router: string) => {
+      const re = new RegExp(`v1Router\\.route\\("/",\\s*${router}\\)`, "g");
+      const matches = [...source.matchAll(re)];
+      return { count: matches.length, index: matches.length ? matches[matches.length - 1].index : -1 };
+    };
+
+    const members = mountOf("membersRouter");
+    expect(members.count).toBe(1); // a second mount would defeat the ordering guarantee
+    // Routers that register literal `/members/<resource>` paths must mount before
+    // membersRouter. Only the currently-mounted ones are asserted; the rest
+    // (documents/referrals) land via their own PRs and are guarded by count > 0.
+    for (const after of ["bikesRouter", "sheltersRouter", "documentsRouter", "referralsRouter"]) {
+      const m = mountOf(after);
+      if (m.count > 0) expect(m.index).toBeLessThan(members.index);
+    }
+  });
 });
