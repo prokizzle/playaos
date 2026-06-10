@@ -1,0 +1,273 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Mock @playa-os/db before importing the router so the apiKeyAuth middleware
+// and the route handlers use our stubs instead of hitting the real DB.
+const validateApiKeyMock = vi.fn();
+const listMemberTagsMock = vi.fn();
+const createMemberTagMock = vi.fn();
+const updateMemberTagMock = vi.fn();
+const deleteMemberTagMock = vi.fn();
+const getMemberTagsMock = vi.fn();
+const setMemberTagsMock = vi.fn();
+
+vi.mock("@playa-os/db", async () => {
+  const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
+  return {
+    ...actual,
+    validateApiKey: validateApiKeyMock,
+    checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    listMemberTags: listMemberTagsMock,
+    createMemberTag: createMemberTagMock,
+    updateMemberTag: updateMemberTagMock,
+    deleteMemberTag: deleteMemberTagMock,
+    getMemberTags: getMemberTagsMock,
+    setMemberTags: setMemberTagsMock,
+  };
+});
+
+const { tagsRouter } = await import("../tags");
+const { errorHandler } = await import("../../../middleware/error-handler");
+const { InvalidMemberTagError } = await import("@playa-os/db");
+
+// Mirror app-level error handling so middleware-thrown errors (Forbidden,
+// Unauthenticated) map to status codes instead of bubbling as 500.
+tagsRouter.onError(errorHandler);
+
+// Valid v4 UUIDs (version nibble 4, variant nibble 8-b) — zod-openapi's
+// uuid() uses a strict pattern, so all-same-digit placeholders won't pass.
+const ORG_ID = "11111111-1111-4111-8111-111111111111";
+const KEY_ID = "22222222-2222-4222-8222-222222222222";
+const TAG_ID = "33333333-3333-4333-8333-333333333333";
+const MEMBER_ID = "44444444-4444-4444-8444-444444444444";
+const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
+const JSON_HEADER = { ...AUTH_HEADER, "Content-Type": "application/json" };
+
+function tagRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: TAG_ID,
+    name: "VIP",
+    description: null,
+    color: "neutral",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    orgId: ORG_ID,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  validateApiKeyMock.mockReset();
+  listMemberTagsMock.mockReset();
+  createMemberTagMock.mockReset();
+  updateMemberTagMock.mockReset();
+  deleteMemberTagMock.mockReset();
+  getMemberTagsMock.mockReset();
+  setMemberTagsMock.mockReset();
+  // Default: a key with both read + write member scopes.
+  validateApiKeyMock.mockResolvedValue({
+    orgId: ORG_ID,
+    keyId: KEY_ID,
+    scopes: ["members:read", "members:write"],
+    plan: "free",
+  });
+});
+
+describe("GET /tags", () => {
+  it("returns the org's tags", async () => {
+    listMemberTagsMock.mockResolvedValue([tagRow()]);
+    const res = await tagsRouter.request("/tags", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listMemberTagsMock).toHaveBeenCalledWith(ORG_ID);
+    await expect(res.json()).resolves.toEqual([tagRow()]);
+  });
+
+  it("returns 403 when the key lacks members:read", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"], plan: "free" });
+    const res = await tagsRouter.request("/tags", { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(listMemberTagsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 with no Authorization header", async () => {
+    const res = await tagsRouter.request("/tags");
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("POST /tags", () => {
+  it("creates a tag and returns 201", async () => {
+    createMemberTagMock.mockResolvedValue(tagRow({ name: "Lead", color: "red" }));
+    const res = await tagsRouter.request("/tags", {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ name: "Lead", color: "red" }),
+    });
+    expect(res.status).toBe(201);
+    expect(createMemberTagMock).toHaveBeenCalledWith(ORG_ID, { name: "Lead", description: null, color: "red" });
+    await expect(res.json()).resolves.toMatchObject({ name: "Lead", color: "red", orgId: ORG_ID });
+  });
+
+  it("returns 400 for an empty name", async () => {
+    const res = await tagsRouter.request("/tags", {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ name: "" }),
+    });
+    expect(res.status).toBe(400);
+    expect(createMemberTagMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 when the key lacks members:write", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"], plan: "free" });
+    const res = await tagsRouter.request("/tags", {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ name: "Lead" }),
+    });
+    expect(res.status).toBe(403);
+    expect(createMemberTagMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /tags/:id", () => {
+  it("updates a tag", async () => {
+    updateMemberTagMock.mockResolvedValue(tagRow({ name: "Renamed" }));
+    const res = await tagsRouter.request(`/tags/${TAG_ID}`, {
+      method: "PATCH",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ name: "Renamed" }),
+    });
+    expect(res.status).toBe(200);
+    expect(updateMemberTagMock).toHaveBeenCalledWith(TAG_ID, ORG_ID, {
+      name: "Renamed",
+      description: null,
+      color: null,
+    });
+    await expect(res.json()).resolves.toMatchObject({ name: "Renamed" });
+  });
+
+  it("returns 404 when the tag is not in the org (org-scoping)", async () => {
+    updateMemberTagMock.mockResolvedValue(undefined);
+    const res = await tagsRouter.request(`/tags/${TAG_ID}`, {
+      method: "PATCH",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ name: "Renamed" }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 403 when the key lacks members:write", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"], plan: "free" });
+    const res = await tagsRouter.request(`/tags/${TAG_ID}`, {
+      method: "PATCH",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ name: "Renamed" }),
+    });
+    expect(res.status).toBe(403);
+    expect(updateMemberTagMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("DELETE /tags/:id", () => {
+  it("deletes a tag and returns its id", async () => {
+    deleteMemberTagMock.mockResolvedValue(tagRow());
+    const res = await tagsRouter.request(`/tags/${TAG_ID}`, { method: "DELETE", headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(deleteMemberTagMock).toHaveBeenCalledWith(TAG_ID, ORG_ID);
+    await expect(res.json()).resolves.toEqual({ id: TAG_ID });
+  });
+
+  it("returns 404 when the tag is not in the org (org-scoping)", async () => {
+    deleteMemberTagMock.mockResolvedValue(undefined);
+    const res = await tagsRouter.request(`/tags/${TAG_ID}`, { method: "DELETE", headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 403 when the key lacks members:write", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"], plan: "free" });
+    const res = await tagsRouter.request(`/tags/${TAG_ID}`, { method: "DELETE", headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(deleteMemberTagMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /members/:memberId/tags", () => {
+  it("returns the member's tags", async () => {
+    getMemberTagsMock.mockResolvedValue([tagRow()]);
+    const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(getMemberTagsMock).toHaveBeenCalledWith(MEMBER_ID, ORG_ID);
+    await expect(res.json()).resolves.toEqual([tagRow()]);
+  });
+
+  it("returns 403 when the key lacks members:read", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"], plan: "free" });
+    const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(getMemberTagsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /members/:memberId/tags", () => {
+  it("replaces the member's tag set and returns the updated tags", async () => {
+    setMemberTagsMock.mockResolvedValue(undefined);
+    getMemberTagsMock.mockResolvedValue([tagRow()]);
+    const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, {
+      method: "PUT",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ tagIds: [TAG_ID] }),
+    });
+    expect(res.status).toBe(200);
+    expect(setMemberTagsMock).toHaveBeenCalledWith({
+      memberId: MEMBER_ID,
+      orgId: ORG_ID,
+      tagIds: [TAG_ID],
+      assignedBy: null,
+    });
+    await expect(res.json()).resolves.toEqual([tagRow()]);
+  });
+
+  it("clears all tags with an empty array", async () => {
+    setMemberTagsMock.mockResolvedValue(undefined);
+    getMemberTagsMock.mockResolvedValue([]);
+    const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, {
+      method: "PUT",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ tagIds: [] }),
+    });
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual([]);
+  });
+
+  it("returns 400 when a tagId is not an org-owned tag", async () => {
+    setMemberTagsMock.mockRejectedValue(new InvalidMemberTagError());
+    const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, {
+      method: "PUT",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ tagIds: [TAG_ID] }),
+    });
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({ code: "INVALID_TAG" });
+    expect(getMemberTagsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for a non-uuid tagId (zod validation)", async () => {
+    const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, {
+      method: "PUT",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ tagIds: ["not-a-uuid"] }),
+    });
+    expect(res.status).toBe(400);
+    expect(setMemberTagsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 when the key lacks members:write", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"], plan: "free" });
+    const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, {
+      method: "PUT",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ tagIds: [TAG_ID] }),
+    });
+    expect(res.status).toBe(403);
+    expect(setMemberTagsMock).not.toHaveBeenCalled();
+  });
+});
