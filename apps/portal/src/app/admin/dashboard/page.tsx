@@ -6,6 +6,7 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { CardSection } from "@playa-os/portal-ui/ui/card-section";
 
 import { OneSignalSubscribe } from "@/components/onesignal-subscribe";
+import { SectionSkeleton, StatsRowSkeleton } from "@/components/skeletons";
 
 import { ActivityFeed } from "./sections/activity-feed";
 import { DashboardStats } from "./sections/dashboard-stats";
@@ -13,26 +14,6 @@ import { NeedsAttention } from "./sections/needs-attention";
 import { OnboardingSection } from "./sections/onboarding-section";
 import { RecentAppsSection } from "./sections/recent-apps-section";
 import { WelcomeBanner } from "./sections/welcome-banner";
-
-function StatsSkeleton() {
-  return (
-    <div className="grid animate-pulse grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-      {Array.from({ length: 6 }).map((_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholder, no stable identity
-        <div key={`stat-skeleton-${i}`} className="h-24 rounded-lg bg-base-200" />
-      ))}
-    </div>
-  );
-}
-
-function SectionSkeleton() {
-  return (
-    <div className="animate-pulse space-y-4">
-      <div className="h-8 w-48 rounded bg-base-200" />
-      <div className="h-32 rounded-lg bg-base-200" />
-    </div>
-  );
-}
 
 function BannerSkeleton() {
   return <div className="h-32 animate-pulse rounded-xl bg-base-200" />;
@@ -51,7 +32,7 @@ export default async function AdminDashboardPage() {
         <WelcomeBanner />
       </Suspense>
 
-      <Suspense fallback={<StatsSkeleton />}>
+      <Suspense fallback={<StatsRowSkeleton count={6} />}>
         <DashboardStats />
       </Suspense>
 

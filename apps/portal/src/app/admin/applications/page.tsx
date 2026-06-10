@@ -2,6 +2,8 @@ import { Suspense } from "react";
 
 import { Card } from "@playaos/ui-kit";
 
+import { PageSkeleton } from "@/components/skeletons";
+
 import { checkCapacity, getApplications } from "./actions";
 import { ApplicationFilters } from "./application-filters";
 import { ApplicationTable } from "./application-table";
@@ -150,41 +152,7 @@ export default async function ApplicationsPage(props: { searchParams: Promise<Se
 
   return (
     <div className="space-y-6">
-      <Suspense
-        fallback={
-          <div className="animate-pulse space-y-6">
-            <div className="flex items-start justify-between">
-              <div className="space-y-2">
-                <div className="h-9 w-48 rounded bg-base-200" />
-                <div className="h-5 w-72 rounded bg-base-200" />
-              </div>
-              <div className="h-8 w-32 rounded-full bg-base-200" />
-            </div>
-            <div className="rounded-xl border border-base-300 bg-base-100 p-4">
-              <div className="flex flex-wrap gap-2">
-                {Array.from({ length: 7 }).map((_, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholder, no stable identity
-                  <div key={`badge-skeleton-${i}`} className="h-6 w-28 rounded-full bg-base-200" />
-                ))}
-              </div>
-            </div>
-            <div className="space-y-8">
-              {Array.from({ length: 3 }).map((_, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholder, no stable identity
-                <div key={`group-skeleton-${i}`} className="space-y-4">
-                  <div className="h-14 rounded-r-lg bg-base-200" />
-                  <div className="space-y-2">
-                    {Array.from({ length: 3 }).map((_, j) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholder, no stable identity
-                      <div key={`row-skeleton-${i}-${j}`} className="h-12 rounded bg-base-200" />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        }
-      >
+      <Suspense fallback={<PageSkeleton />}>
         <ApplicationsContent searchParams={searchParams} />
       </Suspense>
     </div>
