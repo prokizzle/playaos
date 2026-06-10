@@ -23,8 +23,12 @@ v1Router.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {
   description: "API key in the format pk_live_*",
 });
 
-// Mount domain routers
-v1Router.route("/", membersRouter);
+// Mount domain routers.
+// membersRouter is mounted LAST so its `/members/{id}` param route does not
+// shadow literal `/members/<resource>` routes (e.g. /members/documents,
+// /members/bikes, /members/shelter) registered by other routers — Hono matches
+// mounted sub-apps in registration order, so the param route would otherwise
+// swallow those paths and fail uuid validation.
 v1Router.route("/", applicationsRouter);
 v1Router.route("/", contactsRouter);
 v1Router.route("/", duesRouter);
@@ -36,6 +40,8 @@ v1Router.route("/", paymentsRouter);
 v1Router.route("/", realtimeRouter);
 v1Router.route("/", bikesRouter);
 v1Router.route("/", sheltersRouter);
+// Mounted last — see note above (avoids /members/{id} shadowing literal /members/* routes).
+v1Router.route("/", membersRouter);
 
 // OpenAPI spec + Swagger UI
 v1Router.doc("/openapi.json", {
