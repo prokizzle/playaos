@@ -14,8 +14,6 @@ import {
   type Tx,
 } from "@playa-os/db";
 import { updateMemberForOrg } from "@playa-os/portal-data/members/admin";
-import { updateMemberFull } from "@playa-os/portal-data/members/update-full";
-import { updateMemberRole } from "@playa-os/portal-data/members/update-role";
 import { TRPCError } from "@trpc/server";
 import { and, count, desc, eq, ilike, inArray, ne, or, type SQL } from "drizzle-orm";
 import { z } from "zod";

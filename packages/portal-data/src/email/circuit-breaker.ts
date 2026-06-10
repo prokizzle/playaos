@@ -2,6 +2,8 @@ import { db } from "@playa-os/db/client";
 import { circuitBreakerState } from "@playa-os/db/schema";
 import { eq, sql } from "drizzle-orm";
 
+import { pushNoop } from "../notifications/push";
+
 const FAILURE_THRESHOLD = 0.5;
 const MIN_ATTEMPTS = 5;
 const COOLDOWN_MS = 5 * 60 * 1000;
@@ -53,7 +55,7 @@ export function recordSuccess(domain: string): void {
       updatedAt: new Date().toISOString(),
     })
     .where(eq(circuitBreakerState.domain, domain))
-    .catch(() => {});
+    .catch(pushNoop);
 }
 
 export function recordFailure(domain: string): void {
@@ -79,7 +81,7 @@ export function recordFailure(domain: string): void {
         openedAt: c.state === "open" ? sql`NOW()` : undefined,
       },
     })
-    .catch(() => {});
+    .catch(pushNoop);
 }
 
 export async function tryHalfOpen(): Promise<void> {
@@ -100,6 +102,8 @@ export async function tryHalfOpen(): Promise<void> {
       .update(circuitBreakerState)
       .set({ state: "half_open", halfOpenAt: new Date().toISOString() })
       .where(eq(circuitBreakerState.domain, domain))
-      .catch(() => {});
+      .catch(() => {
+        /* fire-and-forget: circuit breaker DB write is best-effort */
+      });
   }
 }

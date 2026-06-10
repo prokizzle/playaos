@@ -14,12 +14,7 @@ vi.mock("@playa-os/portal-infra/integrations/givebutter/client", () => ({
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
-import {
-  createDiscountCodeForOrg,
-  createTicketForOrg,
-  listCampaignsForOrg,
-  listDiscountCodesForOrg,
-} from "./campaigns";
+import { createDiscountCodeForOrg, createTicketForOrg, listCampaignsForOrg } from "./campaigns";
 
 function mockDb(apiKey: string | null, isActive = true) {
   return {

@@ -1,9 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { db } from "@playa-os/db/client";
-import { givebutterIntegrations } from "@playa-os/db/schema";
 import { GivebutterClient } from "@playa-os/portal-data/givebutter/client";
-import { eq } from "drizzle-orm";
 
 /**
  * Daily cron: sync Givebutter campaigns + items into local catalog.
