@@ -6,6 +6,8 @@
  * both render as "Active" with success styling.
  */
 
+import { COMMON_STATUS_COLORS, createStatusColor, createStatusLabel } from "@/lib/status-badge";
+
 /**
  * All profile statuses the admin can manually assign via dropdowns.
  * Note: "approved" is excluded — it maps to the same display label as "active".
@@ -29,24 +31,27 @@ const STATUS_LABELS: Record<string, string> = {
 
 /** DaisyUI badge class for each status. */
 const STATUS_COLORS: Record<string, string> = {
-  active: "badge-success",
-  approved: "badge-success",
-  pending: "badge-warning",
-  registered: "badge-ghost",
-  invite_sent: "badge-info",
+  active: COMMON_STATUS_COLORS.active,
+  approved: COMMON_STATUS_COLORS.approved,
+  pending: COMMON_STATUS_COLORS.pending,
+  registered: COMMON_STATUS_COLORS.registered,
+  invite_sent: COMMON_STATUS_COLORS.invite_sent,
   interview_scheduled: "badge-info",
   interviewed: "badge-info",
-  waitlisted: "badge-warning",
-  rejected: "badge-error",
-  inactive: "badge-ghost",
+  waitlisted: COMMON_STATUS_COLORS.waitlisted,
+  rejected: COMMON_STATUS_COLORS.rejected,
+  inactive: COMMON_STATUS_COLORS.inactive,
 };
 
+const resolveStatusLabel = createStatusLabel(STATUS_LABELS);
+const resolveStatusColor = createStatusColor(STATUS_COLORS);
+
 export function getStatusLabel(status: string): string {
-  return STATUS_LABELS[status] ?? status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  return resolveStatusLabel(status);
 }
 
 export function getStatusColor(status: string): string {
-  return STATUS_COLORS[status] ?? "badge-ghost";
+  return resolveStatusColor(status);
 }
 
 /** Human-readable labels for profile roles. */
@@ -65,12 +70,15 @@ const ROLE_COLORS: Record<string, string> = {
   applicant: "badge-secondary",
 };
 
+const resolveRoleLabel = createStatusLabel(ROLE_LABELS);
+const resolveRoleColor = createStatusColor(ROLE_COLORS);
+
 export function getRoleLabel(role: string): string {
-  return ROLE_LABELS[role] ?? role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  return resolveRoleLabel(role);
 }
 
 export function getRoleColor(role: string): string {
-  return ROLE_COLORS[role] ?? "badge-ghost";
+  return resolveRoleColor(role);
 }
 
 /** Renders a status badge with the correct color and human-readable label. */
