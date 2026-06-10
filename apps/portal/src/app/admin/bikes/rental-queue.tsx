@@ -64,8 +64,8 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
           <tr>
             <th className="whitespace-nowrap">Member</th>
             <th className="whitespace-nowrap">Bike Type</th>
-            <th className="whitespace-nowrap">Deposit</th>
-            <th className="whitespace-nowrap">Reserved</th>
+            <th className="hidden whitespace-nowrap md:table-cell">Deposit</th>
+            <th className="hidden whitespace-nowrap sm:table-cell">Reserved</th>
             <th className="whitespace-nowrap">Assign Bike</th>
             <th className="whitespace-nowrap">Action</th>
           </tr>
@@ -83,10 +83,10 @@ export function RentalQueue({ rentals, inventory }: RentalQueueProps) {
                   </div>
                 </td>
                 <td>{rental.bikeType?.name}</td>
-                <td className="whitespace-nowrap">
+                <td className="hidden whitespace-nowrap md:table-cell">
                   ${rental.depositAmount ? Number(rental.depositAmount).toFixed(2) : "0.00"}
                 </td>
-                <td>
+                <td className="hidden sm:table-cell">
                   <span className="whitespace-nowrap">
                     {rental.createdAt
                       ? new Date(rental.createdAt).toLocaleDateString("en-US", {

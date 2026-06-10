@@ -239,7 +239,7 @@ export default async function KitchenInventoryPage(props: { searchParams: Promis
             <thead>
               <tr>
                 <th>Item</th>
-                <th>Location</th>
+                <th className="hidden sm:table-cell">Location</th>
                 <th className="text-right">Qty</th>
                 <th>Buy?</th>
                 <th>Actions</th>
