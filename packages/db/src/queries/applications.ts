@@ -13,7 +13,8 @@ export type ApplicationStatus =
   | "interviewed"
   | "approved"
   | "waitlisted"
-  | "rejected";
+  | "rejected"
+  | "spam";
 
 type ApplicationFilters = {
   status?: ApplicationStatus | ApplicationStatus[];

@@ -15,6 +15,7 @@
  *   - pending → approved | waitlisted | rejected (skip interview)
  *   - invite_sent → interviewed (mark complete without scheduling)
  *   - waitlisted → approved (off waitlist when spot opens)
+ *   - {pending, invite_sent, interview_scheduled, interviewed, waitlisted} → spam (mark junk; terminal)
  */
 
 import { ContractError, requires } from "./index";
@@ -29,12 +30,13 @@ export const APPLICATION_STATUSES = [
   "approved",
   "waitlisted",
   "rejected",
+  "spam",
 ] as const;
 
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
 /** Terminal statuses - no further transitions allowed */
-export const TERMINAL_STATUSES: ApplicationStatus[] = ["approved", "rejected"];
+export const TERMINAL_STATUSES: ApplicationStatus[] = ["approved", "rejected", "spam"];
 
 /** Decision statuses - represent final admin decisions */
 export const DECISION_STATUSES: ApplicationStatus[] = ["approved", "waitlisted", "rejected"];
@@ -45,13 +47,14 @@ export const DECISION_STATUSES: ApplicationStatus[] = ["approved", "waitlisted",
  */
 const APPLICATION_TRANSITIONS: Record<ApplicationStatus, ApplicationStatus[]> = {
   draft: ["pending"],
-  pending: ["invite_sent", "approved", "waitlisted", "rejected"],
-  invite_sent: ["interview_scheduled", "interviewed", "approved", "waitlisted", "rejected"],
-  interview_scheduled: ["invite_sent", "interviewed", "approved", "waitlisted", "rejected"],
-  interviewed: ["approved", "waitlisted", "rejected"],
+  pending: ["invite_sent", "approved", "waitlisted", "rejected", "spam"],
+  invite_sent: ["interview_scheduled", "interviewed", "approved", "waitlisted", "rejected", "spam"],
+  interview_scheduled: ["invite_sent", "interviewed", "approved", "waitlisted", "rejected", "spam"],
+  interviewed: ["approved", "waitlisted", "rejected", "spam"],
   approved: [], // Terminal
-  waitlisted: ["approved", "rejected"], // Can be taken off waitlist
+  waitlisted: ["approved", "rejected", "spam"], // Can be taken off waitlist
   rejected: [], // Terminal
+  spam: [], // Terminal
 };
 
 /**
