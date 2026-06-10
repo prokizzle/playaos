@@ -9,6 +9,55 @@ type PaymentFilters = {
   paymentMethod?: string;
 };
 
+/**
+ * The `payments` table has no literal `type` column. We derive a coarse
+ * ledger type from whether the row is tied to a dues collection:
+ * `duesCollectionId` set → "dues", otherwise → "payment". RV-fee / donation
+ * granularity lives on `dues_payments` line items (`duesType`/`category`) and
+ * is deferred from this consolidated ledger.
+ */
+export type PaymentLedgerType = "dues" | "payment";
+
+type PaymentLedgerFilters = {
+  type?: PaymentLedgerType;
+  memberId?: string;
+  /** Inclusive lower bound on the effective timestamp (ISO timestamp). */
+  from?: string;
+  /** Inclusive upper bound on the effective timestamp (ISO timestamp). */
+  to?: string;
+  /** Max rows to return (pagination). */
+  limit?: number;
+  /** Rows to skip (pagination). */
+  offset?: number;
+};
+
+/**
+ * List the consolidated payment ledger for an org, newest first. Read-only.
+ * Filters (all optional, combinable): ledger `type`, `memberId`, and an
+ * effective-timestamp range (`from`/`to`). Always scoped to `orgId`.
+ *
+ * The effective timestamp is `coalesce(paymentDate, createdAt)` — matching the
+ * API serializer's `timestamp` semantics — so rows with a null `paymentDate`
+ * still sort and filter by their `createdAt`.
+ */
+export async function listPaymentLedger(orgId: string, filters: PaymentLedgerFilters = {}) {
+  const effectiveTimestamp = sql`coalesce(${payments.paymentDate}, ${payments.createdAt})`;
+  const conditions: SQL[] = [eq(payments.orgId, orgId)];
+
+  if (filters.memberId) conditions.push(eq(payments.userId, filters.memberId));
+  if (filters.type === "dues") conditions.push(sql`${payments.duesCollectionId} is not null`);
+  if (filters.type === "payment") conditions.push(sql`${payments.duesCollectionId} is null`);
+  if (filters.from) conditions.push(sql`${effectiveTimestamp} >= ${filters.from}`);
+  if (filters.to) conditions.push(sql`${effectiveTimestamp} <= ${filters.to}`);
+
+  return db.query.payments.findMany({
+    where: and(...conditions),
+    orderBy: sql`${effectiveTimestamp} desc`,
+    limit: filters.limit ?? 50,
+    offset: filters.offset ?? 0,
+  });
+}
+
 type FeeAssignmentFilters = {
   userId?: string;
   year?: number;
