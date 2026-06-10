@@ -37,7 +37,13 @@ export async function POST(request: NextRequest) {
 
   if (org && integration) {
     orgId = org.id;
-    secret = integration.webhookSecret;
+    secret = integration.webhookSecret || process.env.GIVEBUTTER_WEBHOOK_SECRET || "";
+    if (!integration.webhookSecret && secret) {
+      logWarning("Givebutter: active integration row has no webhook secret; using legacy env fallback", {
+        action: "webhook:givebutter",
+        extra: { host, orgId },
+      });
+    }
   } else {
     const envSecret = process.env.GIVEBUTTER_WEBHOOK_SECRET;
     if (!envSecret) {
