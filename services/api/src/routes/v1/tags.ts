@@ -1,0 +1,273 @@
+import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import {
+  createMemberTag,
+  deleteMemberTag,
+  getMemberTags,
+  InvalidMemberTagError,
+  listMemberTags,
+  setMemberTags,
+  updateMemberTag,
+} from "@playa-os/db";
+
+import { requireApiScope } from "../../middleware/api-key-auth";
+import { withApiKey } from "../../middleware/with-api-key";
+
+const TagSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string().nullable(),
+    color: z.string().nullable(),
+    createdAt: z.string().nullable(),
+    orgId: z.string(),
+  })
+  .openapi("MemberTag");
+
+const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("TagError");
+
+const tagBodySchema = z.object({
+  name: z.string().trim().min(1).openapi({ description: "Tag name (unique per camp)" }),
+  description: z.string().trim().nullable().optional().openapi({ description: "Optional description" }),
+  color: z.string().trim().nullable().optional().openapi({ description: "Optional color token (default: neutral)" }),
+});
+
+const rateLimit429 = {
+  content: { "application/json": { schema: ErrorSchema } },
+  description:
+    "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
+} as const;
+
+const listRoute = createRoute({
+  method: "get",
+  path: "/tags",
+  tags: ["Tags"],
+  summary: "List member tags",
+  description: "Returns all member tags for the camp.",
+  security: [{ apiKey: [] }],
+  responses: {
+    200: { content: { "application/json": { schema: z.array(TagSchema) } }, description: "List of tags" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429,
+  },
+});
+
+const createTagRoute = createRoute({
+  method: "post",
+  path: "/tags",
+  tags: ["Tags"],
+  summary: "Create a member tag",
+  security: [{ apiKey: [] }],
+  request: {
+    body: { content: { "application/json": { schema: tagBodySchema } } },
+  },
+  responses: {
+    201: { content: { "application/json": { schema: TagSchema } }, description: "Created tag" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429,
+  },
+});
+
+const updateTagRoute = createRoute({
+  method: "patch",
+  path: "/tags/{id}",
+  tags: ["Tags"],
+  summary: "Update a member tag",
+  security: [{ apiKey: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid().openapi({ description: "Tag ID (uuid)" }) }),
+    body: { content: { "application/json": { schema: tagBodySchema } } },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: TagSchema } }, description: "Updated tag" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Tag not found" },
+    429: rateLimit429,
+  },
+});
+
+const deleteTagRoute = createRoute({
+  method: "delete",
+  path: "/tags/{id}",
+  tags: ["Tags"],
+  summary: "Delete a member tag",
+  security: [{ apiKey: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid().openapi({ description: "Tag ID (uuid)" }) }),
+  },
+  responses: {
+    200: { content: { "application/json": { schema: z.object({ id: z.string() }) } }, description: "Deleted tag" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Tag not found" },
+    429: rateLimit429,
+  },
+});
+
+const getMemberTagsRoute = createRoute({
+  method: "get",
+  path: "/members/{memberId}/tags",
+  tags: ["Tags"],
+  summary: "Get a member's tags",
+  security: [{ apiKey: [] }],
+  request: {
+    params: z.object({ memberId: z.string().uuid().openapi({ description: "Member profile ID (uuid)" }) }),
+  },
+  responses: {
+    200: { content: { "application/json": { schema: z.array(TagSchema) } }, description: "Member's assigned tags" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429,
+  },
+});
+
+const setMemberTagsRoute = createRoute({
+  method: "put",
+  path: "/members/{memberId}/tags",
+  tags: ["Tags"],
+  summary: "Set a member's tags",
+  description: "Replaces the member's full tag set. Every tagId must be an org-owned tag.",
+  security: [{ apiKey: [] }],
+  request: {
+    params: z.object({ memberId: z.string().uuid().openapi({ description: "Member profile ID (uuid)" }) }),
+    body: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            tagIds: z.array(z.string().uuid()).openapi({ description: "Full set of tag IDs to assign" }),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: z.array(TagSchema) } }, description: "Member's updated tags" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "A tagId is not an org-owned tag" },
+    401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
+    403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    429: rateLimit429,
+  },
+});
+
+export const tagsRouter = new OpenAPIHono();
+
+tagsRouter.use("*", ...withApiKey());
+
+tagsRouter.openapi(listRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  const rows = await listMemberTags(orgId);
+  return c.json(
+    rows.map((t) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description,
+      color: t.color,
+      createdAt: t.createdAt,
+      orgId: t.orgId,
+    })),
+    200,
+  );
+});
+
+tagsRouter.openapi(createTagRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const body = c.req.valid("json");
+  const tag = await createMemberTag(orgId, {
+    name: body.name,
+    description: body.description ?? null,
+    color: body.color ?? null,
+  });
+  return c.json(
+    {
+      id: tag.id,
+      name: tag.name,
+      description: tag.description,
+      color: tag.color,
+      createdAt: tag.createdAt,
+      orgId: tag.orgId,
+    },
+    201,
+  );
+});
+
+tagsRouter.openapi(updateTagRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const { id } = c.req.valid("param");
+  const body = c.req.valid("json");
+  const tag = await updateMemberTag(id, orgId, {
+    name: body.name,
+    description: body.description ?? null,
+    color: body.color ?? null,
+  });
+  if (!tag) {
+    return c.json({ error: "Tag not found", code: "NOT_FOUND" }, 404);
+  }
+  return c.json(
+    {
+      id: tag.id,
+      name: tag.name,
+      description: tag.description,
+      color: tag.color,
+      createdAt: tag.createdAt,
+      orgId: tag.orgId,
+    },
+    200,
+  );
+});
+
+tagsRouter.openapi(deleteTagRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const { id } = c.req.valid("param");
+  const tag = await deleteMemberTag(id, orgId);
+  if (!tag) {
+    return c.json({ error: "Tag not found", code: "NOT_FOUND" }, 404);
+  }
+  return c.json({ id: tag.id }, 200);
+});
+
+tagsRouter.openapi(getMemberTagsRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:read");
+  const { memberId } = c.req.valid("param");
+  const rows = await getMemberTags(memberId, orgId);
+  return c.json(
+    rows.map((t) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description,
+      color: t.color,
+      createdAt: t.createdAt,
+      orgId: t.orgId,
+    })),
+    200,
+  );
+});
+
+tagsRouter.openapi(setMemberTagsRoute, async (c) => {
+  const { orgId } = requireApiScope(c, "members:write");
+  const { memberId } = c.req.valid("param");
+  const { tagIds } = c.req.valid("json");
+  try {
+    // assignedBy is a FK to profiles.id; an API-key call has no acting
+    // profile, so leave it null rather than store the (non-profile) keyId.
+    await setMemberTags({ memberId, orgId, tagIds, assignedBy: null });
+  } catch (err) {
+    if (err instanceof InvalidMemberTagError) {
+      return c.json({ error: err.message, code: err.code }, 400);
+    }
+    throw err;
+  }
+  const rows = await getMemberTags(memberId, orgId);
+  return c.json(
+    rows.map((t) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description,
+      color: t.color,
+      createdAt: t.createdAt,
+      orgId: t.orgId,
+    })),
+    200,
+  );
+});
