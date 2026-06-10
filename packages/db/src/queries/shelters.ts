@@ -9,7 +9,8 @@ import {
   shelterTypeDistribution,
 } from "../schema/schema";
 
-type ShelterType = "rv" | "shiftpod" | "tent" | "hexayurt" | "other";
+// Mirrors the shelters_shelter_type_check CHECK constraint (schema.ts).
+type ShelterType = "rv" | "shiftpod" | "tent" | "hexayurt" | "other" | "car" | "truck" | "van" | "trailer";
 
 type ShelterFilters = {
   ownerId?: string;
@@ -112,6 +113,150 @@ export async function listShelterAssignments(orgId: string, filters: ShelterAssi
       },
     },
   });
+}
+
+/**
+ * Create a new shelter (org-scoped). Returns the inserted row.
+ */
+export async function createShelter(
+  orgId: string,
+  data: {
+    ownerUserId: string;
+    shelterType: string;
+    year: number;
+    name?: string | null;
+    maxOccupants?: number | null;
+    rvLengthFt?: number | null;
+    rvAmperage?: number | null;
+    shelterLengthFt?: number | null;
+    shelterWidthFt?: number | null;
+    shelterHeightFt?: number | null;
+    needsPower?: boolean | null;
+    needsPumping?: boolean | null;
+    shelterDescription?: string | null;
+  },
+) {
+  const [row] = await db
+    .insert(shelters)
+    .values({
+      orgId,
+      ownerUserId: data.ownerUserId,
+      shelterType: data.shelterType,
+      year: data.year,
+      name: data.name ?? null,
+      maxOccupants: data.maxOccupants ?? 1,
+      rvLengthFt: data.rvLengthFt ?? null,
+      rvAmperage: data.rvAmperage ?? null,
+      shelterLengthFt: data.shelterLengthFt != null ? String(data.shelterLengthFt) : null,
+      shelterWidthFt: data.shelterWidthFt != null ? String(data.shelterWidthFt) : null,
+      shelterHeightFt: data.shelterHeightFt != null ? String(data.shelterHeightFt) : null,
+      needsPower: data.needsPower ?? false,
+      needsPumping: data.needsPumping ?? false,
+      shelterDescription: data.shelterDescription ?? null,
+    })
+    .returning();
+  return row;
+}
+
+/**
+ * Update an existing shelter (org-scoped). Returns the updated row, or
+ * undefined if no shelter with that id exists in the org.
+ */
+export async function updateShelterById(
+  id: string,
+  orgId: string,
+  data: {
+    name?: string | null;
+    maxOccupants?: number;
+    rvLengthFt?: number | null;
+    rvAmperage?: number | null;
+    shelterLengthFt?: number | null;
+    shelterWidthFt?: number | null;
+    shelterHeightFt?: number | null;
+    needsPower?: boolean;
+    needsPumping?: boolean;
+    shelterDescription?: string | null;
+  },
+) {
+  const updates: Partial<typeof shelters.$inferInsert> = {};
+  if (data.name !== undefined) updates.name = data.name;
+  if (data.maxOccupants !== undefined) updates.maxOccupants = data.maxOccupants;
+  if (data.rvLengthFt !== undefined) updates.rvLengthFt = data.rvLengthFt;
+  if (data.rvAmperage !== undefined) updates.rvAmperage = data.rvAmperage;
+  if (data.shelterLengthFt !== undefined)
+    updates.shelterLengthFt = data.shelterLengthFt != null ? String(data.shelterLengthFt) : null;
+  if (data.shelterWidthFt !== undefined)
+    updates.shelterWidthFt = data.shelterWidthFt != null ? String(data.shelterWidthFt) : null;
+  if (data.shelterHeightFt !== undefined)
+    updates.shelterHeightFt = data.shelterHeightFt != null ? String(data.shelterHeightFt) : null;
+  if (data.needsPower !== undefined) updates.needsPower = data.needsPower;
+  if (data.needsPumping !== undefined) updates.needsPumping = data.needsPumping;
+  if (data.shelterDescription !== undefined) updates.shelterDescription = data.shelterDescription;
+
+  const [row] = await db
+    .update(shelters)
+    .set(updates)
+    .where(and(eq(shelters.id, id), eq(shelters.orgId, orgId)))
+    .returning();
+  return row;
+}
+
+/**
+ * Assign a member to a shelter. Mirrors the portal `adminAssignToShelter`
+ * action: org-scoped, transactional, rejects a duplicate (shelter, member)
+ * pairing. Returns the inserted assignment row.
+ *
+ * Throws if the shelter is not found in the org, or if the member is already
+ * assigned to that shelter (conflict).
+ */
+export async function assignMemberToShelter(orgId: string, shelterId: string, memberId: string) {
+  return db.transaction(async (tx) => {
+    const shelter = await tx.query.shelters.findFirst({
+      where: and(eq(shelters.id, shelterId), eq(shelters.orgId, orgId)),
+      columns: { id: true },
+    });
+    if (!shelter) {
+      return { conflict: false as const, notFound: true as const, assignment: undefined };
+    }
+
+    const existing = await tx.query.shelterAssignments.findFirst({
+      where: and(
+        eq(shelterAssignments.shelterId, shelterId),
+        eq(shelterAssignments.userId, memberId),
+        eq(shelterAssignments.orgId, orgId),
+      ),
+      columns: { id: true },
+    });
+    if (existing) {
+      return { conflict: true as const, notFound: false as const, assignment: undefined };
+    }
+
+    const [assignment] = await tx
+      .insert(shelterAssignments)
+      .values({ shelterId, userId: memberId, isOwner: false, status: "confirmed", orgId })
+      .returning();
+
+    return { conflict: false as const, notFound: false as const, assignment };
+  });
+}
+
+/**
+ * Update a member's own shelter assignment status (org-scoped). The data model
+ * supports an assignment, not free-form preferences, so the only member-mutable
+ * field is the assignment `status`. Returns the updated row, or undefined when
+ * the member has no assignment in the org.
+ */
+export async function updateMemberShelterStatus(
+  orgId: string,
+  memberId: string,
+  status: "pending" | "confirmed" | "invited" | "declined",
+) {
+  const [row] = await db
+    .update(shelterAssignments)
+    .set({ status })
+    .where(and(eq(shelterAssignments.userId, memberId), eq(shelterAssignments.orgId, orgId)))
+    .returning();
+  return row;
 }
 
 /**

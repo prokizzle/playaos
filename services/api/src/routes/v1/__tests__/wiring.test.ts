@@ -26,6 +26,7 @@ const ROUTERS = [
   "org",
   "payments",
   "realtime",
+  "shelters",
   "shifts",
 ] as const;
 const __dirname = dirname(fileURLToPath(import.meta.url));
