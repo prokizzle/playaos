@@ -30,6 +30,10 @@ vi.mock("@playa-os/portal-auth/roles", () => ({
   hasAdminRole: vi.fn(),
 }));
 
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: vi.fn().mockResolvedValue({ year: new Date().getFullYear() }),
+}));
+
 // Drizzle mock helpers. CodeRabbit has flagged this pattern as needing
 // `vi.hoisted()`, but vitest hoists the `vi.mock` calls above this module
 // scope while the factory closures themselves run lazily — so these `const`s

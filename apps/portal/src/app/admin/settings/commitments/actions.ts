@@ -4,6 +4,7 @@ import { db } from "@playa-os/db/client";
 import { commitments, memberCommitments } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
@@ -97,7 +98,8 @@ export async function createCommitment(formData: FormData) {
       const minValue = parseOptionalInt(formData.get("min_value") as string | null, "Min value");
       const maxValue = parseOptionalInt(formData.get("max_value") as string | null, "Max value");
       const defaultValue = parseDefaultValue(formData.get("default_value") as string | null, dataType);
-      const year = new Date().getFullYear();
+      const activeYear = await getActiveYear(orgId);
+      const year = activeYear?.year ?? new Date().getFullYear();
 
       if (!name || !NAME_REGEX.test(name)) {
         throw new ValidationError("Name must be lowercase letters, digits, underscores");
