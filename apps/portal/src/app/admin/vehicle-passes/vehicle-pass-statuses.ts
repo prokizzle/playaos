@@ -1,5 +1,7 @@
 import { z } from "zod/v4";
 
+import { COMMON_STATUS_COLORS, createStatusColor } from "@/lib/status-badge";
+
 export const VEHICLE_PASS_STATUSES = ["need_pass", "have_pass"] as const;
 
 export type VehiclePassStatus = (typeof VEHICLE_PASS_STATUSES)[number];
@@ -11,11 +13,13 @@ export const vehiclePassStatusLabels: Record<VehiclePassStatus, string> = {
 
 export const vehiclePassStatusColors: Record<VehiclePassStatus, string> = {
   need_pass: "badge-error",
-  have_pass: "badge-success",
+  have_pass: COMMON_STATUS_COLORS.success,
 };
 
+const resolveVehiclePassColor = createStatusColor(vehiclePassStatusColors);
+
 export function vehiclePassBadgeClass(status: string | null): string {
-  return status ? (vehiclePassStatusColors[status as VehiclePassStatus] ?? "badge-ghost") : "badge-ghost";
+  return resolveVehiclePassColor(status);
 }
 
 export function vehiclePassLabel(status: string | null): string {

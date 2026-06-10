@@ -1,5 +1,7 @@
 import { z } from "zod/v4";
 
+import { COMMON_STATUS_COLORS, createStatusColor } from "@/lib/status-badge";
+
 export const TICKET_STATUSES = ["have_ticket", "need_ticket", "step_enrolled", "low_income_approved"] as const;
 
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
@@ -12,14 +14,16 @@ export const ticketStatusLabels: Record<TicketStatus, string> = {
 };
 
 export const ticketStatusColors: Record<TicketStatus, string> = {
-  have_ticket: "badge-success",
+  have_ticket: COMMON_STATUS_COLORS.success,
   need_ticket: "badge-error",
   step_enrolled: "badge-warning",
-  low_income_approved: "badge-info",
+  low_income_approved: COMMON_STATUS_COLORS.info,
 };
 
+const resolveTicketColor = createStatusColor(ticketStatusColors);
+
 export function ticketBadgeClass(status: string | null): string {
-  return status ? (ticketStatusColors[status as TicketStatus] ?? "badge-ghost") : "badge-ghost";
+  return resolveTicketColor(status);
 }
 
 export function ticketLabel(status: string | null): string {
