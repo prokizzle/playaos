@@ -16,7 +16,17 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROUTERS = ["applications", "contacts", "dues", "members", "org", "payments", "realtime", "shifts"] as const;
+const ROUTERS = [
+  "applications",
+  "contacts",
+  "dues",
+  "members",
+  "notifications",
+  "org",
+  "payments",
+  "realtime",
+  "shifts",
+] as const;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 describe("v1 router wiring", () => {
