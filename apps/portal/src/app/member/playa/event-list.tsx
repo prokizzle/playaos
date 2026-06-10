@@ -84,7 +84,7 @@ export function EventList({ events }: EventListProps) {
       {/* Event List */}
       <div className="space-y-3">
         {sortedEvents.slice(0, 50).map((event) => (
-          <div key={event.id} className="card border bg-base-100">
+          <div key={event.id} className="card bg-base-100 shadow">
             <div className="card-body p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1">

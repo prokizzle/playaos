@@ -30,7 +30,7 @@ export function BikeTypeCard({ bikeType, hasSignedWaiver }: BikeTypeCardProps) {
   }
 
   return (
-    <div className="card border bg-base-100">
+    <div className="card bg-base-100 shadow">
       <div className="card-body">
         <div className="flex items-center gap-3">
           <div className="rounded-full bg-primary/10 p-3">
