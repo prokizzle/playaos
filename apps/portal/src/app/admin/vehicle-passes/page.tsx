@@ -1,9 +1,13 @@
+import { Suspense } from "react";
+
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Card } from "@playaos/ui-kit";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
+
+import { PageSkeleton } from "@/components/skeletons";
 
 import { updateVehiclePassStatus } from "./actions";
 import { VehiclePassStatusSelect } from "./vehicle-pass-status-select";
@@ -17,6 +21,14 @@ import {
 export default async function AdminVehiclePassesPage() {
   const { orgId } = await requireAdminContext();
 
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <VehiclePassesContent orgId={orgId} />
+    </Suspense>
+  );
+}
+
+async function VehiclePassesContent({ orgId }: { orgId: string }) {
   const activeYear = await getActiveYear(orgId);
   if (!activeYear) {
     return (

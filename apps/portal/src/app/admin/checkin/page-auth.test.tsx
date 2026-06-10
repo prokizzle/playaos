@@ -20,6 +20,7 @@ vi.mock("./actions", () => ({
 vi.mock("./checkin-wrapper", () => ({ CheckinWrapper: () => null }));
 
 const { default: CheckinPage } = await import("./page");
+const { CheckinContent } = await import("./checkin-content");
 
 describe("admin checkin page", () => {
   beforeEach(() => {
@@ -30,13 +31,15 @@ describe("admin checkin page", () => {
     mockGetCheckinHistory.mockResolvedValue([]);
   });
 
+  // The page gates entry then defers data loading to <CheckinContent> inside a
+  // Suspense boundary, so the fetch assertions live on the content component.
   it("gates entry with requireAdminContext (§V.V2)", async () => {
     await CheckinPage();
     expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
   });
 
-  it("fetches presence, members, and history on render", async () => {
-    await CheckinPage();
+  it("fetches presence, members, and history when the content renders", async () => {
+    await CheckinContent({ orgId: "org-1" });
     expect(mockGetPresenceList).toHaveBeenCalledTimes(1);
     expect(mockGetActiveMembers).toHaveBeenCalledTimes(1);
     expect(mockGetCheckinHistory).toHaveBeenCalledTimes(1);

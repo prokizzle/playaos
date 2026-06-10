@@ -55,7 +55,7 @@ vi.mock("./ticket-status-select", () => ({
   TicketStatusSelect: () => null,
 }));
 
-const { default: AdminTicketsPage } = await import("./page");
+const { default: AdminTicketsPage, TicketsContent } = await import("./page");
 
 /** Walk JSX tree collecting all text content from string/number leaves. */
 function collectText(node: unknown): string {
@@ -83,9 +83,13 @@ describe("admin tickets page gates", () => {
     expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
   });
 
+  // The active-year gate + data load moved into <TicketsContent> (rendered
+  // inside the page's Suspense boundary); the page only resolves searchParams
+  // and gates, so the year/empty-state assertions target the content component.
   it("calls requireAdminContext BEFORE getActiveYear (ordering)", async () => {
     mockGetActiveYear.mockResolvedValueOnce(null);
     await AdminTicketsPage({ searchParams: Promise.resolve({}) });
+    await TicketsContent({ orgId: "org-1", searchParams: {} });
     const ctxOrder = mockRequireAdminContext.mock.invocationCallOrder[0];
     const yearOrder = mockGetActiveYear.mock.invocationCallOrder[0];
     expect(ctxOrder).toBeLessThan(yearOrder);
@@ -93,7 +97,7 @@ describe("admin tickets page gates", () => {
 
   it("renders explicit no-active-year empty state when getActiveYear returns null (V3)", async () => {
     mockGetActiveYear.mockResolvedValueOnce(null);
-    const tree = await AdminTicketsPage({ searchParams: Promise.resolve({}) });
+    const tree = await TicketsContent({ orgId: "org-1", searchParams: {} });
     expect(collectText(tree)).toContain("No active camp year");
   });
 });
