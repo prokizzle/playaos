@@ -1,9 +1,13 @@
+import { Suspense } from "react";
+
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Button, Card } from "@playaos/ui-kit";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
+
+import { PageSkeleton } from "@/components/skeletons";
 
 import { updateTicketStatus } from "./actions";
 import { TicketStatusSelect } from "./ticket-status-select";
@@ -17,9 +21,22 @@ import {
 
 export default async function AdminTicketsPage(props: { searchParams: Promise<{ status?: string; search?: string }> }) {
   const searchParams = await props.searchParams;
-  // V2: admin gate.
   const { orgId } = await requireAdminContext();
 
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <TicketsContent orgId={orgId} searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+export async function TicketsContent({
+  orgId,
+  searchParams,
+}: {
+  orgId: string;
+  searchParams: { status?: string; search?: string };
+}) {
   // V3: active year. Render an explicit empty state when no year is active
   // so the page still renders rather than 500ing on a missing currentYear.
   const activeYear = await getActiveYear(orgId);

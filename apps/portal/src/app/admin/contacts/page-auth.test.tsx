@@ -29,7 +29,7 @@ vi.mock("@playaos/ui-kit", () => ({
   StatCard: () => null,
 }));
 
-const { default: AdminContactsPage } = await import("./page");
+const { default: AdminContactsPage, ContactsContent } = await import("./page");
 
 function findByTag(node: unknown, tag: symbol): ReactElement | null {
   if (!node || typeof node !== "object") return null;
@@ -72,21 +72,24 @@ describe("admin contacts page gates", () => {
     expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
   });
 
+  // The connected/not-connected branch + scope check moved into <ContactsContent>
+  // (rendered inside the page's Suspense boundary), so those assertions target it.
   it("renders ContactsSyncPanel when Google Contacts scopes are connected", async () => {
     mockHasAllScopes.mockResolvedValueOnce(true);
-    const tree = await AdminContactsPage();
+    const tree = await ContactsContent({ userId: "user-1" });
     expect(findByTag(tree, PANEL_TAG)).not.toBeNull();
   });
 
   it("renders the not-connected branch when scopes are missing", async () => {
     mockHasAllScopes.mockResolvedValueOnce(false);
-    const tree = await AdminContactsPage();
+    const tree = await ContactsContent({ userId: "user-1" });
     expect(findByTag(tree, PANEL_TAG)).toBeNull();
     expect(collectText(tree)).toContain("Google Contacts is not connected.");
   });
 
   it("calls requireAdminContext BEFORE hasAllScopes (ordering)", async () => {
     await AdminContactsPage();
+    await ContactsContent({ userId: "user-1" });
     const ctxOrder = mockRequireAdminContext.mock.invocationCallOrder[0];
     const scopesOrder = mockHasAllScopes.mock.invocationCallOrder[0];
     expect(ctxOrder).toBeLessThan(scopesOrder);
