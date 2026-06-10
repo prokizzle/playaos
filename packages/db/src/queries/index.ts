@@ -2,6 +2,7 @@
 
 export * from "./applications";
 export * from "./camp-years";
+export * from "./member-tags";
 export * from "./org";
 export * from "./payments";
 export * from "./profiles";

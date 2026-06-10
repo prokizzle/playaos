@@ -8,6 +8,7 @@ import { orgRouter } from "./org";
 import { paymentsRouter } from "./payments";
 import { realtimeRouter } from "./realtime";
 import { shiftsRouter } from "./shifts";
+import { tagsRouter } from "./tags";
 
 export const v1Router = new OpenAPIHono();
 
@@ -23,6 +24,7 @@ v1Router.route("/", membersRouter);
 v1Router.route("/", applicationsRouter);
 v1Router.route("/", duesRouter);
 v1Router.route("/", shiftsRouter);
+v1Router.route("/", tagsRouter);
 v1Router.route("/", orgRouter);
 v1Router.route("/", paymentsRouter);
 v1Router.route("/", realtimeRouter);
