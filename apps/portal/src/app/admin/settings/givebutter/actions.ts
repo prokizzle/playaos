@@ -1,27 +1,42 @@
 "use server";
 
 import { db } from "@playa-os/db/client";
-import { feeTiers, givebutterIntegrations, givebutterTierMappings } from "@playa-os/db/schema";
+import { feeTiers, givebutterIntegrations, givebutterTierMappings, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { profileHasExplicitAdminRole } from "@playa-os/portal-auth/roles";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { and, eq } from "drizzle-orm";
 
+async function requireFinanceContext() {
+  const ctx = await requireAdminContext();
+  const profile = await db.query.profiles.findFirst({
+    where: eq(profiles.id, ctx.profileId),
+    columns: { role: true, adminRoles: true, isDeveloper: true },
+  });
+  if (!profile || !profileHasExplicitAdminRole(profile, "finance")) {
+    throw new ValidationError("Finance role required.");
+  }
+  return ctx;
+}
+
 export async function saveApiKey(formData: FormData): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFinanceContext();
       const apiKey = (formData.get("apiKey") as string) ?? "";
+      const webhookSecret = (formData.get("webhookSecret") as string) ?? "";
       if (!apiKey.trim()) throw new ValidationError("API key is required");
+      if (!webhookSecret.trim()) throw new ValidationError("Webhook secret is required");
 
       await db
         .insert(givebutterIntegrations)
-        .values({ orgId, apiKey: apiKey.trim(), webhookSecret: "" })
+        .values({ orgId, apiKey: apiKey.trim(), webhookSecret: webhookSecret.trim() })
         .onConflictDoUpdate({
           target: [givebutterIntegrations.orgId],
-          set: { apiKey: apiKey.trim() },
+          set: { apiKey: apiKey.trim(), webhookSecret: webhookSecret.trim() },
         });
       invalidate.settingsGivebutter();
     },

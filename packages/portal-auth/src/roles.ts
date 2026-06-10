@@ -16,6 +16,31 @@ function normalizeAdminRoles(raw: unknown): AdminRole[] {
     .filter((r): r is AdminRole => KNOWN_ADMIN_ROLES.has(r as AdminRole));
 }
 
+export type AdminRoleProfile = {
+  role: string | null;
+  adminRoles: unknown;
+  isDeveloper?: boolean | null;
+};
+
+/** Check admin sub-role against a pre-fetched profile (no extra auth/DB round-trip). */
+export function profileHasAdminRole(profile: AdminRoleProfile, role: AdminRole): boolean {
+  if (profile.role === "super_admin" || profile.isDeveloper === true) return true;
+
+  const adminRoles = normalizeAdminRoles(profile.adminRoles);
+
+  if (adminRoles.length === 0) {
+    return profile.role === "admin" || profile.role === "super_admin";
+  }
+
+  return adminRoles.includes(role);
+}
+
+/** Require an explicit sub-role entry; plain admins without sub-roles do not pass. */
+export function profileHasExplicitAdminRole(profile: AdminRoleProfile, role: AdminRole): boolean {
+  if (profile.role === "super_admin" || profile.isDeveloper === true) return true;
+  return normalizeAdminRoles(profile.adminRoles).includes(role);
+}
+
 /** Check if the current user has a specific admin sub-role. */
 export async function hasAdminRole(role: AdminRole): Promise<boolean> {
   const { profileId } = await requireOrgContext();
@@ -27,13 +52,5 @@ export async function hasAdminRole(role: AdminRole): Promise<boolean> {
 
   if (!profile) return false;
 
-  if (profile.role === "super_admin" || profile.isDeveloper === true) return true;
-
-  const adminRoles = normalizeAdminRoles(profile.adminRoles);
-
-  if (adminRoles.length === 0) {
-    return profile.role === "admin" || profile.role === "super_admin";
-  }
-
-  return adminRoles.includes(role);
+  return profileHasAdminRole(profile, role);
 }
