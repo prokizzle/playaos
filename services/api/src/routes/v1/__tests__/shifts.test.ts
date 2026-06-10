@@ -1,0 +1,304 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Mock @playa-os/db before importing the router so apiKeyAuth uses our stub
+// and the route handlers call our shift query stubs instead of the real DB.
+const validateApiKeyMock = vi.fn();
+const createShiftMock = vi.fn();
+const updateShiftMock = vi.fn();
+const setShiftPublishedMock = vi.fn();
+const deleteShiftMock = vi.fn();
+const assignMemberToShiftMock = vi.fn();
+const getShiftByIdMock = vi.fn();
+const listShiftsMock = vi.fn();
+
+vi.mock("@playa-os/db", async () => {
+  const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
+  return {
+    ...actual,
+    validateApiKey: validateApiKeyMock,
+    checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
+    listShifts: listShiftsMock,
+    getShiftById: getShiftByIdMock,
+    createShift: createShiftMock,
+    updateShift: updateShiftMock,
+    setShiftPublished: setShiftPublishedMock,
+    deleteShift: deleteShiftMock,
+    assignMemberToShift: assignMemberToShiftMock,
+  };
+});
+
+const { shiftsRouter } = await import("../shifts");
+const { errorHandler } = await import("../../../middleware/error-handler");
+
+shiftsRouter.onError(errorHandler);
+
+const ORG_ID = "11111111-1111-1111-1111-111111111111";
+const SHIFT_ID = "33333333-3333-4333-8333-333333333333";
+const SHIFT_TYPE_ID = "44444444-4444-4444-8444-444444444444";
+const MEMBER_ID = "55555555-5555-4555-8555-555555555555";
+const SIGNUP_ID = "66666666-6666-6666-6666-666666666666";
+
+const AUTH_HEADER = { Authorization: "Bearer pk_live_test", "Content-Type": "application/json" };
+
+/** A full getShiftById-shaped row used by the serializer. */
+function shiftRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: SHIFT_ID,
+    orgId: ORG_ID,
+    shiftDate: "2026-08-25",
+    year: 2026,
+    startTime: "09:00:00",
+    endTime: "12:00:00",
+    maxSlots: 6,
+    isPublished: false,
+    shiftType: { id: SHIFT_TYPE_ID, name: "Kitchen", description: null },
+    shiftSignups: [],
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  // Default: a key with the write scope (which implies read access here).
+  validateApiKeyMock.mockResolvedValue({
+    orgId: ORG_ID,
+    keyId: "22222222-2222-2222-2222-222222222222",
+    scopes: ["shifts:read", "shifts:write"],
+    plan: "free",
+  });
+});
+
+/** Override the scopes for a single request. */
+function withScopes(scopes: string[]) {
+  validateApiKeyMock.mockResolvedValueOnce({
+    orgId: ORG_ID,
+    keyId: "22222222-2222-2222-2222-222222222222",
+    scopes,
+    plan: "free",
+  });
+}
+
+describe("POST /shifts (create)", () => {
+  it("creates a shift and returns 201", async () => {
+    createShiftMock.mockResolvedValue(shiftRow());
+    const res = await shiftsRouter.request("/shifts", {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ shiftTypeId: SHIFT_TYPE_ID, shiftDate: "2026-08-25", year: 2026 }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.id).toBe(SHIFT_ID);
+    expect(createShiftMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ shiftTypeId: SHIFT_TYPE_ID }));
+  });
+
+  it("rejects a key without the shifts:write scope (403)", async () => {
+    withScopes(["shifts:read"]);
+    const res = await shiftsRouter.request("/shifts", {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ shiftTypeId: SHIFT_TYPE_ID, shiftDate: "2026-08-25", year: 2026 }),
+    });
+    expect(res.status).toBe(403);
+    expect(createShiftMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for an invalid body", async () => {
+    const res = await shiftsRouter.request("/shifts", {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ shiftDate: "2026-08-25" }),
+    });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("PATCH /shifts/:id (update)", () => {
+  it("updates a shift and returns 200", async () => {
+    updateShiftMock.mockResolvedValue(shiftRow({ maxSlots: 10 }));
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}`, {
+      method: "PATCH",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ maxSlots: 10 }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.maxSlots).toBe(10);
+    expect(updateShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, { maxSlots: 10 });
+  });
+
+  it("returns 404 when the shift is not in this org", async () => {
+    updateShiftMock.mockResolvedValue(undefined);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}`, {
+      method: "PATCH",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ maxSlots: 10 }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("rejects a key without the shifts:write scope (403)", async () => {
+    withScopes(["shifts:read"]);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}`, {
+      method: "PATCH",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ maxSlots: 10 }),
+    });
+    expect(res.status).toBe(403);
+    expect(updateShiftMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /shifts/:id/publish + /unpublish", () => {
+  it("publishes a shift (200, isPublished=true)", async () => {
+    setShiftPublishedMock.mockResolvedValue(shiftRow({ isPublished: true }));
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/publish`, { method: "POST", headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect((await res.json()).isPublished).toBe(true);
+    expect(setShiftPublishedMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, true);
+  });
+
+  it("unpublishes a shift (200, isPublished=false)", async () => {
+    setShiftPublishedMock.mockResolvedValue(shiftRow({ isPublished: false }));
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/unpublish`, { method: "POST", headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect((await res.json()).isPublished).toBe(false);
+    expect(setShiftPublishedMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID, false);
+  });
+
+  it("returns 404 publishing a shift from another org", async () => {
+    setShiftPublishedMock.mockResolvedValue(undefined);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/publish`, { method: "POST", headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+  });
+
+  it("rejects publish without the shifts:write scope (403)", async () => {
+    withScopes(["shifts:read"]);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/publish`, { method: "POST", headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(setShiftPublishedMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("DELETE /shifts/:id", () => {
+  it("deletes a shift and returns 200", async () => {
+    deleteShiftMock.mockResolvedValue(true);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}`, { method: "DELETE", headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: SHIFT_ID, deleted: true });
+    expect(deleteShiftMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID);
+  });
+
+  it("returns 404 deleting a shift from another org", async () => {
+    deleteShiftMock.mockResolvedValue(false);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}`, { method: "DELETE", headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+  });
+
+  it("rejects delete without the shifts:write scope (403)", async () => {
+    withScopes(["shifts:read"]);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}`, { method: "DELETE", headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(deleteShiftMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /shifts/:id/assign", () => {
+  it("assigns a member and returns 201", async () => {
+    assignMemberToShiftMock.mockResolvedValue({ id: SIGNUP_ID });
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID, role: "lead" }),
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: SIGNUP_ID, shiftId: SHIFT_ID, memberId: MEMBER_ID });
+    expect(assignMemberToShiftMock).toHaveBeenCalledWith({
+      orgId: ORG_ID,
+      shiftId: SHIFT_ID,
+      userId: MEMBER_ID,
+      role: "lead",
+    });
+  });
+
+  it("returns 404 when the shift is not in this org", async () => {
+    assignMemberToShiftMock.mockRejectedValue(new Error("Shift not found"));
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 409 when the shift is full", async () => {
+    assignMemberToShiftMock.mockRejectedValue(new Error("Shift is full"));
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+    expect(res.status).toBe(409);
+  });
+
+  it("rejects assign without the shifts:write scope (403)", async () => {
+    withScopes(["shifts:read"]);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/assign`, {
+      method: "POST",
+      headers: AUTH_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(assignMemberToShiftMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /shifts/:id/roster", () => {
+  it("returns signups + coverage stats (200)", async () => {
+    getShiftByIdMock.mockResolvedValue(
+      shiftRow({
+        maxSlots: 4,
+        shiftSignups: [
+          { id: "s1", userId: "u1", status: "confirmed", role: "lead" },
+          { id: "s2", userId: "u2", status: "confirmed", role: "volunteer" },
+        ],
+      }),
+    );
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/roster`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({
+      shiftId: SHIFT_ID,
+      capacity: 4,
+      filled: 2,
+      slotsRemaining: 2,
+      signups: [
+        { id: "s1", userId: "u1", status: "confirmed", role: "lead" },
+        { id: "s2", userId: "u2", status: "confirmed", role: "volunteer" },
+      ],
+    });
+    expect(getShiftByIdMock).toHaveBeenCalledWith(SHIFT_ID, ORG_ID);
+  });
+
+  it("reports null slotsRemaining for an unlimited (null capacity) shift", async () => {
+    getShiftByIdMock.mockResolvedValue(shiftRow({ maxSlots: null, shiftSignups: [] }));
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/roster`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.capacity).toBeNull();
+    expect(body.slotsRemaining).toBeNull();
+  });
+
+  it("returns 404 for a shift in another org", async () => {
+    getShiftByIdMock.mockResolvedValue(undefined);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/roster`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+  });
+
+  it("rejects roster without the shifts:write scope (403)", async () => {
+    withScopes(["shifts:read"]);
+    const res = await shiftsRouter.request(`/shifts/${SHIFT_ID}/roster`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(403);
+    expect(getShiftByIdMock).not.toHaveBeenCalled();
+  });
+});
