@@ -43,6 +43,8 @@ const listRoute = createRoute({
         .optional()
         .default("name")
         .openapi({ description: "Sort order (defaults to name)" }),
+      limit: z.coerce.number().int().min(1).max(100).default(50).openapi({ description: "Max rows (default 50)" }),
+      offset: z.coerce.number().int().min(0).default(0).openapi({ description: "Rows to skip (default 0)" }),
     }),
   },
   responses: {
@@ -50,6 +52,7 @@ const listRoute = createRoute({
       content: { "application/json": { schema: z.array(ContactSchema) } },
       description: "List of contacts",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid request" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: {
@@ -66,7 +69,7 @@ contactsRouter.use("*", ...withApiKey());
 
 contactsRouter.openapi(listRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
-  const { role, status, search, sort } = c.req.valid("query");
-  const contacts = await listContacts(orgId, { role, status, search }, sort);
+  const { role, status, search, sort, limit, offset } = c.req.valid("query");
+  const contacts = await listContacts(orgId, { role, status, search, limit, offset }, sort);
   return c.json(contacts, 200);
 });

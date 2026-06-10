@@ -1,7 +1,7 @@
-import { and, desc, eq, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
 
 import { db } from "../client";
-import { notificationLog } from "../schema/schema";
+import { notificationLog, profiles } from "../schema/schema";
 
 type NotificationFilters = {
   /** Filter by notification category (e.g. "admin_broadcast"). */
@@ -39,7 +39,23 @@ export async function getNotificationById(id: string, orgId: string) {
   });
 }
 
-/** Create a notification log entry for an org. Returns the inserted row. */
+/** Thrown by {@link createNotification} when a recipient is not in the org. */
+export class InvalidNotificationRecipientError extends Error {
+  code = "INVALID_RECIPIENT" as const;
+  constructor(message = "One or more recipients do not belong to this org") {
+    super(message);
+    this.name = "InvalidNotificationRecipientError";
+  }
+}
+
+/**
+ * Create a notification log entry for an org. Returns the inserted row.
+ *
+ * Validates every `userIds` recipient is a profile in the org (the column
+ * FK-references `profiles.id` without an org guard, so a cross-org id would
+ * otherwise be recorded against the caller's org — PLA-764). Writes inside a
+ * transaction so the recipient check and insert are atomic.
+ */
 export async function createNotification(input: {
   orgId: string;
   userIds: string[];
@@ -48,18 +64,32 @@ export async function createNotification(input: {
   body: string;
   data?: Record<string, unknown>;
 }) {
-  const [row] = await db
-    .insert(notificationLog)
-    .values({
-      orgId: input.orgId,
-      userIds: input.userIds,
-      category: input.category,
-      title: input.title,
-      body: input.body,
-      data: input.data ?? {},
-    })
-    .returning();
+  return db.transaction(async (tx) => {
+    const uniqueUserIds = Array.from(new Set(input.userIds));
+    if (uniqueUserIds.length > 0) {
+      const owned = await tx
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(and(inArray(profiles.id, uniqueUserIds), eq(profiles.orgId, input.orgId)));
+      if (owned.length !== uniqueUserIds.length) {
+        throw new InvalidNotificationRecipientError();
+      }
+    }
 
-  if (!row) throw new Error("Failed to create notification");
-  return row;
+    const [row] = await tx
+      .insert(notificationLog)
+      .values({
+        orgId: input.orgId,
+        userIds: input.userIds,
+        category: input.category,
+        title: input.title,
+        body: input.body,
+        // Store null when omitted to match the nullable API response schema.
+        data: input.data ?? null,
+      })
+      .returning();
+
+    if (!row) throw new Error("Failed to create notification");
+    return row;
+  });
 }

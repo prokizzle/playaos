@@ -22,6 +22,7 @@ vi.mock("@playa-os/db", async () => {
 
 const { notificationsRouter } = await import("../notifications");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { InvalidNotificationRecipientError } = await import("@playa-os/db");
 
 notificationsRouter.onError(errorHandler);
 
@@ -29,7 +30,7 @@ const ORG_ID = "11111111-1111-1111-1111-111111111111";
 const OTHER_ORG_ID = "33333333-3333-3333-3333-333333333333";
 const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
 
-// Drizzle relational queries return rows as a PLAIN ARRAY.
+// A single notification-log row, as the query helpers return it (object).
 const ROW = {
   id: "44444444-4444-4444-8444-444444444444",
   orgId: ORG_ID,
@@ -66,8 +67,8 @@ describe("GET /notifications", () => {
     expect(listNotificationsMock).toHaveBeenCalledWith(ORG_ID, {
       category: undefined,
       status: undefined,
-      limit: undefined,
-      offset: undefined,
+      limit: 50,
+      offset: 0,
     });
   });
 
@@ -80,8 +81,8 @@ describe("GET /notifications", () => {
     expect(listNotificationsMock).toHaveBeenCalledWith(ORG_ID, {
       category: "admin_broadcast",
       status: "sent",
-      limit: undefined,
-      offset: undefined,
+      limit: 50,
+      offset: 0,
     });
   });
 
@@ -133,6 +134,22 @@ describe("POST /notifications", () => {
       body: "World",
       data: undefined,
     });
+  });
+
+  it("returns 404 when a recipient is not in this org (cross-tenant guard)", async () => {
+    createNotificationMock.mockRejectedValue(new InvalidNotificationRecipientError());
+    const res = await notificationsRouter.request("/notifications", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userIds: ["55555555-5555-4555-9555-555555555555"],
+        category: "admin_broadcast",
+        title: "Hello",
+        body: "World",
+      }),
+    });
+    expect(res.status).toBe(404);
+    await expect(res.json()).resolves.toMatchObject({ code: "INVALID_RECIPIENT" });
   });
 
   it("returns 400 for an invalid body (missing title)", async () => {

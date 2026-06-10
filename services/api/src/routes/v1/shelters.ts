@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   assignMemberToShelter,
   createShelter,
+  getProfileById,
   getShelterAssignment,
   getShelterById,
   listShelters,
@@ -19,10 +20,10 @@ const ASSIGNMENT_STATUSES = ["pending", "confirmed", "invited", "declined"] as c
 
 const ShelterSchema = z
   .object({
-    id: z.string(),
+    id: z.string().uuid(),
     name: z.string().nullable(),
     shelterType: z.string(),
-    ownerUserId: z.string(),
+    ownerUserId: z.string().uuid(),
     year: z.number().int(),
     maxOccupants: z.number().int().nullable(),
     rvLengthFt: z.number().int().nullable(),
@@ -173,6 +174,7 @@ const createRouteDef = createRoute({
     201: { content: { "application/json": { schema: ShelterSchema } }, description: "Created shelter" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Owner not found in this org" },
   },
 });
 
@@ -187,27 +189,30 @@ const updateRoute = createRoute({
     body: {
       content: {
         "application/json": {
-          schema: z.object({
-            name: z.string().nullable().optional(),
-            maxOccupants: z.number().int().positive().optional(),
-            rvLengthFt: z.number().int().nullable().optional(),
-            rvAmperage: z
-              .union([z.literal(30), z.literal(50)])
-              .nullable()
-              .optional(),
-            shelterLengthFt: z.number().nullable().optional(),
-            shelterWidthFt: z.number().nullable().optional(),
-            shelterHeightFt: z.number().nullable().optional(),
-            needsPower: z.boolean().optional(),
-            needsPumping: z.boolean().optional(),
-            shelterDescription: z.string().nullable().optional(),
-          }),
+          schema: z
+            .object({
+              name: z.string().nullable().optional(),
+              maxOccupants: z.number().int().positive().optional(),
+              rvLengthFt: z.number().int().nullable().optional(),
+              rvAmperage: z
+                .union([z.literal(30), z.literal(50)])
+                .nullable()
+                .optional(),
+              shelterLengthFt: z.number().nullable().optional(),
+              shelterWidthFt: z.number().nullable().optional(),
+              shelterHeightFt: z.number().nullable().optional(),
+              needsPower: z.boolean().optional(),
+              needsPumping: z.boolean().optional(),
+              shelterDescription: z.string().nullable().optional(),
+            })
+            .refine((body) => Object.keys(body).length > 0, { message: "At least one field is required" }),
         },
       },
     },
   },
   responses: {
     200: { content: { "application/json": { schema: ShelterSchema } }, description: "Updated shelter" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid request" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Shelter not found" },
@@ -260,13 +265,18 @@ const memberUpdateRoute = createRoute({
   tags: ["Shelters"],
   summary: "Update a member's shelter assignment",
   description:
-    "The data model supports an assignment, not free-form preferences, so the only member-mutable field is the assignment status.",
+    "Updates the status of one of the member's shelter assignments. A member can hold multiple assignments, so the target is identified by shelterId.",
   security: [{ apiKey: [] }],
   request: {
     params: z.object({ memberId: z.string().uuid() }),
     body: {
       content: {
-        "application/json": { schema: z.object({ status: z.enum(ASSIGNMENT_STATUSES) }) },
+        "application/json": {
+          schema: z.object({
+            shelterId: z.string().uuid().openapi({ description: "Which of the member's assignments to update" }),
+            status: z.enum(ASSIGNMENT_STATUSES),
+          }),
+        },
       },
     },
   },
@@ -304,6 +314,10 @@ sheltersRouter.openapi(getRoute, async (c) => {
 sheltersRouter.openapi(createRouteDef, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const body = c.req.valid("json");
+  // Validate the owner profile belongs to this org before FK-referencing it
+  // from the shelter row (PLA-764).
+  const owner = await getProfileById(body.ownerUserId, orgId);
+  if (!owner) return c.json({ error: "Owner not found", code: "NOT_FOUND" }, 404);
   const shelter = await createShelter(orgId, body);
   return c.json(mapShelter(shelter), 201);
 });
@@ -327,6 +341,9 @@ sheltersRouter.openapi(assignRoute, async (c) => {
   if (result.notFound) {
     return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
   }
+  if (result.memberNotFound) {
+    return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
+  }
   if (result.conflict || !result.assignment) {
     return c.json({ error: "Member is already assigned to this shelter", code: "CONFLICT" }, 409);
   }
@@ -346,8 +363,8 @@ sheltersRouter.openapi(memberGetRoute, async (c) => {
 sheltersRouter.openapi(memberUpdateRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const { memberId } = c.req.valid("param");
-  const { status } = c.req.valid("json");
-  const assignment = await updateMemberShelterStatus(orgId, memberId, status);
+  const { shelterId, status } = c.req.valid("json");
+  const assignment = await updateMemberShelterStatus(orgId, memberId, shelterId, status);
   if (!assignment) {
     return c.json({ error: "No shelter assignment", code: "NOT_FOUND" }, 404);
   }
