@@ -200,69 +200,66 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
       <div className="flex items-center justify-between">
         <h1 className="font-bold text-2xl">Shift Calendar</h1>
 
-        <div className="hidden flex-wrap gap-2 md:flex">
-          <PublishShiftsButton onPublish={publishShiftAssignments} />
-          <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
-          <ManageShiftTypesDialog
-            shiftTypes={shiftTypesList}
-            campServices={campServices}
-            onCreate={createShiftType}
-            onUpdate={updateShiftType}
-            onDelete={deleteShiftType}
-          />
-          <BulkEditShiftsDialog
-            eventStartDate={eventStartDate ?? undefined}
-            eventEndDate={eventEndDate ?? undefined}
-            onClearDay={clearShiftsForDate}
-            onCopyDay={copyShiftDay}
-          />
-          <BulkCreateShiftsDialog
-            shiftTypes={shiftTypesList}
-            eventStartDate={eventStartDate ?? undefined}
-            eventEndDate={eventEndDate ?? undefined}
-            onBulkCreate={bulkCreateShifts}
-          />
+        <div className="flex flex-wrap gap-2">
           <CreateShiftDialog
             shiftTypes={shiftTypesList}
             eventStartDate={eventStartDate ?? undefined}
             eventEndDate={eventEndDate ?? undefined}
             actions={shiftDialogActions}
           />
-        </div>
-      </div>
 
-      <div className="dropdown dropdown-end md:hidden">
-        <Button variant="outline" size="sm" tabIndex={0}>
-          Actions
-        </Button>
-        <div className="dropdown-content z-10 mt-1 flex flex-col gap-1 rounded-box bg-base-100 p-2 shadow">
-          <PublishShiftsButton onPublish={publishShiftAssignments} />
-          <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
-          <ManageShiftTypesDialog
-            shiftTypes={shiftTypesList}
-            campServices={campServices}
-            onCreate={createShiftType}
-            onUpdate={updateShiftType}
-            onDelete={deleteShiftType}
-          />
-          <BulkEditShiftsDialog
-            eventStartDate={eventStartDate ?? undefined}
-            eventEndDate={eventEndDate ?? undefined}
-            onClearDay={clearShiftsForDate}
-            onCopyDay={copyShiftDay}
-          />
-          <BulkCreateShiftsDialog
-            shiftTypes={shiftTypesList}
-            eventStartDate={eventStartDate ?? undefined}
-            eventEndDate={eventEndDate ?? undefined}
-            onBulkCreate={bulkCreateShifts}
-          />
-          <CreateShiftDialog
-            shiftTypes={shiftTypesList}
-            eventStartDate={eventStartDate ?? undefined}
-            eventEndDate={eventEndDate ?? undefined}
-            actions={shiftDialogActions}
-          />
+          <div className="hidden flex-wrap gap-2 md:flex">
+            <PublishShiftsButton onPublish={publishShiftAssignments} />
+            <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
+            <ManageShiftTypesDialog
+              shiftTypes={shiftTypesList}
+              campServices={campServices}
+              onCreate={createShiftType}
+              onUpdate={updateShiftType}
+              onDelete={deleteShiftType}
+            />
+            <BulkEditShiftsDialog
+              eventStartDate={eventStartDate ?? undefined}
+              eventEndDate={eventEndDate ?? undefined}
+              onClearDay={clearShiftsForDate}
+              onCopyDay={copyShiftDay}
+            />
+            <BulkCreateShiftsDialog
+              shiftTypes={shiftTypesList}
+              eventStartDate={eventStartDate ?? undefined}
+              eventEndDate={eventEndDate ?? undefined}
+              onBulkCreate={bulkCreateShifts}
+            />
+          </div>
+
+          <div className="dropdown dropdown-end md:hidden">
+            <Button variant="outline" size="sm" tabIndex={0} aria-label="More shift actions">
+              More
+            </Button>
+            <div className="dropdown-content z-10 mt-1 flex flex-col gap-1 rounded-box bg-base-100 p-2 shadow">
+              <PublishShiftsButton onPublish={publishShiftAssignments} />
+              <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
+              <ManageShiftTypesDialog
+                shiftTypes={shiftTypesList}
+                campServices={campServices}
+                onCreate={createShiftType}
+                onUpdate={updateShiftType}
+                onDelete={deleteShiftType}
+              />
+              <BulkEditShiftsDialog
+                eventStartDate={eventStartDate ?? undefined}
+                eventEndDate={eventEndDate ?? undefined}
+                onClearDay={clearShiftsForDate}
+                onCopyDay={copyShiftDay}
+              />
+              <BulkCreateShiftsDialog
+                shiftTypes={shiftTypesList}
+                eventStartDate={eventStartDate ?? undefined}
+                eventEndDate={eventEndDate ?? undefined}
+                onBulkCreate={bulkCreateShifts}
+              />
+            </div>
+          </div>
         </div>
       </div>
 
