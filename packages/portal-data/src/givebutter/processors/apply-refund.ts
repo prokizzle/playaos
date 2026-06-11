@@ -1,0 +1,98 @@
+/**
+ * Givebutter refund processor (PLA-720).
+ *
+ * Extracted from the webhook handler for testability. Accepts a Deps interface
+ * so tests can inject mock DB clients without reaching Postgres.
+ *
+ * The pgmq queue consumer (Deno Edge Function) calls this processor with
+ * the transaction ID from the webhook payload.
+ */
+import type { db as DbType } from "@playa-os/db/client";
+
+export interface RefundDeps {
+  db: typeof DbType;
+}
+
+export interface RefundResult {
+  success: boolean;
+  paymentId?: string;
+  error?: string;
+}
+
+/**
+ * Apply a Givebutter refund to the local payment record.
+ *
+ * Reverses payment status, associated dues payments, bike rentals, and
+ * scholarship usage. Wrapped in a transaction for atomicity.
+ */
+export async function applyRefund(deps: RefundDeps, transactionId: string, orgId: string): Promise<RefundResult> {
+  const { db } = deps;
+
+  try {
+    // Atomic read + lock via a transaction
+    return await db.transaction(async (tx) => {
+      // Find the payment by Givebutter transaction id, scoped to the org so a
+      // refund event for one org can never touch another org's records.
+      const payment = await tx.query.payments.findFirst({
+        where: (payments, { and, eq }) =>
+          and(eq(payments.givebutterTransactionId, transactionId), eq(payments.orgId, orgId)),
+        columns: { id: true, paymentStatus: true, userId: true, amount: true, paymentDate: true },
+      });
+
+      if (!payment) {
+        return { success: false, error: "Payment not found for transaction" };
+      }
+
+      if (payment.paymentStatus === "refunded") {
+        return { success: true, paymentId: payment.id };
+      }
+
+      // Mark payment as refunded (id came from the org-scoped lookup above)
+      await tx
+        .update(payments)
+        .set({ paymentStatus: "refunded", refundedAt: new Date().toISOString() })
+        .where(and(eq(payments.id, payment.id), eq(payments.orgId, orgId)));
+
+      // Reverse dues payments associated with this payment
+      await tx
+        .update(duesPayments)
+        .set({ refunded: true })
+        .where(and(eq(duesPayments.paymentId, payment.id), eq(duesPayments.orgId, orgId)));
+
+      // Reverse bike rentals (linked by the Givebutter transaction ID stored in
+      // payment_transaction_id). Scope by org_id — payment_transaction_id is not
+      // globally unique across orgs.
+      await tx
+        .update(bikeRentals)
+        .set({ status: "cancelled" })
+        .where(and(eq(bikeRentals.paymentTransactionId, transactionId), eq(bikeRentals.orgId, orgId)));
+
+      // Reverse scholarship usage — set status back to "assigned" and clear usedAt.
+      // Only applies when the payment has a linked user.
+      // Scoped to the payment's year (avoid resetting other years) and org.
+      if (payment.userId && payment.paymentDate) {
+        const paymentYear = Number(payment.paymentDate.slice(0, 4));
+        await tx
+          .update(scholarships)
+          .set({ status: "assigned", usedAt: null })
+          .where(
+            and(
+              eq(scholarships.userId, payment.userId),
+              eq(scholarships.status, "used"),
+              eq(scholarships.year, paymentYear),
+              eq(scholarships.orgId, orgId),
+            ),
+          );
+      }
+
+      return { success: true, paymentId: payment.id };
+    });
+  } catch {
+    // Don't surface internal error details (DB/constraint info) to the caller.
+    return { success: false, error: "Refund processing failed" };
+  }
+}
+
+// Schema imports (module-level for tree-shaking)
+import { bikeRentals, duesPayments, payments, scholarships } from "@playa-os/db/schema";
+import { and, eq } from "drizzle-orm";
