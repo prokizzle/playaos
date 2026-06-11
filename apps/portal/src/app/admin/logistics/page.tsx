@@ -145,11 +145,12 @@ export default async function LogisticsPage() {
               <tr>
                 <th>Date</th>
                 <th className="text-right">Total</th>
-                <th className="text-right">Vegan</th>
-                <th className="text-right">Vegetarian</th>
-                <th className="text-right">GF</th>
-                <th className="text-right">Dairy-Free</th>
-                <th className="text-right">Nut Allergy</th>
+                <th className="hidden text-right sm:table-cell">Vegan</th>
+                <th className="hidden text-right sm:table-cell">Vegetarian</th>
+                <th className="hidden text-right sm:table-cell">GF</th>
+                <th className="hidden text-right sm:table-cell">Dairy-Free</th>
+                <th className="hidden text-right sm:table-cell">Nut Allergy</th>
+                <th className="text-right sm:hidden">Dietary</th>
               </tr>
             </thead>
             <tbody>
@@ -165,11 +166,33 @@ export default async function LogisticsPage() {
                       : "N/A"}
                   </td>
                   <td className="text-right font-medium">{day.totalPresent}</td>
-                  <td className="text-right">{day.vegans}</td>
-                  <td className="text-right">{day.vegetarians}</td>
-                  <td className="text-right">{day.glutenFree}</td>
-                  <td className="text-right">{day.dairyFree}</td>
-                  <td className="text-right">{day.nutAllergies}</td>
+                  <td className="hidden text-right sm:table-cell">{day.vegans}</td>
+                  <td className="hidden text-right sm:table-cell">{day.vegetarians}</td>
+                  <td className="hidden text-right sm:table-cell">{day.glutenFree}</td>
+                  <td className="hidden text-right sm:table-cell">{day.dairyFree}</td>
+                  <td className="hidden text-right sm:table-cell">{day.nutAllergies}</td>
+                  <td className="text-right sm:hidden">
+                    {(() => {
+                      // Single source for the abbreviation + full label of each
+                      // dietary count, so the visible (abbreviated) and the
+                      // screen-reader (full) strings can't drift apart.
+                      const dietary = [
+                        { abbr: "V", label: "Vegan", count: day.vegans },
+                        { abbr: "Veg", label: "Vegetarian", count: day.vegetarians },
+                        { abbr: "GF", label: "Gluten-Free", count: day.glutenFree },
+                        { abbr: "DF", label: "Dairy-Free", count: day.dairyFree },
+                        { abbr: "NA", label: "Nut Allergy", count: day.nutAllergies },
+                      ];
+                      return (
+                        <>
+                          <span className="text-base-content/60 text-xs" aria-hidden="true">
+                            {dietary.map((d) => `${d.abbr}:${d.count}`).join(" ")}
+                          </span>
+                          <span className="sr-only">{dietary.map((d) => `${d.label} ${d.count}`).join(", ")}</span>
+                        </>
+                      );
+                    })()}
+                  </td>
                 </tr>
               ))}
             </tbody>
