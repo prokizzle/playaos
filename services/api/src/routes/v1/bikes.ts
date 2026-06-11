@@ -116,6 +116,7 @@ const createBikeRoute = createRoute({
   },
   responses: {
     201: { content: { "application/json": { schema: BikeSchema } }, description: "Created bike" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Bike type not found" },
     409: { content: { "application/json": { schema: ErrorSchema } }, description: "A bike with this bikeId exists" },
     ...errorResponses,
   },
@@ -203,7 +204,10 @@ const interestRoute = createRoute({
       content: { "application/json": { schema: z.object({ rentalId: z.string() }) } },
       description: "Interest registered",
     },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found" },
+    404: {
+      content: { "application/json": { schema: ErrorSchema } },
+      description: "Member or bike type not found",
+    },
     409: {
       content: { "application/json": { schema: ErrorSchema } },
       description: "Member already has an active rental",
@@ -257,6 +261,7 @@ bikesRouter.openapi(createBikeRoute, async (c) => {
     }));
   } catch (err) {
     if (err instanceof DuplicateBikeIdError) return c.json({ error: err.message, code: "CONFLICT" }, 409);
+    if (err instanceof BikeNotFoundError) return c.json({ error: err.message, code: "NOT_FOUND" }, 404);
     throw err;
   }
   const bike = await getBikeById(id, orgId);
@@ -270,7 +275,13 @@ bikesRouter.openapi(updateBikeRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const { id } = c.req.valid("param");
   const patch = c.req.valid("json");
-  const updated = await updateBike(id, orgId, patch);
+  let updated: { id: string } | null;
+  try {
+    updated = await updateBike(id, orgId, patch);
+  } catch (err) {
+    if (err instanceof BikeNotFoundError) return c.json({ error: err.message, code: "NOT_FOUND" }, 404);
+    throw err;
+  }
   if (!updated) return c.json({ error: "Bike not found", code: "NOT_FOUND" }, 404);
   const bike = await getBikeById(id, orgId);
   if (!bike) return c.json({ error: "Bike not found", code: "NOT_FOUND" }, 404);
@@ -314,6 +325,7 @@ bikesRouter.openapi(interestRoute, async (c) => {
     });
     return c.json({ rentalId }, 201);
   } catch (err) {
+    if (err instanceof BikeNotFoundError) return c.json({ error: err.message, code: "NOT_FOUND" }, 404);
     if (err instanceof BikeConflictError) return c.json({ error: err.message, code: "CONFLICT" }, 409);
     throw err;
   }

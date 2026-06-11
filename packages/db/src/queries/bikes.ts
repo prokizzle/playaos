@@ -1,7 +1,7 @@
 import { and, asc, eq, notInArray } from "drizzle-orm";
 
 import { db } from "../client";
-import { bikeInventory, bikeRentals } from "../schema/schema";
+import { bikeInventory, bikeRentals, bikeTypes, profiles } from "../schema/schema";
 
 /** Bike inventory statuses allowed by the bike_inventory_status_check constraint. */
 export type BikeStatus = "available" | "rented" | "maintenance" | "retired";
@@ -66,6 +66,15 @@ export async function createBike(input: {
   notes?: string | null;
   ownershipType?: BikeOwnership;
 }): Promise<{ id: string }> {
+  // Cross-tenant guard: the bike type must belong to the same org before we
+  // create inventory referencing it, so a globally-valid typeId from another
+  // org can't be attached.
+  const bikeType = await db.query.bikeTypes.findFirst({
+    where: and(eq(bikeTypes.id, input.typeId), eq(bikeTypes.orgId, input.orgId)),
+    columns: { id: true },
+  });
+  if (!bikeType) throw new BikeNotFoundError("Bike type not found");
+
   let row: { id: string } | undefined;
   try {
     [row] = await db
@@ -109,6 +118,14 @@ export async function updateBike(
   orgId: string,
   patch: { status?: BikeStatus; notes?: string | null; typeId?: string },
 ): Promise<{ id: string } | null> {
+  if (patch.typeId !== undefined) {
+    const bikeType = await db.query.bikeTypes.findFirst({
+      where: and(eq(bikeTypes.id, patch.typeId), eq(bikeTypes.orgId, orgId)),
+      columns: { id: true },
+    });
+    if (!bikeType) throw new BikeNotFoundError("Bike type not found");
+  }
+
   const set: Record<string, unknown> = { updatedAt: new Date().toISOString() };
   if (patch.status !== undefined) set.status = patch.status;
   if (patch.notes !== undefined) set.notes = patch.notes ?? null;
@@ -160,6 +177,12 @@ export async function assignBike(input: {
       columns: { id: true, typeId: true, status: true },
     });
     if (!bike) throw new BikeNotFoundError();
+
+    const member = await tx.query.profiles.findFirst({
+      where: and(eq(profiles.id, input.memberId), eq(profiles.orgId, input.orgId)),
+      columns: { id: true },
+    });
+    if (!member) throw new BikeNotFoundError("Member not found");
 
     // Guard inventory state — only flip to rented if currently available.
     const inventoryUpdate = await tx
@@ -256,6 +279,19 @@ export async function registerBikeInterest(input: {
   year: number;
 }): Promise<{ rentalId: string }> {
   return db.transaction(async (tx) => {
+    const [member, bikeType] = await Promise.all([
+      tx.query.profiles.findFirst({
+        where: and(eq(profiles.id, input.memberId), eq(profiles.orgId, input.orgId)),
+        columns: { id: true },
+      }),
+      tx.query.bikeTypes.findFirst({
+        where: and(eq(bikeTypes.id, input.typeId), eq(bikeTypes.orgId, input.orgId)),
+        columns: { id: true },
+      }),
+    ]);
+    if (!member) throw new BikeNotFoundError("Member not found");
+    if (!bikeType) throw new BikeNotFoundError("Bike type not found");
+
     const existing = await tx.query.bikeRentals.findFirst({
       where: and(
         eq(bikeRentals.memberId, input.memberId),
