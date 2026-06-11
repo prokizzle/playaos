@@ -29,7 +29,10 @@ export async function applyRefund(deps: RefundDeps, transactionId: string, orgId
   const { db } = deps;
 
   try {
-    // Atomic read + lock via a transaction
+    // Wrap the read + reversals in one transaction for atomicity. (Row locking
+    // is enforced by the production path — the apply_givebutter_refund RPC
+    // SELECTs the payment FOR UPDATE; this Deps-injectable impl relies on the
+    // transaction + the already-refunded short-circuit for idempotency.)
     return await db.transaction(async (tx) => {
       // Find the payment by Givebutter transaction id, scoped to the org so a
       // refund event for one org can never touch another org's records.
