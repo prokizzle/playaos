@@ -1,19 +1,29 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Mock validateApiKey + the payment query helpers before importing the router so
 // the apiKeyAuth middleware and route handlers use our stubs (no real DB).
 const validateApiKeyMock = vi.fn();
 const listPaymentLedgerMock = vi.fn();
 const getPaymentByIdMock = vi.fn();
+const findOrganizationMock = vi.fn();
+const getProfileByIdMock = vi.fn();
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
     ...actual,
+    db: {
+      query: {
+        organizations: {
+          findFirst: findOrganizationMock,
+        },
+      },
+    },
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
     listPaymentLedger: listPaymentLedgerMock,
     getPaymentById: getPaymentByIdMock,
+    getProfileById: getProfileByIdMock,
   };
 });
 
@@ -26,6 +36,21 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 const PAYMENT_ID = "33333333-3333-4333-8333-333333333333";
 const MEMBER_ID = "44444444-4444-4444-8444-444444444444";
 const AUTH_HEADER = { Authorization: "Bearer pk_live_test" };
+const ORIGINAL_GIVEBUTTER_PAGE_URL = process.env.GIVEBUTTER_PAGE_URL;
+const ORIGINAL_CROWDED_PAYMENT_URL = process.env.CROWDED_PAYMENT_URL;
+
+function containsValue(value: unknown, expected: unknown, seen = new WeakSet<object>()): boolean {
+  if (Object.is(value, expected)) return true;
+  if (typeof value !== "object" || value === null) return false;
+  if (seen.has(value)) return false;
+
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.some((item) => containsValue(item, expected, seen));
+  }
+
+  return Object.values(value as Record<string, unknown>).some((item) => containsValue(item, expected, seen));
+}
 
 // Drizzle returns rows as a PLAIN ARRAY; each row carries the real columns.
 function paymentRow(overrides: Record<string, unknown> = {}) {
@@ -49,12 +74,138 @@ function paymentRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  process.env.GIVEBUTTER_PAGE_URL = "https://pay.example/givebutter?campaign=dues";
+  process.env.CROWDED_PAYMENT_URL = "https://pay.example/crowded";
   // Default: a read-capable key. Individual tests override to restrict.
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read"],
     plan: "free",
+  });
+  findOrganizationMock.mockResolvedValue({ financialProvider: "givebutter" });
+  getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID });
+});
+
+afterEach(() => {
+  if (ORIGINAL_GIVEBUTTER_PAGE_URL === undefined) {
+    delete process.env.GIVEBUTTER_PAGE_URL;
+  } else {
+    process.env.GIVEBUTTER_PAGE_URL = ORIGINAL_GIVEBUTTER_PAGE_URL;
+  }
+
+  if (ORIGINAL_CROWDED_PAYMENT_URL === undefined) {
+    delete process.env.CROWDED_PAYMENT_URL;
+  } else {
+    process.env.CROWDED_PAYMENT_URL = ORIGINAL_CROWDED_PAYMENT_URL;
+  }
+});
+
+describe("POST /payments/page", () => {
+  it("returns a Givebutter payment URL pre-identified with the member", async () => {
+    const res = await paymentsRouter.request("/payments/page", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { provider: string; url: string; modalSupported: boolean };
+    const url = new URL(body.url);
+    expect(body.provider).toBe("givebutter");
+    expect(body.modalSupported).toBe(true);
+    expect(url.searchParams.get("campaign")).toBe("dues");
+    expect(url.searchParams.get("utm_source")).toBe("playaos");
+    expect(url.searchParams.get("playaos_member")).toBe(MEMBER_ID);
+    expect(findOrganizationMock).toHaveBeenCalledOnce();
+    const [orgQuery] = findOrganizationMock.mock.calls[0] as [{ columns?: unknown; where?: unknown }];
+    expect(orgQuery.columns).toEqual({ financialProvider: true });
+    expect(containsValue(orgQuery.where, ORG)).toBe(true);
+    expect(getProfileByIdMock).toHaveBeenCalledWith(MEMBER_ID, ORG);
+  });
+
+  it("returns a Crowded payment URL pre-identified with the member", async () => {
+    findOrganizationMock.mockResolvedValueOnce({ financialProvider: "crowded" });
+
+    const res = await paymentsRouter.request("/payments/page", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { provider: string; url: string; modalSupported: boolean };
+    const url = new URL(body.url);
+    expect(body.provider).toBe("crowded");
+    expect(body.modalSupported).toBe(false);
+    expect(url.searchParams.get("external_reference")).toBe(MEMBER_ID);
+    // Crowded URLs are not playaos-tagged — guard against a regression that adds it.
+    expect(url.searchParams.get("utm_source")).toBeNull();
+    // Same org-scope guarantee asserted for the Givebutter branch.
+    expect(findOrganizationMock).toHaveBeenCalledOnce();
+    const [orgQuery] = findOrganizationMock.mock.calls[0] as [{ columns?: unknown; where?: unknown }];
+    expect(orgQuery.columns).toEqual({ financialProvider: true });
+    expect(containsValue(orgQuery.where, ORG)).toBe(true);
+    expect(getProfileByIdMock).toHaveBeenCalledWith(MEMBER_ID, ORG);
+  });
+
+  it("returns 422 without looking up the member when the org has no payment provider", async () => {
+    findOrganizationMock.mockResolvedValueOnce({ financialProvider: null });
+
+    const res = await paymentsRouter.request("/payments/page", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      error: "No payment provider configured for this organization",
+      code: "NO_PROVIDER",
+    });
+    expect(getProfileByIdMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 422 MISSING_CONFIG when the provider is set but its page URL env var is absent", async () => {
+    // Provider is givebutter (default mock) but the page URL isn't configured.
+    delete process.env.GIVEBUTTER_PAGE_URL;
+
+    const res = await paymentsRouter.request("/payments/page", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "GIVEBUTTER_PAGE_URL not configured", code: "MISSING_CONFIG" });
+  });
+
+  it("returns 404 when the requested member is outside the key's org", async () => {
+    getProfileByIdMock.mockResolvedValueOnce(undefined);
+
+    const res = await paymentsRouter.request("/payments/page", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Member not found", code: "NOT_FOUND" });
+    expect(getProfileByIdMock).toHaveBeenCalledWith(MEMBER_ID, ORG);
+  });
+
+  it("returns 403 without external lookups when the key lacks members:read", async () => {
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["org:read"], plan: "free" });
+
+    const res = await paymentsRouter.request("/payments/page", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ memberId: MEMBER_ID }),
+    });
+
+    expect(res.status).toBe(403);
+    expect(findOrganizationMock).not.toHaveBeenCalled();
+    expect(getProfileByIdMock).not.toHaveBeenCalled();
   });
 });
 
