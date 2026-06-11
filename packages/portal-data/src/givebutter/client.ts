@@ -71,6 +71,13 @@ export class GivebutterClient {
     const qs = query.toString();
     return this.request(`/transactions${qs ? `?${qs}` : ""}`, transactionsSchema);
   }
+
+  async getTransaction(id: string) {
+    // Givebutter wraps a single resource in `{ data: ... }` (same as the list
+    // endpoints), so parse the envelope and return the inner transaction.
+    const res = await this.request(`/transactions/${id}`, transactionResponseSchema);
+    return res.data;
+  }
 }
 
 // Zod schemas — minimal shapes for catalog sync
@@ -102,3 +109,4 @@ const transactionSchema = z.object({
   campaign_id: z.string().optional(),
 });
 const transactionsSchema = z.object({ data: z.array(transactionSchema) });
+const transactionResponseSchema = z.object({ data: transactionSchema });

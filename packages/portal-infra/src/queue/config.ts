@@ -18,6 +18,9 @@ export const QUEUE_CONFIG: Record<QueueName, QueueConfig> = {
   admin_notification: { maxRetries: 3, batchSize: 10, visibilityTimeoutSeconds: 30 },
   analytics: { maxRetries: 3, batchSize: 10, visibilityTimeoutSeconds: 30 },
   outbound_webhook: { maxRetries: 5, batchSize: 10, visibilityTimeoutSeconds: 30 },
+  givebutter_refund: { maxRetries: 5, batchSize: 10, visibilityTimeoutSeconds: 30 },
+  givebutter_replay: { maxRetries: 5, batchSize: 10, visibilityTimeoutSeconds: 30 },
+  givebutter_orphan_cleanup: { maxRetries: 5, batchSize: 10, visibilityTimeoutSeconds: 30 },
 };
 
 export function isQueueEnabled(queue: QueueName): boolean {
