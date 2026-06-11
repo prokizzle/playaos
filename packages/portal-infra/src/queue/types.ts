@@ -5,6 +5,9 @@ export const QUEUE_NAMES = [
   "admin_notification",
   "analytics",
   "outbound_webhook",
+  "givebutter_refund",
+  "givebutter_replay",
+  "givebutter_orphan_cleanup",
 ] as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[number];
@@ -98,10 +101,34 @@ export interface OutboundWebhookQueuePayload {
   retryCount: number;
 }
 
+export interface GivebutterRefundPayload {
+  type: "givebutter_refund";
+  transactionId: string;
+  orgId: string;
+  retryCount: number;
+}
+
+export interface GivebutterReplayPayload {
+  type: "givebutter_replay";
+  webhookLogId: string;
+  orgId: string;
+  retryCount: number;
+}
+
+export interface GivebutterOrphanCleanupPayload {
+  type: "givebutter_orphan_cleanup";
+  transactionId: string;
+  orgId: string;
+  retryCount: number;
+}
+
 export type QueuePayload =
   | EmailQueuePayload
   | PushQueuePayload
   | WebhookSideEffectsPayload
   | AdminNotificationPayload
   | AnalyticsPayload
-  | OutboundWebhookQueuePayload;
+  | OutboundWebhookQueuePayload
+  | GivebutterRefundPayload
+  | GivebutterReplayPayload
+  | GivebutterOrphanCleanupPayload;

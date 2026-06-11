@@ -33,10 +33,13 @@ describe("isQueueEnabled", () => {
 });
 
 describe("QUEUE_CONFIG", () => {
-  it("has config for all 6 queues", () => {
-    expect(Object.keys(QUEUE_CONFIG)).toHaveLength(6);
+  it("has config for all 9 queues", () => {
+    expect(Object.keys(QUEUE_CONFIG)).toHaveLength(9);
     expect(QUEUE_CONFIG.email.maxRetries).toBe(3);
     expect(QUEUE_CONFIG.webhook_side_effects.maxRetries).toBe(5);
     expect(QUEUE_CONFIG.outbound_webhook.maxRetries).toBe(5);
+    expect(QUEUE_CONFIG.givebutter_refund.maxRetries).toBe(5);
+    expect(QUEUE_CONFIG.givebutter_replay.maxRetries).toBe(5);
+    expect(QUEUE_CONFIG.givebutter_orphan_cleanup.maxRetries).toBe(5);
   });
 });
