@@ -119,6 +119,16 @@ describe("POST /bikes", () => {
     expect(res.status).toBe(409);
   });
 
+  it("returns 404 when the bike type isn't in the org (cross-tenant guard)", async () => {
+    createBikeMock.mockRejectedValueOnce(new BikeNotFoundError("Bike type not found"));
+    const res = await bikesRouter.request("/bikes", {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ bikeId: "BIKE-001", typeId: TYPE_ID }),
+    });
+    expect(res.status).toBe(404);
+  });
+
   it("returns 403 when the key lacks members:write", async () => {
     validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:read"], plan: "free" });
     const res = await bikesRouter.request("/bikes", {
@@ -150,6 +160,16 @@ describe("PATCH /bikes/:id", () => {
       method: "PATCH",
       headers: JSON_HEADER,
       body: JSON.stringify({ status: "retired" }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 404 when the replacement bike type isn't in the org", async () => {
+    updateBikeMock.mockRejectedValueOnce(new BikeNotFoundError("Bike type not found"));
+    const res = await bikesRouter.request(`/bikes/${BIKE_ID}`, {
+      method: "PATCH",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ typeId: TYPE_ID }),
     });
     expect(res.status).toBe(404);
   });
@@ -240,6 +260,16 @@ describe("POST /members/bikes/interest", () => {
     });
     expect(res.status).toBe(404);
     expect(registerBikeInterestMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when the bike type isn't in the org (cross-tenant guard)", async () => {
+    registerBikeInterestMock.mockRejectedValueOnce(new BikeNotFoundError("Bike type not found"));
+    const res = await bikesRouter.request("/members/bikes/interest", {
+      method: "POST",
+      headers: JSON_HEADER,
+      body: JSON.stringify({ memberId: MEMBER_ID, typeId: TYPE_ID }),
+    });
+    expect(res.status).toBe(404);
   });
 });
 
