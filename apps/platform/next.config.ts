@@ -2,6 +2,13 @@ import { withSentryConfig } from "@sentry/nextjs";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    serverActions: {
+      // Branding image actions validate files at 5MB; allow multipart overhead
+      // past Next's 1MB default so users see the app-level validation instead of 413s.
+      bodySizeLimit: "6mb",
+    },
+  },
   // Platform app serves app.playaos.app — no portal routes, no marketing routes.
   // @playa-os/portal-infra is included only for its /storage helper (branding
   // image uploads); @playa-os/portal-data and /portal-ui remain excluded.
