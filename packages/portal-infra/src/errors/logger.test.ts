@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Mock Sentry
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
+  addBreadcrumb: vi.fn(),
 }));
 
 // Mock next-axiom
@@ -15,20 +16,23 @@ vi.mock("next-axiom", () => ({
   },
 }));
 
+import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 import * as Sentry from "@sentry/nextjs";
 import { log } from "next-axiom";
 
+import { AuthError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { logDebug, logError, logInfo, logWarning } from "./logger";
 
 describe("Logger", () => {
-  const originalEnv = process.env.NODE_ENV;
+  let consoleSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
-    process.env.NODE_ENV = originalEnv;
+    vi.restoreAllMocks();
   });
 
   describe("logError", () => {
@@ -42,16 +46,26 @@ describe("Logger", () => {
       });
     });
 
+    it("writes to console.error", () => {
+      const error = new Error("Test error");
+      logError(error, { action: "testAction" });
+
+      expect(consoleSpy).toHaveBeenCalledWith("Test error", { action: "testAction" });
+    });
+
     it("converts non-Error to string", () => {
       logError("string error");
       expect(log.error).toHaveBeenCalledWith("string error", {});
+      expect(consoleSpy).toHaveBeenCalledWith("string error", {});
     });
 
-    it("sends to Sentry in production", () => {
-      process.env.NODE_ENV = "production";
-      const error = new Error("Prod error");
+    it("sends to Sentry in all environments", () => {
+      const error = new Error("Any env error");
       logError(error, { action: "testAction", userId: "user-123" });
 
+      expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
+        expect.objectContaining({ category: "server-action", message: "testAction", level: "error" }),
+      );
       expect(Sentry.captureException).toHaveBeenCalledWith(error, {
         tags: { action: "testAction" },
         user: { id: "user-123" },
@@ -59,16 +73,62 @@ describe("Logger", () => {
       });
     });
 
-    it("does NOT send to Sentry in development", () => {
-      process.env.NODE_ENV = "development";
-      logError(new Error("Dev error"));
+    it("sends to Sentry even in development (SDK enabled flag gates it)", () => {
+      const error = new Error("Dev error");
+      logError(error);
 
       expect(log.error).toHaveBeenCalled();
+      expect(consoleSpy).toHaveBeenCalled();
+      expect(Sentry.captureException).toHaveBeenCalled();
+    });
+
+    it("does NOT send PlanLimitError to Sentry", () => {
+      const err = new PlanLimitError({
+        limitName: "admins",
+        currentCount: 5,
+        maxAllowed: 5,
+        planName: "Starter",
+      });
+      logError(err, { action: "approveAdmin" });
+
       expect(Sentry.captureException).not.toHaveBeenCalled();
+      expect(consoleSpy).toHaveBeenCalledWith(
+        err.message,
+        expect.objectContaining({ action: "approveAdmin", code: "PLAN_LIMIT" }),
+      );
+    });
+
+    it("does NOT send ActionError subclasses to Sentry", () => {
+      const cases = [
+        new ValidationError("Required field"),
+        new AuthError("Not authenticated"),
+        new ForbiddenError("Permission denied"),
+        new NotFoundError("Profile"),
+      ];
+      for (const error of cases) {
+        logError(error, { action: "testAction" });
+        expect(Sentry.captureException).not.toHaveBeenCalled();
+        expect(Sentry.addBreadcrumb).not.toHaveBeenCalled();
+      }
+      expect(log.error).toHaveBeenCalledTimes(cases.length);
+      expect(consoleSpy).toHaveBeenCalledTimes(cases.length);
+    });
+
+    it("ActionError still logs to console and Axiom", () => {
+      const error = new ValidationError("Bad input");
+      logError(error, { action: "submit" });
+
+      expect(consoleSpy).toHaveBeenCalledWith(
+        "Bad input",
+        expect.objectContaining({ action: "submit", code: "VALIDATION" }),
+      );
+      expect(log.error).toHaveBeenCalledWith(
+        "Bad input",
+        expect.objectContaining({ action: "submit", code: "VALIDATION" }),
+      );
     });
 
     it("sends to Sentry without optional fields", () => {
-      process.env.NODE_ENV = "production";
       logError(new Error("E"));
 
       expect(Sentry.captureException).toHaveBeenCalledWith(expect.any(Error), {
@@ -79,7 +139,6 @@ describe("Logger", () => {
     });
 
     it("wraps non-Error values in Error for Sentry", () => {
-      process.env.NODE_ENV = "production";
       logError("string error");
 
       expect(Sentry.captureException).toHaveBeenCalledWith(
@@ -89,7 +148,6 @@ describe("Logger", () => {
     });
 
     it("wraps plain objects in Error for Sentry", () => {
-      process.env.NODE_ENV = "production";
       const objError = { code: "PGRST301", message: "JWT expired" };
       logError(objError);
 
@@ -110,7 +168,6 @@ describe("Logger", () => {
     });
 
     it("does NOT send to Sentry", () => {
-      process.env.NODE_ENV = "production";
       logWarning("Warning msg");
 
       expect(Sentry.captureException).not.toHaveBeenCalled();

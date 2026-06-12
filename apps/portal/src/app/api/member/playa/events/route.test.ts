@@ -23,6 +23,7 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
 
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
+  addBreadcrumb: vi.fn(),
 }));
 
 // Reset module between tests to clear the in-memory cache
@@ -100,6 +101,7 @@ describe("GET /api/member/playa/events", () => {
 
     vi.mock("@sentry/nextjs", () => ({
       captureException: vi.fn(),
+      addBreadcrumb: vi.fn(),
     }));
 
     // Set env before importing the module (cache uses it)
@@ -226,7 +228,7 @@ describe("GET /api/member/playa/events", () => {
           headers: { "Content-Type": "application/json" },
         }),
     }));
-    vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
+    vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), addBreadcrumb: vi.fn() }));
 
     const mod = await import("./route");
     const authMod = await import("@playa-os/portal-infra/api/auth");

@@ -12,7 +12,7 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
     new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }),
 }));
 
-vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), addBreadcrumb: vi.fn() }));
 
 const mockFindFirstShelter = vi.fn();
 const mockFindFirstAssignment = vi.fn();

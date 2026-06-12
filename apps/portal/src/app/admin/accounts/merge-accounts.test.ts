@@ -13,6 +13,7 @@ const { mockDeleteUser, mockUpdate, mockDelete, mockInsert, drizzleFindFirstQueu
 // Mock Sentry
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
+  addBreadcrumb: vi.fn(),
   captureMessage: vi.fn(),
 }));
 
