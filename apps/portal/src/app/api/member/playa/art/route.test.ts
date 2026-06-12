@@ -23,6 +23,7 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
 
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
+  addBreadcrumb: vi.fn(),
 }));
 
 let GET: (request: NextRequest) => Promise<Response>;
@@ -95,6 +96,7 @@ describe("GET /api/member/playa/art", () => {
 
     vi.mock("@sentry/nextjs", () => ({
       captureException: vi.fn(),
+      addBreadcrumb: vi.fn(),
     }));
 
     process.env.BURNING_MAN_API_KEY = "test-api-key";
@@ -265,7 +267,7 @@ describe("GET /api/member/playa/art", () => {
           headers: { "Content-Type": "application/json" },
         }),
     }));
-    vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
+    vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), addBreadcrumb: vi.fn() }));
 
     const mod = await import("./route");
     const authMod = await import("@playa-os/portal-infra/api/auth");

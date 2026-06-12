@@ -6,7 +6,7 @@ import { ActionForm } from "./ActionForm";
 const noop = vi.fn().mockResolvedValue({ ok: true } as const);
 
 const failingAction = vi.fn().mockRejectedValue(new Error("DB error"));
-const failResultAction = vi.fn().mockResolvedValue({ ok: false, error: "Failed" });
+const _failResultAction = vi.fn().mockResolvedValue({ ok: false, error: "Failed" });
 
 const basicFields = [{ name: "subject", type: "text" as const, label: "Subject" }];
 

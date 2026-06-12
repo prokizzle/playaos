@@ -8,6 +8,7 @@ vi.mock("next/cache", () => ({
 // Mock Sentry
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
+  addBreadcrumb: vi.fn(),
   captureMessage: vi.fn(),
 }));
 
