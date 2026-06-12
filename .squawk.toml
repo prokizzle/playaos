@@ -1,0 +1,6 @@
+pg_version = "17.0"
+assume_in_transaction = true
+excluded_rules = [
+  # year/count/retry_count columns don't need bigint — false positive for this schema
+  "prefer-bigint-over-int",
+]
