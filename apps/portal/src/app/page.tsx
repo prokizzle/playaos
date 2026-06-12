@@ -6,5 +6,5 @@ import { redirect } from "next/navigation";
  */
 export default function PortalHome() {
   // TODO: Check auth state and role, redirect accordingly
-  redirect("/member");
+  redirect("/member/dashboard");
 }
