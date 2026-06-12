@@ -37,6 +37,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   return (
     <AdminProviders>
       <AdminShellLayout
+        memberViewHref="/member/dashboard"
         navSlot={<AdminNav adminRoles={adminRoles} isFullAdmin={isFullAdmin} />}
         orgName="Camp Admin"
         profileName={profile?.name ?? "Admin"}
