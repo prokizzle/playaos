@@ -7,19 +7,8 @@ import { useRouter } from "next/navigation";
 
 import { Button } from "@playaos/ui-kit";
 
+import { dietaryOptions, toggleDietaryRestriction } from "../profile/profile-transforms";
 import type { RequiredProfileFields } from "./actions";
-
-const dietaryOptions = [
-  { id: "none", label: "No dietary restrictions or allergies" },
-  { id: "vegan", label: "Vegan" },
-  { id: "vegetarian", label: "Vegetarian" },
-  { id: "gluten_free", label: "Gluten-free" },
-  { id: "dairy_free", label: "Dairy-free / Milk" },
-  { id: "nut_allergy", label: "Nut allergy" },
-  { id: "shellfish", label: "Shellfish allergy" },
-  { id: "egg_allergy", label: "Egg allergy" },
-  { id: "wheat_allergy", label: "Wheat allergy" },
-];
 
 const tshirtSizes = ["XS", "S", "M", "L", "XL", "2XL", "3XL"];
 
@@ -83,14 +72,6 @@ export function ProfileGate({ profile, actions, logoSrc }: ProfileGateProps) {
 
   const totalFields = 6;
   const completedFields = totalFields - missingFields.length;
-
-  function handleDietaryToggle(id: string) {
-    setDietary((prev) => {
-      if (id === "none") return ["none"];
-      const without = prev.filter((d) => d !== "none");
-      return without.includes(id) ? without.filter((d) => d !== id) : [...without, id];
-    });
-  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -235,7 +216,9 @@ export function ProfileGate({ profile, actions, logoSrc }: ProfileGateProps) {
                       type="checkbox"
                       className="checkbox checkbox-sm"
                       checked={dietary.includes(opt.id)}
-                      onChange={() => handleDietaryToggle(opt.id)}
+                      onChange={() =>
+                        setDietary((prev) => toggleDietaryRestriction(prev, opt.id, !prev.includes(opt.id)))
+                      }
                     />
                     <span className="text-sm">{opt.label}</span>
                   </label>

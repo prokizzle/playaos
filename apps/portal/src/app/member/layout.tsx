@@ -20,6 +20,7 @@ import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
 import { Button, MemberShellLayout } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
 
+import { GateShellLayout } from "@/components/gate-shell-layout";
 import { MemberNav } from "@/components/member-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
 import { UserMenu } from "@/components/user-menu";
@@ -216,6 +217,9 @@ export default async function MemberLayout({ children }: { children: React.React
     needsShelterWizard = confirmedAssignment.length === 0;
   }
 
+  const isGateActive =
+    needsPasswordSetup || needsAttendanceConfirmation || hasUnsignedDocs || hasIncompleteProfile || needsShelterWizard;
+
   // Determine what to render in the main content area
   let mainContent: React.ReactNode;
   if (needsPasswordSetup) {
@@ -223,7 +227,9 @@ export default async function MemberLayout({ children }: { children: React.React
       <PasswordGate memberName={firstName} actions={{ setPasswordAndMarkDone, skipPasswordGate }} logoSrc={logo.src} />
     );
   } else if (needsAttendanceConfirmation) {
-    mainContent = <AttendanceGate memberName={firstName} actions={{ setAttendanceResponse }} logoSrc={logo.src} />;
+    mainContent = (
+      <AttendanceGate memberName={firstName} year={year} actions={{ setAttendanceResponse }} logoSrc={logo.src} />
+    );
   } else if (hasUnsignedDocs) {
     mainContent = (
       <DocumentSigningGate
@@ -253,35 +259,43 @@ export default async function MemberLayout({ children }: { children: React.React
     mainContent = children;
   }
 
+  const navbarLogo = <Image src={logo.src} alt={logo.alt} width={927} height={888} className="h-8 w-auto" priority />;
+  const sidebarLogo = <Image src={logo.src} alt={logo.alt} width={927} height={888} className="w-[180px]" priority />;
+
+  const userMenuSlot = (
+    <UserMenu
+      name={profile?.name ?? null}
+      profilePhotoPath={profile?.profilePhotoPath ?? null}
+      gravatarUrl={getGravatarUrl(profile?.email ?? "", 64)}
+    />
+  );
+
   return (
-    // ToastProvider + NotificationToastListener wrap the kit shell — the kit
-    // doesn't ship a "provider slot" because consumers compose those naturally
-    // outside the layout (see MemberShellLayout JSDoc).
     <MemberProviders>
       <ToastProvider>
         <NotificationToastListener targetRole="member" />
-        <MemberShellLayout
-          navbarLogo={<Image src={logo.src} alt={logo.alt} width={927} height={888} className="h-8 w-auto" priority />}
-          sidebarLogo={<Image src={logo.src} alt={logo.alt} width={927} height={888} className="w-[180px]" priority />}
-          profileName={profile?.name ?? undefined}
-          userMenuSlot={
-            <UserMenu
-              name={profile?.name ?? null}
-              profilePhotoPath={profile?.profilePhotoPath ?? null}
-              gravatarUrl={getGravatarUrl(profile?.email ?? "", 64)}
-            />
-          }
-          nav={<MemberNav />}
-          sidebarFooter={
-            isAdmin && (
-              <Button asChild variant="outline" className="w-full">
-                <Link href="/admin/dashboard">Admin Panel</Link>
-              </Button>
-            )
-          }
-        >
-          {mainContent}
-        </MemberShellLayout>
+        {isGateActive ? (
+          <GateShellLayout navbarLogo={navbarLogo} userMenuSlot={userMenuSlot}>
+            {mainContent}
+          </GateShellLayout>
+        ) : (
+          <MemberShellLayout
+            navbarLogo={navbarLogo}
+            sidebarLogo={sidebarLogo}
+            profileName={profile?.name ?? undefined}
+            userMenuSlot={userMenuSlot}
+            nav={<MemberNav />}
+            sidebarFooter={
+              isAdmin && (
+                <Button asChild variant="outline" className="w-full">
+                  <Link href="/admin/dashboard">Admin Panel</Link>
+                </Button>
+              )
+            }
+          >
+            {mainContent}
+          </MemberShellLayout>
+        )}
       </ToastProvider>
     </MemberProviders>
   );
