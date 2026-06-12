@@ -26,6 +26,7 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
 
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
+  addBreadcrumb: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/client", () => ({

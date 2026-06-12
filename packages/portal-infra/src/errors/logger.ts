@@ -1,5 +1,8 @@
+import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 import * as Sentry from "@sentry/nextjs";
 import { log } from "next-axiom";
+
+import { ActionError } from "./errors";
 
 type LogContext = {
   action?: string;
@@ -27,19 +30,40 @@ function toError(value: unknown): Error {
 }
 
 /**
- * Log an error — always sends to Axiom, plus Sentry in production.
+ * Log an error — always writes to console + Axiom. Sends unexpected errors
+ * to Sentry in all environments so bugs surface in dev/preview/prod alike.
+ * Expected domain errors (ActionError subclasses: ValidationError, AuthError,
+ * NotFoundError, etc.) are logged but not sent to Sentry.
  */
 export function logError(error: unknown, ctx: LogContext = {}) {
   const wrapped = toError(error);
-  log.error(wrapped.message, buildFields(ctx));
+  const fields = buildFields({
+    ...ctx,
+    extra: {
+      ...(error instanceof ActionError ? { code: error.code, ...error.extra } : {}),
+      ...(error instanceof PlanLimitError ? { code: error.code, ...error.extra } : {}),
+      ...ctx.extra,
+    },
+  });
 
-  if (process.env.NODE_ENV === "production") {
-    Sentry.captureException(wrapped, {
-      tags: ctx.action ? { action: ctx.action } : undefined,
-      user: ctx.userId ? { id: ctx.userId } : undefined,
-      extra: { ...ctx.extra, originalError: error },
-    });
-  }
+  // biome-ignore lint/suspicious/noConsole: intentional — surfaces errors in dev terminal and Vercel runtime logs
+  console.error(wrapped.message, fields);
+  log.error(wrapped.message, fields);
+
+  if (error instanceof ActionError || error instanceof PlanLimitError) return;
+
+  Sentry.addBreadcrumb({
+    category: "server-action",
+    message: ctx.action ?? "unknown",
+    level: "error",
+    data: { ...ctx.extra, ...(ctx.userId && { userId: ctx.userId }) },
+  });
+
+  Sentry.captureException(wrapped, {
+    tags: ctx.action ? { action: ctx.action } : undefined,
+    user: ctx.userId ? { id: ctx.userId } : undefined,
+    extra: { ...ctx.extra, originalError: error },
+  });
 }
 
 /**

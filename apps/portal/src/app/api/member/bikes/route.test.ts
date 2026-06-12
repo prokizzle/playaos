@@ -20,6 +20,7 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
 
 vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
+  addBreadcrumb: vi.fn(),
 }));
 
 const mockFindManyBikeTypes = vi.fn();
