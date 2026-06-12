@@ -5,6 +5,8 @@ const {
   mockProfileFindFirst,
   mockUpdate,
   mockUpdateReturning,
+  mockInsert,
+  mockInsertValues,
   mockExecute,
   mockTransaction,
   mockRequireAdminContext,
@@ -18,6 +20,8 @@ const {
       })),
     })),
   }));
+  const mockInsertValues = vi.fn().mockResolvedValue(undefined);
+  const mockInsert = vi.fn(() => ({ values: mockInsertValues }));
   const mockExecute = vi.fn();
   const mockTransaction = vi.fn(async (fn: (tx: unknown) => Promise<void>) => {
     const tx = {
@@ -32,6 +36,8 @@ const {
     mockProfileFindFirst: vi.fn(),
     mockUpdate,
     mockUpdateReturning,
+    mockInsert,
+    mockInsertValues,
     mockExecute,
     mockTransaction,
     mockRequireAdminContext: vi.fn().mockResolvedValue({ orgId: "org-1", profileId: "profile-1" }),
@@ -50,6 +56,7 @@ vi.mock("@playa-os/db/client", () => ({
       },
     },
     update: (...args: unknown[]) => mockUpdate(...args),
+    insert: (...args: unknown[]) => mockInsert(...args),
     execute: (...args: unknown[]) => mockExecute(...args),
     transaction: (...args: unknown[]) => mockTransaction(...(args as [never])),
   },
@@ -79,7 +86,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
-import { activateYear, closeYear } from "./actions";
+import { activateYear, closeYear, startCampYear } from "./actions";
 
 const activeYearRow = {
   year: 2025,
@@ -165,6 +172,32 @@ describe("activateYear", () => {
     if (!result.success) {
       expect(result.error).toContain("no longer in planning state");
     }
+  });
+});
+
+describe("startCampYear", () => {
+  it("inserts an active year when the org has none", async () => {
+    mockFindFirst.mockResolvedValue(undefined);
+
+    const result = await startCampYear(2026);
+
+    expect(result.success).toBe(true);
+    expect(mockInsert).toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ year: 2026, status: "active", orgId: "org-1" }),
+    );
+  });
+
+  it("returns conflict when the org already has camp years", async () => {
+    mockFindFirst.mockResolvedValue({ year: 2025 });
+
+    const result = await startCampYear(2026);
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toContain("already has camp years");
+    }
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 });
 

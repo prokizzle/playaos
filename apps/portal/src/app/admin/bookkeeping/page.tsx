@@ -1,15 +1,16 @@
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 
 import { redirect } from "next/navigation";
 
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/queries/active-year";
+import { getActiveYear, getPlanningYear, hasNoCampYears } from "@playa-os/portal-data/queries/active-year";
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import type { Metadata } from "next";
 
 import { CloseYearButton } from "./components/close-year-button";
 import { ExportButton } from "./components/export-button";
+import { StartCampYearButton } from "./components/start-camp-year-button";
 import { YearSummaryCards } from "./components/year-summary-cards";
 
 export const metadata: Metadata = {
@@ -27,10 +28,18 @@ export default async function BookkeepingPage() {
 
   if (!activeYear) {
     const planningYear = await getPlanningYear(orgId);
+
+    // Bootstrap case: an org with zero camp years has no lifecycle to enter, so
+    // offer a one-click "Start Camp Year" CTA instead of the archive link.
+    let bootstrapAction: ReactNode;
+    if (!planningYear && (await hasNoCampYears(orgId))) {
+      bootstrapAction = <StartCampYearButton />;
+    }
+
     return (
       <div className="space-y-6">
         <h1 className="font-bold text-2xl">Bookkeeping</h1>
-        <NoActiveYearBanner hasPlanningYear={!!planningYear} />
+        <NoActiveYearBanner hasPlanningYear={!!planningYear} action={bootstrapAction} />
       </div>
     );
   }

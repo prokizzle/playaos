@@ -23,3 +23,15 @@ export async function getPlanningYear(orgId: string) {
   });
   return row ?? null;
 }
+
+/**
+ * Returns true when the org has zero camp_years rows.
+ * Used to gate the first-year bootstrap CTA on the Bookkeeping page.
+ */
+export async function hasNoCampYears(orgId: string): Promise<boolean> {
+  const row = await db.query.campYears.findFirst({
+    columns: { year: true },
+    where: eq(campYears.orgId, orgId),
+  });
+  return row === undefined;
+}

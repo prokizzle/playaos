@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, useTransition } from "react";
+import { type ReactNode, useCallback, useRef, useState, useTransition } from "react";
 
 import { Button } from "@playaos/ui-kit";
 
@@ -24,6 +24,8 @@ interface YearData {
 
 interface YearCardsProps {
   years: YearData[];
+  /** Rendered in the empty state so an org with no years can start its first one. */
+  emptyAction?: ReactNode;
 }
 
 const statusBadge: Record<string, { className: string; label: string }> = {
@@ -202,11 +204,12 @@ function YearCard({ year }: { year: YearData }) {
   );
 }
 
-export function YearCards({ years }: YearCardsProps) {
+export function YearCards({ years, emptyAction }: YearCardsProps) {
   if (years.length === 0) {
     return (
-      <div className="rounded-lg bg-base-100 p-8 text-center text-base-content/50 shadow">
-        No camp years found. Contact a developer to seed initial data.
+      <div className="flex flex-col items-center gap-4 rounded-lg bg-base-100 p-8 text-center shadow">
+        <p className="text-base-content/50">No camp years yet. Start one to begin operations.</p>
+        {emptyAction}
       </div>
     );
   }
