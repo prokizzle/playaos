@@ -2,17 +2,23 @@ import type { ReactElement } from "react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequireAdminContext, mockHasAdminRole, mockGetActiveYear, mockGetPlanningYear, mockRedirect } = vi.hoisted(
-  () => ({
-    mockRequireAdminContext: vi.fn(),
-    mockHasAdminRole: vi.fn(),
-    mockGetActiveYear: vi.fn(),
-    mockGetPlanningYear: vi.fn(),
-    mockRedirect: vi.fn((path: string) => {
-      throw new Error(`REDIRECT:${path}`);
-    }),
+const {
+  mockRequireAdminContext,
+  mockHasAdminRole,
+  mockGetActiveYear,
+  mockGetPlanningYear,
+  mockHasNoCampYears,
+  mockRedirect,
+} = vi.hoisted(() => ({
+  mockRequireAdminContext: vi.fn(),
+  mockHasAdminRole: vi.fn(),
+  mockGetActiveYear: vi.fn(),
+  mockGetPlanningYear: vi.fn(),
+  mockHasNoCampYears: vi.fn(),
+  mockRedirect: vi.fn((path: string) => {
+    throw new Error(`REDIRECT:${path}`);
   }),
-);
+}));
 
 vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
 
@@ -27,6 +33,7 @@ vi.mock("@playa-os/portal-auth/roles", () => ({
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
   getActiveYear: mockGetActiveYear,
   getPlanningYear: mockGetPlanningYear,
+  hasNoCampYears: mockHasNoCampYears,
 }));
 
 vi.mock("@playa-os/portal-data/queries/year-financial-summary", () => ({
@@ -76,6 +83,7 @@ describe("admin bookkeeping page gates", () => {
     mockHasAdminRole.mockResolvedValue(true);
     mockGetActiveYear.mockResolvedValue({ year: 2026 });
     mockGetPlanningYear.mockResolvedValue(null);
+    mockHasNoCampYears.mockResolvedValue(false);
   });
 
   it("redirects to /admin/dashboard when finance role is missing", async () => {
