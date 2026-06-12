@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
-
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import { Button } from "@playaos/ui-kit";
 
 import type { ActionResult, BrandingImageKind, BrandingInput, UploadResult } from "./actions";
 import { BrandingImageField } from "./branding-image-field";
 import { ColorPicker } from "./color-picker";
+import { FormFeedback } from "./form-feedback";
+import { useSettingsForm } from "./use-settings-form";
 
 interface ImageFieldConfig {
   currentUrl: string | null;
@@ -25,10 +25,7 @@ interface BrandingFormProps {
 }
 
 export function BrandingForm({ initialValues, imageFields, actions }: BrandingFormProps) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const { isPending, error, success, submit } = useSettingsForm(actions.updateBranding, "Failed to update branding");
 
   const [authPrimaryColor, setAuthPrimaryColor] = useState(initialValues.authPrimaryColor ?? "");
   const [authLegalCopy, setAuthLegalCopy] = useState(initialValues.authLegalCopy ?? "");
@@ -36,24 +33,10 @@ export function BrandingForm({ initialValues, imageFields, actions }: BrandingFo
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSuccess(false);
-    startTransition(async () => {
-      try {
-        const result = await actions.updateBranding({
-          authPrimaryColor: authPrimaryColor.trim() || null,
-          authLegalCopy: authLegalCopy.trim() || null,
-          authShowPoweredBy,
-        });
-        if (result.success) {
-          setSuccess(true);
-          router.refresh();
-        } else {
-          setError(result.error ?? "Failed to update branding");
-        }
-      } catch {
-        setError("Something went wrong. Please try again.");
-      }
+    submit({
+      authPrimaryColor: authPrimaryColor.trim() || null,
+      authLegalCopy: authLegalCopy.trim() || null,
+      authShowPoweredBy,
     });
   };
 
@@ -82,16 +65,7 @@ export function BrandingForm({ initialValues, imageFields, actions }: BrandingFo
       />
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {error && (
-          <div role="alert" className="alert alert-error text-sm">
-            <span>{error}</span>
-          </div>
-        )}
-        {success && (
-          <div role="alert" className="alert alert-success text-sm">
-            <span>Branding updated</span>
-          </div>
-        )}
+        <FormFeedback error={error} success={success} successMessage="Branding updated" />
 
         <fieldset className="fieldset">
           <legend className="fieldset-legend">Auth Primary Color (hex)</legend>
