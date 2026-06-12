@@ -63,4 +63,22 @@ test.describe("Member shell layout — kit slots @member", () => {
       page.getByRole("menuitem", { name: /sign out/i }).or(page.getByRole("button", { name: /sign out/i })),
     ).toBeVisible();
   });
+
+  test("gate shell hides sidebar nav when attendance gate is shown", async ({ page, authenticateAs }) => {
+    // Authenticate as a member who has not answered attendance
+    await authenticateAs("member-no-onboarding");
+    await page.goto("/member/dashboard");
+
+    // Attendance gate should be visible (the h1 text from AttendanceGate)
+    await expect(page.getByRole("heading", { name: /welcome back/i })).toBeVisible();
+
+    // GateShellLayout root must be present — confirms the gate shell rendered, not MemberShellLayout
+    await expect(page.locator('[data-testid="gate-shell"]')).toBeVisible();
+
+    // No sidebar nav in the DOM at all — GateShellLayout omits the drawer entirely
+    await expect(page.locator(".drawer-side")).not.toBeAttached();
+
+    // UserMenu should still be present in the navbar
+    await expect(page.locator(".navbar .dropdown button").first()).toBeVisible();
+  });
 });

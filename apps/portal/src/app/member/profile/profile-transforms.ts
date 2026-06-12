@@ -3,6 +3,18 @@ import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-year
 import type { ProfileFormData } from "./actions";
 import type { Profile } from "./profile.types";
 
+export const dietaryOptions = [
+  { id: "none", label: "No dietary restrictions or allergies" },
+  { id: "vegan", label: "Vegan" },
+  { id: "vegetarian", label: "Vegetarian" },
+  { id: "gluten_free", label: "Gluten-free" },
+  { id: "dairy_free", label: "Dairy-free / Milk" },
+  { id: "nut_allergy", label: "Nut allergy" },
+  { id: "shellfish", label: "Shellfish allergy" },
+  { id: "egg_allergy", label: "Egg allergy" },
+  { id: "wheat_allergy", label: "Wheat allergy" },
+];
+
 type SocialMedia = { instagram?: string; twitter?: string; tiktok?: string; facebook?: string };
 
 /**
