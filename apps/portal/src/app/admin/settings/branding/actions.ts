@@ -5,6 +5,7 @@ import { organizations } from "@playa-os/db/schema";
 import { insertOrgSchema } from "@playa-os/db/schemas";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { invalidate } from "@playa-os/portal-infra/cache/invalidate";
+import { ForbiddenError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { eq } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -27,7 +28,7 @@ export async function updateBranding(input: BrandingInput) {
     async () => {
       const { orgId, role } = await requireOrgContext();
       if (role !== "admin" && role !== "super_admin") {
-        throw new Error("Only admins can update branding");
+        throw new ForbiddenError("Only admins can update branding");
       }
 
       const parsed = updateBrandingSchema.parse(input);

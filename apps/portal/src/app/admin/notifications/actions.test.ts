@@ -195,7 +195,7 @@ describe("sendPushNotification", () => {
 
     const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("API error");
+    if (!result.success) expect(result.error).toBe("Something went wrong. Please try again.");
     expect(mockInsert).toHaveBeenCalled();
   });
 
@@ -207,7 +207,7 @@ describe("sendPushNotification", () => {
 
     const result = await sendPushNotification({ segments: ["All"], title: "Test", body: "Test body" });
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toBe("Failed to send notification");
+    if (!result.success) expect(result.error).toBe("Something went wrong. Please try again.");
     expect(mockInsert).toHaveBeenCalled();
   });
 });

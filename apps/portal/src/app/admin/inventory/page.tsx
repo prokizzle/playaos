@@ -56,7 +56,7 @@ async function createItem(formData: FormData): Promise<{ error?: string }> {
     });
   } catch (error) {
     logError(error, { action: "createInventoryItem" });
-    return { error: error instanceof Error ? error.message : "Failed to create item" };
+    return { error: "Failed to create item" };
   }
 
   invalidate.adminInventory();
@@ -94,7 +94,7 @@ async function updateItem(formData: FormData): Promise<{ error?: string }> {
       .where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
   } catch (error) {
     logError(error, { action: "updateInventoryItem", extra: { itemId } });
-    return { error: error instanceof Error ? error.message : "Failed to update item" };
+    return { error: "Failed to update item" };
   }
 
   invalidate.adminInventory();
@@ -114,7 +114,7 @@ async function deleteItem(formData: FormData): Promise<{ error?: string }> {
     // would close on a still-existing row. Propagate so the caller can
     // surface the failure instead.
     logError(error, { action: "deleteInventoryItem", extra: { itemId } });
-    return { error: error instanceof Error ? error.message : "Failed to delete item" };
+    return { error: "Failed to delete item" };
   }
 
   invalidate.adminInventory();

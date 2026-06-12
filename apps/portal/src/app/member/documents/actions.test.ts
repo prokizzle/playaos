@@ -187,7 +187,7 @@ describe("signDocument", () => {
     const result = await signDocument("doc-1");
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Insert failed");
+    if (!result.success) expect(result.error).toBe("Something went wrong. Please try again.");
     expect(invalidate.memberDocuments).not.toHaveBeenCalled();
   });
 

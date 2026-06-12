@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button } from "@playaos/ui-kit";
 
 import type { OrphanProfile } from "./get-orphans";
@@ -71,7 +72,8 @@ export function OrphansTab({ orphans, actions }: OrphansTabProps) {
       setSelected(new Set());
       router.refresh();
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : "Failed to delete profiles. Please try again.");
+      logError(err, { action: "orphansTab.deleteProfiles" });
+      setDeleteError("Failed to delete profiles. Please try again.");
     } finally {
       setDeleting(false);
     }
@@ -216,7 +218,8 @@ function InviteSingleButton({
       setOptimisticInvited(true);
       onInvited();
     } catch (err) {
-      setInviteError(err instanceof Error ? err.message : "Failed to send invite. Please try again.");
+      logError(err, { action: "orphansTab.sendInvite" });
+      setInviteError("Failed to send invite. Please try again.");
     } finally {
       setInviting(false);
     }
@@ -253,7 +256,8 @@ function DeleteSingleButton({
       await deleteProfilesAction([orphanId]);
       onDeleted();
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : "Failed to delete. Please try again.");
+      logError(err, { action: "orphansTab.deleteProfile" });
+      setDeleteError("Failed to delete. Please try again.");
     } finally {
       setDeleting(false);
     }

@@ -9,6 +9,7 @@ import { isEmailType } from "@playa-os/portal-data/contracts/emails";
 import type { EmailPreviewId } from "@playa-os/portal-data/email/preview-metadata";
 import { EMAIL_PREVIEW_METADATA } from "@playa-os/portal-data/email/preview-metadata";
 import { REACT_ONLY_TYPES } from "@playa-os/portal-data/email/template-variables";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button, Card } from "@playaos/ui-kit";
 
 import { getEmailPreviewHtml, syncEmailTemplates } from "../actions";
@@ -46,7 +47,8 @@ export function EmailTemplatesPage(): JSX.Element {
         setSyncResult(`Error: ${result.error}`);
       }
     } catch (err) {
-      setSyncResult(`Error: ${err instanceof Error ? err.message : "Sync failed unexpectedly"}`);
+      logError(err, { action: "emailTemplates.sync" });
+      setSyncResult("Error: Sync failed unexpectedly");
     } finally {
       setSyncing(false);
     }

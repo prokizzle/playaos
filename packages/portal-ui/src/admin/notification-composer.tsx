@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import type { NotificationLogEntry } from "@playa-os/portal-data/notifications/log-types";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button, Card } from "@playaos/ui-kit";
 
@@ -75,8 +76,8 @@ export function NotificationComposer({ actions, history }: NotificationComposerP
     } catch (err) {
       // Action threw instead of returning Result — keep the loading state
       // resettable so the button isn't stuck disabled.
-      const msg = err instanceof Error ? err.message : "Failed to send notification";
-      setResult({ type: "error", message: msg });
+      logError(err, { action: "notificationComposer.send" });
+      setResult({ type: "error", message: "Failed to send notification. Please try again." });
     } finally {
       setSending(false);
     }

@@ -10,21 +10,45 @@ type ActionContext = {
 };
 
 /**
+ * Generic copy shown to users when the underlying error message is not safe
+ * to render (unexpected failures, raw database/query errors). The real error
+ * is still logged via logError() for diagnosis.
+ */
+export const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
+
+// Codes whose messages are intentional, user-facing business-rule copy and
+// are safe to render directly (validation hints, permission/auth notices,
+// not-found, conflicts, plan-limit upsells). Everything else — UNKNOWN and
+// DATABASE in particular — carries raw exception text and must be replaced
+// with GENERIC_ERROR_MESSAGE before it reaches the UI.
+const USER_SAFE_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+  "AUTH_REQUIRED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "VALIDATION",
+  "CONFLICT",
+  "PLAN_LIMIT",
+]);
+
+/**
  * Wraps an async action with standardized error handling.
  * - Catches all errors
  * - Logs via environment-aware logger
- * - Returns consistent Result<T> shape
+ * - Returns consistent Result<T> shape, sanitizing unsafe error messages so
+ *   raw exception/database text is never surfaced to users.
  */
 export async function withErrorHandling<T>(fn: () => Promise<T>, ctx: ActionContext): Promise<Result<T>> {
   try {
     const data = await fn();
     return { success: true, data };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-
     logError(error, ctx);
 
-    return err(message, categorizeError(error));
+    const code = categorizeError(error);
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    const message = USER_SAFE_CODES.has(code) ? rawMessage : GENERIC_ERROR_MESSAGE;
+
+    return err(message, code);
   }
 }
 
