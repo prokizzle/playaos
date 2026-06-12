@@ -72,6 +72,7 @@ export async function processDueRetries(orgId?: string): Promise<number> {
         // Individual DB error shouldn't block the batch. Log and skip —
         // don't mark soft_bounced (the row state wasn't updated, so
         // the next cron run will re-attempt it naturally).
+        // biome-ignore lint/suspicious/noConsole: structured error log
         console.error("[email-retry-executor]", err);
       }
     }

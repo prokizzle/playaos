@@ -2,7 +2,6 @@
 
 import { type ReactNode, useState } from "react";
 
-import { ActionButton } from "./ActionButton";
 import { ActionForm, type ActionFormField, type ActionFormResult } from "./ActionForm";
 import { Button } from "./Button";
 
@@ -36,7 +35,7 @@ const TABS: Array<{ key: Tab; label: string }> = [
  * Each tab independently handles pending/error state via the underlying primitives.
  */
 export function AnnotationPanel({
-  applicationId,
+  applicationId: _applicationId,
   noteFields,
   tagFields,
   scoreFields,

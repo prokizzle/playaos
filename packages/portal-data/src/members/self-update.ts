@@ -19,8 +19,6 @@ const MEMBER_SELF_EDITABLE = [
   "yearJoined",
 ] as const;
 
-type MemberSelfEditableField = (typeof MEMBER_SELF_EDITABLE)[number];
-
 export interface MemberSelfUpdatePayload {
   bio?: string | null;
   playaName?: string | null;
