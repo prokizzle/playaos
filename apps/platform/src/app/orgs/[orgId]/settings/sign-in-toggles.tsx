@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import type { SignInInput } from "./actions";
+import { FormFeedback } from "./form-feedback";
 
 interface SignInTogglesProps {
   initialValues: SignInInput;
@@ -44,11 +45,7 @@ export function SignInToggles({ initialValues, actions }: SignInTogglesProps) {
 
   return (
     <div className="space-y-4">
-      {error && (
-        <div role="alert" className="alert alert-error text-sm">
-          <span>{error}</span>
-        </div>
-      )}
+      <FormFeedback error={error} />
       <label className="label cursor-pointer justify-start gap-3">
         <input
           type="checkbox"
