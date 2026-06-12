@@ -30,6 +30,7 @@ export function logQueueDepth(metrics: {
   dead: number;
   suppressed: number;
 }): void {
+  // biome-ignore lint/suspicious/noConsole: structured Vercel log line
   console.info(
     JSON.stringify({
       event: "email_retry_queue_depth",
@@ -52,6 +53,7 @@ export function logDomainMetrics(metrics: RetryMetrics[]): void {
     if (total === 0) continue;
     const bounceRate = (m.bounced + m.complained) / total;
 
+    // biome-ignore lint/suspicious/noConsole: structured Vercel log line
     console.info(
       JSON.stringify({
         event: "email_retry_domain_metrics",

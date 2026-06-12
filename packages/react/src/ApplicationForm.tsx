@@ -168,7 +168,7 @@ function TextField(props: {
       <input
         id={fieldId}
         type={props.type ?? "text"}
-        className={`playaos-af__input${props.error ? " playaos-af__input--error" : ""}`}
+        className={`playaos-af__input${props.error ? "playaos-af__input--error" : ""}`}
         value={props.value}
         placeholder={props.placeholder}
         onChange={(e) => props.onChange(e.target.value)}
@@ -198,7 +198,7 @@ function TextAreaField(props: {
       <textarea
         id={fieldId}
         rows={props.rows ?? 3}
-        className={`playaos-af__textarea${props.error ? " playaos-af__textarea--error" : ""}`}
+        className={`playaos-af__textarea${props.error ? "playaos-af__textarea--error" : ""}`}
         value={props.value}
         placeholder={props.placeholder}
         onChange={(e) => props.onChange(e.target.value)}
@@ -222,7 +222,7 @@ function RadioGroup<T extends string>(props: {
   return (
     <fieldset className="playaos-af__field">
       <legend className="playaos-af__label">{props.label}</legend>
-      <div className={`playaos-af__radio-group${props.inline ? " playaos-af__radio-group--inline" : ""}`}>
+      <div className={`playaos-af__radio-group${props.inline ? "playaos-af__radio-group--inline" : ""}`}>
         {props.options.map((opt) => (
           <label className="playaos-af__radio" key={opt.value}>
             <input
@@ -330,7 +330,7 @@ export function ApplicationForm({
           <span
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length static progress bar
             key={i}
-            className={`playaos-af__progress-step${i <= step ? " playaos-af__progress-step--done" : ""}`}
+            className={`playaos-af__progress-step${i <= step ? "playaos-af__progress-step--done" : ""}`}
           />
         ))}
       </div>

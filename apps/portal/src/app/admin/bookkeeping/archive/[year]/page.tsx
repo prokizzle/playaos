@@ -37,7 +37,7 @@ export default async function YearArchiveDetailPage({ params }: { params: Promis
     where: and(eq(campYears.year, year), eq(campYears.orgId, orgId)),
   });
 
-  if (!campYear || campYear.status !== "finalized") {
+  if (campYear?.status !== "finalized") {
     notFound();
   }
 

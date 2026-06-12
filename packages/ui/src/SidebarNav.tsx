@@ -104,7 +104,7 @@ export function SidebarNav({
           return (
             <div
               key={`top-${section.items[0]?.href ?? ""}`}
-              className={`flex flex-col gap-0.5${section.separated ? " mt-2 border-t pt-2" : ""}`}
+              className={`flex flex-col gap-0.5${section.separated ? "mt-2 border-t pt-2" : ""}`}
             >
               {section.items.map(renderItem)}
             </div>
@@ -115,7 +115,7 @@ export function SidebarNav({
           "collapse-title min-h-0 px-3 py-2 font-semibold text-base-content/50 text-sm uppercase tracking-wider";
         if (!accordion) {
           return (
-            <div key={section.title} className={`mt-2${section.separated ? " border-t pt-2" : ""}`}>
+            <div key={section.title} className={`mt-2${section.separated ? "border-t pt-2" : ""}`}>
               <div className={titleClass}>
                 {TitleIcon ? <TitleIcon className="mr-2 inline h-4 w-4" /> : null}
                 {section.title}
@@ -128,7 +128,7 @@ export function SidebarNav({
         return (
           <div
             key={section.title}
-            className={`collapse-arrow collapse mt-2 rounded-none${section.separated ? " border-t" : ""}`}
+            className={`collapse-arrow collapse mt-2 rounded-none${section.separated ? "border-t" : ""}`}
           >
             <input type="radio" name={radioName} defaultChecked={open} className="min-h-0" aria-label={section.title} />
             <div className={titleClass}>

@@ -567,7 +567,7 @@ export function RuleBuilder({
           {error}
         </p>
       )}
-      {saveMessage && <p className="text-success text-sm">{saveMessage}</p>}
+      {saveMessage && <p className="text-sm text-success">{saveMessage}</p>}
 
       <div className="flex items-center gap-2 border-base-300 border-t pt-3">
         <Button variant="primary" size="sm" type="button" onClick={handleSave} disabled={isPending}>

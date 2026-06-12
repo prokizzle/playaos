@@ -102,7 +102,7 @@ export default async function IntegrationsSettingsPage({ searchParams }: PagePro
         <ResendContactSyncPanel actions={{ setupContactSync, triggerContactSync }} />
       </Card>
 
-      <div className="border-base-300 border-t pt-6 space-x-6">
+      <div className="space-x-6 border-base-300 border-t pt-6">
         <Link href="/admin/settings/scheduling" className="text-primary text-sm hover:underline">
           Vibe check scheduling settings &rarr;
         </Link>

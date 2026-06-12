@@ -56,7 +56,7 @@ export async function computeAvailableSlots(
 ): Promise<AvailableSlot[]> {
   const now = new Date();
   const minStart = new Date(now.getTime() + params.minNoticeHours * 60 * 60 * 1000);
-  const maxEnd = new Date(now.getTime() + params.maxDaysAhead * 24 * 60 * 60 * 1000);
+  const _maxEnd = new Date(now.getTime() + params.maxDaysAhead * 24 * 60 * 60 * 1000);
 
   // Fetch active interviewers
   const activeInterviewers = await client
