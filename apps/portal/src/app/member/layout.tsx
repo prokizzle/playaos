@@ -17,6 +17,7 @@ import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { ToastProvider } from "@playa-os/portal-ui/ui/toast";
 import { Button, MemberShellLayout } from "@playaos/ui-kit";
 import { and, eq, inArray } from "drizzle-orm";
@@ -120,7 +121,11 @@ export default async function MemberLayout({ children }: { children: React.React
   // A: Ensure a camp year row exists for any non-applicant member on the active year.
   // approveApplication creates it, but manual creates and backfills may not.
   if (!campYearData && activeYear && profile?.role !== "applicant") {
-    await upsertCampYear(profileId, activeYear.year, orgId);
+    try {
+      await upsertCampYear(profileId, activeYear.year, orgId);
+    } catch (err) {
+      logError(err, { action: "member/layout/upsertCampYear", extra: { profileId, year: activeYear.year, orgId } });
+    }
   }
 
   // Supabase Auth owns account credentials; password setup is handled from
