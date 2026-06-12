@@ -16,17 +16,18 @@ export interface AttendanceGateActions {
 
 export function AttendanceGate({
   memberName,
+  year,
   actions,
   logoSrc,
 }: {
   memberName: string;
+  year: number;
   actions: AttendanceGateActions;
   logoSrc?: string;
 }) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const year = new Date().getFullYear();
 
   async function handleResponse(response: AttendanceResponse) {
     setIsSubmitting(true);
