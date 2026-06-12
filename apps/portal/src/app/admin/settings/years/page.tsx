@@ -7,6 +7,7 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { and, count, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
+import { StartCampYearButton } from "../../bookkeeping/components/start-camp-year-button";
 import { YearCards } from "./year-cards";
 
 export const metadata: Metadata = {
@@ -95,7 +96,7 @@ export default async function YearsSettingsPage() {
         </span>
       </div>
 
-      <YearCards years={yearsWithContext} />
+      <YearCards years={yearsWithContext} emptyAction={<StartCampYearButton />} />
     </div>
   );
 }

@@ -30,6 +30,40 @@ async function requireFinanceAdminContext() {
   return ctx;
 }
 /**
+ * Bootstrap the first camp year for an org that has none yet.
+ * Creates the year directly in active state. Only permitted when zero camp years
+ * exist — every other transition goes through the planning → active → finalized
+ * lifecycle (activateYear / closeYear). Admin-gated so it works from both the
+ * Bookkeeping banner and the Camp Years settings page.
+ */
+export async function startCampYear(year: number): Promise<Result<void>> {
+  return withErrorHandling(
+    async () => {
+      const { orgId } = await requireAdminContext();
+
+      const existing = await db.query.campYears.findFirst({
+        where: eq(campYears.orgId, orgId),
+        columns: { year: true },
+      });
+      if (existing) {
+        throw new ConflictError("This org already has camp years. Use the year lifecycle to manage them.");
+      }
+
+      await db.insert(campYears).values({
+        year,
+        status: "active",
+        startedAt: new Date().toISOString(),
+        orgId,
+      });
+
+      invalidate.adminBookkeeping();
+      invalidate.settingsYears();
+    },
+    { action: "startCampYear", extra: { year } },
+  );
+}
+
+/**
  * Activate a planning year — transitions planning → active.
  * Blocks if a *different* year is currently active. No-ops if the requested year is already active.
  */

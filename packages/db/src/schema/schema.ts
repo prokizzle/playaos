@@ -1237,7 +1237,7 @@ export const campSettings = pgTable(
 export const campYears = pgTable(
   "camp_years",
   {
-    year: integer().primaryKey().notNull(),
+    year: integer().notNull(),
     status: text().default("planning").notNull(),
     startedAt: timestamp("started_at", { withTimezone: true, mode: "string" }),
     finalizedAt: timestamp("finalized_at", { withTimezone: true, mode: "string" }),
@@ -1255,10 +1255,11 @@ export const campYears = pgTable(
       name: "camp_years_org_id_organizations_id_fk",
     }),
     foreignKey({
-      columns: [table.rolledFromYear],
-      foreignColumns: [table.year],
+      columns: [table.rolledFromYear, table.orgId],
+      foreignColumns: [table.year, table.orgId],
       name: "camp_years_rolled_from_year_fkey",
     }),
+    primaryKey({ columns: [table.year, table.orgId], name: "camp_years_pkey" }),
     pgPolicy("camp_years_select_org", {
       as: "permissive",
       for: "select",
