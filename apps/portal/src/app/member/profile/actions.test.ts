@@ -141,7 +141,7 @@ describe("updateProfile", () => {
     const result = await updateProfile({ first_name: "Test", last_name: "User" });
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Not authenticated");
+    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
   });
 
   it("returns error when first_name is empty", async () => {
@@ -275,7 +275,7 @@ describe("updateProfile", () => {
     const result = await updateProfile({ first_name: "Test", last_name: "User" });
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Database error");
+    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
   });
 
   it("handles optional fields as null when empty", async () => {
@@ -672,7 +672,7 @@ describe("uploadPhoto", () => {
     const result = await uploadPhoto(formData);
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Not authenticated");
+    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
   });
 
   it("returns error when no file is provided", async () => {
@@ -715,7 +715,7 @@ describe("uploadPhoto", () => {
     const result = await uploadPhoto(formData);
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Storage upload failed");
+    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
   });
 
   it("uploads photo successfully", async () => {
@@ -769,7 +769,7 @@ describe("uploadPhoto", () => {
     const result = await uploadPhoto(formData);
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Profile update failed");
+    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
   });
 
   it("uploads webp photo successfully with correct extension", async () => {
@@ -1044,7 +1044,7 @@ describe("updateCommunicationPreferences", () => {
     const result = await updateCommunicationPreferences(true);
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Not authenticated");
+    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
   });
 
   it("sets marketingOptInAt timestamp when opting in", async () => {
@@ -1067,7 +1067,7 @@ describe("updateCommunicationPreferences", () => {
     const result = await updateCommunicationPreferences(true);
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Database error");
+    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
   });
 
   it("returns success on successful update", async () => {
@@ -1093,7 +1093,7 @@ describe("updateAdminNotificationPreferences", () => {
     const result = await updateAdminNotificationPreferences(validPrefs);
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Not authenticated");
+    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
   });
 
   it("returns error when user is not admin", async () => {
@@ -1141,7 +1141,7 @@ describe("updateAdminNotificationPreferences", () => {
     const result = await updateAdminNotificationPreferences(validPrefs);
 
     expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Update failed");
+    if (!result.success) expect(result.error).toContain("Something went wrong. Please try again.");
   });
 
   it("returns error when profile has null role", async () => {

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button } from "@playaos/ui-kit";
 import { AlertTriangle, Loader2 } from "lucide-react";
 
@@ -33,7 +34,8 @@ export function CloseYearButton({ year }: CloseYearButtonProps) {
       dialogRef.current?.close();
       router.refresh();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Failed to close the year. Please try again.");
+      logError(error, { action: "bookkeeping.closeYear" });
+      setError("Failed to close the year. Please try again.");
     } finally {
       setIsLoading(false);
     }

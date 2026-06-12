@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button } from "@playaos/ui-kit";
 
 export interface RecordPaymentDialogActions {
@@ -41,7 +42,8 @@ export function RecordPaymentDialog({ members, actions }: RecordPaymentDialogPro
       dialogRef.current?.close();
       setSelectedMember("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to record payment");
+      logError(err, { action: "recordPaymentDialog.record" });
+      setError("Failed to record payment. Please try again.");
     } finally {
       setLoading(false);
     }

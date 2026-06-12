@@ -47,7 +47,7 @@ describe("sendPaymentNudge", () => {
     const result = await sendPaymentNudge("nonexistent");
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error).toBe("Member not found");
+      expect(result.error).toBe("Something went wrong. Please try again.");
     }
   });
 });

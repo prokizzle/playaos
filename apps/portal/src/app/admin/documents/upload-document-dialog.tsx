@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button } from "@playaos/ui-kit";
 
 import { type FileWithPreview, useR2Upload } from "@/hooks/use-r2-upload";
@@ -99,7 +100,8 @@ export function UploadDocumentDialog({ actions }: UploadDocumentDialogProps) {
         setError(result.error);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "An unexpected error occurred");
+      logError(e, { action: "uploadDocumentDialog.create" });
+      setError("An unexpected error occurred. Please try again.");
     } finally {
       setSaving(false);
     }

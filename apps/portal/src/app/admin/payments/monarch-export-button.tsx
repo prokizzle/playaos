@@ -65,7 +65,7 @@ export function MonarchExportButton({ actions }: MonarchExportButtonProps) {
       dialogRef.current?.close();
     } catch (error) {
       logError(error, { action: "exportForMonarch" });
-      setExportError(error instanceof Error ? error.message : "Failed to export Monarch CSV.");
+      setExportError("Failed to export Monarch CSV.");
     } finally {
       setIsExporting(false);
     }

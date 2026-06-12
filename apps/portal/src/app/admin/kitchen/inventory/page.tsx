@@ -51,7 +51,7 @@ async function createKitchenItem(formData: FormData): Promise<{ error?: string }
     });
   } catch (error) {
     logError(error, { action: "createKitchenInventoryItem" });
-    return { error: error instanceof Error ? error.message : "Failed to create item" };
+    return { error: "Failed to create item" };
   }
 
   invalidate.adminInventory();
@@ -87,7 +87,7 @@ async function updateKitchenItem(formData: FormData): Promise<{ error?: string }
       .where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
   } catch (error) {
     logError(error, { action: "updateKitchenInventoryItem", extra: { itemId } });
-    return { error: error instanceof Error ? error.message : "Failed to update item" };
+    return { error: "Failed to update item" };
   }
 
   invalidate.adminInventory();
@@ -105,7 +105,7 @@ async function deleteItem(formData: FormData): Promise<{ error?: string }> {
     await db.delete(inventoryItems).where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.orgId, orgId)));
   } catch (error) {
     logError(error, { action: "deleteInventoryItem" });
-    return { error: error instanceof Error ? error.message : "Failed to delete item" };
+    return { error: "Failed to delete item" };
   }
 
   invalidate.adminInventory();
