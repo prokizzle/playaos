@@ -7,6 +7,7 @@ import {
   documentSignatures,
   documents,
   memberCampYears,
+  organizations,
   profiles,
   shelterAssignments,
   shelters,
@@ -54,7 +55,6 @@ export default async function MemberLayout({ children }: { children: React.React
     return <main className="flex-1 p-4 md:p-8">{children}</main>;
   }
 
-  const logo = getLogoProps();
   const { profileId, orgId } = await requireOrgContext();
 
   const activeYear = await getActiveYear(orgId);
@@ -62,7 +62,7 @@ export default async function MemberLayout({ children }: { children: React.React
 
   // Profile id = auth user id (1:1 relationship)
   // Note: is_developer grants admin portal access without changing role
-  const [profileData, campYearData] = await Promise.all([
+  const [profileData, campYearData, orgData] = await Promise.all([
     db.query.profiles.findFirst({
       where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
       columns: {
@@ -89,7 +89,13 @@ export default async function MemberLayout({ children }: { children: React.React
       ),
       columns: { transportMode: true, attendanceResponse: true, shelterWizardDone: true },
     }),
+    db.query.organizations.findFirst({
+      where: eq(organizations.id, orgId),
+      columns: { logoUrl: true, heroUrl: true, name: true },
+    }),
   ]);
+
+  const logo = getLogoProps(orgData ?? undefined);
 
   const campYear = campYearData as {
     transportMode?: string | null;
