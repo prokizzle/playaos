@@ -6,12 +6,23 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 
 import type { AttendanceResponse } from "@playa-os/portal-data/queries/camp-years";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { PartyPopper } from "lucide-react";
 
+const ATTENDANCE_SAVE_ERROR = "We couldn't save your attendance response. Please try again in a moment.";
+
 export interface AttendanceGateActions {
   setAttendanceResponse: (response: AttendanceResponse) => Promise<Result<void>>;
+}
+
+function getAttendanceErrorMessage(result: Result<void>) {
+  if (result.success) return null;
+  if (result.code === "VALIDATION" || result.code === "AUTH_REQUIRED" || result.code === "FORBIDDEN") {
+    return result.error;
+  }
+  return ATTENDANCE_SAVE_ERROR;
 }
 
 export function AttendanceGate({
@@ -32,12 +43,24 @@ export function AttendanceGate({
   async function handleResponse(response: AttendanceResponse) {
     setIsSubmitting(true);
     setError(null);
-    const result = await actions.setAttendanceResponse(response);
-    if (result.success) {
-      router.refresh();
-    } else {
-      setError(result.error ?? "Something went wrong. Please try again.");
-      setIsSubmitting(false);
+    let shouldResetSubmitting = true;
+
+    try {
+      const result = await actions.setAttendanceResponse(response);
+      if (result.success) {
+        shouldResetSubmitting = false;
+        router.refresh();
+        return;
+      }
+
+      setError(getAttendanceErrorMessage(result));
+    } catch (error) {
+      logError(error, { action: "attendanceGate.setAttendanceResponse" });
+      setError(ATTENDANCE_SAVE_ERROR);
+    } finally {
+      if (shouldResetSubmitting) {
+        setIsSubmitting(false);
+      }
     }
   }
 
