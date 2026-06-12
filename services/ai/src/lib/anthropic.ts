@@ -42,7 +42,7 @@ export async function generateText(prompt: string, options?: GenerateTextOptions
   const response = await getClient().messages.create(params);
 
   const textBlock = response.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") {
+  if (textBlock?.type !== "text") {
     throw new Error("Anthropic returned no text content");
   }
 

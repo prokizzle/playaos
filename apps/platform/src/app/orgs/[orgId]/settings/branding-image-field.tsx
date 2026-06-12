@@ -71,9 +71,10 @@ export function BrandingImageField({ label, currentUrl, uploadAction, removeActi
 
       <div className="flex items-center gap-4">
         {currentUrl ? (
+          // biome-ignore lint/performance/noImgElement: preview uses a runtime URL, dimensions unknown
           <img src={currentUrl} alt={`${label} preview`} className="max-h-24 rounded border border-base-300" />
         ) : (
-          <div className="flex h-24 w-24 items-center justify-center rounded border border-dashed border-base-300 text-xs text-base-content/60">
+          <div className="flex h-24 w-24 items-center justify-center rounded border border-base-300 border-dashed text-base-content/60 text-xs">
             No image
           </div>
         )}

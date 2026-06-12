@@ -1,7 +1,6 @@
 "use client";
 
 import { ActionButton } from "./ActionButton";
-import { Button } from "./Button";
 
 export type TransitionStatus = "invite_sent" | "approved" | "waitlisted" | "rejected";
 
