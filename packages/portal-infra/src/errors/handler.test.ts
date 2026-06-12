@@ -1,7 +1,7 @@
 import { PlanLimitError } from "@playa-os/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AuthError, NotFoundError } from "./errors";
+import { ActionError, AuthError, NotFoundError } from "./errors";
 import { withErrorHandling } from "./handler";
 import { logError } from "./logger";
 
@@ -27,8 +27,8 @@ describe("withErrorHandling", () => {
     expect(result).toEqual({ success: true, data: undefined });
   });
 
-  it("returns failure result when function throws Error", async () => {
-    const error = new Error("Something went wrong");
+  it("sanitizes raw messages for unknown errors but still logs the original", async () => {
+    const error = new Error("Failed query: select * from profiles where secret = $1");
 
     const result = await withErrorHandling(
       async () => {
@@ -39,10 +39,28 @@ describe("withErrorHandling", () => {
 
     expect(result).toEqual({
       success: false,
-      error: "Something went wrong",
+      error: "Something went wrong. Please try again.",
       code: "UNKNOWN",
     });
+    // The raw query text is logged for diagnosis but never returned to the UI.
     expect(logError).toHaveBeenCalledWith(error, { action: "testAction" });
+  });
+
+  it("sanitizes DATABASE error messages", async () => {
+    const error = new ActionError("Failed query: insert into payments ...", "DATABASE");
+
+    const result = await withErrorHandling(
+      async () => {
+        throw error;
+      },
+      { action: "recordPayment" },
+    );
+
+    expect(result).toEqual({
+      success: false,
+      error: "Something went wrong. Please try again.",
+      code: "DATABASE",
+    });
   });
 
   it("returns failure result with correct code for AuthError", async () => {
@@ -96,7 +114,7 @@ describe("withErrorHandling", () => {
     });
   });
 
-  it("handles non-Error throws", async () => {
+  it("handles non-Error throws with a sanitized message", async () => {
     const result = await withErrorHandling(
       async () => {
         throw "string error";
@@ -106,7 +124,7 @@ describe("withErrorHandling", () => {
 
     expect(result).toEqual({
       success: false,
-      error: "string error",
+      error: "Something went wrong. Please try again.",
       code: "UNKNOWN",
     });
   });

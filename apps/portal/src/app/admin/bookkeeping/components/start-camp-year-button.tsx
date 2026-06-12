@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button } from "@playaos/ui-kit";
 import { CalendarPlus, Loader2 } from "lucide-react";
 
@@ -28,7 +29,8 @@ export function StartCampYearButton() {
 
       router.refresh();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Failed to start camp year. Please try again.");
+      logError(error, { action: "bookkeeping.startCampYear" });
+      setError("Failed to start camp year. Please try again.");
     } finally {
       setIsLoading(false);
     }

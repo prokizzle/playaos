@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import type { RefundablePaymentOption } from "@playa-os/portal-data/billing/refund-ledger";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 
@@ -76,7 +77,8 @@ export function RecordRefundDialog({ members, refundablePayments, actions }: Rec
         setErrorMessage(result.error ?? "Failed to record refund");
       }
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Failed to record refund");
+      logError(error, { action: "recordRefundDialog.record" });
+      setErrorMessage("Failed to record refund. Please try again.");
     } finally {
       setLoading(false);
     }

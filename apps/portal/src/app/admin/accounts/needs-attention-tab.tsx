@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button } from "@playaos/ui-kit";
 
 import type { AttentionProfile } from "./get-needs-attention";
@@ -71,7 +72,8 @@ export function NeedsAttentionTab({ profiles, actions }: NeedsAttentionTabProps)
       setSelected(new Set());
       router.refresh();
     } catch (err) {
-      setPromoteError(err instanceof Error ? err.message : "Promotion failed. Please try again.");
+      logError(err, { action: "needsAttentionTab.promoteToActive" });
+      setPromoteError("Promotion failed. Please try again.");
     } finally {
       setPromoting(false);
     }

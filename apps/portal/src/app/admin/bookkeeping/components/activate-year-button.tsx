@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button } from "@playaos/ui-kit";
 import { ArrowRight, Loader2 } from "lucide-react";
 
@@ -31,7 +32,8 @@ export function ActivateYearButton({ year }: ActivateYearButtonProps) {
 
       router.push("/admin/bookkeeping");
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Failed to activate year. Please try again.");
+      logError(error, { action: "bookkeeping.activateYear" });
+      setError("Failed to activate year. Please try again.");
     } finally {
       setIsLoading(false);
     }

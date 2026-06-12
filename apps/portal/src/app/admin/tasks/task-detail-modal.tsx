@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { getAllowedTaskStatuses } from "@playa-os/portal-data/contracts/tasks";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button } from "@playaos/ui-kit";
 
 interface Admin {
@@ -75,7 +76,8 @@ export function TaskDetailModal({
         await updateAction(formData);
         setIsEditing(false);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to save. Please try again.");
+        logError(err, { action: "taskDetailModal.update" });
+        setError("Failed to save. Please try again.");
       }
     });
   }

@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { logError } from "@playa-os/portal-infra/errors/logger";
 import { Button } from "@playaos/ui-kit";
 
 import type { DuplicateProfile } from "./detect-duplicates";
@@ -78,7 +79,8 @@ export function MergeWizard({ profiles, actions }: MergeWizardProps) {
       setResult(res);
       setStep("result");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Merge failed");
+      logError(err, { action: "mergeWizard.mergeAccounts" });
+      setError("Merge failed. Please try again.");
     } finally {
       setMerging(false);
     }
