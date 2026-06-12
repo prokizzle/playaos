@@ -1,0 +1,76 @@
+name: Lint Postgres Migrations
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/*.sql"
+      - ".github/workflows/lint-postgres-migrations.yml"
+      - ".squawk.toml"
+
+concurrency:
+  group: lint-postgres-migrations-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  squawk:
+    name: Squawk
+    runs-on: self-hosted
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Install squawk-cli
+        run: npm install --global squawk-cli@2.57.0
+
+      - name: Find changed Supabase migrations
+        id: changed-migrations
+        run: |
+          set -euo pipefail
+
+          mapfile -t migration_files < <(
+            git diff --diff-filter=ACMR --name-only \
+              "${{ github.event.pull_request.base.sha }}...HEAD" \
+              -- "supabase/migrations/*.sql"
+          )
+
+          if [ ${#migration_files[@]} -eq 0 ]; then
+            echo "has_files=false" >> "$GITHUB_OUTPUT"
+            echo "No changed Supabase migrations found."
+            exit 0
+          fi
+
+          printf 'Changed migrations:\n%s\n' "${migration_files[*]}"
+          printf 'files=%s\n' "${migration_files[*]}" >> "$GITHUB_OUTPUT"
+          echo "has_files=true" >> "$GITHUB_OUTPUT"
+
+      - name: Show squawk version
+        if: steps.changed-migrations.outputs.has_files == 'true'
+        run: squawk --version
+
+      - name: Lint changed Supabase migrations
+        if: steps.changed-migrations.outputs.has_files == 'true'
+        env:
+          SQUAWK_GITHUB_TOKEN: ${{ github.token }}
+          SQUAWK_GITHUB_REPO_OWNER: ${{ github.repository_owner }}
+          SQUAWK_GITHUB_REPO_NAME: ${{ github.event.repository.name }}
+          SQUAWK_GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
+          MIGRATION_FILES: ${{ steps.changed-migrations.outputs.files }}
+        run: |
+          read -ra files <<< "$MIGRATION_FILES"
+          squawk upload-to-github \
+            --config .squawk.toml \
+            --fail-on-violations \
+            --exclude-path supabase/migrations/20260420072325_remote_schema.sql \
+            "${files[@]}"
