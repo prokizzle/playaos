@@ -78,6 +78,12 @@ export function ProfileGate({ profile, actions, logoSrc }: ProfileGateProps) {
     setError(null);
     setIsSubmitting(true);
 
+    if (showDietary && dietary.length === 0) {
+      setError("Please select at least one dietary option.");
+      setIsSubmitting(false);
+      return;
+    }
+
     const result = await actions.updateRequiredFields({
       first_name: firstName,
       last_name: lastName,
@@ -216,9 +222,10 @@ export function ProfileGate({ profile, actions, logoSrc }: ProfileGateProps) {
                       type="checkbox"
                       className="checkbox checkbox-sm"
                       checked={dietary.includes(opt.id)}
-                      onChange={() =>
-                        setDietary((prev) => toggleDietaryRestriction(prev, opt.id, !prev.includes(opt.id)))
-                      }
+                      onChange={() => {
+                        setDietary((prev) => toggleDietaryRestriction(prev, opt.id, !prev.includes(opt.id)));
+                        setError((prev) => (prev === "Please select at least one dietary option." ? null : prev));
+                      }}
                     />
                     <span className="text-sm">{opt.label}</span>
                   </label>

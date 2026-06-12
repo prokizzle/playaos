@@ -27,7 +27,6 @@ const teamOptions = [
   { id: "general", label: "General", description: "MOOP sweeps, ice runs, odd jobs" },
 ];
 
-const currentYear = new Date().getFullYear();
 const campName = process.env.NEXT_PUBLIC_CAMP_NAME || "Camp";
 
 function ProfileSection({ title, children }: { title: string; children: React.ReactNode }) {
@@ -54,10 +53,12 @@ interface ProfileFormProps {
   member: Profile;
   initialReferrer: Referrer | null;
   gravatarUrl?: string | null;
+  year?: number;
   onSave?: (data: ProfileFormData) => Promise<Result<void>>;
 }
 
-export function ProfileForm({ member, initialReferrer, gravatarUrl = null, onSave }: ProfileFormProps) {
+export function ProfileForm({ member, initialReferrer, gravatarUrl = null, year, onSave }: ProfileFormProps) {
+  const currentYear = year ?? new Date().getFullYear();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
