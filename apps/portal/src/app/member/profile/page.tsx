@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 
+import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Card, PageHeader } from "@playaos/ui-kit";
 
 import { getGravatarUrl } from "@/lib/gravatar";
@@ -9,7 +11,8 @@ import { PhotoUpload } from "./photo-upload";
 import { ProfileForm } from "./profile-form";
 
 export default async function ProfilePage() {
-  const member = await getMember();
+  const { orgId } = await requireOrgContext();
+  const [member, activeYear] = await Promise.all([getMember(), getActiveYear(orgId)]);
 
   if (!member) {
     redirect("/login");
@@ -36,7 +39,7 @@ export default async function ProfilePage() {
         </div>
       </Card>
 
-      <ProfileForm member={member} initialReferrer={referrer} gravatarUrl={gravatarUrl} />
+      <ProfileForm member={member} initialReferrer={referrer} gravatarUrl={gravatarUrl} year={activeYear?.year} />
     </div>
   );
 }
