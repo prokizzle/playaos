@@ -21,6 +21,10 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 const ASSIGNABLE_MEMBER_ROLES = ["member", "admin", "super_admin"] as const;
 type AssignableRole = (typeof ASSIGNABLE_MEMBER_ROLES)[number];
 
+function isAssignableMemberRole(role: unknown): role is AssignableRole {
+  return typeof role === "string" && (ASSIGNABLE_MEMBER_ROLES as readonly string[]).includes(role);
+}
+
 export type MemberWriteErrorCode = "validation" | "not_found" | "conflict" | "plan_limit" | "internal";
 
 export type MemberWriteResult<T> = { ok: true; value: T } | { ok: false; code: MemberWriteErrorCode; error: string };
@@ -89,7 +93,7 @@ export async function createMemberForOrg(input: CreateMemberInput): Promise<Memb
   const role: AssignableRole = input.role ?? "member";
   const status = input.status ?? "active";
 
-  if (!ASSIGNABLE_MEMBER_ROLES.includes(role)) {
+  if (!isAssignableMemberRole(role)) {
     return {
       ok: false,
       code: "validation",
