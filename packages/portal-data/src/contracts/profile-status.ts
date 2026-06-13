@@ -34,6 +34,7 @@ export const PROFILE_STATUSES = [
 ] as const;
 
 export type ProfileStatus = (typeof PROFILE_STATUSES)[number];
+const PROFILE_STATUS_SET = new Set<string>(PROFILE_STATUSES);
 
 /** Terminal statuses - no further transitions allowed */
 export const TERMINAL_PROFILE_STATUSES: ProfileStatus[] = ["rejected"];
@@ -82,7 +83,7 @@ export function assertValidProfileTransition(from: ProfileStatus | null, to: Pro
  */
 export function assertValidProfileStatus(status: string): asserts status is ProfileStatus {
   requires(
-    PROFILE_STATUSES.includes(status as ProfileStatus),
+    PROFILE_STATUS_SET.has(status),
     `Invalid profile status: ${status}. Valid statuses: [${PROFILE_STATUSES.join(", ")}]`,
   );
 }
