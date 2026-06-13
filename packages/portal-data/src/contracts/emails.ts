@@ -54,6 +54,8 @@ export const EMAIL_TYPES = [
 
 export type EmailType = (typeof EMAIL_TYPES)[number];
 
+const EMAIL_TYPE_SET = new Set<string>(EMAIL_TYPES);
+
 /**
  * Email types still sent by this app (Resend). Reminders, broadcasts, bulk,
  * and application messages are handled by a third-party service.
@@ -102,7 +104,7 @@ export const DEFAULT_EMAIL_FROM_NAME = "Camp";
  * Check if a string is a valid EmailType.
  */
 export function isEmailType(value: string): value is EmailType {
-  return (EMAIL_TYPES as readonly string[]).includes(value);
+  return EMAIL_TYPE_SET.has(value);
 }
 
 /**
