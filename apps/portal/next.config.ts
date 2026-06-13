@@ -32,10 +32,14 @@ const nextConfig: NextConfig = {
   ],
   // Portal sanitizer allowlists *.supabase.co (Supabase Storage); next/image
   // is pinned to this project's host + public storage path (see supabaseHost).
+  // Gravatar is always allowed — used as fallback avatar when no profile photo.
   images: {
-    remotePatterns: supabaseHost
-      ? [{ protocol: "https" as const, hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }]
-      : [],
+    remotePatterns: [
+      ...(supabaseHost
+        ? [{ protocol: "https" as const, hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }]
+        : []),
+      { protocol: "https" as const, hostname: "www.gravatar.com", pathname: "/avatar/**" },
+    ],
   },
 };
 
