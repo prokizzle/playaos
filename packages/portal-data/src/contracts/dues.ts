@@ -20,6 +20,7 @@ import { ContractError, invariant, requires } from "./index";
 /** Valid dues types */
 export const DUES_TYPES = ["base_dues", "rv_30amp", "rv_50amp", "donation"] as const;
 export type DuesType = (typeof DUES_TYPES)[number];
+const DUES_TYPE_SET = new Set<string>(DUES_TYPES);
 
 /** RV-specific dues types */
 export const RV_DUES_TYPES: DuesType[] = ["rv_30amp", "rv_50amp"];
@@ -31,6 +32,7 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 /** Valid payment statuses (for individual payment records) */
 export const PAYMENT_STATUSES = ["pending", "succeeded", "failed", "refunded"] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+const PAYMENT_STATUS_SET = new Set<string>(PAYMENT_STATUSES);
 
 /** Computed payment status (derived from payment totals) */
 export const COMPUTED_PAYMENT_STATUSES = ["unpaid", "partial", "paid"] as const;
@@ -66,7 +68,7 @@ export function isValidPaymentTransition(from: PaymentStatus, to: PaymentStatus)
 export function assertValidPaymentTransition(from: PaymentStatus | null, to: PaymentStatus): void {
   // New payments can be created in any valid status
   if (from === null) {
-    if (!PAYMENT_STATUSES.includes(to)) {
+    if (!PAYMENT_STATUS_SET.has(to)) {
       throw new ContractError(`Invalid payment status: ${to}`, "precondition");
     }
     return;
@@ -83,7 +85,7 @@ export function assertValidPaymentTransition(from: PaymentStatus | null, to: Pay
  * Assert that a string is a valid payment status.
  */
 export function assertValidPaymentStatus(status: string): asserts status is PaymentStatus {
-  if (!PAYMENT_STATUSES.includes(status as PaymentStatus)) {
+  if (!PAYMENT_STATUS_SET.has(status)) {
     throw new ContractError(
       `Invalid payment status: ${status}. Must be one of: ${PAYMENT_STATUSES.join(", ")}`,
       "precondition",
@@ -108,15 +110,13 @@ export function isTerminalPaymentStatus(status: PaymentStatus): boolean {
 /** Valid RV amperage values */
 export const VALID_RV_AMPERAGES = [30, 50] as const;
 export type RvAmperage = (typeof VALID_RV_AMPERAGES)[number];
+const VALID_RV_AMPERAGE_SET = new Set<number>(VALID_RV_AMPERAGES);
 
 /**
  * Assert that a dues type is valid.
  */
 export function assertValidDuesType(duesType: string): asserts duesType is DuesType {
-  requires(
-    DUES_TYPES.includes(duesType as DuesType),
-    `Invalid dues type: ${duesType}. Valid types: [${DUES_TYPES.join(", ")}]`,
-  );
+  requires(DUES_TYPE_SET.has(duesType), `Invalid dues type: ${duesType}. Valid types: [${DUES_TYPES.join(", ")}]`);
 }
 
 /**
@@ -133,7 +133,7 @@ export function assertValidPaymentAmount(amount: number): void {
  */
 export function assertValidRvAmperage(amperage: number): asserts amperage is RvAmperage {
   requires(
-    VALID_RV_AMPERAGES.includes(amperage as RvAmperage),
+    VALID_RV_AMPERAGE_SET.has(amperage),
     `Invalid RV amperage: ${amperage}. Must be one of: [${VALID_RV_AMPERAGES.join(", ")}]`,
   );
 }
@@ -203,10 +203,7 @@ export function assertRvOwnerHasDuesRequirement(ownsRv: boolean, rvAmperage: num
   if (!ownsRv) return; // Not an RV owner, no requirement
 
   invariant(rvAmperage !== null, "RV owner must have amperage specified");
-  invariant(
-    VALID_RV_AMPERAGES.includes(rvAmperage as RvAmperage),
-    `RV owner has invalid amperage: ${rvAmperage}. Must be 30 or 50.`,
-  );
+  invariant(VALID_RV_AMPERAGE_SET.has(rvAmperage), `RV owner has invalid amperage: ${rvAmperage}. Must be 30 or 50.`);
 }
 
 /**
