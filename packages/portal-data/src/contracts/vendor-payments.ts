@@ -23,6 +23,7 @@ import { ContractError, invariant, requires } from "./index";
 /** Valid vendor payment statuses */
 export const VENDOR_PAYMENT_STATUSES = ["pending", "paid", "overdue", "cancelled"] as const;
 export type VendorPaymentStatus = (typeof VENDOR_PAYMENT_STATUSES)[number];
+const VENDOR_PAYMENT_STATUS_SET = new Set<string>(VENDOR_PAYMENT_STATUSES);
 
 /** Terminal statuses - no further transitions allowed */
 export const VENDOR_TERMINAL_STATUSES: VendorPaymentStatus[] = ["paid", "cancelled"];
@@ -40,6 +41,7 @@ export const VENDOR_SERVICE_TYPES = [
   "other",
 ] as const;
 export type VendorServiceType = (typeof VENDOR_SERVICE_TYPES)[number];
+const VENDOR_SERVICE_TYPE_SET = new Set<string>(VENDOR_SERVICE_TYPES);
 
 /** Budget categories */
 export const BUDGET_CATEGORIES = [
@@ -55,6 +57,7 @@ export const BUDGET_CATEGORIES = [
   "other",
 ] as const;
 export type BudgetCategory = (typeof BUDGET_CATEGORIES)[number];
+const BUDGET_CATEGORY_SET = new Set<string>(BUDGET_CATEGORIES);
 
 /**
  * Valid status transitions for vendor payments.
@@ -106,7 +109,7 @@ export function assertVendorPaymentNotTerminal(status: VendorPaymentStatus | nul
  */
 export function assertValidVendorPaymentStatus(status: string): asserts status is VendorPaymentStatus {
   requires(
-    VENDOR_PAYMENT_STATUSES.includes(status as VendorPaymentStatus),
+    VENDOR_PAYMENT_STATUS_SET.has(status),
     `Invalid vendor payment status: ${status}. Valid statuses: [${VENDOR_PAYMENT_STATUSES.join(", ")}]`,
   );
 }
@@ -116,7 +119,7 @@ export function assertValidVendorPaymentStatus(status: string): asserts status i
  */
 export function assertValidServiceType(serviceType: string): asserts serviceType is VendorServiceType {
   requires(
-    VENDOR_SERVICE_TYPES.includes(serviceType as VendorServiceType),
+    VENDOR_SERVICE_TYPE_SET.has(serviceType),
     `Invalid service type: ${serviceType}. Valid types: [${VENDOR_SERVICE_TYPES.join(", ")}]`,
   );
 }
@@ -126,7 +129,7 @@ export function assertValidServiceType(serviceType: string): asserts serviceType
  */
 export function assertValidBudgetCategory(category: string): asserts category is BudgetCategory {
   requires(
-    BUDGET_CATEGORIES.includes(category as BudgetCategory),
+    BUDGET_CATEGORY_SET.has(category),
     `Invalid budget category: ${category}. Valid categories: [${BUDGET_CATEGORIES.join(", ")}]`,
   );
 }
