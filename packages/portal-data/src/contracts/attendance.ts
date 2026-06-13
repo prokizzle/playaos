@@ -24,11 +24,13 @@ export const ATTENDANCE_RESPONSES = ["attending", "not_attending", "undecided"] 
 
 export type AttendanceResponse = (typeof ATTENDANCE_RESPONSES)[number];
 
+const ATTENDANCE_RESPONSE_SET = new Set<string>(ATTENDANCE_RESPONSES);
+
 /**
  * Check if a raw string is a valid attendance response.
  */
 export function isValidAttendanceResponse(value: string): value is AttendanceResponse {
-  return ATTENDANCE_RESPONSES.includes(value as AttendanceResponse);
+  return ATTENDANCE_RESPONSE_SET.has(value);
 }
 
 /**
