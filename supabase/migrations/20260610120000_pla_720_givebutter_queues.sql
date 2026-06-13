@@ -4,6 +4,9 @@
 -- schedules pg_cron pollers. Mirrors 20260528020000_outbound_webhook_queue.sql.
 -- Authored but not yet applied; apply with `supabase db push`.
 
+SET lock_timeout = '2s';
+SET statement_timeout = '20s';
+
 CREATE EXTENSION IF NOT EXISTS pgmq;
 CREATE EXTENSION IF NOT EXISTS pg_cron;
 CREATE EXTENSION IF NOT EXISTS pg_net;
@@ -36,15 +39,15 @@ DO $$
 DECLARE
   logical text;
   logical_queues text[] := ARRAY['givebutter_refund', 'givebutter_replay', 'givebutter_orphan_cleanup'];
-  job text;
+  job_name text;
 BEGIN
   FOREACH logical IN ARRAY logical_queues LOOP
-    job := 'process-' || logical;
-    IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = job) THEN
-      PERFORM cron.unschedule(job);
+    job_name := 'process-' || logical;
+    IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = job_name) THEN
+      PERFORM cron.unschedule(job_name);
     END IF;
     PERFORM cron.schedule(
-      job,
+      job_name,
       '* * * * *',
       format(
         $cron$SELECT net.http_post(
