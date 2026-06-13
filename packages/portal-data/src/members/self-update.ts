@@ -19,6 +19,12 @@ const MEMBER_SELF_EDITABLE = [
   "yearJoined",
 ] as const;
 
+const MEMBER_SELF_EDITABLE_FIELDS = new Set<string>(MEMBER_SELF_EDITABLE);
+
+function isMemberSelfEditableField(key: string): boolean {
+  return MEMBER_SELF_EDITABLE_FIELDS.has(key);
+}
+
 export interface MemberSelfUpdatePayload {
   bio?: string | null;
   playaName?: string | null;
@@ -46,7 +52,7 @@ export async function updateMemberSelf(input: {
 
   const updates: Partial<typeof profiles.$inferInsert> = {};
   for (const [key, value] of Object.entries(payload)) {
-    if (!(MEMBER_SELF_EDITABLE as readonly string[]).includes(key)) {
+    if (!isMemberSelfEditableField(key)) {
       return { ok: false, code: "validation", error: `Field not allowed: ${key}` };
     }
     (updates as Record<string, unknown>)[key] = value;

@@ -12,24 +12,8 @@ import {
   tasks,
   vendors,
 } from "../../../../../packages/db/src/schema/schema";
+import { toCsv } from "../../lib/csv";
 import { adminProcedure, router } from "../trpc";
-
-// ── CSV helpers (ported from admin/export/actions.ts) ──
-
-function escapeCSV(value: string | number | boolean | null | undefined): string {
-  if (value === null || value === undefined) return "";
-  const str = String(value);
-  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
-function toCSV(headers: string[], rows: (string | number | boolean | null | undefined)[][]): string {
-  const headerRow = headers.map(escapeCSV).join(",");
-  const dataRows = rows.map((row) => row.map(escapeCSV).join(","));
-  return [headerRow, ...dataRows].join("\n");
-}
 
 export interface ExportResult {
   filename: string;
@@ -110,7 +94,7 @@ export const exportsRouter = router({
         Array.isArray(m.dietaryRestrictions) ? m.dietaryRestrictions.join(", ") : m.dietaryRestrictions,
       ];
     });
-    const rosterCSV = toCSV(rosterHeaders, rosterRows);
+    const rosterCSV = toCsv(rosterHeaders, rosterRows);
 
     const vendorHeaders = ["Vendor", "Service Type", "Contact", "Email", "Phone", "Contract URL", "Notes"];
     const vendorRows = vendorList.map((v) => [
@@ -122,7 +106,7 @@ export const exportsRouter = router({
       v.contractUrl,
       v.notes,
     ]);
-    const vendorCSV = toCSV(vendorHeaders, vendorRows);
+    const vendorCSV = toCsv(vendorHeaders, vendorRows);
 
     const content = `=== MEMBER ROSTER ===\n${rosterCSV}\n\n=== VENDOR CONTRACTS ===\n${vendorCSV}`;
     return { filename: `master-packet-${year}.csv`, content, contentType: "text/csv" };
@@ -170,11 +154,11 @@ export const exportsRouter = router({
       m.name,
       Array.isArray(m.dietaryRestrictions) ? m.dietaryRestrictions.join(", ") : m.dietaryRestrictions,
     ]);
-    const dietaryCSV = toCSV(dietaryHeaders, dietaryRows);
+    const dietaryCSV = toCsv(dietaryHeaders, dietaryRows);
 
     const menuHeaders = ["Date", "Meal", "Item", "Description", "Per Capita Qty"];
     const menuRows = menuItemsList.map((m) => [m.date, m.mealType, m.name, m.description, m.perCapitaQuantity]);
-    const menuCSV = toCSV(menuHeaders, menuRows);
+    const menuCSV = toCsv(menuHeaders, menuRows);
 
     // Note: Daily headcount view (dailyHeadcount) is not directly available via Drizzle in the API service.
     // The headcount section is omitted; it will be added when the view is migrated.
@@ -224,7 +208,7 @@ export const exportsRouter = router({
       const memberNames = assignmentsByShelter.get(s.id)?.join("; ") || "";
       return [s.name, s.shelterType, s.rvLengthFt, s.rvAmperage, s.maxOccupants, memberNames];
     });
-    const shelterCSV = toCSV(shelterHeaders, shelterRows);
+    const shelterCSV = toCsv(shelterHeaders, shelterRows);
 
     // Power grid summary
     const RV_TYPES = ["rv_30amp", "rv_50amp", "rv_100amp", "rv", "trailer"];
@@ -247,7 +231,7 @@ export const exportsRouter = router({
       ["50 Amp", powerSummary.amp50],
       ["100 Amp", powerSummary.amp100],
     ];
-    const powerCSV = toCSV(powerHeaders, powerRows);
+    const powerCSV = toCsv(powerHeaders, powerRows);
 
     const content = `=== SHELTER LIST ===\n${shelterCSV}\n\n=== POWER REQUIREMENTS ===\n${powerCSV}`;
     return { filename: `infrastructure-packet-${year}.csv`, content, contentType: "text/csv" };
@@ -298,7 +282,7 @@ export const exportsRouter = router({
       t.minPeopleRequired,
       t.isSafetyCritical ? "YES" : "",
     ]);
-    const taskCSV = toCSV(taskHeaders, taskRows);
+    const taskCSV = toCsv(taskHeaders, taskRows);
 
     const inventoryHeaders = ["Item", "Category", "Qty", "Location", "Pack Priority", "Load Last"];
     const inventoryRows = inventory.map((i) => [
@@ -309,7 +293,7 @@ export const exportsRouter = router({
       i.packingPriority,
       i.loadLast ? "YES" : "",
     ]);
-    const inventoryCSV = toCSV(inventoryHeaders, inventoryRows);
+    const inventoryCSV = toCsv(inventoryHeaders, inventoryRows);
 
     const content = `=== BUILD/STRIKE TASKS ===\n${taskCSV}\n\n=== INVENTORY MANIFEST ===\n${inventoryCSV}`;
     return { filename: `build-strike-packet-${year}.csv`, content, contentType: "text/csv" };
