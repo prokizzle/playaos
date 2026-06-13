@@ -67,3 +67,11 @@ export class TooManyRequestsError extends ApiError {
     super("Too Many Requests", "RATE_LIMIT", 429, { retryAfter: retryAfterSeconds });
   }
 }
+
+export function isDatabaseConflictError(err: unknown): boolean {
+  if (err !== null && typeof err === "object" && "code" in err && (err as { code: unknown }).code === "23505") {
+    return true;
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  return message.includes("23505") || message.includes("duplicate") || message.includes("unique");
+}

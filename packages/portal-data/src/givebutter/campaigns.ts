@@ -25,16 +25,26 @@ function mapError(err: unknown, action: string, orgId: string): Extract<GbResult
   return { ok: false, code: "internal", error: "Givebutter API request failed" };
 }
 
-export async function listCampaignsForOrg(input: { db: Db; orgId: string }): Promise<GbResult<unknown[]>> {
+async function withActiveGivebutterApiKey<T>(
+  input: { db: Db; orgId: string },
+  action: string,
+  operation: (apiKey: string) => Promise<T>,
+): Promise<GbResult<T>> {
   const { db, orgId } = input;
   try {
     const apiKey = await getApiKey(db, orgId);
     if (!apiKey) return { ok: false, code: "not_found", error: "Givebutter integration not configured or inactive" };
-    const result = await createGivebutterClient({ apiKey }).campaigns.list();
-    return { ok: true, value: result.data };
+    return { ok: true, value: await operation(apiKey) };
   } catch (err) {
-    return mapError(err, "givebutter/listCampaigns", orgId);
+    return mapError(err, action, orgId);
   }
+}
+
+export async function listCampaignsForOrg(input: { db: Db; orgId: string }): Promise<GbResult<unknown[]>> {
+  return withActiveGivebutterApiKey(input, "givebutter/listCampaigns", async (apiKey) => {
+    const result = await createGivebutterClient({ apiKey }).campaigns.list();
+    return result.data;
+  });
 }
 
 export async function createDiscountCodeForOrg(input: {
@@ -47,14 +57,10 @@ export async function createDiscountCodeForOrg(input: {
   active?: boolean;
 }): Promise<GbResult<unknown>> {
   const { db, orgId, campaignId, ...codeData } = input;
-  try {
-    const apiKey = await getApiKey(db, orgId);
-    if (!apiKey) return { ok: false, code: "not_found", error: "Givebutter integration not configured or inactive" };
+  return withActiveGivebutterApiKey({ db, orgId }, "givebutter/createDiscountCode", async (apiKey) => {
     const result = await createGivebutterClient({ apiKey }).campaigns.discountCodes.create(campaignId, codeData);
-    return { ok: true, value: (result as { data: unknown }).data };
-  } catch (err) {
-    return mapError(err, "givebutter/createDiscountCode", orgId);
-  }
+    return (result as { data: unknown }).data;
+  });
 }
 
 export async function listDiscountCodesForOrg(input: {
@@ -63,14 +69,10 @@ export async function listDiscountCodesForOrg(input: {
   campaignId: number;
 }): Promise<GbResult<unknown[]>> {
   const { db, orgId, campaignId } = input;
-  try {
-    const apiKey = await getApiKey(db, orgId);
-    if (!apiKey) return { ok: false, code: "not_found", error: "Givebutter integration not configured or inactive" };
+  return withActiveGivebutterApiKey({ db, orgId }, "givebutter/listDiscountCodes", async (apiKey) => {
     const result = await createGivebutterClient({ apiKey }).campaigns.discountCodes.list(campaignId);
-    return { ok: true, value: result.data };
-  } catch (err) {
-    return mapError(err, "givebutter/listDiscountCodes", orgId);
-  }
+    return result.data;
+  });
 }
 
 export async function createTicketForOrg(input: {
@@ -82,12 +84,8 @@ export async function createTicketForOrg(input: {
   totalQuantity?: number;
 }): Promise<GbResult<unknown>> {
   const { db, orgId, campaignId, ...ticketData } = input;
-  try {
-    const apiKey = await getApiKey(db, orgId);
-    if (!apiKey) return { ok: false, code: "not_found", error: "Givebutter integration not configured or inactive" };
+  return withActiveGivebutterApiKey({ db, orgId }, "givebutter/createTicket", async (apiKey) => {
     const result = await createGivebutterClient({ apiKey }).campaigns.tickets.create(campaignId, ticketData);
-    return { ok: true, value: (result as { data: unknown }).data };
-  } catch (err) {
-    return mapError(err, "givebutter/createTicket", orgId);
-  }
+    return (result as { data: unknown }).data;
+  });
 }

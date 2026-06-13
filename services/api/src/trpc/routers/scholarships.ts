@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { discountCodes, scholarships } from "../../../../../packages/db/src/schema/schema";
-import { ConflictError, NotFoundError } from "../../lib/errors";
+import { ConflictError, isDatabaseConflictError, NotFoundError } from "../../lib/errors";
 import { protectedProcedure, router } from "../trpc";
 
 // ── Scholarship status state machine (ported from src/lib/contracts/index.ts) ──
@@ -72,8 +72,7 @@ export const scholarshipsRouter = router({
         if (!result) throw new Error("Failed to create discount code");
         discountCode = result;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        if (message.includes("23505") || message.includes("duplicate") || message.includes("unique")) {
+        if (isDatabaseConflictError(err)) {
           throw new ConflictError(`Promo code "${code}" already exists`);
         }
         throw err;
@@ -134,8 +133,7 @@ export const scholarshipsRouter = router({
         if (!result) throw new Error("Failed to create discount code");
         discountCode = result;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        if (message.includes("23505") || message.includes("duplicate") || message.includes("unique")) {
+        if (isDatabaseConflictError(err)) {
           throw new ConflictError(`Promo code "${code}" already exists`);
         }
         throw err;

@@ -11,6 +11,8 @@ import {
   profiles,
   userPaymentStatus,
 } from "../../../../../packages/db/src/schema/schema";
+import { toCsv } from "../../lib/csv";
+import { isDatabaseConflictError } from "../../lib/errors";
 import { adminProcedure, router } from "../trpc";
 
 export const paymentsRouter = router({
@@ -167,8 +169,7 @@ export const paymentsRouter = router({
           orgId: ctx.orgId,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : "Unknown error";
-        if (message.includes("23505") || message.includes("duplicate") || message.includes("unique")) {
+        if (isDatabaseConflictError(err)) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "This discount has already been applied",
@@ -232,26 +233,15 @@ export const paymentsRouter = router({
 
       const feeMap = new Map(feeAssignmentRows.map((fa) => [fa.userId, fa.tierName || "Camp Dues"]));
 
-      // Build CSV
-      const rows: string[] = ["Date,Merchant,Category,Amount"];
-
-      for (const payment of paymentRows) {
+      const rows = paymentRows.map((payment) => {
         const date = payment.paymentDate ? new Date(payment.paymentDate).toISOString().split("T")[0] : "";
         const merchant = payment.profileName || payment.profileEmail || "Unknown Member";
         const category = (payment.userId && feeMap.get(payment.userId)) || "Camp Dues";
         const amount = (Number(payment.amount) || 0).toFixed(2);
 
-        // Escape fields with commas or quotes
-        const escapeCsv = (value: string) => {
-          if (value.includes(",") || value.includes('"') || value.includes("\n")) {
-            return `"${value.replace(/"/g, '""')}"`;
-          }
-          return value;
-        };
+        return [date, merchant, category, amount];
+      });
 
-        rows.push(`${date},${escapeCsv(merchant)},${escapeCsv(category)},${amount}`);
-      }
-
-      return rows.join("\n");
+      return toCsv(["Date", "Merchant", "Category", "Amount"], rows);
     }),
 });
