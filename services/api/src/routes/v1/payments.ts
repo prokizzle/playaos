@@ -130,6 +130,19 @@ export const paymentsRouter = new OpenAPIHono();
 
 paymentsRouter.use("*", ...withApiKey());
 
+function buildCrowdedPaymentUrl(baseUrl: string, memberId: string): string {
+  const url = new URL(baseUrl);
+  url.searchParams.set("external_reference", memberId);
+  return url.toString();
+}
+
+function buildGivebutterPaymentUrl(baseUrl: string, memberId: string): string {
+  const url = new URL(baseUrl);
+  url.searchParams.set("utm_source", "playaos");
+  url.searchParams.set("playaos_member", memberId);
+  return url.toString();
+}
+
 paymentsRouter.openapi(paymentPageRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:read");
   const { memberId } = c.req.valid("json");
@@ -151,18 +164,19 @@ paymentsRouter.openapi(paymentPageRoute, async (c) => {
   if (org.financialProvider === "crowded") {
     const baseUrl = process.env.CROWDED_PAYMENT_URL;
     if (!baseUrl) return c.json({ error: "CROWDED_PAYMENT_URL not configured", code: "MISSING_CONFIG" }, 422);
-    const url = new URL(baseUrl);
-    url.searchParams.set("external_reference", member.id);
-    return c.json({ provider: "crowded" as const, url: url.toString(), modalSupported: false }, 200);
+    return c.json(
+      { provider: "crowded" as const, url: buildCrowdedPaymentUrl(baseUrl, member.id), modalSupported: false },
+      200,
+    );
   }
 
   if (org.financialProvider === "givebutter") {
     const baseUrl = process.env.GIVEBUTTER_PAGE_URL;
     if (!baseUrl) return c.json({ error: "GIVEBUTTER_PAGE_URL not configured", code: "MISSING_CONFIG" }, 422);
-    const url = new URL(baseUrl);
-    url.searchParams.set("utm_source", "playaos");
-    url.searchParams.set("playaos_member", member.id);
-    return c.json({ provider: "givebutter" as const, url: url.toString(), modalSupported: true }, 200);
+    return c.json(
+      { provider: "givebutter" as const, url: buildGivebutterPaymentUrl(baseUrl, member.id), modalSupported: true },
+      200,
+    );
   }
 
   return c.json({ error: "Unsupported payment provider", code: "UNSUPPORTED_PROVIDER" }, 422);
