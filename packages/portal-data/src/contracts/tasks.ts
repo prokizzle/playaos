@@ -17,6 +17,7 @@ import { ContractError, requires } from "./index";
 
 export const TASK_STATUSES = ["not_started", "in_progress", "completed", "blocked", "cancelled"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
+const TASK_STATUS_SET = new Set<string>(TASK_STATUSES);
 
 export const TASK_TERMINAL_STATUSES: TaskStatus[] = ["completed", "cancelled"];
 
@@ -91,7 +92,7 @@ export function getNextTaskStatuses(current: TaskStatus): TaskStatus[] {
  * Returns the full fallback list if the current status is unrecognized.
  */
 export function getAllowedTaskStatuses(currentStatus: string, fallback: readonly string[]): readonly string[] {
-  if (!TASK_STATUSES.includes(currentStatus as TaskStatus)) return fallback;
+  if (!TASK_STATUS_SET.has(currentStatus)) return fallback;
   const current = currentStatus as TaskStatus;
   return [current, ...TASK_STATUS_TRANSITIONS[current]];
 }
@@ -102,12 +103,13 @@ export function getAllowedTaskStatuses(currentStatus: string, fallback: readonly
 
 export const TASK_PHASES = ["pre_event", "build_week", "burn_week", "strike"] as const;
 export type TaskPhase = (typeof TASK_PHASES)[number];
+const TASK_PHASE_SET = new Set<string>(TASK_PHASES);
 
 /**
  * Assert valid task phase
  */
 export function assertValidTaskPhase(phase: string): asserts phase is TaskPhase {
-  if (!TASK_PHASES.includes(phase as TaskPhase)) {
+  if (!TASK_PHASE_SET.has(phase)) {
     throw new ContractError(`Invalid task phase: ${phase}. Must be one of: ${TASK_PHASES.join(", ")}`, "precondition");
   }
 }
@@ -134,12 +136,13 @@ export const TASK_CATEGORIES = [
   "communication",
 ] as const;
 export type TaskCategory = (typeof TASK_CATEGORIES)[number];
+const TASK_CATEGORY_SET = new Set<string>(TASK_CATEGORIES);
 
 /**
  * Assert valid task category
  */
 export function assertValidTaskCategory(category: string): asserts category is TaskCategory {
-  if (!TASK_CATEGORIES.includes(category as TaskCategory)) {
+  if (!TASK_CATEGORY_SET.has(category)) {
     throw new ContractError(
       `Invalid task category: ${category}. Must be one of: ${TASK_CATEGORIES.join(", ")}`,
       "precondition",
@@ -179,12 +182,13 @@ export const TASK_TEAMS = [
   "general",
 ] as const;
 export type TaskTeam = (typeof TASK_TEAMS)[number];
+const TASK_TEAM_SET = new Set<string>(TASK_TEAMS);
 
 /**
  * Assert valid task team
  */
 export function assertValidTaskTeam(team: string): asserts team is TaskTeam {
-  if (!TASK_TEAMS.includes(team as TaskTeam)) {
+  if (!TASK_TEAM_SET.has(team)) {
     throw new ContractError(`Invalid task team: ${team}. Must be one of: ${TASK_TEAMS.join(", ")}`, "precondition");
   }
 }
@@ -195,12 +199,13 @@ export function assertValidTaskTeam(team: string): asserts team is TaskTeam {
 
 export const TASK_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+const TASK_PRIORITY_SET = new Set<string>(TASK_PRIORITIES);
 
 /**
  * Assert valid task priority
  */
 export function assertValidTaskPriority(priority: string): asserts priority is TaskPriority {
-  if (!TASK_PRIORITIES.includes(priority as TaskPriority)) {
+  if (!TASK_PRIORITY_SET.has(priority)) {
     throw new ContractError(
       `Invalid task priority: ${priority}. Must be one of: ${TASK_PRIORITIES.join(", ")}`,
       "precondition",
