@@ -2,14 +2,48 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, asc, count, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 const signupSchema = z.object({
   shiftId: z.string().min(1, "shiftId is required"),
 });
+
+interface MemberShiftContext {
+  profile: { id: string; status: string | null } | null;
+  arrivalDate: string | null;
+  departureDate: string | null;
+}
+
+async function fetchMemberShiftContext(userId: string, orgId: string, year: number): Promise<MemberShiftContext> {
+  const [profile, campYear] = await Promise.all([
+    db.query.profiles.findFirst({
+      columns: { id: true, status: true },
+      where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
+    }),
+    db.query.memberCampYears.findFirst({
+      columns: { arrivalDate: true, departureDate: true },
+      where: and(eq(memberCampYears.userId, userId), eq(memberCampYears.year, year), eq(memberCampYears.orgId, orgId)),
+    }),
+  ]);
+
+  return {
+    profile: profile ?? null,
+    arrivalDate: campYear?.arrivalDate ?? null,
+    departureDate: campYear?.departureDate ?? null,
+  };
+}
+
+function isEligibleForShiftDate(shiftDate: string, arrivalDate: string | null, departureDate: string | null): boolean {
+  if (!arrivalDate && !departureDate) return true;
+  const date = new Date(shiftDate);
+  if (arrivalDate && date < new Date(arrivalDate)) return false;
+  if (departureDate && date > new Date(departureDate)) return false;
+  return true;
+}
 
 /**
  * GET /api/member/shifts
@@ -31,32 +65,19 @@ export async function GET(request: NextRequest) {
     const dateFilter = searchParams.get("date") || new Date().toISOString().split("T")[0];
     const orgId = user.orgId;
 
-    // Get user's profile for eligibility checking
-    const currentYear = new Date().getFullYear();
-    const [profile, campYear] = await Promise.all([
-      db.query.profiles.findFirst({
-        columns: { id: true, status: true },
-        where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
-      }),
-      db.query.memberCampYears.findFirst({
-        columns: { arrivalDate: true, departureDate: true },
-        where: and(
-          eq(memberCampYears.userId, user.id),
-          eq(memberCampYears.year, currentYear),
-          eq(memberCampYears.orgId, orgId),
-        ),
-      }),
-    ]);
+    const activeYear = await getActiveYear(orgId);
+    if (!activeYear) {
+      return apiSuccess({ shifts: [] });
+    }
+    const year = activeYear.year;
+
+    const { profile, arrivalDate, departureDate } = await fetchMemberShiftContext(user.id, orgId, year);
 
     if (!profile) {
       return apiError("Profile not found", 404);
     }
 
-    const arrivalDate = campYear?.arrivalDate ?? null;
-    const departureDate = campYear?.departureDate ?? null;
-
     if (type === "my-shifts") {
-      // Get user's signed up shifts with shift and shift type details via explicit joins
       const signupsData = await db
         .select({
           signupId: shiftSignups.id,
@@ -71,11 +92,10 @@ export async function GET(request: NextRequest) {
           shiftTypeDescription: shiftTypes.description,
         })
         .from(shiftSignups)
-        .leftJoin(shifts, eq(shiftSignups.shiftId, shifts.id))
-        .leftJoin(shiftTypes, eq(shifts.shiftTypeId, shiftTypes.id))
+        .leftJoin(shifts, and(eq(shiftSignups.shiftId, shifts.id), eq(shifts.orgId, orgId)))
+        .leftJoin(shiftTypes, and(eq(shifts.shiftTypeId, shiftTypes.id), eq(shiftTypes.orgId, orgId)))
         .where(and(eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)));
 
-      // Filter by date and sort
       const filteredSignups = signupsData
         .filter((s) => s.shiftId && s.shiftDate && s.shiftDate >= dateFilter)
         .sort((a, b) => ((a.shiftDate ?? "") > (b.shiftDate ?? "") ? 1 : -1));
@@ -100,7 +120,6 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Get available shifts with type info via explicit join
     const shiftsData = await db
       .select({
         id: shifts.id,
@@ -117,19 +136,24 @@ export async function GET(request: NextRequest) {
       .where(and(gte(shifts.shiftDate, dateFilter), eq(shifts.orgId, orgId)))
       .orderBy(asc(shifts.shiftDate), asc(shifts.startTime));
 
-    // Get signup counts for all returned shifts
     const shiftIds = shiftsData.map((s) => s.id);
     const signupCounts =
       shiftIds.length > 0
         ? await db
             .select({ shiftId: shiftSignups.shiftId, cnt: count() })
             .from(shiftSignups)
-            .where(inArray(shiftSignups.shiftId, shiftIds))
+            .where(
+              and(
+                inArray(shiftSignups.shiftId, shiftIds),
+                eq(shiftSignups.orgId, orgId),
+                isNull(shiftSignups.canceledAt),
+                isNull(shiftSignups.waitlistedAt),
+              ),
+            )
             .groupBy(shiftSignups.shiftId)
         : [];
     const signupCountMap = new Map(signupCounts.map((r) => [r.shiftId, Number(r.cnt)]));
 
-    // Get user's existing signups to mark which shifts they're already on
     const userSignupsData = await db.query.shiftSignups.findMany({
       columns: { shiftId: true },
       where: and(eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)),
@@ -143,15 +167,8 @@ export async function GET(request: NextRequest) {
         const maxSlots = shift.maxSlots ?? 2;
         const isFull = currentSignups >= maxSlots;
         const isSignedUp = userShiftIds.has(shift.id);
-
-        // Check eligibility based on arrival/departure dates
-        let isEligible = profile.status === "active";
-        if (isEligible && arrivalDate && departureDate) {
-          const shiftDate = new Date(shift.shiftDate);
-          const arrival = new Date(arrivalDate);
-          const departure = new Date(departureDate);
-          isEligible = shiftDate >= arrival && shiftDate <= departure;
-        }
+        const isEligible =
+          profile.status === "active" && isEligibleForShiftDate(shift.shiftDate, arrivalDate, departureDate);
 
         return {
           id: shift.id,
@@ -207,35 +224,22 @@ export async function POST(request: NextRequest) {
     const { shiftId } = validated.data;
     const orgId = user.orgId;
 
-    // Get profile and camp year
-    const postYear = new Date().getFullYear();
-    const [postProfile, postCampYear] = await Promise.all([
-      db.query.profiles.findFirst({
-        columns: { id: true, status: true },
-        where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
-      }),
-      db.query.memberCampYears.findFirst({
-        columns: { arrivalDate: true, departureDate: true },
-        where: and(
-          eq(memberCampYears.userId, user.id),
-          eq(memberCampYears.year, postYear),
-          eq(memberCampYears.orgId, orgId),
-        ),
-      }),
-    ]);
+    const activeYear = await getActiveYear(orgId);
+    if (!activeYear) {
+      return apiError("No active camp year", 422);
+    }
+    const year = activeYear.year;
 
-    if (!postProfile) {
+    const { profile, arrivalDate, departureDate } = await fetchMemberShiftContext(user.id, orgId, year);
+
+    if (!profile) {
       return apiError("Profile not found", 404);
     }
 
-    const arrivalDate = postCampYear?.arrivalDate ?? null;
-    const departureDate = postCampYear?.departureDate ?? null;
-
-    if (postProfile.status !== "active") {
+    if (profile.status !== "active") {
       return apiError("Only active members can sign up for shifts", 403);
     }
 
-    // Check shift exists and has capacity
     const shift = await db.query.shifts.findFirst({
       columns: { id: true, shiftDate: true, maxSlots: true },
       where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
@@ -248,25 +252,24 @@ export async function POST(request: NextRequest) {
     const [signupCountRow] = await db
       .select({ cnt: count() })
       .from(shiftSignups)
-      .where(eq(shiftSignups.shiftId, shiftId));
+      .where(
+        and(
+          eq(shiftSignups.shiftId, shiftId),
+          eq(shiftSignups.orgId, orgId),
+          isNull(shiftSignups.canceledAt),
+          isNull(shiftSignups.waitlistedAt),
+        ),
+      );
     const currentSignups = Number(signupCountRow?.cnt ?? 0);
     const maxSlots = shift.maxSlots ?? 2;
     if (currentSignups >= maxSlots) {
       return apiError("Shift is full", 409);
     }
 
-    // Check eligibility (within arrival/departure)
-    if (arrivalDate && departureDate) {
-      const shiftDate = new Date(shift.shiftDate);
-      const arrival = new Date(arrivalDate);
-      const departure = new Date(departureDate);
-
-      if (shiftDate < arrival || shiftDate > departure) {
-        return apiError("Shift is outside your attendance dates", 400);
-      }
+    if (!isEligibleForShiftDate(shift.shiftDate, arrivalDate, departureDate)) {
+      return apiError("Shift is outside your attendance dates", 400);
     }
 
-    // Check not already signed up
     const existing = await db.query.shiftSignups.findFirst({
       columns: { id: true },
       where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, user.id), eq(shiftSignups.orgId, orgId)),
@@ -276,7 +279,6 @@ export async function POST(request: NextRequest) {
       return apiError("Already signed up for this shift", 409);
     }
 
-    // Create signup
     await db.insert(shiftSignups).values({
       shiftId,
       userId: user.id,
@@ -313,7 +315,6 @@ export async function DELETE(request: NextRequest) {
 
     const orgId = user.orgId;
 
-    // Verify the signup belongs to this user
     const signup = await db.query.shiftSignups.findFirst({
       columns: { id: true, userId: true },
       where: and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)),

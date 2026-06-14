@@ -51,6 +51,7 @@ vi.mock("@playa-os/db/client", () => {
     chain.innerJoin = vi.fn(() => chain);
     chain.leftJoin = vi.fn(() => chain);
     chain.orderBy = vi.fn(() => chain);
+    chain.limit = vi.fn(() => chain);
     chain.where = (...args: unknown[]) => {
       pendingResult = mockSelectWhere(...args);
       return chain;
@@ -1288,7 +1289,7 @@ describe("publishShiftAssignments", () => {
     }
   });
 
-  it("skips signups without email", async () => {
+  it("sends push to members without email (push uses userId, not email)", async () => {
     mockSelectWhere.mockResolvedValueOnce([
       {
         shiftId: "shift-1",
@@ -1306,7 +1307,8 @@ describe("publishShiftAssignments", () => {
 
     const result = await publishShiftAssignments();
 
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
+    expect(sendPush).toHaveBeenCalledWith(expect.objectContaining({ userIds: ["u-1"] }));
   });
 
   it("groups multiple shifts under same member", async () => {
@@ -2262,7 +2264,7 @@ describe("publishShiftAssignments – additional branches", () => {
     );
   });
 
-  it("skips rows with confirmed status but null email, then processes valid ones", async () => {
+  it("includes members with null email alongside those with email", async () => {
     mockSelectWhere.mockResolvedValueOnce([
       {
         shiftId: "shift-1",
@@ -2294,8 +2296,13 @@ describe("publishShiftAssignments – additional branches", () => {
 
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data?.totalMembers).toBe(1);
+      expect(result.data?.totalMembers).toBe(2);
     }
+    expect(sendPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userIds: expect.arrayContaining(["u-1", "u-2"]),
+      }),
+    );
   });
 });
 
@@ -2440,15 +2447,14 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
   });
 
   it("sends push notification with shift details when shift found", async () => {
-    // First findFirst: shift org check (always happens)
+    // First findFirst: shift org check
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
-    // Second findFirst: notification lookup with shiftType relation
-    mockFindFirst.mockResolvedValueOnce({
-      shiftDate: "2025-08-25",
-      startTime: "09:00:00",
-      endTime: "12:00:00",
-      shiftType: { name: "Service Shift" },
-    });
+    // Second findFirst: duplicate signup check — no duplicate
+    mockFindFirst.mockResolvedValueOnce(undefined);
+    // select: notification lookup returns flat row
+    mockSelectWhere.mockResolvedValueOnce([
+      { shiftDate: "2025-08-25", startTime: "09:00:00", shiftTypeName: "Service Shift" },
+    ]);
 
     await assignUserToShift("shift-1", "user-1", { forceAssign: true });
 
@@ -2467,13 +2473,10 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
   it("handles null shiftType in notification gracefully", async () => {
     // First findFirst: shift org check
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
-    // Second findFirst: notification lookup — null shiftType
-    mockFindFirst.mockResolvedValueOnce({
-      shiftDate: "2025-08-25",
-      startTime: null,
-      endTime: "12:00:00",
-      shiftType: null,
-    });
+    // Second findFirst: duplicate signup check — no duplicate
+    mockFindFirst.mockResolvedValueOnce(undefined);
+    // select: notification lookup — null shiftTypeName
+    mockSelectWhere.mockResolvedValueOnce([{ shiftDate: "2025-08-25", startTime: null, shiftTypeName: null }]);
 
     await assignUserToShift("shift-1", "user-1", { forceAssign: true });
 
@@ -2490,8 +2493,9 @@ describe("notifyMemberOfShiftAssignment (via assignUserToShift)", () => {
   it("does not send push when shift not found in notification", async () => {
     // First findFirst: shift org check — shift exists
     mockFindFirst.mockResolvedValueOnce({ shiftDate: "2025-08-25" });
-    // Second findFirst: notification lookup — shift not found (returns early)
+    // Second findFirst: duplicate signup check — no duplicate
     mockFindFirst.mockResolvedValueOnce(undefined);
+    // select: notification lookup returns empty (default from resetMockDefaults)
 
     await assignUserToShift("shift-1", "user-1", { forceAssign: true });
 

@@ -11,6 +11,63 @@ import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { format, parseISO } from "date-fns";
 import { and, eq, inArray } from "drizzle-orm";
 
+interface MemberShiftEntry {
+  email: string | null;
+  name: string;
+  userId: string;
+  shifts: Array<{
+    shiftId: string;
+    shiftType: string;
+    shiftDate: string;
+    rawDate: string;
+    startTime: string;
+    endTime: string;
+    role?: string;
+  }>;
+}
+
+function groupRowsByMember(
+  rows: Array<{
+    shiftId: string;
+    shiftDate: string;
+    startTime: string | null;
+    endTime: string | null;
+    shiftTypeName: string | null;
+    signupUserId: string;
+    signupRole: string | null;
+    profileName: string | null;
+    profileEmail: string | null;
+  }>,
+): Map<string, MemberShiftEntry> {
+  const memberShifts = new Map<string, MemberShiftEntry>();
+
+  for (const row of rows) {
+    const shiftInfo = {
+      shiftId: row.shiftId,
+      shiftType: row.shiftTypeName || "Unknown",
+      shiftDate: format(parseISO(row.shiftDate), "EEEE, MMMM d"),
+      rawDate: row.shiftDate,
+      startTime: row.startTime?.slice(0, 5) || "09:00",
+      endTime: row.endTime?.slice(0, 5) || "12:00",
+      role: row.signupRole || undefined,
+    };
+
+    const existing = memberShifts.get(row.signupUserId);
+    if (existing) {
+      existing.shifts.push(shiftInfo);
+    } else {
+      memberShifts.set(row.signupUserId, {
+        email: row.profileEmail,
+        name: row.profileName || "Camper",
+        userId: row.signupUserId,
+        shifts: [shiftInfo],
+      });
+    }
+  }
+
+  return memberShifts;
+}
+
 /**
  * Clear all shifts for a specific date.
  */
@@ -123,50 +180,7 @@ export async function publishShiftAssignments() {
         throw new ValidationError("No confirmed shift assignments to notify");
       }
 
-      // Group shifts by member for per-member push notifications
-      const memberShifts: Map<
-        string,
-        {
-          email: string;
-          name: string;
-          userId: string;
-          shifts: Array<{
-            shiftId: string;
-            shiftType: string;
-            shiftDate: string;
-            rawDate: string;
-            startTime: string;
-            endTime: string;
-            role?: string;
-          }>;
-        }
-      > = new Map();
-
-      for (const row of rows) {
-        if (!row.profileEmail) continue;
-
-        const existing = memberShifts.get(row.signupUserId);
-        const shiftInfo = {
-          shiftId: row.shiftId,
-          shiftType: row.shiftTypeName || "Unknown",
-          shiftDate: format(parseISO(row.shiftDate), "EEEE, MMMM d"),
-          rawDate: row.shiftDate,
-          startTime: row.startTime?.slice(0, 5) || "09:00",
-          endTime: row.endTime?.slice(0, 5) || "12:00",
-          role: row.signupRole || undefined,
-        };
-
-        if (existing) {
-          existing.shifts.push(shiftInfo);
-        } else {
-          memberShifts.set(row.signupUserId, {
-            email: row.profileEmail,
-            name: row.profileName || "Camper",
-            userId: row.signupUserId,
-            shifts: [shiftInfo],
-          });
-        }
-      }
+      const memberShifts = groupRowsByMember(rows);
 
       if (memberShifts.size === 0) {
         throw new ValidationError("No confirmed shift assignments to notify");

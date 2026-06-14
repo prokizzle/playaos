@@ -4,36 +4,114 @@ import { db } from "@playa-os/db/client";
 import { memberCampYears, profiles, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { checkShiftGate } from "@playa-os/portal-data/gates";
+import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { Card } from "@playaos/ui-kit";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { Users } from "lucide-react";
 
 import { GateLockScreen } from "@/components/gates/gate-lock-screen";
 
+interface MemberShift {
+  signup_id: string;
+  shift_id: string;
+  shift_type_name: string;
+  shift_date: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  coworkers: string[];
+}
+
+async function fetchMemberPublishedShifts(userId: string, orgId: string): Promise<MemberShift[]> {
+  const signupRows = await db
+    .select({
+      signupId: shiftSignups.id,
+      signupStatus: shiftSignups.status,
+      shiftId: shifts.id,
+      shiftDate: shifts.shiftDate,
+      startTime: shifts.startTime,
+      endTime: shifts.endTime,
+      shiftTypeName: shiftTypes.name,
+    })
+    .from(shiftSignups)
+    .innerJoin(shifts, and(eq(shifts.id, shiftSignups.shiftId), eq(shifts.orgId, orgId)))
+    .leftJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
+    .where(
+      and(
+        eq(shiftSignups.userId, userId),
+        eq(shiftSignups.orgId, orgId),
+        eq(shifts.isPublished, true),
+        isNull(shiftSignups.canceledAt),
+        isNull(shiftSignups.waitlistedAt),
+      ),
+    );
+
+  const shiftIds = signupRows.map((r) => r.shiftId);
+  const coworkerMap = new Map<string, string[]>();
+
+  if (shiftIds.length > 0) {
+    const coworkerRows = await db
+      .select({
+        shiftId: shiftSignups.shiftId,
+        userId: shiftSignups.userId,
+        profileName: profiles.name,
+      })
+      .from(shiftSignups)
+      .innerJoin(profiles, and(eq(profiles.id, shiftSignups.userId), eq(profiles.orgId, orgId)))
+      .where(
+        and(
+          eq(shiftSignups.orgId, orgId),
+          inArray(shiftSignups.shiftId, shiftIds),
+          isNull(shiftSignups.canceledAt),
+          isNull(shiftSignups.waitlistedAt),
+        ),
+      );
+
+    for (const row of coworkerRows) {
+      if (row.userId === userId) continue;
+      const existing = coworkerMap.get(row.shiftId) || [];
+      existing.push(row.profileName || "Unknown");
+      coworkerMap.set(row.shiftId, existing);
+    }
+  }
+
+  return signupRows.map((s) => ({
+    signup_id: s.signupId,
+    shift_id: s.shiftId,
+    shift_type_name: s.shiftTypeName || "Unknown",
+    shift_date: s.shiftDate || "",
+    start_time: s.startTime || "",
+    end_time: s.endTime || "",
+    status: s.signupStatus ?? "signed_up",
+    coworkers: coworkerMap.get(s.shiftId) || [],
+  }));
+}
+
 export default async function MemberShiftsPage() {
   const { orgId, userId } = await requireOrgContext();
 
-  const currentYear = new Date().getFullYear();
+  const activeYear = await getActiveYear(orgId);
+  const currentYear = activeYear?.year;
 
-  // Fetch profile and camp year in parallel
   const [profile, campYear] = await Promise.all([
     db.query.profiles.findFirst({
       where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),
       columns: { id: true, status: true },
     }),
-    db.query.memberCampYears.findFirst({
-      where: and(
-        eq(memberCampYears.userId, userId),
-        eq(memberCampYears.year, currentYear),
-        eq(memberCampYears.orgId, orgId),
-      ),
-      columns: { arrivalDate: true, departureDate: true },
-    }),
+    currentYear
+      ? db.query.memberCampYears.findFirst({
+          where: and(
+            eq(memberCampYears.userId, userId),
+            eq(memberCampYears.year, currentYear),
+            eq(memberCampYears.orgId, orgId),
+          ),
+          columns: { arrivalDate: true, departureDate: true },
+        })
+      : Promise.resolve(null),
   ]);
 
   if (!profile) redirect("/apply");
 
-  // Check Shift Gate - must have arrival and departure dates set
   const shiftGate = checkShiftGate({
     arrivalDate: campYear?.arrivalDate ?? null,
     departureDate: campYear?.departureDate ?? null,
@@ -49,65 +127,16 @@ export default async function MemberShiftsPage() {
     );
   }
 
-  // Get member's assigned shifts with coworkers (only published shifts)
-  const mySignupRows = await db
-    .select({
-      signupId: shiftSignups.id,
-      signupStatus: shiftSignups.status,
-      shiftId: shifts.id,
-      shiftDate: shifts.shiftDate,
-      startTime: shifts.startTime,
-      endTime: shifts.endTime,
-      isPublished: shifts.isPublished,
-      shiftTypeName: shiftTypes.name,
-    })
-    .from(shiftSignups)
-    .innerJoin(shifts, eq(shifts.id, shiftSignups.shiftId))
-    .innerJoin(shiftTypes, eq(shiftTypes.id, shifts.shiftTypeId))
-    .where(and(eq(shiftSignups.userId, userId), eq(shiftSignups.orgId, orgId), eq(shifts.isPublished, true)));
+  const myShifts = await fetchMemberPublishedShifts(userId, orgId);
 
-  // For each shift, get coworkers
-  const shiftIds = mySignupRows.map((r) => r.shiftId);
-  const coworkerMap = new Map<string, string[]>();
-
-  if (shiftIds.length > 0) {
-    // Fetch all signups for these shifts to get coworker names
-    const coworkerRows = await db
-      .select({
-        shiftId: shiftSignups.shiftId,
-        userId: shiftSignups.userId,
-        profileName: profiles.name,
-      })
-      .from(shiftSignups)
-      .innerJoin(profiles, eq(profiles.id, shiftSignups.userId))
-      .where(and(eq(shiftSignups.orgId, orgId), inArray(shiftSignups.shiftId, shiftIds)));
-
-    for (const row of coworkerRows) {
-      if (row.userId === userId) continue;
-      const existing = coworkerMap.get(row.shiftId) || [];
-      existing.push(row.profileName || "Unknown");
-      coworkerMap.set(row.shiftId, existing);
-    }
-  }
-
-  const myShifts = mySignupRows.map((s) => ({
-    signup_id: s.signupId,
-    shift_id: s.shiftId,
-    shift_type_name: s.shiftTypeName || "Unknown",
-    shift_date: s.shiftDate || "",
-    start_time: s.startTime || "",
-    end_time: s.endTime || "",
-    status: s.signupStatus ?? "signed_up",
-    coworkers: coworkerMap.get(s.shiftId) || [],
-  }));
-
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
   const upcomingShifts = myShifts
-    .filter((s) => new Date(s.shift_date) >= new Date())
-    .sort((a, b) => new Date(a.shift_date).getTime() - new Date(b.shift_date).getTime());
+    .filter((s) => s.shift_date >= today)
+    .sort((a, b) => a.shift_date.localeCompare(b.shift_date));
 
   const pastShifts = myShifts
-    .filter((s) => new Date(s.shift_date) < new Date())
-    .sort((a, b) => new Date(b.shift_date).getTime() - new Date(a.shift_date).getTime());
+    .filter((s) => s.shift_date < today)
+    .sort((a, b) => b.shift_date.localeCompare(a.shift_date));
 
   return (
     <div className="container space-y-6 py-6">
@@ -116,7 +145,6 @@ export default async function MemberShiftsPage() {
         <p className="text-base-content/60">View your assigned shifts and who you&apos;re working with</p>
       </div>
 
-      {/* Upcoming Shifts */}
       <Card title="Upcoming Shifts">
         {upcomingShifts.length === 0 ? (
           <p className="text-base-content/60">No upcoming shifts assigned.</p>
@@ -128,7 +156,7 @@ export default async function MemberShiftsPage() {
                   <div>
                     <p className="font-medium text-lg">{shift.shift_type_name}</p>
                     <p className="text-base-content/60">
-                      {new Date(shift.shift_date).toLocaleDateString("en-US", {
+                      {new Date(`${shift.shift_date}T00:00:00`).toLocaleDateString("en-US", {
                         weekday: "long",
                         month: "long",
                         day: "numeric",
@@ -141,7 +169,6 @@ export default async function MemberShiftsPage() {
                   <span className="badge badge-primary">{shift.status}</span>
                 </div>
 
-                {/* Coworkers */}
                 {shift.coworkers.length > 0 && (
                   <div className="mt-3 border-t pt-3">
                     <div className="flex items-center gap-2 text-base-content/70 text-sm">
@@ -157,7 +184,6 @@ export default async function MemberShiftsPage() {
         )}
       </Card>
 
-      {/* Past Shifts */}
       {pastShifts.length > 0 && (
         <Card title="Past Shifts">
           <div className="space-y-2">
@@ -166,7 +192,9 @@ export default async function MemberShiftsPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="font-medium">{shift.shift_type_name}</p>
-                    <p className="text-base-content/60 text-sm">{new Date(shift.shift_date).toLocaleDateString()}</p>
+                    <p className="text-base-content/60 text-sm">
+                      {new Date(`${shift.shift_date}T00:00:00`).toLocaleDateString()}
+                    </p>
                   </div>
                   <span className={`badge ${shift.status === "completed" ? "badge-success" : "badge-secondary"}`}>
                     {shift.status}
