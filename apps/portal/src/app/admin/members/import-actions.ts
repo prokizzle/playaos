@@ -3,7 +3,12 @@
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { checkPlanLimit, statusCountsAgainstMemberCap } from "@playa-os/portal-data/gates/plan-limits";
+import { isAdminRole } from "@playa-os/portal-data/contracts";
+import {
+  checkPlanLimit,
+  statusCountsAgainstAdminCap,
+  statusCountsAgainstMemberCap,
+} from "@playa-os/portal-data/gates/plan-limits";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { EMAIL_REGEX, type ImportRow } from "@playa-os/portal-infra/csv/parse";
 import { PlanLimitError } from "@playa-os/portal-infra/errors";
@@ -105,6 +110,21 @@ export async function bulkCreateUsers(
         if (err instanceof PlanLimitError) {
           failed++;
           errors.push(`${row.email}: plan member cap reached (${err.message})`);
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    // Admins/super_admins consume a separate plan cap — gate it here too, mirroring
+    // inviteUser. Without this, a CSV with role=admin bypasses the admin cap entirely.
+    if (isAdminRole(row.role) && statusCountsAgainstAdminCap(row.status)) {
+      try {
+        await checkPlanLimit(orgId, "admins");
+      } catch (err) {
+        if (err instanceof PlanLimitError) {
+          failed++;
+          errors.push(`${row.email}: plan admin cap reached (${err.message})`);
           continue;
         }
         throw err;

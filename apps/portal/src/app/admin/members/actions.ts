@@ -3,10 +3,14 @@
 import { db } from "@playa-os/db/client";
 import { applications, profileEditLogs, profiles, shiftSignups } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { normalizeAdminRoles } from "@playa-os/portal-auth/roles";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
 import {
   assertValidProfileStatus,
   assertValidProfileTransition,
+  isAdminRole,
+  isValidProfileRole,
+  PROFILE_ROLES,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
 import {
@@ -27,7 +31,6 @@ import { and, count, desc, eq, ilike, inArray, or, type SQL, sql } from "drizzle
 import type { ProfileFormData } from "@/app/member/profile/actions";
 
 type Json = string | number | boolean | null | { [key: string]: Json } | Json[];
-const ASSIGNABLE_MEMBER_ROLES = ["member", "admin", "super_admin"] as const;
 
 async function createSupabaseUser(email: string, firstName: string, lastName: string) {
   const supabase = createServiceClient();
@@ -134,11 +137,11 @@ export async function updateProfileRole(profileId: string, role: string) {
     async () => {
       const { orgId, userId } = await requireAdminContext();
 
-      if (!ASSIGNABLE_MEMBER_ROLES.includes(role as (typeof ASSIGNABLE_MEMBER_ROLES)[number])) {
-        throw new ValidationError(`Invalid role. Must be one of: ${ASSIGNABLE_MEMBER_ROLES.join(", ")}`);
+      if (!isValidProfileRole(role)) {
+        throw new ValidationError(`Invalid role. Must be one of: ${PROFILE_ROLES.join(", ")}`);
       }
 
-      if (role === "admin" || role === "super_admin") {
+      if (isAdminRole(role)) {
         // Lock the org row + re-read the profile inside the lock to prevent
         // TOCTOU — isAdminPromotion must be computed from fresh data so a
         // concurrent demotion between a pre-lock read and the write can't skip
@@ -152,11 +155,7 @@ export async function updateProfileRole(profileId: string, role: string) {
           // Gate only on actual promotions that consume a slot: admin ↔ super_admin
           // swaps don't change the count. Also skip when the profile's status
           // wouldn't count against the cap (pending promotions don't consume slots).
-          if (
-            fresh.role !== "admin" &&
-            fresh.role !== "super_admin" &&
-            statusCountsAgainstAdminCap(fresh.status ?? "")
-          ) {
+          if (!isAdminRole(fresh.role) && statusCountsAgainstAdminCap(fresh.status ?? "")) {
             await checkPlanLimit(orgId, "admins", tx);
           }
           await tx
@@ -212,10 +211,7 @@ export async function updateProfileStatus(profileId: string, status: string) {
           // Also gate admin cap when an admin-role profile enters a counted
           // status — mirrors countUsage("admins") which filters by both role
           // and status so only this path can bypass it.
-          if (
-            (fresh.role === "admin" || fresh.role === "super_admin") &&
-            !statusCountsAgainstAdminCap(fresh.status ?? "")
-          ) {
+          if (isAdminRole(fresh.role) && !statusCountsAgainstAdminCap(fresh.status ?? "")) {
             await checkPlanLimit(orgId, "admins", tx);
           }
           await tx
@@ -281,9 +277,14 @@ export async function updateAdminRoles(profileId: string, adminRoles: string[]) 
     async () => {
       const { orgId } = await requireAdminContext();
 
+      // Drop unknown sub-roles before persisting — adminRoles gates sensitive admin
+      // nav/features, so only the known set (finance/operations/membership/scholarship)
+      // may be written. Unrecognized strings are silently filtered out.
+      const validAdminRoles = normalizeAdminRoles(adminRoles);
+
       await db
         .update(profiles)
-        .set({ adminRoles })
+        .set({ adminRoles: validAdminRoles })
         .where(and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)));
 
       invalidate.adminProfiles();
@@ -311,7 +312,7 @@ export async function inviteUser(formData: FormData) {
       if (statusCountsAgainstMemberCap(status)) {
         await checkPlanLimit(orgId, "members");
       }
-      if ((role === "admin" || role === "super_admin") && statusCountsAgainstAdminCap(status)) {
+      if (isAdminRole(role) && statusCountsAgainstAdminCap(status)) {
         await checkPlanLimit(orgId, "admins");
       }
 
@@ -427,58 +428,39 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
       // Upsert year-scoped fields to member_camp_years
       await upsertCampYear(profileId, currentYear, orgId, campYearFields);
 
-      // Compute diff and insert audit log
+      // Compute diff and insert audit log. Each descriptor pairs the audit-log
+      // (snake_case) key with the drizzle (camelCase) field it reads from on both
+      // `updates` and `before`, so the two never drift out of sync.
       if (before) {
         const changes: Record<string, { from: unknown; to: unknown }> = {};
-        // Map camelCase updates back to snake_case for diff comparison
-        const snakeCaseUpdates: Record<string, unknown> = {
-          first_name: updates.firstName,
-          last_name: updates.lastName,
-          phone: updates.phone,
-          playa_name: updates.playaName,
-          emergency_contact_name: updates.emergencyContactName,
-          emergency_contact_relationship: updates.emergencyContactRelationship,
-          emergency_contact_phone: updates.emergencyContactPhone,
-          birthday: updates.birthday,
-          dietary_restrictions: updates.dietaryRestrictions,
-          other_allergies: updates.otherAllergies,
-          has_epipen: updates.hasEpipen,
-          tshirt_size: updates.tshirtSize,
-          admin_title: updates.adminTitle,
-          bio: updates.bio,
-          referred_by_user_id: updates.referredByUserId,
-          social_media: updates.socialMedia,
-          show_socials_in_directory: updates.showSocialsInDirectory,
-          directory_name_display: updates.directoryNameDisplay,
-          team_interests: updates.teamInterests,
-          home_city: updates.homeCity,
-        };
-        // Map camelCase drizzle field names to snake_case for comparison
-        const camelToSnake: Record<string, string> = {
-          firstName: "first_name",
-          lastName: "last_name",
-          playaName: "playa_name",
-          emergencyContactName: "emergency_contact_name",
-          emergencyContactRelationship: "emergency_contact_relationship",
-          emergencyContactPhone: "emergency_contact_phone",
-          dietaryRestrictions: "dietary_restrictions",
-          otherAllergies: "other_allergies",
-          hasEpipen: "has_epipen",
-          tshirtSize: "tshirt_size",
-          adminTitle: "admin_title",
-          referredByUserId: "referred_by_user_id",
-          socialMedia: "social_media",
-          showSocialsInDirectory: "show_socials_in_directory",
-          directoryNameDisplay: "directory_name_display",
-          teamInterests: "team_interests",
-          homeCity: "home_city",
-        };
-        for (const [key, newVal] of Object.entries(snakeCaseUpdates)) {
-          // Find the camelCase key to look up in `before`
-          const camelKey = Object.entries(camelToSnake).find(([, v]) => v === key)?.[0] ?? key;
-          const oldVal = (before as Record<string, unknown>)[camelKey];
+        const AUDITED_FIELDS: Array<[snakeKey: string, camelKey: keyof typeof updates]> = [
+          ["first_name", "firstName"],
+          ["last_name", "lastName"],
+          ["phone", "phone"],
+          ["playa_name", "playaName"],
+          ["emergency_contact_name", "emergencyContactName"],
+          ["emergency_contact_relationship", "emergencyContactRelationship"],
+          ["emergency_contact_phone", "emergencyContactPhone"],
+          ["birthday", "birthday"],
+          ["dietary_restrictions", "dietaryRestrictions"],
+          ["other_allergies", "otherAllergies"],
+          ["has_epipen", "hasEpipen"],
+          ["tshirt_size", "tshirtSize"],
+          ["admin_title", "adminTitle"],
+          ["bio", "bio"],
+          ["referred_by_user_id", "referredByUserId"],
+          ["social_media", "socialMedia"],
+          ["show_socials_in_directory", "showSocialsInDirectory"],
+          ["directory_name_display", "directoryNameDisplay"],
+          ["team_interests", "teamInterests"],
+          ["home_city", "homeCity"],
+        ];
+        const beforeRecord = before as Record<string, unknown>;
+        for (const [snakeKey, camelKey] of AUDITED_FIELDS) {
+          const newVal = updates[camelKey];
+          const oldVal = beforeRecord[camelKey];
           if (JSON.stringify(oldVal) !== JSON.stringify(newVal)) {
-            changes[key] = { from: oldVal, to: newVal };
+            changes[snakeKey] = { from: oldVal, to: newVal };
           }
         }
         if (Object.keys(changes).length > 0) {

@@ -83,6 +83,7 @@ export * from "./inventory";
 export * from "./login-redirect";
 export * from "./notifications";
 export * from "./packing-list";
+export * from "./profile-role";
 export * from "./profile-status";
 export * from "./scholarship-status";
 export * from "./shelters";
