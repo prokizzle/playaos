@@ -7,7 +7,7 @@
  * Env vars:
  *   - SES_FROM_ADDRESS: default sender (e.g. "noreply@playaos.app")
  *   - SES_FROM_NAME: default sender name (e.g. "PlayaOS")
- *   - AWS_REGION: SES region (defaults to us-west-2)
+ *   - AWS_REGION: SES region (defaults to us-east-1)
  */
 
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
@@ -47,7 +47,7 @@ export interface EmailProvider {
 
 const DEFAULT_FROM_ADDRESS = process.env.SES_FROM_ADDRESS ?? "noreply@playaos.app";
 const DEFAULT_FROM_NAME = process.env.SES_FROM_NAME ?? "PlayaOS";
-const REGION = process.env.AWS_REGION ?? "us-west-2";
+const REGION = process.env.AWS_REGION ?? "us-east-1";
 
 let sesClient: SESv2Client | null = null;
 
