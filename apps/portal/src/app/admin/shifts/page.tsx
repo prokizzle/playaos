@@ -72,7 +72,6 @@ interface SecondaryActionsProps {
     description: string | null;
     duration_hours: number;
     service_id?: string;
-    quota_category?: "waffle" | "dinner" | null;
   }>;
   campServices: CampService[];
   onCreate: typeof createShiftType;
@@ -188,7 +187,6 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
     description: t.description,
     duration_hours: t.durationHours ? Number(t.durationHours) : 2,
     service_id: undefined,
-    quota_category: null,
   }));
 
   const shiftsData = await db

@@ -68,56 +68,74 @@ describe("validateShiftAssignment", () => {
 });
 
 describe("getMemberShiftQuotaStatus", () => {
-  it("returns none status when no signups", () => {
-    const result = getMemberShiftQuotaStatus([]);
+  it("has none status when no shifts and no minimum required", () => {
+    const result = getMemberShiftQuotaStatus([], 0);
     expect(result).toEqual({
-      serviceComplete: false,
-      dinnerComplete: false,
+      totalCompleted: 0,
+      required: 0,
+      isComplete: true,
       status: "none",
-      serviceCount: 0,
-      dinnerCount: 0,
+      completedShiftTypes: [],
     });
   });
 
-  it("returns complete when both waffle and dinner shifts are filled", () => {
-    const signups = [
-      { shift_type_name: "Service Shift", status: "confirmed" },
-      { shift_type_name: "Dinner Prep", status: "confirmed" },
-    ];
-    const result = getMemberShiftQuotaStatus(signups);
+  it("is incomplete when below minimum", () => {
+    const signups = [{ shift_type_name: "Kitchen", status: "confirmed" }];
+    const result = getMemberShiftQuotaStatus(signups, 2);
     expect(result).toEqual({
-      serviceComplete: true,
-      dinnerComplete: true,
-      status: "complete",
-      serviceCount: 1,
-      dinnerCount: 1,
-    });
-  });
-
-  it("returns incomplete when only waffle shift is filled", () => {
-    const signups = [{ shift_type_name: "Service Shift", status: "confirmed" }];
-    const result = getMemberShiftQuotaStatus(signups);
-    expect(result).toEqual({
-      serviceComplete: true,
-      dinnerComplete: false,
+      totalCompleted: 1,
+      required: 2,
+      isComplete: false,
       status: "incomplete",
-      serviceCount: 1,
-      dinnerCount: 0,
+      completedShiftTypes: [{ typeName: "Kitchen", count: 1 }],
+    });
+  });
+
+  it("is complete when meeting minimum", () => {
+    const signups = [
+      { shift_type_name: "Kitchen", status: "confirmed" },
+      { shift_type_name: "Gate", status: "confirmed" },
+    ];
+    const result = getMemberShiftQuotaStatus(signups, 2);
+    expect(result).toEqual({
+      totalCompleted: 2,
+      required: 2,
+      isComplete: true,
+      status: "complete",
+      completedShiftTypes: [
+        { typeName: "Gate", count: 1 },
+        { typeName: "Kitchen", count: 1 },
+      ],
+    });
+  });
+
+  it("counts multiple signups of same type", () => {
+    const signups = [
+      { shift_type_name: "Kitchen", status: "confirmed" },
+      { shift_type_name: "Kitchen", status: "confirmed" },
+    ];
+    const result = getMemberShiftQuotaStatus(signups, 2);
+    expect(result).toEqual({
+      totalCompleted: 2,
+      required: 2,
+      isComplete: true,
+      status: "complete",
+      completedShiftTypes: [{ typeName: "Kitchen", count: 2 }],
     });
   });
 
   it("ignores cancelled signups", () => {
     const signups = [
-      { shift_type_name: "Service Shift", status: "cancelled" },
-      { shift_type_name: "Dinner Prep", status: "confirmed" },
+      { shift_type_name: "Kitchen", status: "cancelled" },
+      { shift_type_name: "Gate", status: "confirmed" },
     ];
-    const result = getMemberShiftQuotaStatus(signups);
+    const result = getMemberShiftQuotaStatus(signups, 2);
     expect(result).toEqual({
-      serviceComplete: false,
-      dinnerComplete: true,
+      totalCompleted: 1,
+      required: 2,
+      isComplete: false,
       status: "incomplete",
-      serviceCount: 0,
-      dinnerCount: 1,
+      completedShiftTypes: [{ typeName: "Gate", count: 1 }],
     });
   });
 });

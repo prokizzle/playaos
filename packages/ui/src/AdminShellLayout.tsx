@@ -62,6 +62,13 @@ export interface AdminShellLayoutProps {
    * doesn't have a corresponding member portal.
    */
   hideMemberView?: boolean;
+  /**
+   * Rendered in the top-right of the sticky navbar. When provided the
+   * navbar is always visible (not mobile-only); the hamburger and org
+   * name title are hidden on `md+` so they don't compete with the
+   * sidebar. Use for a user avatar/dropdown menu.
+   */
+  topbarRight?: ReactNode;
   children: ReactNode;
 }
 
@@ -89,6 +96,7 @@ export function AdminShellLayout({
   memberViewHref = "/member",
   memberViewLabel = "Member View",
   hideMemberView = false,
+  topbarRight,
   children,
 }: AdminShellLayoutProps) {
   // useId so two AdminShellLayouts on the same page don't collide on a
@@ -104,14 +112,15 @@ export function AdminShellLayout({
 
       {/* Main content area */}
       <div className="drawer-content flex flex-col">
-        {/* Mobile navbar with hamburger */}
-        <div className="navbar sticky top-0 z-40 w-full bg-base-200 md:hidden">
-          <div className="flex-none">
+        {/* Navbar — always visible when topbarRight is set, mobile-only otherwise */}
+        <div className={`navbar sticky top-0 z-40 w-full bg-base-200${topbarRight ? "" : " md:hidden"}`}>
+          <div className={topbarRight ? "flex-none md:hidden" : "flex-none"}>
             <DrawerHamburger drawerInputId={drawerId} controlledRegionId={sidebarId} />
           </div>
           <div className="flex-1 px-2">
-            <span className="font-bold">{orgName}</span>
+            <span className={`font-bold${topbarRight ? " md:hidden" : ""}`}>{orgName}</span>
           </div>
+          {topbarRight && <div className="flex-none">{topbarRight}</div>}
         </div>
 
         {/* Page content */}

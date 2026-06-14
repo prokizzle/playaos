@@ -34,9 +34,13 @@ export async function getEmailProvider(orgId: string | null): Promise<EmailProvi
     });
   }
 
-  // Look for org-configured provider
+  // Look for org-configured transactional provider
   const integration = await db.query.orgIntegrations.findFirst({
-    where: and(eq(orgIntegrations.orgId, orgId), eq(orgIntegrations.isActive, true)),
+    where: and(
+      eq(orgIntegrations.orgId, orgId),
+      eq(orgIntegrations.category, "transactional"),
+      eq(orgIntegrations.isActive, true),
+    ),
   });
 
   if (integration) {

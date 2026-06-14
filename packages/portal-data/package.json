@@ -88,6 +88,10 @@
       "types": "./src/email/*.ts",
       "default": "./src/email/*.ts"
     },
+    "./email/providers/*": {
+      "types": "./src/email/providers/*.ts",
+      "default": "./src/email/providers/*.ts"
+    },
     "./email/*/*": {
       "types": "./src/email/*/*.tsx",
       "default": "./src/email/*/*.tsx"

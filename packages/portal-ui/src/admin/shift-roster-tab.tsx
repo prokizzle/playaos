@@ -8,7 +8,7 @@ import { useRealtimeShifts } from "@playa-os/portal-infra/realtime/use-realtime-
 import { Badge, Button, Card } from "@playaos/ui-kit";
 import { CheckSquare, Square, UserPlus, Users } from "lucide-react";
 
-type QuotaFilter = "all" | "needs_service" | "needs_dinner" | "unassigned";
+type QuotaFilter = "all" | "complete" | "incomplete" | "unassigned";
 const EMPTY_SHIFTS: [] = [];
 
 interface ShiftRosterTabProps {
@@ -16,24 +16,23 @@ interface ShiftRosterTabProps {
   onAssignSelected: (memberIds: string[]) => void;
 }
 
-function QuotaBadge({ quota }: { quota: RosterMember["quota"] }) {
+function QuotaPill({ quota }: { quota: RosterMember["quota"] }) {
+  const label =
+    quota.required === 0
+      ? `${quota.totalCompleted} shift${quota.totalCompleted !== 1 ? "s" : ""}`
+      : `${quota.totalCompleted} / ${quota.required}`;
+  const tooltip =
+    quota.completedShiftTypes.length > 0
+      ? quota.completedShiftTypes.map((t) => `${t.typeName} ×${t.count}`).join(", ")
+      : "No shifts completed";
   return (
-    <div className="flex gap-1">
-      <Badge
-        tone={quota.serviceComplete ? "success" : "error"}
-        size="sm"
-        title={quota.serviceComplete ? "Service shift done" : "Needs service shift"}
-      >
-        {quota.serviceComplete ? "S ✓" : "S ✗"}
-      </Badge>
-      <Badge
-        tone={quota.dinnerComplete ? "success" : "error"}
-        size="sm"
-        title={quota.dinnerComplete ? "Dinner shift done" : "Needs dinner shift"}
-      >
-        {quota.dinnerComplete ? "D ✓" : "D ✗"}
-      </Badge>
-    </div>
+    <Badge
+      tone={quota.status === "complete" ? "success" : quota.status === "incomplete" ? "warning" : "error"}
+      size="sm"
+      title={tooltip}
+    >
+      {label}
+    </Badge>
   );
 }
 
@@ -81,10 +80,10 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
 
   function matchesFilter(member: RosterMember): boolean {
     switch (filter) {
-      case "needs_service":
-        return !member.quota.serviceComplete;
-      case "needs_dinner":
-        return !member.quota.dinnerComplete;
+      case "complete":
+        return member.quota.status === "complete";
+      case "incomplete":
+        return member.quota.status === "incomplete";
       case "unassigned":
         return member.quota.status === "none";
       default:
@@ -150,8 +149,8 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
           {(
             [
               { value: "all", label: "All" },
-              { value: "needs_service", label: "Needs Service" },
-              { value: "needs_dinner", label: "Needs Dinner" },
+              { value: "complete", label: "Complete" },
+              { value: "incomplete", label: "Incomplete" },
               { value: "unassigned", label: "Unassigned" },
             ] as const
           ).map((f) => (
@@ -215,7 +214,7 @@ export function ShiftRosterTab({ fetchRoster, onAssignSelected }: ShiftRosterTab
                     onChange={() => toggleMember(member.id)}
                   />
                   <span className="flex-1 text-sm">{member.name}</span>
-                  <QuotaBadge quota={member.quota} />
+                  <QuotaPill quota={member.quota} />
                   {member.arrival_date && member.departure_date && (
                     <span className="hidden text-base-content/40 text-xs sm:inline">
                       {member.arrival_date} → {member.departure_date}

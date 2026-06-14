@@ -18,11 +18,11 @@ export interface RosterMember {
   arrival_date: string | null;
   departure_date: string | null;
   quota: {
-    serviceComplete: boolean;
-    dinnerComplete: boolean;
+    totalCompleted: number;
+    required: number;
+    isComplete: boolean;
     status: "complete" | "incomplete" | "none";
-    serviceCount: number;
-    dinnerCount: number;
+    completedShiftTypes: Array<{ typeName: string; count: number }>;
   };
 }
 
