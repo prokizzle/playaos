@@ -3,7 +3,8 @@ import { bookSlot, cancelBooking, rescheduleBooking } from "@playa-os/portal-dat
 import { computeAvailableSlots, getSlotParams } from "@playa-os/portal-data/scheduling/slots";
 import { resolveToken } from "@playa-os/portal-data/scheduling/tokens";
 import { Hono } from "hono";
-import { z } from "zod";
+
+import { bookSchema, classifyBookingError, rescheduleSchema } from "./schedule-helpers";
 
 const embedSchedule = new Hono();
 
@@ -18,14 +19,6 @@ embedSchedule.get("/:token", async (c) => {
 
   const slots = await computeAvailableSlots(db, tokenRow.orgId, params);
   return c.json({ slots }, 200);
-});
-
-const bookSchema = z.object({
-  slotUtcStart: z.string().datetime(),
-  name: z.string().min(1),
-  email: z.string().email(),
-  interviewerId: z.string().uuid().optional(),
-  timezone: z.string().optional(),
 });
 
 // POST /schedule/:token/book
@@ -53,10 +46,8 @@ embedSchedule.post("/:token/book", async (c) => {
     const result = await bookSlot(db, token, params.durationMinutes * 60 * 1000, parsed.data);
     return c.json(result, 200);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Booking failed";
-    if (message.includes("Slot already booked")) return c.json({ error: message, code: "slot_taken" }, 400);
-    if (message.includes("not found")) return c.json({ error: message, code: "not_found" }, 404);
-    return c.json({ error: message, code: "server_error" }, 500);
+    const result = classifyBookingError(err, "Booking failed");
+    return c.json({ error: result.error, code: result.code }, result.status);
   }
 });
 
@@ -70,12 +61,6 @@ embedSchedule.post("/:token/cancel", async (c) => {
     if (message.includes("not found")) return c.json({ error: message, code: "not_found" }, 404);
     return c.json({ error: message, code: "server_error" }, 500);
   }
-});
-
-const rescheduleSchema = z.object({
-  slotUtcStart: z.string().datetime(),
-  interviewerId: z.string().uuid().optional(),
-  timezone: z.string().optional(),
 });
 
 // POST /schedule/:token/reschedule
@@ -103,10 +88,8 @@ embedSchedule.post("/:token/reschedule", async (c) => {
     const result = await rescheduleBooking(db, token, params.durationMinutes * 60 * 1000, parsed.data.slotUtcStart);
     return c.json(result, 200);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Reschedule failed";
-    if (message.includes("slot")) return c.json({ error: message, code: "slot_taken" }, 400);
-    if (message.includes("not found")) return c.json({ error: message, code: "not_found" }, 404);
-    return c.json({ error: message, code: "server_error" }, 500);
+    const result = classifyBookingError(err, "Reschedule failed");
+    return c.json({ error: result.error, code: result.code }, result.status);
   }
 });
 
