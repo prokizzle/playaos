@@ -19,6 +19,7 @@ import {
   statusCountsAgainstAdminCap,
   statusCountsAgainstMemberCap,
 } from "@playa-os/portal-data/gates/plan-limits";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
@@ -391,8 +392,10 @@ export async function updateProfileFull(profileId: string, data: ProfileFormData
         homeCity: data.home_city || null,
       };
 
-      // Year-scoped fields go to member_camp_years
-      const currentYear = new Date().getFullYear();
+      // Year-scoped fields go to member_camp_years, keyed to the org's active camp
+      // year (not the server clock — camps operate Jan–Aug for the year they attend,
+      // so the calendar year can be ahead of the active camp year).
+      const currentYear = await getActiveCampYear(orgId);
       const campYearFields = {
         arrivalDate: data.arrival_date || null,
         departureDate: data.departure_date || null,
