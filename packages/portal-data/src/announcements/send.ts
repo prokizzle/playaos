@@ -3,33 +3,13 @@ import { profiles, shiftSignups, shifts } from "@playa-os/db/schema";
 import { and, eq, inArray, type SQL } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
-import { sendEmail } from "../email/client";
-import { BroadcastEmail } from "../email/templates/broadcast";
-
-export interface AnnouncementRecipient {
-  id: string;
-  name: string | null;
-  email: string;
-  firstName: string;
-}
-
-export interface AnnouncementFilters {
-  role?: string;
-  status?: string;
-  shiftTypeId?: string;
-}
-
-export interface SendAnnouncementInput {
-  subject: string;
-  body: string;
-  filters?: AnnouncementFilters;
-  dryRun?: boolean;
-}
-
-export interface SendAnnouncementResult {
-  sent: number;
-  recipients: { name: string | null; email: string }[];
-}
+import { sendAnnouncementEmails } from "./delivery";
+import type {
+  AnnouncementFilters,
+  AnnouncementRecipient,
+  SendAnnouncementInput,
+  SendAnnouncementResult,
+} from "./types";
 
 /**
  * Resolve the set of announcement recipients for an org, optionally filtered by
@@ -100,22 +80,7 @@ export async function sendAnnouncement(
     };
   }
 
-  let sent = 0;
-  for (const recipient of recipients) {
-    const result = await sendEmail({
-      to: recipient.email,
-      subject: input.subject,
-      react: BroadcastEmail({
-        firstName: recipient.firstName || recipient.name || "",
-        subject: input.subject,
-        body: input.body,
-      }),
-      memberId: recipient.id,
-      emailType: "announcement",
-      orgId,
-    });
-    if (result.success) sent++;
-  }
+  const sent = await sendAnnouncementEmails({ recipients, orgId, subject: input.subject, body: input.body });
 
   return {
     sent,
