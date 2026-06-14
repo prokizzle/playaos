@@ -13,6 +13,7 @@ import {
 import { ConflictError, NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
+import { rateLimit429 } from "./shared/rate-limit-response";
 
 /** Shift signup roles permitted by the DB `shift_signups_role_check` constraint. */
 const SIGNUP_ROLES = [
@@ -113,11 +114,7 @@ const errorResponses = {
   403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
   404: { content: { "application/json": { schema: ErrorSchema } }, description: "Shift not found" },
   409: { content: { "application/json": { schema: ErrorSchema } }, description: "Conflict" },
-  429: {
-    content: { "application/json": { schema: ErrorSchema } },
-    description:
-      "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
-  },
+  429: rateLimit429(ErrorSchema),
 } as const;
 
 const listRoute = createRoute({
@@ -144,11 +141,7 @@ const listRoute = createRoute({
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    429: {
-      content: { "application/json": { schema: ErrorSchema } },
-      description:
-        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
-    },
+    429: rateLimit429(ErrorSchema),
   },
 });
 

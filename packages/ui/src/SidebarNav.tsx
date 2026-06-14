@@ -1,54 +1,20 @@
 "use client";
 
-import { type ComponentType, type ElementType, type ReactNode, useId } from "react";
+import { type ElementType, useId } from "react";
 
-export interface SidebarNavItem {
-  href: string;
-  label: string;
-  icon?: ComponentType<{ className?: string }>;
-  /** Generic role gate for the built-in userRoles fallback. Ignored when canAccess is provided. */
-  requiredRoles?: string[];
-  /** Active only on an exact path match (e.g. a dashboard root). Default: prefix match. */
-  exact?: boolean;
-  external?: boolean;
-}
+import {
+  createSidebarAccessPredicate,
+  isItemActive,
+  selectActiveSectionTitle,
+  selectVisibleSections,
+} from "./SidebarNav.selectors";
+import type { SidebarNavItem, SidebarNavProps } from "./SidebarNav.types";
 
-export interface SidebarNavSection {
-  /** Omit for a flat, un-titled top-level group (no accordion). */
-  title?: string;
-  titleIcon?: ComponentType<{ className?: string }>;
-  items: SidebarNavItem[];
-  /** Render a top border above this section (e.g. a Settings group). */
-  separated?: boolean;
-}
-
-export interface SidebarNavProps {
-  sections: SidebarNavSection[];
-  /** Current route path (consumer passes e.g. usePathname()). */
-  currentPath: string;
-  /** Per-item visibility policy. When provided, overrides userRoles/isSuperuser. */
-  canAccess?: (item: SidebarNavItem) => boolean;
-  /** Built-in fallback policy: an item with requiredRoles is shown if the user has one. */
-  userRoles?: string[];
-  isSuperuser?: boolean;
-  /** Link element (default "a"). Apps inject next/link. */
-  linkComponent?: ElementType;
-  /** Fired on internal-link click (e.g. close the mobile drawer). */
-  onNavigate?: () => void;
-  /** Titled sections collapse into a DaisyUI accordion (default true). */
-  accordion?: boolean;
-  /** Rendered above the sections (e.g. a back link or org-name header). */
-  header?: ReactNode;
-}
+export type { SidebarNavItem, SidebarNavProps, SidebarNavSection } from "./SidebarNav.types";
 
 const ITEM_CLASS = "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors";
 const ACTIVE = "bg-primary text-primary-content";
 const INACTIVE = "text-base-content/60 hover:bg-base-200 hover:text-base-content";
-
-function isItemActive(item: SidebarNavItem, currentPath: string): boolean {
-  if (item.external) return false;
-  return item.exact ? currentPath === item.href : currentPath === item.href || currentPath.startsWith(`${item.href}/`);
-}
 
 export function SidebarNav({
   sections,
@@ -62,20 +28,9 @@ export function SidebarNav({
   header,
 }: SidebarNavProps) {
   const LinkEl = (linkComponent ?? "a") as ElementType;
-
-  const allow =
-    canAccess ??
-    ((item: SidebarNavItem) => {
-      if (isSuperuser) return true;
-      // No policy at all (no canAccess, no userRoles, not a superuser): show everything.
-      if (userRoles === undefined) return true;
-      if (!item.requiredRoles || item.requiredRoles.length === 0) return true;
-      return item.requiredRoles.some((r) => userRoles.includes(r));
-    });
-
-  const visible = sections.map((s) => ({ ...s, items: s.items.filter(allow) })).filter((s) => s.items.length > 0);
-
-  const activeTitle = visible.find((s) => s.title && s.items.some((i) => isItemActive(i, currentPath)))?.title;
+  const allow = createSidebarAccessPredicate({ canAccess, userRoles, isSuperuser });
+  const visible = selectVisibleSections(sections, allow);
+  const activeTitle = selectActiveSectionTitle(visible, currentPath);
   // Per-instance accordion radio group: two SidebarNav instances on one page
   // must not share a radio name, or expanding one collapses the other.
   const radioName = useId();
@@ -96,7 +51,6 @@ export function SidebarNav({
   }
 
   return (
-    // key on the active section re-inits the accordion's defaultChecked on route change
     <nav key={activeTitle ?? "none"} className="flex flex-col" aria-label="Sidebar">
       {header}
       {visible.map((section) => {

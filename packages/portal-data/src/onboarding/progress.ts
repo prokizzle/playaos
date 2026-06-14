@@ -3,80 +3,12 @@ import { documents, feeTiers, givebutterWidgets, organizations, profiles, shiftT
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-export interface OnboardingItem {
-  id: string;
-  label: string;
-  description: string;
-  href: string;
-  completed: boolean;
-}
+import { getOnboardingItems } from "./progress-items";
+import { buildCompletionMap, selectCompletedOnboardingItems } from "./progress-selectors";
+import type { OnboardingItem } from "./progress-types";
 
-interface OnboardingItemDef {
-  id: string;
-  label: string;
-  description: string;
-  href: string;
-  excludePresets: string[];
-}
-
-const ONBOARDING_ITEMS: OnboardingItemDef[] = [
-  {
-    id: "invite_team",
-    label: "Invite your leadership team",
-    description: "Add at least one other admin to help manage camp",
-    href: "/admin/members",
-    excludePresets: [],
-  },
-  {
-    id: "setup_fees",
-    label: "Set up fee tiers & dues",
-    description: "Configure pricing for your members",
-    href: "/admin/settings/fees",
-    excludePresets: ["operations"],
-  },
-  {
-    id: "connect_givebutter",
-    label: "Connect Givebutter",
-    description: "Add your Givebutter widget IDs to collect payments",
-    href: "/admin/settings/givebutter-widgets",
-    excludePresets: ["operations"],
-  },
-  {
-    id: "create_shifts",
-    label: "Create shift types",
-    description: "Define the kinds of shifts your camp needs",
-    href: "/admin/shifts",
-    excludePresets: ["membership", "lite"],
-  },
-  {
-    id: "add_document",
-    label: "Add a required document",
-    description: "Set up waivers or agreements members must sign",
-    href: "/admin/documents",
-    excludePresets: ["operations", "lite"],
-  },
-  {
-    id: "open_applications",
-    label: "Open applications",
-    description: "Start accepting new member applications",
-    href: "/admin/applications",
-    excludePresets: ["membership", "operations", "lite"],
-  },
-  {
-    id: "connect_google",
-    label: "Connect Google Calendar",
-    description: "Link Google Calendar for vibe check scheduling",
-    href: "/admin/settings/integrations",
-    excludePresets: [],
-  },
-];
-
-/** Returns checklist item definitions filtered by preset. Does NOT check completion. */
-export function getOnboardingItems(preset: string): Omit<OnboardingItem, "completed">[] {
-  return ONBOARDING_ITEMS.filter((item) => !item.excludePresets.includes(preset)).map(
-    ({ excludePresets: _, ...item }) => item,
-  );
-}
+export { getOnboardingItems } from "./progress-items";
+export type { OnboardingItem } from "./progress-types";
 
 /** Returns full onboarding progress for an org, including completion status. */
 export async function getOnboardingProgress(
@@ -129,20 +61,8 @@ export async function getOnboardingProgress(
       .then((rows) => Number(rows[0]?.count ?? 0)),
   ]);
 
-  const completionMap: Record<string, boolean> = {
-    invite_team: adminCount >= 2,
-    setup_fees: feeCount > 0,
-    connect_givebutter: givebutterCount > 0,
-    create_shifts: shiftTypeCount > 0,
-    add_document: docCount > 0,
-    open_applications: false,
-    connect_google: false,
-  };
-
-  const items: OnboardingItem[] = itemDefs.map((def) => ({
-    ...def,
-    completed: completionMap[def.id] ?? false,
-  }));
+  const completionMap = buildCompletionMap({ adminCount, feeCount, givebutterCount, shiftTypeCount, docCount });
+  const items = selectCompletedOnboardingItems(itemDefs, completionMap);
 
   const allComplete = items.every((item) => item.completed);
 

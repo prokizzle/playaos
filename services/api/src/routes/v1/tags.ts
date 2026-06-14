@@ -12,6 +12,7 @@ import {
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
+import { rateLimit429 } from "./shared/rate-limit-response";
 
 const TagSchema = z
   .object({
@@ -32,12 +33,6 @@ const tagBodySchema = z.object({
   color: z.string().trim().nullable().optional().openapi({ description: "Optional color token (default: neutral)" }),
 });
 
-const rateLimit429 = {
-  content: { "application/json": { schema: ErrorSchema } },
-  description:
-    "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
-} as const;
-
 const badRequest400 = {
   content: { "application/json": { schema: ErrorSchema } },
   description: "Invalid request",
@@ -54,7 +49,7 @@ const listRoute = createRoute({
     200: { content: { "application/json": { schema: z.array(TagSchema) } }, description: "List of tags" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    429: rateLimit429,
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -72,7 +67,7 @@ const createTagRoute = createRoute({
     400: badRequest400,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    429: rateLimit429,
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -92,7 +87,7 @@ const updateTagRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Tag not found" },
-    429: rateLimit429,
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -110,7 +105,7 @@ const deleteTagRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Tag not found" },
-    429: rateLimit429,
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -127,7 +122,7 @@ const getMemberTagsRoute = createRoute({
     200: { content: { "application/json": { schema: z.array(TagSchema) } }, description: "Member's assigned tags" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    429: rateLimit429,
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -156,7 +151,7 @@ const setMemberTagsRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found in this org" },
-    429: rateLimit429,
+    429: rateLimit429(ErrorSchema),
   },
 });
 

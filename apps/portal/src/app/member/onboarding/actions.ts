@@ -277,7 +277,7 @@ export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
       // Calculate and assign RV placement fees to the payer
       const feePayerId = data.rvDuesPayerUserId ?? userId;
       const fees = await calculateMemberFees(feePayerId, data.shelterType, data.rvAmperage, null, undefined, { orgId });
-      await updateMemberFees(feePayerId, fees.feeTierId, fees.finalAmount, fees.discountCodeId, "addon", { orgId });
+      await updateMemberFees(feePayerId, fees.feeTierId, fees.discountCodeId, "addon", { orgId });
 
       await upsertCampYear(userId, currentYear, orgId, { shelterWizardDone: true });
 

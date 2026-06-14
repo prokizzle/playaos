@@ -16,25 +16,13 @@
  * would prevent that burst but adds complexity; acceptable for initial groundwork.
  */
 
+import { FixedWindowStore } from "./fixed-window-store";
+
 const MAX_REQUESTS = 60;
 const WINDOW_MS = 60_000; // 1 minute
 const CLEANUP_INTERVAL_MS = 60_000;
 
-interface Entry {
-  count: number;
-  resetAt: number;
-}
-
-const store = new Map<string, Entry>();
-let lastCleanup = Date.now();
-
-function cleanup(now: number): void {
-  if (now - lastCleanup < CLEANUP_INTERVAL_MS) return;
-  for (const [key, entry] of store) {
-    if (entry.resetAt <= now) store.delete(key);
-  }
-  lastCleanup = now;
-}
+const store = new FixedWindowStore(MAX_REQUESTS, WINDOW_MS, CLEANUP_INTERVAL_MS);
 
 /**
  * Check whether an org is within rate limits.
@@ -42,15 +30,8 @@ function cleanup(now: number): void {
  */
 export function checkEmbedRateLimit(orgId: string): boolean {
   const now = Date.now();
-  cleanup(now);
-
-  const entry = store.get(orgId);
-  if (!entry || entry.resetAt <= now) {
-    store.set(orgId, { count: 1, resetAt: now + WINDOW_MS });
-    return true;
-  }
-  if (entry.count >= MAX_REQUESTS) return false;
-  entry.count += 1;
+  if (store.isAtLimit(orgId, now)) return false;
+  store.increment(orgId, now);
   return true;
 }
 
@@ -71,16 +52,7 @@ export const EMBED_RATE_LIMIT_WINDOW_MS = WINDOW_MS;
  */
 const ANON_PER_IP_MAX_REQUESTS = 20;
 const ANON_PER_IP_WINDOW_MS = 60_000;
-const anonPerIpStore = new Map<string, Entry>();
-let lastAnonPerIpCleanup = Date.now();
-
-function cleanupAnonPerIp(now: number): void {
-  if (now - lastAnonPerIpCleanup < CLEANUP_INTERVAL_MS) return;
-  for (const [key, entry] of anonPerIpStore) {
-    if (entry.resetAt <= now) anonPerIpStore.delete(key);
-  }
-  lastAnonPerIpCleanup = now;
-}
+const anonPerIpStore = new FixedWindowStore(ANON_PER_IP_MAX_REQUESTS, ANON_PER_IP_WINDOW_MS, CLEANUP_INTERVAL_MS);
 
 /**
  * Check whether an anonymous embed request is within rate limits.
@@ -95,30 +67,14 @@ function cleanupAnonPerIp(now: number): void {
  */
 export function checkAnonymousEmbedRateLimit(orgId: string, ip: string): boolean {
   const now = Date.now();
-  cleanup(now);
-  cleanupAnonPerIp(now);
-
-  const orgEntry = store.get(orgId);
-  const orgAtLimit = orgEntry !== undefined && orgEntry.resetAt > now && orgEntry.count >= MAX_REQUESTS;
-  if (orgAtLimit) return false;
-
   const ipKey = `${orgId}:${ip}`;
-  const ipEntry = anonPerIpStore.get(ipKey);
-  const ipAtLimit = ipEntry !== undefined && ipEntry.resetAt > now && ipEntry.count >= ANON_PER_IP_MAX_REQUESTS;
-  if (ipAtLimit) return false;
+  const orgAtLimit = store.isAtLimit(orgId, now);
+  const ipAtLimit = anonPerIpStore.isAtLimit(ipKey, now);
+  if (orgAtLimit || ipAtLimit) return false;
 
   // Both have capacity — commit by incrementing each store.
-  if (!orgEntry || orgEntry.resetAt <= now) {
-    store.set(orgId, { count: 1, resetAt: now + WINDOW_MS });
-  } else {
-    orgEntry.count += 1;
-  }
-
-  if (!ipEntry || ipEntry.resetAt <= now) {
-    anonPerIpStore.set(ipKey, { count: 1, resetAt: now + ANON_PER_IP_WINDOW_MS });
-  } else {
-    ipEntry.count += 1;
-  }
+  store.increment(orgId, now);
+  anonPerIpStore.increment(ipKey, now);
 
   return true;
 }

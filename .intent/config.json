@@ -1,0 +1,262 @@
+{
+  "scripts": [
+    {
+      "name": "dev",
+      "command": "pnpm dev",
+      "mode": "service",
+      "category": "dev"
+    },
+    {
+      "name": "dev:local",
+      "command": "pnpm dev:local",
+      "mode": "service",
+      "category": "dev"
+    },
+    {
+      "name": "dev:docker",
+      "command": "pnpm dev:docker",
+      "mode": "service",
+      "category": "dev"
+    },
+    {
+      "name": "dev:setup",
+      "command": "pnpm dev:setup",
+      "mode": "service",
+      "category": "dev"
+    },
+    {
+      "name": "prebuild",
+      "command": "pnpm prebuild",
+      "mode": "command",
+      "category": "build"
+    },
+    {
+      "name": "build",
+      "command": "pnpm build",
+      "mode": "command",
+      "category": "build"
+    },
+    {
+      "name": "build:ci",
+      "command": "pnpm build:ci",
+      "mode": "command",
+      "category": "build"
+    },
+    {
+      "name": "start",
+      "command": "pnpm start",
+      "mode": "service",
+      "category": "dev"
+    },
+    {
+      "name": "lint",
+      "command": "pnpm lint",
+      "mode": "command",
+      "category": "lint"
+    },
+    {
+      "name": "format",
+      "command": "pnpm format",
+      "mode": "command",
+      "category": "format"
+    },
+    {
+      "name": "check",
+      "command": "pnpm check",
+      "mode": "command",
+      "category": "typecheck"
+    },
+    {
+      "name": "check:fix",
+      "command": "pnpm check:fix",
+      "mode": "command",
+      "category": "other"
+    },
+    {
+      "name": "prepare",
+      "command": "pnpm prepare",
+      "mode": "command",
+      "category": "other"
+    },
+    {
+      "name": "generate:presets",
+      "command": "pnpm generate:presets",
+      "mode": "command",
+      "category": "other"
+    },
+    {
+      "name": "generate:placeholders",
+      "command": "pnpm generate:placeholders",
+      "mode": "command",
+      "category": "other"
+    },
+    {
+      "name": "db:pull",
+      "command": "pnpm db:pull",
+      "mode": "command",
+      "category": "other"
+    },
+    {
+      "name": "db:seed",
+      "command": "pnpm db:seed",
+      "mode": "command",
+      "category": "other"
+    },
+    {
+      "name": "db:studio",
+      "command": "pnpm db:studio",
+      "mode": "command",
+      "category": "other"
+    },
+    {
+      "name": "test",
+      "command": "pnpm test",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:watch",
+      "command": "pnpm test:watch",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:coverage",
+      "command": "pnpm test:coverage",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e",
+      "command": "pnpm test:e2e",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:seed",
+      "command": "pnpm test:e2e:seed",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:login",
+      "command": "pnpm test:e2e:login",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:public",
+      "command": "pnpm test:e2e:public",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:applicant",
+      "command": "pnpm test:e2e:applicant",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:member",
+      "command": "pnpm test:e2e:member",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:admin",
+      "command": "pnpm test:e2e:admin",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:super-admin",
+      "command": "pnpm test:e2e:super-admin",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:integration",
+      "command": "pnpm test:e2e:integration",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:desktop",
+      "command": "pnpm test:e2e:desktop",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:mobile",
+      "command": "pnpm test:e2e:mobile",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:ui",
+      "command": "pnpm test:e2e:ui",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:headed",
+      "command": "pnpm test:e2e:headed",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:debug",
+      "command": "pnpm test:e2e:debug",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "test:e2e:report",
+      "command": "pnpm test:e2e:report",
+      "mode": "command",
+      "category": "test"
+    },
+    {
+      "name": "db:push",
+      "command": "pnpm db:push",
+      "mode": "command",
+      "category": "other"
+    },
+    {
+      "name": "build:packages",
+      "command": "pnpm build:packages",
+      "mode": "command",
+      "category": "build"
+    },
+    {
+      "name": "build:services",
+      "command": "pnpm build:services",
+      "mode": "command",
+      "category": "build"
+    },
+    {
+      "name": "typecheck:all",
+      "command": "pnpm typecheck:all",
+      "mode": "command",
+      "category": "typecheck"
+    },
+    {
+      "name": "export-openapi",
+      "command": "pnpm export-openapi",
+      "mode": "command",
+      "category": "other"
+    },
+    {
+      "name": "dev:packages",
+      "command": "pnpm dev:packages",
+      "mode": "service",
+      "category": "dev"
+    },
+    {
+      "name": "clean:all",
+      "command": "pnpm clean:all",
+      "mode": "command",
+      "category": "other"
+    }
+  ]
+}

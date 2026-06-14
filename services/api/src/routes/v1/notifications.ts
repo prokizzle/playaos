@@ -8,6 +8,7 @@ import {
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
+import { rateLimit429 } from "./shared/rate-limit-response";
 
 const NotificationSchema = z
   .object({
@@ -87,11 +88,7 @@ const listRoute = createRoute({
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    429: {
-      content: { "application/json": { schema: ErrorSchema } },
-      description:
-        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
-    },
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -116,11 +113,7 @@ const createRouteDef = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "A recipient is not in this org" },
-    429: {
-      content: { "application/json": { schema: ErrorSchema } },
-      description:
-        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
-    },
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -141,11 +134,7 @@ const getRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
-    429: {
-      content: { "application/json": { schema: ErrorSchema } },
-      description:
-        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
-    },
+    429: rateLimit429(ErrorSchema),
   },
 });
 

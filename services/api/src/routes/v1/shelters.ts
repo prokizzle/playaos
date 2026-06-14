@@ -12,6 +12,7 @@ import {
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
+import { rateLimit429 } from "./shared/rate-limit-response";
 
 // shelter_type CHECK constraint (schema.ts ~3088).
 const SHELTER_TYPES = ["rv", "shiftpod", "tent", "hexayurt", "other", "car", "truck", "van", "trailer"] as const;
@@ -115,11 +116,7 @@ const listRoute = createRoute({
     200: { content: { "application/json": { schema: z.array(ShelterSchema) } }, description: "List of shelters" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    429: {
-      content: { "application/json": { schema: ErrorSchema } },
-      description:
-        "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
-    },
+    429: rateLimit429(ErrorSchema),
   },
 });
 

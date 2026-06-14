@@ -1,0 +1,57 @@
+import { db } from "@playa-os/db/client";
+import { discountsApplied, feeAssignments } from "@playa-os/db/schema";
+import { getDefaultOrgId } from "@playa-os/portal-auth/context";
+import { sql } from "drizzle-orm";
+
+export async function updateUserFees(
+  userId: string,
+  feeTierId: string,
+  discountCodeId: string | null,
+  feeType: "base" | "addon" = "base",
+  options?: { orgId?: string },
+) {
+  const year = new Date().getFullYear();
+  const orgId = options?.orgId ?? (await getDefaultOrgId());
+
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(feeAssignments)
+      .values({
+        orgId,
+        userId,
+        year,
+        feeTierId,
+        feeType,
+        assignedAt: new Date().toISOString(),
+      })
+      .onConflictDoUpdate({
+        target: [feeAssignments.userId, feeAssignments.feeType, feeAssignments.year],
+        set: {
+          feeTierId,
+          assignedAt: new Date().toISOString(),
+        },
+      });
+
+    if (!discountCodeId) {
+      return;
+    }
+
+    const inserted = await tx
+      .insert(discountsApplied)
+      .values({
+        orgId,
+        userId,
+        discountCodeId,
+        year,
+        appliedAt: new Date().toISOString(),
+      })
+      .onConflictDoNothing({
+        target: [discountsApplied.userId, discountsApplied.year, discountsApplied.discountCodeId],
+      })
+      .returning({ id: discountsApplied.id });
+
+    if (inserted.length > 0) {
+      await tx.execute(sql`UPDATE discount_codes SET current_uses = current_uses + 1 WHERE id = ${discountCodeId}`);
+    }
+  });
+}
