@@ -4,19 +4,12 @@ import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { v4 as uuidv4 } from "uuid";
 
+import { type BookingToken, toBookingToken } from "./booking-token-presenter";
+
 export interface CreateBookingTokenInput {
   applicationId: string;
   bookingLinkId: string;
   expiresAt?: string;
-}
-
-export interface BookingToken {
-  id: string;
-  applicationId: string;
-  token: string;
-  url: string;
-  expiresAt: string | null;
-  createdAt: string | null;
 }
 
 export async function createBookingToken(
@@ -59,10 +52,7 @@ export async function createBookingToken(
 
   if (!row) throw new Error("Failed to create booking token");
 
-  return {
-    ...row,
-    url: `/schedule/${row.token}`,
-  };
+  return toBookingToken(row);
 }
 
 export async function getBookingToken(
@@ -76,14 +66,7 @@ export async function getBookingToken(
 
   if (!row) return null;
 
-  return {
-    id: row.id,
-    applicationId: row.applicationId,
-    token: row.token,
-    url: `/schedule/${row.token}`,
-    expiresAt: row.expiresAt,
-    createdAt: row.createdAt,
-  };
+  return toBookingToken(row);
 }
 
 export async function resolveToken(
