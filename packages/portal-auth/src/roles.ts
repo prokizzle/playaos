@@ -8,7 +8,7 @@ export type AdminRole = "finance" | "operations" | "membership" | "scholarship";
 
 const KNOWN_ADMIN_ROLES = new Set<AdminRole>(["finance", "operations", "membership", "scholarship"]);
 
-function normalizeAdminRoles(raw: unknown): AdminRole[] {
+export function normalizeAdminRoles(raw: unknown): AdminRole[] {
   if (!Array.isArray(raw)) return [];
   return (raw as unknown[])
     .filter((r): r is string => typeof r === "string")

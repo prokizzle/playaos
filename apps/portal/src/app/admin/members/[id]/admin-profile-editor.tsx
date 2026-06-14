@@ -80,15 +80,32 @@ export function AdminProfileEditor({ member, referrer }: AdminProfileEditorProps
   }
 
   async function handleAdminRoleToggle(roleValue: string) {
+    const previousRoles = [...selectedAdminRoles];
     const newRoles = selectedAdminRoles.includes(roleValue)
       ? selectedAdminRoles.filter((r) => r !== roleValue)
       : [...selectedAdminRoles, roleValue];
 
     setSelectedAdminRoles(newRoles);
     setLoading(true);
-    await updateAdminRoles(profileId, newRoles);
-    setLoading(false);
-    router.refresh();
+    setRoleStatus(null);
+    try {
+      const result = await updateAdminRoles(profileId, newRoles);
+      if (!result.success) {
+        // Revert the optimistic toggle so the checkbox reflects server state
+        setSelectedAdminRoles(previousRoles);
+        setRoleStatus({ error: result.error });
+        return;
+      }
+      setRoleStatus({ success: true });
+      router.refresh();
+    } catch {
+      // A thrown action (e.g. network/transport failure) never returns a result —
+      // revert the optimistic toggle and surface a generic error.
+      setSelectedAdminRoles(previousRoles);
+      setRoleStatus({ error: "Failed to update admin roles. Please try again." });
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleSave(data: ProfileFormData) {
