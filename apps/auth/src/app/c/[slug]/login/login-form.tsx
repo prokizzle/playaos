@@ -73,7 +73,7 @@ export function CampLoginForm(props: CampLoginFormProps) {
         ssoCallbackPath={`/c/${props.slug}/login/sso-callback`}
         beforeCompleteRedirect={storeLoginParams}
         appleEnabled
-        googleEnabled={false}
+        googleEnabled
       />
       {props.legalCopy ? <p className="px-4 text-center text-base-content/60 text-xs">{props.legalCopy}</p> : null}
     </div>

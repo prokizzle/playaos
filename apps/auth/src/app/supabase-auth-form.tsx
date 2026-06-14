@@ -6,7 +6,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@playaos/ui-kit";
+import { siApple, siGoogle } from "simple-icons";
 
+import { SocialIcon } from "@/components/social-icon";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 interface SupabaseAuthFormProps {
@@ -51,6 +53,7 @@ export function SupabaseAuthForm({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittingProvider, setSubmittingProvider] = useState<"google" | "apple" | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -113,13 +116,13 @@ export function SupabaseAuthForm({
   async function signInWithProvider(provider: "apple" | "google") {
     setError(null);
     setNotice(null);
-    setIsSubmitting(true);
+    setSubmittingProvider(provider);
     beforeCompleteRedirect?.();
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo: `${window.location.origin}${appendCurrentSearch(ssoCallbackPath)}` },
     });
-    setIsSubmitting(false);
+    setSubmittingProvider(null);
     if (oauthError) setError(oauthError.message);
   }
 
@@ -194,15 +197,35 @@ export function SupabaseAuthForm({
         <div>
           <div className="divider my-0 text-base-content/40 text-xs">or</div>
           <div className="mt-3 grid gap-2">
-            {appleEnabled ? (
-              <Button variant="outline" size="lg" className="w-full" onClick={() => signInWithProvider("apple")}>
-                Continue with Apple
-              </Button>
-            ) : null}
             {googleEnabled ? (
-              <Button variant="outline" size="lg" className="w-full" onClick={() => signInWithProvider("google")}>
+              <button
+                type="button"
+                className="btn w-full gap-2 border border-base-300 bg-base-100 shadow-sm hover:bg-base-200"
+                disabled={submittingProvider !== null || isSubmitting}
+                onClick={() => signInWithProvider("google")}
+              >
+                {submittingProvider === "google" ? (
+                  <span className="loading loading-spinner loading-sm" />
+                ) : (
+                  <SocialIcon icon={siGoogle} />
+                )}
                 Continue with Google
-              </Button>
+              </button>
+            ) : null}
+            {appleEnabled ? (
+              <button
+                type="button"
+                className="btn w-full gap-2 border border-base-300 bg-base-100 shadow-sm hover:bg-base-200"
+                disabled={submittingProvider !== null || isSubmitting}
+                onClick={() => signInWithProvider("apple")}
+              >
+                {submittingProvider === "apple" ? (
+                  <span className="loading loading-spinner loading-sm" />
+                ) : (
+                  <SocialIcon icon={siApple} />
+                )}
+                Continue with Apple
+              </button>
             ) : null}
           </div>
         </div>

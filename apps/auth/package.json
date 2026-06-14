@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@playa-os/auth": "workspace:*",
+    "simple-icons": "^16.23.0",
     "@playa-os/db": "workspace:*",
     "@playa-os/shared": "workspace:*",
     "@playaos/ui-kit": "workspace:*",

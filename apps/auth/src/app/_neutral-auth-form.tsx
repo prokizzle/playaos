@@ -59,7 +59,7 @@ export function NeutralAuthForm({ defaultView, returnTo }: NeutralAuthFormProps)
       ssoCallbackPath="/login/sso-callback"
       beforeCompleteRedirect={storeLoginParams}
       appleEnabled
-      googleEnabled={false}
+      googleEnabled
     />
   );
 }
