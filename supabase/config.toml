@@ -207,25 +207,28 @@ enable_signup = true
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
 # If enabled, users need to confirm their email address before signing in.
-enable_confirmations = false
+enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
 secure_password_change = false
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
-max_frequency = "1s"
+max_frequency = "1m0s"
 # Number of characters used in the email OTP.
-otp_length = 6
+otp_length = 8
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 3600
 
 # Use a production-ready SMTP server
-# [auth.email.smtp]
-# enabled = true
-# host = "smtp.sendgrid.net"
-# port = 587
-# user = "apikey"
-# pass = "env(SENDGRID_API_KEY)"
-# admin_email = "admin@email.com"
-# sender_name = "Admin"
+# Production: configure in Supabase Dashboard at
+# https://supabase.com/dashboard/project/exampleprojectrefaaa/auth/providers
+[auth.email.smtp]
+# Disabled for local development — production uses supabase config push
+enabled = false
+host = "email-smtp.us-east-1.amazonaws.com"
+port = 587
+user = "env(SUPABASE_AUTH_SMTP_USER)"
+pass = "env(SUPABASE_AUTH_SMTP_PASS)"
+admin_email = "noreply@playaos.app"
+sender_name = "PlayaOS"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]
@@ -242,7 +245,7 @@ otp_expiry = 3600
 # Allow/disallow new user signups via SMS to your project.
 enable_signup = false
 # If enabled, users need to confirm their phone number before signing in.
-enable_confirmations = false
+enable_confirmations = true
 # Template for sending OTP to users
 template = "Your code is {{ .Code }}"
 # Controls the minimum amount of time that must pass before sending another sms otp.
@@ -291,7 +294,7 @@ verify_enabled = false
 [auth.mfa.phone]
 enroll_enabled = false
 verify_enabled = false
-otp_length = 6
+otp_length = 8
 template = "Your code is {{ .Code }}"
 max_frequency = "5s"
 

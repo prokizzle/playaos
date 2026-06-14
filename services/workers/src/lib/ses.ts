@@ -1,19 +1,9 @@
 /**
- * SES email helper — stub implementation.
+ * SES email helper — thin re-export from the canonical email adapter.
  *
- * Will be replaced with @aws-sdk/client-ses when SES is configured
- * with verified domain and production access.
+ * Use sendEmail from ./email.ts instead. This file exists to avoid
+ * breaking existing imports that reference "./ses".
  */
 
-export interface SendEmailParams {
-  to: string;
-  subject: string;
-  html: string;
-  from?: string;
-}
-
-export async function sendEmail(_params: SendEmailParams): Promise<void> {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("SES stub called in production — configure real SES or use email.ts adapter");
-  }
-}
+export type { BulkEmailResult, EmailProvider, SendEmailParams, SendEmailResult } from "./email";
+export { getEmailProvider, sendBulkEmails, sendEmail } from "./email";
