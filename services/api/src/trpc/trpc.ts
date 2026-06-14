@@ -1,10 +1,9 @@
 import { profiles } from "@playa-os/db/schema";
-import type { Role } from "@playa-os/shared";
-import { ADMIN_ROLES } from "@playa-os/shared";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import superjson from "superjson";
 
+import { isAdminRole } from "./admin-role";
 import type { TRPCContext } from "./context";
 
 /**
@@ -34,10 +33,6 @@ export const middleware = t.middleware;
 
 /** Public procedure — no auth required */
 export const publicProcedure = t.procedure;
-
-function isAdminRole(role: string | null | undefined): role is Role {
-  return role != null && ADMIN_ROLES.includes(role as Role);
-}
 
 /**
  * Auth enforcement middleware.
