@@ -10,7 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Eye, Mail, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 
 import { deleteProfile, updateAdminRoles, updateProfile, updateProfileRole, updateProfileStatus } from "./actions";
-import { sendInviteToMember } from "./import-actions";
+import { resendInviteToMember, sendInviteToMember } from "./import-actions";
 
 interface Profile {
   id: string;
@@ -45,10 +45,11 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
   const [editName, setEditName] = useState(member.name ?? "");
   const [editPhone, setEditPhone] = useState(member.phone ?? "");
   const [inviting, setInviting] = useState(false);
+  const [resending, setResending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const isAdminOrSuperAdmin = member.role === "admin" || member.role === "super_admin";
-  const canInvite = member.invited_at === null || member.invited_at === undefined;
+  const notInvited = member.invited_at === null || member.invited_at === undefined;
 
   function openEditModal() {
     setEditName(member.name ?? "");
@@ -144,6 +145,19 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
     router.refresh();
   }
 
+  async function handleResendInvite() {
+    setResending(true);
+    setActionError(null);
+    const result = await resendInviteToMember(member.id);
+    setResending(false);
+    if (!result.success) {
+      setActionError(result.error ?? "Failed to resend invite");
+      return;
+    }
+    queryClient.invalidateQueries({ queryKey: ["admin", "members"] });
+    router.refresh();
+  }
+
   return (
     <>
       {actionError && (
@@ -171,11 +185,19 @@ export function MemberActions({ member, roles, statuses }: ProfileActionsProps) 
               Edit
             </button>
           </li>
-          {canInvite && (
+          {notInvited && (
             <li>
               <button type="button" onClick={handleSendInvite} disabled={inviting}>
                 <Mail className="h-4 w-4" />
                 {inviting ? "Sending..." : "Send Invite"}
+              </button>
+            </li>
+          )}
+          {!notInvited && (
+            <li>
+              <button type="button" onClick={handleResendInvite} disabled={resending}>
+                <Mail className="h-4 w-4" />
+                {resending ? "Sending..." : "Resend Invite"}
               </button>
             </li>
           )}

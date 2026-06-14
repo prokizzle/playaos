@@ -164,6 +164,7 @@ export default async function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   clearInternalAuthHeaders(requestHeaders);
   requestHeaders.set("x-org-host", orgHost);
+  requestHeaders.set("x-pathname", request.nextUrl.pathname);
 
   if (isPlatformRoute(request.nextUrl.pathname)) {
     return NextResponse.redirect(new URL("/admin/dashboard", request.url));

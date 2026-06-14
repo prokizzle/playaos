@@ -45,6 +45,12 @@ function supabaseError(message: string) {
 }
 
 // Mock Supabase Admin client — vi.hoisted() ensures these are initialized before vi.mock hoisting
+const mockGenerateLink = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    data: { properties: { action_link: "https://app.playaos.app/auth/confirm?token=test" } },
+    error: null,
+  }),
+);
 const mockCreateUser = vi.hoisted(() =>
   vi.fn().mockResolvedValue({ data: { user: { id: "supabase-new-user" } }, error: null }),
 );
@@ -58,6 +64,7 @@ vi.mock("@playa-os/portal-infra/supabase/server", () => ({
         createUser: mockCreateUser,
         deleteUser: mockDeleteUser,
         listUsers: mockListUsers,
+        generateLink: mockGenerateLink,
       },
     },
   })),
@@ -96,6 +103,7 @@ vi.mock("@playa-os/db/client", () => ({
         return { where: mockUpdateWhere };
       },
     }),
+    execute: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -713,7 +721,7 @@ describe("sendInviteToMember", () => {
     expect(invalidate.adminProfiles).not.toHaveBeenCalled();
   });
 
-  it("logs error but still returns success when DB update fails", async () => {
+  it("returns failure when DB update fails", async () => {
     mockFindFirst.mockResolvedValue({
       id: "u1",
       name: "Alice",
@@ -724,8 +732,7 @@ describe("sendInviteToMember", () => {
 
     const result = await sendInviteToMember("u1");
 
-    expect(result).toEqual({ success: true });
-    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "sendInviteToMember.updateInvitedAt" });
-    expect(invalidate.adminProfiles).toHaveBeenCalled();
+    expect(result).toEqual({ success: false, error: "Failed to send invite email. Please try again." });
+    expect(logError).toHaveBeenCalledWith(expect.any(Error), { action: "markInvited.enqueueEmail" });
   });
 });

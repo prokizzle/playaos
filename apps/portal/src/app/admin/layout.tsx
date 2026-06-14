@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+
 import { normalizeAdminRoles } from "@playa-os/auth";
 import { db } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema";
@@ -39,10 +42,22 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   const profile = await db.query.profiles.findFirst({
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-    columns: { name: true, adminRoles: true, isDeveloper: true },
+    columns: { name: true, firstName: true, lastName: true, adminRoles: true, isDeveloper: true },
   });
 
+  // First login: redirect to onboarding if firstName/lastName are empty (default is "")
+  const needsOnboarding = !profile?.firstName?.trim() || !profile?.lastName?.trim();
+
   const isFullAdmin = role === "admin" || role === "super_admin" || profile?.isDeveloper === true;
+  // First-time admin: redirect to onboarding if profile incomplete.
+  // Skip if already on the onboarding page to avoid redirect loops.
+  if (needsOnboarding) {
+    const pathname = (await headers()).get("x-pathname") ?? "";
+    if (!pathname.startsWith("/admin/onboarding")) {
+      redirect("/admin/onboarding");
+    }
+  }
+
   const adminRoles = normalizeAdminRoles(profile?.adminRoles);
 
   return (
