@@ -3963,6 +3963,7 @@ export const shifts = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow(),
     isPublished: boolean("is_published").default(false),
     orgId: uuid("org_id").notNull(),
+    requiredWorkers: integer("required_workers").default(1).notNull(),
   },
   (table) => [
     index("idx_shifts_date").using("btree", table.shiftDate.asc().nullsLast().op("date_ops")),
@@ -4572,6 +4573,7 @@ export const organizations = pgTable(
     authLegalCopy: text("auth_legal_copy"),
     authCustomDomain: text("auth_custom_domain"),
     authShowPoweredBy: boolean("auth_show_powered_by").default(true).notNull(),
+    minMemberShifts: integer("min_member_shifts").default(0).notNull(),
   },
   (table) => [
     uniqueIndex("organizations_clerk_org_id_key").using("btree", table.clerkOrgId.asc().nullsLast().op("text_ops")),
@@ -4739,6 +4741,7 @@ export const orgIntegrations = pgTable(
     orgId: uuid("org_id"),
     scope: text().default("org").notNull(),
     provider: text().notNull(),
+    category: text().default("transactional").notNull(),
     credentials: jsonb().default({}).notNull(),
     metadata: jsonb().default({}).notNull(),
     isActive: boolean("is_active").default(false).notNull(),

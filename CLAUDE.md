@@ -124,17 +124,15 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 - **No Co-Authored-By lines** in commit messages. Do not add Claude attribution to commits.
 - **Before pushing**, use `sequential-thinking` MCP to verify ALL of these pass: `npx biome check src/` (0 errors), `pnpm run build` (TypeScript + Next.js), `pnpm test -- --run --pool=forks` (all tests). Fix any failures before pushing. No whack-a-mole — fix all issues across the entire codebase at once, not one file at a time.
 
-## git spr (stacked PRs)
+## Pull Requests
 
-One commit = one PR. Use `git spr` for stack ops:
+Use `git push` + `gh pr create` for all PRs. After opening, add the merge-queue label — GitHub merge queue is the only path to main:
 
-- **First use in a repo:** `git spr init` to wire it to GitHub.
-- **New commit:** `git commit -m "msg"` → `git spr update` (pushes stack, creates/updates all PRs as ready).
-- **Check stack:** `git spr status`.
-- **After merges:** `git spr merge` (merges ready PRs bottom-up), then `git pull --rebase` to sync local.
-- **Fixing a commit:** `git commit --amend` (top of stack) or interactive rebase for deeper commits → `git spr update` to re-sync all PRs.
-- **Every PR needs the `merge-queue` label** — GitHub merge queue is the only path to main. Run `gh pr edit <num> --add-label merge-queue` after `git spr update` (loop over each PR in the stack). Don't `gh pr merge` manually.
-- Standalone branches off `main` (not part of a stack): plain `git push` + `gh pr create` is fine.
+```bash
+gh pr edit <num> --add-label merge-queue
+```
+
+Don't `gh pr merge` manually.
 
 ## Code Style
 

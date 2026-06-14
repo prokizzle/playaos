@@ -27,6 +27,7 @@ import {
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
 import { syncMembersToContacts } from "@playa-os/portal-data/crowded/sync";
+import { hasCampaignsIntegration } from "@playa-os/portal-data/email/providers/campaigns";
 import { runWithCapGate } from "@playa-os/portal-data/gates/plan-limits";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
 import { cancelInterviewBooking, createInterviewBooking } from "@playa-os/portal-data/scheduling/booking";
@@ -457,9 +458,17 @@ export async function approveApplication(applicationId: string) {
     }).catch(pushNoop);
   }
 
-  // Trigger onboarding drip in Brevo for the applicant
+  // Trigger onboarding drip in Brevo only if org has an active campaigns integration
   if (txResult.profileEmail) {
-    sendBrevoEvent(txResult.profileEmail, "member_approved");
+    let hasCampaigns = false;
+    try {
+      hasCampaigns = await hasCampaignsIntegration(orgId);
+    } catch (err) {
+      logError(err, { action: "approval.brevo_drip", extra: { orgId } });
+    }
+    if (hasCampaigns) {
+      sendBrevoEvent(txResult.profileEmail, "member_approved");
+    }
   }
 
   // Sync newly approved member to Crowded contacts (non-blocking)

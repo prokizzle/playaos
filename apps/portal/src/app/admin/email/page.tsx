@@ -15,6 +15,9 @@ export default async function AdminEmailPage() {
         actions={
           <>
             <Button asChild variant="outline">
+              <Link href="/admin/email/settings">Settings</Link>
+            </Button>
+            <Button asChild variant="outline">
               <Link href="/admin/email/templates">Templates</Link>
             </Button>
             <Button asChild variant="outline">

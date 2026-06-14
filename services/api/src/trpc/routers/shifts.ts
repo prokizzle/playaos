@@ -6,6 +6,7 @@ import { z } from "zod";
 // (services/api does not yet declare @playa-os/db as a workspace dependency)
 import {
   memberCampYears,
+  organizations,
   profiles,
   shelterAssignments,
   shelters,
@@ -13,6 +14,7 @@ import {
   shifts,
   shiftTypes,
 } from "../../../../../packages/db/src/schema/schema";
+import { getMemberShiftQuotaStatus } from "../../../../../packages/portal-data/src/shifts/utils";
 import { ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import { adminProcedure, router } from "../trpc";
 
@@ -29,35 +31,6 @@ const shiftRoleSchema = z.enum([
   "burn_barrel",
   "compost_recycling",
 ]);
-
-const SERVICE_SHIFT_TYPES_FALLBACK = ["Service", "Kitchen Service", "Kitchen"];
-const DINNER_SHIFT_TYPES_FALLBACK = ["Dinner Prep", "Dinner Serving", "Dinner Cleanup", "Dinner", "Cooking", "Serving"];
-
-function getMemberShiftQuotaStatus(signups: Array<{ shift_type_name: string; status: string }>) {
-  const confirmedSignups = signups.filter((s) => s.status !== "cancelled");
-
-  const serviceCount = confirmedSignups.filter((s) =>
-    SERVICE_SHIFT_TYPES_FALLBACK.some((type) => s.shift_type_name.toLowerCase().includes(type.toLowerCase())),
-  ).length;
-
-  const dinnerCount = confirmedSignups.filter((s) =>
-    DINNER_SHIFT_TYPES_FALLBACK.some((type) => s.shift_type_name.toLowerCase().includes(type.toLowerCase())),
-  ).length;
-
-  const serviceComplete = serviceCount >= 1;
-  const dinnerComplete = dinnerCount >= 1;
-
-  let status: "complete" | "incomplete" | "none";
-  if (serviceComplete && dinnerComplete) {
-    status = "complete";
-  } else if (serviceCount === 0 && dinnerCount === 0) {
-    status = "none";
-  } else {
-    status = "incomplete";
-  }
-
-  return { serviceComplete, dinnerComplete, status, serviceCount, dinnerCount };
-}
 
 export const shiftsRouter = router({
   // ---------------------------------------------------------------------------
@@ -966,6 +939,12 @@ export const shiftsRouter = router({
       campYears.map((cy) => [cy.userId, { arrival_date: cy.arrivalDate, departure_date: cy.departureDate }]),
     );
 
+    const org = await ctx.db.query.organizations.findFirst({
+      where: eq(organizations.id, ctx.orgId),
+      columns: { minMemberShifts: true },
+    });
+    const minRequired = org?.minMemberShifts ?? 0;
+
     // Build shelter -> member hierarchy
     const shelterGroupMap = new Map<
       string | null,
@@ -991,7 +970,7 @@ export const shiftsRouter = router({
         status: "confirmed",
       }));
 
-      const quota = getMemberShiftQuotaStatus(yearSignups);
+      const quota = getMemberShiftQuotaStatus(yearSignups, minRequired);
       const dates = campYearMap.get(member.id);
 
       const rosterMember = {
