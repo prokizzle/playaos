@@ -98,6 +98,12 @@ vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   upsertCampYear: vi.fn().mockResolvedValue(undefined),
 }));
 
+// Mock active-year helper. Default to year 0 (a deterministic sentinel) so tests
+// that don't assert the year stay stable; the year-specific test overrides it.
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveCampYear: vi.fn().mockResolvedValue(0),
+}));
+
 // Mock plan limits
 vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn(),
@@ -172,6 +178,8 @@ vi.mock("@playa-os/portal-infra/supabase/server", () => ({
   })),
 }));
 
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
 import { invalidate } from "@playa-os/portal-infra/cache";
 
 import {
@@ -718,6 +726,20 @@ describe("updateProfileFull", () => {
     });
     expect(invalidate.adminProfiles).toHaveBeenCalled();
     expect(invalidate.memberProfile).toHaveBeenCalled();
+  });
+
+  it("keys camp-year fields to the org's active camp year, not the server clock", async () => {
+    vi.mocked(getActiveCampYear).mockResolvedValueOnce(2025);
+    mockFindFirst.mockResolvedValue({ firstName: "Old", lastName: "Name" });
+    mockUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
+    });
+    mockInsert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) });
+
+    await updateProfileFull("profile-1", { first_name: "New", last_name: "Name" } as never);
+
+    // upsertCampYear(profileId, year, orgId, fields) — year must come from the active camp year
+    expect(upsertCampYear).toHaveBeenCalledWith("profile-1", 2025, expect.any(String), expect.any(Object));
   });
 
   it("returns error when update fails", async () => {

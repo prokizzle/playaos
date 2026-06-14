@@ -14,6 +14,17 @@ export async function getActiveYear(orgId: string) {
 }
 
 /**
+ * Resolve the org's active camp year as a number, falling back to the current
+ * calendar year when no camp year is marked active. Centralizes the
+ * `getActiveYear(orgId)?.year ?? new Date().getFullYear()` pattern so year-keyed
+ * writes/reads can't drift between call sites (PLA-681).
+ */
+export async function getActiveCampYear(orgId: string): Promise<number> {
+  const active = await getActiveYear(orgId);
+  return active?.year ?? new Date().getFullYear();
+}
+
+/**
  * Get the planning camp year for an org. Returns null if no year is in planning.
  * Used by Bookkeeping to show the Year Setup page and dynamic nav item.
  */
