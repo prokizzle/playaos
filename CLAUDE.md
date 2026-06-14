@@ -31,6 +31,27 @@ Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typechec
 - **Surgical changes.** Touch only what you must. Don't "improve" adjacent code, comments, or formatting. Match existing style. Every changed line should trace directly to the request. Remove imports/variables YOUR changes made unused — don't remove pre-existing dead code unless asked.
 - **Goal-driven execution.** Transform tasks into verifiable goals with success criteria. For multi-step tasks, state a brief plan with verification checks before implementing.
 
+## Codebase Search (SocratiCode)
+
+This project is indexed with SocratiCode (MCP plugin). **Search before reading** — a single `codebase_search` call maps the codebase in milliseconds at negligible token cost.
+
+Full agent instructions: **[.cursor/rules/socraticode.mdc](./.cursor/rules/socraticode.mdc)**.
+
+| Goal | Tool |
+|------|------|
+| Understand a feature / where something lives | `codebase_search` (broad query) |
+| Find a specific function, type, or constant | `codebase_search` (exact name) or grep if you already know the string |
+| Exact error messages, log strings, regex patterns | grep / ripgrep |
+| See what a file imports or what depends on it | `codebase_graph_query` |
+| Blast radius before modifying/deleting a file | `codebase_impact` (symbol-level) or `codebase_graph_query` (file-level) |
+| What breaks if I change function X? | `codebase_impact target=X` |
+| What does this entry point actually do? | `codebase_flow entrypoint=X` |
+| Who calls this function and what does it call? | `codebase_symbol name=X` |
+| Functions/classes in a file | `codebase_symbols file=path` |
+| Spot circular dependencies / arch problems | `codebase_graph_circular`, `codebase_graph_stats` |
+| Verify index is current | `codebase_status` |
+| Database schemas, API specs, infra configs | `codebase_context_search` |
+
 ## Quality Standards
 
 **Fix everything, not just what changed.** When lint, type checks, or tests fail — even in files unrelated to the current PR — fix them. No "not my problem" attitude. The codebase should always be in a fully passing state.
@@ -103,16 +124,17 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 - **No Co-Authored-By lines** in commit messages. Do not add Claude attribution to commits.
 - **Before pushing**, use `sequential-thinking` MCP to verify ALL of these pass: `npx biome check src/` (0 errors), `pnpm run build` (TypeScript + Next.js), `pnpm test -- --run --pool=forks` (all tests). Fix any failures before pushing. No whack-a-mole — fix all issues across the entire codebase at once, not one file at a time.
 
-## Graphite (stacked PRs)
+## git spr (stacked PRs)
 
-`/graphite-workflow` is the active workflow. Use `gt`, not raw git, for stack ops:
+One commit = one PR. Use `git spr` for stack ops:
 
-- New slice: `gt create -a -m "msg"` → `gt submit --stack --no-interactive --publish`. Without `--publish` every PR opens as a draft. After any merge: `gt sync` (rebases the stack + prunes merged branches).
-- **Every PR needs the `merge-queue` label** — Graphite's merge queue is the only path to main. Run `gh pr edit <num> --add-label merge-queue` after submit (loop over each PR in the stack). Don't `gh pr merge` manually.
-- If you forget `--publish`, run `gh pr ready <num>` for each PR before adding the label.
-- **Stacking on an existing/untracked/diverged branch:** run `gt track <branch> --parent <parent>` FIRST to adopt it, then `gt create`/`gt submit`. Do **not** fake a stack with `gh pr create --base <branch>` — it leaves the PR outside Graphite's stack model (no auto-restack/cascade).
-- **Fixing a tracked PR:** `gt checkout <branch>` → edit → `gt modify -a` (auto-restacks descendants) → `gt submit --stack`. Raw `git commit`/`git push` on a tracked branch marks it "diverged".
-- Standalone branches off `main` (not part of a stack) are fine with either `gt create` or plain git.
+- **First use in a repo:** `git spr init` to wire it to GitHub.
+- **New commit:** `git commit -m "msg"` → `git spr update` (pushes stack, creates/updates all PRs as ready).
+- **Check stack:** `git spr status`.
+- **After merges:** `git spr merge` (merges ready PRs bottom-up), then `git pull --rebase` to sync local.
+- **Fixing a commit:** `git commit --amend` (top of stack) or interactive rebase for deeper commits → `git spr update` to re-sync all PRs.
+- **Every PR needs the `merge-queue` label** — GitHub merge queue is the only path to main. Run `gh pr edit <num> --add-label merge-queue` after `git spr update` (loop over each PR in the stack). Don't `gh pr merge` manually.
+- Standalone branches off `main` (not part of a stack): plain `git push` + `gh pr create` is fine.
 
 ## Code Style
 
