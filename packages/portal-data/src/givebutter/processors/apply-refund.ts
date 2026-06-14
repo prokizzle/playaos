@@ -7,17 +7,10 @@
  * The pgmq queue consumer (Deno Edge Function) calls this processor with
  * the transaction ID from the webhook payload.
  */
-import type { db as DbType } from "@playa-os/db/client";
+import type { RefundDeps, RefundResult } from "./refund-types";
+import { getRefundPaymentYear } from "./refund-year";
 
-export interface RefundDeps {
-  db: typeof DbType;
-}
-
-export interface RefundResult {
-  success: boolean;
-  paymentId?: string;
-  error?: string;
-}
+export type { RefundDeps, RefundResult } from "./refund-types";
 
 /**
  * Apply a Givebutter refund to the local payment record.
@@ -74,7 +67,7 @@ export async function applyRefund(deps: RefundDeps, transactionId: string, orgId
       // Only applies when the payment has a linked user.
       // Scoped to the payment's year (avoid resetting other years) and org.
       if (payment.userId && payment.paymentDate) {
-        const paymentYear = Number(payment.paymentDate.slice(0, 4));
+        const paymentYear = getRefundPaymentYear(payment.paymentDate);
         await tx
           .update(scholarships)
           .set({ status: "assigned", usedAt: null })
