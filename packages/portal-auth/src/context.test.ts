@@ -52,49 +52,75 @@ describe("requireAdminContext", () => {
     mockFindFirst.mockReset();
   });
 
-  it("returns the ctx for role=admin without hitting the DB", async () => {
+  it("returns the ctx for role=admin when the profile is active", async () => {
     mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "admin" });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: false, status: "active" });
     const result = await requireAdminContext();
     expect(result.role).toBe("admin");
-    expect(mockFindFirst).not.toHaveBeenCalled();
+    expect(mockFindFirst).toHaveBeenCalledTimes(1);
   });
 
-  it("returns the ctx for role=super_admin without hitting the DB", async () => {
+  it("returns the ctx for role=super_admin when the profile is approved", async () => {
     mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "super_admin" });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: false, status: "approved" });
     const result = await requireAdminContext();
     expect(result.role).toBe("super_admin");
-    expect(mockFindFirst).not.toHaveBeenCalled();
+    expect(mockFindFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects role=admin when the profile is inactive", async () => {
+    mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "admin" });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: false, status: "inactive" });
+    await expect(requireAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("rejects role=super_admin when the profile is still invite_sent", async () => {
+    mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "super_admin" });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: false, status: "invite_sent" });
+    await expect(requireAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("returns the ctx for isDeveloper=true even with role=member", async () => {
     mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
-    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: true });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: true, status: "active" });
     const result = await requireAdminContext();
     expect(result.role).toBe("member");
+  });
+
+  it("rejects isDeveloper=true when profile is inactive", async () => {
+    mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: true, status: "inactive" });
+    await expect(requireAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("returns the ctx when adminRoles has non-empty entries", async () => {
     mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
-    mockFindFirst.mockResolvedValueOnce({ adminRoles: ["finance"], isDeveloper: false });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: ["finance"], isDeveloper: false, status: "active" });
     const result = await requireAdminContext();
     expect(result.role).toBe("member");
   });
 
+  it("rejects adminRoles when profile is invite_sent", async () => {
+    mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: ["finance"], isDeveloper: false, status: "invite_sent" });
+    await expect(requireAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
   it("rejects when adminRoles is ['' ] (legacy empty-string sentinel)", async () => {
     mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
-    mockFindFirst.mockResolvedValueOnce({ adminRoles: [""], isDeveloper: false });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: [""], isDeveloper: false, status: "active" });
     await expect(requireAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("rejects when adminRoles contains only unknown roles", async () => {
     mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
-    mockFindFirst.mockResolvedValueOnce({ adminRoles: ["bogus"], isDeveloper: false });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: ["bogus"], isDeveloper: false, status: "active" });
     await expect(requireAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("rejects when adminRoles is empty and isDeveloper is false", async () => {
     mockRequirePortalAuth.mockResolvedValueOnce({ ...BASE_CTX, role: "member" });
-    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: false });
+    mockFindFirst.mockResolvedValueOnce({ adminRoles: [], isDeveloper: false, status: "active" });
     await expect(requireAdminContext()).rejects.toBeInstanceOf(ForbiddenError);
   });
 
