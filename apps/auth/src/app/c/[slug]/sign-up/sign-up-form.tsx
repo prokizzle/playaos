@@ -66,7 +66,7 @@ export function CampSignUpForm({
         ssoCallbackPath={`/c/${slug}/login/sso-callback`}
         beforeCompleteRedirect={storeLoginParams}
         appleEnabled
-        googleEnabled={false}
+        googleEnabled
       />
     </div>
   );
