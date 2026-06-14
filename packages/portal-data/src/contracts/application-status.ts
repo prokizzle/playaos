@@ -34,6 +34,7 @@ export const APPLICATION_STATUSES = [
 ] as const;
 
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
+const APPLICATION_STATUS_SET = new Set<string>(APPLICATION_STATUSES);
 
 /** Terminal statuses - no further transitions allowed */
 export const TERMINAL_STATUSES: ApplicationStatus[] = ["approved", "rejected", "spam"];
@@ -98,7 +99,7 @@ export function assertNotTerminal(status: ApplicationStatus | null): void {
  */
 export function assertValidStatus(status: string): asserts status is ApplicationStatus {
   requires(
-    APPLICATION_STATUSES.includes(status as ApplicationStatus),
+    APPLICATION_STATUS_SET.has(status),
     `Invalid application status: ${status}. Valid statuses: [${APPLICATION_STATUSES.join(", ")}]`,
   );
 }
