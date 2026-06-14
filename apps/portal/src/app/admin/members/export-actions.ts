@@ -3,6 +3,7 @@
 import { db } from "@playa-os/db/client";
 import { memberCampYears, memberDuesStatus, profiles, shelters } from "@playa-os/db/schema";
 import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/context";
+import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { AuthError } from "@playa-os/portal-infra/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import { and, eq, inArray } from "drizzle-orm";
@@ -49,8 +50,10 @@ export async function exportMembersForResend() {
         throw new AuthError("Admin access required");
       }
 
-      // 1. Fetch active/approved profiles
-      const currentYear = new Date().getFullYear();
+      // 1. Fetch active/approved profiles. Scope year-keyed data (attendance, dues,
+      // shelters) to the org's active camp year — not the server clock, which would
+      // return next year's (empty) data off-season after the calendar rolls over.
+      const currentYear = await getActiveCampYear(orgId);
       const activeProfiles = await db.query.profiles.findMany({
         where: and(eq(profiles.orgId, orgId), inArray(profiles.status, ["active", "approved"])),
         columns: {
