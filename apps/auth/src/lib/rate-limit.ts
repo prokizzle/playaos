@@ -17,6 +17,8 @@
  * burst across a window boundary but adds complexity.
  */
 
+import { FixedWindowRateLimitStore } from "./fixed-window-rate-limit";
+
 const PER_CLIENT_MAX_REQUESTS = 60;
 const PER_CLIENT_WINDOW_MS = 60_000; // 1 minute
 
@@ -25,32 +27,12 @@ const PER_CLIENT_IP_WINDOW_MS = 60_000;
 
 const CLEANUP_INTERVAL_MS = 60_000;
 
-interface Entry {
-  count: number;
-  resetAt: number;
-}
-
-const clientStore = new Map<string, Entry>();
-let lastClientCleanup = Date.now();
-
-const clientIpStore = new Map<string, Entry>();
-let lastClientIpCleanup = Date.now();
-
-function cleanupClient(now: number): void {
-  if (now - lastClientCleanup < CLEANUP_INTERVAL_MS) return;
-  for (const [key, entry] of clientStore) {
-    if (entry.resetAt <= now) clientStore.delete(key);
-  }
-  lastClientCleanup = now;
-}
-
-function cleanupClientIp(now: number): void {
-  if (now - lastClientIpCleanup < CLEANUP_INTERVAL_MS) return;
-  for (const [key, entry] of clientIpStore) {
-    if (entry.resetAt <= now) clientIpStore.delete(key);
-  }
-  lastClientIpCleanup = now;
-}
+const clientStore = new FixedWindowRateLimitStore(PER_CLIENT_MAX_REQUESTS, PER_CLIENT_WINDOW_MS, CLEANUP_INTERVAL_MS);
+const clientIpStore = new FixedWindowRateLimitStore(
+  PER_CLIENT_IP_MAX_REQUESTS,
+  PER_CLIENT_IP_WINDOW_MS,
+  CLEANUP_INTERVAL_MS,
+);
 
 /**
  * Check whether an auth-API request is within rate limits.
@@ -64,31 +46,15 @@ function cleanupClientIp(now: number): void {
  */
 export function checkAuthApiRateLimit(clientId: string, ip: string): boolean {
   const now = Date.now();
-  cleanupClient(now);
-  cleanupClientIp(now);
 
-  const clientEntry = clientStore.get(clientId);
-  const clientAtLimit =
-    clientEntry !== undefined && clientEntry.resetAt > now && clientEntry.count >= PER_CLIENT_MAX_REQUESTS;
-  if (clientAtLimit) return false;
+  if (clientStore.isAtLimit(clientId, now)) return false;
 
   const ipKey = `${clientId}:${ip}`;
-  const ipEntry = clientIpStore.get(ipKey);
-  const ipAtLimit = ipEntry !== undefined && ipEntry.resetAt > now && ipEntry.count >= PER_CLIENT_IP_MAX_REQUESTS;
-  if (ipAtLimit) return false;
+  if (clientIpStore.isAtLimit(ipKey, now)) return false;
 
   // Both have capacity — commit by incrementing each store.
-  if (!clientEntry || clientEntry.resetAt <= now) {
-    clientStore.set(clientId, { count: 1, resetAt: now + PER_CLIENT_WINDOW_MS });
-  } else {
-    clientEntry.count += 1;
-  }
-
-  if (!ipEntry || ipEntry.resetAt <= now) {
-    clientIpStore.set(ipKey, { count: 1, resetAt: now + PER_CLIENT_IP_WINDOW_MS });
-  } else {
-    ipEntry.count += 1;
-  }
+  clientStore.increment(clientId, now);
+  clientIpStore.increment(ipKey, now);
 
   return true;
 }
