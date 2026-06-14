@@ -193,32 +193,24 @@ export interface DietaryBadge {
   label: string;
 }
 
+const DIETARY_BADGE_MAP: Array<{ match: (lower: string) => boolean; emoji: string; label: (raw: string) => string }> = [
+  { match: (l) => l === "vegan", emoji: "", label: () => "Vegan" },
+  { match: (l) => l === "vegetarian", emoji: "", label: () => "Vegetarian" },
+  { match: (l) => l.includes("gluten"), emoji: "", label: () => "GF" },
+];
+
 /**
  * Maps dietary restriction strings to visual badges.
- * Per NotebookLM: 🥬 Vegan, 🍞 GF (gluten-free)
+ * Emoji values are currently empty strings (pending icon/emoji implementation).
  */
 export function getDietaryBadges(dietaryRestrictions: string[] | null): DietaryBadge[] {
-  if (!dietaryRestrictions || dietaryRestrictions.length === 0) {
-    return [];
-  }
+  if (!dietaryRestrictions || dietaryRestrictions.length === 0) return [];
 
-  const badges: DietaryBadge[] = [];
-
-  for (const restriction of dietaryRestrictions) {
+  return dietaryRestrictions.map((restriction) => {
     const lower = restriction.toLowerCase();
-
-    if (lower === "vegan") {
-      badges.push({ emoji: "", label: "Vegan" });
-    } else if (lower === "vegetarian") {
-      badges.push({ emoji: "", label: "Vegetarian" });
-    } else if (lower.includes("gluten")) {
-      badges.push({ emoji: "", label: "GF" });
-    } else {
-      badges.push({ emoji: "", label: restriction });
-    }
-  }
-
-  return badges;
+    const entry = DIETARY_BADGE_MAP.find((e) => e.match(lower));
+    return entry ? { emoji: entry.emoji, label: entry.label(restriction) } : { emoji: "", label: restriction };
+  });
 }
 
 export interface EventMarker {
@@ -233,44 +225,40 @@ export interface ImportantDate {
   category: string | null;
 }
 
+const EVENT_CATEGORY_EMOJI: Record<string, string> = {
+  build: "",
+  strike: "",
+};
+
+const EVENT_TITLE_EMOJI: Array<{ keywords: string[]; emoji: string }> = [
+  { keywords: ["fancy dinner", "dinner"], emoji: "" },
+  { keywords: ["camp events", "camp games", "olympics"], emoji: "" },
+  { keywords: ["burn"], emoji: "" },
+];
+
+const EVENT_EMOJI_DEFAULT = "";
+
+function resolveEventEmoji(category: string, titleLower: string): string {
+  if (Object.hasOwn(EVENT_CATEGORY_EMOJI, category)) return EVENT_CATEGORY_EMOJI[category];
+  const match = EVENT_TITLE_EMOJI.find((e) => e.keywords.some((kw) => titleLower.includes(kw)));
+  return match?.emoji ?? EVENT_EMOJI_DEFAULT;
+}
+
 /**
  * Returns event markers for a given date.
  * Show event markers (camp events, dinner, build/burn week).
  */
 export function getEventMarkers(date: string, events: ImportantDate[]): EventMarker[] {
-  const matchingEvents = events.filter((e) => e.date === date);
-
-  return matchingEvents.map((event) => {
-    const category = event.category?.toLowerCase() || "event";
-    const titleLower = event.title.toLowerCase();
-
-    let emoji: string;
-
-    // Category-based emojis
-    if (category === "build") {
-      emoji = "";
-    } else if (category === "strike") {
-      emoji = "";
-    } else if (titleLower.includes("fancy dinner") || titleLower.includes("dinner")) {
-      emoji = "";
-    } else if (
-      titleLower.includes("camp events") ||
-      titleLower.includes("camp games") ||
-      titleLower.includes("olympics")
-    ) {
-      emoji = "";
-    } else if (titleLower.includes("burn")) {
-      emoji = "";
-    } else {
-      emoji = "";
-    }
-
-    return {
-      emoji,
-      title: event.title,
-      category,
-    };
-  });
+  return events
+    .filter((e) => e.date === date)
+    .map((event) => {
+      const category = event.category?.toLowerCase() || "event";
+      return {
+        emoji: resolveEventEmoji(category, event.title.toLowerCase()),
+        title: event.title,
+        category,
+      };
+    });
 }
 
 export interface CapabilityBadge {
@@ -279,32 +267,23 @@ export interface CapabilityBadge {
   capability: string;
 }
 
+const CAPABILITY_BADGE_MAP: Record<string, { emoji: string; label: string }> = {
+  lead: { emoji: "", label: "Lead" },
+  grill_master: { emoji: "", label: "Grill" },
+  batter_maker: { emoji: "", label: "Batter" },
+  dj: { emoji: "", label: "DJ" },
+  fluffer: { emoji: "", label: "Fluffer" },
+};
+
 /**
  * Maps shift capabilities to visual badges.
  * Per NotebookLM: Role Capability Filter (DJ, Lead, Grill Master)
  */
 export function getCapabilityBadges(capabilities: string[] | null): CapabilityBadge[] {
-  if (!capabilities || capabilities.length === 0) {
-    return [];
-  }
+  if (!capabilities || capabilities.length === 0) return [];
 
-  const badges: CapabilityBadge[] = [];
-
-  for (const capability of capabilities) {
-    const lower = capability.toLowerCase();
-
-    if (lower === "lead") {
-      badges.push({ emoji: "", label: "Lead", capability: lower });
-    } else if (lower === "grill_master") {
-      badges.push({ emoji: "", label: "Grill", capability: lower });
-    } else if (lower === "batter_maker") {
-      badges.push({ emoji: "", label: "Batter", capability: lower });
-    } else if (lower === "dj") {
-      badges.push({ emoji: "", label: "DJ", capability: lower });
-    } else if (lower === "fluffer") {
-      badges.push({ emoji: "", label: "Fluffer", capability: lower });
-    }
-  }
-
-  return badges;
+  return capabilities.flatMap((capability) => {
+    const entry = CAPABILITY_BADGE_MAP[capability.toLowerCase()];
+    return entry ? [{ emoji: entry.emoji, label: entry.label, capability: capability.toLowerCase() }] : [];
+  });
 }

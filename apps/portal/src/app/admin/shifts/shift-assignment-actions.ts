@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@playa-os/db/client";
-import { memberCampYears, profiles, shelterAssignments, shiftSignups, shifts } from "@playa-os/db/schema";
+import { memberCampYears, profiles, shelterAssignments, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { EVENTS, track } from "@playa-os/portal-data/analytics";
 import { pushNoop, sendPush } from "@playa-os/portal-data/notifications/push";
@@ -18,15 +18,21 @@ export type { ShiftRole } from "@playa-os/portal-data/shifts/assignment-role";
 
 /** Fire-and-forget: notify a member they were assigned to a shift (push only). Email is handled by third-party. */
 async function notifyMemberOfShiftAssignment(shiftId: string, userId: string, orgId: string) {
-  const shift = await db.query.shifts.findFirst({
-    where: and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)),
-    columns: { shiftDate: true, startTime: true, endTime: true },
-    with: { shiftType: { columns: { name: true } } },
-  });
+  const shift = await db
+    .select({
+      shiftDate: shifts.shiftDate,
+      startTime: shifts.startTime,
+      shiftTypeName: shiftTypes.name,
+    })
+    .from(shifts)
+    .leftJoin(shiftTypes, and(eq(shiftTypes.id, shifts.shiftTypeId), eq(shiftTypes.orgId, orgId)))
+    .where(and(eq(shifts.id, shiftId), eq(shifts.orgId, orgId)))
+    .limit(1)
+    .then((rows) => rows[0]);
 
   if (!shift) return;
 
-  const shiftTypeName = (shift as unknown as { shiftType: { name: string } | null }).shiftType?.name ?? "Shift";
+  const shiftTypeName = shift.shiftTypeName ?? "Shift";
   const shiftDateFormatted = format(parseISO(shift.shiftDate), "EEEE, MMMM d");
   const startTime = shift.startTime?.slice(0, 5) ?? "09:00";
 
@@ -77,14 +83,29 @@ export async function assignUserToShift(shiftId: string, userId: string, options
         }
       }
 
-      await db.insert(shiftSignups).values({
-        shiftId,
-        userId,
-        signedUpByUserId: profileId,
-        status: "confirmed",
-        forceAssigned: options?.forceAssign ?? false,
-        orgId,
+      const existing = await db.query.shiftSignups.findFirst({
+        where: and(eq(shiftSignups.shiftId, shiftId), eq(shiftSignups.userId, userId), eq(shiftSignups.orgId, orgId)),
+        columns: { id: true },
       });
+      if (existing) {
+        throw new ConflictError("Member is already assigned to this shift");
+      }
+
+      try {
+        await db.insert(shiftSignups).values({
+          shiftId,
+          userId,
+          signedUpByUserId: profileId,
+          status: "confirmed",
+          forceAssigned: options?.forceAssign ?? false,
+          orgId,
+        });
+      } catch (err: unknown) {
+        if (typeof err === "object" && err !== null && "code" in err && err.code === "23505") {
+          throw new ConflictError("Member is already assigned to this shift");
+        }
+        throw err;
+      }
 
       void notifyMemberOfShiftAssignment(shiftId, userId, orgId).catch(pushNoop);
 

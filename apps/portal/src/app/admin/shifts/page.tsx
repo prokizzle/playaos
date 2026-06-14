@@ -9,7 +9,7 @@ import {
   shiftTypes,
 } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { getCampServices } from "@playa-os/portal-data/camp-services";
+import { type CampService, getCampServices } from "@playa-os/portal-data/camp-services";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getShiftRoles } from "@playa-os/portal-data/shifts/roles";
 import { BulkCreateShiftsDialog } from "@playa-os/portal-ui/admin/bulk-create-shifts-dialog";
@@ -42,6 +42,91 @@ import {
   updateShiftType,
   updateSignupRole,
 } from "./actions";
+
+interface SecondaryActionsProps {
+  className?: string;
+  onPublish: typeof publishShiftAssignments;
+  shifts: Array<{
+    id: string;
+    shift_date: string;
+    start_time: string;
+    end_time: string;
+    max_slots: number;
+    notes?: string;
+    is_published: boolean;
+    shift_type_name: string;
+    signups: Array<{
+      id: string;
+      user_id: string;
+      member_name: string;
+      status: string;
+      role: string;
+      force_assigned: boolean;
+      dietary_restrictions: string[] | null;
+    }>;
+  }>;
+  shiftRoles: Array<{ value: string; label: string; group: string; isLead: boolean }>;
+  shiftTypes: Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    duration_hours: number;
+    service_id?: string;
+    quota_category?: "waffle" | "dinner" | null;
+  }>;
+  campServices: CampService[];
+  onCreate: typeof createShiftType;
+  onUpdate: typeof updateShiftType;
+  onDelete: typeof deleteShiftType;
+  eventStartDate?: string;
+  eventEndDate?: string;
+  onClearDay: typeof clearShiftsForDate;
+  onCopyDay: typeof copyShiftDay;
+  onBulkCreate: typeof bulkCreateShifts;
+}
+
+function SecondaryActions({
+  className,
+  onPublish,
+  shifts,
+  shiftRoles,
+  shiftTypes,
+  campServices,
+  onCreate,
+  onUpdate,
+  onDelete,
+  eventStartDate,
+  eventEndDate,
+  onClearDay,
+  onCopyDay,
+  onBulkCreate,
+}: SecondaryActionsProps) {
+  return (
+    <div className={className}>
+      <PublishShiftsButton onPublish={onPublish} />
+      <ExportShiftsButton shifts={shifts} shiftRoles={shiftRoles} />
+      <ManageShiftTypesDialog
+        shiftTypes={shiftTypes}
+        campServices={campServices}
+        onCreate={onCreate}
+        onUpdate={onUpdate}
+        onDelete={onDelete}
+      />
+      <BulkEditShiftsDialog
+        eventStartDate={eventStartDate}
+        eventEndDate={eventEndDate}
+        onClearDay={onClearDay}
+        onCopyDay={onCopyDay}
+      />
+      <BulkCreateShiftsDialog
+        shiftTypes={shiftTypes}
+        eventStartDate={eventStartDate}
+        eventEndDate={eventEndDate}
+        onBulkCreate={onBulkCreate}
+      />
+    </div>
+  );
+}
 
 export default async function AdminShiftsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const params = await searchParams;
@@ -91,25 +176,19 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
       id: shiftTypes.id,
       name: shiftTypes.name,
       description: shiftTypes.description,
-      duration_hours: shiftTypes.durationHours,
+      durationHours: shiftTypes.durationHours,
     })
     .from(shiftTypes)
     .where(eq(shiftTypes.orgId, orgId))
     .orderBy(asc(shiftTypes.name));
 
-  type ShiftTypeRow = {
-    id: string;
-    name: string;
-    description: string | null;
-    duration_hours: number | null;
-    quota_category?: string | null;
-    service_id: string | null;
-  };
-  const shiftTypesList = (shiftTypesRaw as unknown as ShiftTypeRow[]).map((t) => ({
-    ...t,
-    duration_hours: t.duration_hours ? Number(t.duration_hours) : 2,
+  const shiftTypesList = shiftTypesRaw.map((t) => ({
+    id: t.id,
+    name: t.name,
+    description: t.description,
+    duration_hours: t.durationHours ? Number(t.durationHours) : 2,
     service_id: undefined,
-    quota_category: null as "waffle" | "dinner" | null | undefined,
+    quota_category: null,
   }));
 
   const shiftsData = await db
@@ -195,6 +274,22 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
     create: createShift,
   };
 
+  const secondaryActionsProps = {
+    onPublish: publishShiftAssignments,
+    shifts: transformedShifts,
+    shiftRoles: shiftRolesForUI,
+    shiftTypes: shiftTypesList,
+    campServices,
+    onCreate: createShiftType,
+    onUpdate: updateShiftType,
+    onDelete: deleteShiftType,
+    eventStartDate: eventStartDate ?? undefined,
+    eventEndDate: eventEndDate ?? undefined,
+    onClearDay: clearShiftsForDate,
+    onCopyDay: copyShiftDay,
+    onBulkCreate: bulkCreateShifts,
+  } satisfies Omit<SecondaryActionsProps, "className">;
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -208,56 +303,14 @@ export default async function AdminShiftsPage({ searchParams }: { searchParams: 
             actions={shiftDialogActions}
           />
 
-          <div className="hidden flex-wrap gap-2 md:flex">
-            <PublishShiftsButton onPublish={publishShiftAssignments} />
-            <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
-            <ManageShiftTypesDialog
-              shiftTypes={shiftTypesList}
-              campServices={campServices}
-              onCreate={createShiftType}
-              onUpdate={updateShiftType}
-              onDelete={deleteShiftType}
-            />
-            <BulkEditShiftsDialog
-              eventStartDate={eventStartDate ?? undefined}
-              eventEndDate={eventEndDate ?? undefined}
-              onClearDay={clearShiftsForDate}
-              onCopyDay={copyShiftDay}
-            />
-            <BulkCreateShiftsDialog
-              shiftTypes={shiftTypesList}
-              eventStartDate={eventStartDate ?? undefined}
-              eventEndDate={eventEndDate ?? undefined}
-              onBulkCreate={bulkCreateShifts}
-            />
-          </div>
+          <SecondaryActions {...secondaryActionsProps} className="hidden flex-wrap gap-2 md:flex" />
 
           <div className="dropdown dropdown-end md:hidden">
             <Button variant="outline" size="sm" tabIndex={0} aria-label="More shift actions">
               More
             </Button>
-            <div className="dropdown-content z-10 mt-1 flex flex-col gap-1 rounded-box bg-base-100 p-2 shadow">
-              <PublishShiftsButton onPublish={publishShiftAssignments} />
-              <ExportShiftsButton shifts={transformedShifts} shiftRoles={shiftRolesForUI} />
-              <ManageShiftTypesDialog
-                shiftTypes={shiftTypesList}
-                campServices={campServices}
-                onCreate={createShiftType}
-                onUpdate={updateShiftType}
-                onDelete={deleteShiftType}
-              />
-              <BulkEditShiftsDialog
-                eventStartDate={eventStartDate ?? undefined}
-                eventEndDate={eventEndDate ?? undefined}
-                onClearDay={clearShiftsForDate}
-                onCopyDay={copyShiftDay}
-              />
-              <BulkCreateShiftsDialog
-                shiftTypes={shiftTypesList}
-                eventStartDate={eventStartDate ?? undefined}
-                eventEndDate={eventEndDate ?? undefined}
-                onBulkCreate={bulkCreateShifts}
-              />
+            <div className="dropdown-content z-10 mt-1 rounded-box bg-base-100 p-2 shadow">
+              <SecondaryActions {...secondaryActionsProps} className="flex flex-col gap-1" />
             </div>
           </div>
         </div>
