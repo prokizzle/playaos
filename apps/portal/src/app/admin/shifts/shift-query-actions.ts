@@ -1,7 +1,15 @@
 "use server";
 
 import { db } from "@playa-os/db/client";
-import { profiles, shelterAssignments, shelters, shiftSignups, shifts, shiftTypes } from "@playa-os/db/schema";
+import {
+  organizations,
+  profiles,
+  shelterAssignments,
+  shelters,
+  shiftSignups,
+  shifts,
+  shiftTypes,
+} from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { buildCampYearMap, getCampYearsForUsers } from "@playa-os/portal-data/queries/camp-years";
@@ -283,6 +291,13 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
   }
   const year = activeYear.year;
 
+  const orgRow = await db
+    .select({ minMemberShifts: organizations.minMemberShifts })
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+    .limit(1);
+  const minMemberShifts = orgRow[0]?.minMemberShifts ?? 0;
+
   const members = await db
     .select({
       id: profiles.id,
@@ -353,7 +368,7 @@ export async function fetchRosterWithQuotas(): Promise<{ roster?: RosterShelter[
       status: "confirmed",
     }));
 
-    const quota = getMemberShiftQuotaStatus(yearSignups);
+    const quota = getMemberShiftQuotaStatus(yearSignups, minMemberShifts);
     const dates = campYearMap.get(member.id);
 
     const rosterMember: RosterMember = {

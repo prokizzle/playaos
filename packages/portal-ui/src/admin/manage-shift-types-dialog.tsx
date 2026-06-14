@@ -10,7 +10,6 @@ interface ShiftType {
   name: string;
   description?: string | null;
   duration_hours: number;
-  quota_category?: "waffle" | "dinner" | null;
   service_id?: string | null;
 }
 
@@ -30,7 +29,6 @@ interface ManageShiftTypesDialogProps {
       name?: string;
       description?: string;
       duration_hours?: number;
-      quota_category?: "waffle" | "dinner" | null;
       service_id?: string | null;
     },
   ) => Promise<{ error?: string; success?: boolean }>;
@@ -176,9 +174,6 @@ export function ManageShiftTypesDialog({
                   <div>
                     <span className="font-medium">{type.name}</span>
                     <span className="ml-2 text-base-content/60 text-xs">{type.duration_hours}h</span>
-                    {type.quota_category && (
-                      <span className="badge badge-ghost badge-xs ml-2">{type.quota_category}</span>
-                    )}
                     {type.service_id && campServices.length > 0 && (
                       <span className="badge badge-outline badge-xs ml-2">
                         {campServices.find((s) => s.id === type.service_id)?.name ?? "Service"}

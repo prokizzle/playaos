@@ -1376,6 +1376,8 @@ describe("fetchRosterWithQuotas", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockDefaults();
+    // org query (minMemberShifts) is always first
+    mockSelectWhere.mockResolvedValueOnce([{ minMemberShifts: 0 }]);
   });
 
   it("returns roster grouped by shelter", async () => {
@@ -1451,9 +1453,8 @@ describe("fetchRosterWithQuotas", () => {
     const result = await fetchRosterWithQuotas();
 
     const alice = result.roster![0].members[0];
-    expect(alice.quota.status).toBe("complete");
-    expect(alice.quota.serviceComplete).toBe(true);
-    expect(alice.quota.dinnerComplete).toBe(true);
+    expect(alice.quota.isComplete).toBe(true);
+    expect(alice.quota.totalCompleted).toBe(2);
   });
 
   it("uses 'Unknown' for null member name", async () => {
@@ -1556,104 +1557,42 @@ describe("validateShiftAssignment", () => {
   });
 });
 
-describe("getMemberShiftQuotaStatus", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetMockDefaults();
+describe("getMemberShiftQuotaStatus (via utils barrel)", () => {
+  it("is complete when no minimum required", async () => {
+    const { getMemberShiftQuotaStatus } = await import("./utils");
+    const result = getMemberShiftQuotaStatus([], 0);
+    expect(result.isComplete).toBe(true);
+    expect(result.totalCompleted).toBe(0);
   });
 
-  it("returns complete when member has both waffle and dinner shifts", async () => {
+  it("is complete when meeting minimum", async () => {
     const { getMemberShiftQuotaStatus } = await import("./utils");
-
     const signups = [
-      { shift_type_name: "Service Shift", status: "confirmed" },
-      { shift_type_name: "Dinner Prep", status: "confirmed" },
+      { shift_type_name: "Kitchen", status: "confirmed" },
+      { shift_type_name: "Gate", status: "confirmed" },
     ];
-
-    const result = getMemberShiftQuotaStatus(signups);
-
-    expect(result).toEqual({
-      serviceComplete: true,
-      dinnerComplete: true,
-      status: "complete",
-      serviceCount: 1,
-      dinnerCount: 1,
-    });
+    const result = getMemberShiftQuotaStatus(signups, 2);
+    expect(result.isComplete).toBe(true);
+    expect(result.totalCompleted).toBe(2);
   });
 
-  it("returns incomplete when member has only waffle shift", async () => {
+  it("is incomplete when below minimum", async () => {
     const { getMemberShiftQuotaStatus } = await import("./utils");
-
-    const signups = [{ shift_type_name: "Service Shift", status: "confirmed" }];
-
-    const result = getMemberShiftQuotaStatus(signups);
-
-    expect(result).toEqual({
-      serviceComplete: true,
-      dinnerComplete: false,
-      status: "incomplete",
-      serviceCount: 1,
-      dinnerCount: 0,
-    });
+    const signups = [{ shift_type_name: "Kitchen", status: "confirmed" }];
+    const result = getMemberShiftQuotaStatus(signups, 2);
+    expect(result.isComplete).toBe(false);
+    expect(result.totalCompleted).toBe(1);
   });
 
-  it("returns incomplete when member has only dinner shift", async () => {
+  it("ignores cancelled signups", async () => {
     const { getMemberShiftQuotaStatus } = await import("./utils");
-
-    const signups = [{ shift_type_name: "Dinner Serving", status: "confirmed" }];
-
-    const result = getMemberShiftQuotaStatus(signups);
-
-    expect(result).toEqual({
-      serviceComplete: false,
-      dinnerComplete: true,
-      status: "incomplete",
-      serviceCount: 0,
-      dinnerCount: 1,
-    });
-  });
-
-  it("returns none when member has no shifts", async () => {
-    const { getMemberShiftQuotaStatus } = await import("./utils");
-
-    const result = getMemberShiftQuotaStatus([]);
-
-    expect(result).toEqual({
-      serviceComplete: false,
-      dinnerComplete: false,
-      status: "none",
-      serviceCount: 0,
-      dinnerCount: 0,
-    });
-  });
-
-  it("does not count cancelled signups", async () => {
-    const { getMemberShiftQuotaStatus } = await import("./utils");
-
     const signups = [
-      { shift_type_name: "Service Shift", status: "cancelled" },
-      { shift_type_name: "Dinner Prep", status: "confirmed" },
+      { shift_type_name: "Kitchen", status: "cancelled" },
+      { shift_type_name: "Gate", status: "confirmed" },
     ];
-
-    const result = getMemberShiftQuotaStatus(signups);
-
-    expect(result).toEqual({
-      serviceComplete: false,
-      dinnerComplete: true,
-      status: "incomplete",
-      serviceCount: 0,
-      dinnerCount: 1,
-    });
-  });
-
-  it("recognizes multiple dinner shift types", async () => {
-    const { getMemberShiftQuotaStatus } = await import("./utils");
-
-    const signups = [{ shift_type_name: "Dinner Cleanup", status: "confirmed" }];
-
-    const result = getMemberShiftQuotaStatus(signups);
-
-    expect(result.dinnerComplete).toBe(true);
+    const result = getMemberShiftQuotaStatus(signups, 2);
+    expect(result.totalCompleted).toBe(1);
+    expect(result.isComplete).toBe(false);
   });
 });
 
@@ -2351,6 +2290,7 @@ describe("fetchRosterWithQuotas – sorting branches", () => {
   });
 
   it("sorts shelters with null names correctly", async () => {
+    mockSelectWhere.mockResolvedValueOnce([{ minMemberShifts: 0 }]); // org query
     mockSelectWhere.mockResolvedValueOnce([
       { id: "u-1", name: "Alice" },
       { id: "u-2", name: "Bob" },
@@ -2376,6 +2316,7 @@ describe("fetchRosterWithQuotas – sorting branches", () => {
   });
 
   it("sorts members alphabetically within shelters", async () => {
+    mockSelectWhere.mockResolvedValueOnce([{ minMemberShifts: 0 }]); // org query
     mockSelectWhere.mockResolvedValueOnce([
       { id: "u-1", name: "Zara" },
       { id: "u-2", name: "Alice" },
@@ -2394,6 +2335,7 @@ describe("fetchRosterWithQuotas – sorting branches", () => {
   });
 
   it("handles null shelter name in sort comparison", async () => {
+    mockSelectWhere.mockResolvedValueOnce([{ minMemberShifts: 0 }]); // org query
     mockSelectWhere.mockResolvedValueOnce([
       { id: "u-1", name: "Alice" },
       { id: "u-2", name: "Bob" },
@@ -2413,6 +2355,7 @@ describe("fetchRosterWithQuotas – sorting branches", () => {
   });
 
   it("includes quota status 'none' for members with no signups", async () => {
+    mockSelectWhere.mockResolvedValueOnce([{ minMemberShifts: 0 }]); // org query
     mockSelectWhere.mockResolvedValueOnce([{ id: "u-1", name: "Alice" }]);
     mockSelectWhere.mockResolvedValueOnce([]);
     mockSelectWhere.mockResolvedValueOnce([]); // no signups
@@ -2420,12 +2363,14 @@ describe("fetchRosterWithQuotas – sorting branches", () => {
 
     const result = await fetchRosterWithQuotas();
 
-    expect(result.roster![0].members[0].quota.status).toBe("none");
-    expect(result.roster![0].members[0].quota.serviceCount).toBe(0);
-    expect(result.roster![0].members[0].quota.dinnerCount).toBe(0);
+    expect(result.roster![0].members[0].quota.isComplete).toBe(true); // minRequired=0 → quota satisfied
+    expect(result.roster![0].members[0].quota.status).toBe("none"); // 0 shifts → none regardless of minimum
+    expect(result.roster![0].members[0].quota.totalCompleted).toBe(0);
+    expect(result.roster![0].members[0].quota.completedShiftTypes).toEqual([]);
   });
 
   it("returns null travel dates when member has no camp year", async () => {
+    mockSelectWhere.mockResolvedValueOnce([{ minMemberShifts: 0 }]); // org query
     mockSelectWhere.mockResolvedValueOnce([{ id: "u-1", name: "Alice" }]);
     mockSelectWhere.mockResolvedValueOnce([]);
     mockSelectWhere.mockResolvedValueOnce([]);

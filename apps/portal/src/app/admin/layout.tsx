@@ -11,7 +11,9 @@ import { AdminShellLayout } from "@playaos/ui-kit";
 import { and, eq } from "drizzle-orm";
 
 import { AdminNav } from "@/components/admin-nav";
+import { UserMenu } from "@/components/user-menu";
 import { redirectMissingProfileToNoAccess } from "@/lib/auth/no-access";
+import { getGravatarUrl } from "@/lib/gravatar";
 
 import { AdminProviders } from "./admin-providers";
 
@@ -42,7 +44,15 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   const profile = await db.query.profiles.findFirst({
     where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-    columns: { name: true, firstName: true, lastName: true, adminRoles: true, isDeveloper: true },
+    columns: {
+      name: true,
+      firstName: true,
+      lastName: true,
+      email: true,
+      adminRoles: true,
+      isDeveloper: true,
+      profilePhotoPath: true,
+    },
   });
 
   // First login: redirect to onboarding if firstName/lastName are empty (default is "")
@@ -67,6 +77,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         navSlot={<AdminNav adminRoles={adminRoles} isFullAdmin={isFullAdmin} />}
         orgName="Camp Admin"
         profileName={profile?.name ?? "Admin"}
+        topbarRight={
+          <UserMenu
+            name={profile?.name ?? null}
+            profilePhotoPath={profile?.profilePhotoPath ?? null}
+            gravatarUrl={getGravatarUrl(profile?.email ?? "", 64)}
+          />
+        }
       >
         {children}
       </AdminShellLayout>

@@ -21,15 +21,7 @@ interface SignupWithRole {
 export interface ShiftSignupForQuota {
   shift_type_name: string;
   status: string;
-  /** When set (from shift_types.quota_category), used for quota; otherwise fallback to name matching. */
-  quota_category?: "waffle" | "dinner" | null;
 }
-
-/** Fallback: shift type names that count as service when quota_category is not provided. */
-const SERVICE_SHIFT_TYPES_FALLBACK = ["Service", "Kitchen Service", "Kitchen"];
-
-/** Fallback: shift type names that count as dinner when quota_category is not provided. */
-const DINNER_SHIFT_TYPES_FALLBACK = ["Dinner Prep", "Dinner Serving", "Dinner Cleanup", "Dinner", "Cooking", "Serving"];
 
 /**
  * Returns the profile IDs of occupants who are unavailable for a shift date based
@@ -52,51 +44,36 @@ export function findUnavailableProfileIds(
   return unavailable;
 }
 
-/**
- * Calculates a member's shift quota status.
- * Shift expectations vary by camp (e.g. 1 kitchen + 1 dinner shift when camp offers meals).
- */
-export function getMemberShiftQuotaStatus(signups: ShiftSignupForQuota[]): {
-  serviceComplete: boolean;
-  dinnerComplete: boolean;
+export interface ShiftQuotaStatus {
+  totalCompleted: number;
+  required: number;
+  isComplete: boolean;
   status: "complete" | "incomplete" | "none";
-  serviceCount: number;
-  dinnerCount: number;
-} {
-  // Only count confirmed signups (not cancelled)
-  const confirmedSignups = signups.filter((s) => s.status !== "cancelled");
+  completedShiftTypes: Array<{ typeName: string; count: number }>;
+}
 
-  const serviceCount = confirmedSignups.filter((s) => {
-    if (s.quota_category === "waffle") return true;
-    if (s.quota_category != null) return false;
-    return SERVICE_SHIFT_TYPES_FALLBACK.some((type) => s.shift_type_name.toLowerCase().includes(type.toLowerCase()));
-  }).length;
+/**
+ * Calculates a member's shift quota status against the org minimum.
+ * @param signups - all signups for this member (any status)
+ * @param minRequired - org.minMemberShifts (0 = no minimum enforced)
+ */
+export function getMemberShiftQuotaStatus(signups: ShiftSignupForQuota[], minRequired: number): ShiftQuotaStatus {
+  const confirmed = signups.filter((s) => s.status !== "cancelled");
 
-  const dinnerCount = confirmedSignups.filter((s) => {
-    if (s.quota_category === "dinner") return true;
-    if (s.quota_category != null) return false;
-    return DINNER_SHIFT_TYPES_FALLBACK.some((type) => s.shift_type_name.toLowerCase().includes(type.toLowerCase()));
-  }).length;
-
-  const serviceComplete = serviceCount >= 1;
-  const dinnerComplete = dinnerCount >= 1;
-
-  let status: "complete" | "incomplete" | "none";
-  if (serviceComplete && dinnerComplete) {
-    status = "complete";
-  } else if (serviceCount === 0 && dinnerCount === 0) {
-    status = "none";
-  } else {
-    status = "incomplete";
+  const countByType = new Map<string, number>();
+  for (const s of confirmed) {
+    countByType.set(s.shift_type_name, (countByType.get(s.shift_type_name) ?? 0) + 1);
   }
 
-  return {
-    serviceComplete,
-    dinnerComplete,
-    status,
-    serviceCount,
-    dinnerCount,
-  };
+  const completedShiftTypes = [...countByType.entries()]
+    .map(([typeName, count]) => ({ typeName, count }))
+    .sort((a, b) => a.typeName.localeCompare(b.typeName));
+
+  const totalCompleted = confirmed.length;
+  const isComplete = minRequired === 0 || totalCompleted >= minRequired;
+  const status: ShiftQuotaStatus["status"] = totalCompleted === 0 ? "none" : isComplete ? "complete" : "incomplete";
+
+  return { totalCompleted, required: minRequired, isComplete, status, completedShiftTypes };
 }
 
 /**

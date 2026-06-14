@@ -34,6 +34,11 @@ vi.mock("@playa-os/portal-data/analytics/destinations/brevo", () => ({
   sendBrevoEvent: vi.fn(),
 }));
 
+// Mock campaigns integration check — default to false (no integration configured)
+vi.mock("@playa-os/portal-data/email/providers/campaigns", () => ({
+  hasCampaignsIntegration: vi.fn().mockResolvedValue(false),
+}));
+
 // Mock Sanity email content (source imports getEmailSendProps)
 vi.mock("@playa-os/portal-data/email/email-content", () => ({
   getEmailSendProps: vi.fn((_templateId: string, _vars: Record<string, string>, options: { defaultSubject: string }) =>
@@ -256,6 +261,7 @@ import { db } from "@playa-os/db/client";
 import { track } from "@playa-os/portal-data/analytics";
 import { sendBrevoEvent } from "@playa-os/portal-data/analytics/destinations/brevo";
 import { sendEmail } from "@playa-os/portal-data/email/client";
+import { hasCampaignsIntegration } from "@playa-os/portal-data/email/providers/campaigns";
 import { sendPush } from "@playa-os/portal-data/notifications/push";
 import { invalidate } from "@playa-os/portal-infra/cache";
 
@@ -1182,6 +1188,7 @@ describe("approveApplication - additional branches", () => {
   });
 
   it("sends brevo event when profile has email", async () => {
+    vi.mocked(hasCampaignsIntegration).mockResolvedValueOnce(true);
     drizzleSelectQueue.push(
       [{ userId: "user-1", agreesToPrinciples: true, status: "interviewed" }],
       [{ status: "interviewed" }], // profile status
