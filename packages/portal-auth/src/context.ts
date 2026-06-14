@@ -2,7 +2,7 @@ import { normalizeAdminRoles } from "@playa-os/auth";
 import { db } from "@playa-os/db/client";
 import { organizations, profiles } from "@playa-os/db/schema";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 import { requirePortalAuth } from "./portal";
 
@@ -22,15 +22,16 @@ export async function requireOrgContext() {
 export async function requireAdminContext() {
   const ctx = await requirePortalAuth();
 
-  if (ctx.role === "admin" || ctx.role === "super_admin") return ctx;
-
   const profile = await db.query.profiles.findFirst({
-    where: eq(profiles.id, ctx.profileId),
-    columns: { adminRoles: true, isDeveloper: true },
+    where: and(eq(profiles.id, ctx.profileId), eq(profiles.orgId, ctx.orgId)),
+    columns: { adminRoles: true, isDeveloper: true, status: true },
   });
 
-  const adminRoles = normalizeAdminRoles(profile?.adminRoles);
-  if (profile?.isDeveloper === true || adminRoles.length > 0) return ctx;
+  if (!profile || (profile.status !== "active" && profile.status !== "approved")) throw new ForbiddenError();
+  if (ctx.role === "admin" || ctx.role === "super_admin") return ctx;
+
+  const adminRoles = normalizeAdminRoles(profile.adminRoles);
+  if (profile.isDeveloper === true || adminRoles.length > 0) return ctx;
 
   throw new ForbiddenError();
 }
