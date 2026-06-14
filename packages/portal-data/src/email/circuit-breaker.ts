@@ -1,18 +1,19 @@
 import { db } from "@playa-os/db/client";
 import { circuitBreakerState } from "@playa-os/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
-import { pushNoop } from "../notifications/push";
+import { markCircuitHalfOpen, persistCircuitFailure, persistCircuitSuccess } from "./circuit-breaker-persistence";
+import {
+  CIRCUIT_BREAKER_COOLDOWN_MS,
+  type CircuitBreakerCacheEntry,
+  createCircuitState,
+  shouldCloseCircuit,
+  shouldOpenCircuit,
+} from "./circuit-breaker-policy";
 
-const FAILURE_THRESHOLD = 0.5;
-const MIN_ATTEMPTS = 5;
-const COOLDOWN_MS = 5 * 60 * 1000;
+export { getDomain } from "./circuit-breaker-policy";
 
-const cache = new Map<string, { state: string; failures: number; successes: number; lastFailure: number }>();
-
-export function getDomain(address: string): string {
-  return address.split("@")[1]?.toLowerCase() ?? "unknown";
-}
+const cache = new Map<string, CircuitBreakerCacheEntry>();
 
 /** Check whether retries to this domain should be skipped. */
 export async function isCircuitOpen(domain: string): Promise<boolean> {
@@ -26,7 +27,7 @@ export async function isCircuitOpen(domain: string): Promise<boolean> {
     columns: { state: true },
   });
   if (row?.state === "open") {
-    cache.set(domain, { state: "open", failures: 0, successes: 0, lastFailure: Date.now() });
+    cache.set(domain, createCircuitState("open", Date.now()));
     return true;
   }
   return false;
@@ -37,51 +38,30 @@ export function recordSuccess(domain: string): void {
   if (!c) return;
 
   c.successes++;
-  const total = c.failures + c.successes;
 
   // Auto-close: failure rate drops below threshold
-  if (c.state !== "closed" && total >= MIN_ATTEMPTS && c.failures / total <= FAILURE_THRESHOLD) {
+  if (c.state !== "closed" && shouldCloseCircuit(c.failures, c.successes)) {
     c.state = "closed";
     c.failures = 0;
     c.successes = 0;
   }
   cache.set(domain, c);
 
-  // Fire-and-forget DB persistence
-  db.update(circuitBreakerState)
-    .set({
-      state: c.state,
-      successCount: sql`${circuitBreakerState.successCount} + 1`,
-      updatedAt: new Date().toISOString(),
-    })
-    .where(eq(circuitBreakerState.domain, domain))
-    .catch(pushNoop);
+  persistCircuitSuccess(domain, c.state);
 }
 
 export function recordFailure(domain: string): void {
-  const c = cache.get(domain) ?? { state: "closed" as const, failures: 0, successes: 0, lastFailure: 0 };
+  const c = cache.get(domain) ?? createCircuitState("closed");
 
   c.failures++;
   c.lastFailure = Date.now();
-  const total = c.failures + c.successes;
 
-  if (total >= MIN_ATTEMPTS && c.failures / total > FAILURE_THRESHOLD) {
+  if (shouldOpenCircuit(c.failures, c.successes)) {
     c.state = "open";
   }
   cache.set(domain, c);
 
-  db.insert(circuitBreakerState)
-    .values({ domain, state: c.state, failureCount: 1, lastFailureAt: new Date().toISOString() })
-    .onConflictDoUpdate({
-      target: circuitBreakerState.domain,
-      set: {
-        state: c.state,
-        failureCount: sql`${circuitBreakerState.failureCount} + 1`,
-        lastFailureAt: new Date().toISOString(),
-        openedAt: c.state === "open" ? sql`NOW()` : undefined,
-      },
-    })
-    .catch(pushNoop);
+  persistCircuitFailure(domain, c.state);
 }
 
 export async function tryHalfOpen(): Promise<void> {
@@ -93,17 +73,9 @@ export async function tryHalfOpen(): Promise<void> {
   for (const { domain, lastFailureAt } of openDomains) {
     const cached = cache.get(domain);
     const lastFailure = cached?.lastFailure ?? (lastFailureAt ? new Date(lastFailureAt).getTime() : 0);
-    if (Date.now() - lastFailure < COOLDOWN_MS) continue;
+    if (Date.now() - lastFailure < CIRCUIT_BREAKER_COOLDOWN_MS) continue;
 
-    const probe = { state: "half_open" as const, failures: 0, successes: 0, lastFailure: 0 };
-    cache.set(domain, probe);
-
-    await db
-      .update(circuitBreakerState)
-      .set({ state: "half_open", halfOpenAt: new Date().toISOString() })
-      .where(eq(circuitBreakerState.domain, domain))
-      .catch(() => {
-        /* fire-and-forget: circuit breaker DB write is best-effort */
-      });
+    cache.set(domain, createCircuitState("half_open"));
+    await markCircuitHalfOpen(domain);
   }
 }

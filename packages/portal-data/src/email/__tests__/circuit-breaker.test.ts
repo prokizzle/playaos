@@ -10,7 +10,7 @@ const mockDb = vi.hoisted(() => ({
 vi.mock("@playa-os/db/client", () => ({ db: mockDb }));
 vi.mock("@playa-os/db/schema", () => ({ circuitBreakerState: {} }));
 
-const { getDomain, isCircuitOpen, recordFailure, recordSuccess } = await import("../circuit-breaker");
+const { isCircuitOpen, recordFailure, recordSuccess } = await import("../circuit-breaker");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -28,21 +28,6 @@ beforeEach(() => {
     from: vi.fn().mockReturnValue({
       where: vi.fn().mockResolvedValue([]),
     }),
-  });
-});
-
-describe("getDomain", () => {
-  it("extracts domain from email", () => {
-    expect(getDomain("user@gmail.com")).toBe("gmail.com");
-    expect(getDomain("admin@camp.playaos.app")).toBe("camp.playaos.app");
-  });
-
-  it("lowercases domain", () => {
-    expect(getDomain("User@GMAIL.com")).toBe("gmail.com");
-  });
-
-  it("returns unknown for invalid email", () => {
-    expect(getDomain("")).toBe("unknown");
   });
 });
 
