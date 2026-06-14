@@ -22,6 +22,12 @@ export class ActionError extends Error {
 
 /** User is not authenticated */
 export class AuthError extends ActionError {
+  static readonly PROFILE_NOT_FOUND = "Profile not found";
+
+  static profileNotFound(): AuthError {
+    return new AuthError(AuthError.PROFILE_NOT_FOUND);
+  }
+
   constructor(message = "Not authenticated") {
     super(message, "AUTH_REQUIRED");
   }

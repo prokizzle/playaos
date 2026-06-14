@@ -11,6 +11,7 @@ import {
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
+import { rateLimit429 } from "./shared/rate-limit-response";
 
 /** Document types accepted on create/update. Mirrors the documents_document_type_check constraint. */
 const DocumentTypeSchema = z.enum([
@@ -89,7 +90,7 @@ const listRoute = createRoute({
     200: { content: { "application/json": { schema: z.array(DocumentSchema) } }, description: "List of documents" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    429: { content: { "application/json": { schema: ErrorSchema } }, description: "Rate limit exceeded" },
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -124,7 +125,7 @@ const createDocumentRoute = createRoute({
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation failed" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    429: { content: { "application/json": { schema: ErrorSchema } }, description: "Rate limit exceeded" },
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -160,7 +161,7 @@ const updateDocumentRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
-    429: { content: { "application/json": { schema: ErrorSchema } }, description: "Rate limit exceeded" },
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -181,7 +182,7 @@ const deleteDocumentRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
-    429: { content: { "application/json": { schema: ErrorSchema } }, description: "Rate limit exceeded" },
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -200,7 +201,7 @@ const publishDocumentRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
-    429: { content: { "application/json": { schema: ErrorSchema } }, description: "Rate limit exceeded" },
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -218,7 +219,7 @@ const listMemberDocumentsRoute = createRoute({
     },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    429: { content: { "application/json": { schema: ErrorSchema } }, description: "Rate limit exceeded" },
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -237,7 +238,7 @@ const getMemberDocumentRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Document not found" },
-    429: { content: { "application/json": { schema: ErrorSchema } }, description: "Rate limit exceeded" },
+    429: rateLimit429(ErrorSchema),
   },
 });
 

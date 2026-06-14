@@ -27,6 +27,7 @@ import { GateShellLayout } from "@/components/gate-shell-layout";
 import { MemberNav } from "@/components/member-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
 import { UserMenu } from "@/components/user-menu";
+import { redirectMissingProfileToNoAccess } from "@/lib/auth/no-access";
 import { getLogoProps } from "@/lib/branding/site-images";
 import { getGravatarUrl } from "@/lib/gravatar";
 
@@ -55,7 +56,17 @@ export default async function MemberLayout({ children }: { children: React.React
     return <main className="flex-1 p-4 md:p-8">{children}</main>;
   }
 
-  const { profileId, orgId } = await requireOrgContext();
+  let authContext: Awaited<ReturnType<typeof requireOrgContext>>;
+  try {
+    authContext = await requireOrgContext();
+  } catch (err) {
+    // Only handles AuthError("Profile not found") → redirect to /no-access.
+    // All other errors must propagate to the Next.js error boundary —
+    // do NOT remove this re-throw.
+    redirectMissingProfileToNoAccess(err);
+    throw err;
+  }
+  const { profileId, orgId } = authContext;
 
   const activeYear = await getActiveYear(orgId);
   const year = activeYear?.year ?? new Date().getFullYear();

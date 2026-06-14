@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
+import { rateLimit429 } from "./shared/rate-limit-response";
 
 // NOTE: there is no dedicated `payments:read` scope in API_KEY_SCOPES, so the
 // read-only ledger endpoints reuse `members:read` (payments are member-facing).
@@ -60,7 +61,7 @@ const ledgerRoute = createRoute({
     200: { content: { "application/json": { schema: z.array(PaymentSchema) } }, description: "Payment ledger" },
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-    429: { content: { "application/json": { schema: ErrorSchema } }, description: "Rate limit exceeded" },
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -78,7 +79,7 @@ const getPaymentRoute = createRoute({
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Payment not found" },
-    429: { content: { "application/json": { schema: ErrorSchema } }, description: "Rate limit exceeded" },
+    429: rateLimit429(ErrorSchema),
   },
 });
 
@@ -122,7 +123,7 @@ const paymentPageRoute = createRoute({
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Member not found" },
     422: { content: { "application/json": { schema: ErrorSchema } }, description: "No payment provider configured" },
-    429: { content: { "application/json": { schema: ErrorSchema } }, description: "Rate limit exceeded" },
+    429: rateLimit429(ErrorSchema),
   },
 });
 

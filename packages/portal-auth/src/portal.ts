@@ -65,7 +65,7 @@ async function buildSupabasePortalContext(
   const profile = await db.query.profiles.findFirst({
     where: and(eq(profiles.orgId, org.id), eq(profiles.supabaseUserId, context.supabaseUserId)),
   });
-  if (!profile) throw new AuthError("Profile not found");
+  if (!profile) throw AuthError.profileNotFound();
 
   const ability = await buildAbilityForProfile(org.id, profile.role ?? "member");
 

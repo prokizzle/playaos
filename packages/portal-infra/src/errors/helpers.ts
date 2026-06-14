@@ -34,7 +34,7 @@ export async function requireAuth() {
       eq(profiles.supabaseUserId, context.supabaseUserId),
     ),
   });
-  if (!profile) throw new AuthError("Profile not found");
+  if (!profile) throw AuthError.profileNotFound();
 
   return {
     id: profile.id,

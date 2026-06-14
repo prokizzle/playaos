@@ -15,6 +15,7 @@ import {
 
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
+import { rateLimit429 } from "./shared/rate-limit-response";
 
 // NOTE: there are no dedicated `bikes:read` / `bikes:write` scopes in
 // API_KEY_SCOPES, so the bike fleet endpoints reuse `members:read` /
@@ -68,11 +69,7 @@ const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("B
 const errorResponses = {
   401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
   403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
-  429: {
-    content: { "application/json": { schema: ErrorSchema } },
-    description:
-      "Rate limit exceeded — see Retry-After header for backoff seconds and X-RateLimit-{Limit,Remaining} for current quota",
-  },
+  429: rateLimit429(ErrorSchema),
 } as const;
 
 const listRoute = createRoute({

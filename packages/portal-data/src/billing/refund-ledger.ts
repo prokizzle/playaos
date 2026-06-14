@@ -1,79 +1,10 @@
-interface RefundMetadata {
-  refund?: boolean;
-  original_payment_id?: string;
-  member_id?: string;
-  reason?: string;
-  notes?: string;
-}
+import type { RefundablePaymentAccumulator, RefundablePaymentOption, RefundLedgerRow } from "./refund-ledger-types";
+import { getPaymentTimestamp, toCents } from "./refund-ledger-utils";
+import { parseRefundMetadata } from "./refund-metadata";
+import { toRefundablePaymentOption } from "./refund-option-presenter";
 
-export interface RefundLedgerRow {
-  paymentId: string;
-  memberId: string | null;
-  description: string | null;
-  total: string | number | null;
-  paymentDate: string | null;
-  paymentMethod: string | null;
-  paymentStatus: string | null;
-  rawWebhookData: unknown;
-  payerName: string | null;
-}
-
-export interface RefundablePaymentOption {
-  paymentId: string;
-  memberId: string;
-  description: string;
-  paymentDate: string | null;
-  paymentMethod: string | null;
-  payerName: string | null;
-  originalAmount: number;
-  refundedAmount: number;
-  remainingRefundable: number;
-}
-
-interface RefundablePaymentAccumulator {
-  paymentId: string;
-  memberId: string;
-  description: string;
-  paymentDate: string | null;
-  paymentMethod: string | null;
-  payerName: string | null;
-  originalAmountCents: number;
-  refundedAmountCents: number;
-  remainingRefundableCents: number;
-}
-
-function getPaymentTimestamp(paymentDate: string | null): number {
-  const timestamp = paymentDate ? Date.parse(paymentDate) : 0;
-  return Number.isFinite(timestamp) ? timestamp : 0;
-}
-
-function toCents(value: string | number | null): number {
-  const amount = Number(value ?? 0);
-  return Number.isFinite(amount) ? Math.round(amount * 100) : Number.NaN;
-}
-
-function centsToAmount(cents: number): number {
-  return cents / 100;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-export function parseRefundMetadata(rawWebhookData: unknown): RefundMetadata | null {
-  if (!isRecord(rawWebhookData)) {
-    return null;
-  }
-
-  return {
-    refund: rawWebhookData.refund === true,
-    original_payment_id:
-      typeof rawWebhookData.original_payment_id === "string" ? rawWebhookData.original_payment_id : undefined,
-    member_id: typeof rawWebhookData.member_id === "string" ? rawWebhookData.member_id : undefined,
-    reason: typeof rawWebhookData.reason === "string" ? rawWebhookData.reason : undefined,
-    notes: typeof rawWebhookData.notes === "string" ? rawWebhookData.notes : undefined,
-  };
-}
+export type { RefundablePaymentOption, RefundLedgerRow } from "./refund-ledger-types";
+export { parseRefundMetadata } from "./refund-metadata";
 
 export function buildRefundablePaymentOptions(rows: RefundLedgerRow[]): RefundablePaymentOption[] {
   const originals = new Map<string, RefundablePaymentAccumulator>();
@@ -157,17 +88,5 @@ export function buildRefundablePaymentOptions(rows: RefundLedgerRow[]): Refundab
     }
   }
 
-  return options
-    .filter((option) => option.remainingRefundableCents > 0)
-    .map((option) => ({
-      paymentId: option.paymentId,
-      memberId: option.memberId,
-      description: option.description,
-      paymentDate: option.paymentDate,
-      paymentMethod: option.paymentMethod,
-      payerName: option.payerName,
-      originalAmount: centsToAmount(option.originalAmountCents),
-      refundedAmount: centsToAmount(option.refundedAmountCents),
-      remainingRefundable: centsToAmount(option.remainingRefundableCents),
-    }));
+  return options.filter((option) => option.remainingRefundableCents > 0).map(toRefundablePaymentOption);
 }
