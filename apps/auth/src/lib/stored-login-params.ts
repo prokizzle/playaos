@@ -11,48 +11,12 @@
  * the blob through without clearing.
  */
 
+import { parseStoredLoginParams, type StoredLoginParams } from "./stored-login-params-schema";
+
 /** sessionStorage key for login handoff (`/sso-callback` → `/login/complete` or `/c/[slug]/login/complete`). */
 export const STORED_LOGIN_PARAMS_STORAGE_KEY = "playaos.auth.login.params";
 
-export interface StoredLoginParams {
-  /** Camp slug for camp-scoped flows; `null` for the neutral platform-host flow. */
-  slug: string | null;
-  mode: "session" | "exchange";
-  returnTo: string | null;
-  state: string | null;
-  codeChallenge: string | null;
-  clientId: string | null;
-}
-
-function isStoredLoginParams(raw: unknown): raw is StoredLoginParams {
-  if (raw === null || typeof raw !== "object") return false;
-  const o = raw as Record<string, unknown>;
-  // `slug` is interpolated into redirect URLs (`/c/${slug}/login/complete`) —
-  // constrain to lowercase alphanumerics + hyphens so a corrupted blob can't
-  // inject path segments or other URL fragments.
-  if (o.slug !== null && (typeof o.slug !== "string" || !/^[a-z0-9-]+$/.test(o.slug))) {
-    return false;
-  }
-  if (o.mode !== "session" && o.mode !== "exchange") return false;
-  if (o.returnTo !== null && typeof o.returnTo !== "string") return false;
-  if (o.state !== null && typeof o.state !== "string") return false;
-  if (o.codeChallenge !== null && typeof o.codeChallenge !== "string") return false;
-  if (o.clientId !== null && typeof o.clientId !== "string") return false;
-  // Exchange mode is camp-scoped — reject blobs that combine exchange with a null slug.
-  if (o.mode === "exchange" && o.slug === null) return false;
-  return true;
-}
-
-/** Parse stored handoff blob from sessionStorage (`null`/`""` ⇒ null). Invalid JSON/shape ⇒ null. */
-export function parseStoredLoginParams(raw: string | null): StoredLoginParams | null {
-  if (raw === null || raw === "") return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return isStoredLoginParams(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
+export { parseStoredLoginParams, type StoredLoginParams } from "./stored-login-params-schema";
 
 /**
  * Clears the stored login handoff blob from sessionStorage. Safe to call when
