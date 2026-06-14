@@ -47,6 +47,9 @@ vi.mock("@playa-os/portal-data/contracts", () => ({
       throw new Error("Invalid transition from suspended to active");
     }
   }),
+  PROFILE_ROLES: ["member", "admin", "super_admin"],
+  isValidProfileRole: (role: string) => ["member", "admin", "super_admin"].includes(role),
+  isAdminRole: (role: string | null | undefined) => role === "admin" || role === "super_admin",
 }));
 
 // Mock analytics

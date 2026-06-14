@@ -14,8 +14,9 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 // tests pass; per-test overrides simulate the at-cap rejection on specific rows.
 vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn().mockResolvedValue(undefined),
-  // Pure predicate — preserve real behavior so callers' branch logic is testable.
+  // Pure predicates — preserve real behavior so callers' branch logic is testable.
   statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
+  statusCountsAgainstAdminCap: (s: string) => s === "approved" || s === "active",
 }));
 
 // Mock portal auth
@@ -212,6 +213,49 @@ describe("bulkCreateUsers", () => {
     // identities behind.
     expect(mockCreateUser).toHaveBeenCalledTimes(2);
     expect(mockCreateUser).not.toHaveBeenCalledWith(expect.objectContaining({ email: "bob@example.com" }));
+  });
+
+  it("gates the admin plan cap for admin-role rows", async () => {
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
+    vi.mocked(checkPlanLimit).mockClear();
+
+    const rows: ImportRow[] = [
+      { name: "Alice Admin", email: "alice@example.com", role: "admin", status: "active" },
+      { name: "Bob Member", email: "bob@example.com", role: "member", status: "active" },
+    ];
+
+    await bulkCreateUsers(rows);
+
+    // Admin row consumes BOTH the member and admin cap; member row only the member cap.
+    expect(checkPlanLimit).toHaveBeenCalledWith(expect.any(String), "admins");
+    expect(checkPlanLimit).toHaveBeenCalledWith(expect.any(String), "members");
+  });
+
+  it("skips an admin row and continues batch when the admin cap is reached", async () => {
+    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
+    const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
+    // First row (admin): member cap ok, admin cap rejected.
+    vi.mocked(checkPlanLimit)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(
+        new PlanLimitError({ limitName: "admins", currentCount: 2, maxAllowed: 2, planName: "Free" }),
+      )
+      .mockResolvedValue(undefined);
+
+    const rows: ImportRow[] = [
+      { name: "Alice Admin", email: "alice@example.com", role: "admin", status: "active" },
+      { name: "Bob Member", email: "bob@example.com", role: "member", status: "active" },
+    ];
+
+    const result = await bulkCreateUsers(rows);
+
+    if ("error" in result) throw new Error(`unexpected batch error: ${result.error}`);
+    expect(result.created).toBe(1);
+    expect(result.failed).toBe(1);
+    expect(result.errors[0]).toContain("alice@example.com");
+    expect(result.errors[0]).toContain("plan admin cap reached");
+    // Cap rejected before any Supabase write — no orphan identity for the admin row.
+    expect(mockCreateUser).not.toHaveBeenCalledWith(expect.objectContaining({ email: "alice@example.com" }));
   });
 
   it("creates Supabase users and inserts profiles", async () => {
