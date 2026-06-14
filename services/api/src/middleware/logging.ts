@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 
 import { ApiError } from "../lib/errors";
+import { buildRequestLogLine, buildSlowRequestLogLine } from "./log-lines";
 // Pull in the Hono ContextVariableMap augmentation so c.get("apiKey") /
 // c.set("apiKey", …) are typed everywhere this module (and its tests) loads.
 import "../types/hono-env";
@@ -13,23 +14,6 @@ import "../types/hono-env";
  * changes (see PR description).
  */
 export const SLOW_REQUEST_THRESHOLD_MS = 1000;
-
-interface RequestLogLine {
-  level: "info" | "warn";
-  timestamp: string;
-  method: string;
-  path: string;
-  status: number;
-  duration_ms: number;
-  requestId: string | undefined;
-  orgId?: string;
-  keyId?: string;
-}
-
-interface SlowRequestLogLine extends Omit<RequestLogLine, "level"> {
-  level: "warn";
-  event: "slow_request";
-}
 
 function readApiKeyContext(c: Context) {
   return c.get("apiKey");
@@ -68,34 +52,22 @@ export function requestLogger(): MiddlewareHandler {
       const status = thrownStatus ?? c.res.status;
       const apiKey = readApiKeyContext(c);
 
-      const line: RequestLogLine = {
-        level: status >= 400 ? "warn" : "info",
+      const line = buildRequestLogLine({
         timestamp: new Date().toISOString(),
         method: c.req.method,
         path: c.req.path,
         status,
-        duration_ms,
+        durationMs: duration_ms,
         requestId: c.get("requestId"),
         ...(apiKey?.orgId ? { orgId: apiKey.orgId } : {}),
         ...(apiKey?.keyId ? { keyId: apiKey.keyId } : {}),
-      };
+      });
 
       // biome-ignore lint/suspicious/noConsole: structured request log
       console.log(JSON.stringify(line));
 
       if (duration_ms > SLOW_REQUEST_THRESHOLD_MS) {
-        const slow: SlowRequestLogLine = {
-          level: "warn",
-          event: "slow_request",
-          timestamp: line.timestamp,
-          method: line.method,
-          path: line.path,
-          status: line.status,
-          duration_ms,
-          requestId: line.requestId,
-          ...(line.orgId ? { orgId: line.orgId } : {}),
-          ...(line.keyId ? { keyId: line.keyId } : {}),
-        };
+        const slow = buildSlowRequestLogLine(line);
         // biome-ignore lint/suspicious/noConsole: structured slow-request log
         console.warn(JSON.stringify(slow));
       }
