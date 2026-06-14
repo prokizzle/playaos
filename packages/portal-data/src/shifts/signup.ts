@@ -1,7 +1,7 @@
 import type { DbSchema } from "@playa-os/db/client";
 import { shiftSignups, shifts } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, not, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 type Db = PostgresJsDatabase<DbSchema>;
@@ -136,12 +136,13 @@ export async function cancelShiftSignup(input: {
     // Delete the signup
     await db.delete(shiftSignups).where(and(eq(shiftSignups.id, signupId), eq(shiftSignups.orgId, orgId)));
 
-    // Gate 3: promote the earliest waitlisted signup
+    // Gate 3: promote the earliest waitlisted signup (must be waitlisted, not canceled)
     const waitlisted = await db.query.shiftSignups.findFirst({
       where: and(
         eq(shiftSignups.shiftId, signup.shiftId),
         eq(shiftSignups.orgId, orgId),
         isNull(shiftSignups.canceledAt),
+        not(isNull(shiftSignups.waitlistedAt)),
       ),
       orderBy: asc(shiftSignups.waitlistedAt),
       columns: { id: true },
